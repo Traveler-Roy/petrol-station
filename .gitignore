@@ -1,0 +1,32 @@
+# Local environments and tool state
+.conda/
+.venv*/
+.win7-x86/
+.agents/
+.codex/
+.impeccable/
+.superpowers/
+
+# Runtime data and customer-provided source files
+runtime/
+prd ＆information/
+
+# Build and delivery artifacts
+build/
+deliverable/
+*.exe
+*.log
+
+# Python caches and local test output
+.pytest_cache/
+.ruff_cache/
+__pycache__/
+*.py[cod]
+.coverage
+htmlcov/
+
+# Local databases and process state
+*.db
+*.sqlite
+*.sqlite3
+.server.pid

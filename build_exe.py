@@ -1,0 +1,169 @@
+from __future__ import annotations
+
+from pathlib import Path
+import shutil
+import struct
+import subprocess
+import sys
+
+
+ROOT = Path(__file__).resolve().parent
+DIST_DIR = ROOT / "deliverable"
+BUILD_DIR = ROOT / "build" / "pyinstaller"
+
+# 逻辑组件 -> 候选 DLL 名（兼容 conda 与 python-build-standalone 两种运行时）
+REQUIRED_DLLS = {
+    "sqlite3": ["sqlite3.dll"],
+    "ssl": ["libssl-3-x64.dll", "libssl-1_1-x64.dll", "libssl-3.dll", "libssl-1_1.dll"],
+    "crypto": ["libcrypto-3-x64.dll", "libcrypto-1_1-x64.dll", "libcrypto-3.dll", "libcrypto-1_1.dll"],
+    "ffi": ["ffi.dll", "libffi-8.dll", "ffi-8.dll", "libffi-7.dll", "ffi-7.dll"],
+}
+OPTIONAL_DLLS = {
+    "lzma": ["liblzma.dll", "lzma.dll"],
+    "bz2": ["libbz2.dll", "bz2.dll"],
+    "expat": ["libexpat.dll", "libexpat-1.dll"],
+    "zlib": ["zlib.dll", "zlib1.dll"],
+}
+
+
+def _library_dirs() -> list[Path]:
+    exe_dir = Path(sys.executable).resolve().parent
+    candidates = [
+        exe_dir / "Library" / "bin",          # conda 环境
+        Path(sys.base_prefix) / "DLLs",        # python.org / uv venv
+        Path(sys.base_prefix),                 # 少数发行版直接放根目录
+    ]
+    return [path for path in candidates if path.is_dir()]
+
+
+def _pe_header(path: Path) -> tuple[bytes, int]:
+    try:
+        data = path.read_bytes()
+    except OSError as exc:
+        raise RuntimeError(f"无法读取 PE 文件 {path}：{exc}") from exc
+
+    if len(data) < 2:
+        raise RuntimeError(f"PE 文件截断：{path}")
+    if data[:2] != b"MZ":
+        raise RuntimeError(f"无效 DOS/PE 文件（缺少 MZ 签名）：{path}")
+    if len(data) < 0x40:
+        raise RuntimeError(f"PE 文件截断（DOS 头不完整）：{path}")
+
+    pe_offset = struct.unpack_from("<I", data, 0x3C)[0]
+    if pe_offset < 0x40:
+        raise RuntimeError(f"无效 PE 文件（e_lfanew 指向 DOS 头内部）：{path}")
+    if pe_offset > len(data) or len(data) - pe_offset < 24:
+        raise RuntimeError(f"PE 文件截断（PE 头不完整）：{path}")
+    if data[pe_offset:pe_offset + 4] != b"PE\0\0":
+        raise RuntimeError(f"无效 PE 文件（缺少 PE 签名）：{path}")
+    return data, pe_offset
+
+
+def pe_machine(path: Path) -> int:
+    data, pe_offset = _pe_header(path)
+    return struct.unpack_from("<H", data, pe_offset + 4)[0]
+
+
+def runtime_binaries(expected_machine: int | None = None) -> list[Path]:
+    library_dirs = _library_dirs()
+
+    def find(names: list[str]) -> tuple[Path | None, list[str]]:
+        rejected: list[str] = []
+        for directory in library_dirs:
+            for name in names:
+                candidate = directory / name
+                if candidate.exists():
+                    if expected_machine is None:
+                        return candidate, rejected
+                    try:
+                        actual_machine = pe_machine(candidate)
+                    except RuntimeError as exc:
+                        rejected.append(str(exc))
+                        continue
+                    if actual_machine != expected_machine:
+                        rejected.append(
+                            f"{candidate}（PE Machine 0x{actual_machine:04X}，"
+                            f"要求 0x{expected_machine:04X}）"
+                        )
+                        continue
+                    return candidate, rejected
+        return None, rejected
+
+    binaries: list[Path] = []
+    missing: list[str] = []
+    rejected: list[str] = []
+    for component, names in REQUIRED_DLLS.items():
+        found, component_rejected = find(names)
+        if found is None:
+            missing.append(f"{component}({'/'.join(names)})")
+            rejected.extend(component_rejected)
+        else:
+            binaries.append(found)
+    if missing:
+        message = f"Native runtime DLLs missing: {', '.join(missing)}"
+        if rejected:
+            message += "；架构不匹配或无效的候选：" + "；".join(rejected)
+        raise RuntimeError(message)
+    for names in OPTIONAL_DLLS.values():
+        found, _rejected = find(names)
+        if found is not None:
+            binaries.append(found)
+    return binaries
+
+
+def pyinstaller_command(
+    *,
+    name: str = "PetrolStationApp",
+    dist_dir: Path = DIST_DIR,
+    build_dir: Path = BUILD_DIR,
+    extra_binaries: list[Path] | None = None,
+    binary_machine: int | None = None,
+) -> list[str]:
+    import numpy  # noqa: PLC0415 - 按实际安装版本选择 hidden import 路径
+
+    numpy_exceptions = "numpy._core._exceptions" if numpy.__version__.startswith("2.") else "numpy.core._exceptions"
+    command = [
+        sys.executable, "-m", "PyInstaller",
+        "--noconfirm", "--clean", "--onefile", "--noconsole",
+        "--name", name,
+        "--paths", str(ROOT / "src"),
+        "--hidden-import", numpy_exceptions,
+        # pydantic/fastapi 在 Python 3.8 下靠它解析 3.10 语法注解，运行时动态加载，必须显式打进包
+        "--hidden-import", "eval_type_backport",
+        # setuptools 75+ 的 pkg_resources 链（jaraco.context）依赖它，PyInstaller 运行钩子会触发导入
+        "--hidden-import", "backports.tarfile",
+        "--add-data", f"{ROOT / 'src' / 'petrol_station_app' / 'static'};petrol_station_app/static",
+        "--distpath", str(dist_dir),
+        "--workpath", str(build_dir),
+        "--specpath", str(build_dir),
+        str(ROOT / "desktop_launcher.py"),
+    ]
+    binaries = runtime_binaries(expected_machine=binary_machine)
+    if extra_binaries:
+        if binary_machine is not None:
+            for binary in extra_binaries:
+                actual_machine = pe_machine(binary)
+                if actual_machine != binary_machine:
+                    raise RuntimeError(
+                        f"附加 DLL 架构不匹配：{binary} 的 PE Machine 为 "
+                        f"0x{actual_machine:04X}，要求 0x{binary_machine:04X}"
+                    )
+        binaries.extend(extra_binaries)
+    for binary in binaries:
+        command.extend(["--add-binary", f"{binary};."])
+    return command
+
+
+def main() -> None:
+    for directory in [DIST_DIR, BUILD_DIR]:
+        if directory.exists():
+            shutil.rmtree(directory)
+    command = pyinstaller_command()
+    subprocess.run(command, check=True)
+    executable = DIST_DIR / "PetrolStationApp.exe"
+    print(f"交付文件：{executable}")
+    print(f"运行数据目录：{DIST_DIR / 'runtime'}")
+
+
+if __name__ == "__main__":
+    main()
