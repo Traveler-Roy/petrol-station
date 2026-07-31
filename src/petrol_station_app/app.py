@@ -2,22 +2,24 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 from dataclasses import asdict
+from datetime import date, datetime
 from hashlib import sha256
 import json
 import os
 from pathlib import Path
+import re
 import shutil
 import subprocess
 import sys
-from typing import Optional
+from typing import Any, Optional
 from uuid import uuid4
 
-from fastapi import FastAPI, File, Form, HTTPException, UploadFile
+from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
-from .analytics import build_dashboard_summary, build_operational_analytics
+from .analytics import build_analytics_v2, build_dashboard_summary, build_operational_analytics
 from .build_info import BUILD_ID
 from .business_days import split_order_workbook
 from .diagnostics import log_order_import_diagnostics
@@ -32,6 +34,7 @@ from .smart_import import PreviewExpiredError, create_preview, load_preview, rem
 from .storage import manual_supplements_for_business_day, save_manual_supplement
 from .storage import (
     ensure_runtime_dirs,
+    analytics_business_days,
     business_days,
     business_day_history_metadata,
     business_day_state,
@@ -1086,6 +1089,211 @@ def list_report_history() -> dict:
 def list_operation_logs() -> dict:
     ensure_runtime_dirs()
     return {"operations": operation_history()}
+
+
+# ---------------------------------------------------------------------------
+# 经营分析 V2：正式指标只基于已确认业务日，客户标识一律脱敏输出。
+
+_V2_SEGMENTS = {"stable_high_value", "single_high_spend", "active_repeat", "churn_attention", "new_customer"}
+_V2_SORT_KEYS = {"amount", "orders", "active_days", "last_business_date", "average_ticket"}
+
+
+def _parse_v2_cutoff(value: str | None) -> str | None:
+    if value is None:
+        return None
+    text = value.strip()
+    if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
+        raise HTTPException(status_code=422, detail="cutoff 必须是 YYYY-MM-DD 格式的有效日期。")
+    try:
+        return datetime.strptime(text, "%Y-%m-%d").date().isoformat()
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail="cutoff 必须是 YYYY-MM-DD 格式的有效日期。") from exc
+
+
+def _v2_mask(business_id: str) -> str:
+    return "C-" + sha256(business_id.encode("utf-8")).hexdigest()[:10]
+
+
+def _load_v2_analytics(station: str, requested_cutoff: str | None) -> dict:
+    # 查询本身限定 <= requested，不读取未来业务日；confirmed 与 unconfirmed 分开加载。
+    days = analytics_business_days(station, cutoff=requested_cutoff)
+    confirmed_meta = [item for item in days if item["status"] == "confirmed"]
+    temporary_meta = [item for item in days if item["status"] != "confirmed"]
+    if requested_cutoff is None:
+        latest = max((item["business_date"] for item in confirmed_meta), default=None)
+        requested_cutoff = latest or date.today().isoformat()
+    latest_confirmed = max((item["business_date"] for item in confirmed_meta), default=None)
+    effective_cutoff = min(requested_cutoff, latest_confirmed) if latest_confirmed else requested_cutoff
+
+    confirmed: list[tuple[str, Any]] = []
+    for item in confirmed_meta:
+        if item["business_date"] > requested_cutoff:
+            continue
+        workbook = load_business_day_workbook(item["business_date"], station)
+        if workbook is not None:
+            confirmed.append((item["business_date"], workbook))
+    temporary: list[tuple[str, Any]] = []
+    for item in temporary_meta:
+        if item["business_date"] > requested_cutoff:
+            continue
+        workbook = load_business_day_workbook(item["business_date"], station)
+        if workbook is not None:
+            temporary.append((item["business_date"], workbook))
+    return build_analytics_v2(confirmed, temporary, effective_cutoff, requested_cutoff=requested_cutoff)
+
+
+def _v2_list_item(customer: dict) -> dict:
+    return {
+        "customer_id": _v2_mask(customer["business_id"]),
+        "segments": list(customer["segments"]),
+        "active_days": customer["active_days"],
+        "orders": customer["orders"],
+        "fuel_paid_amount": customer["fuel_paid_amount"],
+        "volume_liters": customer["volume_liters"],
+        "average_ticket": customer["average_ticket"],
+        "first_business_date": customer["first_business_date"],
+        "last_business_date": customer["last_business_date"],
+    }
+
+
+@app.get("/api/analytics/overview")
+def analytics_v2_overview(cutoff: Optional[str] = None) -> dict:
+    requested = _parse_v2_cutoff(cutoff)
+    result = _load_v2_analytics(_active_station(), requested)
+    return {key: value for key, value in result.items() if key != "_customers"}
+
+
+@app.get("/api/analytics/customers")
+def analytics_v2_customers(
+    cutoff: Optional[str] = None,
+    segment: Optional[str] = None,
+    search: Optional[str] = None,
+    sort_by: str = "amount",
+    sort_order: str = "desc",
+    page: int = Query(1, ge=1),
+    page_size: int = Query(20, ge=1, le=100),
+) -> dict:
+    requested = _parse_v2_cutoff(cutoff)
+    if segment is not None and segment not in _V2_SEGMENTS:
+        raise HTTPException(status_code=422, detail=f"未知客户分层：{segment}")
+    if sort_by not in _V2_SORT_KEYS:
+        raise HTTPException(status_code=422, detail=f"不支持的排序字段：{sort_by}")
+    if sort_order not in {"asc", "desc"}:
+        raise HTTPException(status_code=422, detail="sort_order 仅支持 asc/desc。")
+    result = _load_v2_analytics(_active_station(), requested)
+    customers = result["_customers"]
+    if segment is not None:
+        customers = [customer for customer in customers if segment in customer["segments"]]
+    if search:
+        needle = search.strip().lower()
+        customers = [customer for customer in customers if needle in customer["business_id"].lower()]
+
+    sort_getters = {
+        "amount": lambda customer: customer["fuel_paid_amount"],
+        "orders": lambda customer: customer["orders"],
+        "active_days": lambda customer: customer["active_days"],
+        "last_business_date": lambda customer: customer["last_business_date"],
+        "average_ticket": lambda customer: customer["average_ticket"],
+    }
+    customers = sorted(
+        customers,
+        key=lambda customer: (sort_getters[sort_by](customer), customer["business_id"]),
+        reverse=sort_order == "desc",
+    )
+    total = len(customers)
+    start = (page - 1) * page_size
+    items = [_v2_list_item(customer) for customer in customers[start : start + page_size]]
+    return {
+        "items": items,
+        "total": total,
+        "page": page,
+        "page_size": page_size,
+        "cutoff": result["data_quality"]["cutoff"],
+        "thresholds": result["thresholds"],
+        "segment_availability": {
+            name: {"available": info["available"], "count": info["count"]}
+            for name, info in result["customer_segments"].items()
+        },
+    }
+
+
+@app.get("/api/analytics/customers/{customer_id:path}")
+def analytics_v2_customer_detail(customer_id: str, cutoff: Optional[str] = None) -> dict:
+    requested = _parse_v2_cutoff(cutoff)
+    result = _load_v2_analytics(_active_station(), requested)
+    customers = result["_customers"]
+    target = next((customer for customer in customers if customer["business_id"] == customer_id), None)
+    if target is None:
+        raise HTTPException(status_code=404, detail="没有找到该客户。")
+
+    links = []
+    for other in customers:
+        if other["business_id"] == target["business_id"]:
+            continue
+        signals = []
+        if target["phones"] & other["phones"]:
+            signals.append("phone")
+        if target["cards"] & other["cards"]:
+            signals.append("card")
+        if target["plates"] & other["plates"]:
+            signals.append("plate")
+        if signals:
+            links.append({"customer_id": _v2_mask(other["business_id"]), "signals": signals})
+
+    recent_change = {
+        "fuel_paid_amount": {
+            "recent": target["recent_fuel_paid_amount"],
+            "previous": target["previous_fuel_paid_amount"],
+            "absolute_change": round(target["recent_fuel_paid_amount"] - target["previous_fuel_paid_amount"], 2),
+            "relative_change": (
+                None
+                if target["previous_fuel_paid_amount"] == 0
+                else round(
+                    (target["recent_fuel_paid_amount"] - target["previous_fuel_paid_amount"])
+                    / target["previous_fuel_paid_amount"],
+                    4,
+                )
+            ),
+        },
+        "orders": {
+            "recent": target["recent_orders"],
+            "previous": target["previous_orders"],
+            "absolute_change": target["recent_orders"] - target["previous_orders"],
+            "relative_change": (
+                None
+                if target["previous_orders"] == 0
+                else round((target["recent_orders"] - target["previous_orders"]) / target["previous_orders"], 4)
+            ),
+        },
+    }
+    return {
+        "customer_id": _v2_mask(target["business_id"]),
+        "active_days": target["active_days"],
+        "orders": target["orders"],
+        "fuel_paid_amount": target["fuel_paid_amount"],
+        "volume_liters": target["volume_liters"],
+        "average_ticket": target["average_ticket"],
+        "average_volume_per_order": target["average_volume_per_order"],
+        "first_business_date": target["first_business_date"],
+        "last_business_date": target["last_business_date"],
+        "favorite_oil": target["favorite_oil"],
+        "favorite_payment": target["favorite_payment"],
+        "common_time_range": target["common_time_range"],
+        "discount_amount": target["discount_amount"],
+        "discount_rate": target["discount_rate"],
+        "recharge_signal": {"has_recharge": target["recharge_amount"] > 0, "recharge_amount": target["recharge_amount"]},
+        "segments": list(target["segments"]),
+        "segment_reasons": target["segment_reasons"],
+        "recent_change": recent_change,
+        "data_completeness": {
+            "has_phone": bool(target["phones"]),
+            "has_card": bool(target["cards"]),
+            "has_plate": bool(target["plates"]),
+            "cutoff": result["data_quality"]["cutoff"],
+            "identified_coverage_rate": result["data_quality"]["identified_coverage_rate"],
+        },
+        "possible_identity_links": links,
+    }
 
 
 if STATIC_DIR.exists():

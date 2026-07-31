@@ -1546,6 +1546,25 @@ def business_days(station_name: str = "盈曦建北加油站", limit: int = 120)
     return [dict(row) for row in rows]
 
 
+def analytics_business_days(station_name: str = "盈曦建北加油站", cutoff: str | None = None) -> list[dict[str, Any]]:
+    """经营分析用：当前站点所有有订单的业务日，升序，不受 120 条上限约束。"""
+    ensure_runtime_dirs()
+    query = """
+        SELECT business_date, status
+        FROM business_days d
+        WHERE station_name = ?
+          AND EXISTS (SELECT 1 FROM order_records r WHERE r.business_day_id = d.id)
+    """
+    params: list[Any] = [station_name]
+    if cutoff:
+        query += " AND business_date <= ?"
+        params.append(business_date_text(cutoff))
+    query += " ORDER BY business_date ASC"
+    with connect() as connection:
+        rows = connection.execute(query, params).fetchall()
+    return [{"business_date": str(row["business_date"]), "status": str(row["status"])} for row in rows]
+
+
 def business_day_history_metadata(
     station_name: str = "盈曦建北加油站", limit: int = 120
 ) -> list[dict[str, Any]]:

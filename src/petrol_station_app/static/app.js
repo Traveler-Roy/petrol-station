@@ -640,7 +640,7 @@ async function switchActiveStation(name) {
 
 async function loadDashboardDay(value) {
   if (!value) return;
-  const payload = await fetchJson(`/api/business-days/${encodeURIComponent(value)}`);
+  const payload = await fetchJson(`/api/business-days/${encodeURIComponent(value)}?include_analytics=false`);
   renderDashboardPayload(payload);
   await loadShiftForBusinessDay(value);
   await loadManualSupplements(value);

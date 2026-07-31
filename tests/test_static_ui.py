@@ -165,6 +165,13 @@ def test_smart_import_refresh_selects_latest_imported_day():
     assert "successfulDates[successfulDates.length - 1]" in refresh_js
 
 
+def test_today_dashboard_explicitly_skips_legacy_analytics_payload():
+    js = (STATIC / "app.js").read_text(encoding="utf-8")
+
+    load_day = js.split("async function loadDashboardDay(value)", 1)[1].split("function ", 1)[0]
+    assert "?include_analytics=false" in load_day
+
+
 def test_smart_import_hides_wrong_kind_and_mismatch_for_single_type_preview():
     js = (STATIC / "app.js").read_text(encoding="utf-8")
 

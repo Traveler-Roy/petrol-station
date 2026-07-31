@@ -1,6 +1,8 @@
 from __future__ import annotations
 
-from datetime import timedelta
+from datetime import date, timedelta
+import math
+import re
 from typing import Any
 
 import pandas as pd
@@ -421,3 +423,493 @@ def build_operational_analytics(
             "members": top_members,
         }
     return {"forecast": forecast, "rfm": rfm, "high_value_members": high_value}
+
+
+# ---------------------------------------------------------------------------
+# Analytics V2：正式指标只用已确认业务日，未确认数据仅作独立观察。
+
+_V2_WINDOW = 7
+_V2_MIN_SAMPLE_DAYS = 14
+_V2_STABLE_RATIO = 0.2
+_V2_SINGLE_RATIO = 0.95
+_V2_SEGMENT_NAMES = [
+    "stable_high_value",
+    "single_high_spend",
+    "active_repeat",
+    "new_customer",
+    "churn_attention",
+]
+_V2_INSIGHT_METRICS = [
+    ("fuel_paid_amount", "油品实收金额", "元"),
+    ("fuel_order_count", "油品订单量", "单"),
+    ("volume_liters", "加油量", "升"),
+    ("average_ticket", "客单价", "元"),
+    ("discount_amount", "优惠金额", "元"),
+    ("recharge_amount", "充值金额", "元"),
+]
+
+
+def _v2_num(value: Any) -> float:
+    try:
+        if value is None or pd.isna(value):
+            return 0.0
+        return float(value)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _v2_clean_token(value: Any) -> str | None:
+    """清洗标识类字段：去空白、去 Excel 数值尾巴，空/占位值视为缺失。"""
+    if value is None:
+        return None
+    try:
+        if pd.isna(value):
+            return None
+    except (TypeError, ValueError):
+        pass
+    text = re.sub(r"\.0$", "", str(value).strip())
+    if text in {"", "-", "nan", "NaN", "None", "0", "0.0"}:
+        return None
+    return text
+
+
+def _v2_day_orders(workbook: OrderWorkbook) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """提取一个业务日的有效油品订单（已支付+已消单）和有效充值记录。"""
+    fuel = workbook.fuel.copy()
+    if {"订单状态", "消单状态"}.issubset(fuel.columns):
+        fuel = fuel[(fuel["订单状态"] == "已支付") & (fuel["消单状态"] == "已消单")]
+    orders: list[dict[str, Any]] = []
+    for row in fuel.to_dict("records"):
+        paid = _v2_num(row.get("实付金额"))
+        gross_raw = row.get("应付金额")
+        gross = _v2_num(gross_raw) if gross_raw is not None and not pd.isna(gross_raw) else paid
+        time_text = str(row.get("支付时间") or "")
+        hour_match = re.search(r"(\d{1,2}):\d{2}", time_text)
+        orders.append(
+            {
+                "customer": _v2_clean_token(row.get("客户子编号")),
+                "paid": paid,
+                "gross": gross,
+                "discount": _v2_num(row.get("优惠金额")),
+                "volume": _v2_num(row.get("油量(升)")),
+                "oil": normalize_oil_name(row.get("油号", "未知油品")),
+                "payment": normalize_payment_name(row.get("支付方式", "未标记")),
+                "hour": int(hour_match.group(1)) if hour_match else None,
+                "phone": _v2_clean_token(row.get("手机号")),
+                "card": _v2_clean_token(row.get("加油卡号")),
+                "plate": _v2_clean_token(row.get("客户车牌号")),
+            }
+        )
+    recharges: list[dict[str, Any]] = []
+    if not workbook.recharge.empty:
+        for row in effective_recharge(workbook.recharge).to_dict("records"):
+            recharges.append(
+                {
+                    "customer": _v2_clean_token(row.get("客户子编号")),
+                    "amount": _v2_num(row.get("实付金额")) + _v2_num(row.get("优惠金额")),
+                }
+            )
+    return orders, recharges
+
+
+def _v2_window_summary(orders: list[dict[str, Any]], recharges: list[dict[str, Any]], dates: set[str]) -> dict[str, Any]:
+    selected = [order for order in orders if order["date"] in dates]
+    paid = sum(order["paid"] for order in selected)
+    gross = sum(order["gross"] for order in selected)
+    discount = sum(order["discount"] for order in selected)
+    volume = sum(order["volume"] for order in selected)
+    count = len(selected)
+    recharge = sum(record["amount"] for record in recharges if record["date"] in dates)
+    per_customer: dict[str, int] = {}
+    for order in selected:
+        if order["customer"]:
+            per_customer[order["customer"]] = per_customer.get(order["customer"], 0) + 1
+    return {
+        "fuel_paid_amount": _round(paid),
+        "fuel_order_count": count,
+        "volume_liters": _round(volume),
+        "average_ticket": _round(paid / count) if count else 0.0,
+        "average_volume_per_order": _round(volume / count) if count else 0.0,
+        "fuel_gross_amount": _round(gross),
+        "discount_amount": _round(discount),
+        "discount_rate": round(discount / gross, 4) if gross > 0 else None,
+        "recharge_amount": _round(recharge),
+        "repeat_customer_count": sum(1 for total in per_customer.values() if total >= 2),
+    }
+
+
+def _v2_comparison(recent: dict[str, Any], previous: dict[str, Any]) -> dict[str, Any]:
+    comparison: dict[str, Any] = {}
+    for key, recent_value in recent.items():
+        previous_value = previous.get(key)
+        if recent_value is None or previous_value is None:
+            comparison[key] = {
+                "recent": recent_value,
+                "previous": previous_value,
+                "absolute_change": None,
+                "relative_change": None,
+            }
+            continue
+        comparison[key] = {
+            "recent": recent_value,
+            "previous": previous_value,
+            "absolute_change": _round(recent_value - previous_value),
+            "relative_change": None if previous_value == 0 else round((recent_value - previous_value) / previous_value, 4),
+        }
+    return comparison
+
+
+def _v2_mode(counter: dict[str, dict[str, float]]) -> str | None:
+    if not counter:
+        return None
+    return sorted(counter.items(), key=lambda item: (-item[1]["orders"], -item[1]["amount"], item[0]))[0][0]
+
+
+def _v2_build_customers(
+    orders: list[dict[str, Any]],
+    recharges: list[dict[str, Any]],
+    recent_dates: list[str],
+    previous_dates: list[str],
+    confirmed_day_count: int,
+) -> tuple[list[dict[str, Any]], dict[str, float | None], dict[str, Any]]:
+    grouped: dict[str, dict[str, Any]] = {}
+    for order in orders:
+        customer_id = order["customer"]
+        if not customer_id:
+            continue
+        entry = grouped.get(customer_id)
+        if entry is None:
+            entry = {
+                "business_id": customer_id,
+                "segments": [],
+                "segment_reasons": {},
+                "dates": set(),
+                "orders": 0,
+                "fuel_paid_amount": 0.0,
+                "fuel_gross_amount": 0.0,
+                "volume_liters": 0.0,
+                "discount_amount": 0.0,
+                "max_order_amount": 0.0,
+                "recharge_amount": 0.0,
+                "first_business_date": order["date"],
+                "last_business_date": order["date"],
+                "recent_orders": 0,
+                "recent_fuel_paid_amount": 0.0,
+                "previous_orders": 0,
+                "previous_fuel_paid_amount": 0.0,
+                "oil_counter": {},
+                "payment_counter": {},
+                "hours": [],
+                "phones": set(),
+                "cards": set(),
+                "plates": set(),
+            }
+            grouped[customer_id] = entry
+        entry["dates"].add(order["date"])
+        entry["orders"] += 1
+        entry["fuel_paid_amount"] += order["paid"]
+        entry["fuel_gross_amount"] += order["gross"]
+        entry["volume_liters"] += order["volume"]
+        entry["discount_amount"] += order["discount"]
+        entry["max_order_amount"] = max(entry["max_order_amount"], order["paid"])
+        entry["first_business_date"] = min(entry["first_business_date"], order["date"])
+        entry["last_business_date"] = max(entry["last_business_date"], order["date"])
+        if order["date"] in set(recent_dates):
+            entry["recent_orders"] += 1
+            entry["recent_fuel_paid_amount"] += order["paid"]
+        if order["date"] in set(previous_dates):
+            entry["previous_orders"] += 1
+            entry["previous_fuel_paid_amount"] += order["paid"]
+        for counter, key in ((entry["oil_counter"], order["oil"]), (entry["payment_counter"], order["payment"])):
+            bucket = counter.setdefault(key, {"orders": 0, "amount": 0.0})
+            bucket["orders"] += 1
+            bucket["amount"] += order["paid"]
+        if order["hour"] is not None:
+            entry["hours"].append(order["hour"])
+        for field, key in (("phones", "phone"), ("cards", "card"), ("plates", "plate")):
+            if order[key]:
+                entry[field].add(order[key])
+    for record in recharges:
+        customer_id = record["customer"]
+        if customer_id and customer_id in grouped:
+            grouped[customer_id]["recharge_amount"] += record["amount"]
+
+    customers: list[dict[str, Any]] = []
+    for entry in grouped.values():
+        orders_count = entry["orders"]
+        hours = entry.pop("hours")
+        oil_counter = entry.pop("oil_counter")
+        payment_counter = entry.pop("payment_counter")
+        dates = entry.pop("dates")
+        entry["active_days"] = len(dates)
+        entry["fuel_paid_amount"] = _round(entry["fuel_paid_amount"])
+        entry["fuel_gross_amount"] = _round(entry["fuel_gross_amount"])
+        entry["volume_liters"] = _round(entry["volume_liters"])
+        entry["discount_amount"] = _round(entry["discount_amount"])
+        entry["max_order_amount"] = _round(entry["max_order_amount"])
+        entry["recharge_amount"] = _round(entry["recharge_amount"])
+        entry["recent_fuel_paid_amount"] = _round(entry["recent_fuel_paid_amount"])
+        entry["previous_fuel_paid_amount"] = _round(entry["previous_fuel_paid_amount"])
+        entry["discount_rate"] = (
+            round(entry["discount_amount"] / entry["fuel_gross_amount"], 4) if entry["fuel_gross_amount"] > 0 else None
+        )
+        entry["average_ticket"] = _round(entry["fuel_paid_amount"] / orders_count) if orders_count else 0.0
+        entry["average_volume_per_order"] = _round(entry["volume_liters"] / orders_count) if orders_count else 0.0
+        entry["favorite_oil"] = _v2_mode(oil_counter)
+        entry["favorite_payment"] = _v2_mode(payment_counter)
+        entry["common_time_range"] = f"{min(hours):02d}:00-{max(hours) + 1:02d}:00" if hours else None
+        customers.append(entry)
+
+    # 稳定高价值：复购客户按累计实收降序，取 ceil(N*20%) 位置金额为门槛，同额不拆。
+    repeat_customers = [customer for customer in customers if customer["active_days"] >= 2]
+    stable_threshold: float | None = None
+    if repeat_customers:
+        amounts = sorted((customer["fuel_paid_amount"] for customer in repeat_customers), reverse=True)
+        index = max(1, math.ceil(len(amounts) * _V2_STABLE_RATIO)) - 1
+        stable_threshold = amounts[index]
+
+    # 单次高消费：未复购客户的全部有效油品单笔，nearest-rank 95%（ceil(.95*N)）为门槛。
+    non_repeat_ids = {customer["business_id"] for customer in customers if customer["active_days"] < 2}
+    single_base = sorted(order["paid"] for order in orders if order["customer"] in non_repeat_ids)
+    single_threshold: float | None = None
+    if single_base:
+        rank = max(1, math.ceil(len(single_base) * _V2_SINGLE_RATIO))
+        single_threshold = _round(single_base[rank - 1])
+
+    recent_set = set(recent_dates)
+    churn_available = confirmed_day_count >= _V2_MIN_SAMPLE_DAYS
+    for customer in customers:
+        segments: list[str] = []
+        reasons: dict[str, str] = {}
+        is_repeat = customer["active_days"] >= 2
+        is_stable = is_repeat and stable_threshold is not None and customer["fuel_paid_amount"] >= stable_threshold
+        if is_stable:
+            segments.append("stable_high_value")
+            reasons["stable_high_value"] = (
+                f"在 {customer['active_days']} 个已确认业务日消费 {customer['orders']} 单，"
+                f"累计实收 {customer['fuel_paid_amount']} 元，达到稳定高价值门槛 {stable_threshold} 元。"
+            )
+        if not is_repeat and single_threshold is not None and customer["max_order_amount"] >= single_threshold and not is_stable:
+            segments.append("single_high_spend")
+            reasons["single_high_spend"] = (
+                f"尚未复购，单笔最高 {customer['max_order_amount']} 元，达到单次高消费门槛 {single_threshold} 元。"
+            )
+        if is_repeat and not is_stable:
+            segments.append("active_repeat")
+            reasons["active_repeat"] = (
+                f"在 {customer['active_days']} 个已确认业务日复购，累计实收未达到稳定高价值门槛。"
+            )
+        if customer["first_business_date"] in recent_set:
+            segments.append("new_customer")
+            reasons["new_customer"] = f"首次消费出现在最近 {len(recent_dates)} 个已确认业务日（{customer['first_business_date']}）。"
+        if churn_available and customer["previous_orders"] > 0 and customer["recent_orders"] == 0:
+            segments.append("churn_attention")
+            reasons["churn_attention"] = "前 7 个已确认业务日有消费，最近 7 个已确认业务日未出现，建议回访。"
+        customer["segments"] = segments
+        customer["segment_reasons"] = reasons
+
+    customers.sort(key=lambda item: (-item["fuel_paid_amount"], item["business_id"]))
+    counts = {name: sum(1 for customer in customers if name in customer["segments"]) for name in _V2_SEGMENT_NAMES}
+    segment_summary: dict[str, Any] = {}
+    for name in _V2_SEGMENT_NAMES:
+        segment_summary[name] = {"count": counts[name], "available": True, "message": ""}
+    segment_summary["stable_high_value"]["message"] = (
+        f"复购客户按累计实收前 20% 划线（门槛 {stable_threshold} 元），共 {counts['stable_high_value']} 位。"
+        if stable_threshold is not None
+        else "暂无复购客户，无法划定稳定高价值人群。"
+    )
+    segment_summary["single_high_spend"]["message"] = (
+        f"未复购客户单笔最高达到 {single_threshold} 元（历史单笔 95 分位）即纳入，共 {counts['single_high_spend']} 位。"
+        if single_threshold is not None
+        else "暂无未复购客户，无法划定单次高消费门槛。"
+    )
+    segment_summary["active_repeat"]["message"] = f"复购但未达到稳定高价值门槛的客户共 {counts['active_repeat']} 位。"
+    segment_summary["new_customer"]["message"] = f"首次消费出现在最近 {len(recent_dates)} 个已确认业务日的客户共 {counts['new_customer']} 位。"
+    if churn_available:
+        segment_summary["churn_attention"]["message"] = (
+            f"前 7 个已确认业务日有消费、最近 7 个未出现的客户共 {counts['churn_attention']} 位。"
+        )
+    else:
+        segment_summary["churn_attention"]["available"] = False
+        segment_summary["churn_attention"]["count"] = 0
+        segment_summary["churn_attention"]["message"] = (
+            f"当前仅 {confirmed_day_count} 个已确认业务日，至少需要 14 个已确认业务日才能对比前后窗口判断流失关注。"
+        )
+    thresholds = {"stable_high_value_amount": stable_threshold, "single_high_spend_amount": single_threshold}
+    return customers, thresholds, segment_summary
+
+
+def _v2_insights(
+    comparison: dict[str, Any],
+    recent_dates: list[str],
+    previous_dates: list[str],
+    confirmed_day_count: int,
+) -> list[dict[str, Any]]:
+    insights: list[dict[str, Any]] = []
+    if confirmed_day_count < _V2_MIN_SAMPLE_DAYS:
+        insights.append(
+            {
+                "metric": "sample_size",
+                "recent": confirmed_day_count,
+                "previous": _V2_MIN_SAMPLE_DAYS,
+                "absolute_change": confirmed_day_count - _V2_MIN_SAMPLE_DAYS,
+                "relative_change": None,
+                "message": (
+                    f"样本不足：当前仅 {confirmed_day_count} 个已确认业务日，"
+                    f"至少需要 {_V2_MIN_SAMPLE_DAYS} 个才能稳定对比，以下指标仅供参考。"
+                ),
+            }
+        )
+    for key, label, unit in _V2_INSIGHT_METRICS:
+        change = comparison.get(key) or {}
+        recent_value = change.get("recent")
+        previous_value = change.get("previous")
+        absolute = change.get("absolute_change")
+        relative = change.get("relative_change")
+        if recent_value is None or previous_value is None or absolute is None:
+            message = f"{label}数据不完整，暂无法对比。"
+        elif absolute > 0:
+            message = f"{label}上升 {absolute}{unit}"
+        elif absolute < 0:
+            message = f"{label}下降 {abs(absolute)}{unit}"
+        else:
+            message = f"{label}持平"
+        if absolute is not None and absolute != 0:
+            if relative is None:
+                message += "（前期为 0，不计算相对变化）"
+            else:
+                message += f"（{round(relative * 100, 2)}%）"
+        insights.append(
+            {
+                "metric": key,
+                "recent": recent_value,
+                "previous": previous_value,
+                "absolute_change": absolute,
+                "relative_change": relative,
+                "message": (
+                    f"最近 {len(recent_dates)} 个已确认业务日对比前 {len(previous_dates)} 个：{message}。"
+                ),
+            }
+        )
+    return insights
+
+
+def build_analytics_v2(
+    confirmed: list[tuple[str, OrderWorkbook]],
+    temporary: list[tuple[str, OrderWorkbook]],
+    cutoff: str,
+    requested_cutoff: str | None = None,
+) -> dict[str, Any]:
+    """经营分析 V2：正式指标只基于已确认业务日，未确认业务日独立观察。
+
+    confirmed/temporary 为 [(business_date, OrderWorkbook)]。任何晚于 cutoff
+    或 requested_cutoff 的数据都会被过滤，防止未来数据泄漏。
+    """
+    cutoff_text = str(cutoff)
+    requested_text = str(requested_cutoff) if requested_cutoff else cutoff_text
+
+    def in_scope(days: list[tuple[str, OrderWorkbook]]) -> list[tuple[str, OrderWorkbook]]:
+        by_date: dict[str, OrderWorkbook] = {}
+        for business_date, workbook in days:
+            day = str(business_date)
+            if day > cutoff_text or day > requested_text:
+                continue
+            by_date[day] = workbook
+        return [(day, by_date[day]) for day in sorted(by_date)]
+
+    confirmed_days = in_scope(confirmed)
+    temporary_days = in_scope(temporary)
+
+    confirmed_orders: list[dict[str, Any]] = []
+    confirmed_recharges: list[dict[str, Any]] = []
+    for day, workbook in confirmed_days:
+        orders, recharges = _v2_day_orders(workbook)
+        for order in orders:
+            order["date"] = day
+        for record in recharges:
+            record["date"] = day
+        confirmed_orders.extend(orders)
+        confirmed_recharges.extend(recharges)
+
+    confirmed_dates = [day for day, _ in confirmed_days]
+    confirmed_day_count = len(confirmed_dates)
+    recent_dates = confirmed_dates[-_V2_WINDOW:]
+    previous_dates = confirmed_dates[: -_V2_WINDOW][-_V2_WINDOW:] if confirmed_day_count > _V2_WINDOW else []
+
+    if confirmed_dates:
+        start = date.fromisoformat(confirmed_dates[0])
+        end = date.fromisoformat(confirmed_dates[-1])
+        natural_span_days = (end - start).days + 1
+        present = set(confirmed_dates)
+        missing_dates = [
+            (start + timedelta(days=offset)).isoformat()
+            for offset in range(natural_span_days)
+            if (start + timedelta(days=offset)).isoformat() not in present
+        ]
+    else:
+        natural_span_days = 0
+        missing_dates = []
+
+    valid_fuel_order_count = len(confirmed_orders)
+    identified_customer_order_count = sum(1 for order in confirmed_orders if order["customer"])
+
+    recent_summary = _v2_window_summary(confirmed_orders, confirmed_recharges, set(recent_dates))
+    previous_summary = _v2_window_summary(confirmed_orders, confirmed_recharges, set(previous_dates))
+    comparison = _v2_comparison(recent_summary, previous_summary)
+
+    customers, thresholds, segment_summary = _v2_build_customers(
+        confirmed_orders, confirmed_recharges, recent_dates, previous_dates, confirmed_day_count
+    )
+    insights = _v2_insights(comparison, recent_dates, previous_dates, confirmed_day_count)
+
+    temporary_orders: list[dict[str, Any]] = []
+    temporary_recharges: list[dict[str, Any]] = []
+    for day, workbook in temporary_days:
+        orders, recharges = _v2_day_orders(workbook)
+        for order in orders:
+            order["date"] = day
+        for record in recharges:
+            record["date"] = day
+        temporary_orders.extend(orders)
+        temporary_recharges.extend(record for record in recharges)
+    temporary_dates = [day for day, _ in temporary_days]
+    temporary_summary = _v2_window_summary(temporary_orders, temporary_recharges, set(temporary_dates))
+    temporary_observations = {
+        "unconfirmed_day_count": len(temporary_dates),
+        "dates": temporary_dates,
+        "fuel_paid_amount": temporary_summary["fuel_paid_amount"],
+        "fuel_order_count": temporary_summary["fuel_order_count"],
+        "volume_liters": temporary_summary["volume_liters"],
+        "recharge_amount": temporary_summary["recharge_amount"],
+        "message": (
+            f"{len(temporary_dates)} 个未确认业务日仅作观察，未计入正式指标。"
+            if temporary_dates
+            else "没有未确认业务日数据。"
+        ),
+    }
+
+    return {
+        "data_quality": {
+            "requested_cutoff": requested_text,
+            "cutoff": cutoff_text,
+            "confirmed_day_count": confirmed_day_count,
+            "recent_dates": recent_dates,
+            "previous_dates": previous_dates,
+            "missing_dates": missing_dates,
+            "missing_count": len(missing_dates),
+            "natural_span_days": natural_span_days,
+            "sample_sufficient": confirmed_day_count >= _V2_MIN_SAMPLE_DAYS,
+            "valid_fuel_order_count": valid_fuel_order_count,
+            "identified_customer_order_count": identified_customer_order_count,
+            "identified_coverage_rate": (
+                identified_customer_order_count / valid_fuel_order_count if valid_fuel_order_count else None
+            ),
+        },
+        "recent_summary": recent_summary,
+        "comparison": comparison,
+        "insights": insights,
+        "customer_segments": segment_summary,
+        "thresholds": thresholds,
+        "temporary_observations": temporary_observations,
+        "_customers": customers,
+    }
