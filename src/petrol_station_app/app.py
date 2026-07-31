@@ -14,8 +14,8 @@ import sys
 from typing import Any, Optional
 from uuid import uuid4
 
-from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
+from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
@@ -28,6 +28,7 @@ from .paths import bundled_resource_dir
 from .references import parse_customer_reference
 from .reconciliation import build_reconciliation
 from .reports import _report_date, generate_reports
+from . import security
 from .shift import default_shift_input
 from .shift_report_parser import load_shift_report, validate_shift_report
 from .smart_import import PreviewExpiredError, create_preview, load_preview, remove_preview, staged_path
@@ -115,6 +116,18 @@ class RebuildOrderBusinessDaysRequest(BaseModel):
 
 class ConfirmShiftReportRequest(BaseModel):
     confirmed_by: str = ""
+
+
+class PinSetupRequest(BaseModel):
+    pin: str
+
+
+class PinVerifyRequest(BaseModel):
+    pin: str
+
+
+class PinResetRequest(BaseModel):
+    station_name: str
 
 
 class SmartImportSelection(BaseModel):
@@ -1294,6 +1307,166 @@ def analytics_v2_customer_detail(customer_id: str, cutoff: Optional[str] = None)
         },
         "possible_identity_links": links,
     }
+
+
+# ---------------------------------------------------------------------------
+# 敏感信息受控访问：站长 PIN、短时授权、本机管理重置。
+
+
+def _bearer_token(request: Request) -> str:
+    scheme, _, value = str(request.headers.get("authorization") or "").partition(" ")
+    if scheme.lower() != "bearer":
+        return ""
+    return value.strip()
+
+
+@app.get("/api/security/pin/status")
+def pin_status_endpoint() -> dict:
+    return security.pin_status()
+
+
+@app.post("/api/security/pin/setup")
+def pin_setup_endpoint(request: PinSetupRequest) -> dict:
+    try:
+        security.setup_pin(request.pin, _active_station())
+    except security.PinFormatError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    except security.PinAlreadyConfiguredError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    return {"configured": True}
+
+
+@app.post("/api/security/pin/verify")
+def pin_verify_endpoint(request: PinVerifyRequest) -> dict:
+    try:
+        return security.verify_pin(request.pin, _active_station())
+    except security.PinNotConfiguredError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except security.PinLockedError as exc:
+        raise HTTPException(status_code=423, detail=str(exc)) from exc
+    except security.PinInvalidError as exc:
+        raise HTTPException(status_code=401, detail=str(exc)) from exc
+
+
+@app.delete("/api/security/pin/authorization")
+def pin_authorization_revoke_endpoint(request: Request) -> dict:
+    token = _bearer_token(request)
+    if not token or not security.revoke_authorization(token):
+        raise HTTPException(status_code=401, detail="授权不存在或已失效。")
+    return {"revoked": True}
+
+
+@app.post("/api/security/pin/reset")
+def pin_reset_endpoint(request: PinResetRequest, raw_request: Request) -> dict:
+    """仅接受启动器管理模式签发的一次性本机管理 token，网页无法自行创建。"""
+    try:
+        security.reset_pin(_bearer_token(raw_request), request.station_name, _active_station())
+    except security.AdminTokenError as exc:
+        raise HTTPException(status_code=403, detail=str(exc)) from exc
+    except security.StationConfirmationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+    return {"reset": True}
+
+
+@app.post("/api/analytics/customers/{customer_id:path}/phone/reveal")
+def analytics_v2_customer_phone_reveal(customer_id: str, request: Request) -> JSONResponse:
+    """短时授权内查看单个客户最近一次手机号；成功/拒绝/锁定/未找到均写审计。"""
+    station = _active_station()
+    token = _bearer_token(request)
+    if not token or not security.validate_authorization(token, station):
+        locked = security.pin_status()["locked"]
+        security.record_audit(
+            actor="anonymous",
+            station_name=station,
+            action="phone_reveal",
+            result="locked" if locked else "denied",
+            customer_business_id=customer_id,
+        )
+        detail = "PIN 已临时锁定，请稍后再验证。" if locked else "缺少有效授权，请先通过 PIN 验证。"
+        raise HTTPException(status_code=401, detail=detail)
+    phone = security.latest_customer_phone(station, customer_id)
+    if phone is None:
+        security.record_audit(
+            actor="station_manager",
+            station_name=station,
+            action="phone_reveal",
+            result="not_found",
+            customer_business_id=customer_id,
+        )
+        raise HTTPException(status_code=404, detail="没有找到该客户的手机号。")
+    security.record_audit(
+        actor="station_manager",
+        station_name=station,
+        action="phone_reveal",
+        result="success",
+        customer_business_id=customer_id,
+    )
+    return JSONResponse(
+        {"customer_id": _v2_mask(customer_id), "phone": phone},
+        headers={"Cache-Control": "no-store"},
+    )
+
+
+_ADMIN_PIN_RESET_PAGE = """<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>PIN 本机管理重置</title>
+<style>
+body { font-family: "Microsoft YaHei", sans-serif; max-width: 560px; margin: 48px auto; padding: 0 16px; color: #222; }
+.warning { background: #fff4e5; border: 1px solid #e8a33d; border-radius: 8px; padding: 12px 16px; margin-bottom: 24px; }
+label { display: block; margin: 16px 0 8px; font-weight: 600; }
+input { width: 100%; padding: 8px; box-sizing: border-box; font-size: 14px; }
+button { margin-top: 20px; padding: 10px 24px; font-size: 15px; background: #b3261e; color: #fff; border: 0; border-radius: 6px; cursor: pointer; }
+#result { margin-top: 20px; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+<h1>PIN 本机管理重置</h1>
+<div class="warning">
+<strong>风险提示：</strong>本页面由本机管理模式一次性打开。任何能物理接触本机的人都可能重置站长 PIN
+并查看客户手机号。请确认当前操作者是站长本人，完成后立即关闭本页面。
+</div>
+<p>重置后原 PIN 立即失效、全部已签发的授权被撤销，需要重新设置 PIN。本操作会写入安全审计。</p>
+<label for="station">请输入当前站点完整名称以确认身份：</label>
+<input id="station" type="text" autocomplete="off" placeholder="当前站点名称">
+<button id="submit" type="button">确认重置 PIN</button>
+<div id="result"></div>
+<script>
+(function () {
+  var token = decodeURIComponent((location.hash || "").replace(/^#/, ""));
+  var result = document.getElementById("result");
+  if (!token) {
+    result.textContent = "缺少本机管理 token，请通过桌面启动器的管理模式重新打开本页面。";
+    document.getElementById("submit").disabled = true;
+    return;
+  }
+  document.getElementById("submit").addEventListener("click", function () {
+    var station = document.getElementById("station").value.trim();
+    if (!station) { result.textContent = "请先输入当前站点完整名称。"; return; }
+    fetch("/api/security/pin/reset", {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + token },
+      body: JSON.stringify({ station_name: station })
+    }).then(function (response) {
+      return response.json().then(function (body) { return { ok: response.ok, body: body }; });
+    }).then(function (outcome) {
+      result.textContent = outcome.ok
+        ? "PIN 已重置，全部授权已撤销。请关闭本页面并重新设置 PIN。"
+        : "重置失败：" + (outcome.body.detail || "未知错误");
+    }).catch(function () { result.textContent = "重置请求失败，请检查本机服务状态。"; });
+  });
+})();
+</script>
+</body>
+</html>
+"""
+
+
+@app.get("/admin/pin-reset", response_class=HTMLResponse)
+def admin_pin_reset_page() -> str:
+    """本机管理重置页；一次性 token 只经 URL 片段传递，不进入服务端日志。"""
+    return _ADMIN_PIN_RESET_PAGE
 
 
 if STATIC_DIR.exists():

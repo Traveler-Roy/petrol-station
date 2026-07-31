@@ -96,12 +96,22 @@ def open_browser_when_ready(url: str) -> None:
 
 
 if __name__ == "__main__":
+    admin_reset_pin = "--admin-reset-pin" in sys.argv
     selected, already_running = select_server_port(BASE_PORT)
     if selected is None:
         raise SystemExit(f"端口 {BASE_PORT}~{BASE_PORT + 999} 均不可用，请检查系统端口占用后重试。")
     url = f"http://127.0.0.1:{selected}"
     if already_running:
+        if admin_reset_pin:
+            raise SystemExit("已有实例在运行，无法注入本机管理 token；请先关闭运行中的实例再以管理模式启动。")
         webbrowser.open(url)
     else:
-        threading.Thread(target=open_browser_when_ready, args=(url,), daemon=True).start()
+        open_url = url
+        if admin_reset_pin:
+            # 一次性本机管理 token 只存内存、经 URL 片段交给浏览器，不落盘、不写日志。
+            from petrol_station_app import security
+
+            admin_token = security.issue_local_admin_token()
+            open_url = f"{url}/admin/pin-reset#{admin_token}"
+        threading.Thread(target=open_browser_when_ready, args=(open_url,), daemon=True).start()
         uvicorn.run(app, host="127.0.0.1", port=selected, access_log=False)

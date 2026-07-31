@@ -1,0 +1,123 @@
+from __future__ import annotations
+
+import sqlite3
+
+import pytest
+
+from petrol_station_app import migrations
+
+
+def create_legacy_db(path) -> None:
+    """无版本标记的旧库：只有业务表，没有 schema_migrations。"""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    connection = sqlite3.connect(path)
+    connection.execute("CREATE TABLE sample (id INTEGER PRIMARY KEY, name TEXT NOT NULL)")
+    connection.execute("INSERT INTO sample(name) VALUES ('原始数据')")
+    connection.commit()
+    connection.close()
+
+
+def table_names(db_path) -> set:
+    connection = sqlite3.connect(db_path)
+    try:
+        rows = connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall()
+        return {row[0] for row in rows}
+    finally:
+        connection.close()
+
+
+def test_legacy_database_migrates_to_current_version_with_backup(tmp_path):
+    db_path = tmp_path / "data" / "petrol_station.db"
+    backups_dir = tmp_path / "backups"
+    create_legacy_db(db_path)
+
+    applied = migrations.ensure_schema_current(db_path, backups_dir)
+
+    assert applied == list(range(1, migrations.CURRENT_SCHEMA_VERSION + 1))
+    names = table_names(db_path)
+    assert {"schema_migrations", "station_pin_credentials", "security_audit_events"} <= names
+    connection = sqlite3.connect(db_path)
+    try:
+        version = connection.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0]
+        assert version == migrations.CURRENT_SCHEMA_VERSION
+        assert connection.execute("SELECT name FROM sample").fetchone()[0] == "原始数据"
+    finally:
+        connection.close()
+
+    backups = list(backups_dir.glob("petrol_station_pre_v0_*.db"))
+    assert len(backups) == 1, "升级前必须创建带版本号的备份"
+    backup_names = table_names(backups[0])
+    assert "sample" in backup_names
+    assert "schema_migrations" not in backup_names, "备份必须是迁移前的一致快照"
+
+
+def test_migration_is_idempotent_and_skips_backup_when_current(tmp_path):
+    db_path = tmp_path / "data" / "petrol_station.db"
+    backups_dir = tmp_path / "backups"
+    create_legacy_db(db_path)
+
+    first = migrations.ensure_schema_current(db_path, backups_dir)
+    second = migrations.ensure_schema_current(db_path, backups_dir)
+
+    assert first
+    assert second == []
+    assert len(list(backups_dir.glob("*.db"))) == 1
+
+
+def test_failed_migration_keeps_original_and_removes_work_copy(tmp_path, monkeypatch):
+    db_path = tmp_path / "data" / "petrol_station.db"
+    backups_dir = tmp_path / "backups"
+    create_legacy_db(db_path)
+    original_bytes = db_path.read_bytes()
+    monkeypatch.setattr(
+        migrations,
+        "MIGRATIONS",
+        [(1, "broken step", "INSERT INTO no_such_table VALUES (1);")],
+    )
+
+    with pytest.raises(migrations.MigrationError):
+        migrations.ensure_schema_current(db_path, backups_dir)
+
+    assert db_path.read_bytes() == original_bytes, "失败迁移不得覆盖原库"
+    assert "schema_migrations" not in table_names(db_path)
+    assert len(list(backups_dir.glob("petrol_station_pre_v0_*.db"))) == 1, "失败前仍要保留备份"
+    leftovers = [path.name for path in db_path.parent.iterdir()]
+    assert leftovers == ["petrol_station.db"], "工作副本必须清理，不得残留"
+
+
+def test_newer_database_version_is_rejected_without_changes(tmp_path):
+    db_path = tmp_path / "data" / "petrol_station.db"
+    backups_dir = tmp_path / "backups"
+    create_legacy_db(db_path)
+    connection = sqlite3.connect(db_path)
+    connection.execute(
+        "CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, description TEXT NOT NULL, applied_at TEXT NOT NULL)"
+    )
+    connection.execute(
+        "INSERT INTO schema_migrations(version, description, applied_at) VALUES (?, 'future', '2026-01-01')",
+        (migrations.CURRENT_SCHEMA_VERSION + 1,),
+    )
+    connection.commit()
+    connection.close()
+    original_bytes = db_path.read_bytes()
+
+    with pytest.raises(migrations.MigrationError):
+        migrations.ensure_schema_current(db_path, backups_dir)
+
+    assert db_path.read_bytes() == original_bytes
+    assert not list(backups_dir.glob("*.db"))
+
+
+def test_backup_name_carries_version_and_microsecond_timestamp(tmp_path):
+    db_path = tmp_path / "data" / "petrol_station.db"
+    backups_dir = tmp_path / "backups"
+    create_legacy_db(db_path)
+
+    migrations.ensure_schema_current(db_path, backups_dir)
+
+    (backup,) = list(backups_dir.glob("*.db"))
+    stem = backup.name[: -len(".db")]
+    prefix, _, timestamp = stem.partition("_pre_v0_")
+    assert prefix == "petrol_station"
+    assert len(timestamp) == len("20260731_120000_123456")
+    assert timestamp.replace("_", "").isdigit()
