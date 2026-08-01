@@ -20,6 +20,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from .analytics import build_analytics_v2, build_dashboard_summary, build_operational_analytics
+from .analytics_cache import load_analytics_v2, warm_async
 from .build_info import BUILD_ID
 from .business_days import split_order_workbook
 from .diagnostics import log_order_import_diagnostics
@@ -467,6 +468,7 @@ async def import_order_files(files: list[UploadFile] = File(...), station: Optio
 
     if not imported_days and outcomes:
         raise HTTPException(status_code=400, detail=["没有可导入的订单明细，请检查文件格式。"])
+    _warm_v2_analytics(station_name)
     return {
         "files": outcomes,
         "business_days": [
@@ -682,6 +684,8 @@ def smart_import_commit(request: SmartImportCommitRequest) -> dict:
             files.append({**_smart_import_public_item(item), "status": "skipped", "messages": [f"导入失败：{str(exc).splitlines()[0][:300]}"]})
     waiting = sorted(day for day in successful_shift_dates if day not in successful_order_dates and load_business_day_workbook(day, station_name) is None)
     imported_count = sum(1 for item in files if item["status"] == "imported")
+    if imported_count:
+        _warm_v2_analytics(station_name)
     try:
         remove_preview(request.preview_id)
     except PermissionError as exc:
@@ -781,6 +785,7 @@ def delete_import(batch_id: str) -> dict:
     result = delete_import_batch(batch_id, station)
     if result is None:
         raise HTTPException(status_code=404, detail="导入批次不存在。")
+    _warm_v2_analytics(station)
     flags = business_day_data_flags([item["business_date"] for item in result["business_dates"]], station)
     return {
         **result,
@@ -802,9 +807,11 @@ _SUPPLEMENT_CATEGORIES = {"non_oil", "price_detail", "recharge_adjustment", "pay
 @app.post("/api/business-days/{business_date}/confirm-shift-report")
 def confirm_shift_report_endpoint(business_date: str, request: ConfirmShiftReportRequest | None = None) -> dict:
     try:
-        return confirm_shift_report(business_date, (request.confirmed_by if request else ""), _active_station())
+        result = confirm_shift_report(business_date, (request.confirmed_by if request else ""), _active_station())
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
+    _warm_v2_analytics(_active_station())
+    return result
 
 
 @app.post("/api/business-days/{business_date}/skip-shift-report")
@@ -1128,6 +1135,16 @@ def _v2_mask(business_id: str) -> str:
 
 
 def _load_v2_analytics(station: str, requested_cutoff: str | None) -> dict:
+    # 进程内 LRU 记忆化：数据修订签名未变时复用上次构建结果，避免翻页/搜索全量重算。
+    return load_analytics_v2(station, requested_cutoff, _build_v2_analytics)
+
+
+def _warm_v2_analytics(station: str) -> None:
+    """数据写入成功后后台预热默认 cutoff 的分析结果。"""
+    warm_async(station, _build_v2_analytics)
+
+
+def _build_v2_analytics(station: str, requested_cutoff: str | None) -> dict:
     # 查询本身限定 <= requested，不读取未来业务日；confirmed 与 unconfirmed 分开加载。
     days = analytics_business_days(station, cutoff=requested_cutoff)
     confirmed_meta = [item for item in days if item["status"] == "confirmed"]
