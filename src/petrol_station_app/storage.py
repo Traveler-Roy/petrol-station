@@ -379,6 +379,9 @@ def init_database() -> None:
             connection.execute("ALTER TABLE report_batches ADD COLUMN needs_regeneration INTEGER NOT NULL DEFAULT 0")
         _scope_order_record_uniqueness_to_business_day(connection)
         _repair_reference_business_day_links(connection)
+    # sqlite3 的 with 只负责提交/回滚，不会关闭连接。Windows 不允许替换被占用
+    # 句柄的文件（os.replace → WinError 5），迁移前必须显式关闭。
+    connection.close()
     # 旧库视为版本 0；版本化迁移（备份→工作副本→校验→原子替换）由 migrations 模块负责。
     from .migrations import ensure_schema_current
 

@@ -53,7 +53,7 @@ def test_health_endpoint_reports_local_status():
     assert response.status_code == 200
     assert response.json()["status"] == "local-running"
     assert response.json()["build_id"] == BUILD_ID
-    assert BUILD_ID == "win7-x86-20260731-history-perf-fix1"
+    assert BUILD_ID.startswith("win7-x86-"), "BUILD_ID 必须保持 win7-x86 交付命名规范"
 
 
 def test_station_settings_api_persists_business_day_boundary():

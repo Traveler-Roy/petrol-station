@@ -801,7 +801,9 @@ def test_desktop_launcher_logs_build_identity_in_windowed_process(tmp_path):
     )
 
     log_text = (tmp_path / "runtime" / "desktop.log").read_text(encoding="utf-8")
-    assert "BUILD_ID=win7-x86-20260731-history-perf-fix1" in log_text.splitlines()
+    from petrol_station_app.build_info import BUILD_ID
+
+    assert f"BUILD_ID={BUILD_ID}" in log_text.splitlines()
 
 
 def test_windowed_launcher_supports_a_configurable_local_port(monkeypatch):
