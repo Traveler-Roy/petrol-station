@@ -254,6 +254,31 @@ def test_analytics_detail_still_excludes_phone(seeded_station):
     assert "手机号" not in text
 
 
+def test_reveal_accepts_masked_customer_id_from_list(seeded_station):
+    """前端只持有列表返回的脱敏 C- 标识，reveal 必须能用它路由到原始客户。"""
+    token = setup_and_authorize()
+    listing = client.get("/api/analytics/customers?search=P1")
+    assert listing.status_code == 200
+    masked_id = listing.json()["items"][0]["customer_id"]
+    assert masked_id.startswith("C-")
+    assert masked_id != "P1"
+
+    response = reveal(masked_id, token)
+
+    assert response.status_code == 200
+    payload = response.json()
+    assert payload["phone"] == "13800000002"
+    assert payload["customer_id"] == masked_id
+    # 审计记录解析后的原始客户业务 ID，且不包含手机号原值
+    success_events = [
+        event for event in security.audit_events()
+        if event["action"] == "phone_reveal" and event["result"] == "success"
+    ]
+    assert success_events[-1]["customer_business_id"] == "P1"
+    audit_dump = json.dumps(security.audit_events(), ensure_ascii=False)
+    assert "13800000002" not in audit_dump
+
+
 def test_admin_reset_page_is_served(seeded_station):
     response = client.get("/admin/pin-reset")
     assert response.status_code == 200

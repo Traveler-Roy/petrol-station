@@ -311,7 +311,7 @@ def test_dashboard_shell_matches_approved_concept_structure():
         "完成今天的工作",
         "支付方式占比",
         "经营分析",
-        "销量趋势与 7 日预测",
+        "数据可信度",
         "下载全部",
     ]:
         assert text in html
@@ -599,10 +599,7 @@ def test_today_switches_from_workflow_to_completed_visual_results():
     assert "business-day-select" in html
     assert 'data-view="analytics"' in html
     assert 'data-target-view="analytics"' in html
-    assert "dashboard-analytics" in html
-    assert "销量趋势与 7 日预测" in html
-    assert "会员 RFM 分析" in html
-    assert "高价值会员提醒" in html
+    assert "analytics-quality-bar" in html
     assert "workflow-generate-reports" in js
     assert "top-report-links" not in html
     assert "top-report-folder" not in html
@@ -637,11 +634,9 @@ def test_today_switches_from_workflow_to_completed_visual_results():
     assert "function closeChartDetail" in js
     assert "loadCurrentDashboard" in js
     assert "loadDashboardDays" in js
-    assert "renderAnalytics" in js
+    assert "loadAnalyticsView" in js
     assert "triggerReportDownloads" in js
     assert "renderTopReportLinks" not in js
-    assert "member-detail" in js
-    assert "basis_days" in js
     assert "/api/business-days" in js
     assert "/api/business-days/" in js
     assert "renderChartDetail" in js
@@ -826,95 +821,198 @@ def test_history_sources_render_shift_report_rows_and_reuse_batch_deletion():
         assert text in delete_block
 
 
-def test_analytics_view_is_a_kpi_dashboard_with_handwritten_svg_trend_chart():
+def test_analytics_v2_view_has_ordered_sections_and_no_v1_wording():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
-    css = (STATIC / "styles.css").read_text(encoding="utf-8")
     js = (STATIC / "app.js").read_text(encoding="utf-8")
 
+    analytics_panel = html.split('data-view="analytics"')[1].split('<section class="view-panel"', 1)[0]
+
+    # 信息架构按基线顺序：数据可信度→摘要→对比→透明结论→五类客户卡→名单→抽屉→临时观察
+    ordered_ids = [
+        "analytics-quality-bar",
+        "analytics-summary-grid",
+        "analytics-comparison",
+        "analytics-insights",
+        "analytics-segment-cards",
+        "analytics-customer-list",
+        "analytics-customer-drawer",
+        "analytics-temporary",
+    ]
+    positions = [analytics_panel.index(f'id="{section_id}"') for section_id in ordered_ids]
+    assert positions == sorted(positions)
+
     for text in [
-        "analytics-kpi-grid",
-        "analytics-kpi-days",
-        "analytics-kpi-volume",
-        "analytics-kpi-amount",
-        "analytics-kpi-members",
-        "forecast-chart",
+        "数据可信度",
+        "近期经营摘要",
+        "最近 7 个业务日 vs 此前 7 个业务日",
+        "变化结论与依据",
+        "客户经营",
+        "客户名单",
+        "临时观察",
+        'id="analytics-search"',
+        'id="analytics-segment-filter"',
+        'id="analytics-sort-by"',
+        'id="analytics-sort-order"',
+        'id="analytics-prev-page"',
+        'id="analytics-next-page"',
+        'id="analytics-page-info"',
+    ]:
+        assert text in analytics_panel
+
+    # V1 措辞与结构必须消失：销量预测主角、RFM、高价值会员、旧 Tab、member-row 网格
+    for text in [
+        "销量预测",
+        "销量趋势与 7 日预测",
+        "RFM",
+        "高价值会员",
+        "会员分析",
+        "analytics-tab",
+        "data-analytics-section",
         "forecast-card",
+        "forecast-chart",
+        "rfm-segments",
+        "member-row",
+        "member-list",
+        "analytics-kpi-grid",
+        "high-value-members",
     ]:
-        assert text in html
+        assert text not in analytics_panel
 
     for text in [
-        "function renderAnalytics",
-        "function renderForecastChart",
-        "function renderForecastBarChart",
-        "function setAnalyticsKpi",
-        "forecast?.history",
-        "短期客户榜 · 样本",
-        "RFM 分层",
-        "rfm-card",
-        "member-table-head",
+        "setAnalyticsTab",
+        "renderForecastChart",
+        "renderForecastBarChart",
+        "setAnalyticsKpi",
+        "renderAnalytics(analytics",
         "member-detail",
-        "forecast-gridline",
-        "forecast-axis-label",
-        "forecast-chart-notice",
-        "includes_unconfirmed",
+        "rfm-status",
+        "高价值会员",
+        "RFM 分层",
+    ]:
+        assert text not in js
+
+
+def test_analytics_v2_loads_on_demand_with_stale_response_guards():
+    js = (STATIC / "app.js").read_text(encoding="utf-8")
+
+    # 按需加载：进入经营分析视图才请求分析接口
+    assert 'if (targetView === "analytics") loadAnalyticsView();' in js
+    assert 'fetchJson(`/api/analytics/overview' in js
+    assert 'fetchJson(`/api/analytics/customers?' in js
+
+    # 今日工作链路不拉取经营分析 V2 接口
+    load_day = js.split("async function loadDashboardDay(value)", 1)[1].split("function ", 1)[0]
+    assert "?include_analytics=false" in load_day
+    assert "/api/analytics" not in load_day
+
+    # request token + AbortController 丢弃过期响应
+    for text in [
+        "AbortController",
+        "PetrolAnalyticsUI.beginRequest(analyticsV2,",
+        "PetrolAnalyticsUI.isCurrentRequest(analyticsV2,",
+        "analyticsControllers[scope].abort()",
+        'error.name === "AbortError"',
     ]:
         assert text in js
 
+    # 快速切换业务日：分析页打开时按新截止业务日重载
+    assert "if (analyticsViewIsActive()) loadAnalyticsView();" in js
+
+    # 站点切换清空列表/详情/PIN 授权/手机号原值
+    station_block = js.split("async function switchActiveStation", 1)[1].split("function ", 1)[0]
+    assert "resetAnalyticsForStationSwitch();" in station_block
+    reset_block = js.split("function resetAnalyticsForStationSwitch", 1)[1].split("function ", 1)[0]
     for text in [
-        ".analytics-kpi-grid",
-        ".forecast-chart",
-        ".forecast-chart-svg",
-        ".forecast-chart-notice",
-        ".forecast-gridline",
-        ".forecast-axis-label",
-        ".mode-badge",
-        ".rfm-card",
-        ".import-row",
-        ".day-chip",
+        "analyticsAbortAll()",
+        '"/api/security/pin/authorization"',
+        "PetrolAnalyticsUI.applyStationSwitch(analyticsV2)",
+        "closeAnalyticsPinDialog()",
+        "closeAnalyticsCustomerDrawer()",
     ]:
-        assert text in css
+        assert text in reset_block
 
 
-def test_analytics_forecast_chart_is_a_full_width_large_svg():
-    html = (STATIC / "index.html").read_text(encoding="utf-8")
-    css = (STATIC / "styles.css").read_text(encoding="utf-8")
+def test_analytics_v2_customer_data_is_rendered_via_dom_text_not_html():
     js = (STATIC / "app.js").read_text(encoding="utf-8")
 
-    analytics_panel = html.split('data-view="analytics"')[1]
-    assert analytics_panel.index("forecast-card") < analytics_panel.index("会员 RFM 分析")
-
-    analytics_css = css.split(".analytics-view .dashboard-analytics")[1]
-    assert "grid-column: 1 / -1" in analytics_css
-    assert "height: 340px" in css
-    assert "min-width: 720px" in css
-    assert "overflow-x: auto" in css
-
-    assert 'viewBox="0 0 ${width} ${height}"' in js
-    assert "const height = 340" in js
-    assert "tickMax" in js
-    assert "样本含 ${pendingDays} 天未确认接班数据，仅供参考" in js
+    # 经营分析 V2 区块内客户相关文本一律 DOM 构建，禁止 innerHTML 拼接注入面
+    block = js.split("经营分析 V2：按需加载", 1)[1].split("async function generateReports", 1)[0]
+    assert "innerHTML" not in block
+    assert ".textContent" in block
+    assert "document.createElement" in block
 
 
-def test_analytics_view_shows_text_fallbacks_when_forecast_history_is_insufficient():
+def test_analytics_v2_drawer_has_escape_focus_trap_and_focus_restore():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     js = (STATIC / "app.js").read_text(encoding="utf-8")
+
+    drawer = html.split('id="analytics-customer-drawer"')[1].split("</aside>")[0]
+    assert 'role="dialog"' in drawer or 'role="dialog"' in html.split('id="analytics-customer-drawer"')[0].rsplit("<aside", 1)[1]
+    assert 'aria-modal="true"' in html
+    assert 'id="analytics-drawer-close"' in html
 
     for text in [
-        "样本天数",
-        "analytics-kpi-days-note",
+        "analyticsCustomerTrigger = document.activeElement",
+        "analyticsCustomerTrigger.focus()",
+        "function trapAnalyticsDrawerFocus",
+        "function analyticsDrawerIsOpen",
+        "closeAnalyticsCustomerDrawer();",
+        'event.key === "Escape"',
+        "PetrolAnalyticsUI.nextFocusIndex",
+    ]:
+        assert text in js
+
+
+def test_analytics_v2_pin_flow_protects_phone_and_never_persists_secrets():
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    js = (STATIC / "app.js").read_text(encoding="utf-8")
+    module = (STATIC / "analytics-ui.js").read_text(encoding="utf-8")
+
+    for text in [
+        'id="analytics-pin-dialog"',
+        'id="analytics-pin-input"',
+        'id="analytics-pin-confirm"',
+        'id="analytics-pin-submit"',
+        "站长 PIN 验证",
     ]:
         assert text in html
 
     for text in [
-        "样本不足",
-        "样本含 ${pendingDays} 天未确认接班数据",
-        "样本不足 7 天，仅供参考",
-        "forecast?.pending_days",
-        "forecast?.includes_unconfirmed",
-        "!days.length && !history.length",
-        "renderForecastBarChart(bars)",
+        "/api/security/pin/status",
+        "/api/security/pin/setup",
+        "/api/security/pin/verify",
+        "/phone/reveal",
+        "Authorization: `Bearer ${analyticsV2.pinToken}`",
+        "首次设置站长 PIN",
+        "查看完整手机号",
+        "已保护",
+        "PetrolAnalyticsUI.clearPinAuthorization",
+        "PetrolAnalyticsUI.applyPinAuthorization",
+        "scheduleAnalyticsPinExpiry",
     ]:
         assert text in js
+
+    # 手机号原值不落任何持久层与隐藏 DOM
+    assert "localStorage" not in js
+    assert "sessionStorage" not in js
+    assert "maskPhoneDisplay" in module
+
+    # 关闭详情即清手机号原值
+    close_block = js.split("function closeAnalyticsCustomerDrawer", 1)[1].split("function ", 1)[0]
+    assert 'analyticsV2.revealedPhone = "";' in close_block
+
+
+def test_analytics_v2_unavailable_segment_renders_disabled_card_with_reason():
+    module = (STATIC / "analytics-ui.js").read_text(encoding="utf-8")
+    js = (STATIC / "app.js").read_text(encoding="utf-8")
+    css = (STATIC / "styles.css").read_text(encoding="utf-8")
+
+    # 流失关注等 available=false 的分类：禁用卡 + 原因，不可点击、不出名单
+    assert "segmentCardsModel" in module
+    assert "available = info.available !== false" in module
+    assert "analytics-segment-card disabled" in js
+    assert 'aria-disabled' in js
+    assert ".analytics-segment-card.disabled" in css
 
 
 def test_static_ui_has_report_history_and_log_rendering():
@@ -1262,11 +1360,11 @@ def test_settings_view_manages_stations_with_counts_and_delete_protection():
     assert ".station-badge" in css
 
 
-def test_static_assets_bump_cache_buster_to_history_perf_fix_build():
+def test_static_assets_bump_cache_buster_to_analytics_v2_ui_build():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
 
-    assert html.count("v=20260731-history-perf-fix1") == 3
-    assert "v=20260730-shift-source-fix1" not in html
+    assert html.count("v=20260731-analytics-v2-ui1") == 4
+    assert "v=20260731-history-perf-fix1" not in html
 
 
 def test_workflow_includes_live_order_dashboard_preview():
@@ -1454,43 +1552,33 @@ def test_dashboard_alerts_show_top_three_with_link_to_full_view():
         assert text in css
 
 
-def test_analytics_view_has_forecast_and_members_tabs():
+def test_analytics_v2_view_has_no_tabs_and_loads_module_before_app():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     css = (STATIC / "styles.css").read_text(encoding="utf-8")
     js = (STATIC / "app.js").read_text(encoding="utf-8")
 
-    analytics_panel = html.split('data-view="analytics"')[1].split('<section class="view-panel"')[0]
-    for text in [
-        'class="analytics-tabs"',
-        'data-analytics-tab="forecast"',
-        'data-analytics-tab="members"',
-        'data-analytics-section="forecast"',
-        'data-analytics-section="members"',
-        "销量预测",
-        "会员分析",
-    ]:
-        assert text in analytics_panel
+    analytics_panel = html.split('data-view="analytics"')[1].split('<section class="view-panel"', 1)[0]
+    # 旧“销量预测 / 会员分析”Tab 已移除，页面为单列顺序布局
+    for text in ["analytics-tabs", "data-analytics-tab", "data-analytics-section"]:
+        assert text not in analytics_panel
 
-    # KPI 卡行与通栏预测图属“销量预测”，RFM 与高价值会员属“会员分析”
-    forecast_section = analytics_panel.split('data-analytics-section="forecast"')[1].split('data-analytics-section="members"')[0]
-    members_section = analytics_panel.split('data-analytics-section="members"')[1]
-    for text in ["analytics-kpi-grid", "forecast-card"]:
-        assert text in forecast_section
-    for text in ["会员 RFM 分析", "高价值会员提醒"]:
-        assert text in members_section
-    assert "analytics-kpi-grid" not in members_section
-    assert "forecast-card" not in members_section
+    # 纯状态模块先于 app.js 加载，供 Node 单测与浏览器共用
+    assert html.index("/analytics-ui.js") < html.index("/app.js")
+    assert "PetrolAnalyticsUI.createState()" in js
 
     for text in [
-        "function setAnalyticsTab",
-        "[data-analytics-tab]",
-        "[data-analytics-section]",
-        "section.hidden = section.dataset.analyticsSection !== target",
-        'setAnalyticsTab(analyticsTab.dataset.analyticsTab)',
+        ".analytics-quality-bar",
+        ".analytics-summary-grid",
+        ".analytics-comparison-row",
+        ".analytics-insight",
+        ".analytics-segment-card",
+        ".analytics-customer-row",
+        ".analytics-customer-drawer",
+        ".analytics-pin-dialog",
+        ".analytics-pagination",
+        "@media (max-width: 900px)",
+        "prefers-reduced-motion",
     ]:
-        assert text in js
-
-    for text in [".analytics-tabs", ".analytics-tab", ".analytics-tab.active"]:
         assert text in css
 
 

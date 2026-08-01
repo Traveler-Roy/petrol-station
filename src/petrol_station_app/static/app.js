@@ -124,19 +124,8 @@ function showView(view, updateUrl) {
   if (targetView === "history" && typeof loadBusinessDayHistory === "function") loadBusinessDayHistory();
   if (targetView === "settings") loadStationSettings();
   if (targetView === "imports") loadImportBatches();
-}
-
-// 经营分析页内 Tab：销量预测 / 会员分析。
-function setAnalyticsTab(tab) {
-  const target = tab === "members" ? "members" : "forecast";
-  document.querySelectorAll("[data-analytics-tab]").forEach((button) => {
-    const active = button.dataset.analyticsTab === target;
-    button.classList.toggle("active", active);
-    button.setAttribute("aria-selected", String(active));
-  });
-  document.querySelectorAll("[data-analytics-section]").forEach((section) => {
-    section.hidden = section.dataset.analyticsSection !== target;
-  });
+  // 经营分析按需加载：只有进入该视图才请求 /api/analytics/*。
+  if (targetView === "analytics") loadAnalyticsView();
 }
 
 // 数据中心枢纽卡数量徽标：进入时拉取渲染，拉取失败则不显示数字、不报错。
@@ -202,7 +191,9 @@ async function fetchJson(url, options) {
     } catch {
       // keep HTTP message
     }
-    throw new Error(message);
+    const error = new Error(message);
+    error.status = response.status;
+    throw error;
   }
   return response.json();
 }
@@ -629,9 +620,11 @@ async function switchActiveStation(name) {
     });
     renderStationSettings(response.settings);
     setStationSwitchStatus("success", `已切换到站点 ${name}`);
+    resetAnalyticsForStationSwitch();
     await loadCurrentDashboard();
     await loadImportBatches();
     await loadReportHistory();
+    if (analyticsViewIsActive()) loadAnalyticsView();
   } catch (error) {
     if (select) select.value = previous;
     setStationSwitchStatus("error", `站点切换失败：${error.message}`);
@@ -655,7 +648,6 @@ function renderDashboardPayload(payload) {
     renderSummary(null);
     renderHero(null);
     renderTrendChart(null, null);
-    renderAnalytics(null);
     renderReconciliation([]);
     renderSourceBatches([]);
     renderShiftReportPanel();
@@ -673,7 +665,6 @@ function renderDashboardPayload(payload) {
   renderSummary(payload.summary);
   renderHero(payload);
   renderTrendChart(payload.analytics, payload.summary);
-  renderAnalytics(payload.analytics);
   renderReconciliation(payload.reconciliation || []);
   renderSourceBatches(payload.source_batches || []);
   renderShiftReportPanel();
@@ -2165,145 +2156,856 @@ function renderReconciliation(checks, targetId = "reconciliation-list") {
   }).join("");
 }
 
-function setAnalyticsKpi(id, value) {
-  const node = el(id);
-  if (!node) return;
-  const parsed = Number(value);
-  node.textContent = value === null || value === undefined || !Number.isFinite(parsed) ? "--" : money.format(parsed);
+// ===== 经营分析 V2：按需加载、过期响应丢弃、脱敏名单、受控手机号查看 =====
+const analyticsV2 = PetrolAnalyticsUI.createState();
+const analyticsControllers = { overview: null, customers: null, detail: null };
+let analyticsCustomerTrigger = null;
+let analyticsPinTrigger = null;
+let analyticsPinMode = "verify";
+let analyticsPinBusy = false;
+let analyticsPinExpiryTimer = null;
+let analyticsSearchTimer = null;
+let analyticsControlsReady = false;
+
+const ANALYTICS_METRIC_LABELS = {
+  fuel_paid_amount: { label: "油品实收", unit: "元" },
+  fuel_order_count: { label: "油品订单数", unit: "单" },
+  volume_liters: { label: "加油量", unit: "升" },
+  average_ticket: { label: "平均客单", unit: "元" },
+  average_volume_per_order: { label: "平均每单升数", unit: "升" },
+  fuel_gross_amount: { label: "挂牌金额", unit: "元" },
+  discount_amount: { label: "优惠金额", unit: "元" },
+  discount_rate: { label: "优惠率", unit: "" },
+  recharge_amount: { label: "充值金额", unit: "元" },
+  repeat_customer_count: { label: "复购客户数", unit: "人" },
+};
+
+function analyticsNode(tagName, className, text) {
+  const node = document.createElement(tagName);
+  if (className) node.className = className;
+  if (text !== undefined && text !== null) node.textContent = String(text);
+  return node;
 }
 
-function renderForecastBarChart(bars) {
-  const width = 960;
-  const height = 340;
-  const top = 34;
-  const bottom = 46;
-  const left = 64;
-  const right = 16;
-  const plotWidth = width - left - right;
-  const plotHeight = height - top - bottom;
-  const maxValue = Math.max(...bars.map((bar) => bar.value), 1);
-  // 向上取整到一个好读的最大刻度，网格线按 4 等分。
-  const tickMax = Math.ceil(maxValue / 100) * 100 || 1;
-  const gridlines = [0, 0.25, 0.5, 0.75, 1].map((ratio) => {
-    const y = height - bottom - ratio * plotHeight;
-    const label = money.format(tickMax * ratio);
-    return `<line class="forecast-gridline" x1="${left}" y1="${y.toFixed(1)}" x2="${width - right}" y2="${y.toFixed(1)}" />
-    <text class="forecast-axis-label" x="${left - 10}" y="${(y + 4).toFixed(1)}" text-anchor="end">${label}</text>`;
-  }).join("");
-  const slot = plotWidth / bars.length;
-  const barWidth = Math.min(56, slot * 0.55);
-  const content = bars.map((bar, index) => {
-    const barHeight = Math.max(2, (bar.value / tickMax) * plotHeight);
-    const x = left + slot * index + (slot - barWidth) / 2;
-    const y = height - bottom - barHeight;
-    const centerX = (x + barWidth / 2).toFixed(1);
-    const stroke = bar.predicted ? ' stroke="#0a7d3a" stroke-dasharray="4 3"' : "";
-    return `<g>
-      <rect class="forecast-bar${bar.predicted ? " predicted" : ""}" x="${x.toFixed(1)}" y="${y.toFixed(1)}" width="${barWidth.toFixed(1)}" height="${barHeight.toFixed(1)}" rx="4" fill="${bar.predicted ? "#bfe6d0" : "#0a7d3a"}"${stroke}><title>${bar.date}：${money.format(bar.value)} 升${bar.predicted ? "（预测）" : ""}</title></rect>
-      <text class="forecast-bar-value" x="${centerX}" y="${(y - 6).toFixed(1)}" text-anchor="middle">${money.format(bar.value)}</text>
-      <text class="forecast-bar-date" x="${centerX}" y="${height - bottom + 22}" text-anchor="middle">${bar.date.slice(5)}</text>
-    </g>`;
-  }).join("");
-  return `<svg class="forecast-chart-svg" viewBox="0 0 ${width} ${height}" role="img" aria-label="销量趋势与预测柱状图">${gridlines}${content}</svg>
-  <div class="forecast-chart-legend"><span><i class="legend-swatch actual"></i>实际销量</span><span><i class="legend-swatch predicted"></i>未来 7 日预测</span></div>`;
+function analyticsMetricText(key, value) {
+  const meta = ANALYTICS_METRIC_LABELS[key] || { unit: "" };
+  if (value === null || value === undefined || !Number.isFinite(Number(value))) return "—";
+  if (key === "discount_rate") return `${(Number(value) * 100).toFixed(2)}%`;
+  return `${money.format(Number(value))}${meta.unit ? ` ${meta.unit}` : ""}`;
 }
 
-function renderForecastChart(forecast) {
-  const target = el("forecast-chart");
-  const status = el("forecast-status");
-  if (status) status.textContent = forecast?.message || "等待历史数据";
+function analyticsViewIsActive() {
+  const panel = document.querySelector('[data-view="analytics"]');
+  return Boolean(panel && panel.classList.contains("active"));
+}
+
+// 每个请求域独立的 AbortController + 序号：新请求中止并丢弃旧响应。
+function analyticsBeginScope(scope) {
+  if (analyticsControllers[scope]) {
+    try { analyticsControllers[scope].abort(); } catch { /* 忽略重复中止 */ }
+  }
+  const controller = typeof AbortController !== "undefined" ? new AbortController() : null;
+  analyticsControllers[scope] = controller;
+  return {
+    token: PetrolAnalyticsUI.beginRequest(analyticsV2, scope),
+    options: controller ? { signal: controller.signal } : undefined,
+  };
+}
+
+function analyticsAbortAll() {
+  Object.keys(analyticsControllers).forEach((scope) => {
+    if (analyticsControllers[scope]) {
+      try { analyticsControllers[scope].abort(); } catch { /* 忽略重复中止 */ }
+      analyticsControllers[scope] = null;
+    }
+  });
+}
+
+function analyticsIsAbort(error) {
+  return Boolean(error && error.name === "AbortError");
+}
+
+function analyticsSetState(target, baseClass, stateClass, title, note) {
   if (!target) return;
-  const history = forecast?.history || [];
-  const days = forecast?.status === "ready" ? forecast.days || [] : [];
-  if (!days.length && !history.length) {
-    target.className = "forecast-chart empty-state";
-    renderEmptyState(
-      target,
-      "需要至少 3 个业务日",
-      "继续完成每天的订单导入和确认后，这里会显示销量趋势与预测。",
-    );
+  target.className = `${baseClass} ${stateClass || ""}`.trim();
+  target.textContent = "";
+  target.append(analyticsNode("strong", "", title), analyticsNode("span", "", note));
+}
+
+function analyticsRetryButton(scope) {
+  const button = analyticsNode("button", "secondary-button", "重试");
+  button.type = "button";
+  button.dataset.analyticsRetry = scope;
+  return button;
+}
+
+function renderAnalyticsLoading() {
+  if (el("analytics-quality-status")) el("analytics-quality-status").textContent = "正在加载…";
+  analyticsSetState(el("analytics-quality-bar"), "analytics-quality-bar", "empty-state", "正在加载", "读取本站已确认业务日与数据质量。");
+  analyticsSetState(el("analytics-summary-grid"), "analytics-summary-grid", "empty-state", "正在加载", "近期经营摘要计算中。");
+  analyticsSetState(el("analytics-comparison"), "analytics-comparison-grid", "empty-state", "正在加载", "对比最近 7 个与此前 7 个已确认业务日。");
+  analyticsSetState(el("analytics-insights"), "analytics-insights", "empty-state", "正在加载", "透明结论生成中。");
+  analyticsSetState(el("analytics-temporary"), "analytics-temporary", "empty-state", "正在加载", "读取未确认业务日数据。");
+  renderAnalyticsSegmentCards(null);
+}
+
+function renderAnalyticsOverviewError(error) {
+  if (el("analytics-quality-status")) el("analytics-quality-status").textContent = "加载失败";
+  const bar = el("analytics-quality-bar");
+  if (bar) {
+    analyticsSetState(bar, "analytics-quality-bar", "empty-state", "经营分析加载失败", friendlyErrorMessage(error));
+    bar.appendChild(analyticsRetryButton("overview"));
+  }
+}
+
+function renderAnalyticsQuality(payload) {
+  const quality = payload.data_quality || {};
+  const temporary = payload.temporary_observations || {};
+  const bar = el("analytics-quality-bar");
+  if (!bar) return;
+  if (!quality.confirmed_day_count) {
+    analyticsSetState(bar, "analytics-quality-bar", "empty-state", "暂无已确认业务日", "完成订单导入与班报确认后，这里才会生成正式分析；未确认数据见下方临时观察。");
     return;
   }
-  const bars = [
-    ...history.map((item) => ({ date: item.date, value: num(item.total_volume_liters), predicted: false })),
-    ...days.map((item) => ({ date: item.date, value: num(item.predicted_volume_liters), predicted: true })),
+  if (el("analytics-quality-status")) {
+    el("analytics-quality-status").textContent = quality.sample_sufficient ? "样本充足" : "样本不足，仅供观察";
+  }
+  bar.className = "analytics-quality-bar";
+  bar.textContent = "";
+  const items = [
+    ["截止业务日", quality.cutoff || "—"],
+    ["已确认业务日", `${quality.confirmed_day_count} 天`],
+    ["未确认业务日", `${Number(temporary.unconfirmed_day_count || 0)} 天`],
+    ["自然日跨度", `${Number(quality.natural_span_days || 0)} 天`],
+    ["缺失业务日", `${Number(quality.missing_count || 0)} 天`],
+    ["客户识别覆盖率", quality.identified_coverage_rate == null ? "—" : `${(Number(quality.identified_coverage_rate) * 100).toFixed(2)}%`],
   ];
-  const pendingDays = num(forecast?.pending_days);
-  const notice = forecast?.includes_unconfirmed || pendingDays > 0
-    ? `<div class="forecast-chart-notice">样本含 ${pendingDays} 天未确认接班数据，仅供参考</div>`
-    : "";
-  target.className = "forecast-chart";
-  target.innerHTML = notice + renderForecastBarChart(bars);
+  items.forEach(([label, value]) => {
+    const chip = analyticsNode("div", "analytics-quality-item");
+    chip.append(analyticsNode("span", "analytics-quality-label", label), analyticsNode("strong", "", value));
+    bar.appendChild(chip);
+  });
+  const missing = Array.isArray(quality.missing_dates) ? quality.missing_dates : [];
+  if (missing.length) {
+    const note = analyticsNode("p", "analytics-quality-missing", `缺失日期：${missing.join("、")}`);
+    bar.appendChild(note);
+  }
+  if (!quality.sample_sufficient) {
+    const warning = analyticsNode("p", "analytics-sample-warning", "样本不足，仅供观察：正式对比至少需要 14 个已确认业务日。");
+    bar.appendChild(warning);
+  }
 }
 
-function renderAnalytics(analytics) {
-  const forecast = analytics?.forecast;
-  const rfm = analytics?.rfm;
-  const highValue = analytics?.high_value_members;
-  const history = forecast?.history || [];
-  const forecastDays = forecast?.status === "ready" ? forecast.days || [] : [];
-  const avgVolume = history.length ? history.reduce((sum, day) => sum + num(day.total_volume_liters), 0) / history.length : null;
-  const totalMembers = (rfm?.segments || []).reduce((sum, segment) => sum + num(segment.count), 0);
-  const pendingDays = num(forecast?.pending_days);
-  const kpiGrid = document.querySelector(".analytics-kpi-grid");
-  if (kpiGrid) kpiGrid.hidden = history.length === 0;
-  setAnalyticsKpi("analytics-kpi-days", history.length || rfm?.basis_days || null);
-  const kpiDaysNote = el("analytics-kpi-days-note");
-  if (kpiDaysNote) kpiDaysNote.textContent = pendingDays > 0 ? `样本含 ${pendingDays} 天未确认接班数据` : "有订单数据的业务日（均已确认）";
-  setAnalyticsKpi("analytics-kpi-volume", avgVolume);
-  const kpiAmount = el("analytics-kpi-amount");
-  if (kpiAmount) kpiAmount.textContent = forecastDays.length ? money.format(forecastDays[0].predicted_paid_amount) : "样本不足";
-  setAnalyticsKpi("analytics-kpi-members", totalMembers || null);
-  renderForecastChart(forecast);
-  const rfmStatus = el("rfm-status");
-  const rfmSegments = el("rfm-segments");
-  if (rfmStatus && rfmSegments) {
-    const shortTerm = rfm?.analysis_mode === "short_term";
-    rfmStatus.textContent = rfm?.basis_days
-      ? (shortTerm ? `短期客户榜 · 样本 ${rfm.basis_days} 天 · 样本不足 7 天，仅供参考` : "RFM 分层")
-      : (rfm?.message || "等待订单数据");
-    if ((rfm?.status === "ready" || rfm?.status === "short_term") && rfm.segments?.length) {
-      const totalCount = rfm.segments.reduce((sum, segment) => sum + num(segment.count), 0) || 1;
-      rfmSegments.className = "rfm-segments";
-      rfmSegments.innerHTML = rfm.segments.map((segment, index) => {
-        const ratio = Math.max(2, Math.round((num(segment.count) / totalCount) * 100));
-        return `<div class="rfm-card">
-          <div class="rfm-card-head"><strong>${segment.name}</strong><span>${ratio}%</span></div>
-          <div class="rfm-card-bar"><i style="width:${ratio}%;background:${palette[index % palette.length]}"></i></div>
-          <div class="rfm-card-meta"><span>${segment.count} 人</span><small>${money.format(segment.amount)} 元</small></div>
-        </div>`;
-      }).join("");
+function renderAnalyticsSummary(payload) {
+  const grid = el("analytics-summary-grid");
+  if (!grid) return;
+  const quality = payload.data_quality || {};
+  if (!quality.confirmed_day_count) {
+    analyticsSetState(grid, "analytics-summary-grid", "empty-state", "暂无摘要", "没有已确认业务日数据。");
+    return;
+  }
+  const recentDates = quality.recent_dates || [];
+  if (el("analytics-summary-note")) {
+    el("analytics-summary-note").textContent = `最近 ${recentDates.length} 个已确认业务日${quality.sample_sufficient ? "" : " · 样本不足，仅供观察"}`;
+  }
+  const summary = payload.recent_summary || {};
+  const keys = ["fuel_paid_amount", "fuel_order_count", "volume_liters", "average_ticket", "average_volume_per_order", "discount_rate", "recharge_amount", "repeat_customer_count"];
+  grid.className = "analytics-summary-grid";
+  grid.textContent = "";
+  keys.forEach((key) => {
+    const meta = ANALYTICS_METRIC_LABELS[key];
+    const card = analyticsNode("div", "analytics-summary-item");
+    card.append(analyticsNode("span", "analytics-summary-label", meta.label), analyticsNode("strong", "", analyticsMetricText(key, summary[key])));
+    grid.appendChild(card);
+  });
+}
+
+function renderAnalyticsComparison(payload) {
+  const target = el("analytics-comparison");
+  if (!target) return;
+  const quality = payload.data_quality || {};
+  const comparison = payload.comparison || {};
+  if (el("analytics-comparison-note")) {
+    el("analytics-comparison-note").textContent = `最近 ${(quality.recent_dates || []).length} 个 vs 此前 ${(quality.previous_dates || []).length} 个已确认业务日`;
+  }
+  const keys = Object.keys(ANALYTICS_METRIC_LABELS).filter((key) => comparison[key]);
+  if (!keys.length) {
+    analyticsSetState(target, "analytics-comparison-grid", "empty-state", "暂无可对比数据", "需要至少一个已确认业务日。");
+    return;
+  }
+  target.className = "analytics-comparison-grid";
+  target.textContent = "";
+  keys.forEach((key) => {
+    const meta = ANALYTICS_METRIC_LABELS[key];
+    const change = comparison[key] || {};
+    const row = analyticsNode("div", "analytics-comparison-row");
+    row.appendChild(analyticsNode("strong", "analytics-comparison-label", meta.label));
+    row.appendChild(analyticsNode("span", "", `本期 ${analyticsMetricText(key, change.recent)}`));
+    row.appendChild(analyticsNode("span", "", `前期 ${analyticsMetricText(key, change.previous)}`));
+    let changeText = "—";
+    if (change.absolute_change !== null && change.absolute_change !== undefined) {
+      const absolute = key === "discount_rate" ? `${(Number(change.absolute_change) * 100).toFixed(2)} 个百分点` : `${money.format(Number(change.absolute_change))} ${meta.unit}`.trim();
+      const relative = change.relative_change === null || change.relative_change === undefined ? "" : `（${(Number(change.relative_change) * 100).toFixed(2)}%）`;
+      changeText = `${Number(change.absolute_change) > 0 ? "+" : ""}${absolute}${relative}`;
+    }
+    const changeNode = analyticsNode("span", "analytics-comparison-change", changeText);
+    if (Number(change.absolute_change) > 0) changeNode.classList.add("up");
+    if (Number(change.absolute_change) < 0) changeNode.classList.add("down");
+    row.appendChild(changeNode);
+    target.appendChild(row);
+  });
+}
+
+function renderAnalyticsInsights(payload) {
+  const list = el("analytics-insights");
+  if (!list) return;
+  const insights = Array.isArray(payload.insights) ? payload.insights : [];
+  if (!insights.length) {
+    analyticsSetState(list, "analytics-insights", "empty-state", "暂无结论", "当前数据不足以判断原因。");
+    return;
+  }
+  list.className = "analytics-insights";
+  list.textContent = "";
+  insights.forEach((insight) => {
+    const item = analyticsNode("li", insight.metric === "sample_size" ? "analytics-insight warning" : "analytics-insight");
+    item.appendChild(analyticsNode("span", "", insight.message || "当前数据不足以判断原因。"));
+    list.appendChild(item);
+  });
+}
+
+function renderAnalyticsSegmentCards(segments) {
+  const target = el("analytics-segment-cards");
+  if (!target) return;
+  target.textContent = "";
+  PetrolAnalyticsUI.segmentCardsModel(segments).forEach((card) => {
+    const node = card.available
+      ? analyticsNode("button", `analytics-segment-card${analyticsV2.segment === card.key ? " active" : ""}`)
+      : analyticsNode("div", "analytics-segment-card disabled");
+    if (card.available) {
+      node.type = "button";
+      node.dataset.analyticsSegment = card.key;
     } else {
-      rfmSegments.className = "rfm-segments empty-state";
-      rfmSegments.innerHTML = `<strong>暂无会员分析</strong><span>${rfm?.message || "上传订单后自动识别会员。"}</span>`;
+      node.setAttribute("aria-disabled", "true");
+    }
+    node.append(
+      analyticsNode("strong", "", card.label),
+      analyticsNode("span", "analytics-segment-count", card.available ? `${card.count} 位` : "未启用"),
+      analyticsNode("small", "", card.message || "暂无说明"),
+    );
+    target.appendChild(node);
+  });
+}
+
+function renderAnalyticsTemporary(payload) {
+  const target = el("analytics-temporary");
+  if (!target) return;
+  const observation = payload.temporary_observations || {};
+  const dates = Array.isArray(observation.dates) ? observation.dates : [];
+  if (!dates.length) {
+    analyticsSetState(target, "analytics-temporary", "empty-state", "没有未确认业务日数据", observation.message || "未确认数据会在这里单独展示。");
+    return;
+  }
+  target.className = "analytics-temporary";
+  target.textContent = "";
+  target.appendChild(analyticsNode("p", "analytics-temporary-message", observation.message || ""));
+  const metrics = analyticsNode("div", "analytics-temporary-metrics");
+  [
+    ["业务日", dates.join("、")],
+    ["油品实收", analyticsMetricText("fuel_paid_amount", observation.fuel_paid_amount)],
+    ["油品订单数", analyticsMetricText("fuel_order_count", observation.fuel_order_count)],
+    ["加油量", analyticsMetricText("volume_liters", observation.volume_liters)],
+    ["充值金额", analyticsMetricText("recharge_amount", observation.recharge_amount)],
+  ].forEach(([label, value]) => {
+    const item = analyticsNode("div", "analytics-temporary-item");
+    item.append(analyticsNode("span", "", label), analyticsNode("strong", "", value));
+    metrics.appendChild(item);
+  });
+  target.appendChild(metrics);
+}
+
+function renderAnalyticsOverview(payload) {
+  renderAnalyticsQuality(payload);
+  renderAnalyticsSummary(payload);
+  renderAnalyticsComparison(payload);
+  renderAnalyticsInsights(payload);
+  renderAnalyticsSegmentCards(payload.customer_segments || null);
+  renderAnalyticsTemporary(payload);
+}
+
+function renderAnalyticsCustomersLoading() {
+  if (el("analytics-customers-status")) el("analytics-customers-status").textContent = "正在加载客户名单…";
+  analyticsSetState(el("analytics-customer-list"), "analytics-customer-list", "empty-state", "正在加载", "客户名单读取中。");
+}
+
+function renderAnalyticsCustomersError(error) {
+  if (el("analytics-customers-status")) el("analytics-customers-status").textContent = "客户名单加载失败";
+  const list = el("analytics-customer-list");
+  if (list) {
+    analyticsSetState(list, "analytics-customer-list", "empty-state", "客户名单加载失败", friendlyErrorMessage(error));
+    list.appendChild(analyticsRetryButton("customers"));
+  }
+}
+
+function renderAnalyticsCustomers(payload) {
+  const list = el("analytics-customer-list");
+  if (!list) return;
+  const items = Array.isArray(payload.items) ? payload.items : [];
+  const total = Number(payload.total || 0);
+  analyticsV2.total = total;
+  analyticsV2.page = Number(payload.page || analyticsV2.page);
+  if (el("analytics-customers-status")) {
+    el("analytics-customers-status").textContent = total ? `共 ${total} 位可识别客户 · 截止 ${payload.cutoff || "—"} · 已脱敏` : "没有符合条件的客户";
+  }
+  if (!items.length) {
+    analyticsSetState(list, "analytics-customer-list", "empty-state", "没有符合条件的客户", "调整搜索或分类筛选后再试。");
+  } else {
+    list.className = "analytics-customer-list";
+    list.textContent = "";
+    items.forEach((item) => {
+      const row = analyticsNode("button", "analytics-customer-row");
+      row.type = "button";
+      row.dataset.analyticsCustomerId = item.customer_id;
+      const head = analyticsNode("span", "analytics-customer-head");
+      head.appendChild(analyticsNode("strong", "", item.customer_id));
+      (item.segments || []).forEach((segment) => {
+        head.appendChild(analyticsNode("i", "analytics-segment-chip", PetrolAnalyticsUI.segmentLabel(segment)));
+      });
+      const stats = analyticsNode(
+        "span",
+        "analytics-customer-stats",
+        `${Number(item.orders || 0)} 单 · 活跃 ${Number(item.active_days || 0)} 天 · 累计实收 ${money.format(Number(item.fuel_paid_amount || 0))} 元 · 最近消费 ${item.last_business_date || "—"}`,
+      );
+      row.append(head, stats);
+      list.appendChild(row);
+    });
+  }
+  const pages = PetrolAnalyticsUI.pageCount(total, analyticsV2.pageSize);
+  if (el("analytics-page-info")) el("analytics-page-info").textContent = `第 ${analyticsV2.page} / ${pages} 页 · 共 ${total} 位客户`;
+  if (el("analytics-prev-page")) el("analytics-prev-page").disabled = analyticsV2.page <= 1;
+  if (el("analytics-next-page")) el("analytics-next-page").disabled = analyticsV2.page >= pages;
+}
+
+function loadAnalyticsCustomers() {
+  renderAnalyticsCustomersLoading();
+  const scope = analyticsBeginScope("customers");
+  fetchJson(`/api/analytics/customers?${PetrolAnalyticsUI.buildCustomersQuery(analyticsV2)}`, scope.options)
+    .then((payload) => {
+      if (!PetrolAnalyticsUI.isCurrentRequest(analyticsV2, "customers", scope.token)) return;
+      renderAnalyticsCustomers(payload);
+    })
+    .catch((error) => {
+      if (analyticsIsAbort(error)) return;
+      if (!PetrolAnalyticsUI.isCurrentRequest(analyticsV2, "customers", scope.token)) return;
+      renderAnalyticsCustomersError(error);
+    });
+}
+
+function loadAnalyticsView() {
+  if (!document.querySelector('[data-view="analytics"]')) return;
+  ensureAnalyticsControls();
+  const daySelect = el("business-day-select");
+  analyticsV2.cutoff = (daySelect && daySelect.value) || activeBusinessDate || "";
+  renderAnalyticsLoading();
+  const scope = analyticsBeginScope("overview");
+  const query = PetrolAnalyticsUI.buildOverviewQuery(analyticsV2);
+  fetchJson(`/api/analytics/overview${query ? `?${query}` : ""}`, scope.options)
+    .then((payload) => {
+      if (!PetrolAnalyticsUI.isCurrentRequest(analyticsV2, "overview", scope.token)) return;
+      renderAnalyticsOverview(payload);
+    })
+    .catch((error) => {
+      if (analyticsIsAbort(error)) return;
+      if (!PetrolAnalyticsUI.isCurrentRequest(analyticsV2, "overview", scope.token)) return;
+      renderAnalyticsOverviewError(error);
+    });
+  loadAnalyticsCustomers();
+}
+
+function ensureAnalyticsControls() {
+  if (analyticsControlsReady) return;
+  analyticsControlsReady = true;
+  const segmentFilter = el("analytics-segment-filter");
+  if (segmentFilter) {
+    PetrolAnalyticsUI.SEGMENTS.forEach((segment) => {
+      const option = document.createElement("option");
+      option.value = segment.key;
+      option.textContent = segment.label;
+      segmentFilter.appendChild(option);
+    });
+    segmentFilter.addEventListener("change", () => {
+      PetrolAnalyticsUI.setFilter(analyticsV2, { segment: segmentFilter.value });
+      loadAnalyticsCustomers();
+    });
+  }
+  const sortBy = el("analytics-sort-by");
+  if (sortBy) {
+    PetrolAnalyticsUI.SORT_OPTIONS.forEach((option) => {
+      const node = document.createElement("option");
+      node.value = option.value;
+      node.textContent = option.label;
+      sortBy.appendChild(node);
+    });
+    sortBy.value = analyticsV2.sortBy;
+    sortBy.addEventListener("change", () => {
+      PetrolAnalyticsUI.setFilter(analyticsV2, { sortBy: sortBy.value });
+      loadAnalyticsCustomers();
+    });
+  }
+  const sortOrder = el("analytics-sort-order");
+  if (sortOrder) {
+    sortOrder.addEventListener("change", () => {
+      PetrolAnalyticsUI.setFilter(analyticsV2, { sortOrder: sortOrder.value });
+      loadAnalyticsCustomers();
+    });
+  }
+  const search = el("analytics-search");
+  if (search) {
+    search.addEventListener("input", () => {
+      clearTimeout(analyticsSearchTimer);
+      analyticsSearchTimer = setTimeout(() => {
+        PetrolAnalyticsUI.setFilter(analyticsV2, { search: search.value });
+        loadAnalyticsCustomers();
+      }, 300);
+    });
+  }
+  if (el("analytics-prev-page")) {
+    el("analytics-prev-page").addEventListener("click", () => {
+      PetrolAnalyticsUI.setPage(analyticsV2, analyticsV2.page - 1);
+      loadAnalyticsCustomers();
+    });
+  }
+  if (el("analytics-next-page")) {
+    el("analytics-next-page").addEventListener("click", () => {
+      PetrolAnalyticsUI.setPage(analyticsV2, analyticsV2.page + 1);
+      loadAnalyticsCustomers();
+    });
+  }
+}
+
+// ----- 客户详情抽屉 -----
+function analyticsDrawerIsOpen() {
+  const drawer = el("analytics-customer-drawer");
+  return Boolean(drawer && drawer.classList.contains("open"));
+}
+
+function renderAnalyticsDrawerLoading() {
+  const body = el("analytics-drawer-body");
+  if (!body) return;
+  body.textContent = "";
+  body.append(analyticsNode("strong", "", "正在加载客户详情"), analyticsNode("p", "field-hint", "读取该客户的消费、偏好与标签依据。"));
+}
+
+function analyticsDetailRow(label, value) {
+  const row = analyticsNode("div", "analytics-detail-row");
+  row.append(analyticsNode("span", "", label), analyticsNode("strong", "", value));
+  return row;
+}
+
+function renderAnalyticsPhoneRow(container, detail) {
+  const row = analyticsNode("div", "analytics-detail-row analytics-phone-row");
+  row.appendChild(analyticsNode("span", "", "手机号"));
+  const value = analyticsNode("strong", "analytics-phone-value", "已保护");
+  row.appendChild(value);
+  const hasPhone = Boolean(detail.data_completeness && detail.data_completeness.has_phone);
+  if (hasPhone) {
+    const button = analyticsNode("button", "text-button", "查看完整手机号");
+    button.type = "button";
+    button.id = "analytics-reveal-phone";
+    row.appendChild(button);
+  } else {
+    row.appendChild(analyticsNode("small", "", "订单中未记录手机号"));
+  }
+  container.appendChild(row);
+}
+
+function renderAnalyticsRevealedPhone() {
+  const value = document.querySelector(".analytics-phone-value");
+  if (value && analyticsV2.revealedPhone) value.textContent = analyticsV2.revealedPhone;
+  const button = el("analytics-reveal-phone");
+  if (button) button.remove();
+  const row = document.querySelector(".analytics-phone-row");
+  if (row && analyticsV2.revealedPhone) {
+    row.appendChild(analyticsNode("small", "", "仅本次显示；关闭详情、切换站点或授权超时后自动清除"));
+  }
+}
+
+function clearAnalyticsRevealedPhoneDisplay() {
+  analyticsV2.revealedPhone = "";
+  const value = document.querySelector(".analytics-phone-value");
+  if (value) value.textContent = "已保护";
+}
+
+function renderAnalyticsCustomerDetail(detail) {
+  const body = el("analytics-drawer-body");
+  if (!body) return;
+  if (el("analytics-drawer-subtitle")) el("analytics-drawer-subtitle").textContent = detail.customer_id || "脱敏标识";
+  body.textContent = "";
+
+  const tagSection = analyticsNode("section", "analytics-detail-section");
+  tagSection.appendChild(analyticsNode("h3", "", "标签与入选依据"));
+  const tags = analyticsNode("div", "analytics-detail-tags");
+  (detail.segments || []).forEach((segment) => tags.appendChild(analyticsNode("i", "analytics-segment-chip", PetrolAnalyticsUI.segmentLabel(segment))));
+  if (!(detail.segments || []).length) tags.appendChild(analyticsNode("span", "", "未进入任何分类"));
+  tagSection.appendChild(tags);
+  const reasons = detail.segment_reasons || {};
+  Object.keys(reasons).forEach((key) => tagSection.appendChild(analyticsNode("p", "analytics-detail-reason", reasons[key])));
+  body.appendChild(tagSection);
+
+  const statsSection = analyticsNode("section", "analytics-detail-section");
+  statsSection.appendChild(analyticsNode("h3", "", "消费统计"));
+  statsSection.append(
+    analyticsDetailRow("最近消费业务日", detail.last_business_date || "—"),
+    analyticsDetailRow("首次消费业务日", detail.first_business_date || "—"),
+    analyticsDetailRow("活跃业务日数", `${Number(detail.active_days || 0)} 天`),
+    analyticsDetailRow("订单数", `${Number(detail.orders || 0)} 单`),
+    analyticsDetailRow("累计油品实收", analyticsMetricText("fuel_paid_amount", detail.fuel_paid_amount)),
+    analyticsDetailRow("累计升数", analyticsMetricText("volume_liters", detail.volume_liters)),
+    analyticsDetailRow("平均客单", analyticsMetricText("average_ticket", detail.average_ticket)),
+    analyticsDetailRow("平均每单升数", analyticsMetricText("average_volume_per_order", detail.average_volume_per_order)),
+  );
+  body.appendChild(statsSection);
+
+  const preferenceSection = analyticsNode("section", "analytics-detail-section");
+  preferenceSection.appendChild(analyticsNode("h3", "", "偏好"));
+  preferenceSection.append(
+    analyticsDetailRow("常购油品", detail.favorite_oil || "—"),
+    analyticsDetailRow("常用支付方式", detail.favorite_payment || "—"),
+    analyticsDetailRow("常见消费时段", detail.common_time_range || "—"),
+  );
+  body.appendChild(preferenceSection);
+
+  const discountSection = analyticsNode("section", "analytics-detail-section");
+  discountSection.appendChild(analyticsNode("h3", "", "优惠与充值"));
+  discountSection.append(
+    analyticsDetailRow("优惠金额", analyticsMetricText("discount_amount", detail.discount_amount)),
+    analyticsDetailRow("优惠率", analyticsMetricText("discount_rate", detail.discount_rate)),
+  );
+  const recharge = detail.recharge_signal || {};
+  discountSection.appendChild(analyticsDetailRow("充值行为", recharge.has_recharge ? `累计充值 ${analyticsMetricText("recharge_amount", recharge.recharge_amount)}` : "无充值记录"));
+  body.appendChild(discountSection);
+
+  const changeSection = analyticsNode("section", "analytics-detail-section");
+  changeSection.appendChild(analyticsNode("h3", "", "最近窗口变化"));
+  const change = detail.recent_change || {};
+  ["fuel_paid_amount", "orders"].forEach((key) => {
+    const entry = change[key] || {};
+    const meta = ANALYTICS_METRIC_LABELS[key];
+    changeSection.appendChild(analyticsDetailRow(
+      meta.label,
+      `本期 ${analyticsMetricText(key, entry.recent)} · 前期 ${analyticsMetricText(key, entry.previous)}`,
+    ));
+  });
+  body.appendChild(changeSection);
+
+  const qualitySection = analyticsNode("section", "analytics-detail-section");
+  qualitySection.appendChild(analyticsNode("h3", "", "数据完整性"));
+  const completeness = detail.data_completeness || {};
+  qualitySection.append(
+    analyticsDetailRow("手机号记录", completeness.has_phone ? "有（受保护）" : "无"),
+    analyticsDetailRow("加油卡记录", completeness.has_card ? "有（脱敏）" : "无"),
+    analyticsDetailRow("车牌记录", completeness.has_plate ? "有（脱敏）" : "无"),
+    analyticsDetailRow("分析截止业务日", completeness.cutoff || "—"),
+    analyticsDetailRow("客户识别覆盖率", completeness.identified_coverage_rate == null ? "—" : `${(Number(completeness.identified_coverage_rate) * 100).toFixed(2)}%`),
+  );
+  renderAnalyticsPhoneRow(qualitySection, detail);
+  body.appendChild(qualitySection);
+
+  const linksSection = analyticsNode("section", "analytics-detail-section");
+  linksSection.appendChild(analyticsNode("h3", "", "疑似身份关联（仅提示，不合并统计）"));
+  const links = Array.isArray(detail.possible_identity_links) ? detail.possible_identity_links : [];
+  if (!links.length) {
+    linksSection.appendChild(analyticsNode("p", "field-hint", "无疑似关联。"));
+  } else {
+    links.forEach((link) => {
+      const signals = (link.signals || []).map((signal) => ({ phone: "手机号相同", card: "加油卡相同", plate: "车牌相同" }[signal] || signal)).join("、");
+      linksSection.appendChild(analyticsNode("p", "analytics-detail-reason", `${link.customer_id}：${signals}`));
+    });
+  }
+  body.appendChild(linksSection);
+}
+
+function openAnalyticsCustomerDrawer(customerId) {
+  if (!customerId) return;
+  analyticsV2.selectedCustomerId = customerId;
+  analyticsV2.revealedPhone = "";
+  analyticsCustomerTrigger = document.activeElement;
+  const drawer = el("analytics-customer-drawer");
+  const backdrop = el("analytics-drawer-backdrop");
+  if (drawer) {
+    drawer.classList.add("open");
+    drawer.setAttribute("aria-hidden", "false");
+  }
+  if (backdrop) {
+    backdrop.classList.add("open");
+    backdrop.setAttribute("aria-hidden", "false");
+  }
+  renderAnalyticsDrawerLoading();
+  if (el("analytics-drawer-subtitle")) el("analytics-drawer-subtitle").textContent = customerId;
+  const closeButton = el("analytics-drawer-close");
+  if (closeButton) closeButton.focus();
+  const scope = analyticsBeginScope("detail");
+  const query = analyticsV2.cutoff ? `?cutoff=${encodeURIComponent(analyticsV2.cutoff)}` : "";
+  fetchJson(`/api/analytics/customers/${encodeURIComponent(customerId)}${query}`, scope.options)
+    .then((payload) => {
+      if (!PetrolAnalyticsUI.isCurrentRequest(analyticsV2, "detail", scope.token)) return;
+      if (payload.customer_id !== analyticsV2.selectedCustomerId) return;
+      renderAnalyticsCustomerDetail(payload);
+    })
+    .catch((error) => {
+      if (analyticsIsAbort(error)) return;
+      if (!PetrolAnalyticsUI.isCurrentRequest(analyticsV2, "detail", scope.token)) return;
+      const body = el("analytics-drawer-body");
+      if (body) {
+        body.textContent = "";
+        body.append(analyticsNode("strong", "", "客户详情加载失败"), analyticsNode("p", "field-hint", friendlyErrorMessage(error)));
+      }
+    });
+}
+
+function closeAnalyticsCustomerDrawer() {
+  if (!analyticsDrawerIsOpen()) return;
+  const drawer = el("analytics-customer-drawer");
+  const backdrop = el("analytics-drawer-backdrop");
+  if (drawer) {
+    drawer.classList.remove("open");
+    drawer.setAttribute("aria-hidden", "true");
+  }
+  if (backdrop) {
+    backdrop.classList.remove("open");
+    backdrop.setAttribute("aria-hidden", "true");
+  }
+  // 关闭即清：手机号原值只保留在内存状态里，随详情关闭立即清除。
+  analyticsV2.revealedPhone = "";
+  analyticsV2.selectedCustomerId = "";
+  PetrolAnalyticsUI.beginRequest(analyticsV2, "detail");
+  if (analyticsCustomerTrigger && document.contains(analyticsCustomerTrigger) && typeof analyticsCustomerTrigger.focus === "function") {
+    analyticsCustomerTrigger.focus();
+  }
+  analyticsCustomerTrigger = null;
+}
+
+function analyticsFocusableElements(container) {
+  if (!container) return [];
+  return Array.from(container.querySelectorAll("button, input, select, textarea, [href], [tabindex]"))
+    .filter((node) => !node.disabled && !node.hidden && !node.closest("[hidden]"));
+}
+
+function trapAnalyticsFocus(event, container, isOpen) {
+  if (event.key !== "Tab" || !isOpen()) return;
+  const elements = analyticsFocusableElements(container);
+  if (!elements.length) {
+    event.preventDefault();
+    if (container) container.focus();
+    return;
+  }
+  const currentIndex = elements.indexOf(document.activeElement);
+  const atFirst = currentIndex <= 0;
+  const atLast = currentIndex === -1 || currentIndex === elements.length - 1;
+  if ((event.shiftKey && atFirst) || (!event.shiftKey && atLast)) {
+    event.preventDefault();
+    const next = PetrolAnalyticsUI.nextFocusIndex(currentIndex, elements.length, event.shiftKey);
+    elements[Math.max(0, next)].focus();
+  }
+}
+
+function trapAnalyticsDrawerFocus(event) {
+  trapAnalyticsFocus(event, el("analytics-customer-drawer"), analyticsDrawerIsOpen);
+}
+
+// ----- 站长 PIN 验证与受控手机号查看 -----
+function analyticsPinIsOpen() {
+  const dialog = el("analytics-pin-dialog");
+  return Boolean(dialog && !dialog.hidden);
+}
+
+function setAnalyticsPinStatus(message) {
+  const status = el("analytics-pin-status");
+  if (status) status.textContent = message || "";
+}
+
+function setAnalyticsPinMode(mode) {
+  analyticsPinMode = mode === "setup" ? "setup" : "verify";
+  if (el("analytics-pin-title")) el("analytics-pin-title").textContent = analyticsPinMode === "setup" ? "首次设置站长 PIN" : "站长 PIN 验证";
+  if (el("analytics-pin-description")) {
+    el("analytics-pin-description").textContent = analyticsPinMode === "setup"
+      ? "查看客户手机号前需要先设置 6 位数字 PIN；忘记 PIN 只能由本机管理员重置，请妥善保管。"
+      : "查看完整手机号需要站长 PIN 二次验证；验证成功后短时有效，超时、切换站点或退出后需重新验证。";
+  }
+  if (el("analytics-pin-confirm-row")) el("analytics-pin-confirm-row").hidden = analyticsPinMode !== "setup";
+  if (el("analytics-pin-submit")) el("analytics-pin-submit").textContent = analyticsPinMode === "setup" ? "设置并验证" : "验证";
+}
+
+function openAnalyticsPinDialog(message) {
+  analyticsPinTrigger = document.activeElement;
+  const dialog = el("analytics-pin-dialog");
+  const backdrop = el("analytics-pin-backdrop");
+  if (!dialog || !backdrop) return;
+  dialog.hidden = false;
+  backdrop.hidden = false;
+  if (el("analytics-pin-input")) el("analytics-pin-input").value = "";
+  if (el("analytics-pin-confirm")) el("analytics-pin-confirm").value = "";
+  if (el("analytics-pin-submit")) el("analytics-pin-submit").disabled = false;
+  setAnalyticsPinStatus(message || "");
+  setAnalyticsPinMode("verify");
+  fetchJson("/api/security/pin/status")
+    .then((status) => {
+      if (!analyticsPinIsOpen()) return;
+      if (status.locked) {
+        setAnalyticsPinStatus(`连续输错次数过多，PIN 已锁定至 ${status.locked_until}，请稍后再试。`);
+        if (el("analytics-pin-submit")) el("analytics-pin-submit").disabled = true;
+        return;
+      }
+      setAnalyticsPinMode(status.configured ? "verify" : "setup");
+    })
+    .catch(() => {
+      if (analyticsPinIsOpen()) setAnalyticsPinStatus("无法读取 PIN 状态，请稍后重试。");
+    });
+  setTimeout(() => {
+    if (analyticsPinIsOpen() && el("analytics-pin-input")) el("analytics-pin-input").focus();
+  }, 0);
+}
+
+function closeAnalyticsPinDialog() {
+  if (!analyticsPinIsOpen()) return;
+  const dialog = el("analytics-pin-dialog");
+  const backdrop = el("analytics-pin-backdrop");
+  if (dialog) dialog.hidden = true;
+  if (backdrop) backdrop.hidden = true;
+  if (el("analytics-pin-input")) el("analytics-pin-input").value = "";
+  if (el("analytics-pin-confirm")) el("analytics-pin-confirm").value = "";
+  setAnalyticsPinStatus("");
+  analyticsPinBusy = false;
+  if (analyticsPinTrigger && document.contains(analyticsPinTrigger) && typeof analyticsPinTrigger.focus === "function") {
+    analyticsPinTrigger.focus();
+  }
+  analyticsPinTrigger = null;
+}
+
+function trapAnalyticsPinFocus(event) {
+  trapAnalyticsFocus(event, el("analytics-pin-dialog"), analyticsPinIsOpen);
+}
+
+function scheduleAnalyticsPinExpiry(expiresInSeconds) {
+  clearTimeout(analyticsPinExpiryTimer);
+  const ttl = Number(expiresInSeconds);
+  if (!Number.isFinite(ttl) || ttl <= 0) return;
+  analyticsPinExpiryTimer = setTimeout(() => {
+    PetrolAnalyticsUI.clearPinAuthorization(analyticsV2);
+    clearAnalyticsRevealedPhoneDisplay();
+  }, ttl * 1000);
+}
+
+async function submitAnalyticsPin() {
+  if (analyticsPinBusy) return;
+  const pin = (el("analytics-pin-input") && el("analytics-pin-input").value || "").trim();
+  if (!/^\d{6}$/.test(pin)) {
+    setAnalyticsPinStatus("PIN 必须是 6 位数字。");
+    return;
+  }
+  if (analyticsPinMode === "setup" && pin !== (el("analytics-pin-confirm") && el("analytics-pin-confirm").value || "").trim()) {
+    setAnalyticsPinStatus("两次输入的 PIN 不一致。");
+    return;
+  }
+  analyticsPinBusy = true;
+  if (el("analytics-pin-submit")) el("analytics-pin-submit").disabled = true;
+  try {
+    if (analyticsPinMode === "setup") {
+      await fetchJson("/api/security/pin/setup", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ pin }),
+      });
+    }
+    const payload = await fetchJson("/api/security/pin/verify", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ pin }),
+    });
+    PetrolAnalyticsUI.applyPinAuthorization(analyticsV2, payload.token, payload.expires_in, Date.now());
+    scheduleAnalyticsPinExpiry(payload.expires_in);
+    closeAnalyticsPinDialog();
+    await revealAnalyticsPhone();
+  } catch (error) {
+    if (error.status === 409) {
+      setAnalyticsPinMode("setup");
+      setAnalyticsPinStatus(friendlyErrorMessage(error));
+    } else if (error.status === 423) {
+      setAnalyticsPinStatus(friendlyErrorMessage(error));
+      if (el("analytics-pin-submit")) el("analytics-pin-submit").disabled = true;
+    } else {
+      setAnalyticsPinStatus(friendlyErrorMessage(error));
+    }
+  } finally {
+    analyticsPinBusy = false;
+    if (analyticsPinIsOpen() && el("analytics-pin-submit") && el("analytics-pin-submit").textContent) {
+      // 锁定状态下保持禁用，其余情况恢复可点
+      if (!/锁定/.test(el("analytics-pin-status").textContent || "")) el("analytics-pin-submit").disabled = false;
     }
   }
-  const highValueStatus = el("high-value-status");
-  const highValueMembers = el("high-value-members");
-  if (highValueStatus && highValueMembers) {
-    const shortTerm = highValue?.analysis_mode === "short_term";
-    const scoreLabel = shortTerm ? "短期分" : "RFM";
-    highValueStatus.textContent = highValue?.message || "等待订单数据";
-    if ((highValue?.status === "ready" || highValue?.status === "short_term") && highValue.members?.length) {
-      highValueMembers.className = "member-list";
-      highValueMembers.innerHTML = `<div class="member-table-head"><span>会员</span><span>分层</span><span>订单</span><span>金额</span></div>` + highValue.members.slice(0, 6).map((member) => `
-        <div class="member-row">
-          <strong>${member.member_id}</strong>
-          <span>${member.segment}</span>
-          <span>${member.orders} 单</span>
-          <span>${money.format(member.amount)} 元</span>
-          <div class="member-detail">
-            <b>最近消费</b><span>${member.last_order_time ? member.last_order_time.slice(0, 16) : "--"}</span>
-            <b>间隔</b><span>${member.recency_days} 天</span>
-            <b>油量</b><span>${money.format(member.volume_liters || 0)} 升</span>
-            <b>评分</b><span>${scoreLabel} ${member.rfm_score}（R${member.r_score} / F${member.f_score} / M${member.m_score}）</span>
-          </div>
-        </div>`).join("");
-    } else {
-      highValueMembers.className = "member-list empty-state";
-      highValueMembers.innerHTML = `<strong>暂无提醒</strong><span>${highValue?.message || "基于 RFM 和消费金额生成。"}</span>`;
-    }
+}
+
+async function startAnalyticsPhoneReveal() {
+  if (!analyticsV2.selectedCustomerId) return;
+  if (!PetrolAnalyticsUI.isPinAuthorized(analyticsV2, Date.now())) {
+    PetrolAnalyticsUI.clearPinAuthorization(analyticsV2);
+    openAnalyticsPinDialog();
+    return;
   }
+  await revealAnalyticsPhone();
+}
+
+async function revealAnalyticsPhone() {
+  const button = el("analytics-reveal-phone");
+  if (button) {
+    button.disabled = true;
+    button.textContent = "查询中…";
+  }
+  try {
+    const payload = await fetchJson(`/api/analytics/customers/${encodeURIComponent(analyticsV2.selectedCustomerId)}/phone/reveal`, {
+      method: "POST",
+      headers: { Authorization: `Bearer ${analyticsV2.pinToken}` },
+    });
+    analyticsV2.revealedPhone = payload.phone || "";
+    renderAnalyticsRevealedPhone();
+    logOperation("查看客户手机号", `客户 ${payload.customer_id || analyticsV2.selectedCustomerId}`);
+  } catch (error) {
+    if (error.status === 401) {
+      // 授权失效：清空本地 token 与手机号，引导重新验证。
+      PetrolAnalyticsUI.clearPinAuthorization(analyticsV2);
+      clearAnalyticsRevealedPhoneDisplay();
+      openAnalyticsPinDialog(friendlyErrorMessage(error));
+      return;
+    }
+    if (button) {
+      button.disabled = false;
+      button.textContent = "查看完整手机号";
+    }
+    toastError("手机号查询失败：", error);
+  }
+}
+
+// 站点切换：中止在途请求、撤销 PIN 授权、清空名单/详情/手机号原值。
+function resetAnalyticsForStationSwitch() {
+  const token = analyticsV2.pinToken;
+  analyticsAbortAll();
+  clearTimeout(analyticsPinExpiryTimer);
+  if (token) {
+    fetchJson("/api/security/pin/authorization", {
+      method: "DELETE",
+      headers: { Authorization: `Bearer ${token}` },
+    }).catch(() => {});
+  }
+  PetrolAnalyticsUI.applyStationSwitch(analyticsV2);
+  closeAnalyticsPinDialog();
+  closeAnalyticsCustomerDrawer();
+  const search = el("analytics-search");
+  if (search) search.value = "";
+  const segmentFilter = el("analytics-segment-filter");
+  if (segmentFilter) segmentFilter.value = "";
+  renderAnalyticsLoading();
+  if (el("analytics-customers-status")) el("analytics-customers-status").textContent = "站点已切换";
+  analyticsSetState(el("analytics-customer-list"), "analytics-customer-list", "empty-state", "站点已切换", "客户名单已清空，正在读取新站点数据。");
+  if (el("analytics-page-info")) el("analytics-page-info").textContent = "第 1 页";
 }
 
 async function generateReports() {
@@ -2977,8 +3679,30 @@ function bindEvents() {
       if (chart) showChartDetail(chart.dataset.chartDetail);
     }
     if (event.target.closest("#chart-detail-backdrop") || event.target.closest("#chart-detail-close")) closeChartDetail();
-    const analyticsTab = event.target.closest("[data-analytics-tab]");
-    if (analyticsTab) setAnalyticsTab(analyticsTab.dataset.analyticsTab);
+    const analyticsSegmentCard = event.target.closest("[data-analytics-segment]");
+    if (analyticsSegmentCard) {
+      // 再点同一卡片取消筛选；流失关注等不可用分类不渲染为可点卡片。
+      const key = analyticsSegmentCard.dataset.analyticsSegment;
+      PetrolAnalyticsUI.setFilter(analyticsV2, { segment: analyticsV2.segment === key ? "" : key });
+      const segmentFilter = el("analytics-segment-filter");
+      if (segmentFilter) segmentFilter.value = analyticsV2.segment;
+      loadAnalyticsCustomers();
+    }
+    const analyticsCustomer = event.target.closest("[data-analytics-customer-id]");
+    if (analyticsCustomer) openAnalyticsCustomerDrawer(analyticsCustomer.dataset.analyticsCustomerId);
+    if (event.target.closest("#analytics-drawer-close") || event.target.closest("#analytics-drawer-backdrop")) closeAnalyticsCustomerDrawer();
+    const analyticsRetry = event.target.closest("[data-analytics-retry]");
+    if (analyticsRetry) {
+      if (analyticsRetry.dataset.analyticsRetry === "customers") loadAnalyticsCustomers();
+      else loadAnalyticsView();
+    }
+    if (event.target.closest("#analytics-reveal-phone")) {
+      startAnalyticsPhoneReveal().catch((error) => toastError("手机号查询失败：", error));
+    }
+    if (event.target.closest("#analytics-pin-close") || event.target.closest("#analytics-pin-cancel") || event.target.closest("#analytics-pin-backdrop")) closeAnalyticsPinDialog();
+    if (event.target.closest("#analytics-pin-submit")) {
+      submitAnalyticsPin().catch((error) => setAnalyticsPinStatus(friendlyErrorMessage(error)));
+    }
     if (event.target.closest("#smart-import-close") || event.target.closest("#smart-import-cancel") || event.target.closest("#smart-import-backdrop")) cancelSmartImportPreview();
     if (event.target.closest("#smart-import-confirm")) commitSmartImportPreview().catch((error) => {
       const status = el("smart-import-status");
@@ -3052,6 +3776,26 @@ function bindEvents() {
       }
       return;
     }
+    if (analyticsPinIsOpen()) {
+      trapAnalyticsPinFocus(event);
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeAnalyticsPinDialog();
+      }
+      if (event.key === "Enter" && !analyticsPinBusy) {
+        event.preventDefault();
+        submitAnalyticsPin().catch((error) => setAnalyticsPinStatus(friendlyErrorMessage(error)));
+      }
+      return;
+    }
+    if (analyticsDrawerIsOpen()) {
+      trapAnalyticsDrawerFocus(event);
+      if (event.key === "Escape") {
+        event.preventDefault();
+        closeAnalyticsCustomerDrawer();
+      }
+      return;
+    }
     if (chartDetailIsOpen()) {
       trapChartDetailFocus(event);
       if (event.key === "Escape") {
@@ -3071,7 +3815,11 @@ function bindEvents() {
   window.addEventListener("pagehide", () => {
     if (smartImportPreview && !smartImportCommitted && !smartImportCommitting) cancelSmartImportPreview();
   });
-  el("business-day-select")?.addEventListener("change", (event) => loadDashboardDay(event.target.value).catch((error) => setMessage("error", `业务日切换失败：${error.message}`)));
+  el("business-day-select")?.addEventListener("change", (event) => {
+    loadDashboardDay(event.target.value).catch((error) => setMessage("error", `业务日切换失败：${error.message}`));
+    // 经营分析严格截止所选业务日：切日后若分析页打开则按新截止日重载。
+    if (analyticsViewIsActive()) loadAnalyticsView();
+  });
   el("station-select")?.addEventListener("change", (event) => switchActiveStation(event.target.value));
   el("supplement-business-date")?.addEventListener("change", (event) => loadManualSupplements(event.target.value));
   document.addEventListener("change", (event) => {

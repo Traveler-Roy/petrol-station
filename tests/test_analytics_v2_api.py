@@ -149,3 +149,30 @@ def test_analytics_v2_customer_detail_uses_raw_encoded_business_id_and_returns_e
         assert client.get("/api/analytics/customers/missing-customer").status_code == 404
     finally:
         storage.save_station_settings(original)
+
+
+def test_analytics_v2_detail_accepts_masked_customer_id_from_list(tmp_path):
+    """列表只返回脱敏 C- 标识，详情必须接受该标识完成路由。"""
+    station = f"V2脱敏路由-{uuid4().hex}"
+    original = activate(station)
+    try:
+        seed_station(tmp_path, station, [
+            ("2026-07-01", [{"customer_id": "客户/A", "amount": 100}], "confirmed"),
+            ("2026-07-02", [{"customer_id": "客户/A", "amount": 200}, {"customer_id": "B", "amount": 50}], "confirmed"),
+        ])
+        listing = client.get("/api/analytics/customers?search=%E5%AE%A2%E6%88%B7%2FA")
+        assert listing.status_code == 200
+        masked_id = listing.json()["items"][0]["customer_id"]
+        assert masked_id.startswith("C-")
+
+        response = client.get(f"/api/analytics/customers/{quote(masked_id, safe='')}")
+        assert response.status_code == 200
+        payload = response.json()
+        assert payload["customer_id"] == masked_id
+        assert payload["orders"] == 2
+        assert payload["fuel_paid_amount"] == 300
+        assert_private_fields_absent(payload)
+
+        assert client.get("/api/analytics/customers/C-0000000000").status_code == 404
+    finally:
+        storage.save_station_settings(original)

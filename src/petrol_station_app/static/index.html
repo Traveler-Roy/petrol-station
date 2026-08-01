@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>加油站表单智能整理系统</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' fill='%230a7d3a'/%3E%3Cpath d='M6 20V4h8v16M5 20h10M8 7h4m4-1 3 3v8a2 2 0 0 0 4 0v-5l-3-3' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
-    <link rel="stylesheet" href="/styles.css?v=20260731-history-perf-fix1" />
+    <link rel="stylesheet" href="/styles.css?v=20260731-analytics-v2-ui1" />
   </head>
   <body>
     <div class="app-shell">
@@ -232,37 +232,81 @@
         </section>
 
         <section class="view-panel analytics-view" data-view="analytics" aria-label="经营分析">
-          <div class="view-header"><h2>经营分析</h2><p>基于本地长期订单历史，展示未来销量预测、会员分层和高价值会员详情。</p></div>
-          <div class="analytics-tabs" role="tablist" aria-label="经营分析栏目">
-            <button class="analytics-tab active" type="button" role="tab" data-analytics-tab="forecast" aria-selected="true">销量预测</button>
-            <button class="analytics-tab" type="button" role="tab" data-analytics-tab="members" aria-selected="false">会员分析</button>
-          </div>
-          <div data-analytics-section="forecast">
-            <section class="metric-grid analytics-kpi-grid">
-              <article class="metric-card"><div><span class="metric-label">样本天数</span><strong><span id="analytics-kpi-days">--</span><em>天</em></strong><small id="analytics-kpi-days-note">参与预测与分层的业务日（含未确认接班）</small></div></article>
-              <article class="metric-card"><div><span class="metric-label">近 7 日日均销量</span><strong><span id="analytics-kpi-volume">--</span><em>升</em></strong><small>样本业务日实际销量均值</small></div></article>
-              <article class="metric-card"><div><span class="metric-label">预测日均实收</span><strong><span id="analytics-kpi-amount">--</span><em>元</em></strong><small>未来 7 日移动平均</small></div></article>
-              <article class="metric-card"><div><span class="metric-label">会员总数</span><strong><span id="analytics-kpi-members">--</span><em>人</em></strong><small>分层识别的会员/客户标识</small></div></article>
-            </section>
-            <section class="dashboard-analytics">
-              <article class="analysis-card forecast-card">
-                <div class="panel-heading"><h2>销量趋势与 7 日预测</h2><span id="forecast-status">等待历史数据</span></div>
-                <div id="forecast-chart" class="forecast-chart empty-state"><strong>历史不足</strong><span>至少需要 3 个业务日数据。</span></div>
-              </article>
-            </section>
-          </div>
-          <div data-analytics-section="members" hidden>
-            <section class="dashboard-analytics">
-              <article class="analysis-card">
-                <div class="panel-heading"><h2>会员 RFM 分析</h2><span id="rfm-status" class="mode-badge">等待订单数据</span></div>
-                <div id="rfm-segments" class="rfm-segments empty-state"><strong>暂无会员分析</strong><span>上传订单后自动识别会员。</span></div>
-              </article>
-              <article class="analysis-card">
-                <div class="panel-heading"><h2>高价值会员提醒</h2><span id="high-value-status">等待订单数据</span></div>
-                <div id="high-value-members" class="member-list empty-state"><strong>暂无提醒</strong><span>基于 RFM 和消费金额生成。</span></div>
-              </article>
-            </section>
-          </div>
+          <div class="view-header"><h2>经营分析</h2><p>基于本站已确认业务日的近期经营变化、客户分类与透明规则依据；未确认数据只在“临时观察”单独展示，客户标识默认脱敏。</p></div>
+
+          <section class="module-card analytics-quality-card" aria-label="数据可信度">
+            <div class="panel-heading"><h2>数据可信度</h2><span id="analytics-quality-status">进入经营分析后自动加载</span></div>
+            <div id="analytics-quality-bar" class="analytics-quality-bar empty-state"><strong>尚未加载</strong><span>切换到经营分析后，这里显示截止业务日、确认状态、缺失日期与客户识别覆盖率。</span></div>
+          </section>
+
+          <section class="module-card analytics-summary-card" aria-label="近期经营摘要">
+            <div class="panel-heading"><h2>近期经营摘要</h2><span id="analytics-summary-note">最近已确认业务日窗口</span></div>
+            <div id="analytics-summary-grid" class="analytics-summary-grid empty-state"><strong>尚未加载</strong><span>加载后展示油品实收、订单数、销量、客单、优惠率、充值与复购客户。</span></div>
+          </section>
+
+          <section class="module-card analytics-comparison-card" aria-label="最近 7 个业务日对比此前 7 个业务日">
+            <div class="panel-heading"><h2>最近 7 个业务日 vs 此前 7 个业务日</h2><span id="analytics-comparison-note">只使用已确认数据</span></div>
+            <div id="analytics-comparison" class="analytics-comparison-grid empty-state"><strong>尚未加载</strong><span>加载后展示每个指标的两窗口数值、绝对变化与相对变化。</span></div>
+          </section>
+
+          <section class="module-card analytics-insights-card" aria-label="透明结论">
+            <div class="panel-heading"><h2>变化结论与依据</h2><span>每条结论由确定性规则生成，可复核</span></div>
+            <ul id="analytics-insights" class="analytics-insights empty-state"><strong>尚未加载</strong><span>数据不足以判断原因时会明确写出。</span></ul>
+          </section>
+
+          <section class="module-card analytics-segments-card" aria-label="客户经营分类">
+            <div class="panel-heading"><h2>客户经营</h2><span id="analytics-segments-note">五类客户；点击卡片筛选下方名单</span></div>
+            <div id="analytics-segment-cards" class="analytics-segment-cards"></div>
+          </section>
+
+          <section class="module-card analytics-customers-card" aria-label="客户名单">
+            <div class="panel-heading"><h2>客户名单</h2><span id="analytics-customers-status">默认脱敏展示，不含手机号</span></div>
+            <div class="analytics-customer-controls">
+              <label>搜索客户标识<input id="analytics-search" type="search" placeholder="输入客户子编号关键词" autocomplete="off" /></label>
+              <label>分类筛选<select id="analytics-segment-filter"><option value="">全部分类</option></select></label>
+              <label>排序字段<select id="analytics-sort-by"></select></label>
+              <label>排序方向<select id="analytics-sort-order"><option value="desc">降序</option><option value="asc">升序</option></select></label>
+            </div>
+            <div id="analytics-customer-list" class="analytics-customer-list empty-state"><strong>尚未加载</strong><span>进入经营分析后自动读取客户名单。</span></div>
+            <div class="analytics-pagination">
+              <button id="analytics-prev-page" class="secondary-button" type="button">上一页</button>
+              <span id="analytics-page-info" role="status" aria-live="polite">第 1 页</span>
+              <button id="analytics-next-page" class="secondary-button" type="button">下一页</button>
+            </div>
+          </section>
+
+          <div class="analytics-drawer-backdrop" id="analytics-drawer-backdrop" aria-hidden="true"></div>
+          <aside class="analytics-customer-drawer" id="analytics-customer-drawer" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="analytics-drawer-title" tabindex="-1">
+            <header class="chart-detail-header">
+              <div class="chart-detail-heading">
+                <h2 id="analytics-drawer-title">客户详情</h2>
+                <span id="analytics-drawer-subtitle">脱敏标识</span>
+              </div>
+              <button class="drawer-close" id="analytics-drawer-close" type="button" aria-label="关闭客户详情">×</button>
+            </header>
+            <div id="analytics-drawer-body" class="analytics-drawer-body"></div>
+          </aside>
+
+          <div class="analytics-pin-backdrop" id="analytics-pin-backdrop" hidden></div>
+          <section class="analytics-pin-dialog" id="analytics-pin-dialog" role="dialog" aria-modal="true" aria-labelledby="analytics-pin-title" hidden tabindex="-1">
+            <div class="analytics-pin-header">
+              <h2 id="analytics-pin-title">站长 PIN 验证</h2>
+              <button id="analytics-pin-close" class="drawer-close" type="button" aria-label="关闭 PIN 验证">×</button>
+            </div>
+            <p id="analytics-pin-description" class="field-hint"></p>
+            <label class="analytics-pin-field">PIN（6 位数字）<input id="analytics-pin-input" type="password" inputmode="numeric" autocomplete="off" maxlength="6" /></label>
+            <label class="analytics-pin-field" id="analytics-pin-confirm-row" hidden>再次输入 PIN<input id="analytics-pin-confirm" type="password" inputmode="numeric" autocomplete="off" maxlength="6" /></label>
+            <p id="analytics-pin-status" class="field-hint" role="status" aria-live="polite"></p>
+            <div class="analytics-pin-actions">
+              <button id="analytics-pin-cancel" class="ghost-button" type="button">取消</button>
+              <button id="analytics-pin-submit" class="primary-button" type="button">验证</button>
+            </div>
+          </section>
+
+          <section class="module-card analytics-temporary-card" aria-label="临时观察">
+            <div class="panel-heading"><h2>临时观察</h2><span>未确认业务日数据，不参与正式指标</span></div>
+            <div id="analytics-temporary" class="analytics-temporary empty-state"><strong>尚未加载</strong><span>未确认的订单与班报在这里单独展示。</span></div>
+          </section>
         </section>
 
         <section class="view-panel" data-view="history" aria-label="历史业务日">
@@ -422,7 +466,8 @@
       <p id="rebuild-business-days-result" class="field-hint" role="status" aria-live="polite"></p>
       <div class="rebuild-business-days-actions"><button id="rebuild-business-days-cancel" class="ghost-button" type="button">取消</button><button id="rebuild-business-days-confirm" class="danger-button" type="button">确认重新分析</button></div>
     </section>
-    <script src="/workflow-state.js?v=20260731-history-perf-fix1"></script>
-    <script src="/app.js?v=20260731-history-perf-fix1"></script>
+    <script src="/workflow-state.js?v=20260731-analytics-v2-ui1"></script>
+    <script src="/analytics-ui.js?v=20260731-analytics-v2-ui1"></script>
+    <script src="/app.js?v=20260731-analytics-v2-ui1"></script>
   </body>
 </html>

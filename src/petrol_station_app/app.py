@@ -1155,6 +1155,22 @@ def _load_v2_analytics(station: str, requested_cutoff: str | None) -> dict:
     return build_analytics_v2(confirmed, temporary, effective_cutoff, requested_cutoff=requested_cutoff)
 
 
+def _resolve_v2_business_id(result: dict, customer_id: str) -> str | None:
+    """把路由上的客户标识解析回原始客户子编号。
+
+    列表与详情只暴露脱敏 C- 标识；前端持有的就是脱敏 ID，因此详情与手机号
+    查询必须同时接受原始子编号（向后兼容）和脱敏 C- 标识。脱敏标识是
+    sha256 截断，不可逆推原始子编号，本身可以安全地出现在 URL 中。
+    """
+    for customer in result["_customers"]:
+        if customer["business_id"] == customer_id:
+            return customer["business_id"]
+    for customer in result["_customers"]:
+        if _v2_mask(customer["business_id"]) == customer_id:
+            return customer["business_id"]
+    return None
+
+
 def _v2_list_item(customer: dict) -> dict:
     return {
         "customer_id": _v2_mask(customer["business_id"]),
@@ -1235,7 +1251,8 @@ def analytics_v2_customer_detail(customer_id: str, cutoff: Optional[str] = None)
     requested = _parse_v2_cutoff(cutoff)
     result = _load_v2_analytics(_active_station(), requested)
     customers = result["_customers"]
-    target = next((customer for customer in customers if customer["business_id"] == customer_id), None)
+    resolved_id = _resolve_v2_business_id(result, customer_id)
+    target = next((customer for customer in customers if customer["business_id"] == resolved_id), None)
     if target is None:
         raise HTTPException(status_code=404, detail="没有找到该客户。")
 
@@ -1385,6 +1402,13 @@ def analytics_v2_customer_phone_reveal(customer_id: str, request: Request) -> JS
         detail = "PIN 已临时锁定，请稍后再验证。" if locked else "缺少有效授权，请先通过 PIN 验证。"
         raise HTTPException(status_code=401, detail=detail)
     phone = security.latest_customer_phone(station, customer_id)
+    resolved_id = customer_id
+    if phone is None and customer_id.startswith("C-"):
+        # 前端只持有列表返回的脱敏 C- 标识；先按原始子编号直查，未命中再解析脱敏标识。
+        resolved = _resolve_v2_business_id(_load_v2_analytics(station, None), customer_id)
+        if resolved is not None:
+            resolved_id = resolved
+            phone = security.latest_customer_phone(station, resolved_id)
     if phone is None:
         security.record_audit(
             actor="station_manager",
@@ -1399,10 +1423,10 @@ def analytics_v2_customer_phone_reveal(customer_id: str, request: Request) -> JS
         station_name=station,
         action="phone_reveal",
         result="success",
-        customer_business_id=customer_id,
+        customer_business_id=resolved_id,
     )
     return JSONResponse(
-        {"customer_id": _v2_mask(customer_id), "phone": phone},
+        {"customer_id": _v2_mask(resolved_id), "phone": phone},
         headers={"Cache-Control": "no-store"},
     )
 
