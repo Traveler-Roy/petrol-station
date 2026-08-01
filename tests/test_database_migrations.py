@@ -108,6 +108,58 @@ def test_newer_database_version_is_rejected_without_changes(tmp_path):
     assert not list(backups_dir.glob("*.db"))
 
 
+def test_preexisting_foreign_key_violations_do_not_block_upgrade(tmp_path):
+    """旧库本身带有的孤儿行不是迁移造成的，升级必须容忍并原样保留。"""
+    db_path = tmp_path / "data" / "petrol_station.db"
+    backups_dir = tmp_path / "backups"
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    connection = sqlite3.connect(db_path)
+    connection.execute("PRAGMA foreign_keys = OFF")
+    connection.execute("CREATE TABLE parent (id INTEGER PRIMARY KEY)")
+    connection.execute(
+        "CREATE TABLE child (id INTEGER PRIMARY KEY, parent_id INTEGER NOT NULL, "
+        "FOREIGN KEY(parent_id) REFERENCES parent(id))"
+    )
+    connection.execute("INSERT INTO child(id, parent_id) VALUES (1, 999)")
+    connection.commit()
+    connection.close()
+
+    applied = migrations.ensure_schema_current(db_path, backups_dir)
+
+    assert applied == list(range(1, migrations.CURRENT_SCHEMA_VERSION + 1))
+    connection = sqlite3.connect(db_path)
+    try:
+        assert connection.execute("SELECT parent_id FROM child").fetchone()[0] == 999
+        assert len(connection.execute("PRAGMA foreign_key_check").fetchall()) == 1
+    finally:
+        connection.close()
+
+
+def test_migration_introduced_foreign_key_violation_aborts(tmp_path, monkeypatch):
+    db_path = tmp_path / "data" / "petrol_station.db"
+    backups_dir = tmp_path / "backups"
+    db_path.parent.mkdir(parents=True, exist_ok=True)
+    connection = sqlite3.connect(db_path)
+    connection.execute("CREATE TABLE parent (id INTEGER PRIMARY KEY)")
+    connection.execute(
+        "CREATE TABLE child (id INTEGER PRIMARY KEY, parent_id INTEGER NOT NULL, "
+        "FOREIGN KEY(parent_id) REFERENCES parent(id))"
+    )
+    connection.commit()
+    connection.close()
+    original_bytes = db_path.read_bytes()
+    broken = migrations.MIGRATIONS + [
+        (99, "introduce violation", "INSERT INTO child(id, parent_id) VALUES (1, 999);")
+    ]
+    monkeypatch.setattr(migrations, "MIGRATIONS", broken)
+    monkeypatch.setattr(migrations, "CURRENT_SCHEMA_VERSION", 99)
+
+    with pytest.raises(migrations.MigrationError, match="新的外键违规"):
+        migrations.ensure_schema_current(db_path, backups_dir)
+
+    assert db_path.read_bytes() == original_bytes
+
+
 def test_backup_name_carries_version_and_microsecond_timestamp(tmp_path):
     db_path = tmp_path / "data" / "petrol_station.db"
     backups_dir = tmp_path / "backups"

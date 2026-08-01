@@ -100,13 +100,27 @@ def _backup_database(source_path: Path, from_version: int, backups_dir: Path) ->
     return target
 
 
-def _check_work_copy(connection: sqlite3.Connection) -> None:
+def _foreign_key_violations(connection: sqlite3.Connection) -> set:
+    return {
+        tuple(str(value) for value in row)
+        for row in connection.execute("PRAGMA foreign_key_check").fetchall()
+    }
+
+
+def _check_work_copy(connection: sqlite3.Connection, baseline_violations: set) -> None:
+    """迁移不得引入新的外键违规；旧库本身已有的违规原样保留。
+
+    真实客户库可能带有历史遗留的孤儿行（如 report_batches 引用已清理的
+    upload_batches）。这些违规不是本次迁移造成的，若一律拒绝升级，客户将
+    永远无法启动新版本——因此只把“迁移新增违规”作为硬失败，历史违规
+    保持原样并在日志中可见。
+    """
     integrity = connection.execute("PRAGMA integrity_check").fetchone()
     if not integrity or str(integrity[0]).lower() != "ok":
         raise MigrationError(f"工作副本完整性校验失败：{integrity[0] if integrity else '无结果'}")
-    violations = connection.execute("PRAGMA foreign_key_check").fetchall()
-    if violations:
-        raise MigrationError(f"工作副本外键校验失败：{len(violations)} 条违规")
+    new_violations = _foreign_key_violations(connection) - baseline_violations
+    if new_violations:
+        raise MigrationError(f"迁移引入了 {len(new_violations)} 条新的外键违规，已中止")
 
 
 def ensure_schema_current(db_path: Path | None = None, backups_dir: Path | None = None) -> list[int]:
@@ -119,6 +133,7 @@ def ensure_schema_current(db_path: Path | None = None, backups_dir: Path | None 
     connection = sqlite3.connect(db_path)
     try:
         from_version = schema_version(connection)
+        baseline_violations = _foreign_key_violations(connection)
     finally:
         connection.close()
     if from_version > CURRENT_SCHEMA_VERSION:
@@ -145,7 +160,7 @@ def ensure_schema_current(db_path: Path | None = None, backups_dir: Path | None 
                     (version, description, datetime.now().isoformat(timespec="microseconds")),
                 )
                 applied.append(version)
-            _check_work_copy(connection)
+            _check_work_copy(connection, baseline_violations)
             connection.commit()
         finally:
             connection.close()
