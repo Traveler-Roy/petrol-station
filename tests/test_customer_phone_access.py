@@ -189,6 +189,17 @@ def test_reveal_unknown_customer_and_customer_without_phone(seeded_station):
     assert audit_pairs().count(("phone_reveal", "not_found")) == 2
 
 
+def test_latest_customer_phone_handles_numeric_customer_id_and_float_phone(seeded_station, tmp_path):
+    """真实导出中客户子编号常是 JSON 数字、手机号是浮点，必须能查回手机号。"""
+    rows = [{"customer_id": 76296603, "amount": 100, "phone": 13785180791.0}]
+    storage.record_order_import(
+        "numeric.xlsx", f"numeric-{uuid4().hex}", tmp_path / "numeric.xlsx",
+        {"2026-07-03": workbook("2026-07-03", rows)}, STATION,
+    )
+
+    assert security.latest_customer_phone(STATION, "76296603") == "13785180791"
+
+
 def test_reveal_after_authorization_revoked(seeded_station):
     token = setup_and_authorize()
 

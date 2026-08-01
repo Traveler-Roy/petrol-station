@@ -418,7 +418,10 @@ def latest_customer_phone(station_name: str, customer_business_id: str) -> str |
     if not target:
         return None
     storage.ensure_runtime_dirs()
-    pattern = f'%"客户子编号": "{_like_escape(target)}"%'
+    # 真实导出中客户子编号可能是 JSON 数字（"客户子编号": 76296603）而不是
+    # 字符串，手机号也可能是浮点（13785180791.0）。预筛放宽为子串匹配，
+    # 误中（如订单号包含该数字）由下面的 JSON 精确比对过滤。
+    pattern = f"%{_like_escape(target)}%"
     with storage.connect() as connection:
         rows = connection.execute(
             """
