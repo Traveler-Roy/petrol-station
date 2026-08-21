@@ -379,6 +379,47 @@ def test_delete_station_guards_unknown_active_and_station_with_data():
         storage.save_station_settings(original)
 
 
+def test_active_station_cannot_delete_another_stations_import_batch():
+    original = storage.station_settings()
+    station_a = f"删除隔离甲-{uuid4().hex[:6]}"
+    station_b = f"删除隔离乙-{uuid4().hex[:6]}"
+    _, content = _unique_order_file_bytes("delete-isolation")
+    imported = client.post(
+        "/api/orders/import",
+        data={"station": station_b},
+        files=[("files", ("other-station.xlsx", content, XLSX_MIME))],
+    )
+    assert imported.status_code == 200
+    batch_id = imported.json()["files"][0]["imports"][0]["import_batch_id"]
+
+    settings = storage.station_settings()
+    settings["stations"] = list(dict.fromkeys([*settings["stations"], station_a, station_b]))
+    settings["active_station"] = station_a
+    try:
+        assert client.put("/api/settings/station", json={"settings": settings}).status_code == 200
+        with storage.connect() as connection:
+            orders_before = connection.execute(
+                "SELECT COUNT(*) FROM order_records WHERE import_batch_id = ?", (batch_id,)
+            ).fetchone()[0]
+
+        assert client.delete(f"/api/imports/{batch_id}").status_code == 404
+
+        with storage.connect() as connection:
+            assert connection.execute(
+                "SELECT COUNT(*) FROM order_import_batches WHERE id = ? AND station_name = ?",
+                (batch_id, station_b),
+            ).fetchone()[0] == 1
+            assert connection.execute(
+                "SELECT COUNT(*) FROM order_records WHERE import_batch_id = ?", (batch_id,)
+            ).fetchone()[0] == orders_before
+
+        settings["active_station"] = station_b
+        assert client.put("/api/settings/station", json={"settings": settings}).status_code == 200
+        assert client.delete(f"/api/imports/{batch_id}").status_code == 200
+    finally:
+        storage.save_station_settings(original)
+
+
 def test_station_deletable_after_all_import_batches_removed():
     original = storage.station_settings()
     station = f"删空站-{uuid4().hex[:6]}"
@@ -400,11 +441,15 @@ def test_station_deletable_after_all_import_batches_removed():
         assert counts[station] == 1
         assert client.delete(f"/api/settings/stations/{station}").status_code == 409
 
+        settings["active_station"] = station
+        assert client.put("/api/settings/station", json={"settings": settings}).status_code == 200
         assert client.delete(f"/api/imports/{batch_id}").status_code == 200
 
         counts = {item["station_name"]: item["business_day_count"] for item in client.get("/api/settings/stations").json()["stations"]}
         assert counts[station] == 0
 
+        settings["active_station"] = original["active_station"]
+        assert client.put("/api/settings/station", json={"settings": settings}).status_code == 200
         deleted = client.delete(f"/api/settings/stations/{station}")
         assert deleted.status_code == 200
         assert station not in deleted.json()["settings"]["stations"]

@@ -1,0 +1,451 @@
+"""Report view models: pure data for both xlsx writers and the preview workbench.
+
+Cells carry a stable key, provenance, editability and formatting metadata so the
+browser and exported workbooks can share one calculation basis.
+"""
+from __future__ import annotations
+
+from typing import Any
+
+from .analytics import build_dashboard_summary, normalize_oil_name
+from .models import OrderWorkbook
+from .shift import calculate_tank_rows
+from .supplement_requirements import shift_report_cash_sales_amount
+
+PAYMENT_CHANNELS = ["现金", "本站会员卡消费", "富友收款", "易宝收款", "电汇", "滴滴", "团油", "抖音", "交行", "北国", "充值返利", "其他"]
+PAYMENT_CHANNEL_HEADERS = ["类别", "现金", "会员卡", "富友", "易宝", "电汇", "滴滴", "团油", "抖音", "交行", "北国", "充值返利", "其他"]
+SUMMARY_HEADERS = ["类别", "订单销量/L", "泵码毛走字/L", "差异/L", "应收金额", "实收金额", "差额", "回罐油金额", "班报现金销售合计", "交班表现金", "状态"]
+STORE_HEADERS = ["订单号", "商品名称", "数量", "单价/积分", "支付方式", "订单状态", "实付金额", "口径说明"]
+
+EDITABLE_CHANNEL_TARGET = {
+    ("油品销售", "现金"): ("payment_review", "fuel_cash"),
+    ("油品销售", "富友收款"): ("payment_review", "fuel_fuyou"),
+    ("会员充值", "现金"): ("payment_review", "recharge_cash"),
+    ("会员充值", "富友收款"): ("payment_review", "recharge_fuyou"),
+    ("非油品销售", "现金"): ("non_oil", "amounts.现金"),
+    ("非油品销售", "富友收款"): ("non_oil", "amounts.富友"),
+    ("非油品销售", "易宝收款"): ("non_oil", "amounts.易宝"),
+    ("非油品销售", "本站会员卡消费"): ("non_oil", "amounts.会员卡"),
+    ("非油品销售", "电汇"): ("non_oil", "amounts.电汇"),
+}
+
+
+def _cell(value: Any, *, key: str | None = None, editable: bool = False, pending: bool = False,
+          source: str = "", format: str = "text", dirty: bool = False, fill: str | None = None,
+          allow_negative: bool = False, system_value: Any = None) -> dict[str, Any]:
+    return {
+        "key": key, "value": value, "editable": editable, "pending": pending,
+        "source": source, "format": format, "dirty": dirty, "fill": fill,
+        "allow_negative": allow_negative,
+        # 系统初始值：仅由订单+班报算出的原始结果；人工值与它不同即视为修改，用于留痕
+        "system_value": system_value,
+    }
+
+
+def _block(title: str, headers: list[str], rows: list[list[dict[str, Any]]], total_row=None) -> dict[str, Any]:
+    return {"title": title, "headers": headers, "rows": rows, **({"total_row": total_row} if total_row else {})}
+
+
+def build_payment_model(
+    order_workbook: OrderWorkbook,
+    shift_input: dict[str, Any],
+    *,
+    payment_columns_with_review,
+    payment_columns_from_orders,
+    shift_report_data,
+    return_oil_and_cash_values,
+    store_item_rows,
+    pending_supplement_rows,
+    num,
+) -> dict[str, Any]:
+    """Build the payment-detail model from the same helpers as the xlsx writer."""
+    summary = build_dashboard_summary(order_workbook)
+    system_columns = payment_columns_from_orders(order_workbook, shift_input.get("payment_mapping"))
+    payment_columns, payment_review_meta = payment_columns_with_review(
+        order_workbook, shift_input.get("payment_mapping"), shift_input.get("payment_review_supplement"),
+    )
+    non_oil_supplement = shift_input.get("non_oil_supplement") or {}
+    has_non_oil_supplement = "cash_amount" in non_oil_supplement
+    channel_amounts = non_oil_supplement.get("amounts") or {}
+    if has_non_oil_supplement and channel_amounts:
+        non_oil_amount = round(sum(num(value) for value in channel_amounts.values()), 2)
+    elif has_non_oil_supplement:
+        non_oil_amount = num(non_oil_supplement.get("cash_amount"))
+    else:
+        non_oil_amount = summary.store_amount
+    if has_non_oil_supplement:
+        channel_map = {
+            "现金": "现金", "富友": "富友收款", "易宝": "易宝收款", "会员卡": "本站会员卡消费",
+            "会员": "本站会员卡消费", "储值": "本站会员卡消费", "电汇": "电汇", "对公": "电汇",
+        }
+        applied_channels = False
+        for channel, raw in channel_amounts.items():
+            column = channel_map.get(str(channel).strip())
+            value = num(raw)
+            if column and value > 0:
+                payment_columns["非油品销售"][column] = round(payment_columns["非油品销售"][column] + value, 2)
+                applied_channels = True
+        if not applied_channels:
+            payment_method = str(non_oil_supplement.get("payment_method") or "现金")
+            if "会员" in payment_method or "储值" in payment_method:
+                payment_columns["非油品销售"]["本站会员卡消费"] = non_oil_amount
+            elif "富友" in payment_method:
+                payment_columns["非油品销售"]["富友收款"] = non_oil_amount
+            elif "易宝" in payment_method or "微信" in payment_method or "支付宝" in payment_method:
+                payment_columns["非油品销售"]["易宝收款"] = non_oil_amount
+            elif "电汇" in payment_method or "对公" in payment_method:
+                payment_columns["非油品销售"]["电汇"] = non_oil_amount
+            else:
+                payment_columns["非油品销售"]["现金"] = non_oil_amount
+    store_items = store_item_rows(order_workbook)
+    store_quantity = round(sum(item["quantity"] for item in store_items), 2)
+    store_status = (
+        ("人工分项补录" if channel_amounts else "人工/POS补录") if has_non_oil_supplement
+        else "积分/免单记录已列明" if store_items and summary.store_amount == 0 else "订单明细已统计"
+    )
+    return_oil_amount, shift_cash_actual = return_oil_and_cash_values(order_workbook, shift_input, summary)
+    fuel_split_total = round(sum(payment_columns["油品销售"].values()), 2)
+    fuel_amount_delta = round(summary.fuel_receivable_amount - fuel_split_total, 2)
+    shift_report = shift_report_data(shift_input)
+    cash_sales_amount = shift_input.get("shift_report_cash_sales_amount")
+    if cash_sales_amount in (None, ""):
+        cash_sales_amount = shift_report_cash_sales_amount(shift_report)
+    cash_sales_value: Any = "无班报" if cash_sales_amount is None else cash_sales_amount
+    requirements_supplied = "supplement_requirements" in shift_input
+    missing_keys = {str(item.get("key")) for item in shift_input.get("supplement_requirements") or [] if item.get("status") == "missing"}
+    handover_missing = bool({"return_oil", "shift_cash"} & missing_keys) if requirements_supplied else (
+        return_oil_amount == "待录入" or shift_cash_actual == "待录入"
+    )
+    handover_status = "需补录交接班" if handover_missing else "交班数据已人工录入"
+    total_status = "存在待补录数据" if (missing_keys or (not requirements_supplied and handover_missing)) else "数据已完整"
+    meter_volume = round(num(((shift_report or {}).get("gun_total") or {}).get("volume")), 2)
+    has_meter = bool(shift_report) and meter_volume > 0
+    order_volume = round(num(summary.total_volume_liters), 2)
+    meter_cell: Any = meter_volume if has_meter else "无班报"
+    volume_delta: Any = round(meter_volume - order_volume, 2) if has_meter else "—"
+    fuel_status = handover_status
+    if payment_review_meta["reviewed"]:
+        fuel_status = (f"{handover_status}；现金·富友经对账与系统参考值一致" if payment_review_meta["confirmed_without_changes"] else f"{handover_status}；现金·富友按人工对账值")
+    if abs(fuel_amount_delta) > 0.004:
+        fuel_status = f"{fuel_status}；差额为订单实付合计与分项渠道合计差异，需核对"
+
+    def summary_row(label, volume, receivable, paid, status, return_oil="", cash_sales="", cash_actual="", meter="", delta="", cash_editable=False):
+        return [
+            _cell(label), _cell(volume if volume else 0, format="volume", source="订单明细"),
+            _cell(meter, format="volume", source="综合班报·泵码"), _cell(delta, format="volume", source="泵码-订单"),
+            _cell(receivable, format="money", source="订单实付合计"), _cell(paid, format="money", source="分项渠道合计"),
+            _cell(round((receivable or paid) - paid, 2), format="money", source="应收-实收", allow_negative=True),
+            _cell(return_oil, format="money", fill="input", source="回罐油补录"), _cell(cash_sales, format="money", source="综合班报·财务入账表"),
+            _cell(cash_actual, format="money", fill="input", editable=cash_editable, pending=cash_editable and cash_actual == "待录入",
+                  key="shift_cash" if cash_editable else None, source="交班与回罐补录·人工", dirty=cash_editable and cash_actual not in ("待录入", "")),
+            _cell(status),
+        ]
+
+    summary_rows = [
+        summary_row("油品销售", order_volume, summary.fuel_receivable_amount, fuel_split_total, fuel_status, return_oil_amount, cash_sales_value, shift_cash_actual, meter_cell, volume_delta, True),
+        summary_row("会员充值", 0, summary.recharge_amount, summary.recharge_amount, "订单明细已统计"),
+        summary_row("非油品销售", store_quantity, non_oil_amount, non_oil_amount, store_status),
+    ]
+    total_row = [
+        _cell("合计"), _cell(order_volume, format="volume"), _cell(meter_cell, format="volume"), _cell(volume_delta, format="volume"),
+        _cell(round(sum(num(r[4]["value"]) for r in summary_rows), 2), format="money"),
+        _cell(round(sum(num(r[5]["value"]) for r in summary_rows), 2), format="money"),
+        _cell(round(sum(num(r[6]["value"]) for r in summary_rows), 2), format="money", allow_negative=True),
+        _cell(return_oil_amount, format="money", fill="input"), _cell(cash_sales_value, format="money"),
+        _cell(shift_cash_actual, format="money", fill="input"), _cell(total_status),
+    ]
+    for c in total_row:
+        c["fill"] = "total" if c["fill"] is None else c["fill"]
+
+    review_data = shift_input.get("payment_review_supplement") or {}
+    split_rows = []
+    for label in ["油品销售", "会员充值", "非油品销售"]:
+        row = [_cell(label)]
+        for channel in PAYMENT_CHANNELS:
+            target = EDITABLE_CHANNEL_TARGET.get((label, channel))
+            dirty = False
+            system_value = None
+            if target:
+                system_value = system_columns[label][channel]
+                if target[0] == "payment_review":
+                    dirty = review_data.get(target[1]) not in (None, "") and not review_data.get("confirmed_without_changes")
+                    if review_data.get("confirmed_without_changes"):
+                        # “无需修改”确认的就是系统口径：现金=现金+富友合并、富友=0，不算人工修改
+                        system_value = round(system_columns[label]["现金"] + system_columns[label]["富友收款"], 2) if channel == "现金" else 0.0
+                elif target[0] == "non_oil":
+                    dirty = has_non_oil_supplement
+            row.append(_cell(payment_columns[label][channel], key=f"split.{label}.{channel}" if target else None,
+                             format="money", editable=bool(target), dirty=dirty,
+                             source=(f"{target[0]}·{target[1]}" if target else "订单明细·自动统计"),
+                             system_value=system_value))
+        split_rows.append(row)
+
+    # 合计行：每个支付渠道列求和（与客户手工班结收款明细一致）
+    split_total = [_cell("合计")]
+    for col_index in range(1, len(PAYMENT_CHANNEL_HEADERS)):
+        split_total.append(_cell(
+            round(sum(num(row[col_index]["value"]) for row in split_rows), 2),
+            format="money", source="各渠道合计",
+        ))
+    for cell in split_total:
+        cell["fill"] = "total"
+
+    store_rows = []
+    for item in store_items:
+        store_rows.append([_cell(item["order_no"]), _cell(item["name"]), _cell(item["quantity"], format="count"),
+                           _cell(item["unit_price"], fill="input"), _cell(item["payment"]), _cell(item["status"]),
+                           _cell(item["paid"], format="money"), _cell("有商品记录；金额按实付金额统计，积分折现金待业务确认", fill="input")])
+    if not store_rows:
+        store_rows.append([_cell("无便利店记录"), _cell(""), _cell(0, format="count"), _cell("", fill="input"), _cell(""), _cell(""), _cell(0, format="money"), _cell("当前订单明细未提供非油品记录", fill="input")])
+    pending_rows = [[_cell(str(col)) for col in row] for row in pending_supplement_rows(shift_input)]
+    return {
+        "summary_cards": [
+            {"label": "油品销售", "value": fuel_split_total, "format": "money"},
+            {"label": "实收合计", "value": summary.paid_amount - summary.store_amount + non_oil_amount, "format": "money"},
+            {"label": "会员充值", "value": summary.recharge_amount, "format": "money"},
+            {"label": "剔除订单", "value": summary.excluded_fuel_orders, "format": "count"},
+        ],
+        "summary_block": _block("订单收款汇总", SUMMARY_HEADERS, summary_rows, total_row),
+        "split_block": _block("支付方式拆分", PAYMENT_CHANNEL_HEADERS, split_rows, split_total),
+        "store_block": _block("非油品/便利店明细", STORE_HEADERS, store_rows),
+        "pending_block": _block("待补录数据", ["项目", "来源", "影响"], pending_rows),
+        "meta": {"payment_reviewed": payment_review_meta["reviewed"], "confirmed_without_changes": payment_review_meta["confirmed_without_changes"],
+                 "fuel_amount_delta": fuel_amount_delta, "handover_status": handover_status, "total_status": total_status},
+    }
+
+
+def build_sales_model(order_workbook: OrderWorkbook, shift_input: dict[str, Any], *,
+                      sales_history_values, shift_volume_comparison,
+                      shift_price_detail_rows, auto_price_tier_rows, shift_report_data, num) -> dict[str, Any]:
+    """Build the sales daily summary, caliber comparison and editable price-detail model."""
+    summary = build_dashboard_summary(order_workbook)
+    density = shift_input.get("density") or {"92#": 0.75, "95#": 0.75, "0#": 0.835}
+    # 销售日报主表固定使用订单口径，不能因交接班是否提交而在不同业务日自动切换含义。
+    # 泵码毛走字、回罐和净销量只作为独立对账口径展示。
+    oil_breakdown = summary.oil_breakdown
+    shift_report = shift_report_data(shift_input)
+    total_volume = summary.total_volume_liters
+    order_counts = {item["name"]: int(item.get("orders", 0)) for item in summary.oil_breakdown}
+    source = "订单销量（销售主口径）"
+    summary_rows: list[list[dict[str, Any]]] = []
+    histories: list[tuple[Any, Any, Any]] = []
+    for item in oil_breakdown:
+        oil = item["name"]
+        volume = num(item.get("volume"))
+        tons = round(volume * density.get(oil, 0.75) / 1000, 4)
+        previous, change, cumulative = sales_history_values(shift_input, oil, volume, tons)
+        histories.append((previous, change, cumulative))
+        summary_rows.append([_cell(oil), _cell(volume, format="volume", source=source), _cell(tons, format="tons", source=f"销量×密度 {density.get(oil, 0.75)}"),
+                             _cell(previous, format="volume", source="本地上一业务日"), _cell(change, format="volume", source="今日-前日", allow_negative=True),
+                             _cell(order_counts.get(oil, int(item.get("orders", 0))), format="count", source="订单明细"),
+                             _cell(cumulative, format="tons", source="本地历史累计"), _cell(source)])
+    history_complete = histories and all(value != "待导入历史" for triple in histories for value in triple)
+    total_row = [_cell("合计"), _cell(total_volume, format="volume"),
+                 _cell(round(sum(num(item.get("volume")) * density.get(item["name"], 0.75) / 1000 for item in oil_breakdown), 4), format="tons"),
+                 _cell(round(sum(num(v[0]) for v in histories), 2) if history_complete else "待导入历史", format="volume"),
+                 _cell(round(sum(num(v[1]) for v in histories), 2) if history_complete else "待导入历史", format="volume", allow_negative=True),
+                 _cell(summary.total_fuel_orders, format="count"), _cell(round(sum(num(v[2]) for v in histories), 4) if history_complete else "待导入历史", format="tons"), _cell(source)]
+    for cell in total_row: cell["fill"] = "total"
+
+    comparison_rows = []
+    comparison_values = []
+    if shift_report:
+        comparison_values = shift_volume_comparison(shift_input, shift_report, summary)
+        for values in comparison_values:
+            comparison_rows.append([_cell(value, format="text" if index in (0, 7) else "volume", allow_negative=index in (5, 6)) for index, value in enumerate(values)])
+    else:
+        comparison_rows.append([_cell("未导入综合班报"), *[_cell("—", format="volume") for _ in range(6)], _cell("仅有订单口径")])
+
+    volume_caliber = {
+        "primary_label": "订单销量",
+        "primary_value": total_volume,
+        "meter_available": bool(comparison_values),
+        "meter_gross": None,
+        "returned": None,
+        "meter_net": None,
+        "net_delta": None,
+        "status": "无班报",
+        "note": "销售日报主表固定使用订单销量；未导入综合班报，暂不能核对泵码口径。",
+    }
+    if comparison_values:
+        total_comparison = comparison_values[-1]
+        returned_resolved = total_comparison[2] != "未补录"
+        net_delta = num(total_comparison[6]) if returned_resolved else None
+        volume_caliber.update({
+            "meter_gross": num(total_comparison[1]),
+            "returned": num(total_comparison[2]) if returned_resolved else None,
+            "meter_net": num(total_comparison[3]) if returned_resolved else None,
+            "net_delta": net_delta,
+            "status": "需核对" if net_delta is not None and abs(net_delta) > 0.004 else "口径一致" if net_delta is not None else "待补录回罐",
+            "note": "差异仅用于核对，不改写订单销量、销售额、单价档和历史趋势。",
+        })
+
+    manual_rows = shift_price_detail_rows(shift_input, density)
+    price_rows = manual_rows or auto_price_tier_rows(order_workbook, shift_input, density)
+    price_detail_rows = []
+    dirty = bool(manual_rows)
+    for index, item in enumerate(price_rows):
+        prefix = f"price.{index}"
+        price_detail_rows.append([
+            _cell(item.get("oil", ""), key=f"{prefix}.oil", editable=True, source="人工快报明细" if dirty else "订单单价档", dirty=dirty),
+            _cell(item.get("unit_price", ""), key=f"{prefix}.unit_price", editable=True, format="price", source="人工快报明细" if dirty else "订单优惠价", dirty=dirty),
+            _cell(item.get("today_volume", 0), key=f"{prefix}.today_volume", editable=True, format="volume", source="人工快报明细" if dirty else "订单按价档汇总", dirty=dirty),
+            _cell(item.get("tons", 0), format="tons", source="今日销量×密度"),
+            _cell(item.get("previous_volume", "待导入历史"), key=f"{prefix}.previous_volume", editable=True, format="volume", source="人工快报明细" if dirty else "历史同价档", dirty=dirty),
+            _cell(item.get("change", "待导入历史"), format="volume", source="今日-前日", allow_negative=True),
+            _cell(item.get("traffic_count", ""), key=f"{prefix}.traffic_count", editable=True, format="count", source="人工快报明细" if dirty else "订单数", dirty=dirty),
+            _cell(item.get("cumulative_tons", "待导入历史"), key=f"{prefix}.cumulative_tons", editable=True, format="tons", source="人工快报明细" if dirty else "本地历史累计", dirty=dirty),
+        ])
+    return {
+        "summary_cards": [{"label": "订单销量", "value": total_volume, "format": "volume"}, {"label": "油品销售额", "value": summary.fuel_paid_amount, "format": "money"},
+                          {"label": "油充值金额", "value": summary.recharge_amount, "format": "money"}, {"label": "有效订单", "value": summary.total_fuel_orders, "format": "count"}],
+        "volume_caliber": volume_caliber,
+        "summary_block": _block("订单口径销售明细", ["品名", "订单销量/L", "订单口径吨数/T", "前日订单销量/L", "订单销量较前日/L", "有效订单数", "订单口径累计吨数/T", "口径说明"], summary_rows, total_row),
+        "comparison_block": _block("销量口径对照", ["油品", "泵码毛走字/L", "回罐修订/L", "泵码净销量/L", "订单销量/L", "差异(毛-订单)/L", "差异(净-订单)/L", "口径说明"], comparison_rows),
+        "price_block": _block("快报单价明细", ["项目", "单价", "今日销量/L", "吨数/T", "前日销量/L", "较前日增减", "车流量", "累计吨数/T"], price_detail_rows),
+        "meta": {"volume_source": source, "price_detail_manual": dirty},
+    }
+
+
+def build_handover_model(order_workbook: OrderWorkbook, shift_input: dict[str, Any], *,
+                         shift_report_data, classified_payment_rows, classified_customer_rows,
+                         sales_by_oil, num) -> dict[str, Any]:
+    """Build oil-gun, classified-sales, entity-tank and reference inventory blocks."""
+    shift_report = shift_report_data(shift_input)
+    guns = []
+    if shift_report:
+        for raw in shift_report.get("guns", []):
+            guns.append([_cell(raw.get("oil")), _cell(raw.get("gun_no"), format="count"), _cell(raw.get("price"), format="price"),
+                         _cell(raw.get("start_volume"), format="volume", source="综合班报·油枪泵码表"),
+                         _cell(raw.get("end_volume"), format="volume", source="综合班报·油枪泵码表"),
+                         _cell(raw.get("volume"), format="volume", source="综合班报·油枪泵码表"),
+                         _cell(raw.get("missed_volume") or 0, format="volume", source="综合班报·漏传油量")])
+    else:
+        for raw in shift_input.get("gun_rows", []):
+            start, end = raw.get("start_meter"), raw.get("end_meter")
+            walk = round(num(end) - num(start), 2) if start not in (None, "") and end not in (None, "") else "待录入"
+            guns.append([_cell(raw.get("oil")), _cell(raw.get("gun_no"), format="count"), _cell("—", format="price"),
+                         _cell(start if start not in (None, "") else "待录入", format="volume"),
+                         _cell(end if end not in (None, "") else "待录入", format="volume"), _cell(walk, format="volume"), _cell("—", format="volume")])
+
+    suggested_rows, classified_warnings, suggested_totals = classified_payment_rows(order_workbook, shift_input)
+    customer_rows, customer_totals, classified_confirmed = classified_customer_rows(
+        shift_input, meter_volume=suggested_totals["meter_volume"],
+    )
+    classified = customer_rows if classified_confirmed else suggested_rows
+    totals = customer_totals if classified_confirmed else suggested_totals
+    channels = ("现金", "IC卡", "银行卡", "第三方", "其他/待核对")
+
+    def classified_cells(items, *, editable: bool, prefix: str):
+        model = []
+        field_names = ("cash", "ic_card", "bank_card", "third_party", "other")
+        source = "客户人工确认" if classified_confirmed and editable else "订单明细推导建议"
+        for index, item in enumerate(items):
+            unit_price = item["unit_price"] if item["unit_price"] is not None else ""
+            row = [
+                _cell(item["oil"], key=f"{prefix}.{index}.oil" if editable else None,
+                      editable=editable, source=source, dirty=classified_confirmed and editable),
+                _cell(unit_price, key=f"{prefix}.{index}.unit_price" if editable else None,
+                      editable=editable, format="price", source=source, dirty=classified_confirmed and editable),
+                _cell(item["walk_volume"], format="volume", source="净销量+回罐"),
+                _cell(item["returned"], key=f"{prefix}.{index}.returned" if editable else None,
+                      editable=editable, format="volume", source=source, dirty=classified_confirmed and editable),
+                _cell(item["net_volume"], format="volume", source="渠道升数合计"),
+            ]
+            for channel, field in zip(channels, field_names):
+                row.append(_cell(
+                    item["channels"][channel]["volume"], key=f"{prefix}.{index}.{field}" if editable else None,
+                    editable=editable, format="volume", source=source, dirty=classified_confirmed and editable,
+                ))
+            for channel in channels:
+                amount = (
+                    round(item["channels"][channel]["volume"] * (item["unit_price"] or 0), 2)
+                    if editable else item["channels"][channel]["amount"]
+                )
+                row.append(_cell(amount, format="money", source="渠道升数×单价" if editable else "订单实付金额"))
+            model.append(row)
+        return model
+
+    classified_model = classified_cells(classified, editable=True, prefix="classified")
+    classified_reference_model = classified_cells(suggested_rows, editable=False, prefix="classified_reference")
+
+    def classified_total(items, item_totals, *, derive_amounts: bool):
+        row = [
+            _cell("合计"), _cell(""), _cell(item_totals["walk_volume"], format="volume"),
+            _cell(item_totals["returned"], format="volume"), _cell(item_totals["net_volume"], format="volume"),
+        ]
+        row.extend(_cell(round(sum(item["channels"][name]["volume"] for item in items), 2), format="volume") for name in channels)
+        row.extend(_cell(round(sum(
+            item["channels"][name]["volume"] * (item["unit_price"] or 0) if derive_amounts else item["channels"][name]["amount"]
+            for item in items
+        ), 2), format="money") for name in channels)
+        for cell in row:
+            cell["fill"] = "total"
+        return row
+
+    classified_total_row = classified_total(classified, totals, derive_amounts=True)
+    classified_reference_total = classified_total(suggested_rows, suggested_totals, derive_amounts=False)
+    classified_status = "confirmed" if classified_confirmed else "pending"
+    classified_title = "客户分类口径（已确认）" if classified_confirmed else "客户分类口径（待确认，当前为订单建议）"
+    classified_headers = [
+        "品种", "单价", "走字数/L", "回罐/L", "净销量/L",
+        "现金/L", "IC卡/L", "银行卡/L", "第三方/L", "其他/L",
+        "现金/元", "IC卡/元", "银行卡/元", "第三方/元", "其他/元",
+    ]
+
+    tank_rows, tank_warnings = calculate_tank_rows(shift_input.get("tank_rows", []), sales_by_oil(order_workbook), num(shift_input.get("tank_difference_threshold")) or 100)
+    tank_model = []
+    tank_fields = ["opening_total_height", "opening_water_height", "opening_liters", "incoming_liters", "transfer_liters", "closing_total_height", "closing_liters"]
+    for item in tank_rows:
+        if item.get("aggregate"):
+            row = [_cell("品种合计"), _cell(item.get("oil")), _cell(""), _cell(""), _cell(item.get("opening_liters"), format="volume"),
+                   _cell(item.get("incoming_liters"), format="volume"), _cell(item.get("transfer_liters"), format="volume", allow_negative=True), _cell(""),
+                   _cell(item.get("closing_liters"), format="volume"), _cell(item.get("expected_closing_liters"), format="volume"),
+                   _cell(item.get("difference_liters"), format="volume", allow_negative=True)]
+            for cell in row: cell["fill"] = "total"
+            tank_model.append(row)
+            continue
+        key_base = f"tank.{item.get('tank_no')}.{item.get('oil')}"
+        source = item.get("source") or "现场实体罐人工读数"
+        row = [_cell(item.get("tank_no"), format="count"), _cell(item.get("oil"))]
+        for field in tank_fields:
+            value = item.get(field)
+            optional = field in {"opening_total_height", "opening_water_height", "closing_total_height"}
+            row.append(_cell(value if value not in (None, "") else ("现场实测（可选）" if optional else "待录入"),
+                             key=f"{key_base}.{field}", editable=True, pending=value in (None, "") and not optional,
+                             format="volume", source=source, dirty=value not in (None, ""), fill="input",
+                             allow_negative=field == "transfer_liters"))
+        row.extend([_cell(item.get("expected_closing_liters") if not item.get("pending") else "按品种汇总", format="volume", source="接班+进油+调整-销量"),
+                    _cell(item.get("difference_liters") if not item.get("pending") else "待录入", format="volume", source="预计-实际", allow_negative=True)])
+        tank_model.append(row)
+
+    reference_model = []
+    for item in shift_input.get("shift_report_tank_reference") or []:
+        reference_model.append([_cell(item.get("罐号")), _cell(item.get("油品")), _cell(item.get("起始库存"), format="volume"),
+                                _cell(item.get("本班进油"), format="volume"), _cell(item.get("调整量"), format="volume", allow_negative=True),
+                                _cell(item.get("截止库存"), format="volume"), _cell("班报按油品汇总槽位，仅供核对")])
+    warnings = list((shift_report or {}).get("warnings") or []) + classified_warnings + tank_warnings
+    return {
+        "summary_cards": [{"label": "油枪毛走字", "value": totals["meter_volume"] or totals["walk_volume"], "format": "volume"},
+                          {"label": "客户口径净销量" if classified_confirmed else "订单建议净销量", "value": totals["net_volume"], "format": "volume"},
+                          {"label": "回罐修订", "value": totals["returned"], "format": "volume"},
+                          {"label": "库存异常", "value": len(tank_warnings), "format": "count"}],
+        "gun_block": _block("油枪走字", ["品种", "枪号", "油价", "接班字码", "交班字码", "走字数", "漏传油量"], guns),
+        "classified_block": _block(classified_title, classified_headers, classified_model, classified_total_row),
+        "classified_reference_block": _block("订单推导分类（只读参考）", classified_headers, classified_reference_model, classified_reference_total),
+        "tank_block": _block("现场实体油罐库存", ["罐号", "品种", "接班油水总高", "接班水高", "接班净油升数", "原发进油升数", "库存调整/移库", "交班油水总高", "交班净油升数", "预计交班合计", "差异"], tank_model),
+        "reference_block": _block("班报库存参考（不自动覆盖实体罐）", ["系统槽位", "油品汇总", "起始库存", "本班进油", "调整量", "截止库存", "说明"], reference_model),
+        "warnings": warnings,
+        "classified_caliber": {
+            "status": classified_status,
+            "source": "客户人工确认" if classified_confirmed else "订单明细推导建议",
+            "meter_volume": totals["meter_volume"],
+            "walk_volume": totals["walk_volume"],
+            "returned": totals["returned"],
+            "net_volume": totals["net_volume"],
+            "meter_delta": totals["meter_delta"],
+            "order_net_volume": suggested_totals["net_volume"],
+            "order_delta": round(totals["net_volume"] - suggested_totals["net_volume"], 2),
+        },
+        "meta": {"tank_difference_threshold": num(shift_input.get("tank_difference_threshold")) or 100},
+    }

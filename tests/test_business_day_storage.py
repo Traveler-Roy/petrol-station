@@ -127,7 +127,7 @@ def test_business_day_history_metadata_aggregates_sources_and_keeps_boundary_ass
     )
     storage.confirm_shift_report("2026-07-27", station_name=station)
 
-    # Shift/reference-only days never enter history, and another station stays isolated.
+    # Shift-only days remain manageable in history; reference-only days stay hidden.
     storage.record_shift_report_import(
         "shift-only.xlsx",
         "history-shift-only",
@@ -150,8 +150,12 @@ def test_business_day_history_metadata_aggregates_sources_and_keeps_boundary_ass
 
     rows = storage.business_day_history_metadata(station)
 
-    assert len(rows) == 1
-    row = rows[0]
+    assert [item["business_date"] for item in rows] == ["2026-07-28", "2026-07-27"]
+    shift_only = rows[0]
+    assert shift_only["order_count"] == 0
+    assert shift_only["has_shift_report"] is True
+    assert shift_only["source_count"] == 1
+    row = rows[1]
     assert row["business_date"] == "2026-07-27"
     assert row["status"] == "confirmed"
     assert row["shift_report_mode"] == "available"

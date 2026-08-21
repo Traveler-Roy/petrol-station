@@ -60,14 +60,12 @@ def activate(station: str) -> dict:
     return original
 
 
-def assert_private_fields_absent(payload) -> None:
+def assert_internal_fields_absent(payload) -> None:
     text = json.dumps(payload, ensure_ascii=False)
-    assert "13812345678" not in text
     assert "payload_json" not in text
-    assert "手机号" not in text
 
 
-def test_analytics_v2_overview_cutoff_station_isolation_and_temporary_data(tmp_path):
+def test_analytics_v2_overview_cutoff_station_isolation_and_all_order_days(tmp_path):
     station = f"V2概览-{uuid4().hex}"
     other = f"V2隔离-{uuid4().hex}"
     original = activate(station)
@@ -84,10 +82,34 @@ def test_analytics_v2_overview_cutoff_station_isolation_and_temporary_data(tmp_p
         assert response.status_code == 200
         payload = response.json()
         assert payload["data_quality"]["cutoff"] == "2026-07-03"
-        assert payload["recent_summary"]["fuel_paid_amount"] == 300
-        assert payload["temporary_observations"]["fuel_paid_amount"] == 9000
-        assert set(payload) >= {"data_quality", "recent_summary", "comparison", "insights", "customer_segments", "temporary_observations"}
-        assert_private_fields_absent(payload)
+        assert payload["recent_summary"]["fuel_paid_amount"] == 9300
+        assert payload["temporary_observations"]["fuel_paid_amount"] == 0
+        assert payload["current_business_date"] == "2026-07-03"
+        assert payload["current_day_summary"]["fuel_paid_amount"] == 200
+        assert payload["current_day_customer_count"] == 1
+        assert payload["customer_metrics"]["analysis_year"] == 2026
+        assert payload["customer_metrics"]["annual_unique"] == 2
+        assert payload["customer_metrics"]["annual_repeat"] == 1
+        assert payload["customer_metrics"]["current_day_identified"] == 1
+        assert [row["business_date"] for row in payload["daily_series"]] == ["2026-07-01", "2026-07-02", "2026-07-03"]
+        assert payload["daily_series"][-1]["volume_liters"] == 20
+        assert payload["fact_breakdowns"]["oil"][0]["name"] == "92#"
+        assert payload["fact_breakdowns"]["payment"][0]["paid_amount"] == 200
+        assert set(payload) >= {
+            "data_quality", "recent_summary", "comparison", "insights", "customer_segments",
+            "temporary_observations", "rolling_30_summary", "previous_30_summary",
+            "rolling_30_comparison", "rolling_30_business_dates", "daily_series_30", "monthly_series",
+        }
+        assert set(payload["customer_intelligence"]) == {"model", "action_summary", "platform_account_count"}
+        assert "customer_index" not in payload["customer_intelligence"]
+        assert payload["rolling_30_business_dates"] == ["2026-07-01", "2026-07-02", "2026-07-03"]
+        assert payload["rolling_30_summary"]["fuel_paid_amount"] == 9300
+        assert len(payload["monthly_series"]) == 12
+        assert payload["monthly_series"][-1]["month"] == "2026-07"
+        assert payload["monthly_series"][-1]["has_data"] is True
+        assert payload["monthly_series"][-2]["has_data"] is False
+        assert payload["monthly_series"][-2]["paid_amount"] is None
+        assert_internal_fields_absent(payload)
 
         late = client.get("/api/analytics/overview?cutoff=2026-12-31").json()
         assert late["data_quality"]["requested_cutoff"] == "2026-12-31"
@@ -97,7 +119,7 @@ def test_analytics_v2_overview_cutoff_station_isolation_and_temporary_data(tmp_p
         storage.save_station_settings(original)
 
 
-def test_analytics_v2_customer_list_paginates_filters_sorts_and_never_leaks_phone(tmp_path):
+def test_analytics_v2_customer_list_paginates_filters_sorts_and_shows_local_raw_contact(tmp_path):
     station = f"V2列表-{uuid4().hex}"
     original = activate(station)
     try:
@@ -108,18 +130,47 @@ def test_analytics_v2_customer_list_paginates_filters_sorts_and_never_leaks_phon
         response = client.get("/api/analytics/customers?page=1&page_size=1&sort_by=amount&sort_order=desc")
         assert response.status_code == 200
         payload = response.json()
+        # RFM V4 returns every personal customer exactly once.
         assert payload["total"] == 3
         assert payload["page"] == 1 and payload["page_size"] == 1
         assert len(payload["items"]) == 1
-        assert payload["items"][0]["customer_id"] != "客户/A"
+        assert payload["items"][0]["customer_id"] in {"客户/A", "C"}
+        assert payload["items"][0]["phone"] == "13812345678"
         assert "business_id" not in payload["items"][0]
-        assert "thresholds" in payload and "segment_availability" in payload
-        assert_private_fields_absent(payload)
+        assert payload["model_summary"]["version"] == "customer-intelligence-v5-actions"
+        assert len(payload["segments"]) == 7
+        assert payload["account_type"] == "personal"
+        assert_internal_fields_absent(payload)
 
         assert client.get("/api/analytics/customers?page=0").status_code == 422
         assert client.get("/api/analytics/customers?page_size=101").status_code == 422
         filtered = client.get("/api/analytics/customers?search=%E5%AE%A2%E6%88%B7%2FA").json()
         assert filtered["total"] == 1
+    finally:
+        storage.save_station_settings(original)
+
+
+def test_customer_action_and_search_endpoints_return_small_targeted_lists(tmp_path):
+    station = f"V5行动-{uuid4().hex}"
+    original = activate(station)
+    try:
+        seed_station(tmp_path, station, [
+            ("2026-07-01", [{"customer_id": "高额新客", "amount": 900}, {"customer_id": "维护客户", "amount": 600}], "confirmed"),
+            ("2026-07-02", [{"customer_id": "普通新客", "amount": 80}, {"customer_id": "维护客户", "amount": 700}], "confirmed"),
+            ("2026-07-03", [{"customer_id": "刚到客户", "amount": 1200}, {"customer_id": "维护客户", "amount": 800}], "confirmed"),
+        ])
+        action = client.get("/api/analytics/customer-actions?action=repurchase").json()
+        assert action["action"] == "repurchase"
+        assert len(action["items"]) <= 10
+        assert all(item["customer_id"] != "刚到客户" for item in action["items"])
+        assert action["model_summary"]["version"] == "customer-intelligence-v5-actions"
+        assert client.get("/api/analytics/customer-actions?action=missing").status_code == 422
+
+        assert client.get("/api/analytics/customer-search?q=%20").status_code == 422
+        found = client.get("/api/analytics/customer-search?q=%E7%BB%B4%E6%8A%A4").json()
+        assert found["total"] == 1
+        assert found["items"][0]["customer_id"] == "维护客户"
+        assert found["limit"] == 20
     finally:
         storage.save_station_settings(original)
 
@@ -136,42 +187,41 @@ def test_analytics_v2_customer_detail_uses_raw_encoded_business_id_and_returns_e
         response = client.get(f"/api/analytics/customers/{quote(customer_id, safe='')}?cutoff=2026-07-02")
         assert response.status_code == 200
         payload = response.json()
-        assert payload["customer_id"] != customer_id
+        assert payload["customer_id"] == customer_id
+        assert payload["phone"] == "13812345678"
         assert payload["active_days"] == 2
         assert payload["orders"] == 2
         assert payload["fuel_paid_amount"] == 300
         assert payload["favorite_oil"] == "92#"
         assert payload["favorite_payment"] == "微信"
-        assert payload["segment_reasons"]
+        assert payload["account_type"] == "personal"
+        assert payload["rfm_segment"]
+        assert payload["rfm"]["code"].startswith("R")
+        assert payload["rfm_reason"]
+        assert "customer_intelligence" in payload
         assert "recent_change" in payload and "data_completeness" in payload
         assert "possible_identity_links" in payload
-        assert_private_fields_absent(payload)
+        assert_internal_fields_absent(payload)
         assert client.get("/api/analytics/customers/missing-customer").status_code == 404
     finally:
         storage.save_station_settings(original)
 
 
-def test_analytics_v2_detail_accepts_masked_customer_id_from_list(tmp_path):
-    """列表只返回脱敏 C- 标识，详情必须接受该标识完成路由。"""
-    station = f"V2脱敏路由-{uuid4().hex}"
+def test_analytics_v2_detail_only_accepts_raw_customer_id(tmp_path):
+    station = f"V2原始路由-{uuid4().hex}"
     original = activate(station)
     try:
         seed_station(tmp_path, station, [
             ("2026-07-01", [{"customer_id": "客户/A", "amount": 100}], "confirmed"),
             ("2026-07-02", [{"customer_id": "客户/A", "amount": 200}, {"customer_id": "B", "amount": 50}], "confirmed"),
         ])
-        listing = client.get("/api/analytics/customers?search=%E5%AE%A2%E6%88%B7%2FA")
-        assert listing.status_code == 200
-        masked_id = listing.json()["items"][0]["customer_id"]
-        assert masked_id.startswith("C-")
-
-        response = client.get(f"/api/analytics/customers/{quote(masked_id, safe='')}")
+        response = client.get(f"/api/analytics/customers/{quote('客户/A', safe='')}")
         assert response.status_code == 200
         payload = response.json()
-        assert payload["customer_id"] == masked_id
+        assert payload["customer_id"] == "客户/A"
         assert payload["orders"] == 2
         assert payload["fuel_paid_amount"] == 300
-        assert_private_fields_absent(payload)
+        assert_internal_fields_absent(payload)
 
         assert client.get("/api/analytics/customers/C-0000000000").status_code == 404
     finally:

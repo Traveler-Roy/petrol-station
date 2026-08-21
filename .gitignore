@@ -6,6 +6,7 @@
 .codex/
 .impeccable/
 .superpowers/
+.claude/*.tmp.*
 
 # Runtime data and customer-provided source files
 runtime/
@@ -14,6 +15,7 @@ prd ＆information/
 # Build and delivery artifacts
 build/
 deliverable/
+node_modules/
 *.exe
 *.log
 

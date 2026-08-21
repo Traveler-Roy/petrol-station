@@ -25,6 +25,9 @@ def _track_excel_files(monkeypatch):
         def sheet_names(self):
             return self.inner.sheet_names
 
+        def parse(self, *args, **kwargs):
+            return self.inner.parse(*args, **kwargs)
+
         def close(self):
             self.inner.close()
             self.closed = True
@@ -216,3 +219,27 @@ def test_rejects_duplicate_sheet_names_after_whitespace_normalization(tmp_path):
 
     assert result.ok is False
     assert result.errors == ["工作簿存在规范化后重复 sheet：油品"]
+
+
+def test_order_numbers_are_normalized_to_text_without_scientific_notation(tmp_path):
+    workbook_path = tmp_path / "numeric-order-no.xlsx"
+    fuel = pd.DataFrame(
+        [[20202606286410804629, "2026-07-24 09:00:00", "现金", 100, 100, "已完成", "1", "92#", 10]],
+        columns=["订单号", "支付时间", "支付方式", "应付金额", "实付金额", "订单状态", "枪号", "油号", "油量(升)"],
+    )
+    recharge = pd.DataFrame(
+        [["R-文本-1", "2026-07-24 09:00:00", "微信", 50, 50]],
+        columns=["订单号", "支付时间", "支付方式", "应付金额", "实付金额"],
+    )
+    with pd.ExcelWriter(workbook_path) as writer:
+        fuel.to_excel(writer, sheet_name="油品", index=False)
+        recharge.to_excel(writer, sheet_name="加油卡充值", index=False)
+
+    workbook = load_order_workbook(workbook_path)
+
+    fuel_no = workbook.fuel["订单号"].iloc[0]
+    assert isinstance(fuel_no, str)
+    assert "E+" not in fuel_no.upper()
+    assert fuel_no.isdigit()
+    assert len(fuel_no) >= 15
+    assert workbook.recharge["订单号"].tolist() == ["R-文本-1"]

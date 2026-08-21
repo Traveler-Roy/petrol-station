@@ -4,6 +4,7 @@ import json
 import re
 import shutil
 import sqlite3
+from collections import Counter
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
@@ -29,10 +30,10 @@ DEFAULT_STATION_SETTINGS: dict[str, Any] = {
         {"gun_no": 22, "oil": "0#"},
     ],
     "tank_map": [
-        {"tank_no": 1, "oil": "柴油"},
-        {"tank_no": 1, "oil": "92#"},
+        # 以客户现场液位仪（SS160 PLUS）实体罐为准；班报"罐号"只是油品槽位
+        {"tank_no": 1, "oil": "0#"},
         {"tank_no": 2, "oil": "92#"},
-        {"tank_no": 3, "oil": "92#"},
+        {"tank_no": 3, "oil": "0#"},
         {"tank_no": 4, "oil": "95#"},
     ],
     "payment_mapping": {
@@ -360,6 +361,7 @@ def init_database() -> None:
                 FOREIGN KEY(business_day_id) REFERENCES business_days(id)
             );
             CREATE INDEX IF NOT EXISTS idx_shift_report_imports_station ON shift_report_imports(station_name);
+            CREATE INDEX IF NOT EXISTS idx_shift_report_imports_station_hash ON shift_report_imports(station_name, file_hash);
             """
         )
         columns = {row["name"] for row in connection.execute("PRAGMA table_info(upload_batches)").fetchall()}
@@ -369,6 +371,9 @@ def init_database() -> None:
             columns = {row["name"] for row in connection.execute(f"PRAGMA table_info({table})").fetchall()}
             if "station_name" not in columns:
                 connection.execute(f"ALTER TABLE {table} ADD COLUMN station_name TEXT NOT NULL DEFAULT '盈曦建北加油站'")
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_order_import_batches_station_hash ON order_import_batches(station_name, file_hash)"
+        )
         business_day_columns = {row["name"] for row in connection.execute("PRAGMA table_info(business_days)").fetchall()}
         if "shift_report_mode" not in business_day_columns:
             connection.execute("ALTER TABLE business_days ADD COLUMN shift_report_mode TEXT NOT NULL DEFAULT 'pending'")
@@ -716,6 +721,181 @@ def _json_records(frame: pd.DataFrame) -> list[dict[str, Any]]:
     return json.loads(frame.to_json(orient="records", force_ascii=False, date_format="iso"))
 
 
+def _customer_metric_token(value: Any) -> str:
+    """Normalize identifiers stored in an order payload without exposing pandas.
+
+    These are deliberately the same "missing" values used by the analytics
+    reader.  Keeping the rule here means the incremental cache and the
+    workbook-based fallback cannot silently count different customers.
+    """
+    if value is None:
+        return ""
+    text = re.sub(r"\.0$", "", str(value).strip())
+    return "" if text in {"", "-", "nan", "NaN", "None", "0", "0.0"} else text
+
+
+def _customer_metric_number(value: Any) -> float:
+    try:
+        return 0.0 if value in (None, "") else float(value)
+    except (TypeError, ValueError):
+        return 0.0
+
+
+def _is_effective_fuel_payload(payload: dict[str, Any]) -> bool:
+    """Apply the order-status rule used by the dashboard to archived payloads."""
+    if "订单状态" not in payload or "消单状态" not in payload:
+        return True
+    return str(payload.get("订单状态", "")).strip() == "已支付" and str(payload.get("消单状态", "")).strip() == "已消单"
+
+
+def _customer_metrics_source_signature(connection: sqlite3.Connection, station_name: str) -> str:
+    row = connection.execute(
+        """
+        SELECT COUNT(*) AS count, COALESCE(MAX(r.id), 0) AS max_id,
+               COALESCE(MAX(d.updated_at), '') AS latest_day_update
+        FROM order_records r
+        JOIN business_days d ON d.id = r.business_day_id
+        WHERE d.station_name = ?
+        """,
+        (station_name,),
+    ).fetchone()
+    return f"{int(row['count'])}:{int(row['max_id'])}:{str(row['latest_day_update'])}"
+
+
+def _refresh_customer_daily_metrics(
+    connection: sqlite3.Connection,
+    station_name: str,
+    business_dates: list[str] | None = None,
+) -> None:
+    """Rebuild the small customer aggregate only for affected business days."""
+    dates = sorted({str(value) for value in business_dates or [] if str(value)})
+    if dates:
+        placeholders = ",".join("?" for _ in dates)
+        connection.execute(
+            f"DELETE FROM customer_daily_metrics WHERE station_name = ? AND business_date IN ({placeholders})",
+            (station_name, *dates),
+        )
+        rows = connection.execute(
+            f"""
+            SELECT d.business_date, r.payment_time, r.payload_json
+            FROM order_records r
+            JOIN business_days d ON d.id = r.business_day_id
+            WHERE d.station_name = ? AND r.order_type = 'fuel'
+              AND d.business_date IN ({placeholders})
+            ORDER BY d.business_date, r.id
+            """,
+            (station_name, *dates),
+        ).fetchall()
+    else:
+        connection.execute("DELETE FROM customer_daily_metrics WHERE station_name = ?", (station_name,))
+        rows = connection.execute(
+            """
+            SELECT d.business_date, r.payment_time, r.payload_json
+            FROM order_records r
+            JOIN business_days d ON d.id = r.business_day_id
+            WHERE d.station_name = ? AND r.order_type = 'fuel'
+            ORDER BY d.business_date, r.id
+            """,
+            (station_name,),
+        ).fetchall()
+
+    metrics: dict[tuple[str, str], dict[str, Any]] = {}
+    for row in rows:
+        try:
+            payload = json.loads(str(row["payload_json"]))
+        except (TypeError, ValueError, json.JSONDecodeError):
+            continue
+        if not isinstance(payload, dict) or not _is_effective_fuel_payload(payload):
+            continue
+        customer_id = _customer_metric_token(payload.get("客户子编号"))
+        if not customer_id:
+            continue
+        business_date = str(row["business_date"])
+        key = (business_date, customer_id)
+        item = metrics.setdefault(
+            key,
+            {
+                "orders": 0,
+                "paid": 0.0,
+                "volume": 0.0,
+                "max_order": 0.0,
+                "first_time": "",
+                "last_time": "",
+                "phone": "",
+                "card": "",
+                "plate": "",
+            },
+        )
+        paid = _customer_metric_number(payload.get("实付金额"))
+        payment_time = str(row["payment_time"] or payload.get("支付时间") or "")
+        item["orders"] += 1
+        item["paid"] += paid
+        item["volume"] += _customer_metric_number(payload.get("油量(升)"))
+        item["max_order"] = max(item["max_order"], paid)
+        if payment_time and (not item["first_time"] or payment_time < item["first_time"]):
+            item["first_time"] = payment_time
+        if payment_time and payment_time >= item["last_time"]:
+            item["last_time"] = payment_time
+            item["phone"] = _customer_metric_token(payload.get("手机号")) or item["phone"]
+            item["card"] = _customer_metric_token(payload.get("加油卡号")) or item["card"]
+            item["plate"] = _customer_metric_token(payload.get("客户车牌号")) or item["plate"]
+
+    connection.executemany(
+        """
+        INSERT INTO customer_daily_metrics(
+            station_name, business_date, customer_id, order_count, paid_amount,
+            volume_liters, max_order_amount, first_payment_time, last_payment_time,
+            latest_phone, latest_card, latest_plate
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+        """,
+        [
+            (
+                station_name, business_date, customer_id, item["orders"], item["paid"],
+                item["volume"], item["max_order"], item["first_time"], item["last_time"],
+                item["phone"], item["card"], item["plate"],
+            )
+            for (business_date, customer_id), item in metrics.items()
+        ],
+    )
+    signature = _customer_metrics_source_signature(connection, station_name)
+    connection.execute(
+        """
+        INSERT INTO customer_intelligence_state(station_name, source_signature, updated_at)
+        VALUES (?, ?, ?)
+        ON CONFLICT(station_name) DO UPDATE SET
+            source_signature = excluded.source_signature, updated_at = excluded.updated_at
+        """,
+        (station_name, signature, now_text()),
+    )
+
+
+def refresh_customer_daily_metrics(station_name: str, business_dates: list[str] | None = None) -> None:
+    """Public incremental refresh used after an import, deletion or reclassification."""
+    ensure_runtime_dirs()
+    with connect() as connection:
+        _refresh_customer_daily_metrics(connection, station_name, business_dates)
+
+
+def customer_daily_metrics(station_name: str, cutoff: str | None = None) -> list[dict[str, Any]]:
+    """Return the compact, self-healing customer fact table for the model."""
+    ensure_runtime_dirs()
+    with connect() as connection:
+        signature = _customer_metrics_source_signature(connection, station_name)
+        state = connection.execute(
+            "SELECT source_signature FROM customer_intelligence_state WHERE station_name = ?",
+            (station_name,),
+        ).fetchone()
+        if not state or str(state["source_signature"]) != signature:
+            _refresh_customer_daily_metrics(connection, station_name)
+        sql = "SELECT * FROM customer_daily_metrics WHERE station_name = ?"
+        params: list[Any] = [station_name]
+        if cutoff:
+            sql += " AND business_date <= ?"
+            params.append(cutoff)
+        sql += " ORDER BY business_date, customer_id"
+        return [dict(row) for row in connection.execute(sql, params).fetchall()]
+
+
 def _business_day_id(connection: sqlite3.Connection, business_date: str, station_name: str) -> int:
     current = now_text()
     connection.execute(
@@ -744,28 +924,48 @@ def rebuild_order_business_days(station_name: str, boundary: str) -> dict[str, A
     with connect() as connection:
         rows = connection.execute(
             """
-            SELECT r.id, r.order_type, r.order_no, r.payment_time, d.business_date AS current_date
+            SELECT r.id, r.import_batch_id, r.order_type, r.order_no, r.payment_time,
+                   d.business_date AS current_date, b.filename AS import_filename
             FROM order_records r
             JOIN business_days d ON d.id = r.business_day_id
+            JOIN order_import_batches b ON b.id = r.import_batch_id
             WHERE d.station_name = ?
-            ORDER BY r.id
+            ORDER BY r.import_batch_id, r.id
             """,
             (station_name,),
         ).fetchall()
 
+        batches: dict[str, list[sqlite3.Row]] = {}
+        for row in rows:
+            batches.setdefault(str(row["import_batch_id"]), []).append(row)
+
         plans: list[dict[str, Any]] = []
         target_keys: dict[tuple[str, str, str], list[int]] = {}
-        for row in rows:
-            target_date = business_date_for(str(row["payment_time"]), boundary)
-            plan = {
-                "id": int(row["id"]),
-                "from": str(row["current_date"]),
-                "to": target_date,
-                "order_type": str(row["order_type"]),
-                "order_no": str(row["order_no"]),
-            }
-            plans.append(plan)
-            target_keys.setdefault((target_date, plan["order_type"], plan["order_no"]), []).append(plan["id"])
+        for batch_rows in batches.values():
+            counts = Counter(
+                business_date_for(str(row["payment_time"]), boundary)
+                for row in batch_rows
+            )
+            highest = max(counts.values())
+            winners = sorted(date_text for date_text, count in counts.items() if count == highest)
+            if len(winners) != 1:
+                filename = str(batch_rows[0]["import_filename"])
+                choices = "、".join(f"{date_text}（{counts[date_text]} 条）" for date_text in winners)
+                raise ValueError(
+                    f"文件“{filename}”的候选业务日数量并列：{choices}。"
+                    "为防止归错，本次未做任何修改；请删除该来源文件后重新上传并选择业务日。"
+                )
+            target_date = winners[0]
+            for row in batch_rows:
+                plan = {
+                    "id": int(row["id"]),
+                    "from": str(row["current_date"]),
+                    "to": target_date,
+                    "order_type": str(row["order_type"]),
+                    "order_no": str(row["order_no"]),
+                }
+                plans.append(plan)
+                target_keys.setdefault((target_date, plan["order_type"], plan["order_no"]), []).append(plan["id"])
 
         collisions = [key for key, ids in target_keys.items() if len(ids) > 1]
         if collisions:
@@ -825,6 +1025,9 @@ def rebuild_order_business_days(station_name: str, boundary: str) -> dict[str, A
             non_order_data["report_batches"] = {str(row["business_date"]): int(row["count"]) for row in report_counts}
         else:
             non_order_data["report_batches"] = {}
+
+    if affected_dates:
+        refresh_customer_daily_metrics(station_name, affected_dates)
 
     warnings = [
         "本次重算只调整订单明细；班次交接、综合班报、手工补录、客户参考表和已生成报表不会自动迁移。请逐日核对相关数据。"
@@ -924,26 +1127,32 @@ def record_order_import(
         )
         for business_date, workbook in sorted(business_workbooks.items()):
             day_id = _business_day_id(connection, business_date, station_name)
-            inserted = 0
-            duplicates = 0
+            records: list[tuple[Any, ...]] = []
             for order_type, frame in (("fuel", workbook.fuel), ("recharge", workbook.recharge), ("store", workbook.store)):
                 for payload in _json_records(frame):
                     order_no = str(payload.get("订单号", "")).strip()
-                    payment_time = str(payload.get("支付时间", ""))
                     if not order_no:
                         continue
-                    cursor = connection.execute(
-                        """
-                        INSERT OR IGNORE INTO order_records(
-                            business_day_id, import_batch_id, order_type, order_no, payment_time, payload_json, created_at
-                        ) VALUES (?, ?, ?, ?, ?, ?, ?)
-                        """,
-                        (day_id, import_batch_id, order_type, order_no, payment_time, json.dumps(payload, ensure_ascii=False), created_at),
-                    )
-                    if cursor.rowcount:
-                        inserted += 1
-                    else:
-                        duplicates += 1
+                    records.append((
+                        day_id,
+                        import_batch_id,
+                        order_type,
+                        order_no,
+                        str(payload.get("支付时间", "")),
+                        json.dumps(payload, ensure_ascii=False),
+                        created_at,
+                    ))
+            before_changes = connection.total_changes
+            connection.executemany(
+                """
+                INSERT OR IGNORE INTO order_records(
+                    business_day_id, import_batch_id, order_type, order_no, payment_time, payload_json, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                """,
+                records,
+            )
+            inserted = connection.total_changes - before_changes
+            duplicates = len(records) - inserted
             results.append(
                 {
                     "business_date": business_date,
@@ -953,29 +1162,42 @@ def record_order_import(
                     "file_duplicate": False,
                 }
             )
+        _refresh_customer_daily_metrics(connection, station_name, list(business_workbooks))
     log_operation("orders_imported", f"订单导入完成：{filename}，覆盖 {len(results)} 个业务日")
     return results
 
 
-def import_hash_exists(file_hash: str, station_name: str = "盈曦建北加油站") -> bool:
-    """Read-only duplicate check used by smart-import preview."""
+def existing_import_hashes(file_hashes: set[str], station_name: str = "盈曦建北加油站") -> set[str]:
+    """Return duplicate hashes with one connection and one query per source table."""
+    hashes = {str(value) for value in file_hashes if str(value)}
+    if not hashes:
+        return set()
     ensure_runtime_dirs()
+    placeholders = ",".join("?" for _ in hashes)
+    params = (station_name, *sorted(hashes))
+    found: set[str] = set()
     with connect() as connection:
         for table in ("order_import_batches", "shift_report_imports"):
-            row = connection.execute(
-                f"SELECT 1 FROM {table} WHERE station_name = ? AND file_hash = ? LIMIT 1",
-                (station_name, file_hash),
-            ).fetchone()
-            if row:
-                return True
-        row = connection.execute(
-            """
-            SELECT 1 FROM customer_references r JOIN business_days d ON d.id = r.business_day_id
-            WHERE d.station_name = ? AND r.file_hash = ? LIMIT 1
+            rows = connection.execute(
+                f"SELECT file_hash FROM {table} WHERE station_name = ? AND file_hash IN ({placeholders})",
+                params,
+            ).fetchall()
+            found.update(str(row["file_hash"]) for row in rows)
+        rows = connection.execute(
+            f"""
+            SELECT r.file_hash FROM customer_references r
+            JOIN business_days d ON d.id = r.business_day_id
+            WHERE d.station_name = ? AND r.file_hash IN ({placeholders})
             """,
-            (station_name, file_hash),
-        ).fetchone()
-    return bool(row)
+            params,
+        ).fetchall()
+        found.update(str(row["file_hash"]) for row in rows)
+    return found
+
+
+def import_hash_exists(file_hash: str, station_name: str = "盈曦建北加油站") -> bool:
+    """Read-only duplicate check used outside batch smart-import preview."""
+    return file_hash in existing_import_hashes({file_hash}, station_name)
 
 
 def list_import_batches(station_name: str = "盈曦建北加油站") -> list[dict[str, Any]]:
@@ -1115,19 +1337,81 @@ def list_stations_with_counts() -> list[dict[str, Any]]:
     ]
 
 
+def purge_business_day_reports(station_name: str, business_dates: list[str]) -> dict[str, Any]:
+    """删除业务日已生成的报表：数据库登记 + 磁盘文件。原始上传文件始终保留。
+
+    报表是来源数据的派生物；来源被删除后旧报表即失效文件，随删除一并清理，
+    用户修正数据后重新生成即可。数据库行先删，磁盘清理失败（如文件被 Excel
+    占用）只留文件、不影响删除流程。
+    """
+    ensure_runtime_dirs()
+    dates = [business_date_text(value) for value in business_dates]
+    if not dates:
+        return {"batches": 0, "files": 0, "dirs_removed": 0}
+    placeholders = ",".join("?" for _ in dates)
+    with connect() as connection:
+        file_rows = connection.execute(
+            f"""
+            SELECT f.file_path
+            FROM report_files f
+            JOIN report_batches b ON b.id = f.batch_id
+            WHERE b.station_name = ? AND b.business_date IN ({placeholders})
+            """,
+            (station_name, *dates),
+        ).fetchall()
+        batch_count = int(
+            connection.execute(
+                f"SELECT COUNT(*) AS count FROM report_batches WHERE station_name = ? AND business_date IN ({placeholders})",
+                (station_name, *dates),
+            ).fetchone()["count"]
+        )
+        connection.execute(
+            f"DELETE FROM report_files WHERE batch_id IN (SELECT id FROM report_batches WHERE station_name = ? AND business_date IN ({placeholders}))",
+            (station_name, *dates),
+        )
+        connection.execute(
+            f"DELETE FROM report_batches WHERE station_name = ? AND business_date IN ({placeholders})",
+            (station_name, *dates),
+        )
+    root = reports_dir().resolve()
+    batch_dirs = sorted({(project_root() / str(row["file_path"])).resolve().parent for row in file_rows})
+    dirs_removed = 0
+    for directory in batch_dirs:
+        if directory != root and root not in directory.parents:
+            continue  # 防御：只清理 reports 目录内的内容
+        try:
+            shutil.rmtree(directory)
+            dirs_removed += 1
+        except OSError:
+            continue
+    for date in dates:
+        try:
+            (root / safe_dirname(station_name, "加油站") / date).rmdir()
+        except OSError:
+            pass
+    if batch_count:
+        log_operation(
+            "business_day_reports_purged",
+            f"{'、'.join(dates)} 随来源删除一并清理 {batch_count} 个报表批次（{len(file_rows)} 个文件）",
+            level="warning",
+        )
+    return {"batches": batch_count, "files": len(file_rows), "dirs_removed": dirs_removed}
+
+
 def delete_import_batch(batch_id: str, station_name: str = "盈曦建北加油站") -> dict[str, Any] | None:
     """Remove the order records contributed by one import batch, keeping the stored file copy.
 
     Duplicate order numbers were attributed to the earliest batch at import time
     (INSERT OR IGNORE), so deleting a later batch never touches earlier orders.
-    Shift sessions, customer references and manual supplements are intentionally
-    left in place; an emptied business day simply disappears from the day list.
+    Shift reports, sessions, customer references and manual supplements are
+    intentionally left in place. A shift-report-only day remains visible in
+    history so the user can delete or replace that source independently.
     """
     ensure_runtime_dirs()
     with connect() as connection:
         batch = connection.execute(
-            "SELECT id, filename FROM order_import_batches WHERE id = ?",
-            (batch_id,),
+            "SELECT id, filename FROM order_import_batches WHERE id = ? AND station_name = ?",
+            (batch_id, station_name),
         ).fetchone()
         if not batch:
             return None
@@ -1142,8 +1426,18 @@ def delete_import_batch(batch_id: str, station_name: str = "盈曦建北加油�
             """,
             (batch_id, station_name),
         ).fetchall()
-        connection.execute("DELETE FROM order_records WHERE import_batch_id = ?", (batch_id,))
-        connection.execute("DELETE FROM order_import_batches WHERE id = ?", (batch_id,))
+        connection.execute(
+            """
+            DELETE FROM order_records
+            WHERE import_batch_id = ?
+              AND business_day_id IN (SELECT id FROM business_days WHERE station_name = ?)
+            """,
+            (batch_id, station_name),
+        )
+        connection.execute(
+            "DELETE FROM order_import_batches WHERE id = ? AND station_name = ?",
+            (batch_id, station_name),
+        )
         remaining_by_date: dict[str, int] = {}
         if affected:
             placeholders = ",".join("?" for _ in affected)
@@ -1158,6 +1452,8 @@ def delete_import_batch(batch_id: str, station_name: str = "盈曦建北加油�
                 (station_name, *[str(row["business_date"]) for row in affected]),
             ).fetchall()
             remaining_by_date = {str(row["business_date"]): int(row["count"]) for row in remaining}
+        _refresh_customer_daily_metrics(connection, station_name, [str(row["business_date"]) for row in affected])
+    purged = purge_business_day_reports(station_name, [str(row["business_date"]) for row in affected])
     business_dates = [
         {
             "business_date": str(row["business_date"]),
@@ -1170,7 +1466,7 @@ def delete_import_batch(batch_id: str, station_name: str = "盈曦建北加油�
     dates_text = "、".join(item["business_date"] for item in business_dates) or "无"
     log_operation(
         "orders_import_deleted",
-        f"删除上传批次：{batch['filename']}，移除 {deleted_orders} 条订单，涉及业务日 {dates_text}",
+        f"删除上传批次：{batch['filename']}，移除 {deleted_orders} 条订单，涉及业务日 {dates_text}，清理 {purged['batches']} 个报表批次",
         level="warning",
     )
     return {
@@ -1179,6 +1475,8 @@ def delete_import_batch(batch_id: str, station_name: str = "盈曦建北加油�
         "deleted_orders": deleted_orders,
         "business_dates": business_dates,
         "remaining_days": [item["business_date"] for item in business_dates if item["remaining_orders"] > 0],
+        "reports_invalidated": purged["batches"],
+        "report_files_removed": purged["files"],
     }
 
 
@@ -1264,7 +1562,7 @@ def record_shift_report_import(
             """
             UPDATE report_batches
             SET needs_regeneration = 1
-            WHERE station_name = ? AND business_date = ? AND report_basis = 'orders_only'
+            WHERE station_name = ? AND business_date = ? AND needs_regeneration = 0
             """,
             (station_name, target_date),
         )
@@ -1386,24 +1684,18 @@ def delete_shift_report_import(import_id: str, station_name: str = "盈曦建北
             "UPDATE business_days SET shift_report_mode = 'pending', status = 'open', updated_at = ? WHERE station_name = ? AND business_date = ?",
             (now_text(), station_name, business_date),
         )
-        invalidated = connection.execute(
-            """
-            UPDATE report_batches
-            SET needs_regeneration = 1
-            WHERE station_name = ? AND business_date = ? AND needs_regeneration = 0
-            """,
-            (station_name, business_date),
-        ).rowcount
+    purged = purge_business_day_reports(station_name, [business_date])
     log_operation(
         "shift_report_import_deleted",
-        f"删除综合班报表：{row['filename']}（业务日 {business_date}），标记 {invalidated} 个报表批次失效",
+        f"删除综合班报表：{row['filename']}（业务日 {business_date}），清理 {purged['batches']} 个报表批次",
         level="warning",
     )
     return {
         "import_id": str(row["id"]),
         "filename": str(row["filename"]),
         "business_date": business_date,
-        "reports_invalidated": invalidated,
+        "reports_invalidated": purged["batches"],
+        "report_files_removed": purged["files"],
     }
 
 
@@ -1485,6 +1777,42 @@ def load_business_day_workbook(business_date: str, station_name: str = "盈曦�
         store=pd.DataFrame(frames["store"]),
         sheet_names=["油品", "加油卡充值", "便利店"],
     )
+
+
+def fuel_price_tier_history(station_name: str) -> list[dict[str, Any]]:
+    """返回本站全部已导入油品订单的档位聚合字段，用于快报明细的前日对比与累计。
+
+    只做轻量字段抽取（业务日、油品、油量、优惠价、状态），价位档位聚合由报表层完成。
+    """
+    ensure_runtime_dirs()
+    with connect() as connection:
+        rows = connection.execute(
+            """
+            SELECT d.business_date AS business_date, r.payload_json AS payload_json
+            FROM order_records r
+            JOIN business_days d ON d.id = r.business_day_id
+            WHERE r.order_type = 'fuel' AND d.station_name = ?
+            ORDER BY d.business_date, r.id
+            """,
+            (station_name,),
+        ).fetchall()
+    history: list[dict[str, Any]] = []
+    for row in rows:
+        try:
+            payload = json.loads(str(row["payload_json"]))
+        except (TypeError, ValueError):
+            continue
+        history.append(
+            {
+                "business_date": str(row["business_date"]),
+                "oil": payload.get("油号", ""),
+                "volume": payload.get("油量(升)", ""),
+                "tier_price": payload.get("本次优惠价(元/升)") or payload.get("挂牌价(元/升)"),
+                "order_status": payload.get("订单状态", ""),
+                "cancel_status": payload.get("消单状态", ""),
+            }
+        )
+    return history
 
 
 def business_day_state(business_date: str, station_name: str = "盈曦建北加油站") -> dict[str, str]:
@@ -1575,50 +1903,35 @@ def analytics_business_days(station_name: str = "盈曦建北加油站", cutoff:
 def business_day_history_metadata(
     station_name: str = "盈曦建北加油站", limit: int = 120
 ) -> list[dict[str, Any]]:
-    """Return one aggregated history row for each business day that has orders."""
+    """Return history rows that still have orders or an independently stored shift report."""
     ensure_runtime_dirs()
     with connect() as connection:
         rows = connection.execute(
             """
-            WITH order_aggregates AS (
-                SELECT
-                    d.id AS business_day_id,
-                    d.business_date,
-                    d.status,
-                    d.shift_report_mode,
-                    d.updated_at,
-                    COUNT(*) AS order_count,
-                    MIN(r.payment_time) AS first_payment_time,
-                    MAX(r.payment_time) AS last_payment_time,
-                    COUNT(DISTINCT r.import_batch_id) AS order_source_count
-                FROM business_days d
-                JOIN order_records r ON r.business_day_id = d.id
-                WHERE d.station_name = ?
-                GROUP BY d.id, d.business_date, d.status, d.shift_report_mode, d.updated_at
-                ORDER BY d.business_date DESC
-                LIMIT ?
-            ),
-            shift_report_aggregates AS (
-                SELECT business_day_id, COUNT(*) AS shift_report_count
-                FROM shift_report_imports
-                WHERE station_name = ?
-                GROUP BY business_day_id
-            )
             SELECT
-                orders.business_date,
-                orders.status,
-                orders.shift_report_mode,
-                orders.updated_at,
-                orders.order_count,
-                orders.first_payment_time,
-                orders.last_payment_time,
-                CASE WHEN COALESCE(shifts.shift_report_count, 0) > 0 THEN 1 ELSE 0 END AS has_shift_report,
-                orders.order_source_count + COALESCE(shifts.shift_report_count, 0) AS source_count
-            FROM order_aggregates orders
-            LEFT JOIN shift_report_aggregates shifts ON shifts.business_day_id = orders.business_day_id
-            ORDER BY orders.business_date DESC
+                d.business_date,
+                d.status,
+                d.shift_report_mode,
+                d.updated_at,
+                (SELECT COUNT(*) FROM order_records r WHERE r.business_day_id = d.id) AS order_count,
+                (SELECT MIN(r.payment_time) FROM order_records r WHERE r.business_day_id = d.id) AS first_payment_time,
+                (SELECT MAX(r.payment_time) FROM order_records r WHERE r.business_day_id = d.id) AS last_payment_time,
+                CASE WHEN EXISTS (
+                    SELECT 1 FROM shift_report_imports s WHERE s.business_day_id = d.id AND s.station_name = ?
+                ) THEN 1 ELSE 0 END AS has_shift_report,
+                (SELECT COUNT(DISTINCT r.import_batch_id) FROM order_records r WHERE r.business_day_id = d.id)
+                + (SELECT COUNT(*) FROM shift_report_imports s WHERE s.business_day_id = d.id AND s.station_name = ?)
+                AS source_count
+            FROM business_days d
+            WHERE d.station_name = ?
+              AND (
+                EXISTS (SELECT 1 FROM order_records r WHERE r.business_day_id = d.id)
+                OR EXISTS (SELECT 1 FROM shift_report_imports s WHERE s.business_day_id = d.id AND s.station_name = ?)
+              )
+            ORDER BY d.business_date DESC
+            LIMIT ?
             """,
-            (station_name, limit, station_name),
+            (station_name, station_name, station_name, station_name, limit),
         ).fetchall()
     return [
         {

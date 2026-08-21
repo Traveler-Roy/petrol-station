@@ -5,6 +5,7 @@ from dataclasses import asdict
 from datetime import date, datetime
 from hashlib import sha256
 import json
+import math
 import os
 from pathlib import Path
 import re
@@ -14,25 +15,44 @@ import sys
 from typing import Any, Optional
 from uuid import uuid4
 
-from fastapi import FastAPI, File, Form, HTTPException, Query, Request, UploadFile
-from fastapi.responses import FileResponse, HTMLResponse, JSONResponse
+from fastapi import FastAPI, File, Form, HTTPException, Query, UploadFile
+from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 
 from .analytics import build_analytics_v2, build_dashboard_summary, build_operational_analytics
 from .analytics_cache import load_analytics_v2, warm_async
+from .customer_intelligence import build_customer_intelligence
 from .build_info import BUILD_ID
-from .business_days import split_order_workbook
+from .business_days import AmbiguousBusinessDateError, split_order_workbook
 from .diagnostics import log_order_import_diagnostics
-from .parser import load_order_workbook, validate_order_workbook
+from .parser import inspect_order_workbook, load_order_workbook, validate_order_workbook
 from .paths import bundled_resource_dir
 from .references import parse_customer_reference
 from .reconciliation import build_reconciliation
-from .reports import _report_date, generate_reports
-from . import security
+from .report_models import build_handover_model, build_payment_model, build_sales_model
+from .reports import (
+    _auto_price_tier_rows,
+    _classified_customer_rows,
+    _classified_payment_rows,
+    _num,
+    _payment_columns_from_orders,
+    _payment_columns_with_review,
+    _pending_supplement_rows,
+    _report_date,
+    _return_oil_and_cash_values,
+    _sales_by_oil,
+    _sales_history_values,
+    _shift_price_detail_rows,
+    _shift_report_data,
+    _shift_volume_comparison,
+    _store_item_rows,
+    generate_reports,
+)
 from .shift import default_shift_input
 from .shift_report_parser import load_shift_report, validate_shift_report
 from .smart_import import PreviewExpiredError, create_preview, load_preview, remove_preview, staged_path
+from .supplement_requirements import build_supplement_requirements, shift_report_cash_sales_amount
 from .storage import manual_supplements_for_business_day, save_manual_supplement
 from .storage import (
     ensure_runtime_dirs,
@@ -42,6 +62,7 @@ from .storage import (
     business_day_state,
     backup_database,
     dashboard_history,
+    customer_daily_metrics,
     latest_upload_record,
     latest_business_day,
     load_business_day_workbook,
@@ -85,7 +106,7 @@ from .storage import (
     shift_report_for_business_day,
     skip_shift_report,
     source_batches_for_business_day,
-    import_hash_exists,
+    existing_import_hashes,
     rebuild_order_business_days,
 )
 
@@ -119,28 +140,18 @@ class ConfirmShiftReportRequest(BaseModel):
     confirmed_by: str = ""
 
 
-class PinSetupRequest(BaseModel):
-    pin: str
-
-
-class PinVerifyRequest(BaseModel):
-    pin: str
-
-
-class PinResetRequest(BaseModel):
-    station_name: str
-
-
 class SmartImportSelection(BaseModel):
     file_id: str
     selected: bool = True
     reference_business_date: str | None = None
+    order_business_date: str | None = None
 
 
 class SmartImportCommitRequest(BaseModel):
     preview_id: str
     selections: list[SmartImportSelection]
     confirm_date_mismatch: bool = False
+    confirm_expected_date_mismatch: bool = False
 
 
 STATIC_DIR = bundled_resource_dir("static")
@@ -278,14 +289,16 @@ async def validate_order_upload(file: UploadFile = File(...)) -> dict:
 def _business_day_report_payload(
     business_date: str, item: dict | None, include_files: bool = True
 ) -> dict:
+    needs_regeneration = bool((item or {}).get("needs_regeneration"))
+    has_current_reports = bool(item and item.get("reports")) and not needs_regeneration
     report_status = {
-        "generated": bool(item and item.get("reports")),
+        "generated": has_current_reports,
         "report_basis": (item or {}).get("report_basis") or "orders_and_shift",
-        "needs_regeneration": bool((item or {}).get("needs_regeneration")),
+        "needs_regeneration": needs_regeneration,
     }
     if not include_files:
         return report_status
-    if item is None:
+    if item is None or needs_regeneration:
         return {**report_status, "business_date": business_date, "files": {}}
 
     batch_id = Path(str(item.get("folder") or "")).name
@@ -381,6 +394,9 @@ def _business_day_payload(
             "delta_liters": round(gross_volume - order_volume, 2),
         }
     day_state = business_day_state(business_date, station)
+    supplement_requirements = build_supplement_requirements(
+        workbook, summary, shift_report, supplements, shift,
+    )
     return {
         "business_date": business_date,
         "business_day_status": day_state["status"],
@@ -389,12 +405,167 @@ def _business_day_payload(
         "previous_summary": previous_summary,
         "references": references,
         "supplements": supplements,
+        "supplement_requirements": supplement_requirements,
+        "payment_preview": _payment_preview(workbook, summary, shift_report, supplements),
         "shift_report": shift_report,
         "source_batches": source_batches_for_business_day(business_date, station),
         "latest_report": _latest_business_day_report(business_date, station),
         "reconciliation": build_reconciliation(summary, references, shift, supplements, shift_report),
         "analytics": analytics,
     }
+
+
+_PAYMENT_REVIEW_FIELDS = ("fuel_cash", "fuel_fuyou", "recharge_cash", "recharge_fuyou")
+
+
+def _valid_payment_review(record: dict[str, Any] | None) -> bool:
+    """Server-side check that a payment_review supplement is a real confirmation.
+
+    Dictionary membership is not enough — a malformed or empty record must not
+    satisfy the formal-report gate. A valid record either explicitly confirms
+    "no change" (with no overriding amounts) or supplies at least one amount,
+    and every supplied amount must be finite and non-negative.
+    """
+    if not isinstance(record, dict):
+        return False
+    data = record.get("data")
+    if not isinstance(data, dict):
+        return False
+    supplied = [data.get(field) for field in _PAYMENT_REVIEW_FIELDS if data.get(field) not in (None, "")]
+    if data.get("confirmed_without_changes") is True:
+        return not supplied
+    if not supplied:
+        return False
+    try:
+        return all(math.isfinite(float(value)) and float(value) >= 0 for value in supplied)
+    except (TypeError, ValueError):
+        return False
+
+
+_NON_OIL_CHANNELS = ("现金", "富友", "易宝", "会员卡", "电汇")
+
+
+def _canonicalize_non_oil_data(data: Any) -> dict[str, Any]:
+    """Validate and canonicalize the non-oil supplement before it is persisted.
+
+    Only canonical channel names are accepted, every amount must be finite and
+    non-negative, and cash_amount is recomputed as the channel sum — a client
+    cannot persist a breakdown whose total disagrees with the parts, which
+    would otherwise corrupt the report totals.
+    """
+    if not isinstance(data, dict):
+        raise ValueError("非油品补录格式不正确。")
+
+    def parse_amount(value: Any, field: str) -> float:
+        try:
+            number = float(value)
+        except (TypeError, ValueError):
+            raise ValueError(f"非油品{field}需为数字。") from None
+        if not math.isfinite(number) or number < 0:
+            raise ValueError(f"非油品{field}需为非负数字。")
+        return round(number, 2)
+
+    normalized = dict(data)
+    amounts = data.get("amounts")
+    if amounts is not None:
+        if not isinstance(amounts, dict):
+            raise ValueError("非油品分项格式不正确。")
+        channel_amounts: dict[str, float] = {}
+        for name, raw in amounts.items():
+            channel = str(name).strip()
+            if channel not in _NON_OIL_CHANNELS:
+                raise ValueError(f"不支持的非油品收款渠道：{name}")
+            value = parse_amount(raw, channel)
+            if value > 0:
+                channel_amounts[channel] = value
+        channel_total = round(sum(channel_amounts.values()), 2)
+        # 客户若同时传了 cash_amount，必须与分项合计一致，否则视为伪造/串改
+        supplied_total = data.get("cash_amount")
+        if supplied_total not in (None, "") and parse_amount(supplied_total, "合计") != channel_total:
+            raise ValueError("非油品合计金额必须等于各渠道分项之和。")
+        normalized["amounts"] = channel_amounts
+        normalized["cash_amount"] = channel_total
+        normalized["payment_method"] = "分项"
+        return normalized
+
+    # 兼容旧的单金额 + 单一收款方式补录
+    normalized["cash_amount"] = parse_amount(data.get("cash_amount", 0), "金额")
+    return normalized
+
+
+_CLASSIFIED_SALES_FIELDS = ("cash", "ic_card", "bank_card", "third_party", "other")
+
+
+def _canonicalize_classified_sales_data(data: Any) -> dict[str, Any]:
+    """Validate customer-confirmed classified sales facts before persistence."""
+    if not isinstance(data, dict) or not isinstance(data.get("rows"), list):
+        raise ValueError("客户分类口径格式不正确。")
+    if not data["rows"]:
+        raise ValueError("客户分类口径至少需要一行数据。")
+    if len(data["rows"]) > 100:
+        raise ValueError("客户分类口径最多允许 100 行。")
+
+    def number(value: Any, label: str, *, positive: bool = False) -> float:
+        try:
+            result = float(value)
+        except (TypeError, ValueError):
+            raise ValueError(f"{label}需为数字。") from None
+        if not math.isfinite(result) or result < 0 or (positive and result <= 0):
+            raise ValueError(f"{label}需为{'正数' if positive else '非负数字'}。")
+        return round(result, 2)
+
+    normalized_rows = []
+    for index, row in enumerate(data["rows"], 1):
+        if not isinstance(row, dict):
+            raise ValueError(f"客户分类口径第 {index} 行格式不正确。")
+        oil = str(row.get("oil") or "").strip()
+        if not oil:
+            raise ValueError(f"客户分类口径第 {index} 行缺少油品。")
+        normalized = {
+            "oil": oil,
+            "unit_price": number(row.get("unit_price"), f"第 {index} 行单价", positive=True),
+            "returned": number(row.get("returned", 0), f"第 {index} 行回罐"),
+        }
+        for field in _CLASSIFIED_SALES_FIELDS:
+            normalized[field] = number(row.get(field, 0), f"第 {index} 行渠道升数")
+        if normalized["returned"] <= 0 and not any(normalized[field] > 0 for field in _CLASSIFIED_SALES_FIELDS):
+            raise ValueError(f"客户分类口径第 {index} 行没有销量或回罐数据。")
+        normalized_rows.append(normalized)
+    return {
+        "status": "confirmed",
+        "rows": normalized_rows,
+        "note": str(data.get("note") or "").strip(),
+    }
+
+
+def _payment_preview(
+    workbook: Any,
+    summary: Any,
+    shift_report: dict[str, Any] | None,
+    supplements: dict[str, dict[str, Any]],
+) -> dict[str, Any]:
+    """Assemble the 现金·富友对账 preview: system reference split + dual-volume.
+
+    The by_payment_method values are the *system reference* — 现金/富友 follow
+    the order-source guess and must be confirmed against the 富友 statement
+    before a formal report. volume_dual exposes both 销量口径 so the UI can
+    show 订单明细 and 班报泵码 side by side.
+    """
+    summary_value = summary if isinstance(summary, dict) else summary.__dict__
+    preview: dict[str, Any] = {
+        "by_payment_method": _payment_columns_from_orders(workbook),
+        "payment_review": (supplements.get("payment_review") or {}).get("data") or {},
+        "volume_dual": None,
+    }
+    meter_liters = float(((shift_report or {}).get("gun_total") or {}).get("volume") or 0)
+    if shift_report is not None and meter_liters:
+        order_liters = float(summary_value.get("total_volume_liters") or 0)
+        preview["volume_dual"] = {
+            "order_liters": round(order_liters, 2),
+            "meter_liters": round(meter_liters, 2),
+            "delta": round(meter_liters - order_liters, 2),
+        }
+    return preview
 
 
 def _preview_sales_history(business_date: str, station_name: str | None = None) -> dict:
@@ -444,16 +615,21 @@ async def import_order_files(files: list[UploadFile] = File(...), station: Optio
         incoming_dir.mkdir(parents=True, exist_ok=True)
         stored_path = incoming_dir / safe_filename(file.filename, f"order_details{suffix}")
         stored_path.write_bytes(file_bytes)
-        validation = validate_order_workbook(stored_path)
-        if not validation.ok:
+        validation, workbook = inspect_order_workbook(stored_path)
+        if not validation.ok or workbook is None:
             rejected_dir = rejected_upload_dir()
             rejected_dir.mkdir(parents=True, exist_ok=True)
             (rejected_dir / f"{uuid4().hex}_{safe_filename(file.filename, f'rejected{suffix}')}").write_bytes(file_bytes)
             outcomes.append({"filename": file.filename, "validation": asdict(validation), "imports": []})
             continue
-        workbook = load_order_workbook(stored_path)
         boundary = station_settings()["business_day_boundary"]
-        split = split_order_workbook(workbook, boundary)
+        try:
+            split = split_order_workbook(workbook, boundary)
+        except AmbiguousBusinessDateError as exc:
+            raise HTTPException(
+                status_code=422,
+                detail="订单记录对应多个业务日且数量并列，请使用页面上的订单上传入口选择整张表归属的业务日。",
+            ) from exc
         log_order_import_diagnostics(
             file_hash=file_hash,
             byte_count=len(file_bytes),
@@ -553,20 +729,34 @@ def _smart_import_public_item(item: dict) -> dict:
     """Manifest already contains no workbook rows; do not expose local paths either."""
     return {
         key: item.get(key)
-        for key in ("id", "filename", "kind", "status", "messages", "business_dates", "report_type", "file_hash", "byte_count", "suffix")
+        for key in (
+            "id", "filename", "kind", "original_kind", "status", "messages", "business_dates", "business_date_counts",
+            "reassigned_order_count", "report_type", "file_hash", "byte_count", "suffix",
+            "expected_business_date", "business_date_mismatch",
+        )
     }
 
 
 @app.post("/api/smart-import/preview")
-async def smart_import_preview(files: list[UploadFile] = File(...), station: Optional[str] = Form(None)) -> dict:
+async def smart_import_preview(
+    files: list[UploadFile] = File(...),
+    station: Optional[str] = Form(None),
+    expected_business_date: Optional[str] = Form(None),
+) -> dict:
     ensure_runtime_dirs()
     station_name = (station or "").strip() or _active_station()
+    expected_date = (expected_business_date or "").strip() or None
+    if expected_date and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", expected_date):
+        raise HTTPException(status_code=422, detail="当前业务日格式无效。")
     boundary = str(station_settings()["business_day_boundary"])
     incoming: list[tuple[str, bytes]] = [(file.filename or "upload.xlsx", await file.read()) for file in files]
     hashes = {sha256(content).hexdigest() for _, content in incoming}
     manifest = create_preview(
-        incoming, station_name, boundary,
-        {file_hash for file_hash in hashes if import_hash_exists(file_hash, station_name)},
+        incoming,
+        station_name,
+        boundary,
+        existing_import_hashes(hashes, station_name),
+        expected_business_date=expected_date,
     )
     order_dates = sorted({day for item in manifest["files"] if item["kind"] == "order" and item["status"] == "ready" for day in item["business_dates"]})
     shift_dates = sorted({day for item in manifest["files"] if item["kind"] == "shift_report" and item["status"] == "ready" for day in item["business_dates"]})
@@ -577,6 +767,7 @@ async def smart_import_preview(files: list[UploadFile] = File(...), station: Opt
     })
     return {
         "preview_id": manifest["preview_id"], "station": station_name, "boundary": boundary,
+        "expected_business_date": expected_date,
         "files": [_smart_import_public_item(item) for item in manifest["files"]],
         "order_business_dates": order_dates, "shift_business_dates": shift_dates,
         "duplicate_shift_business_dates": duplicate_shift_dates,
@@ -610,10 +801,33 @@ def smart_import_commit(request: SmartImportCommitRequest) -> dict:
     station_name, boundary = str(manifest["station"]), str(manifest["boundary"])
     choice = {item.file_id: item for item in request.selections}
     selected = [item for item in manifest["files"] if choice.get(item["id"], SmartImportSelection(file_id=item["id"], selected=False)).selected]
-    order_dates = {day for item in selected if item["kind"] == "order" and item["status"] == "ready" for day in item["business_dates"]}
+    resolved_order_dates: dict[str, str] = {}
+    order_date_errors: dict[str, str] = {}
+    for item in selected:
+        if item["kind"] != "order":
+            continue
+        selected_item = choice[item["id"]]
+        if item["status"] == "ready":
+            resolved_order_dates[item["id"]] = str(item["business_dates"][0])
+        elif item["status"] == "needs_business_date":
+            date = (selected_item.order_business_date or "").strip()
+            if date not in item.get("business_dates", []):
+                order_date_errors[item["id"]] = "请选择列表中的业务日，整张订单表只会归入该日期。"
+            else:
+                resolved_order_dates[item["id"]] = date
+    if order_date_errors:
+        raise HTTPException(status_code=422, detail=next(iter(order_date_errors.values())))
+    order_dates = set(resolved_order_dates.values())
     shift_dates = {day for item in selected if item["kind"] == "shift_report" and item["status"] == "ready" for day in item["business_dates"]}
     if order_dates and shift_dates and order_dates != shift_dates and not request.confirm_date_mismatch:
         raise HTTPException(status_code=409, detail="订单明细与综合班报的业务日不一致，请确认后分别导入。")
+    expected_date = str(manifest.get("expected_business_date") or "")
+    expected_date_mismatch = bool(expected_date and any(day != expected_date for day in shift_dates))
+    if expected_date_mismatch and not request.confirm_expected_date_mismatch:
+        raise HTTPException(
+            status_code=409,
+            detail=f"当前业务日为 {expected_date}，所选班报属于 {'、'.join(sorted(shift_dates))}；请确认后导入班报实际业务日。",
+        )
     # Validate every selected reference before any file is persisted.  A bad
     # reference is a per-file skip; it must not turn a valid mixed batch into
     # a half-written HTTP error response.
@@ -621,7 +835,9 @@ def smart_import_commit(request: SmartImportCommitRequest) -> dict:
     reference_errors: dict[str, str] = {}
     writable_count = 0
     for item in selected:
-        if item["kind"] in {"order", "shift_report"} and item["status"] == "ready":
+        if item["kind"] == "order" and item["id"] in resolved_order_dates:
+            writable_count += 1
+        elif item["kind"] == "shift_report" and item["status"] == "ready":
             writable_count += 1
         elif item["kind"] == "reference":
             selected_item = choice[item["id"]]
@@ -632,7 +848,13 @@ def smart_import_commit(request: SmartImportCommitRequest) -> dict:
                 reference_errors[item["id"]] = "只能关联已有订单或本次导入的业务日。"
             else:
                 writable_count += 1
-    if not writable_count:
+    has_selected_duplicate = any(
+        item.get("kind") == "duplicate"
+        and choice.get(item["id"])
+        and choice[item["id"]].selected
+        for item in selected
+    )
+    if not writable_count and not has_selected_duplicate:
         reason = next(iter(reference_errors.values()), "没有可导入的文件。")
         raise HTTPException(status_code=422, detail=reason)
     files: list[dict] = []
@@ -641,7 +863,7 @@ def smart_import_commit(request: SmartImportCommitRequest) -> dict:
     successful_shift_dates: set[str] = set()
     for item in manifest["files"]:
         selected_item = choice.get(item["id"])
-        if not selected_item or not selected_item.selected or item["status"] in {"skipped", "needs_business_date"} and item["kind"] != "reference":
+        if not selected_item or not selected_item.selected or item["status"] == "skipped":
             files.append({**_smart_import_public_item(item), "status": "skipped"})
             continue
         try:
@@ -649,10 +871,11 @@ def smart_import_commit(request: SmartImportCommitRequest) -> dict:
                 files.append({**_smart_import_public_item(item), "status": "skipped", "messages": [reference_errors[item["id"]]]})
                 continue
             source = staged_path(root, item)
-            if item["kind"] == "order" and item["status"] == "ready":
-                target = _copy_smart_import_source(source, "order", item["business_dates"][0], item["file_hash"], item["filename"])
+            if item["kind"] == "order" and item["id"] in resolved_order_dates:
+                resolved_date = resolved_order_dates[item["id"]]
+                target = _copy_smart_import_source(source, "order", resolved_date, item["file_hash"], item["filename"])
                 workbook = load_order_workbook(target)
-                split = split_order_workbook(workbook, boundary)
+                split = split_order_workbook(workbook, boundary, business_date_override=resolved_date)
                 log_order_import_diagnostics(
                     file_hash=item["file_hash"], byte_count=item["byte_count"], suffix=item["suffix"],
                     station_name=station_name, boundary=boundary, business_workbooks=split,
@@ -661,7 +884,7 @@ def smart_import_commit(request: SmartImportCommitRequest) -> dict:
                 dates = {str(entry["business_date"]) for entry in result}
                 successful_order_dates.update(dates)
                 imported_dates.update(dates)
-                files.append({**_smart_import_public_item(item), "status": "imported", "imports": result})
+                files.append({**_smart_import_public_item(item), "status": "imported", "business_dates": [resolved_date], "imports": result})
             elif item["kind"] == "shift_report" and item["status"] == "ready":
                 date = str(item["business_dates"][0])
                 target = _copy_smart_import_source(source, "shift_report", date, item["file_hash"], item["filename"])
@@ -731,12 +954,10 @@ def get_business_day_history() -> dict:
     for item in metadata:
         business_date = str(item["business_date"])
         workbook = load_business_day_workbook(business_date, station)
-        if workbook is None:
-            continue
         days.append(
             {
                 **item,
-                "summary": asdict(build_dashboard_summary(workbook)),
+                "summary": asdict(build_dashboard_summary(workbook)) if workbook is not None else None,
                 "latest_report": _business_day_report_payload(
                     business_date, report_by_date.get(business_date), include_files=False
                 ),
@@ -801,8 +1022,34 @@ def get_business_day(business_date: str, include_analytics: bool = True) -> dict
     return _business_day_payload(business_date, include_analytics=include_analytics)
 
 
-_SUPPLEMENT_CATEGORIES = {"non_oil", "price_detail", "recharge_adjustment", "payment_review", "return_oil"}
+@app.get("/api/business-days/{business_date}/history-detail")
+def get_business_day_history_detail(business_date: str) -> dict:
+    """Return a manageable history detail even when only a shift report remains."""
+    station = _active_station()
+    workbook = load_business_day_workbook(business_date, station)
+    if workbook is not None:
+        return _business_day_payload(business_date, station, include_analytics=False)
+    sources = source_batches_for_business_day(business_date, station)
+    if not sources:
+        raise HTTPException(status_code=404, detail="该业务日已没有订单或班报来源。")
+    day_state = business_day_state(business_date, station)
+    return {
+        "business_date": business_date,
+        "business_day_status": day_state["status"],
+        "shift_report_mode": day_state["shift_report_mode"],
+        "summary": None,
+        "previous_summary": None,
+        "references": references_for_business_day(business_date, station),
+        "supplements": manual_supplements_for_business_day(business_date, station),
+        "shift_report": shift_report_for_business_day(business_date, station),
+        "source_batches": sources,
+        "latest_report": _latest_business_day_report(business_date, station),
+        "reconciliation": [],
+        "analytics": None,
+    }
 
+
+_SUPPLEMENT_CATEGORIES = {"non_oil", "price_detail", "recharge_adjustment", "payment_review", "return_oil", "classified_sales"}
 
 @app.post("/api/business-days/{business_date}/confirm-shift-report")
 def confirm_shift_report_endpoint(business_date: str, request: ConfirmShiftReportRequest | None = None) -> dict:
@@ -824,9 +1071,30 @@ def skip_shift_report_endpoint(business_date: str) -> dict:
 
 @app.get("/api/business-days/{business_date}/supplements")
 def get_manual_supplements(business_date: str) -> dict:
+    station = _active_station()
+    supplements = manual_supplements_for_business_day(business_date, station)
+    workbook = load_business_day_workbook(business_date, station)
+    requirements: list[dict[str, Any]] = []
+    payment_preview: dict[str, Any] | None = None
+    if workbook is not None:
+        requirements = build_supplement_requirements(
+            workbook,
+            build_dashboard_summary(workbook),
+            shift_report_for_business_day(business_date, station),
+            supplements,
+            shift_for_business_day(business_date, station),
+        )
+        payment_preview = _payment_preview(
+            workbook,
+            build_dashboard_summary(workbook),
+            shift_report_for_business_day(business_date, station),
+            supplements,
+        )
     return {
         "business_date": business_date,
-        "supplements": manual_supplements_for_business_day(business_date, _active_station()),
+        "supplements": supplements,
+        "supplement_requirements": requirements,
+        "payment_preview": payment_preview,
     }
 
 
@@ -834,11 +1102,27 @@ def get_manual_supplements(business_date: str) -> dict:
 def put_manual_supplement(business_date: str, category: str, request: SupplementRequest) -> dict:
     if category not in _SUPPLEMENT_CATEGORIES:
         raise HTTPException(status_code=400, detail=f"不支持的补录类别：{category}")
+    if category == "payment_review" and not _valid_payment_review({"data": request.data}):
+        raise HTTPException(
+            status_code=400,
+            detail="现金·富友对账无效：请勾选“无需修改，按系统值”，或至少填写一项非负的实际金额。",
+        )
+    data = request.data
+    if category == "non_oil":
+        try:
+            data = _canonicalize_non_oil_data(request.data)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if category == "classified_sales":
+        try:
+            data = _canonicalize_classified_sales_data(request.data)
+        except ValueError as exc:
+            raise HTTPException(status_code=400, detail=str(exc)) from exc
     try:
         supplement = save_manual_supplement(
             business_date,
             category,
-            request.data,
+            data,
             recorded_by=request.recorded_by,
             reason=request.reason,
             station_name=_active_station(),
@@ -954,6 +1238,181 @@ def dashboard_day(business_date: str) -> dict:
     return _dashboard_payload(upload)
 
 
+def _assemble_shift_input(
+    business_date: str,
+    station: str,
+    mode: str,
+    workbook: Any,
+    saved_shift: dict[str, Any] | None,
+    shift_report: dict[str, Any] | None,
+    supplements: dict[str, dict[str, Any]],
+    requirements: list[dict[str, Any]],
+    extra_shift_input: dict[str, Any] | None = None,
+) -> dict[str, Any]:
+    """Build the shared report input used by preview models and xlsx exports."""
+    shift_input = default_shift_input(station_settings())
+    shift_input["station_name"] = station
+    if mode == "formal" and saved_shift:
+        shift_input.update(saved_shift)
+    else:
+        shift_input.update(extra_shift_input or {})
+    if shift_report:
+        shift_input["shift_report"] = shift_report
+        # 回罐补录：优先按油品补录（manual_supplements/return_oil），无补录时回退旧的按枪录入
+        returned_by_oil = {
+            str(item.get("oil") or "").strip(): item.get("liters")
+            for item in (((supplements.get("return_oil") or {}).get("data") or {}).get("rows") or [])
+            if str(item.get("oil") or "").strip() and item.get("liters") not in (None, "")
+        }
+        returned_by_gun = {
+            int(row["gun_no"]): row.get("returned_liters")
+            for row in (saved_shift or {}).get("gun_rows", [])
+            if row.get("gun_no") is not None and row.get("returned_liters") not in (None, "")
+        }
+        oil_written: set[str] = set()
+        for row in shift_input.get("gun_rows", []):
+            gun_no = row.get("gun_no")
+            oil = str(row.get("oil") or "").strip()
+            if oil in returned_by_oil:
+                # 按油品补录映射到该油品第一把枪，其余枪清空避免重复计入
+                row["returned_liters"] = None if oil in oil_written else returned_by_oil[oil]
+                oil_written.add(oil)
+            elif gun_no is not None and int(gun_no) in returned_by_gun:
+                row["returned_liters"] = returned_by_gun[int(gun_no)]
+        # 综合班报“罐号”是按油品汇总的系统槽位，不是现场实体罐号。
+        # 实体罐始终以站点 tank_map 为骨架，仅叠加同一 (罐号, 品种) 的人工读数。
+        configured_tanks = default_shift_input(station_settings())["tank_rows"]
+        manual_by_key = {
+            (str(row.get("tank_no")), str(row.get("oil"))): row
+            for row in ((saved_shift or {}).get("tank_rows") or [])
+        }
+        shift_input["tank_rows"] = [
+            {
+                **row,
+                **{
+                    field: value
+                    for field, value in manual_by_key.get((str(row.get("tank_no")), str(row.get("oil"))), {}).items()
+                    if field not in {"tank_no", "oil"} and value not in (None, "")
+                },
+            }
+            for row in configured_tanks
+        ]
+        shift_input["shift_report_tank_reference"] = list(shift_report.get("tanks") or [])
+    # 前日销量/增减/累计：预览和正式报表都注入本地历史（累计自本地最早业务日起算）
+    shift_input["sales_history"] = _preview_sales_history(business_date, station)
+    shift_input["non_oil_supplement"] = (supplements.get("non_oil") or {}).get("data") or {}
+    shift_input["payment_review_supplement"] = (supplements.get("payment_review") or {}).get("data") or {}
+    classified_record = supplements.get("classified_sales") or {}
+    shift_input["classified_sales_supplement"] = classified_record.get("data") or {}
+    return_oil_record = supplements.get("return_oil") or {}
+    shift_input["return_oil_supplement"] = return_oil_record.get("data") or {}
+    # 客户分类口径中的回罐是交接班表最终事实。确认后同步成为所有报表的
+    # 回罐来源，用户无需在两个入口重复录入同一数据。
+    classified_rows = shift_input["classified_sales_supplement"].get("rows") or []
+    if classified_rows:
+        returned_by_oil: dict[str, float] = {}
+        for row in classified_rows:
+            oil = str(row.get("oil") or "").strip()
+            returned_by_oil[oil] = round(returned_by_oil.get(oil, 0.0) + _num(row.get("returned")), 2)
+        shift_input["return_oil_supplement"] = {
+            **shift_input["return_oil_supplement"],
+            "rows": [{"oil": oil, "liters": liters} for oil, liters in returned_by_oil.items()],
+        }
+    shift_input["system_shift_report_basis"] = bool(shift_report and not return_oil_record and not classified_rows)
+    # 今日工作中的人员字段进入交接班表签字区；完整交接班保存值仍具有更高优先级。
+    return_oil_data = shift_input["return_oil_supplement"]
+    if not shift_input.get("handover_leader") and return_oil_data.get("handover_person"):
+        shift_input["handover_leader"] = str(return_oil_data["handover_person"]).strip()
+    if not shift_input.get("bookkeeper") and return_oil_record.get("recorded_by"):
+        shift_input["bookkeeper"] = str(return_oil_record["recorded_by"]).strip()
+    # 交班表现金只能来自人工补录或已保存交接班，不能用班报现金销售合计代替。
+    if shift_input.get("cash_actual") in (None, "") and saved_shift and saved_shift.get("cash_actual") is not None:
+        shift_input["cash_actual"] = saved_shift["cash_actual"]
+    shift_input["shift_report_cash_sales_amount"] = shift_report_cash_sales_amount(shift_report)
+    shift_input["price_detail_rows"] = (supplements.get("price_detail") or {}).get("data", {}).get("rows") or []
+    shift_input["supplement_requirements"] = requirements
+    shift_input["business_date"] = business_date
+    shift_input["report_mode"] = mode
+    return shift_input
+
+
+def _payment_preview_model(workbook: Any, shift_input: dict[str, Any]) -> dict[str, Any]:
+    return build_payment_model(
+        workbook,
+        shift_input,
+        payment_columns_with_review=_payment_columns_with_review,
+        payment_columns_from_orders=_payment_columns_from_orders,
+        shift_report_data=_shift_report_data,
+        return_oil_and_cash_values=_return_oil_and_cash_values,
+        store_item_rows=_store_item_rows,
+        pending_supplement_rows=_pending_supplement_rows,
+        num=_num,
+    )
+
+
+def _sales_preview_model(workbook: Any, shift_input: dict[str, Any]) -> dict[str, Any]:
+    return build_sales_model(
+        workbook,
+        shift_input,
+        sales_history_values=_sales_history_values,
+        shift_volume_comparison=_shift_volume_comparison,
+        shift_price_detail_rows=_shift_price_detail_rows,
+        auto_price_tier_rows=_auto_price_tier_rows,
+        shift_report_data=_shift_report_data,
+        num=_num,
+    )
+
+
+def _handover_preview_model(workbook: Any, shift_input: dict[str, Any]) -> dict[str, Any]:
+    return build_handover_model(
+        workbook,
+        shift_input,
+        shift_report_data=_shift_report_data,
+        classified_payment_rows=_classified_payment_rows,
+        classified_customer_rows=_classified_customer_rows,
+        sales_by_oil=_sales_by_oil,
+        num=_num,
+    )
+
+
+@app.get("/api/business-days/{business_date}/report-preview")
+def get_report_preview(business_date: str) -> dict:
+    station = _active_station()
+    workbook = load_business_day_workbook(business_date, station)
+    if workbook is None:
+        raise HTTPException(status_code=404, detail="该业务日没有可用订单数据。")
+    saved_shift = shift_for_business_day(business_date, station)
+    shift_report = shift_report_for_business_day(business_date, station)
+    supplements = manual_supplements_for_business_day(business_date, station)
+    requirements = build_supplement_requirements(
+        workbook, build_dashboard_summary(workbook), shift_report, supplements, saved_shift,
+    )
+    shift_input = _assemble_shift_input(
+        business_date,
+        station,
+        "preview",
+        workbook,
+        saved_shift,
+        shift_report,
+        supplements,
+        requirements,
+    )
+    day_state = business_day_state(business_date, station)
+    return {
+        "business_date": business_date,
+        "station_name": station,
+        "data_status": "latest",
+        "business_day_status": day_state["status"],
+        "shift_report_mode": day_state["shift_report_mode"],
+        "supplements": supplements,
+        "supplement_requirements": requirements,
+        "tank_rows": shift_input.get("tank_rows") or [],
+        "payment": _payment_preview_model(workbook, shift_input),
+        "sales": _sales_preview_model(workbook, shift_input),
+        "handover": _handover_preview_model(workbook, shift_input),
+    }
+
+
 @app.post("/api/reports/generate")
 def generate_report_files(request: ReportRequest) -> dict:
     ensure_runtime_dirs()
@@ -976,46 +1435,27 @@ def generate_report_files(request: ReportRequest) -> dict:
             shift_confirmed = bool(saved_shift and saved_shift.get("status") == "confirmed")
             if not (shift_confirmed or day_status == "confirmed" or report_basis == "orders_only"):
                 raise HTTPException(status_code=409, detail="正式报表需要确认班报；如当天不上传班报，请先明确选择仅订单数据出报。")
-        shift_input = default_shift_input(station_settings())
-        shift_input["station_name"] = station
-        if mode == "formal" and saved_shift:
-            shift_input.update(saved_shift)
-        else:
-            shift_input.update(request.shift_input or {})
         supplements = manual_supplements_for_business_day(request.business_date, station)
-        if shift_report:
-            shift_input["shift_report"] = shift_report
-            # 回罐补录：优先按油品补录（manual_supplements/return_oil），无补录时回退旧的按枪录入
-            returned_by_oil = {
-                str(item.get("oil") or "").strip(): item.get("liters")
-                for item in (((supplements.get("return_oil") or {}).get("data") or {}).get("rows") or [])
-                if str(item.get("oil") or "").strip() and item.get("liters") not in (None, "")
-            }
-            returned_by_gun = {
-                int(row["gun_no"]): row.get("returned_liters")
-                for row in (saved_shift or {}).get("gun_rows", [])
-                if row.get("gun_no") is not None and row.get("returned_liters") not in (None, "")
-            }
-            oil_written: set[str] = set()
-            for row in shift_input.get("gun_rows", []):
-                gun_no = row.get("gun_no")
-                oil = str(row.get("oil") or "").strip()
-                if oil in returned_by_oil:
-                    # 按油品补录映射到该油品第一把枪，其余枪清空避免重复计入
-                    row["returned_liters"] = None if oil in oil_written else returned_by_oil[oil]
-                    oil_written.add(oil)
-                elif gun_no is not None and int(gun_no) in returned_by_gun:
-                    row["returned_liters"] = returned_by_gun[int(gun_no)]
-        # 前日销量/增减/累计：预览和正式报表都注入本地历史（累计自本地最早业务日起算）
-        shift_input["sales_history"] = _preview_sales_history(request.business_date, station)
-        shift_input["non_oil_supplement"] = (supplements.get("non_oil") or {}).get("data") or {}
-        shift_input["return_oil_supplement"] = (supplements.get("return_oil") or {}).get("data") or {}
-        # 交班现金：return_oil 补录优先，其次交接班保存的现金（preview 模式 saved_shift 未合并进 shift_input）
-        if shift_input.get("cash_actual") in (None, "") and saved_shift and saved_shift.get("cash_actual") is not None:
-            shift_input["cash_actual"] = saved_shift["cash_actual"]
-        shift_input["price_detail_rows"] = (supplements.get("price_detail") or {}).get("data", {}).get("rows") or []
-        shift_input["business_date"] = request.business_date
-        shift_input["report_mode"] = mode
+        if mode == "formal" and not _valid_payment_review(supplements.get("payment_review")):
+            # 现金/富友只能按富友对账单人工核对，系统参考值不得直接进入正式报表
+            raise HTTPException(
+                status_code=409,
+                detail="正式报表需要有效的现金·富友对账确认（今日工作→补充信息）；如与系统参考值一致请选择“无需修改，按系统值”。",
+            )
+        requirements = build_supplement_requirements(
+            workbook, build_dashboard_summary(workbook), shift_report, supplements, saved_shift,
+        )
+        shift_input = _assemble_shift_input(
+            request.business_date,
+            station,
+            mode,
+            workbook,
+            saved_shift,
+            shift_report,
+            supplements,
+            requirements,
+            request.shift_input,
+        )
         output_dir = report_output_dir(request.business_date, shift_input.get("station_name"))
         database_backup = backup_database()
         generated = generate_reports(workbook, shift_input, output_dir)
@@ -1026,6 +1466,7 @@ def generate_report_files(request: ReportRequest) -> dict:
             "report_basis": report_basis,
             "shift_status": saved_shift.get("status") if saved_shift else "not_started",
             "supplements": supplements,
+            "supplement_requirements": requirements,
             "database_backup": str(database_backup.resolve()) if database_backup else None,
             "reports": {key: path.name for key, path in generated.items()},
         }
@@ -1112,10 +1553,28 @@ def list_operation_logs() -> dict:
 
 
 # ---------------------------------------------------------------------------
-# 经营分析 V2：正式指标只基于已确认业务日，客户标识一律脱敏输出。
+# 经营分析：有订单的业务日直接纳入统计，本地模式返回原始客户信息。
 
-_V2_SEGMENTS = {"stable_high_value", "single_high_spend", "active_repeat", "churn_attention", "new_customer"}
-_V2_SORT_KEYS = {"amount", "orders", "active_days", "last_business_date", "average_ticket"}
+_V2_SEGMENTS = {
+    "core",
+    "important_keep",
+    "important_develop",
+    "potential",
+    "dormant",
+    "low_frequency_low_value",
+    "general",
+}
+_V2_SORT_KEYS = {
+    "rfm_score",
+    "r",
+    "f",
+    "m",
+    "amount",
+    "orders",
+    "active_days",
+    "last_business_date",
+    "average_ticket",
+}
 
 
 def _parse_v2_cutoff(value: str | None) -> str | None:
@@ -1130,13 +1589,24 @@ def _parse_v2_cutoff(value: str | None) -> str | None:
         raise HTTPException(status_code=422, detail="cutoff 必须是 YYYY-MM-DD 格式的有效日期。") from exc
 
 
-def _v2_mask(business_id: str) -> str:
-    return "C-" + sha256(business_id.encode("utf-8")).hexdigest()[:10]
-
-
 def _load_v2_analytics(station: str, requested_cutoff: str | None) -> dict:
     # 进程内 LRU 记忆化：数据修订签名未变时复用上次构建结果，避免翻页/搜索全量重算。
     return load_analytics_v2(station, requested_cutoff, _build_v2_analytics)
+
+
+def _build_customer_intelligence(station: str, requested_cutoff: str | None) -> dict:
+    return build_customer_intelligence(customer_daily_metrics(station, cutoff=requested_cutoff), requested_cutoff)
+
+
+def _load_customer_intelligence(station: str, requested_cutoff: str | None) -> dict:
+    # RFM V4 reads the incremental fact table rather than replaying each
+    # historical workbook. It deliberately has its own cache namespace.
+    return load_analytics_v2(
+        station,
+        requested_cutoff,
+        _build_customer_intelligence,
+        namespace="customer-intelligence-v5-actions",
+    )
 
 
 def _warm_v2_analytics(station: str) -> None:
@@ -1145,54 +1615,34 @@ def _warm_v2_analytics(station: str) -> None:
 
 
 def _build_v2_analytics(station: str, requested_cutoff: str | None) -> dict:
-    # 查询本身限定 <= requested，不读取未来业务日；confirmed 与 unconfirmed 分开加载。
+    # 经营分析以订单明细为事实来源：只要业务日已有结构化订单就纳入。
+    # 班报是否上传/确认影响对账和报表，不应让当天经营与客户数据从分析中消失。
     days = analytics_business_days(station, cutoff=requested_cutoff)
-    confirmed_meta = [item for item in days if item["status"] == "confirmed"]
-    temporary_meta = [item for item in days if item["status"] != "confirmed"]
+    usable_meta = list(days)
     if requested_cutoff is None:
-        latest = max((item["business_date"] for item in confirmed_meta), default=None)
+        latest = max((item["business_date"] for item in usable_meta), default=None)
         requested_cutoff = latest or date.today().isoformat()
-    latest_confirmed = max((item["business_date"] for item in confirmed_meta), default=None)
-    effective_cutoff = min(requested_cutoff, latest_confirmed) if latest_confirmed else requested_cutoff
+    latest_available = max((item["business_date"] for item in usable_meta), default=None)
+    effective_cutoff = min(requested_cutoff, latest_available) if latest_available else requested_cutoff
 
-    confirmed: list[tuple[str, Any]] = []
-    for item in confirmed_meta:
+    order_days: list[tuple[str, Any]] = []
+    for item in usable_meta:
         if item["business_date"] > requested_cutoff:
             continue
         workbook = load_business_day_workbook(item["business_date"], station)
         if workbook is not None:
-            confirmed.append((item["business_date"], workbook))
-    temporary: list[tuple[str, Any]] = []
-    for item in temporary_meta:
-        if item["business_date"] > requested_cutoff:
-            continue
-        workbook = load_business_day_workbook(item["business_date"], station)
-        if workbook is not None:
-            temporary.append((item["business_date"], workbook))
-    return build_analytics_v2(confirmed, temporary, effective_cutoff, requested_cutoff=requested_cutoff)
-
-
-def _resolve_v2_business_id(result: dict, customer_id: str) -> str | None:
-    """把路由上的客户标识解析回原始客户子编号。
-
-    列表与详情只暴露脱敏 C- 标识；前端持有的就是脱敏 ID，因此详情与手机号
-    查询必须同时接受原始子编号（向后兼容）和脱敏 C- 标识。脱敏标识是
-    sha256 截断，不可逆推原始子编号，本身可以安全地出现在 URL 中。
-    """
-    for customer in result["_customers"]:
-        if customer["business_id"] == customer_id:
-            return customer["business_id"]
-    for customer in result["_customers"]:
-        if _v2_mask(customer["business_id"]) == customer_id:
-            return customer["business_id"]
-    return None
+            order_days.append((item["business_date"], workbook))
+    return build_analytics_v2(order_days, [], effective_cutoff, requested_cutoff=requested_cutoff)
 
 
 def _v2_list_item(customer: dict) -> dict:
     return {
-        "customer_id": _v2_mask(customer["business_id"]),
+        # 本地部署版：客户分析直接展示原始导出字段，方便站内核对订单。
+        "customer_id": customer["business_id"],
+        "phone": customer.get("latest_phone") or "",
         "segments": list(customer["segments"]),
         "active_days": customer["active_days"],
+        "recent_active_days": customer["recent_active_days"],
         "orders": customer["orders"],
         "fuel_paid_amount": customer["fuel_paid_amount"],
         "volume_liters": customer["volume_liters"],
@@ -1202,19 +1652,74 @@ def _v2_list_item(customer: dict) -> dict:
     }
 
 
+def _customer_intelligence_overview(result: dict) -> dict:
+    return {
+        "model": result["model"],
+        "action_summary": result["action_summary"],
+        "platform_account_count": result["model"]["platform_account_count"],
+    }
+
+
 @app.get("/api/analytics/overview")
 def analytics_v2_overview(cutoff: Optional[str] = None) -> dict:
     requested = _parse_v2_cutoff(cutoff)
     result = _load_v2_analytics(_active_station(), requested)
-    return {key: value for key, value in result.items() if key != "_customers"}
+    output = {key: value for key, value in result.items() if key != "_customers"}
+    intelligence = _load_customer_intelligence(_active_station(), requested)
+    output["customer_intelligence"] = _customer_intelligence_overview(intelligence)
+    return output
+
+
+@app.get("/api/analytics/customer-actions")
+def analytics_customer_actions(
+    action: str,
+    cutoff: Optional[str] = None,
+) -> dict:
+    requested = _parse_v2_cutoff(cutoff)
+    if action not in {"repurchase", "maintain", "churn"}:
+        raise HTTPException(status_code=422, detail=f"未知客户行动类型：{action}")
+    result = _load_customer_intelligence(_active_station(), requested)
+    return {
+        "action": action,
+        "summary": result["action_summary"][action],
+        "items": result["action_lists"][action],
+        "model_summary": result["model"],
+    }
+
+
+@app.get("/api/analytics/customer-search")
+def analytics_customer_search(
+    q: str,
+    cutoff: Optional[str] = None,
+) -> dict:
+    requested = _parse_v2_cutoff(cutoff)
+    needle = q.strip().lower()
+    if not needle:
+        raise HTTPException(status_code=422, detail="请输入客户编号、手机号、卡号或车牌。")
+    result = _load_customer_intelligence(_active_station(), requested)
+    personal = list(result["customer_index"].values())
+    matched = [
+        customer for customer in personal
+        if any(needle in str(customer.get(field, "")).lower() for field in ("customer_id", "phone", "card", "plate"))
+    ]
+    matched.sort(
+        key=lambda customer: (
+            0 if customer["customer_id"].lower() == needle else 1,
+            -customer["priority"],
+            customer["customer_id"],
+        )
+    )
+    return {"query": q.strip(), "items": matched[:20], "total": len(matched), "limit": 20}
 
 
 @app.get("/api/analytics/customers")
 def analytics_v2_customers(
     cutoff: Optional[str] = None,
     segment: Optional[str] = None,
+    tag: Optional[str] = None,
+    account_type: str = "personal",
     search: Optional[str] = None,
-    sort_by: str = "amount",
+    sort_by: str = "rfm_score",
     sort_order: str = "desc",
     page: int = Query(1, ge=1),
     page_size: int = Query(20, ge=1, le=100),
@@ -1222,44 +1727,63 @@ def analytics_v2_customers(
     requested = _parse_v2_cutoff(cutoff)
     if segment is not None and segment not in _V2_SEGMENTS:
         raise HTTPException(status_code=422, detail=f"未知客户分层：{segment}")
+    if account_type not in {"personal", "platform"}:
+        raise HTTPException(status_code=422, detail="account_type 仅支持 personal/platform。")
+    if account_type == "platform" and segment is not None:
+        raise HTTPException(status_code=422, detail="疑似平台账户不参与 RFM 分层。")
     if sort_by not in _V2_SORT_KEYS:
         raise HTTPException(status_code=422, detail=f"不支持的排序字段：{sort_by}")
     if sort_order not in {"asc", "desc"}:
         raise HTTPException(status_code=422, detail="sort_order 仅支持 asc/desc。")
-    result = _load_v2_analytics(_active_station(), requested)
-    customers = result["_customers"]
-    if segment is not None:
-        customers = [customer for customer in customers if segment in customer["segments"]]
+    result = _load_customer_intelligence(_active_station(), requested)
+    if tag is not None and tag not in result["fact_tags"]:
+        raise HTTPException(status_code=422, detail=f"未知事实标签：{tag}")
+    if account_type == "platform":
+        customers = list(result["platform_accounts"])
+    elif segment is not None:
+        customers = list(result["customers"].get(segment, []))
+    else:
+        customers = list(result["customer_index"].values())
+    if tag:
+        customers = [customer for customer in customers if tag in customer.get("fact_tags", [])]
     if search:
         needle = search.strip().lower()
-        customers = [customer for customer in customers if needle in customer["business_id"].lower()]
+        customers = [
+            customer for customer in customers
+            if any(needle in str(customer.get(field, "")).lower() for field in ("customer_id", "phone", "card", "plate"))
+        ]
 
     sort_getters = {
+        "rfm_score": lambda customer: customer.get("priority", customer.get("max_daily_orders", 0)),
+        "r": lambda customer: customer.get("rfm", {}).get("r", 0),
+        "f": lambda customer: customer.get("rfm", {}).get("f", 0),
+        "m": lambda customer: customer.get("rfm", {}).get("m", 0),
         "amount": lambda customer: customer["fuel_paid_amount"],
         "orders": lambda customer: customer["orders"],
         "active_days": lambda customer: customer["active_days"],
         "last_business_date": lambda customer: customer["last_business_date"],
-        "average_ticket": lambda customer: customer["average_ticket"],
+        "average_ticket": lambda customer: customer["fuel_paid_amount"] / max(customer["orders"], 1),
     }
     customers = sorted(
         customers,
-        key=lambda customer: (sort_getters[sort_by](customer), customer["business_id"]),
+        key=lambda customer: (sort_getters[sort_by](customer), customer["customer_id"]),
         reverse=sort_order == "desc",
     )
     total = len(customers)
     start = (page - 1) * page_size
-    items = [_v2_list_item(customer) for customer in customers[start : start + page_size]]
     return {
-        "items": items,
+        "items": customers[start : start + page_size],
         "total": total,
         "page": page,
         "page_size": page_size,
-        "cutoff": result["data_quality"]["cutoff"],
-        "thresholds": result["thresholds"],
-        "segment_availability": {
-            name: {"available": info["available"], "count": info["count"]}
-            for name, info in result["customer_segments"].items()
-        },
+        "cutoff": requested or result["model"]["analysis_to"],
+        "account_type": account_type,
+        "selected_segment": segment,
+        "selected_tag": tag,
+        "model_summary": result["model"],
+        "segments": result["segments"],
+        "fact_tags": result["fact_tags"],
+        "platform_account_count": result["model"]["platform_account_count"],
     }
 
 
@@ -1267,9 +1791,11 @@ def analytics_v2_customers(
 def analytics_v2_customer_detail(customer_id: str, cutoff: Optional[str] = None) -> dict:
     requested = _parse_v2_cutoff(cutoff)
     result = _load_v2_analytics(_active_station(), requested)
+    intelligence = _load_customer_intelligence(_active_station(), requested)
     customers = result["_customers"]
-    resolved_id = _resolve_v2_business_id(result, customer_id)
-    target = next((customer for customer in customers if customer["business_id"] == resolved_id), None)
+    target = next((customer for customer in customers if customer["business_id"] == customer_id), None)
+    personal_profile = intelligence["customer_index"].get(customer_id)
+    platform_profile = intelligence["platform_index"].get(customer_id)
     if target is None:
         raise HTTPException(status_code=404, detail="没有找到该客户。")
 
@@ -1285,7 +1811,7 @@ def analytics_v2_customer_detail(customer_id: str, cutoff: Optional[str] = None)
         if target["plates"] & other["plates"]:
             signals.append("plate")
         if signals:
-            links.append({"customer_id": _v2_mask(other["business_id"]), "signals": signals})
+            links.append({"customer_id": other["business_id"], "signals": signals})
 
     recent_change = {
         "fuel_paid_amount": {
@@ -1313,8 +1839,13 @@ def analytics_v2_customer_detail(customer_id: str, cutoff: Optional[str] = None)
             ),
         },
     }
+    profile = personal_profile or platform_profile or {}
     return {
-        "customer_id": _v2_mask(target["business_id"]),
+        "customer_id": target["business_id"],
+        "account_type": "platform" if platform_profile else "personal",
+        "phone": target.get("latest_phone") or "",
+        "card": target.get("latest_card") or "",
+        "plate": target.get("latest_plate") or "",
         "active_days": target["active_days"],
         "orders": target["orders"],
         "fuel_paid_amount": target["fuel_paid_amount"],
@@ -1329,8 +1860,18 @@ def analytics_v2_customer_detail(customer_id: str, cutoff: Optional[str] = None)
         "discount_amount": target["discount_amount"],
         "discount_rate": target["discount_rate"],
         "recharge_signal": {"has_recharge": target["recharge_amount"] > 0, "recharge_amount": target["recharge_amount"]},
-        "segments": list(target["segments"]),
-        "segment_reasons": target["segment_reasons"],
+        "rfm_segment": profile.get("rfm_segment"),
+        "rfm_segment_label": profile.get("rfm_segment_label", ""),
+        "rfm": profile.get("rfm"),
+        "rfm_reason": profile.get("rfm_reason", ""),
+        "fact_tags": profile.get("fact_tags", []),
+        "fact_tag_labels": profile.get("fact_tag_labels", []),
+        "platform_signals": profile.get("signals", []),
+        "action_type": profile.get("action_type", ""),
+        "action_label": profile.get("action_label", ""),
+        "action_reason": profile.get("action_reason", ""),
+        "suggested_action": profile.get("suggested_action", ""),
+        "customer_intelligence": profile,
         "recent_change": recent_change,
         "data_completeness": {
             "has_phone": bool(target["phones"]),
@@ -1341,173 +1882,6 @@ def analytics_v2_customer_detail(customer_id: str, cutoff: Optional[str] = None)
         },
         "possible_identity_links": links,
     }
-
-
-# ---------------------------------------------------------------------------
-# 敏感信息受控访问：站长 PIN、短时授权、本机管理重置。
-
-
-def _bearer_token(request: Request) -> str:
-    scheme, _, value = str(request.headers.get("authorization") or "").partition(" ")
-    if scheme.lower() != "bearer":
-        return ""
-    return value.strip()
-
-
-@app.get("/api/security/pin/status")
-def pin_status_endpoint() -> dict:
-    return security.pin_status()
-
-
-@app.post("/api/security/pin/setup")
-def pin_setup_endpoint(request: PinSetupRequest) -> dict:
-    try:
-        security.setup_pin(request.pin, _active_station())
-    except security.PinFormatError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    except security.PinAlreadyConfiguredError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
-    return {"configured": True}
-
-
-@app.post("/api/security/pin/verify")
-def pin_verify_endpoint(request: PinVerifyRequest) -> dict:
-    try:
-        return security.verify_pin(request.pin, _active_station())
-    except security.PinNotConfiguredError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
-    except security.PinLockedError as exc:
-        raise HTTPException(status_code=423, detail=str(exc)) from exc
-    except security.PinInvalidError as exc:
-        raise HTTPException(status_code=401, detail=str(exc)) from exc
-
-
-@app.delete("/api/security/pin/authorization")
-def pin_authorization_revoke_endpoint(request: Request) -> dict:
-    token = _bearer_token(request)
-    if not token or not security.revoke_authorization(token):
-        raise HTTPException(status_code=401, detail="授权不存在或已失效。")
-    return {"revoked": True}
-
-
-@app.post("/api/security/pin/reset")
-def pin_reset_endpoint(request: PinResetRequest, raw_request: Request) -> dict:
-    """仅接受启动器管理模式签发的一次性本机管理 token，网页无法自行创建。"""
-    try:
-        security.reset_pin(_bearer_token(raw_request), request.station_name, _active_station())
-    except security.AdminTokenError as exc:
-        raise HTTPException(status_code=403, detail=str(exc)) from exc
-    except security.StationConfirmationError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
-    return {"reset": True}
-
-
-@app.post("/api/analytics/customers/{customer_id:path}/phone/reveal")
-def analytics_v2_customer_phone_reveal(customer_id: str, request: Request) -> JSONResponse:
-    """短时授权内查看单个客户最近一次手机号；成功/拒绝/锁定/未找到均写审计。"""
-    station = _active_station()
-    token = _bearer_token(request)
-    if not token or not security.validate_authorization(token, station):
-        locked = security.pin_status()["locked"]
-        security.record_audit(
-            actor="anonymous",
-            station_name=station,
-            action="phone_reveal",
-            result="locked" if locked else "denied",
-            customer_business_id=customer_id,
-        )
-        detail = "PIN 已临时锁定，请稍后再验证。" if locked else "缺少有效授权，请先通过 PIN 验证。"
-        raise HTTPException(status_code=401, detail=detail)
-    phone = security.latest_customer_phone(station, customer_id)
-    resolved_id = customer_id
-    if phone is None and customer_id.startswith("C-"):
-        # 前端只持有列表返回的脱敏 C- 标识；先按原始子编号直查，未命中再解析脱敏标识。
-        resolved = _resolve_v2_business_id(_load_v2_analytics(station, None), customer_id)
-        if resolved is not None:
-            resolved_id = resolved
-            phone = security.latest_customer_phone(station, resolved_id)
-    if phone is None:
-        security.record_audit(
-            actor="station_manager",
-            station_name=station,
-            action="phone_reveal",
-            result="not_found",
-            customer_business_id=customer_id,
-        )
-        raise HTTPException(status_code=404, detail="没有找到该客户的手机号。")
-    security.record_audit(
-        actor="station_manager",
-        station_name=station,
-        action="phone_reveal",
-        result="success",
-        customer_business_id=resolved_id,
-    )
-    return JSONResponse(
-        {"customer_id": _v2_mask(resolved_id), "phone": phone},
-        headers={"Cache-Control": "no-store"},
-    )
-
-
-_ADMIN_PIN_RESET_PAGE = """<!DOCTYPE html>
-<html lang="zh-CN">
-<head>
-<meta charset="utf-8">
-<title>PIN 本机管理重置</title>
-<style>
-body { font-family: "Microsoft YaHei", sans-serif; max-width: 560px; margin: 48px auto; padding: 0 16px; color: #222; }
-.warning { background: #fff4e5; border: 1px solid #e8a33d; border-radius: 8px; padding: 12px 16px; margin-bottom: 24px; }
-label { display: block; margin: 16px 0 8px; font-weight: 600; }
-input { width: 100%; padding: 8px; box-sizing: border-box; font-size: 14px; }
-button { margin-top: 20px; padding: 10px 24px; font-size: 15px; background: #b3261e; color: #fff; border: 0; border-radius: 6px; cursor: pointer; }
-#result { margin-top: 20px; white-space: pre-wrap; }
-</style>
-</head>
-<body>
-<h1>PIN 本机管理重置</h1>
-<div class="warning">
-<strong>风险提示：</strong>本页面由本机管理模式一次性打开。任何能物理接触本机的人都可能重置站长 PIN
-并查看客户手机号。请确认当前操作者是站长本人，完成后立即关闭本页面。
-</div>
-<p>重置后原 PIN 立即失效、全部已签发的授权被撤销，需要重新设置 PIN。本操作会写入安全审计。</p>
-<label for="station">请输入当前站点完整名称以确认身份：</label>
-<input id="station" type="text" autocomplete="off" placeholder="当前站点名称">
-<button id="submit" type="button">确认重置 PIN</button>
-<div id="result"></div>
-<script>
-(function () {
-  var token = decodeURIComponent((location.hash || "").replace(/^#/, ""));
-  var result = document.getElementById("result");
-  if (!token) {
-    result.textContent = "缺少本机管理 token，请通过桌面启动器的管理模式重新打开本页面。";
-    document.getElementById("submit").disabled = true;
-    return;
-  }
-  document.getElementById("submit").addEventListener("click", function () {
-    var station = document.getElementById("station").value.trim();
-    if (!station) { result.textContent = "请先输入当前站点完整名称。"; return; }
-    fetch("/api/security/pin/reset", {
-      method: "POST",
-      headers: { "Content-Type": "application/json", "Authorization": "Bearer " + token },
-      body: JSON.stringify({ station_name: station })
-    }).then(function (response) {
-      return response.json().then(function (body) { return { ok: response.ok, body: body }; });
-    }).then(function (outcome) {
-      result.textContent = outcome.ok
-        ? "PIN 已重置，全部授权已撤销。请关闭本页面并重新设置 PIN。"
-        : "重置失败：" + (outcome.body.detail || "未知错误");
-    }).catch(function () { result.textContent = "重置请求失败，请检查本机服务状态。"; });
-  });
-})();
-</script>
-</body>
-</html>
-"""
-
-
-@app.get("/admin/pin-reset", response_class=HTMLResponse)
-def admin_pin_reset_page() -> str:
-    """本机管理重置页；一次性 token 只经 URL 片段传递，不进入服务端日志。"""
-    return _ADMIN_PIN_RESET_PAGE
 
 
 if STATIC_DIR.exists():

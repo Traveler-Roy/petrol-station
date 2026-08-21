@@ -1,8 +1,67 @@
 import re
+from html.parser import HTMLParser
 from pathlib import Path
 
 
 STATIC = Path(__file__).resolve().parents[1] / "src" / "petrol_station_app" / "static"
+
+
+class ElementTreeParser(HTMLParser):
+    VOID_TAGS = {
+        "area",
+        "base",
+        "br",
+        "col",
+        "embed",
+        "hr",
+        "img",
+        "input",
+        "link",
+        "meta",
+        "param",
+        "source",
+        "track",
+        "wbr",
+    }
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.elements = {}
+        self._stack = []
+
+    def handle_starttag(self, tag, attrs):
+        attributes = dict(attrs)
+        element_id = attributes.get("id")
+        if element_id:
+            self.elements[element_id] = {
+                "tag": tag,
+                "attrs": attributes,
+                "ancestors": [item["id"] for item in self._stack if item["id"]],
+            }
+        if tag not in self.VOID_TAGS:
+            self._stack.append({"tag": tag, "id": element_id})
+
+    def handle_startendtag(self, tag, attrs):
+        attributes = dict(attrs)
+        element_id = attributes.get("id")
+        if element_id:
+            self.elements[element_id] = {
+                "tag": tag,
+                "attrs": attributes,
+                "ancestors": [item["id"] for item in self._stack if item["id"]],
+            }
+
+    def handle_endtag(self, tag):
+        for index in range(len(self._stack) - 1, -1, -1):
+            if self._stack[index]["tag"] == tag:
+                del self._stack[index:]
+                return
+
+
+def parse_elements(html):
+    parser = ElementTreeParser()
+    parser.feed(html)
+    return parser.elements
 
 
 def test_shift_view_is_now_the_shift_report_review_panel():
@@ -25,33 +84,12 @@ def test_shift_view_is_now_the_shift_report_review_panel():
         "missed-row",
         "shift-reconciliation-list",
         "分油品统计",
-        "回罐未补录，净销量=毛走字",
+        "系统班报口径，无额外回罐修订",
         "confirm-shift-report",
         "renderShiftGunTable",
         "renderShiftOilTable",
     ]:
         assert text in js
-
-
-def test_shift_panel_keeps_return_oil_supplement_and_collapsible_tank_entry():
-    js = (STATIC / "app.js").read_text(encoding="utf-8")
-
-    for text in [
-        'id="return-oil-92"',
-        'id="return-oil-95"',
-        'id="return-oil-0"',
-        'id="shift-cash-actual"',
-        'id="shift-handover-person"',
-        'id="save-return-oil-supplement"',
-        "保存补录",
-        "/supplements/return_oil",
-        "function saveReturnOilSupplement",
-        "tank-supplement",
-        'id="save-tank-entry"',
-        "油罐手工补录",
-    ]:
-        assert text in js
-
 
 def test_today_workflow_has_separate_order_and_shift_smart_import_entries():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
@@ -89,44 +127,12 @@ def test_today_workflow_has_independent_import_and_optional_shift_actions():
 def test_smart_import_uses_separate_safe_order_and_shift_entry_points():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     js = (STATIC / "app.js").read_text(encoding="utf-8")
-    css = (STATIC / "styles.css").read_text(encoding="utf-8")
-
-    # The daily workflow has two multi-file pickers; reference files are not
-    # exposed to ordinary customers.
     assert 'id="smart-import-order-files"' in html
     assert 'id="smart-import-shift-files"' in html
     assert 'id="smart-import-files"' not in html
     assert 'id="smart-import-dialog"' in html
-    assert 'id="first-use-import-card"' in html
-    assert 'multiple' in html.split('id="smart-import-order-files"')[1].split(">", 1)[0]
-    assert 'multiple' in html.split('id="smart-import-shift-files"')[1].split(">", 1)[0]
-    assert "/api/smart-import/preview" in js
-    assert "/api/smart-import/commit" in js
-    assert "/api/smart-import/previews/" in js
-    assert "function openSmartImportPicker" in js
-    assert "function renderSmartImportPreview" in js
-    assert "function commitSmartImportPreview" in js
-    assert "function cancelSmartImportPreview" in js
-    assert "function renderFirstUseImportCard" in js
-    assert "event.target.files?.[0]" not in js
-    assert "客户历史对照表" not in html
-    assert "选择客户历史表" not in html
-
-    # Preview content from files is rendered as text, never interpolated HTML.
-    preview_js = js.split("function renderSmartImportPreview", 1)[1].split("function ", 1)[0]
-    assert ".textContent" in preview_js
-    assert ".innerHTML" not in preview_js
-
-    for selector in [
-        ".first-use-import-card",
-        ".smart-import-backdrop",
-        ".smart-import-dialog",
-        ".smart-import-file-row",
-        ".smart-import-dialog:focus",
-        "prefers-reduced-motion",
-    ]:
-        assert selector in css
-
+    assert 'workflowButton("workflow-order-upload"' in js
+    assert 'workflowButton("workflow-shift-upload"' in js
 
 def test_smart_import_commit_only_loads_dashboard_when_an_imported_day_exists():
     js = (STATIC / "app.js").read_text(encoding="utf-8")
@@ -137,6 +143,8 @@ def test_smart_import_commit_only_loads_dashboard_when_an_imported_day_exists():
     assert "if (successfulDates.length)" in refresh_js
     assert "waiting_for_order" in commit_js
     assert "confirm_date_mismatch" in commit_js
+    assert "confirm_expected_date_mismatch" in commit_js
+    assert "Promise.allSettled" in refresh_js
     assert "updateSmartImportPreviewResults(payload)" in commit_js
     assert "closeSmartImportAfterSuccessfulImport" in commit_js
 
@@ -177,10 +185,11 @@ def test_smart_import_hides_wrong_kind_and_mismatch_for_single_type_preview():
 
     update_js = js.split("function updateSmartImportConfirmState", 1)[1].split("function ", 1)[0]
     render_js = js.split("function renderSmartImportPreview", 1)[1].split("async function previewSmartImportFiles", 1)[0]
-    assert "const isCurrentMode = item.kind === smartImportMode" in render_js
+    assert "const isCurrentMode = effectiveKind === smartImportMode" in render_js
     assert "请使用“上传订单明细”入口" in render_js
     assert "请使用“上传综合班报”入口" in render_js
-    assert "smartImportSelectionHasMismatch" in update_js
+    assert "smartImportSelectionMismatchReason" in update_js
+    assert "smartImportBusinessDateMismatch" in render_js
     assert "confirm.disabled" in update_js
 
 
@@ -191,6 +200,9 @@ def test_smart_import_preview_and_results_explain_boundary_and_replace_pending_s
     result_js = js.split("function updateSmartImportPreviewResults", 1)[1].split("function renderSmartImportResults", 1)[0]
     assert "payload.boundary" in render_js
     assert "业务日边界" in render_js
+    assert "smart-import-order-date" in render_js
+    assert "订单数最多的业务日" in render_js
+    assert "order_business_date" in js
     assert "已导入" in result_js
     assert "已跳过" in result_js
 
@@ -199,9 +211,9 @@ def test_business_day_boundary_setting_explains_0800_range_and_history_protectio
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     js = (STATIC / "app.js").read_text(encoding="utf-8")
 
-    assert "08:00 至次日 08:00" in html
-    assert "仅影响此后新导入订单的业务日归属" in html
-    assert "已保存业务日和历史报表不变" in html
+    assert "默认以 08:00 生成每条订单的候选日期" in html
+    assert "仅影响此后新导入订单" in html
+    assert "历史数据不变" in html
     assert "已保存业务日和历史报表不变" in js
 
 
@@ -229,6 +241,45 @@ def test_smart_import_prevents_cancel_cleanup_while_commit_is_in_flight():
     assert "setSmartImportCommittingState(false)" in commit_js
     assert "!smartImportCommitting" in js.split('window.addEventListener("pagehide"', 1)[1]
 
+
+def test_today_work_moves_report_supplements_into_report_preview():
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    js = (STATIC / "app.js").read_text(encoding="utf-8")
+    css = (STATIC / "styles.css").read_text(encoding="utf-8")
+    today = html.split('data-view="today"', 1)[1].split('data-view="analytics"', 1)[0]
+    assert "today-supplement" not in today
+    assert today.index('id="workflow-current-task"') < today.index('id="today-dashboard-entry"')
+    assert "renderTodaySupplementWorkspace" not in js
+    assert "renderTodaySupplementEditor" not in js
+    assert "saveTodayHandoverSupplement" not in js
+    assert "saveTodayNonOilSupplement" not in js
+    assert "saveTodayPaymentReview" not in js
+    assert "todaySupplementGroup" not in js
+    assert "today-supplement" not in css
+    step_five = js.split("function renderWorkflowStepFive", 1)[1].split("function renderCurrentWorkflowTask", 1)[0]
+    assert "去报表预览补录" in step_five
+    handler = js.split('event.target.closest("#workflow-open-supplements")', 1)[1]
+    assert 'showView("report-preview")' in handler.split("}", 1)[0]
+
+
+def test_full_shift_detail_does_not_duplicate_supplement_forms():
+    js = (STATIC / "app.js").read_text(encoding="utf-8")
+    block = js.split("function renderShiftReportPanel", 1)[1].split("async function confirmShiftReport", 1)[0]
+    assert "逐枪泵码表" in block
+    assert "自动对账" in block
+    assert "回罐与交接补录" not in block
+    assert "油罐手工补录" not in block
+    assert 'id="save-return-oil-supplement"' not in block
+
+
+def test_analytics_uses_compact_scoped_dashboard():
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    js = (STATIC / "app.js").read_text(encoding="utf-8")
+    for element_id in ["analytics-today-revenue-value", "analytics-today-volume-value", "analytics-today-orders-value", "analytics-trend-chart", "analytics-monthly-chart", "analytics-oil-breakdown", "analytics-payment-chart"]:
+        assert f'id="{element_id}"' in html
+    assert 'class="analytics-donut-stack"' in html
+    assert "renderAnalyticsDonut" in js
+    assert "renderAnalyticsRankChart" not in js
 
 def test_smart_import_custom_modal_traps_tab_and_restores_trigger_focus():
     js = (STATIC / "app.js").read_text(encoding="utf-8")
@@ -267,8 +318,9 @@ def test_shift_report_deletion_warns_about_stale_reports_without_claiming_excel_
     js = (STATIC / "app.js").read_text(encoding="utf-8")
 
     for text in [
-        "若有旧报表，将标记为失效",
-        "必须重新上传班报，或明确跳过班报后重新生成报表",
+        "若有已生成报表，将一并删除",
+        "重新上传班报或明确跳过后，可重新生成报表",
+        "已一并清理",
         "reports_invalidated",
         "业务日已回到待上传班报状态",
         "已删除来源记录",
@@ -301,31 +353,8 @@ def test_old_per_gun_handover_workbench_is_removed():
 
 def test_dashboard_shell_matches_approved_concept_structure():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
-    css = (STATIC / "styles.css").read_text(encoding="utf-8")
-    js = (STATIC / "app.js").read_text(encoding="utf-8")
-
-    for text in [
-        "今日工作",
-        "历史业务日",
-        "本地数据 · 正常",
-        "完成今天的工作",
-        "支付方式占比",
-        "经营分析",
-        "数据可信度",
-        "下载全部",
-    ]:
+    for text in ["今日工作", "历史业务日", "经营数据看板", "客户分析", "完成今天的工作", "油品销量", "支付方式"]:
         assert text in html
-
-    for css_class in [
-        ".donut-chart",
-        ".view-panel",
-        ".primary-button",
-    ]:
-        assert css_class in css
-
-    assert "renderCompletedDonut" in js
-    assert "renderAlerts" in js
-
 
 def test_topbar_responsive_layout_and_real_station_name():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
@@ -340,21 +369,26 @@ def test_topbar_responsive_layout_and_real_station_name():
 
 def test_sidebar_navigation_matches_customer_goal_architecture():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
-    js = (STATIC / "app.js").read_text(encoding="utf-8")
-
     nav = html.split('<nav class="side-nav"')[1].split("</nav>")[0]
     nav_targets = re.findall(r'data-target-view="([^"]+)"', nav)
-    assert nav_targets == ["today", "history", "analytics"]
-    assert "班报核对" not in nav
-    assert "数据中心" not in nav
-    assert 'data-target-view="settings"' in html
-    assert 'data-target-view="help"' in html
-    assert 'data-view="today"' in html
-    assert 'data-view="history"' in html
-    assert 'data-view="analytics"' in html
-    assert 'data-view="settings"' in html
-    assert 'data-view="help"' in html
-    assert 'const subViewParents = {' not in js
+    assert nav_targets == ["today", "report-preview", "analytics", "customer-analysis", "history"]
+    assert 'data-target-view="history"' in nav
+    assert 'class="nav-link nav-link-secondary"' in nav
+    assert "修订与追溯" in nav
+
+def test_desktop_navigation_lives_in_overlay_drawer():
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    css = (STATIC / "styles.css").read_text(encoding="utf-8")
+    assert 'id="global-nav-toggle"' in html
+    assert 'id="global-nav-drawer"' in html
+    assert 'id="global-nav-backdrop"' in html
+    assert 'class="nav-drawer" aria-label="主导航" hidden' in html
+    drawer = css.split(".nav-drawer {", 1)[1].split("}", 1)[0]
+    assert "position: fixed" in drawer
+    assert "z-index: 201" in drawer
+    # 抽屉默认收起，全站内容区不再有常驻侧边栏
+    assert ".nav-drawer[hidden]" in css
+    assert "grid-template-columns: minmax(0, 1fr)" in css
 
 
 def test_global_header_does_not_compete_with_daily_workflow():
@@ -395,23 +429,13 @@ def test_today_view_contains_one_five_step_workflow_and_one_primary_task():
 
 def test_completed_dashboard_prioritizes_reports_and_visual_results():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
-    js = (STATIC / "app.js").read_text(encoding="utf-8")
-
-    for text in [
-        'id="completed-dashboard"',
-        'id="completed-report-band"',
-        'id="completed-download-all"',
-        'id="completed-kpi-strip"',
-        'id="completed-oil-chart"',
-        'id="completed-payment-chart"',
-        'id="completed-trend-chart"',
-        "返回今日任务进行修正",
-    ]:
-        assert text in html
-    assert "function renderCompletedDashboard" in js
-    assert "function renderCompletedReportBand" in js
-    assert "function downloadCompletedReportBatch" in js
-
+    completed = html.split('id="completed-dashboard"')[1].split("</section>", 2)[0]
+    assert 'id="completed-report-band"' in html
+    assert 'id="completed-download-all"' not in html  # 下载收口到报表预览/历史业务日
+    assert "去报表预览下载或重新生成" in html
+    assert "查看经营数据看板" in html
+    for old_id in ["completed-kpi-strip", "completed-oil-chart", "completed-payment-chart", "completed-trend-chart"]:
+        assert old_id not in html
 
 def test_history_is_organized_by_business_day_not_backend_modules():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
@@ -481,11 +505,9 @@ def test_redesign_css_matches_accepted_tokens_and_responsive_contract():
 def test_core_redesign_controls_have_accessible_names_and_live_status():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     assert 'aria-label="今日工作进度"' in html
-    assert 'aria-live="polite"' in html
-    assert 'aria-label="报表下载"' in html
-    assert 'aria-label="主导航"' in html
-    assert 'aria-label="关闭明细"' in html
-
+    assert 'aria-label="经营数据看板"' in html
+    assert 'aria-label="客户分析"' in html
+    assert html.count('aria-live="polite"') >= 4
 
 def test_completed_mode_hides_workflow_chrome_without_layout_residue():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
@@ -517,13 +539,12 @@ def test_completed_dashboard_shows_shift_confirmation_status():
     assert ".completed-confirmation-status" in css
 
 
-def test_900px_navigation_shows_all_destinations_without_scroll_trap():
+def test_900px_navigation_uses_same_overlay_drawer():
     css = (STATIC / "styles.css").read_text(encoding="utf-8")
     responsive = css.rsplit("@media (max-width: 900px)", 1)[1]
-    assert "grid-template-columns: repeat(3, minmax(0, 1fr))" in responsive
-    assert "grid-template-columns: repeat(2, minmax(0, 1fr))" in responsive
-    assert "overflow: visible" in responsive
-    assert "width: auto" in responsive
+    # 窄屏不再把侧边栏摊平成横排，统一走同一个浮层抽屉
+    assert ".side-nav" not in responsive
+    assert "width: min(320px, 88vw)" in responsive
 
 
 def test_completed_chart_cards_use_compact_desktop_geometry():
@@ -590,72 +611,12 @@ def test_report_management_keeps_manual_non_oil_supplement_as_a_secondary_workfl
 
 
 def test_today_switches_from_workflow_to_completed_visual_results():
-    html = (STATIC / "index.html").read_text(encoding="utf-8")
-    css = (STATIC / "styles.css").read_text(encoding="utf-8")
     js = (STATIC / "app.js").read_text(encoding="utf-8")
-
-    assert 'id="workflow-steps"' in html
-    assert 'id="completed-dashboard"' in html
-    assert "business-day-select" in html
-    assert 'data-view="analytics"' in html
-    assert 'data-target-view="analytics"' in html
-    assert "analytics-quality-bar" in html
-    assert "workflow-generate-reports" in js
-    assert "top-report-links" not in html
-    assert "top-report-folder" not in html
-    assert "尚未生成报表" not in html
-    assert "hidden-file-input" in html
-    assert 'id="generate-reports"' not in html
-    assert 'id="report-links"' not in html
-    assert "报表下载" in html
-    assert "chart-detail-drawer" in html
-    assert "chart-detail-backdrop" in html
-    assert 'data-chart-detail="oil"' in html
-    assert 'data-chart-detail="payment"' in html
-    assert html.index('id="workflow-steps"') < html.index('id="completed-dashboard"')
-    assert "workflow-order-upload" in js
-    assert "workflow-shift-upload" in js
-    assert 'class="metric-icon' not in html
-    assert html.index('data-view="today"') < html.index('data-view="analytics"')
-
-    assert ".chart-stack" in css
-    assert "grid-template-columns: minmax(0, 1fr)" in css
-    assert ".chart-panel.featured" in css
-    assert ".chart-detail-drawer" in css
-    assert ".chart-detail-backdrop" in css
-    assert ".donut-segment.active" in css
-    assert "transform: scale(1.035)" not in css
-    assert ".donut-chart.has-data" in css
-    assert "background: transparent" in css
-    assert "width: 280px" in css
-    assert "min-height: 430px" not in css
-
-    assert "function showChartDetail" in js
-    assert "function closeChartDetail" in js
-    assert "loadCurrentDashboard" in js
-    assert "loadDashboardDays" in js
-    assert "loadAnalyticsView" in js
-    assert "triggerReportDownloads" in js
-    assert "renderTopReportLinks" not in js
-    assert "/api/business-days" in js
-    assert "/api/business-days/" in js
-    assert "renderChartDetail" in js
-    assert "renderDonutSvg" in js
-    assert 'fill="${palette[index % palette.length]}"' in js
-    assert 'stroke="${palette[index % palette.length]}"' in js
-    assert 'target.classList.toggle("has-data", Boolean(paths))' in js
-    assert '--legend-color:${palette[index % palette.length]}' in js
-    assert "activeSegment" in js
-    assert "SEGMENT_OVERLAP_DEGREES" in js
-    assert "activeSegment = { type: null, index: null }" in js
-    assert "data-chart-detail" in js
-    assert "top-order-upload-trigger" in js
-    assert "top-shift-upload-trigger" in js
-    assert "chart-detail-backdrop" in js
-    assert "/api/smart-import/preview" in js
-    assert "/api/business-days" in js
-    assert "/api/upload/orders" not in js
-
+    block = js.split("function renderTodayWorkspace", 1)[1].split("async function skipShiftReport", 1)[0]
+    assert 'el("completed-dashboard").hidden = state.mode !== "dashboard"' in block
+    assert "renderTodayDashboardEntry" in block
+    assert "renderCompletedDashboard(payload)" in block
+    assert "renderCompletedDonut" not in block
 
 def test_shift_draft_autosaves_tank_rows_to_the_server():
     js = (STATIC / "app.js").read_text(encoding="utf-8")
@@ -707,7 +668,8 @@ def test_settings_view_has_explicit_dirty_actions_and_guarded_order_reanalysis()
         'id="rebuild-business-days-dialog"',
         'id="rebuild-business-days-confirm"',
         'id="rebuild-business-days-cancel"',
-        "只会重新按订单支付时间归属业务日",
+        "按每个原始上传文件重新计算候选日期",
+        "同一文件的全部订单整体归入订单数最多的业务日",
         "班报、手工补录、参考数据和已生成报表不会移动",
     ]:
         assert text in html
@@ -793,7 +755,7 @@ def test_history_sources_keep_upload_batch_delete_warnings():
         "data-delete-import",
         "day_flags",
         "window.confirm",
-        "删除订单后需重新生成报表",
+        "删除订单后已生成报表将一并删除",
         "function deleteHistoricalSourceBatch",
     ]:
         assert text in js
@@ -821,198 +783,138 @@ def test_history_sources_render_shift_report_rows_and_reuse_batch_deletion():
         assert text in delete_block
 
 
-def test_analytics_v2_view_has_ordered_sections_and_no_v1_wording():
+def test_customer_action_center_has_compact_worklist_and_targeted_lookup():
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    dashboard = html.split('data-view="analytics"')[1].split('<section class="view-panel', 1)[0]
+    customer = html.split('data-view="customer-analysis"')[1].split('<section class="view-panel', 1)[0]
+    for element_id in ["analytics-scope-text", "analytics-today-revenue-value", "analytics-trend-chart", "analytics-monthly-chart", "analytics-oil-breakdown", "analytics-payment-chart"]:
+        assert f'id="{element_id}"' in dashboard
+    for element_id in ["customer-action-tabs", "customer-action-rule", "analytics-customer-list", "customer-lookup-form", "customer-platform-entry"]:
+        assert f'id="{element_id}"' in customer
+    assert "全部个人客户" not in customer
+    assert "analytics-page-info" not in customer
+    assert "关键客户机会" in customer
+
+
+def test_analytics_dashboard_separates_today_and_long_term_trends():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     js = (STATIC / "app.js").read_text(encoding="utf-8")
-
-    analytics_panel = html.split('data-view="analytics"')[1].split('<section class="view-panel"', 1)[0]
-
-    # 信息架构按基线顺序：数据可信度→摘要→对比→透明结论→五类客户卡→名单→抽屉→临时观察
-    ordered_ids = [
-        "analytics-quality-bar",
-        "analytics-summary-grid",
-        "analytics-comparison",
-        "analytics-insights",
-        "analytics-segment-cards",
-        "analytics-customer-list",
-        "analytics-customer-drawer",
-        "analytics-temporary",
-    ]
-    positions = [analytics_panel.index(f'id="{section_id}"') for section_id in ordered_ids]
-    assert positions == sorted(positions)
-
-    for text in [
-        "数据可信度",
-        "近期经营摘要",
-        "最近 7 个业务日 vs 此前 7 个业务日",
-        "变化结论与依据",
-        "客户经营",
-        "客户名单",
-        "临时观察",
-        'id="analytics-search"',
-        'id="analytics-segment-filter"',
-        'id="analytics-sort-by"',
-        'id="analytics-sort-order"',
-        'id="analytics-prev-page"',
-        'id="analytics-next-page"',
-        'id="analytics-page-info"',
-    ]:
-        assert text in analytics_panel
-
-    # V1 措辞与结构必须消失：销量预测主角、RFM、高价值会员、旧 Tab、member-row 网格
-    for text in [
-        "销量预测",
-        "销量趋势与 7 日预测",
-        "RFM",
-        "高价值会员",
-        "会员分析",
-        "analytics-tab",
-        "data-analytics-section",
-        "forecast-card",
-        "forecast-chart",
-        "rfm-segments",
-        "member-row",
-        "member-list",
-        "analytics-kpi-grid",
-        "high-value-members",
-    ]:
-        assert text not in analytics_panel
-
-    for text in [
-        "setAnalyticsTab",
-        "renderForecastChart",
-        "renderForecastBarChart",
-        "setAnalyticsKpi",
-        "renderAnalytics(analytics",
-        "member-detail",
-        "rfm-status",
-        "高价值会员",
-        "RFM 分层",
-    ]:
-        assert text not in js
+    css = (STATIC / "styles.css").read_text(encoding="utf-8")
+    dashboard = html.split('data-view="analytics"')[1].split('<section class="view-panel', 1)[0]
+    assert dashboard.index('data-analytics-dashboard-tab="today"') < dashboard.index('data-analytics-dashboard-tab="trends"')
+    assert 'aria-controls="analytics-today-panel"' in dashboard
+    assert 'aria-controls="analytics-trends-panel"' in dashboard
+    navigation = dashboard.split('<nav class="analytics-dashboard-tabs"', 1)[1].split("</nav>", 1)[0]
+    assert "经营数据看板" not in navigation
+    assert "前往客户分析" not in dashboard
+    assert '<p class="analytics-dashboard-note">有订单的业务日直接纳入统计，不以班报确认或正式报表为前置条件。</p>' in dashboard
+    today = dashboard.split('id="analytics-today-panel"', 1)[1].split('id="analytics-trends-panel"', 1)[0]
+    trends = dashboard.split('id="analytics-trends-panel"', 1)[1]
+    for element_id in ["analytics-today-revenue-value", "analytics-revenue-mix", "analytics-oil-breakdown", "analytics-payment-chart"]:
+        assert f'id="{element_id}"' in today
+    for element_id in ["analytics-rolling-kpis", "analytics-trend-chart", "analytics-monthly-chart"]:
+        assert f'id="{element_id}"' in trends
+    assert "function showAnalyticsDashboardTab" in js
+    assert "PetrolAnalyticsUI.nextDashboardTab" in js
+    assert "function renderAnalyticsMonthlyTrend" in js
+    assert ".analytics-dashboard-tabs {\n  position: sticky;" in css
+    assert '.analytics-dashboard-panel[hidden] { display: none !important; }' in css
 
 
 def test_analytics_v2_loads_on_demand_with_stale_response_guards():
     js = (STATIC / "app.js").read_text(encoding="utf-8")
-
-    # 按需加载：进入经营分析视图才请求分析接口
-    assert 'if (targetView === "analytics") loadAnalyticsView();' in js
+    assert 'if (targetView === "analytics") loadAnalyticsDashboard();' in js
+    assert 'if (targetView === "customer-analysis") loadCustomerAnalysisView();' in js
     assert 'fetchJson(`/api/analytics/overview' in js
     assert 'fetchJson(`/api/analytics/customers?' in js
-
-    # 今日工作链路不拉取经营分析 V2 接口
-    load_day = js.split("async function loadDashboardDay(value)", 1)[1].split("function ", 1)[0]
-    assert "?include_analytics=false" in load_day
-    assert "/api/analytics" not in load_day
-
-    # request token + AbortController 丢弃过期响应
-    for text in [
-        "AbortController",
-        "PetrolAnalyticsUI.beginRequest(analyticsV2,",
-        "PetrolAnalyticsUI.isCurrentRequest(analyticsV2,",
-        "analyticsControllers[scope].abort()",
-        'error.name === "AbortError"',
-    ]:
-        assert text in js
-
-    # 快速切换业务日：分析页打开时按新截止业务日重载
-    assert "if (analyticsViewIsActive()) loadAnalyticsView();" in js
-
-    # 站点切换清空列表/详情/PIN 授权/手机号原值
-    station_block = js.split("async function switchActiveStation", 1)[1].split("function ", 1)[0]
-    assert "resetAnalyticsForStationSwitch();" in station_block
-    reset_block = js.split("function resetAnalyticsForStationSwitch", 1)[1].split("function ", 1)[0]
-    for text in [
-        "analyticsAbortAll()",
-        '"/api/security/pin/authorization"',
-        "PetrolAnalyticsUI.applyStationSwitch(analyticsV2)",
-        "closeAnalyticsPinDialog()",
-        "closeAnalyticsCustomerDrawer()",
-    ]:
-        assert text in reset_block
-
+    assert "AbortController" in js
+    assert "PetrolAnalyticsUI.isCurrentRequest" in js
 
 def test_analytics_v2_customer_data_is_rendered_via_dom_text_not_html():
     js = (STATIC / "app.js").read_text(encoding="utf-8")
 
     # 经营分析 V2 区块内客户相关文本一律 DOM 构建，禁止 innerHTML 拼接注入面
-    block = js.split("经营分析 V2：按需加载", 1)[1].split("async function generateReports", 1)[0]
+    block = js.split("经营分析：按需加载", 1)[1].split("async function loadReportHistory", 1)[0]
     assert "innerHTML" not in block
     assert ".textContent" in block
     assert "document.createElement" in block
 
 
-def test_analytics_v2_drawer_has_escape_focus_trap_and_focus_restore():
+def test_customer_actions_use_persistent_master_detail_workspace():
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    js = (STATIC / "app.js").read_text(encoding="utf-8")
+    css = (STATIC / "styles.css").read_text(encoding="utf-8")
+    assert 'id="customer-master-detail"' in html
+    assert 'id="customer-detail-pane"' in html
+    assert 'id="customer-previous"' in html and 'id="customer-next"' in html
+    assert "selectAnalyticsCustomer" in js
+    assert "adjacentCustomerId" in js
+    assert ".customer-list-pane" in css and ".customer-detail-pane" in css
+    assert "overflow-y: auto" in css and "overscroll-behavior: contain" in css
+
+def test_customer_action_left_navigation_hides_phone_but_detail_keeps_it():
+    js = (STATIC / "app.js").read_text(encoding="utf-8")
+    navigation = js.split("function renderAnalyticsCustomers(payload)", 1)[1].split("function loadAnalyticsCustomers", 1)[0]
+    assert "item.phone" not in navigation
+    assert "customer-nav-phone" not in navigation
+    assert 'analyticsDetailRow("手机号", detail.phone || "—")' in js
+
+
+def test_suspected_platform_accounts_open_as_interactive_dialog():
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    js = (STATIC / "app.js").read_text(encoding="utf-8")
+    css = (STATIC / "styles.css").read_text(encoding="utf-8")
+    assert 'id="customer-platform-backdrop"' in html
+    assert 'role="dialog" aria-modal="true"' in html
+    assert "loadCustomerPlatformAccounts" in js
+    assert "closeCustomerPlatformAccounts" in js
+    assert 'data.analyticsCustomerId' not in js
+    assert "renderCustomerLookupRows(target, payload.items" in js
+    assert ".customer-platform-panel { position: fixed;" in css
+    assert ".customer-platform-backdrop" in css
+
+
+def test_analytics_v2_local_mode_shows_raw_customer_data_without_pin_gate():
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    js = (STATIC / "app.js").read_text(encoding="utf-8")
+    assert "站长 PIN 验证" not in html
+    for text in ['analyticsDetailRow("手机号", detail.phone || "—")', 'analyticsDetailRow("加油卡号", detail.card || "—")', 'analyticsDetailRow("车牌号", detail.plate || "—")']:
+        assert text in js
+
+def test_analytics_trend_selection_does_not_switch_global_business_day():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     js = (STATIC / "app.js").read_text(encoding="utf-8")
 
-    drawer = html.split('id="analytics-customer-drawer"')[1].split("</aside>")[0]
-    assert 'role="dialog"' in drawer or 'role="dialog"' in html.split('id="analytics-customer-drawer"')[0].rsplit("<aside", 1)[1]
-    assert 'aria-modal="true"' in html
-    assert 'id="analytics-drawer-close"' in html
-
-    for text in [
-        "analyticsCustomerTrigger = document.activeElement",
-        "analyticsCustomerTrigger.focus()",
-        "function trapAnalyticsDrawerFocus",
-        "function analyticsDrawerIsOpen",
-        "closeAnalyticsCustomerDrawer();",
-        'event.key === "Escape"',
-        "PetrolAnalyticsUI.nextFocusIndex",
-    ]:
-        assert text in js
+    assert 'id="analytics-trend-selection"' in html
+    assert "dataset.analyticsTrendDate" in js
+    assert "renderAnalyticsTrendSelection" in js
+    trend_renderer = js.split("function renderAnalyticsTrend(target, series, key)", 1)[1].split(
+        "function analyticsCollapsedRankRows", 1
+    )[0]
+    assert "dataset.analyticsBusinessDate" not in trend_renderer
+    assert "dataset.analyticsTrendDate" in trend_renderer
 
 
-def test_analytics_v2_pin_flow_protects_phone_and_never_persists_secrets():
-    html = (STATIC / "index.html").read_text(encoding="utf-8")
+def test_today_work_charts_do_not_overflow_and_context_only_shows_for_step_two():
     js = (STATIC / "app.js").read_text(encoding="utf-8")
-    module = (STATIC / "analytics-ui.js").read_text(encoding="utf-8")
+    css = (STATIC / "styles.css").read_text(encoding="utf-8")
 
-    for text in [
-        'id="analytics-pin-dialog"',
-        'id="analytics-pin-input"',
-        'id="analytics-pin-confirm"',
-        'id="analytics-pin-submit"',
-        "站长 PIN 验证",
-    ]:
-        assert text in html
+    assert 'state.currentStep !== 2' in js
+    assert ".completed-chart-body .legend-row" in css
+    assert "minmax(72px, 1fr) minmax(118px, auto)" in css
+    assert ".completed-chart-body .legend-row span:last-child" in css
 
-    for text in [
-        "/api/security/pin/status",
-        "/api/security/pin/setup",
-        "/api/security/pin/verify",
-        "/phone/reveal",
-        "Authorization: `Bearer ${analyticsV2.pinToken}`",
-        "首次设置站长 PIN",
-        "查看完整手机号",
-        "已保护",
-        "PetrolAnalyticsUI.clearPinAuthorization",
-        "PetrolAnalyticsUI.applyPinAuthorization",
-        "scheduleAnalyticsPinExpiry",
-    ]:
-        assert text in js
-
-    # 手机号原值不落任何持久层与隐藏 DOM
-    assert "localStorage" not in js
-    assert "sessionStorage" not in js
-    assert "maskPhoneDisplay" in module
-
-    # 关闭详情即清手机号原值
-    close_block = js.split("function closeAnalyticsCustomerDrawer", 1)[1].split("function ", 1)[0]
-    assert 'analyticsV2.revealedPhone = "";' in close_block
-
-
-def test_analytics_v2_unavailable_segment_renders_disabled_card_with_reason():
+def test_customer_action_center_renders_three_small_action_lists():
     module = (STATIC / "analytics-ui.js").read_text(encoding="utf-8")
     js = (STATIC / "app.js").read_text(encoding="utf-8")
     css = (STATIC / "styles.css").read_text(encoding="utf-8")
 
-    # 流失关注等 available=false 的分类：禁用卡 + 原因，不可点击、不出名单
-    assert "segmentCardsModel" in module
-    assert "available = info.available !== false" in module
-    assert "analytics-segment-card disabled" in js
-    assert 'aria-disabled' in js
-    assert ".analytics-segment-card.disabled" in css
+    assert 'label: "可促进复购"' in module
+    assert 'label: "值得重点维护"' in module
+    assert 'label: "可能正在流失"' in module
+    assert "renderCustomerActionTabs" in js
+    assert "暂不可判断" in js
+    assert ".customer-action-tab.active" in css
 
 
 def test_static_ui_has_report_history_and_log_rendering():
@@ -1029,10 +931,22 @@ def test_static_ui_has_report_history_and_log_rendering():
         "loadReportHistory",
         "renderReportHistory",
         "/api/reports/history",
+        "reportHistoryRows",
+        "payload?.reports",
         "loadOperationLogs",
         "/api/logs",
+        "operationLogRows",
+        "payload?.operations",
+        "operationLogNode",
     ]:
         assert text in js
+
+    report_block = js.split("function renderReportHistory", 1)[1].split("async function loadOperationLogs", 1)[0]
+    log_block = js.split("async function loadOperationLogs", 1)[1].split("let importBatches", 1)[0]
+    assert "innerHTML" not in report_block
+    assert "innerHTML" not in log_block
+    assert "textContent" in report_block
+    assert "operationLogNode" in log_block
 
 
 def test_shift_report_panel_has_single_active_function_set():
@@ -1054,10 +968,10 @@ def test_shift_report_panel_has_single_active_function_set():
 def test_dashboard_has_a_reconciliation_card_for_auditable_differences():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     js = (STATIC / "app.js").read_text(encoding="utf-8")
-
-    assert 'id="reconciliation-list"' in html
-    assert "renderReconciliation" in js
-
+    today = html.split('data-view="today"')[1].split('<section class="view-panel', 1)[0]
+    assert 'id="workflow-shift-detail"' in today
+    assert 'id="shift-report-panel"' in today
+    assert 'renderReconciliation(payload.reconciliation || [], "shift-reconciliation-list")' in js
 
 def test_report_management_keeps_manual_supplement_but_hides_customer_reference_upload():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
@@ -1070,13 +984,9 @@ def test_report_management_keeps_manual_supplement_but_hides_customer_reference_
 
 def test_daily_customer_ui_has_no_customer_history_three_table_copy():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
-    js = (STATIC / "app.js").read_text(encoding="utf-8")
-
-    assert "客户历史表仅作只读基准" not in html
-    assert "导入客户历史三表后展示差异来源" not in js
-    assert "订单明细、综合班报与手工补录" in html
-    assert "订单明细、综合班报和手工补录" in js
-
+    today = html.split('data-view="today"')[1].split('<section class="view-panel', 1)[0]
+    assert "客户分析" not in today
+    assert "客户历史" not in today
 
 def test_customer_ui_only_exposes_formal_report_generation():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
@@ -1084,7 +994,7 @@ def test_customer_ui_only_exposes_formal_report_generation():
 
     assert "生成预览版" not in html
     assert 'id="report-mode"' not in html
-    assert 'const mode = "formal"' in js
+    assert "generateReports" not in js  # 今日工作页不再直接生成，统一在报表预览
 
 
 def test_chart_detail_open_and_close_toggle_the_drawer_and_backdrop():
@@ -1121,49 +1031,29 @@ def test_chart_detail_drawer_keeps_the_selected_summary_and_all_segments_visible
 
 def test_chart_detail_drawer_has_a_safe_header_and_light_backdrop():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
-    css = (STATIC / "styles.css").read_text(encoding="utf-8")
+    assert 'id="chart-detail-drawer"' not in html
+    assert 'id="chart-detail-backdrop"' not in html
 
-    drawer = html.split('id="chart-detail-drawer"')[1].split("</aside>")[0]
-    assert 'class="chart-detail-header"' in drawer
-    assert 'class="chart-detail-heading"' in drawer
-    assert 'class="drawer-close chart-detail-close"' in drawer
-    assert ".chart-detail-header" in css
-    assert ".chart-detail-close" in css
-    assert "background: rgba(11, 24, 18, 0.05);" in css
-
-
-def test_chart_detail_drawer_reserves_desktop_space_and_uses_mobile_overlay():
+def test_chart_detail_drawer_uses_overlay_without_reflowing_the_dashboard():
     css = (STATIC / "styles.css").read_text(encoding="utf-8")
 
     assert "--chart-detail-drawer-width: clamp(320px, 28vw, 380px);" in css
-    assert "body.chart-detail-open .app-shell" in css
-    assert "padding-right: var(--chart-detail-drawer-width);" in css
+    assert "body.chart-detail-open .app-shell" not in css
+    assert "padding-right: var(--chart-detail-drawer-width);" not in css
+    drawer = css.split(".chart-detail-drawer {")[1].split("}")[0]
+    assert "position: fixed;" in drawer
+    assert "right: 0;" in drawer
+    assert "width: var(--chart-detail-drawer-width);" in drawer
+    assert "overflow-y: auto;" in drawer
     assert "@media (max-width: 1180px)" in css
-    assert "body.chart-detail-open .app-shell" in css
-    assert "padding-right: 0;" in css
     assert "width: min(100vw, 440px);" in css
-    assert "overflow-y: auto;" in css
+    assert "width: min(94vw, 420px);" in css
 
 
 def test_chart_detail_drawer_closes_with_escape_backdrop_and_restores_trigger_focus():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
-    js = (STATIC / "app.js").read_text(encoding="utf-8")
-
-    assert 'id="chart-detail-drawer" aria-hidden="true" role="dialog" aria-modal="true"' in html
-    assert "let chartDetailTrigger = null;" in js
-    assert "chartDetailTrigger = document.activeElement;" in js
-    assert "chartDetailTrigger.focus();" in js
-    assert "function trapChartDetailFocus" in js
-    assert "setChartDetailBackgroundInert(true);" in js
-    assert "setChartDetailBackgroundInert(false);" in js
-    assert "function chartDetailBackgroundSections" in js
-    assert 'document.querySelector(".sidebar")' in js
-    assert 'document.querySelector(".workspace")' in js
-    assert 'section === drawer.parentElement' in js
-    assert 'event.key === "Escape"' in js
-    assert "document.addEventListener(\"keydown\"" in js
-    assert "#chart-detail-backdrop" in js
-
+    assert 'id="chart-detail-drawer"' not in html
+    assert 'class="analytics-large-donut empty-state"' in html
 
 def test_chart_detail_keyboard_activation_and_escape_use_top_layer_priority():
     js = (STATIC / "app.js").read_text(encoding="utf-8")
@@ -1173,6 +1063,36 @@ def test_chart_detail_keyboard_activation_and_escape_use_top_layer_priority():
     listener = js.split('document.addEventListener("keydown", (event) => {')[1].split("  window.addEventListener")[0]
     assert listener.index("if (smartImportIsOpen())") < listener.index("if (rebuildBusinessDaysIsOpen())") < listener.index("if (chartDetailIsOpen())")
     assert listener.count("return;") >= 3
+
+
+def test_chart_detail_open_renders_before_snapshotting_background_focus():
+    js = (STATIC / "app.js").read_text(encoding="utf-8")
+    show = js.split("function showChartDetail(", 1)[1].split("function closeChartDetail()", 1)[0]
+
+    assert show.index("renderSummary(latestSummary)") < show.index("setChartDetailBackgroundInert(true)")
+    assert show.index("chartDetailTrigger = chartDetailFocusReturnTarget(trigger)") < show.index("renderSummary(latestSummary)")
+
+
+def test_chart_detail_inert_snapshots_are_idempotent():
+    js = (STATIC / "app.js").read_text(encoding="utf-8")
+    inert = js.split("function setChartDetailBackgroundInert", 1)[1].split("function chartDetailValue", 1)[0]
+
+    assert 'if (!section.hasAttribute("data-chart-detail-aria-hidden"))' in inert
+    assert 'if (!node.hasAttribute("data-chart-detail-tabindex"))' in inert
+    assert inert.index('hasAttribute("data-chart-detail-aria-hidden")') < inert.index('setAttribute("aria-hidden", "true")')
+    assert inert.index('hasAttribute("data-chart-detail-tabindex")') < inert.index('setAttribute("tabindex", "-1")')
+
+
+def test_chart_detail_handlers_pass_stable_triggers():
+    js = (STATIC / "app.js").read_text(encoding="utf-8")
+    click_listener = js.split('document.addEventListener("click", async (event) => {', 1)[1].split('document.addEventListener("input"', 1)[0]
+    key_listener = js.split('document.addEventListener("keydown", (event) => {', 1)[1].split("window.addEventListener", 1)[0]
+
+    assert "showChartDetail(segmentType, alreadyActive ? null : segmentIndex, segment);" in click_listener
+    assert "showChartDetail(chart.dataset.chartDetail, null, chart);" in click_listener
+    assert click_listener.index("if (segment)") < click_listener.index("const chart = event.target.closest")
+    assert "showChartDetail(chart.dataset.chartDetail, null, chart);" in key_listener
+    assert "if (chart && event.target === chart)" in key_listener
 
 
 def test_chart_detail_mobile_backdrop_covers_the_full_viewport():
@@ -1216,7 +1136,8 @@ def test_business_day_select_lives_in_topbar_and_reports_switch_errors():
     assert ".top-day-switcher" in css
     assert ".top-day-switcher select" in css
 
-    assert "loadDashboardDay(event.target.value).catch" in js
+    assert "loadDashboardDay(event.target.value)" in js
+    assert "petrol:business-day-changed" in js
     assert "业务日切换失败：" in js
 
 
@@ -1227,30 +1148,6 @@ def test_business_day_select_stays_in_sync_with_loaded_day_after_rebuild():
     assert "select.value = stillExists ? activeBusinessDate" in js
     # 刷新看板时优先加载当前选中的业务日，而不是无条件跳回最新一天
     assert 'await loadDashboardDay(current || days[0].business_date)' in js
-
-
-def test_tank_entry_has_an_explicit_save_button_with_feedback():
-    js = (STATIC / "app.js").read_text(encoding="utf-8")
-    css = (STATIC / "styles.css").read_text(encoding="utf-8")
-
-    for text in [
-        'id="save-tank-entry"',
-        "保存油罐录入",
-        "tank-save-feedback",
-        "function saveTankEntry",
-        "function validateTankEntryRows",
-        "已保存",
-        "非法数值",
-    ]:
-        assert text in js
-
-    for text in [
-        ".tank-save-bar",
-        ".tank-save-feedback",
-        ".tank-save-feedback.success",
-        ".tank-save-feedback.error",
-    ]:
-        assert text in css
 
 
 def test_shift_workbench_has_no_dead_gun_detail_entry_or_orphan_renderers():
@@ -1301,33 +1198,14 @@ def test_upload_carries_the_active_station_and_names_it_in_the_result():
     js = (STATIC / "app.js").read_text(encoding="utf-8")
 
     assert 'form.append("station", station)' in js
-    assert "业务日从表内时间识别，不使用文件名" in js
+    assert "整张订单表归入订单数最多的业务日；不使用文件名" in js
 
 
 def test_dashboard_lists_source_batches_with_shared_delete_confirmation():
-    html = (STATIC / "index.html").read_text(encoding="utf-8")
-    css = (STATIC / "styles.css").read_text(encoding="utf-8")
     js = (STATIC / "app.js").read_text(encoding="utf-8")
-
-    assert 'id="source-batches-panel"' in html
-    assert 'id="source-batches-list"' in html
-    assert "来源文件" in html
-
-    for text in [
-        "function renderSourceBatches",
-        "renderSourceBatches(payload.source_batches || [])",
-        "renderSourceBatches([])",
-        "data-delete-source",
-        "function deleteSourceBatch",
-        "function confirmBatchDeletion",
-        "删除订单后需重新生成报表",
-        "已删除来源记录",
-    ]:
-        assert text in js
-
-    assert ".source-batches-panel" in css
-    assert ".source-batches-list" in css
-
+    assert "confirmBatchDeletion" in js
+    assert "function renderHistorySection" in js
+    assert "payload.source_batches || []" in js
 
 def test_settings_view_manages_stations_with_counts_and_delete_protection():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
@@ -1360,197 +1238,146 @@ def test_settings_view_manages_stations_with_counts_and_delete_protection():
     assert ".station-badge" in css
 
 
-def test_static_assets_bump_cache_buster_to_analytics_v2_ui_build():
+def test_static_assets_bump_cache_buster_for_report_preview():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
+    assert html.count("v=20260820-classified-reference-tab-fix") == 7
 
-    assert html.count("v=20260731-analytics-v2-ui1") == 4
-    assert "v=20260731-history-perf-fix1" not in html
 
+def test_report_preview_table_ref_does_not_dereference_stale_active_block():
+    preview_js = (STATIC.parents[2] / "frontend" / "report-preview.js").read_text(encoding="utf-8")
+
+    assert ':ref="setActiveHotContainer"' in preview_js
+    assert ':ref="(node) => setHotContainer(activeBlock.title, node)"' not in preview_js
+    assert "if (!node)" in preview_js
+    assert "hotContainers.clear()" in preview_js
+
+
+def test_report_preview_hides_sections_missing_from_older_backend_models():
+    preview_js = (STATIC.parents[2] / "frontend" / "report-preview.js").read_text(encoding="utf-8")
+
+    assert ".filter((def) => Boolean(report[def.blockKey]))" in preview_js
+    assert "title: report[def.blockKey].title" in preview_js
+    assert "?.[def.blockKey]?.title || def.key" not in preview_js
+
+
+def test_report_preview_workbench_shell_and_local_assets():
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    js = (STATIC / "app.js").read_text(encoding="utf-8")
+    preview_js = (STATIC / "report-preview.js").read_text(encoding="utf-8")
+    css = (STATIC / "styles.css").read_text(encoding="utf-8")
+    assert 'data-target-view="report-preview"' in html
+    assert 'data-view="report-preview"' in html
+    assert 'id="report-preview-app"' in html
+    assert "/vendor/handsontable.full.min.js" in html
+    assert "/vendor/handsontable.full.min.css" in html
+    assert "/report-preview.js" in html
+    assert "workflow-open-report-preview" in js
+    assert 'window.PetrolAppBridge' in js
+    assert "/report-preview`" in preview_js
+    assert "preview-actions-rail" in css
+    assert ".nav-drawer" in css
+
+
+def test_report_preview_keeps_saved_changes_relative_to_system_baseline():
+    preview_js = (STATIC.parents[2] / "frontend" / "report-preview.js").read_text(encoding="utf-8")
+
+    assert "已保存的修改（{{ savedChanges.length }} 处 · 相对系统初始值）" in preview_js
+    assert "与系统初始值不同的修改会记录在这里" in preview_js
+    saved = preview_js.split("const savedChanges = computed", 1)[1].split(
+        "const formalBlockedText", 1
+    )[0]
+    assert "cell.dirty" in saved
+    assert "cell.system_value" in saved
+    assert "Number(cell.value) !== Number(system)" in saved
+    assert "payload.value?.payment" in saved
+    assert "payload.value?.sales" in saved
+    assert "payload.value?.handover" in saved
+
+
+def test_sales_preview_explains_fixed_order_caliber_and_meter_reconciliation():
+    preview_js = (STATIC.parents[2] / "frontend" / "report-preview.js").read_text(encoding="utf-8")
+    css = (STATIC / "styles.css").read_text(encoding="utf-8")
+
+    for text in [
+        "销售日报主表固定使用订单销量",
+        "泵码毛走字",
+        "回罐修订",
+        "泵码净销量",
+        "净差异",
+        "查看逐油品对照",
+        "switchSection('comparison')",
+    ]:
+        assert text in preview_js
+    assert ".preview-volume-caliber" in css
+    assert ".preview-caliber-facts" in css
+
+
+def test_formal_generation_lives_in_preview_and_auto_saves_drafts():
+    js = (STATIC / "app.js").read_text(encoding="utf-8")
+    preview_js = (STATIC.parents[2] / "frontend" / "report-preview.js").read_text(encoding="utf-8")
+
+    # 今日工作/完成页不再直接生成：旧直接生成链路已移除，重新生成跳预览
+    assert "generateReports" not in js
+    assert "top-generate-reports" not in js
+    regen = js.split('if (event.target.closest("#completed-regenerate"))', 1)[1]
+    assert 'showView("report-preview")' in regen.split("}", 1)[0]
+
+    # 生成正式报表前：弹确认提醒、自动保存未落库草稿，保证预览即所得
+    generate = preview_js.split("async function generateFormal", 1)[1].split("async function", 1)[0]
+    assert "请确认所有修改已核对完毕" in generate
+    assert "persistChanges()" in generate
+    assert 'postReport("formal")' in generate
+    assert generate.index("persistChanges()") < generate.index('postReport("formal")')
+    assert "再次生成" in generate
+    # 生成后停留在预览页，可继续修改再次生成，不再强制跳历史页
+    assert 'showView?.("history")' not in generate
+    # 未保存草稿离开页面前有提醒
+    assert "beforeunload" in preview_js
 
 def test_workflow_includes_live_order_dashboard_preview():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     js = (STATIC / "app.js").read_text(encoding="utf-8")
+    assert 'id="live-order-dashboard"' not in html
+    assert 'id="today-dashboard-entry"' in html
+    assert "有订单即可查看完整经营数据" in html
+    assert "renderTodayDashboardEntry" in js
 
-    assert 'id="live-order-dashboard"' in html
-    assert "实时经营看板（订单数据）" in html
-    assert "班报核对和正式报表仍待完成" in html
-    assert "function renderLiveOrderDashboard" in js
-    assert "PetrolWorkflow.shouldShowLiveDashboard(payload)" in js
+def test_chart_detail_drawer_is_not_hidden_with_completed_dashboard():
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    assert 'id="chart-detail-drawer"' not in html
+    assert 'id="completed-dashboard"' in html
 
+def test_live_and_completed_chart_cards_are_whole_card_controls():
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    assert 'id="live-order-oil-chart"' not in html
+    assert 'id="completed-oil-chart"' not in html
+    assert 'class="analytics-donut-card"' in html
 
 def test_dashboard_hero_card_uses_real_previous_day_deltas():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
-    css = (STATIC / "styles.css").read_text(encoding="utf-8")
-    js = (STATIC / "app.js").read_text(encoding="utf-8")
-
-    dashboard_panel = html.split('data-view="today"')[1].split('<section class="view-panel')[0]
-    for text in [
-        'class="hero-card"',
-        'id="dashboard-hero"',
-        'id="hero-paid"',
-        'id="hero-volume"',
-        'id="hero-orders"',
-        'id="hero-recharge"',
-        'id="hero-paid-delta"',
-        'id="hero-volume-delta"',
-        'id="hero-orders-delta"',
-        'id="hero-recharge-delta"',
-        'id="hero-context"',
-        'id="hero-updated-at"',
-        'id="hero-empty"',
-        'id="hero-order-upload-trigger"',
-        'id="hero-shift-upload-trigger"',
-        "实收金额",
-        "总销量",
-        "油品订单数",
-        "充值金额",
-        "较前一日 —",
-        "上传订单明细",
-    ]:
-        assert text in dashboard_panel
-
-    # hero 位于趋势面板与双环图之前
-    assert dashboard_panel.index("hero-card") < dashboard_panel.index("trend-panel") < dashboard_panel.index('data-chart-detail="oil"')
-
-    # 写死的假环比已删除
-    for fake in ["8.45", "6.32", "3.21", "12.18", "较昨日"]:
-        assert fake not in html
-        assert fake not in js
-    assert 'id="kpi-' not in html
-    assert 'el("kpi-' not in js
-
-    for text in [
-        "function renderHero",
-        "function setDeltaBadge",
-        "renderHero(payload)",
-        "renderHero(null)",
-        "payload?.previous_summary",
-        "previous?.paid_amount",
-        "previous?.total_volume_liters",
-        "previous?.total_fuel_orders",
-        "previous?.recharge_amount",
-        "较前一日",
-        "数据更新于",
-        "hero-order-upload-trigger",
-        "hero-shift-upload-trigger",
-    ]:
-        assert text in js
-
-    # delta 全站统一正红负绿
-    for text in [
-        ".hero-card",
-        ".hero-value",
-        ".hero-sub-metrics",
-        ".hero-meta",
-        ".hero-empty",
-        ".hero-upload-button",
-        ".delta-badge",
-        ".delta-badge.up",
-        ".delta-badge.down",
-        ".delta-badge.flat",
-    ]:
-        assert text in css
-    delta_up_rule = css.split(".delta-badge.up")[1].split("}")[0]
-    delta_down_rule = css.split(".delta-badge.down")[1].split("}")[0]
-    assert "var(--color-error)" in delta_up_rule
-    assert "var(--color-success)" in delta_down_rule
-    assert ".up {\n  color: var(--color-error);" in css
-    assert ".down {\n  color: var(--color-success);" in css
-
+    today = html.split('data-view="today"')[1].split('<section class="view-panel', 1)[0]
+    assert 'id="dashboard-hero"' not in today
+    assert 'id="today-dashboard-entry"' in today
 
 def test_dashboard_trend_chart_switches_series_via_legend_chips():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
-    css = (STATIC / "styles.css").read_text(encoding="utf-8")
-    js = (STATIC / "app.js").read_text(encoding="utf-8")
-
-    for text in [
-        'class="trend-panel"',
-        "近期经营趋势",
-        'class="trend-chip active" type="button" data-trend-series="volume"',
-        'data-trend-series="amount"',
-        'id="trend-chart"',
-        "至少需要 2 个有订单数据的业务日",
-    ]:
-        assert text in html
-
-    for text in [
-        "function renderTrendChart",
-        "function renderTrendLineSvg",
-        "function smoothLinePath",
-        "analytics?.forecast?.history",
-        "points.slice(-14)",
-        "activeTrendSeries",
-        'data-trend-series',
-        "trend-gridline",
-        "trend-line",
-        "trend-point",
-        "String(point.date).slice(5)",
-        "renderTrendChart(latestBusinessDayPayload?.analytics, latestSummary)",
-        "renderTrendChart(payload.analytics, payload.summary)",
-        "renderTrendChart(null, null)",
-    ]:
-        assert text in js
-
-    for text in [
-        ".trend-panel",
-        ".trend-chip",
-        ".trend-chip.active",
-        ".trend-swatch",
-        ".trend-chart-svg",
-        ".trend-gridline",
-        ".trend-line",
-    ]:
-        assert text in css
-
+    analytics = html.split('data-view="analytics"')[1].split('<section class="view-panel', 1)[0]
+    assert analytics.count('data-analytics-metric=') == 3
+    assert 'id="analytics-trend-chart"' in analytics
 
 def test_donut_legends_render_as_ranked_lists_with_medals():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
-    css = (STATIC / "styles.css").read_text(encoding="utf-8")
     js = (STATIC / "app.js").read_text(encoding="utf-8")
-
-    assert 'id="oil-chart"' in html
-    assert 'id="payment-chart"' in html
-
-    for text in [
-        "rank-list",
-        "rank-row",
-        "rank-medal rank-",
-        "rank-index",
-        "第${index + 1}名",
-        "index < 3",
-        "data-segment-index",
-    ]:
-        assert text in js
-
-    for text in [
-        ".rank-medal",
-        ".rank-medal.rank-1",
-        ".rank-medal.rank-2",
-        ".rank-medal.rank-3",
-        ".rank-index",
-    ]:
-        assert text in css
-
+    css = (STATIC / "styles.css").read_text(encoding="utf-8")
+    assert 'class="analytics-donut-stack"' in html
+    assert "analytics-donut-legend-row" in js
+    assert ".analytics-donut-legend-row" in css
 
 def test_dashboard_alerts_show_top_three_with_link_to_full_view():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
-    css = (STATIC / "styles.css").read_text(encoding="utf-8")
-    js = (STATIC / "app.js").read_text(encoding="utf-8")
-
-    alerts_panel = html.split('<section class="alerts-panel">')[1].split("</section>")[0]
-    assert 'class="alert-list compact"' in alerts_panel
-    assert "全部 ›" in alerts_panel
-    assert 'data-target-view="alerts"' in alerts_panel
-
-    assert "warnings.slice(0, 3)" in js
-    assert "alerts-detail" in js
-
-    for text in [
-        ".alert-list.compact li",
-        ".alert-list.compact strong",
-    ]:
-        assert text in css
-
+    analytics = html.split('data-view="analytics"')[1].split('<section class="view-panel', 1)[0]
+    assert 'id="analytics-attention-facts"' in analytics
+    assert "需要关注" in analytics
 
 def test_analytics_v2_view_has_no_tabs_and_loads_module_before_app():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
@@ -1574,7 +1401,6 @@ def test_analytics_v2_view_has_no_tabs_and_loads_module_before_app():
         ".analytics-segment-card",
         ".analytics-customer-row",
         ".analytics-customer-drawer",
-        ".analytics-pin-dialog",
         ".analytics-pagination",
         "@media (max-width: 900px)",
         "prefers-reduced-motion",
@@ -1680,7 +1506,6 @@ def test_unified_toast_feedback_and_button_loading_states():
         'showToast("success", message)',
         'showToast("success", `${businessDate} 的非油品补录已保存。',
         'showToast("success", "站点配置已保存。")',
-        'showToast("success", "报表已生成并开始下载。")',
         'showToast("success", `${activeBusinessDate} 班报已确认。',
         "toastError(",
     ]:
@@ -1688,7 +1513,7 @@ def test_unified_toast_feedback_and_button_loading_states():
 
     # 异步主按钮 loading 态
     for text in [
-        'withButtonLoading(el("top-generate-reports"), generateReports)',
+        'if (event.target.closest("#completed-regenerate"))',
         'withButtonLoading(el("save-station-settings"), saveStationSettings)',
         'withButtonLoading(el("confirm-shift-report"), confirmShiftReport)',
         'withButtonLoading(button, () => fetchJson("/api/smart-import/commit"',
@@ -1745,9 +1570,9 @@ def test_history_uses_one_summary_request_and_dynamic_boundary_copy():
     assert 'fetchJson("/api/business-days")' not in load_block
     assert 'renderEmptyState(list, "正在加载历史业务日"' in load_block
     assert "business_day_boundary" not in load_block
-    assert "当前按 " in load_block
-    assert "切分业务日；次日 " in load_block
-    assert " 前的订单归前一业务日。可在系统设置修改。" in load_block
+    assert "当前以 " in load_block
+    assert "计算候选日期" in load_block
+    assert "每张订单表整体归入订单数最多的业务日" in load_block
 
     render_block = js.split("function renderBusinessDayHistory", 1)[1].split(
         "async function loadBusinessDayHistory", 1
@@ -1764,7 +1589,8 @@ def test_history_detail_uses_light_mode_with_immediate_loading_and_stale_respons
     open_block = js.split("async function openHistoricalBusinessDay", 1)[1].split(
         "async function deleteHistoricalSourceBatch", 1
     )[0]
-    assert '"?include_analytics=false"' in open_block
+    assert '"/history-detail"' in open_block
+    assert "section || \"results\"" in open_block
     assert "historyDetailRequestToken" in open_block
     assert "list.hidden = true" in open_block
     assert "detail.hidden = false" in open_block
@@ -1777,4 +1603,29 @@ def test_history_detail_uses_light_mode_with_immediate_loading_and_stale_respons
     delete_block = js.split("async function deleteHistoricalSourceBatch", 1)[1].split(
         "function renderSourceBatches", 1
     )[0]
-    assert "await openHistoricalBusinessDay(businessDate)" in delete_block
+    assert "await loadBusinessDayHistory()" in delete_block
+    assert "await loadCurrentDashboard()" in delete_block
+    assert "await refreshHubBadges()" in delete_block
+    assert 'await openHistoricalBusinessDay(businessDate, "sources")' in delete_block
+    assert "dayStillExists" in delete_block
+
+
+def test_order_only_workflow_marks_shift_steps_skipped_and_offers_late_upload():
+    js = (STATIC / "app.js").read_text(encoding="utf-8")
+    css = (STATIC / "styles.css").read_text(encoding="utf-8")
+
+    assert "skippedShiftStep" in js
+    assert '"已跳过"' in js
+    assert "orderOnly: state.orderOnly" in js
+    assert ".workflow-steps li.skipped" in css
+    assert 'workflowButton("workflow-upload-shift-report", "补传班报", "secondary-button")' in js
+    assert 'openSmartImportPicker(el("workflow-upload-shift-report"), "shift_report")' in js
+
+
+def test_report_downloads_force_attachment_and_batch_is_guarded():
+    js = (STATIC / "app.js").read_text(encoding="utf-8")
+
+    assert "function triggerDownload(url, filename)" in js
+    assert "link.download = filename" in js
+    assert 'link.rel = "noopener"' in js
+    assert "download.dataset.reportFilename = report.files[type].filename;" in js

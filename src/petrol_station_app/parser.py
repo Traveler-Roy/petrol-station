@@ -52,87 +52,101 @@ def _missing_columns(frame: pd.DataFrame, required: set[str]) -> list[str]:
     return sorted(required - columns)
 
 
-def validate_order_workbook(path: str | Path) -> ValidationResult:
+def _id_text(value) -> str:
+    """订单号等标识列统一转文本，避免长数字被 Excel/浮点显示为科学计数法。"""
+    if value is None:
+        return ""
+    if isinstance(value, float):
+        if value.is_integer():
+            return str(int(value))
+        return str(value).strip()
+    return str(value).strip()
+
+
+def _normalize_id_columns(frame: pd.DataFrame) -> pd.DataFrame:
+    if "订单号" in frame.columns:
+        frame = frame.copy()
+        frame["订单号"] = frame["订单号"].map(_id_text)
+    return frame
+
+
+def inspect_order_workbook(path: str | Path) -> tuple[ValidationResult, OrderWorkbook | None]:
+    """Validate and parse an order workbook in one Excel open/read pass."""
     workbook_path = Path(path)
     errors: list[str] = []
     warnings: list[str] = []
 
     try:
-        actual_sheet_names = _excel_sheet_names(workbook_path)
-    except Exception as exc:
-        return ValidationResult(
-            ok=False,
-            errors=[f"无法读取 Excel 文件：{exc}"],
-            sheet_names=[],
-        )
-
-    sheet_names = [str(name).strip() for name in actual_sheet_names]
-    try:
-        sheet_name_map = _normalized_sheet_name_map(actual_sheet_names)
-    except ValueError as exc:
-        return ValidationResult(ok=False, errors=[str(exc)], warnings=warnings, sheet_names=sheet_names)
-
-    sheet_names = list(sheet_name_map)
-    sheet_set = set(sheet_names)
-
-    if ORDER_CORE_SHEETS.issubset(sheet_set):
-        for label, required in [
-            ("油品", FUEL_REQUIRED_COLUMNS),
-            ("加油卡充值", RECHARGE_REQUIRED_COLUMNS),
-        ]:
+        with pd.ExcelFile(workbook_path) as excel_file:
+            actual_sheet_names = [str(name) for name in excel_file.sheet_names]
+            sheet_names = [name.strip() for name in actual_sheet_names]
             try:
-                frame = _read_sheet(workbook_path, sheet_name_map[label], label)
-            except Exception as exc:
-                errors.append(f"无法读取{label} sheet：{exc}")
-                continue
-            missing = _missing_columns(frame, required)
-            if missing:
-                errors.append(f"{label} sheet 缺少字段：{'、'.join(missing)}")
+                sheet_name_map = _normalized_sheet_name_map(actual_sheet_names)
+            except ValueError as exc:
+                return ValidationResult(ok=False, errors=[str(exc)], sheet_names=sheet_names), None
 
-        if "便利店" in sheet_set:
-            try:
-                store = _read_sheet(workbook_path, sheet_name_map["便利店"], "便利店")
-            except Exception as exc:
-                errors.append(f"无法读取便利店 sheet：{exc}")
-            else:
-                missing = _missing_columns(store, STORE_REQUIRED_COLUMNS)
+            sheet_names = list(sheet_name_map)
+            sheet_set = set(sheet_names)
+            if not ORDER_CORE_SHEETS.issubset(sheet_set):
+                joined_sheets = "、".join(sheet_names)
+                if any("销售快报" in name or "快报明细" in name for name in sheet_names):
+                    errors.append("当前文件像是销售日报，不是系统导出的订单明细。请在订单明细入口上传原始订单明细文件。")
+                elif any("交接班" in name for name in sheet_names):
+                    errors.append("当前文件像是油交接班表，不是系统导出的订单明细。交接班数据请在页面录入。")
+                else:
+                    errors.append(f"当前文件不是订单明细，缺少 sheet：{'、'.join(sorted(ORDER_CORE_SHEETS - sheet_set))}。已读取 sheet：{joined_sheets}")
+                return ValidationResult(ok=False, errors=errors, sheet_names=sheet_names), None
+
+            frames: dict[str, pd.DataFrame] = {}
+            required_by_sheet = {
+                "油品": FUEL_REQUIRED_COLUMNS,
+                "加油卡充值": RECHARGE_REQUIRED_COLUMNS,
+                "便利店": STORE_REQUIRED_COLUMNS,
+            }
+            for label in ["油品", "加油卡充值", "便利店"]:
+                if label not in sheet_set:
+                    continue
+                try:
+                    frame = excel_file.parse(sheet_name=sheet_name_map[label]).fillna("")
+                    columns = [str(column).strip() for column in frame.columns]
+                    duplicates = sorted({column for column in columns if columns.count(column) > 1})
+                    if duplicates:
+                        raise ValueError(f"{label} sheet 存在重复字段：{'、'.join(duplicates)}")
+                    frame.columns = columns
+                    frames[label] = _normalize_id_columns(frame)
+                except Exception as exc:
+                    errors.append(f"无法读取{label} sheet：{exc}")
+                    continue
+                missing = _missing_columns(frame, required_by_sheet[label])
                 if missing:
-                    errors.append(f"便利店 sheet 缺少字段：{'、'.join(missing)}")
-        else:
-            warnings.append("未发现便利店 sheet，便利店订单将按 0 统计。")
+                    errors.append(f"{label} sheet 缺少字段：{'、'.join(missing)}")
 
-        for name in sorted(sheet_set - ORDER_SHEETS):
-            warnings.append(f"发现未纳入统计的附加表：{name}。")
+            if "便利店" not in sheet_set:
+                warnings.append("未发现便利店 sheet，便利店订单将按 0 统计。")
+            for name in sorted(sheet_set - ORDER_SHEETS):
+                warnings.append(f"发现未纳入统计的附加表：{name}。")
 
-        return ValidationResult(ok=not errors, errors=errors, warnings=warnings, sheet_names=sheet_names)
+            validation = ValidationResult(ok=not errors, errors=errors, warnings=warnings, sheet_names=sheet_names)
+            if not validation.ok:
+                return validation, None
+            return validation, OrderWorkbook(
+                path=str(workbook_path),
+                fuel=frames["油品"],
+                recharge=frames["加油卡充值"],
+                store=frames.get("便利店", pd.DataFrame(columns=EMPTY_STORE_COLUMNS)),
+                sheet_names=sheet_names,
+            )
+    except Exception as exc:
+        return ValidationResult(ok=False, errors=[f"无法读取 Excel 文件：{exc}"], sheet_names=[]), None
 
-    joined_sheets = "、".join(sheet_names)
-    if any("销售快报" in name or "快报明细" in name for name in sheet_names):
-        errors.append("当前文件像是销售日报，不是系统导出的订单明细。请在订单明细入口上传原始订单明细文件。")
-    elif any("交接班" in str(value) for value in sheet_names):
-        errors.append("当前文件像是油交接班表，不是系统导出的订单明细。交接班数据请在页面录入。")
-    else:
-        errors.append(f"当前文件不是订单明细，缺少 sheet：{'、'.join(sorted(ORDER_CORE_SHEETS - sheet_set))}。已读取 sheet：{joined_sheets}")
 
-    return ValidationResult(ok=False, errors=errors, warnings=warnings, sheet_names=sheet_names)
+def validate_order_workbook(path: str | Path) -> ValidationResult:
+    validation, _workbook = inspect_order_workbook(path)
+    return validation
 
 
 def load_order_workbook(path: str | Path) -> OrderWorkbook:
-    workbook_path = Path(path)
-    result = validate_order_workbook(workbook_path)
-    if not result.ok:
-        raise ValueError("；".join(result.errors))
-
-    sheet_name_map = _normalized_sheet_name_map(_excel_sheet_names(workbook_path))
-
-    return OrderWorkbook(
-        path=str(workbook_path),
-        fuel=_read_sheet(workbook_path, sheet_name_map["油品"], "油品"),
-        recharge=_read_sheet(workbook_path, sheet_name_map["加油卡充值"], "加油卡充值"),
-        store=(
-            _read_sheet(workbook_path, sheet_name_map["便利店"], "便利店")
-            if "便利店" in result.sheet_names
-            else pd.DataFrame(columns=EMPTY_STORE_COLUMNS)
-        ),
-        sheet_names=result.sheet_names,
-    )
+    validation, workbook = inspect_order_workbook(path)
+    if not validation.ok or workbook is None:
+        raise ValueError("；".join(validation.errors))
+    return workbook

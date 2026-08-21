@@ -98,10 +98,34 @@ test("duplicate-only shift upload recovers its already-imported business day", (
   const dates = context.recoverDates({
     files: [{
       kind: "duplicate",
+      original_kind: "shift_report",
       report_type: "shift_report",
       business_dates: ["2026-06-25"],
     }],
   }, "shift_report");
 
   assert.equal(JSON.stringify(dates), JSON.stringify(["2026-06-25"]));
+});
+
+test("duplicate-only order upload also recovers its existing business day", () => {
+  const context = loadDuplicateRecoveryHelper();
+
+  const dates = context.recoverDates({
+    files: [{ kind: "duplicate", original_kind: "order", business_dates: ["2026-08-03"] }],
+  }, "order");
+
+  assert.equal(JSON.stringify(dates), JSON.stringify(["2026-08-03"]));
+});
+
+test("partial overlap stays in preview so new files can continue", () => {
+  const context = loadDuplicateRecoveryHelper();
+
+  const dates = context.recoverDates({
+    files: [
+      { kind: "duplicate", original_kind: "order", business_dates: ["2026-08-01"] },
+      { kind: "order", business_dates: ["2026-08-02"] },
+    ],
+  }, "order");
+
+  assert.equal(JSON.stringify(dates), JSON.stringify([]));
 });

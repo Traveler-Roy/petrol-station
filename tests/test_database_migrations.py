@@ -35,7 +35,9 @@ def test_legacy_database_migrates_to_current_version_with_backup(tmp_path):
 
     assert applied == list(range(1, migrations.CURRENT_SCHEMA_VERSION + 1))
     names = table_names(db_path)
-    assert {"schema_migrations", "station_pin_credentials", "security_audit_events"} <= names
+    assert {"schema_migrations", "customer_daily_metrics", "customer_intelligence_state"} <= names
+    assert "station_pin_credentials" not in names
+    assert "security_audit_events" not in names
     connection = sqlite3.connect(db_path)
     try:
         version = connection.execute("SELECT MAX(version) FROM schema_migrations").fetchone()[0]

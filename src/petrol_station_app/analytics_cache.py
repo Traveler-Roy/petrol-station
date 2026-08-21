@@ -20,7 +20,7 @@ from . import storage
 
 # 分析规则（build_analytics_v2 的口径、分层阈值、窗口等）变更时递增，
 # 旧规则下构建的缓存条目自动失效。
-ANALYTICS_RULES_VERSION = "v2-rules-1"
+ANALYTICS_RULES_VERSION = "v2-rules-2"
 
 _CACHE_CAPACITY = 16
 
@@ -123,6 +123,7 @@ def load_analytics_v2(
     station: str,
     requested_cutoff: str | None,
     builder: Callable[[str, str | None], dict],
+    namespace: str = "analytics-v2",
 ) -> dict:
     """签名未变时复用缓存的构建结果，否则调用 builder 重建并写入 LRU。
 
@@ -132,7 +133,7 @@ def load_analytics_v2(
     """
     signature = revision_signature(station)
     cutoff_key = requested_cutoff if requested_cutoff else date.today().isoformat()
-    key = (station, cutoff_key, signature, ANALYTICS_RULES_VERSION)
+    key = (namespace, station, cutoff_key, signature, ANALYTICS_RULES_VERSION)
     cached = _cache.get(key)
     if cached is not _MISS:
         return cached

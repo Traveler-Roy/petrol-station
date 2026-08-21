@@ -5,30 +5,41 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>加油站表单智能整理系统</title>
     <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' fill='%230a7d3a'/%3E%3Cpath d='M6 20V4h8v16M5 20h10M8 7h4m4-1 3 3v8a2 2 0 0 0 4 0v-5l-3-3' fill='none' stroke='white' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E" />
-    <link rel="stylesheet" href="/styles.css?v=20260731-analytics-v2-ui1" />
+    <link rel="stylesheet" href="/vendor/handsontable.full.min.css?v=20260820-classified-reference-tab-fix" />
+    <link rel="stylesheet" href="/styles.css?v=20260820-classified-reference-tab-fix" />
   </head>
   <body>
     <div class="app-shell">
-      <aside class="sidebar">
+      <div id="global-nav-backdrop" class="nav-backdrop" hidden></div>
+      <aside id="global-nav-drawer" class="nav-drawer" aria-label="主导航" hidden>
         <div class="logo-block">
           <div class="fuel-logo" aria-hidden="true">
             <svg viewBox="0 0 24 24"><path d="M5 21V4a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v17M4 21h12M8 7h4m4-1 3 3v8a2 2 0 0 0 4 0v-5l-3-3" /></svg>
           </div>
           <div class="brand-title">加油站表单智能整理系统</div>
+          <button id="global-nav-close" class="nav-drawer-close" type="button" aria-label="关闭导航">×</button>
         </div>
 
-        <nav class="side-nav" aria-label="主导航">
+        <nav class="side-nav">
           <button class="nav-link active" type="button" data-target-view="today">
             <span class="nav-icon" data-icon="clipboard" aria-hidden="true"></span>
             <span><strong>今日工作</strong><small id="today-nav-status">等待数据</small></span>
           </button>
-          <button class="nav-link" type="button" data-target-view="history">
-            <span class="nav-icon" data-icon="calendar" aria-hidden="true"></span>
-            <span><strong>历史业务日</strong></span>
+          <button class="nav-link" type="button" data-target-view="report-preview">
+            <span class="nav-icon" aria-hidden="true">▦</span>
+            <span><strong>报表预览</strong><small>补录与出报</small></span>
           </button>
           <button class="nav-link" type="button" data-target-view="analytics">
             <span class="nav-icon" data-icon="chart" aria-hidden="true"></span>
-            <span><strong>经营分析</strong></span>
+            <span><strong>经营数据看板</strong></span>
+          </button>
+          <button class="nav-link" type="button" data-target-view="customer-analysis">
+            <span class="nav-icon" data-icon="person" aria-hidden="true"></span>
+            <span><strong>客户分析</strong></span>
+          </button>
+          <button class="nav-link nav-link-secondary" type="button" data-target-view="history">
+            <span class="nav-icon" data-icon="calendar" aria-hidden="true"></span>
+            <span><strong>历史业务日</strong><small>修订与追溯</small></span>
           </button>
         </nav>
 
@@ -40,13 +51,14 @@
         <div class="station-card">
           <div class="station-mark">站</div>
           <strong id="station-card-name">盈曦建北加油站</strong>
-          <span>版本：1.0.0</span>
+          <span>版本：V3.0.0</span>
           <span>本地部署</span>
         </div>
       </aside>
 
       <main class="workspace">
         <header class="topbar">
+          <button id="global-nav-toggle" class="menu-btn" type="button" aria-label="打开导航">☰</button>
           <strong id="topbar-station-name">盈曦建北加油站</strong>
           <label class="top-day-switcher">业务日
             <select id="business-day-select"><option value="">暂无历史</option></select>
@@ -61,7 +73,7 @@
         <input id="smart-import-order-files" class="hidden-file-input" type="file" accept=".xlsx,.xls" multiple />
         <input id="smart-import-shift-files" class="hidden-file-input" type="file" accept=".xlsx,.xls" multiple />
 
-        <section class="view-panel active dashboard-view" data-view="today" aria-label="今日工作">
+        <section class="view-panel active dashboard-view today-work-view" data-view="today" aria-label="今日工作">
           <header id="today-header" class="today-header">
             <div><p id="today-business-date">当前业务日</p><h1 id="today-title">完成今天的工作</h1></div>
             <p id="today-completion-status" role="status" aria-live="polite"></p>
@@ -75,238 +87,112 @@
           </ol>
           <section id="workflow-current-task" class="workflow-current-task"></section>
           <aside id="workflow-context" class="workflow-context" aria-label="已完成步骤摘要"></aside>
-          <section id="live-order-dashboard" class="live-order-dashboard" hidden aria-label="实时经营看板">
-            <header class="completed-header live-order-dashboard-header">
-              <div><p>订单数据已导入</p><h2>实时经营看板（订单数据）</h2></div>
-              <span class="live-order-dashboard-status">班报核对和正式报表仍待完成</span>
-            </header>
-            <section id="live-order-kpi-strip" class="kpi-strip"></section>
-            <section class="live-order-chart-layout">
-              <article id="live-order-oil-chart"></article>
-              <article id="live-order-payment-chart"></article>
-            </section>
-            <section id="live-order-trend-chart"></section>
+          <section id="today-dashboard-entry" class="today-dashboard-entry" hidden>
+            <div><strong>订单数据已可分析</strong><span>有订单即可查看完整经营数据，无需等待班报核对或正式报表。</span></div>
+            <button class="primary-button" type="button" data-target-view="analytics">查看经营数据看板</button>
           </section>
           <section id="workflow-shift-detail" class="workflow-shift-detail" hidden>
-            <div class="workflow-shift-detail-header">
-              <h2>班报核对与逐枪明细</h2>
-              <button id="workflow-hide-full-shift" class="text-button" type="button">收起完整班报</button>
-            </div>
+            <div class="workflow-shift-detail-header"><h2>班报核对与逐枪明细</h2><button id="workflow-hide-full-shift" class="text-button" type="button">收起完整班报</button></div>
             <div id="shift-report-panel"></div>
           </section>
-          <section id="completed-dashboard" hidden>
+          <section id="completed-dashboard" class="completed-work-card" hidden>
             <header class="completed-header">
-              <div><p id="completed-date"></p><h1>今日经营结果</h1></div>
-              <div class="completed-status-stack">
-                <span id="completed-completion-mark" class="completion-mark">今日工作已完成</span>
-                <span id="completed-confirmation-status" class="completed-confirmation-status" role="status">班报核对已确认</span>
-                <button id="completed-upload-shift-report" class="text-button" type="button" hidden>补传班报</button>
-              </div>
+              <div><p id="completed-date"></p><h1>今日工作已完成</h1></div>
+              <div class="completed-status-stack"><span id="completed-completion-mark" class="completion-mark">报表已生成</span><span id="completed-confirmation-status" class="completed-confirmation-status" role="status">班报核对已确认</span><button id="completed-upload-shift-report" class="text-button" type="button" hidden>补传班报</button></div>
             </header>
-            <section id="completed-report-band" class="report-download-band" aria-label="报表下载">
-              <div id="completed-report-list"></div>
-              <button id="completed-download-all" class="primary-button" type="button">下载全部</button>
-              <button id="completed-regenerate" class="text-button" type="button">重新生成报表</button>
-            </section>
-            <section id="completed-kpi-strip" class="kpi-strip"></section>
-            <section class="completed-chart-layout">
-              <article id="completed-oil-chart"></article>
-              <article id="completed-payment-chart"></article>
-            </section>
-            <section id="completed-trend-chart"></section>
+            <section id="completed-report-band" class="report-download-band" aria-label="已生成报表"><div id="completed-report-list"></div><button id="completed-regenerate" class="text-button" type="button">去报表预览下载或重新生成</button></section>
+            <div class="completed-next-actions"><div><strong>下一步：查看经营结果</strong><span>经营数据看板已根据订单数据更新。</span></div><button class="primary-button" type="button" data-target-view="analytics">查看经营数据看板</button></div>
             <button id="return-to-workflow" class="text-button" type="button">发现上传错误？返回今日任务进行修正</button>
-          <div class="legacy-dashboard-targets" hidden>
-          <!-- dashboard-focus chart-stack -->
-          <section class="dashboard-command-panel">
-            <div class="command-copy">
-              <h2>业务日看板</h2>
-              <p id="dashboard-current-label">默认加载最近一次上传结果</p>
-            </div>
-            <p id="upload-result" class="dashboard-status-text">上传后自动更新看板</p>
-            <div id="source-batches-panel" class="source-batches-panel" hidden>
-              <div class="panel-heading"><h3>来源文件</h3><span>当日数据由以下文件合并而成；传错可删除后重传</span></div>
-              <div id="source-batches-list" class="source-batches-list"></div>
-            </div>
-          </section>
-
-          <section id="first-use-import-card" class="first-use-import-card" hidden aria-labelledby="first-use-import-title">
-            <div>
-              <span class="first-use-step">第 1 步</span>
-              <h2 id="first-use-import-title">从这里开始：上传订单明细</h2>
-              <p>先上传当天订单明细。系统会按表内支付时间识别业务日，确认后才会保存数据。</p>
-            </div>
-            <div class="first-use-import-actions">
-              <button id="first-use-order-upload-trigger" class="hero-upload-button" type="button">上传订单明细</button>
-              <button id="first-use-shift-upload-trigger" class="secondary-button" type="button">上传综合班报</button>
-            </div>
-          </section>
-
-          <section class="hero-card" id="dashboard-hero" aria-label="当日经营总览">
-            <div class="hero-body">
-              <div class="hero-main">
-                <span class="hero-label">实收金额（元）</span>
-                <strong class="hero-value" id="hero-paid">—</strong>
-                <span class="delta-badge flat" id="hero-paid-delta">较前一日 —</span>
-              </div>
-              <div class="hero-sub-metrics">
-                <div class="hero-sub-metric">
-                  <span class="hero-sub-label">总销量（升）</span>
-                  <strong id="hero-volume">—</strong>
-                  <span class="delta-badge flat" id="hero-volume-delta">较前一日 —</span>
-                </div>
-                <div class="hero-sub-metric">
-                  <span class="hero-sub-label">油品订单数（单）</span>
-                  <strong id="hero-orders">—</strong>
-                  <span class="delta-badge flat" id="hero-orders-delta">较前一日 —</span>
-                </div>
-                <div class="hero-sub-metric">
-                  <span class="hero-sub-label">充值金额（元）</span>
-                  <strong id="hero-recharge">—</strong>
-                  <span class="delta-badge flat" id="hero-recharge-delta">较前一日 —</span>
-                </div>
-              </div>
-            </div>
-            <div class="hero-empty" id="hero-empty" hidden>
-              <span>上传订单明细后，这里展示当日实收、销量与环比。</span>
-              <button id="hero-order-upload-trigger" class="hero-upload-button" type="button">上传订单明细</button>
-              <button id="hero-shift-upload-trigger" class="secondary-button" type="button">上传综合班报</button>
-            </div>
-            <div class="hero-meta">
-              <span id="hero-context">暂无业务日数据</span>
-              <span id="hero-updated-at"></span>
-            </div>
-          </section>
-
-          <section class="trend-panel" aria-label="近期经营趋势">
-            <div class="panel-heading">
-              <h2>近期经营趋势</h2>
-              <div class="trend-legend" role="group" aria-label="趋势系列切换">
-                <button class="trend-chip active" type="button" data-trend-series="volume"><i class="trend-swatch volume"></i>销量（升）</button>
-                <button class="trend-chip" type="button" data-trend-series="amount"><i class="trend-swatch amount"></i>实收（元）</button>
-              </div>
-            </div>
-            <div id="trend-chart" class="trend-chart empty-state"><strong>暂无趋势数据</strong><span>至少需要 2 个有订单数据的业务日。</span></div>
-          </section>
-
-          <section class="content-grid dashboard-focus chart-stack">
-            <section class="chart-panel featured active" data-chart-detail="oil" role="button" tabindex="0">
-              <h2>油品销量占比（升）</h2>
-              <div class="chart-content">
-                <div class="donut-chart" id="oil-donut"><span id="oil-donut-total">--</span><small>总销量(升)</small></div>
-                <div id="oil-chart" class="legend-list empty">上传后显示</div>
-              </div>
-            </section>
-            <section class="chart-panel featured" data-chart-detail="payment" role="button" tabindex="0">
-              <h2>支付方式占比（金额）</h2>
-              <div class="chart-content">
-                <div class="donut-chart" id="payment-donut"><span id="payment-donut-total">--</span><small>总金额(元)</small></div>
-                <div id="payment-chart" class="legend-list empty">上传后显示</div>
-              </div>
-            </section>
-            <section class="alerts-panel">
-              <div class="panel-heading"><h2>异常提醒</h2><span>最新 3 条</span></div>
-              <ul id="warnings" class="alert-list compact">
-                <li><span class="alert-icon info">i</span><div><strong>等待订单明细上传</strong><small>上传后系统会自动识别异常</small></div><time>--</time></li>
-              </ul>
-              <button class="link-button" type="button" data-target-view="alerts">全部 ›</button>
-            </section>
-            <section class="reconciliation-panel">
-              <div class="panel-heading"><h2>数据对账</h2><span>订单明细、综合班报与手工补录统一核对</span></div>
-              <div id="reconciliation-list" class="reconciliation-list empty-state"><strong>等待业务日数据</strong><span>上传订单明细和综合班报后展示差异来源；必要时可用手工补录补齐。</span></div>
-            </section>
-          </section>
-          </div>
-
-          <div class="chart-detail-backdrop" id="chart-detail-backdrop" aria-hidden="true"></div>
-          <aside class="chart-detail-drawer" id="chart-detail-drawer" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="chart-detail-title">
-            <header class="chart-detail-header">
-              <div class="chart-detail-heading">
-                <h2 id="chart-detail-title">油品销量明细</h2>
-                <span id="chart-detail-subtitle">点击图表查看</span>
-              </div>
-              <button class="drawer-close chart-detail-close" id="chart-detail-close" type="button" aria-label="关闭明细">×</button>
-            </header>
-            <div id="chart-detail" class="detail-metrics empty">上传后显示明细</div>
-          </aside>
           </section>
         </section>
 
-        <section class="view-panel analytics-view" data-view="analytics" aria-label="经营分析">
-          <div class="view-header"><h2>经营分析</h2><p>基于本站已确认业务日的近期经营变化、客户分类与透明规则依据；未确认数据只在“临时观察”单独展示，客户标识默认脱敏。</p></div>
+        <section class="view-panel report-preview-view" data-view="report-preview" aria-label="报表预览">
+          <div id="report-preview-app" class="report-preview-mount" aria-live="polite">
+            <div class="report-preview-loading"><strong>正在打开报表预览…</strong><span>读取当前业务日数据与报表版式</span></div>
+          </div>
+        </section>
 
-          <section class="module-card analytics-quality-card" aria-label="数据可信度">
-            <div class="panel-heading"><h2>数据可信度</h2><span id="analytics-quality-status">进入经营分析后自动加载</span></div>
-            <div id="analytics-quality-bar" class="analytics-quality-bar empty-state"><strong>尚未加载</strong><span>切换到经营分析后，这里显示截止业务日、确认状态、缺失日期与客户识别覆盖率。</span></div>
-          </section>
+        <section class="view-panel analytics-view" data-view="analytics" aria-label="经营数据看板">
+          <nav class="analytics-dashboard-tabs" role="tablist" aria-label="经营数据范围">
+            <button type="button" role="tab" id="analytics-tab-today" data-analytics-dashboard-tab="today" aria-controls="analytics-today-panel" aria-selected="true" tabindex="0">今日数据</button>
+            <button type="button" role="tab" id="analytics-tab-trends" data-analytics-dashboard-tab="trends" aria-controls="analytics-trends-panel" aria-selected="false" tabindex="-1">趋势总览</button>
+          </nav>
+          <p class="analytics-dashboard-note">有订单的业务日直接纳入统计，不以班报确认或正式报表为前置条件。</p>
+          <div class="analytics-scope-strip" aria-live="polite"><span id="analytics-scope-text">分析范围：正在读取</span><strong id="analytics-scope-status">正在加载</strong></div>
+          <div class="analytics-workspace">
+            <section id="analytics-today-panel" class="analytics-dashboard-panel" role="tabpanel" aria-labelledby="analytics-tab-today">
+              <section class="analytics-core-panel" aria-labelledby="analytics-current-day-title">
+                <div class="analytics-section-heading"><div><span class="analytics-eyebrow">最新有订单业务日</span><h2 id="analytics-current-day-title"><span id="analytics-current-date">—</span> 经营结果</h2></div><span id="analytics-quality-status">正在读取</span></div>
+                <div class="analytics-kpi-strip analytics-today-kpi-strip"><div class="analytics-kpi"><span>总实收金额</span><strong id="analytics-today-revenue-value">—</strong></div><div class="analytics-kpi"><span>油品销量</span><strong id="analytics-today-volume-value">—</strong></div><div class="analytics-kpi"><span>油品订单</span><strong id="analytics-today-orders-value">—</strong></div><div class="analytics-kpi"><span>充值金额</span><strong id="analytics-today-recharge-value">—</strong></div></div>
+                <div id="analytics-today-efficiency" class="analytics-efficiency-grid empty-state"><strong>尚未加载</strong></div>
+              </section>
+              <section class="analytics-revenue-card" aria-labelledby="analytics-revenue-title"><div class="analytics-section-heading"><div><span class="analytics-eyebrow">当日收入</span><h2 id="analytics-revenue-title">收入构成</h2></div><strong id="analytics-revenue-total">—</strong></div><div id="analytics-revenue-mix" class="analytics-revenue-mix empty-state"><strong>正在加载</strong></div></section>
+              <section class="analytics-structure-section analytics-dashboard-structure" aria-labelledby="analytics-structure-title">
+                <div class="analytics-section-heading"><div><span class="analytics-eyebrow">当日结构</span><h2 id="analytics-structure-title">经营结构</h2></div><span id="analytics-structure-date">—</span></div>
+                <div class="analytics-donut-stack">
+                  <article class="analytics-donut-card" aria-labelledby="analytics-oil-title"><div class="analytics-donut-heading"><div><span>销量构成</span><h3 id="analytics-oil-title">油品销量</h3></div><strong id="analytics-oil-total">—</strong></div><div id="analytics-oil-breakdown" class="analytics-large-donut empty-state"><strong>正在加载</strong></div></article>
+                  <article class="analytics-donut-card" aria-labelledby="analytics-payment-title"><div class="analytics-donut-heading"><div><span>金额构成</span><h3 id="analytics-payment-title">支付方式</h3></div><strong id="analytics-payment-total">—</strong></div><div id="analytics-payment-chart" class="analytics-large-donut empty-state"><strong>正在加载</strong></div></article>
+                </div>
+              </section>
+            </section>
+            <section id="analytics-trends-panel" class="analytics-dashboard-panel" role="tabpanel" aria-labelledby="analytics-tab-trends" hidden>
+              <section class="analytics-core-panel" aria-labelledby="analytics-rolling-title">
+                <div class="analytics-section-heading"><div><span class="analytics-eyebrow">截至最新业务日</span><h2 id="analytics-rolling-title">最近 30 日总览</h2></div><span id="analytics-rolling-note">—</span></div>
+                <div id="analytics-rolling-kpis" class="analytics-rolling-kpi-grid empty-state"><strong>正在加载</strong></div>
+                <div id="analytics-rolling-efficiency" class="analytics-efficiency-grid empty-state"><strong>正在加载</strong></div>
+              </section>
+              <section class="analytics-trend-panel analytics-full-panel">
+                <div class="analytics-section-heading analytics-trend-heading"><div><span class="analytics-eyebrow">近期变化</span><h2>最近 7 个业务日</h2></div><div class="analytics-metric-tabs" role="tablist" aria-label="切换 7 日趋势指标"><button type="button" role="tab" data-analytics-metric="paid_amount" aria-selected="true">实收金额</button><button type="button" role="tab" data-analytics-metric="volume_liters" aria-selected="false">销量</button><button type="button" role="tab" data-analytics-metric="fuel_order_count" aria-selected="false">订单</button></div></div>
+                <div id="analytics-trend-chart" class="analytics-trend-chart empty-state"><strong>正在加载</strong></div><div id="analytics-trend-selection" class="analytics-trend-selection" aria-live="polite">点击柱状图查看该业务日统计</div>
+                <button class="analytics-inline-more" id="analytics-trend-more" type="button" aria-expanded="false" aria-controls="analytics-trend-details">查看区间对比 <span aria-hidden="true">→</span></button>
+                <div id="analytics-trend-details" class="analytics-trend-details" hidden><div id="analytics-summary-grid" class="analytics-summary-grid empty-state"><strong>尚未加载</strong></div><div class="analytics-comparison-heading"><strong>区间对比</strong><span id="analytics-comparison-note">使用所有有订单业务日</span></div><div id="analytics-comparison" class="analytics-comparison-grid empty-state"><strong>尚未加载</strong></div></div>
+              </section>
+              <section class="analytics-trend-panel analytics-full-panel analytics-monthly-panel">
+                <div class="analytics-section-heading analytics-trend-heading"><div><span class="analytics-eyebrow">长期变化</span><h2>最近 12 个月</h2></div><div class="analytics-metric-tabs" role="tablist" aria-label="切换月度趋势指标"><button type="button" role="tab" data-analytics-monthly-metric="paid_amount" aria-selected="true">实收金额</button><button type="button" role="tab" data-analytics-monthly-metric="volume_liters" aria-selected="false">销量</button><button type="button" role="tab" data-analytics-monthly-metric="fuel_order_count" aria-selected="false">订单</button></div></div>
+                <div id="analytics-monthly-chart" class="analytics-monthly-chart empty-state"><strong>正在加载</strong></div>
+                <div id="analytics-monthly-selection" class="analytics-trend-selection" aria-live="polite">点击月份查看该月统计</div>
+              </section>
+              <section class="analytics-support-grid">
+                <aside class="analytics-attention-panel" aria-labelledby="analytics-attention-title"><div class="analytics-section-heading"><div><span class="analytics-eyebrow">数据状态</span><h2 id="analytics-attention-title">需要关注</h2></div></div><div id="analytics-attention-facts" class="analytics-attention-facts"></div></aside>
+                <section class="analytics-data-scope-card"><div class="analytics-section-heading"><div><span class="analytics-eyebrow">统计说明</span><h2>数据范围</h2></div></div><p class="analytics-scope-note">有订单的业务日会直接纳入经营分析；“未确认”只表示班报工作流状态，不影响本页统计。</p><div id="analytics-quality-bar" class="analytics-quality-bar empty-state"><strong>尚未加载</strong></div></section>
+              </section>
+              <section class="analytics-temporary-card" id="analytics-temporary-card" aria-label="未确认业务日" hidden><div id="analytics-temporary" class="analytics-temporary empty-state"><strong>尚未加载</strong></div></section>
+            </section>
+            <p id="analytics-summary-note" hidden></p><ul id="analytics-insights" hidden></ul>
+          </div>
+        </section>
 
-          <section class="module-card analytics-summary-card" aria-label="近期经营摘要">
-            <div class="panel-heading"><h2>近期经营摘要</h2><span id="analytics-summary-note">最近已确认业务日窗口</span></div>
-            <div id="analytics-summary-grid" class="analytics-summary-grid empty-state"><strong>尚未加载</strong><span>加载后展示油品实收、订单数、销量、客单、优惠率、充值与复购客户。</span></div>
-          </section>
-
-          <section class="module-card analytics-comparison-card" aria-label="最近 7 个业务日对比此前 7 个业务日">
-            <div class="panel-heading"><h2>最近 7 个业务日 vs 此前 7 个业务日</h2><span id="analytics-comparison-note">只使用已确认数据</span></div>
-            <div id="analytics-comparison" class="analytics-comparison-grid empty-state"><strong>尚未加载</strong><span>加载后展示每个指标的两窗口数值、绝对变化与相对变化。</span></div>
-          </section>
-
-          <section class="module-card analytics-insights-card" aria-label="透明结论">
-            <div class="panel-heading"><h2>变化结论与依据</h2><span>每条结论由确定性规则生成，可复核</span></div>
-            <ul id="analytics-insights" class="analytics-insights empty-state"><strong>尚未加载</strong><span>数据不足以判断原因时会明确写出。</span></ul>
-          </section>
-
-          <section class="module-card analytics-segments-card" aria-label="客户经营分类">
-            <div class="panel-heading"><h2>客户经营</h2><span id="analytics-segments-note">五类客户；点击卡片筛选下方名单</span></div>
-            <div id="analytics-segment-cards" class="analytics-segment-cards"></div>
-          </section>
-
-          <section class="module-card analytics-customers-card" aria-label="客户名单">
-            <div class="panel-heading"><h2>客户名单</h2><span id="analytics-customers-status">默认脱敏展示，不含手机号</span></div>
-            <div class="analytics-customer-controls">
-              <label>搜索客户标识<input id="analytics-search" type="search" placeholder="输入客户子编号关键词" autocomplete="off" /></label>
-              <label>分类筛选<select id="analytics-segment-filter"><option value="">全部分类</option></select></label>
-              <label>排序字段<select id="analytics-sort-by"></select></label>
-              <label>排序方向<select id="analytics-sort-order"><option value="desc">降序</option><option value="asc">升序</option></select></label>
-            </div>
-            <div id="analytics-customer-list" class="analytics-customer-list empty-state"><strong>尚未加载</strong><span>进入经营分析后自动读取客户名单。</span></div>
-            <div class="analytics-pagination">
-              <button id="analytics-prev-page" class="secondary-button" type="button">上一页</button>
-              <span id="analytics-page-info" role="status" aria-live="polite">第 1 页</span>
-              <button id="analytics-next-page" class="secondary-button" type="button">下一页</button>
-            </div>
-          </section>
-
-          <div class="analytics-drawer-backdrop" id="analytics-drawer-backdrop" aria-hidden="true"></div>
-          <aside class="analytics-customer-drawer" id="analytics-customer-drawer" aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="analytics-drawer-title" tabindex="-1">
-            <header class="chart-detail-header">
-              <div class="chart-detail-heading">
-                <h2 id="analytics-drawer-title">客户详情</h2>
-                <span id="analytics-drawer-subtitle">脱敏标识</span>
+        <section class="view-panel customer-analysis-view" data-view="customer-analysis" aria-label="客户分析">
+          <div class="customer-analysis-shell">
+            <header class="customer-analysis-header"><span class="analytics-eyebrow">本周客户工作</span><h1>关键客户机会</h1></header>
+            <section class="customer-overview" aria-label="本周行动摘要">
+              <div class="customer-section-heading"><h2>本周行动摘要</h2><button id="customer-platform-entry" class="customer-platform-entry" type="button">疑似平台账户 <strong>0</strong></button></div>
+              <div id="customer-overview-facts" class="customer-overview-facts"><span>正在读取客户数据…</span></div>
+              <p id="customer-sample-note" class="customer-sample-note" aria-live="polite"></p>
+            </section>
+            <section class="customer-action-workspace" aria-labelledby="customer-action-title">
+              <div class="customer-section-heading"><h2 id="customer-action-title">建议跟进名单</h2><span id="analytics-customers-status" class="analytics-customers-status">正在加载…</span></div>
+              <div id="customer-action-tabs" class="customer-action-tabs" role="tablist" aria-label="选择客户行动"></div>
+              <div id="customer-action-intro" class="customer-action-intro"></div>
+              <details class="customer-action-rules"><summary>查看评选依据</summary><p id="customer-action-rule"></p></details>
+              <div id="customer-master-detail" class="customer-master-detail">
+                <aside class="customer-list-pane" aria-label="关键客户名单"><div id="analytics-customer-list" class="analytics-customer-list" role="listbox" aria-label="选择客户" aria-live="polite"></div></aside>
+                <section id="customer-detail-pane" class="customer-detail-pane" aria-label="客户详情">
+                  <header class="customer-detail-toolbar"><button id="customer-mobile-back" class="text-button customer-mobile-back" type="button">返回名单</button><button id="customer-previous" class="secondary-button" type="button">上一位</button><span id="customer-detail-position">— / —</span><button id="customer-next" class="secondary-button" type="button">下一位</button></header>
+                  <div id="customer-detail-content" class="customer-detail-content"><div class="analytics-customer-empty empty-state"><strong>选择客户查看详情</strong></div></div>
+                </section>
               </div>
-              <button class="drawer-close" id="analytics-drawer-close" type="button" aria-label="关闭客户详情">×</button>
-            </header>
-            <div id="analytics-drawer-body" class="analytics-drawer-body"></div>
-          </aside>
-
-          <div class="analytics-pin-backdrop" id="analytics-pin-backdrop" hidden></div>
-          <section class="analytics-pin-dialog" id="analytics-pin-dialog" role="dialog" aria-modal="true" aria-labelledby="analytics-pin-title" hidden tabindex="-1">
-            <div class="analytics-pin-header">
-              <h2 id="analytics-pin-title">站长 PIN 验证</h2>
-              <button id="analytics-pin-close" class="drawer-close" type="button" aria-label="关闭 PIN 验证">×</button>
-            </div>
-            <p id="analytics-pin-description" class="field-hint"></p>
-            <label class="analytics-pin-field">PIN（6 位数字）<input id="analytics-pin-input" type="password" inputmode="numeric" autocomplete="off" maxlength="6" /></label>
-            <label class="analytics-pin-field" id="analytics-pin-confirm-row" hidden>再次输入 PIN<input id="analytics-pin-confirm" type="password" inputmode="numeric" autocomplete="off" maxlength="6" /></label>
-            <p id="analytics-pin-status" class="field-hint" role="status" aria-live="polite"></p>
-            <div class="analytics-pin-actions">
-              <button id="analytics-pin-cancel" class="ghost-button" type="button">取消</button>
-              <button id="analytics-pin-submit" class="primary-button" type="button">验证</button>
-            </div>
-          </section>
-
-          <section class="module-card analytics-temporary-card" aria-label="临时观察">
-            <div class="panel-heading"><h2>临时观察</h2><span>未确认业务日数据，不参与正式指标</span></div>
-            <div id="analytics-temporary" class="analytics-temporary empty-state"><strong>尚未加载</strong><span>未确认的订单与班报在这里单独展示。</span></div>
-          </section>
+            </section>
+            <details class="customer-lookup-panel">
+              <summary>查找指定客户</summary>
+              <p>按完整或部分客户编号、手机号、卡号或车牌查询；不会打开全量客户名单。</p>
+              <form id="customer-lookup-form" class="customer-lookup-form"><label><span class="sr-only">客户搜索内容</span><input id="customer-lookup-input" type="search" placeholder="输入客户编号、手机号、卡号或车牌" autocomplete="off" /></label><button class="secondary-button" type="submit">查找</button></form>
+              <span id="customer-lookup-status" class="analytics-customers-status"></span>
+              <div id="customer-lookup-results" class="analytics-customer-list" aria-live="polite"></div>
+            </details>
+            <div id="customer-platform-backdrop" class="customer-platform-backdrop" hidden></div>
+            <section id="customer-platform-panel" class="customer-platform-panel" role="dialog" aria-modal="true" aria-labelledby="customer-platform-title" hidden><div class="customer-section-heading"><div><span class="analytics-eyebrow">独立核对</span><h2 id="customer-platform-title">疑似平台账户</h2></div><button id="customer-platform-close" class="text-button" type="button">关闭</button></div><p>这些账户不参与个人客户 RFM 和行动名单。点击账户可展开完整识别依据与资料。</p><div id="customer-platform-list" class="analytics-customer-list"></div></section>
+          </div>
         </section>
 
         <section class="view-panel" data-view="history" aria-label="历史业务日">
@@ -366,7 +252,7 @@
             <p id="station-manage-status" class="field-hint"></p>
           </section>
           <section class="module-card settings-card">
-            <div class="panel-heading"><h2>业务日与核对规则</h2><span>默认业务日为当天 08:00 至次日 08:00；保存后仅影响此后新导入订单的业务日归属，已保存业务日和历史报表不变。</span></div>
+            <div class="panel-heading"><h2>业务日与核对规则</h2><span>默认以 08:00 生成每条订单的候选日期；一张订单表最终整体归入订单数最多的业务日。保存设置后仅影响此后新导入订单，历史数据不变。</span></div>
             <div class="settings-basic-grid">
               <label>业务日开始时间<input id="business-day-boundary" type="time" step="60" /></label>
               <label>油罐差异提醒阈值（升）<input id="tank-difference-threshold" type="number" min="0" step="0.01" /></label>
@@ -452,7 +338,7 @@
       <p id="smart-import-status" class="dashboard-status-text" role="status" aria-live="polite"></p>
       <p id="smart-import-validation" class="smart-import-validation" role="alert" hidden></p>
       <div id="smart-import-preview-list" class="smart-import-preview-list" aria-live="polite"></div>
-      <label id="smart-import-mismatch-row" class="smart-import-mismatch" hidden><input id="smart-import-mismatch" type="checkbox" /> 我已确认：订单明细与综合班报的业务日不一致，仍按各自业务日导入。</label>
+      <label id="smart-import-mismatch-row" class="smart-import-mismatch" hidden><input id="smart-import-mismatch" type="checkbox" /><span>我已确认日期提示，仍按文件实际业务日导入。</span></label>
       <div class="smart-import-actions">
         <button id="smart-import-cancel" class="ghost-button" type="button">取消</button>
         <button id="smart-import-confirm" class="secondary-button" type="button" disabled>确认导入</button>
@@ -462,12 +348,14 @@
     <div id="rebuild-business-days-backdrop" class="rebuild-business-days-backdrop" hidden></div>
     <section id="rebuild-business-days-dialog" class="rebuild-business-days-dialog" role="dialog" aria-modal="true" aria-labelledby="rebuild-business-days-title" aria-describedby="rebuild-business-days-description" hidden tabindex="-1">
       <div class="rebuild-business-days-header"><h2 id="rebuild-business-days-title">确认重新分析已导入订单？</h2><button id="rebuild-business-days-close" class="drawer-close" type="button" aria-label="关闭确认窗口">×</button></div>
-      <p id="rebuild-business-days-description">只会重新按订单支付时间归属业务日。班报、手工补录、参考数据和已生成报表不会移动；请在重新分析后按需要复核对账和报表。</p>
+      <p id="rebuild-business-days-description">系统会按每个原始上传文件重新计算候选日期，并将同一文件的全部订单整体归入订单数最多的业务日。若候选数量并列，将停止且不修改数据。班报、手工补录、参考数据和已生成报表不会移动。</p>
       <p id="rebuild-business-days-result" class="field-hint" role="status" aria-live="polite"></p>
       <div class="rebuild-business-days-actions"><button id="rebuild-business-days-cancel" class="ghost-button" type="button">取消</button><button id="rebuild-business-days-confirm" class="danger-button" type="button">确认重新分析</button></div>
     </section>
-    <script src="/workflow-state.js?v=20260731-analytics-v2-ui1"></script>
-    <script src="/analytics-ui.js?v=20260731-analytics-v2-ui1"></script>
-    <script src="/app.js?v=20260731-analytics-v2-ui1"></script>
+    <script src="/vendor/handsontable.full.min.js?v=20260820-classified-reference-tab-fix"></script>
+    <script src="/workflow-state.js?v=20260820-classified-reference-tab-fix"></script>
+    <script src="/analytics-ui.js?v=20260820-classified-reference-tab-fix"></script>
+    <script src="/report-preview.js?v=20260820-classified-reference-tab-fix"></script>
+    <script src="/app.js?v=20260820-classified-reference-tab-fix"></script>
   </body>
 </html>

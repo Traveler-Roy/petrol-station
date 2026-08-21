@@ -8,7 +8,7 @@ from openpyxl import load_workbook
 from petrol_station_app.analytics import build_dashboard_summary
 from petrol_station_app.models import OrderWorkbook
 from petrol_station_app.parser import load_order_workbook
-from petrol_station_app.reports import _payment_columns_from_orders, generate_reports
+from petrol_station_app.reports import _payment_columns_from_orders, _payment_columns_with_review, generate_reports
 from petrol_station_app.shift import default_shift_input
 from petrol_station_app.shift_report_parser import load_shift_report
 
@@ -91,7 +91,12 @@ def _shift_report_input(**overrides):
 
 
 def test_quick_detail_filters_zero_volume_unused_oil_rows(tmp_path):
+    # 订单缺少单价字段时走班报汇总口径；未启用油品（-10#）整行为 0 需过滤
     workbook = load_order_workbook(FIXTURES / "order_details.xlsx")
+    fuel = workbook.fuel.drop(columns=["本次优惠价(元/升)", "挂牌价(元/升)"])
+    workbook = OrderWorkbook(
+        path=workbook.path, fuel=fuel, recharge=workbook.recharge, store=workbook.store, sheet_names=workbook.sheet_names,
+    )
 
     result = generate_reports(workbook, _shift_report_input(), tmp_path)
     detail = load_workbook(result["sales_daily"])["快报明细"]
@@ -139,10 +144,12 @@ def test_payment_report_fills_return_oil_amount_and_shift_cash(tmp_path):
     payment = load_workbook(result["payment_detail"])["收款明细"]
 
     # 回罐油金额 = 10×7.93(92#油机价) + 5×7.61(0#油机价)
-    assert payment["F9"].value == round(10 * 7.93 + 5 * 7.61, 2)
-    assert payment["G9"].value == 5000
-    assert payment["F12"].value == payment["F9"].value
-    assert payment["G12"].value == 5000
+    assert payment["H9"].value == round(10 * 7.93 + 5 * 7.61, 2)
+    assert payment["I9"].value == 138343.4
+    assert payment["J9"].value == 5000
+    assert payment["H12"].value == payment["H9"].value
+    assert payment["I12"].value == 138343.4
+    assert payment["J12"].value == 5000
 
 
 def test_payment_report_keeps_pending_text_without_return_oil_data(tmp_path):
@@ -151,8 +158,9 @@ def test_payment_report_keeps_pending_text_without_return_oil_data(tmp_path):
     result = generate_reports(workbook, _shift_report_input(), tmp_path)
     payment = load_workbook(result["payment_detail"])["收款明细"]
 
-    assert payment["F9"].value == "待录入"
-    assert payment["G9"].value == "待录入"
+    assert payment["H9"].value == "待录入"
+    assert payment["I9"].value == 138343.4
+    assert payment["J9"].value == "待录入"
 
 
 def test_payment_report_uses_order_average_price_without_shift_report(tmp_path):
@@ -163,9 +171,10 @@ def test_payment_report_uses_order_average_price_without_shift_report(tmp_path):
     result = generate_reports(workbook, shift_input, tmp_path)
     payment = load_workbook(result["payment_detail"])["收款明细"]
 
-    assert isinstance(payment["F9"].value, float)
-    assert payment["F9"].value > 0
-    assert payment["G9"].value == "待录入"
+    assert isinstance(payment["H9"].value, float)
+    assert payment["H9"].value > 0
+    assert payment["I9"].value == "无班报"
+    assert payment["J9"].value == "待录入"
 
 
 def test_payment_report_falls_back_to_saved_shift_cash(tmp_path):
@@ -176,7 +185,8 @@ def test_payment_report_falls_back_to_saved_shift_cash(tmp_path):
     result = generate_reports(workbook, shift_input, tmp_path)
     payment = load_workbook(result["payment_detail"])["收款明细"]
 
-    assert payment["G9"].value == 789.64
+    assert payment["I9"].value == 138343.4
+    assert payment["J9"].value == 789.64
 
 
 def test_formal_report_includes_local_sales_history(monkeypatch, tmp_path):
@@ -218,6 +228,11 @@ def test_formal_report_includes_local_sales_history(monkeypatch, tmp_path):
                 files=[("files", ("2026.6.25.xlsx", file, xlsx_mime))],
             ).status_code == 200
         assert client.post("/api/business-days/2026-06-25/confirm-shift-report", json={"confirmed_by": "站长"}).status_code == 200
+        # 现金·富友对账确认后才能出正式报表
+        assert client.put(
+            "/api/business-days/2026-06-25/supplements/payment_review",
+            json={"data": {"confirmed_without_changes": True}, "recorded_by": "财务"},
+        ).status_code == 200
 
         generated = client.post("/api/reports/generate", json={"business_date": "2026-06-25", "mode": "formal"})
         assert generated.status_code == 200
@@ -230,3 +245,233 @@ def test_formal_report_includes_local_sales_history(monkeypatch, tmp_path):
         assert "累计吨数自本地最早业务日起算" in sales["A16"].value
     finally:
         storage.save_station_settings(original)
+
+
+# ---------------------------------------------------------------------------
+# 2026-08-17 交接班分类收款：相近单价归并 / 渠道升数金额守恒 / 未知渠道留痕
+
+
+def test_classified_payment_rows_merge_nearby_prices_and_preserve_actual_amounts():
+    import pandas as pd
+    from petrol_station_app.models import OrderWorkbook
+    from petrol_station_app.reports import _classified_payment_rows
+    from petrol_station_app.shift import default_shift_input
+
+    fuel = pd.DataFrame([
+        {"油号": "92#", "本次优惠价(元/升)": 6.48, "油量(升)": 10, "实付金额": 64.8, "支付方式": "个人储值卡支付", "订单状态": "已支付", "消单状态": "已消单"},
+        {"油号": "92#", "本次优惠价(元/升)": 6.49, "油量(升)": 30, "实付金额": 190.0, "支付方式": "微信付款码支付", "订单状态": "已支付", "消单状态": "已消单"},
+        {"油号": "92#", "本次优惠价(元/升)": 6.50, "油量(升)": 5, "实付金额": 32.5, "支付方式": "团油", "订单状态": "已支付", "消单状态": "已消单"},
+        {"油号": "92#", "本次优惠价(元/升)": 6.53, "油量(升)": 4, "实付金额": 26.12, "支付方式": "新渠道", "订单状态": "已支付", "消单状态": "已消单"},
+    ])
+    workbook = OrderWorkbook(path="orders.xlsx", fuel=fuel, recharge=pd.DataFrame(), store=pd.DataFrame(), sheet_names=[])
+    shift_input = default_shift_input()
+    shift_input["return_oil_supplement"] = {"rows": [{"oil": "92#", "liters": 2}]}
+    shift_input["shift_report"] = {"guns": [{"gun_no": 1}], "gun_total": {"volume": 51}, "oils": [{"oil": "92#", "machine_price": 6.49}]}
+
+    rows, warnings, totals = _classified_payment_rows(workbook, shift_input)
+
+    assert len(rows) == 2
+    merged = rows[0]
+    assert merged["unit_price"] == 6.49  # 销量最大档作代表价
+    assert merged["net_volume"] == 45
+    assert merged["returned"] == 2
+    assert merged["walk_volume"] == 47
+    assert merged["channels"]["IC卡"] == {"volume": 10.0, "amount": 64.8}
+    assert merged["channels"]["银行卡"] == {"volume": 30.0, "amount": 190.0}
+    assert merged["channels"]["第三方"] == {"volume": 5.0, "amount": 32.5}
+    assert rows[1]["channels"]["其他/待核对"] == {"volume": 4.0, "amount": 26.12}
+    assert any("新渠道" in warning for warning in warnings)
+    assert totals == {"net_volume": 49.0, "returned": 2.0, "walk_volume": 51.0, "meter_volume": 51.0, "meter_delta": 0.0}
+    assert round(sum(value["amount"] for row in rows for value in row["channels"].values()), 2) == 313.42
+
+
+# 2026-08-17 收款明细口径确认：第三方展开 / 双口径销量 / 现金·富友人工对账
+# ---------------------------------------------------------------------------
+
+
+def _split_workbook():
+    return _workbook(
+        fuel_rows=[
+            {"油号": "92#", "支付方式": "现金支付", "订单来源": "双屏机", "实付金额": 707.45, "油量(升)": 100.0, "订单状态": "已支付", "消单状态": "已消单"},
+            {"油号": "92#", "支付方式": "现金支付", "订单来源": "POS机", "实付金额": 1029.23, "油量(升)": 140.0, "订单状态": "已支付", "消单状态": "已消单"},
+            {"油号": "92#", "支付方式": "滴滴", "订单来源": "双屏机", "实付金额": 163.04, "油量(升)": 20.0, "订单状态": "已支付", "消单状态": "已消单"},
+            {"油号": "92#", "支付方式": "团油", "订单来源": "POS机", "实付金额": 1124.68, "油量(升)": 150.0, "订单状态": "已支付", "消单状态": "已消单"},
+            {"油号": "92#", "支付方式": "抖音", "订单来源": "双屏机", "实付金额": 1318.34, "油量(升)": 170.0, "订单状态": "已支付", "消单状态": "已消单"},
+            {"油号": "92#", "支付方式": "交行", "订单来源": "双屏机", "实付金额": 40.75, "油量(升)": 5.0, "订单状态": "已支付", "消单状态": "已消单"},
+        ],
+        recharge_rows=[
+            {"支付方式": "现金支付", "实付金额": 1500.0, "优惠金额": 0.0, "订单状态": "已支付"},
+        ],
+    )
+
+
+def test_payment_review_overrides_cash_and_fuyou_cells():
+    workbook = _split_workbook()
+
+    columns, meta = _payment_columns_with_review(workbook, None, {"fuel_cash": 1097.0, "fuel_fuyou": 640.37, "recharge_cash": 2200.0})
+
+    assert columns["油品销售"]["现金"] == 1097.0
+    assert columns["油品销售"]["富友收款"] == 640.37
+    assert columns["会员充值"]["现金"] == 2200.0
+    # 未填写的字段沿用系统参考值
+    assert columns["会员充值"]["富友收款"] == 0.0
+    assert meta["reviewed"] is True
+    assert "油品销售·现金" in meta["overridden_fields"]
+
+
+def test_payment_review_empty_fields_keep_system_reference():
+    workbook = _split_workbook()
+
+    columns, meta = _payment_columns_with_review(workbook, None, {"confirmed_without_changes": True})
+
+    assert columns["油品销售"]["现金"] == 1736.68  # 系统参考：现金总额保留，人工差额列入“差额”
+    assert columns["油品销售"]["富友收款"] == 0.0  # 银行卡实际进富友，不重复占列
+    assert round(columns["油品销售"]["现金"] + columns["油品销售"]["富友收款"], 2) == 1736.68
+    assert meta["reviewed"] is True
+    assert meta["confirmed_without_changes"] is True
+    assert meta["overridden_fields"] == []
+
+
+def test_payment_report_lists_third_party_channels_separately(tmp_path):
+    workbook = _split_workbook()
+
+    result = generate_reports(workbook, default_shift_input(), tmp_path)
+    payment = load_workbook(result["payment_detail"])["收款明细"]
+
+    assert [payment.cell(15, col).value for col in range(1, 14)] == [
+        "类别", "现金", "会员卡", "富友", "易宝", "电汇", "滴滴", "团油", "抖音", "交行", "北国", "充值返利", "其他",
+    ]
+    # 油品销售行：第三方四渠道独立列，不再并入“第三方”
+    assert payment["G16"].value == 163.04   # 滴滴
+    assert payment["H16"].value == 1124.68  # 团油
+    assert payment["I16"].value == 1318.34  # 抖音
+    assert payment["J16"].value == 40.75    # 交行
+
+
+def test_payment_report_shows_dual_volume_caliber_with_shift_report(tmp_path):
+    workbook = load_order_workbook(FIXTURES / "order_details.xlsx")
+    shift_input = _shift_report_input()
+    meter_liters = round(float(shift_input["shift_report"]["gun_total"]["volume"]), 2)
+
+    result = generate_reports(workbook, shift_input, tmp_path)
+    payment = load_workbook(result["payment_detail"])["收款明细"]
+
+    order_liters = round(build_dashboard_summary(workbook).total_volume_liters, 2)
+    assert payment["B9"].value == order_liters            # 订单销量
+    assert payment["C9"].value == meter_liters            # 班报泵码销量
+    assert payment["D9"].value == round(meter_liters - order_liters, 2)  # 差异
+    assert payment["B12"].value == order_liters           # 合计行同构
+    assert payment["C12"].value == meter_liters
+
+
+def test_payment_report_marks_missing_meter_volume_without_shift_report(tmp_path):
+    workbook = load_order_workbook(FIXTURES / "order_details.xlsx")
+
+    result = generate_reports(workbook, default_shift_input(), tmp_path)
+    payment = load_workbook(result["payment_detail"])["收款明细"]
+
+    assert payment["C9"].value == "无班报"
+    assert payment["D9"].value == "—"
+
+
+def test_payment_report_confirmed_without_changes_keeps_channel_delta(tmp_path):
+    workbook = load_order_workbook(FIXTURES / "order_details.xlsx")
+    shift_input = _shift_report_input(payment_review_supplement={"confirmed_without_changes": True})
+
+    result = generate_reports(workbook, shift_input, tmp_path)
+    payment = load_workbook(result["payment_detail"], data_only=True)["收款明细"]
+
+    fuel_total = round(build_dashboard_summary(workbook).fuel_receivable_amount, 2)
+    assert payment["E9"].value == fuel_total
+    assert payment["F9"].value == fuel_total
+    assert payment["G9"].value == 0
+    assert "现金·富友经对账与系统参考值一致" in payment["K9"].value
+
+
+def test_payment_report_annotates_manual_review_in_status(tmp_path):
+    workbook = load_order_workbook(FIXTURES / "order_details.xlsx")
+    shift_input = _shift_report_input(payment_review_supplement={"fuel_cash": 1097.0, "fuel_fuyou": 640.37})
+
+    result = generate_reports(workbook, shift_input, tmp_path)
+    payment = load_workbook(result["payment_detail"])["收款明细"]
+
+    assert "现金·富友按人工对账值" in payment["K9"].value
+    assert "差额为订单实付合计与分项渠道合计差异" in payment["K9"].value
+    assert payment["B16"].value == 1097.0   # 拆分表现金列按人工值
+    assert payment["D16"].value == 640.37   # 拆分表富友列按人工值
+
+
+def test_payment_report_real_customer_review_mirrors_manual_fuel_total(tmp_path):
+    root = Path("/mnt/c/Users/Roy/Desktop/ps-win7/data/bug picture")
+    order = next(root.glob("石家庄建北加油站-订单明细-2026-08-15*.xlsx"))
+    if not order.exists():
+        import pytest
+
+        pytest.skip("客户 8-14 证据文件不在本机")
+    workbook = load_order_workbook(order)
+    shift_input = {
+        **default_shift_input(),
+        "station_name": "盈曦建北加油站",
+        "business_date": "2026-08-14",
+        "payment_review_supplement": {
+            "fuel_cash": 1097.0,
+            "fuel_fuyou": 640.37,
+            "recharge_cash": 2200.0,
+            "recharge_fuyou": 2100.0,
+        },
+        "non_oil_supplement": {
+            "amounts": {"现金": 110.0, "富友": 723.9},
+            "cash_amount": 833.9,
+            "payment_method": "分项",
+        },
+    }
+
+    result = generate_reports(workbook, shift_input, tmp_path)
+    payment = load_workbook(result["payment_detail"], data_only=True)["收款明细"]
+
+    assert payment["E9"].value == 124388.25
+    assert payment["F9"].value == 124388.94
+    assert payment["G9"].value == -0.69
+    assert payment["B16"].value == 1097.0
+    assert payment["D16"].value == 640.37
+    assert payment["K9"].value.find("差额为订单实付合计与分项渠道合计差异") >= 0
+
+
+def test_payment_report_distributes_non_oil_by_channel(tmp_path):
+    workbook = load_order_workbook(FIXTURES / "order_details.xlsx")
+    shift_input = {
+        **default_shift_input(),
+        "non_oil_supplement": {
+            "amounts": {"现金": 110.0, "富友": 723.9},
+            "cash_amount": 833.9,
+            "payment_method": "分项",
+            "note": "非油品手工账",
+        },
+    }
+
+    result = generate_reports(workbook, shift_input, tmp_path)
+    payment = load_workbook(result["payment_detail"])["收款明细"]
+
+    # 非油品行：合计金额 + 分项补录状态
+    assert payment["E11"].value == 833.9
+    assert payment["F11"].value == 833.9
+    assert payment["K11"].value == "人工分项补录"
+    # 拆分表非油品行（第 18 行）按渠道落入对应列：现金 B / 富友 D
+    assert payment["B18"].value == 110.0
+    assert payment["D18"].value == 723.9
+    # 合计行应收/实收随非油品补录增加
+    assert payment["E12"].value == round(payment["E9"].value + payment["E10"].value + 833.9, 2)
+
+
+def test_payment_report_legacy_single_amount_non_oil_still_works(tmp_path):
+    workbook = load_order_workbook(FIXTURES / "order_details.xlsx")
+    shift_input = {
+        **default_shift_input(),
+        "non_oil_supplement": {"cash_amount": 891.7, "payment_method": "现金"},
+    }
+
+    result = generate_reports(workbook, shift_input, tmp_path)
+    payment = load_workbook(result["payment_detail"])["收款明细"]
+
+    assert payment["E11"].value == 891.7
+    assert payment["B18"].value == 891.7  # 旧单金额+单一收款方式仍落入现金

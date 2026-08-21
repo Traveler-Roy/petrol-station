@@ -1,185 +1,96 @@
-// 经营分析 V2 前端纯状态模块：不触碰 DOM，便于 Node 单测。
-// app.js 通过 globalThis.PetrolAnalyticsUI 使用；tests/test_analytics_ui.mjs 直接加载。
+// 经营分析前端纯状态模块：不触碰 DOM，便于 Node 单测。
 (function attachAnalyticsUI(root) {
-  var SEGMENTS = [
-    { key: "stable_high_value", label: "稳定高价值客户" },
-    { key: "single_high_spend", label: "单次高消费客户" },
-    { key: "active_repeat", label: "活跃复购客户" },
-    { key: "churn_attention", label: "流失关注客户" },
-    { key: "new_customer", label: "新客户" },
+  var ACTIONS = [
+    { key: "repurchase", label: "可促进复购" },
+    { key: "maintain", label: "值得重点维护" },
+    { key: "churn", label: "可能正在流失" },
   ];
-
-  var SORT_OPTIONS = [
-    { value: "amount", label: "累计油品实收" },
-    { value: "orders", label: "订单数" },
-    { value: "active_days", label: "活跃业务日数" },
-    { value: "last_business_date", label: "最近消费日" },
-    { value: "average_ticket", label: "平均客单" },
-  ];
+  var DASHBOARD_TABS = ["today", "trends"];
 
   function createState() {
     return {
-      cutoff: "",
-      segment: "",
-      search: "",
-      sortBy: "amount",
-      sortOrder: "desc",
-      page: 1,
-      pageSize: 20,
-      total: 0,
-      // 每个请求域（overview/customers/detail）独立序号，新请求使旧响应过期。
-      requestTokens: { overview: 0, customers: 0, detail: 0 },
-      // PIN 短时授权与手机号原值只存内存，不落盘、不进 localStorage。
-      pinToken: "",
-      pinExpiresAt: 0,
-      revealedPhone: "",
-      selectedCustomerId: "",
+      cutoff: "", actionType: "repurchase", searchQuery: "", searchMode: false,
+      requestTokens: { overview: 0, customers: 0, detail: 0, search: 0, platform: 0 },
+      selectedCustomerId: "", viewedCustomerIds: {}, mobileDetailOpen: false,
     };
   }
-
-  function segmentLabel(key) {
-    for (var index = 0; index < SEGMENTS.length; index += 1) {
-      if (SEGMENTS[index].key === key) return SEGMENTS[index].label;
-    }
-    return key || "";
+  function actionLabel(key) {
+    var item = ACTIONS.find(function find(definition) { return definition.key === key; });
+    return item ? item.label : (key || "");
   }
-
   function beginRequest(state, scope) {
     var key = scope || "overview";
     state.requestTokens[key] = (state.requestTokens[key] || 0) + 1;
     return state.requestTokens[key];
   }
-
-  function isCurrentRequest(state, scope, token) {
-    var key = scope || "overview";
-    return token === state.requestTokens[key];
-  }
-
-  function invalidateRequests(state) {
-    Object.keys(state.requestTokens).forEach(function bump(key) {
-      state.requestTokens[key] += 1;
-    });
-  }
-
-  function buildOverviewQuery(state) {
-    return state.cutoff ? "cutoff=" + encodeURIComponent(state.cutoff) : "";
-  }
-
-  function buildCustomersQuery(state) {
-    var params = [];
+  function isCurrentRequest(state, scope, token) { return token === state.requestTokens[scope || "overview"]; }
+  function invalidateRequests(state) { Object.keys(state.requestTokens).forEach(function bump(key) { state.requestTokens[key] += 1; }); }
+  function buildOverviewQuery(state) { return state.cutoff ? "cutoff=" + encodeURIComponent(state.cutoff) : ""; }
+  function buildActionQuery(state) {
+    var params = ["action=" + encodeURIComponent(state.actionType)];
     if (state.cutoff) params.push("cutoff=" + encodeURIComponent(state.cutoff));
-    if (state.segment) params.push("segment=" + encodeURIComponent(state.segment));
-    if (state.search) params.push("search=" + encodeURIComponent(state.search));
-    params.push("sort_by=" + encodeURIComponent(state.sortBy));
-    params.push("sort_order=" + encodeURIComponent(state.sortOrder));
-    params.push("page=" + String(state.page));
-    params.push("page_size=" + String(state.pageSize));
     return params.join("&");
   }
-
-  function pageCount(total, pageSize) {
-    var size = pageSize > 0 ? pageSize : 1;
-    return Math.max(1, Math.ceil((total || 0) / size));
+  function buildSearchQuery(state) {
+    var params = ["q=" + encodeURIComponent(String(state.searchQuery || "").trim())];
+    if (state.cutoff) params.push("cutoff=" + encodeURIComponent(state.cutoff));
+    return params.join("&");
   }
-
-  function setPage(state, page) {
-    var target = Number(page);
-    if (!isFinite(target) || target < 1) target = 1;
-    var last = pageCount(state.total, state.pageSize);
-    state.page = Math.min(Math.max(1, Math.floor(target)), last);
-    return state.page;
+  function selectDefaultAction(summary) {
+    for (var index = 0; index < ACTIONS.length; index += 1) {
+      var info = (summary && summary[ACTIONS[index].key]) || {};
+      if (info.available !== false && Number(info.recommended_count || 0) > 0) return ACTIONS[index].key;
+    }
+    for (var fallback = 0; fallback < ACTIONS.length; fallback += 1) {
+      var candidate = (summary && summary[ACTIONS[fallback].key]) || {};
+      if (candidate.available !== false) return ACTIONS[fallback].key;
+    }
+    return "repurchase";
   }
-
-  // 筛选/排序/搜索变化：回到第一页，由调用方重新拉取名单。
-  function setFilter(state, patch) {
-    if (Object.prototype.hasOwnProperty.call(patch, "segment")) state.segment = patch.segment || "";
-    if (Object.prototype.hasOwnProperty.call(patch, "search")) state.search = String(patch.search || "").trim();
-    if (Object.prototype.hasOwnProperty.call(patch, "sortBy")) state.sortBy = patch.sortBy || "amount";
-    if (Object.prototype.hasOwnProperty.call(patch, "sortOrder")) state.sortOrder = patch.sortOrder === "asc" ? "asc" : "desc";
-    state.page = 1;
-    return state;
+  function setAction(state, actionType) {
+    if (ACTIONS.some(function has(item) { return item.key === actionType; })) state.actionType = actionType;
+    state.searchMode = false; state.selectedCustomerId = ""; state.mobileDetailOpen = false; beginRequest(state, "detail"); return state;
   }
-
-  function clearPinAuthorization(state) {
-    state.pinToken = "";
-    state.pinExpiresAt = 0;
-    state.revealedPhone = "";
-    return state;
+  function setSearch(state, query) {
+    state.searchQuery = String(query || "").trim(); state.searchMode = Boolean(state.searchQuery);
+    state.selectedCustomerId = ""; state.mobileDetailOpen = false; beginRequest(state, "detail"); return state;
   }
-
-  // 站点切换：清空名单/详情/PIN 授权/手机号原值，并使全部在途响应过期。
   function applyStationSwitch(state) {
-    state.segment = "";
-    state.search = "";
-    state.sortBy = "amount";
-    state.sortOrder = "desc";
-    state.page = 1;
-    state.total = 0;
-    state.selectedCustomerId = "";
-    clearPinAuthorization(state);
-    invalidateRequests(state);
-    return state;
+    state.cutoff = ""; state.actionType = "repurchase"; state.searchQuery = ""; state.searchMode = false;
+    state.selectedCustomerId = ""; state.viewedCustomerIds = {}; state.mobileDetailOpen = false; invalidateRequests(state); return state;
   }
-
-  function applyPinAuthorization(state, token, expiresInSeconds, nowMs) {
-    state.pinToken = String(token || "");
-    var ttl = Number(expiresInSeconds);
-    state.pinExpiresAt = (nowMs || 0) + (isFinite(ttl) && ttl > 0 ? ttl : 0) * 1000;
-    return state;
+  function normalizeDashboardTab(value) { return DASHBOARD_TABS.indexOf(value) >= 0 ? value : "today"; }
+  function dashboardTabIndex(value) { return DASHBOARD_TABS.indexOf(normalizeDashboardTab(value)); }
+  function nextDashboardTab(value, key) {
+    var index = dashboardTabIndex(value);
+    if (key === "Home") index = 0; else if (key === "End") index = DASHBOARD_TABS.length - 1;
+    else if (key === "ArrowRight" || key === "ArrowDown") index = (index + 1) % DASHBOARD_TABS.length;
+    else if (key === "ArrowLeft" || key === "ArrowUp") index = (index + DASHBOARD_TABS.length - 1) % DASHBOARD_TABS.length;
+    else return normalizeDashboardTab(value); return DASHBOARD_TABS[index];
   }
-
-  function isPinAuthorized(state, nowMs) {
-    return Boolean(state.pinToken) && state.pinExpiresAt > (nowMs || 0);
+  function selectCustomer(state, customerId) {
+    state.selectedCustomerId = String(customerId || "");
+    state.mobileDetailOpen = Boolean(state.selectedCustomerId);
+    beginRequest(state, "detail"); return state.selectedCustomerId;
   }
-
-  // 手机号默认掩码：前 3 后 4；过短的值不冒险展示，直接给占位。
-  function maskPhoneDisplay(phone) {
-    var text = String(phone || "").trim();
-    if (text.length >= 7) return text.slice(0, 3) + "****" + text.slice(-4);
-    return "已保护";
+  function markCustomerViewed(state, customerId) {
+    var key = String(customerId || ""); if (key) state.viewedCustomerIds[key] = true; return state;
   }
-
-  // 焦点陷阱：在 count 个可聚焦元素内循环，返回下一个应聚焦的下标。
-  function nextFocusIndex(currentIndex, count, shiftKey) {
-    if (!isFinite(count) || count <= 0) return -1;
-    if (shiftKey) return currentIndex <= 0 ? count - 1 : currentIndex - 1;
-    return currentIndex >= count - 1 ? 0 : currentIndex + 1;
+  function adjacentCustomerId(items, selectedCustomerId, direction) {
+    if (!items || !items.length) return "";
+    var current = items.findIndex(function find(item) { return String(item.customer_id) === String(selectedCustomerId || ""); });
+    if (current < 0) current = 0;
+    var next = Math.min(items.length - 1, Math.max(0, current + (direction < 0 ? -1 : 1)));
+    return String(items[next].customer_id || "");
   }
-
-  // 五类客户卡片视图模型：available=false 的分类给禁用卡与原因，不出名单。
-  function segmentCardsModel(customerSegments) {
-    return SEGMENTS.map(function toCard(definition) {
-      var info = (customerSegments && customerSegments[definition.key]) || {};
-      var available = info.available !== false;
-      return {
-        key: definition.key,
-        label: definition.label,
-        count: available ? Number(info.count || 0) : 0,
-        available: available,
-        message: String(info.message || ""),
-      };
-    });
-  }
-
   root.PetrolAnalyticsUI = {
-    SEGMENTS: SEGMENTS,
-    SORT_OPTIONS: SORT_OPTIONS,
-    createState: createState,
-    segmentLabel: segmentLabel,
-    beginRequest: beginRequest,
-    isCurrentRequest: isCurrentRequest,
-    invalidateRequests: invalidateRequests,
-    buildOverviewQuery: buildOverviewQuery,
-    buildCustomersQuery: buildCustomersQuery,
-    pageCount: pageCount,
-    setPage: setPage,
-    setFilter: setFilter,
-    applyStationSwitch: applyStationSwitch,
-    applyPinAuthorization: applyPinAuthorization,
-    isPinAuthorized: isPinAuthorized,
-    clearPinAuthorization: clearPinAuthorization,
-    maskPhoneDisplay: maskPhoneDisplay,
-    nextFocusIndex: nextFocusIndex,
-    segmentCardsModel: segmentCardsModel,
+    ACTIONS: ACTIONS, DASHBOARD_TABS: DASHBOARD_TABS, createState: createState, actionLabel: actionLabel,
+    beginRequest: beginRequest, isCurrentRequest: isCurrentRequest, invalidateRequests: invalidateRequests,
+    buildOverviewQuery: buildOverviewQuery, buildActionQuery: buildActionQuery, buildSearchQuery: buildSearchQuery,
+    selectDefaultAction: selectDefaultAction, setAction: setAction, setSearch: setSearch,
+    applyStationSwitch: applyStationSwitch, normalizeDashboardTab: normalizeDashboardTab,
+    dashboardTabIndex: dashboardTabIndex, nextDashboardTab: nextDashboardTab,
+    selectCustomer: selectCustomer, markCustomerViewed: markCustomerViewed,
+    adjacentCustomerId: adjacentCustomerId,
   };
 })(typeof globalThis !== "undefined" ? globalThis : this);

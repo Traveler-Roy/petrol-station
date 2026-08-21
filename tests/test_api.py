@@ -129,10 +129,11 @@ def test_order_import_boundary_change_only_affects_future_imports():
             files=[("files", ("boundary-first.xlsx", workbook_bytes([
                 fuel_row("F-0759", "2026-07-02 07:59:00"),
                 fuel_row("F-0800", "2026-07-02 08:00:00"),
+                fuel_row("F-0900", "2026-07-02 09:00:00"),
             ]), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))],
         )
         assert first.status_code == 200
-        assert {item["business_date"] for item in first.json()["business_days"]} == {"2026-07-01", "2026-07-02"}
+        assert {item["business_date"] for item in first.json()["business_days"]} == {"2026-07-02"}
 
         assert client.put(
             "/api/settings/station",
@@ -149,7 +150,7 @@ def test_order_import_boundary_change_only_affects_future_imports():
         assert [item["business_date"] for item in later.json()["business_days"]] == ["2026-07-03"]
 
         # Earlier records stay in the business days assigned at their import time.
-        assert load_business_day_workbook("2026-07-01", station_name) is not None
+        assert load_business_day_workbook("2026-07-01", station_name) is None
         assert load_business_day_workbook("2026-07-02", station_name) is not None
     finally:
         save_station_settings(original)
@@ -166,7 +167,7 @@ def test_rebuild_order_business_days_moves_only_orders_after_explicit_confirmati
     station_name = f"订单重算回归-{uuid4().hex}"
     fuel = pd.DataFrame([{
         "订单号": f"F-{uuid4().hex}",
-        "支付时间": "2026-07-24 08:02:00",
+        "支付时间": "2026-07-24 07:59:43",
         "支付方式": "微信",
         "应付金额": 100.0,
         "实付金额": 100.0,
@@ -175,13 +176,22 @@ def test_rebuild_order_business_days_moves_only_orders_after_explicit_confirmati
         "油号": "92#",
         "油量(升)": 10.0,
     }])
-    recharge = pd.DataFrame([{
-        "订单号": f"R-{uuid4().hex}",
-        "支付时间": "2026-07-24 08:02:00",
-        "支付方式": "现金",
-        "应付金额": 1.0,
-        "实付金额": 1.0,
-    }])
+    recharge = pd.DataFrame([
+        {
+            "订单号": f"R-{uuid4().hex}",
+            "支付时间": "2026-07-24 08:02:00",
+            "支付方式": "现金",
+            "应付金额": 1.0,
+            "实付金额": 1.0,
+        },
+        {
+            "订单号": f"R-{uuid4().hex}",
+            "支付时间": "2026-07-24 08:03:00",
+            "支付方式": "现金",
+            "应付金额": 1.0,
+            "实付金额": 1.0,
+        },
+    ])
     buffer = io.BytesIO()
     with pd.ExcelWriter(buffer, engine="openpyxl") as writer:
         fuel.to_excel(writer, sheet_name="油品", index=False)
@@ -215,9 +225,9 @@ def test_rebuild_order_business_days_moves_only_orders_after_explicit_confirmati
         assert rebuilt.status_code == 200
         payload = rebuilt.json()
         assert payload["boundary"] == "08:00"
-        assert payload["moved_orders"] == 2
+        assert payload["moved_orders"] == 3
         assert payload["unchanged_orders"] == 0
-        assert payload["moves"] == [{"from": "2026-07-23", "to": "2026-07-24", "orders": 2}]
+        assert payload["moves"] == [{"from": "2026-07-23", "to": "2026-07-24", "orders": 3}]
         assert payload["non_order_data"]["manual_supplements"] == {"2026-07-23": 1}
         assert any("不会自动迁移" in warning for warning in payload["warnings"])
         assert [item["business_date"] for item in client.get("/api/business-days").json()["days"]] == ["2026-07-24"]
@@ -324,7 +334,7 @@ def test_batch_order_import_returns_business_day_records():
     assert day.json()["summary"]["total_fuel_orders"] == 517
 
 
-def test_batch_order_import_handles_business_day_without_store_orders():
+def test_one_order_file_is_never_split_across_multiple_business_days():
     import io
     from uuid import uuid4
 
@@ -392,11 +402,11 @@ def test_batch_order_import_handles_business_day_without_store_orders():
 
     assert response.status_code == 200
     days = {day["business_date"]: day for day in response.json()["business_days"]}
-    assert set(days) == {"2026-07-01", "2026-07-02"}
+    assert set(days) == {"2026-07-01"}
     assert days["2026-07-01"]["summary"]["store_orders"] == 1
     assert days["2026-07-01"]["summary"]["store_amount"] == 10.0
-    assert days["2026-07-02"]["summary"]["store_orders"] == 0
-    assert days["2026-07-02"]["summary"]["store_amount"] == 0
+    assert days["2026-07-01"]["summary"]["total_fuel_orders"] == 2
+    assert days["2026-07-01"]["summary"]["recharge_orders"] == 2
 
 
 def test_order_import_persists_when_diagnostic_environment_collection_fails(monkeypatch):
@@ -512,6 +522,10 @@ def test_formal_report_uses_confirmed_shift_rows_not_request_overrides():
     assert takeover.status_code == 200
     assert takeover.json()["status"] == "confirmed"
 
+    client.put(
+        "/api/business-days/2026-06-25/supplements/payment_review",
+        json={"data": {"confirmed_without_changes": True}, "recorded_by": "财务"},
+    )
     generated = client.post(
         "/api/reports/generate",
         json={
@@ -526,8 +540,15 @@ def test_formal_report_uses_confirmed_shift_rows_not_request_overrides():
 
     sales_path = next(item["path"] for item in generated.json()["files"] if item["type"] == "sales_daily")
     sales = load_workbook(sales_path)["销售快报"]
-    assert sales["B9"].value == 50
-    assert sales["B10"].value == 55
+    assert sales["A3"].value == "订单销量(L)"
+    assert sales["B9"].value == 10053.66
+    assert sales["B10"].value == 5680.5
+    assert sales["A18"].value is None
+
+    shift_path = next(item["path"] for item in generated.json()["files"] if item["type"] == "shift_handover")
+    shift = load_workbook(shift_path)["油交接班表"]
+    assert [shift.cell(6, col).value for col in range(1, 6)] == ["92#", 1, 100, 160, 60]
+    assert [shift.cell(7, col).value for col in range(1, 6)] == ["95#", 13, 200, 260, 60]
 
 
 def test_shift_draft_api_returns_configured_template_and_saved_values():
@@ -536,7 +557,7 @@ def test_shift_draft_api_returns_configured_template_and_saved_values():
         json={
             "payload": {
                 "gun_rows": [{"gun_no": 1, "oil": "92#", "start_meter": 100, "end_meter": None}],
-                "tank_rows": [{"tank_no": 1, "oil": "92#", "opening_liters": 16461, "closing_liters": None}],
+                "tank_rows": [{"tank_no": 2, "oil": "92#", "opening_liters": 16461, "closing_liters": None}],
             }
         },
     )
@@ -548,7 +569,7 @@ def test_shift_draft_api_returns_configured_template_and_saved_values():
     assert guns[1]["start_meter"] == 100
     assert guns[1]["end_meter"] is None
     assert guns[1]["handover_status"] == "draft"
-    assert any(item["tank_no"] == 1 and item["oil"] == "92#" for item in payload["tank_rows"])
+    assert any(item["tank_no"] == 2 and item["oil"] == "92#" for item in payload["tank_rows"])
 
 
 def test_business_day_report_generation_is_listed_in_report_history():
@@ -610,7 +631,7 @@ def test_business_day_reports_use_saved_non_oil_supplement():
     from openpyxl import load_workbook
 
     payment = load_workbook(payment_path)["收款明细"]
-    assert payment["C11"].value == 891.7
+    assert payment["E11"].value == 891.7
 
 
 def test_business_day_reports_use_saved_price_detail_supplement():

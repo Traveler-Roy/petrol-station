@@ -11,8 +11,8 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from .business_days import split_order_workbook
-from .parser import load_order_workbook, validate_order_workbook
+from .business_days import AmbiguousBusinessDateError, infer_order_workbook_business_date
+from .parser import inspect_order_workbook
 from .references import parse_customer_reference
 from .shift_report_parser import load_shift_report, validate_shift_report
 from .storage import safe_filename, uploads_dir
@@ -71,11 +71,32 @@ def _messages(exc: Exception) -> list[str]:
 
 def classify_file(path: Path, boundary: str) -> dict[str, Any]:
     """Classify with order first, then shift report, then reference."""
-    validation = validate_order_workbook(path)
-    if validation.ok:
-        workbook = load_order_workbook(path)
-        days = sorted(split_order_workbook(workbook, boundary))
-        return {"kind": "order", "status": "ready", "messages": list(validation.warnings), "business_dates": days}
+    validation, workbook = inspect_order_workbook(path)
+    if validation.ok and workbook is not None:
+        try:
+            inference = infer_order_workbook_business_date(workbook, boundary)
+        except AmbiguousBusinessDateError as exc:
+            return {
+                "kind": "order",
+                "status": "needs_business_date",
+                "messages": list(validation.warnings) + ["候选业务日的订单数量相同，请选择整张表归属的业务日。"],
+                "business_dates": exc.candidate_dates,
+                "business_date_counts": exc.candidate_counts,
+            }
+        messages = list(validation.warnings)
+        if inference.reassigned_orders:
+            messages.append(
+                f"识别到 {inference.reassigned_orders} 条跨界时间记录，"
+                f"整张表按多数订单归入 {inference.business_date}。"
+            )
+        return {
+            "kind": "order",
+            "status": "ready",
+            "messages": messages,
+            "business_dates": [inference.business_date],
+            "business_date_counts": inference.candidate_counts,
+            "reassigned_order_count": inference.reassigned_orders,
+        }
     shift_validation = validate_shift_report(path)
     if shift_validation.ok:
         report = load_shift_report(path)
@@ -93,7 +114,13 @@ def classify_file(path: Path, boundary: str) -> dict[str, Any]:
     }
 
 
-def create_preview(files: list[tuple[str, bytes]], station: str, boundary: str, duplicate_hashes: set[str]) -> dict[str, Any]:
+def create_preview(
+    files: list[tuple[str, bytes]],
+    station: str,
+    boundary: str,
+    duplicate_hashes: set[str],
+    expected_business_date: str | None = None,
+) -> dict[str, Any]:
     cleanup_previews()
     preview_id = uuid4().hex
     root = _safe_preview_dir(preview_id)
@@ -118,18 +145,38 @@ def create_preview(files: list[tuple[str, bytes]], station: str, boundary: str, 
             # already-imported business day instead of leaving the workflow
             # at its upload step.
             classified = classify_file(staged, boundary)
+            original_kind = str(classified.get("kind") or "unknown")
             item.update({
                 "kind": "duplicate",
+                "original_kind": original_kind,
                 "status": "skipped",
-                "messages": ["该文件已导入或与本批文件重复，已跳过。"],
+                "messages": ["该文件已导入或与本批文件重复，已自动跳过；其他新文件仍可继续导入。"],
                 "business_dates": list(classified.get("business_dates") or []),
-                "report_type": classified.get("report_type"),
+                "report_type": classified.get("report_type") or ("shift_report" if original_kind == "shift_report" else None),
             })
         else:
             item.update(classify_file(staged, boundary))
             batch_hashes.add(file_hash)
+        item_dates = list(item.get("business_dates") or [])
+        if expected_business_date and (
+            item.get("kind") == "shift_report"
+            or (item.get("kind") == "duplicate" and item.get("original_kind") == "shift_report")
+        ):
+            item["expected_business_date"] = expected_business_date
+            item["business_date_mismatch"] = any(day != expected_business_date for day in item_dates)
+            if item["business_date_mismatch"]:
+                item.setdefault("messages", []).append(
+                    f"当前业务日为 {expected_business_date}；该班报属于 {'、'.join(item_dates)}，确认后将导入班报实际业务日。"
+                )
         items.append(item)
-    manifest = {"preview_id": preview_id, "station": station, "boundary": boundary, "created_at": datetime.now().isoformat(), "files": items}
+    manifest = {
+        "preview_id": preview_id,
+        "station": station,
+        "boundary": boundary,
+        "expected_business_date": expected_business_date,
+        "created_at": datetime.now().isoformat(),
+        "files": items,
+    }
     (root / "manifest.json").write_text(json.dumps(manifest, ensure_ascii=True, sort_keys=True), encoding="utf-8")
     return manifest
 

@@ -143,7 +143,7 @@ def test_signature_changes_on_business_day_status_flip(monkeypatch, tmp_path):
         signature_open = analytics_cache.revision_signature(station)
         calls = count_builds(monkeypatch)
         overview = client.get("/api/analytics/overview")
-        assert overview.json()["recent_summary"]["fuel_paid_amount"] == 100
+        assert overview.json()["recent_summary"]["fuel_paid_amount"] == 9100
         assert len(calls) == 1
 
         # open → confirmed（直接 SQL，绕过 updated_at）：签名仍必须变化并触发重建。
@@ -156,6 +156,7 @@ def test_signature_changes_on_business_day_status_flip(monkeypatch, tmp_path):
         overview = client.get("/api/analytics/overview")
         assert len(calls) == 2
         assert overview.json()["recent_summary"]["fuel_paid_amount"] == 9100
+        assert overview.json()["temporary_observations"]["unconfirmed_day_count"] == 0
     finally:
         storage.save_station_settings(original)
 

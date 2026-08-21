@@ -1,9 +1,8 @@
 from pathlib import Path
-import re
-import zipfile
 
 from openpyxl import load_workbook
 
+from petrol_station_app.analytics import build_dashboard_summary
 from petrol_station_app.parser import load_order_workbook
 from petrol_station_app.reports import generate_reports
 from petrol_station_app.shift import default_shift_input
@@ -33,9 +32,11 @@ def test_generates_three_excel_reports(tmp_path):
 
     payment_sheet = payment["收款明细"]
     assert payment_sheet["A8"].value == "类别"
-    assert payment_sheet["C9"].value == 104963.99
-    assert payment_sheet["D9"].value == 104963.99
-    assert payment_sheet["C10"].value == 62380
+    assert payment_sheet["B8"].value == "订单销量/L"
+    assert payment_sheet["C8"].value == "泵码毛走字/L"
+    assert payment_sheet["E9"].value == 104963.99
+    assert payment_sheet["F9"].value == 104963.99
+    assert payment_sheet["E10"].value == 62380
 
 
 def test_report_files_and_titles_include_station_and_business_date(tmp_path):
@@ -64,27 +65,28 @@ def test_reports_use_designed_layout_without_fake_blanks(tmp_path):
     payment_sheet = payment["收款明细"]
     assert payment_sheet["A1"].value == "2026年6月25日 盈曦建北加油站班结收款明细"
     assert payment_sheet["A1"].fill.fgColor.rgb == "FF0F6B3D"
-    assert payment_sheet.max_column <= 12
+    assert payment_sheet.max_column <= 13
     assert payment_sheet["A3"].value == "油品销售"
     assert payment_sheet["A7"].value == "订单收款汇总"
     assert payment_sheet["A14"].value == "支付方式拆分"
     assert payment_sheet["A22"].value == "非油品/便利店明细"
     assert payment_sheet["B11"].value == 6
-    assert payment_sheet["H11"].value == "积分/免单记录已列明"
+    assert payment_sheet["K11"].value == "积分/免单记录已列明"
     assert payment_sheet["B24"].value == "八连包纸抽"
     assert payment_sheet["D24"].value == "400积分"
     assert payment_sheet["B25"].value == "藏龙水"
     assert payment_sheet["D25"].value == "400积分"
     assert payment_sheet["A28"].value == "待补录数据"
     merged_ranges = {str(cell_range) for cell_range in payment_sheet.merged_cells.ranges}
-    assert "C29:J29" in merged_ranges
-    assert "C30:J30" in merged_ranges
-    assert "C33:J33" in merged_ranges
+    assert "C29:M29" in merged_ranges
+    assert "C30:M30" in merged_ranges
+    assert "C33:M33" in merged_ranges
     assert payment_sheet["C30"].alignment.wrap_text is True
     assert payment_sheet.row_dimensions[33].height >= 32
-    assert payment_sheet["F9"].value == "待录入"
-    assert payment_sheet["G9"].value == "待录入"
-    assert payment_sheet["H9"].value == "需补录交接班"
+    assert payment_sheet["H9"].value == "待录入"
+    assert payment_sheet["I9"].value == "无班报"
+    assert payment_sheet["J9"].value == "待录入"
+    assert payment_sheet["K9"].value == "需补录交接班"
     assert payment_sheet.freeze_panes is None
     assert payment_sheet.row_dimensions[1].height >= 34
     assert payment_sheet["A8"].font.size >= 11
@@ -94,17 +96,17 @@ def test_reports_use_designed_layout_without_fake_blanks(tmp_path):
     summary_range = [
         payment_sheet.cell(row=row, column=col).value
         for row in range(8, 12)
-        for col in range(1, 9)
+        for col in range(1, 12)
     ]
     blank_count = sum(1 for value in summary_range if value in (None, ""))
-    assert blank_count <= 2
+    assert blank_count <= 10
 
     sales_sheet = sales["销售快报"]
     assert sales_sheet["A1"].value == "2026年6月25日 盈曦建北加油站销售日报"
-    assert sales_sheet["A7"].value == "油品销售明细"
-    assert sales_sheet["D8"].value == "前日销量"
+    assert sales_sheet["A7"].value == "订单口径销售明细"
+    assert sales_sheet["D8"].value == "前日订单销量/L"
     assert sales_sheet["D9"].value == "待导入历史"
-    assert sales_sheet["F8"].value == "累计吨数"
+    assert sales_sheet["F8"].value == "订单口径累计吨数/T"
     assert sales_sheet["F9"].value == "待导入历史"
     assert sales_sheet.max_column <= 8
     assert sales_sheet.freeze_panes is None
@@ -113,33 +115,23 @@ def test_reports_use_designed_layout_without_fake_blanks(tmp_path):
     shift_sheet = shift["油交接班表"]
     assert shift_sheet["A1"].value == "盈曦建北加油站 交接班表"
     assert shift_sheet["A4"].value == "油枪走字"
-    assert shift_sheet["A18"].value == "油罐库存"
-    assert shift_sheet["A28"].value == "签字确认"
-    assert shift_sheet["A19"].value == "罐号"
-    assert shift_sheet["C19"].value == "接班油水总高"
-    assert shift_sheet["D19"].value == "接班水高"
-    assert shift_sheet["H19"].value == "交班油水总高"
-    assert shift_sheet["I19"].value == "交班净油升数"
-    assert [shift_sheet.cell(19, column).value for column in range(1, 11)] == [
-        "罐号",
-        "品种",
-        "接班油水总高",
-        "接班水高",
-        "接班净油升数",
-        "原发进油升数",
-        "站内移库",
-        "交班油水总高",
-        "交班净油升数",
-        "差异",
+    classified_row = next(row for row in range(1, shift_sheet.max_row + 1) if str(shift_sheet.cell(row, 1).value or "").startswith("分类收款明细"))
+    tank_section = next(row for row in range(1, shift_sheet.max_row + 1) if str(shift_sheet.cell(row, 1).value or "").startswith("现场实体油罐库存"))
+    sign_section = next(row for row in range(1, shift_sheet.max_row + 1) if shift_sheet.cell(row, 1).value == "签字确认")
+    assert classified_row < tank_section < sign_section
+    tank_header = tank_section + 1
+    assert [shift_sheet.cell(tank_header, column).value for column in range(1, 12)] == [
+        "罐号", "品种", "接班油水总高", "接班水高", "接班净油升数", "原发进油升数",
+        "库存调整/移库", "交班油水总高", "交班净油升数", "预计交班合计", "差异",
     ]
-    assert shift_sheet.max_column <= 10
+    assert shift_sheet.max_column <= 15
     assert shift_sheet["A5"].font.size >= 11
 
 
-def test_shift_report_source_has_one_tank_header_definition():
+def test_shift_report_source_defines_entity_tank_and_reference_headers():
     source = (Path(__file__).parents[1] / "src" / "petrol_station_app" / "reports.py").read_text(encoding="utf-8")
-    assert source.count('_header_row(ws, 19, ["罐号", "品种", "') == 1
-    assert '"接班油水总高", "接班水高", "接班净油升数", "原发进油升数", "站内移库", "交班油水总高", "交班净油升数", "差异"' in source
+    assert '"现场实体油罐库存（罐号与品种以站点设置为准）"' in source
+    assert '"班报库存参考（系统按油品汇总槽位，并非现场实体罐号，不自动覆盖上表）"' in source
 
 
 def test_reports_have_roomier_cells_for_readability(tmp_path):
@@ -157,7 +149,7 @@ def test_reports_have_roomier_cells_for_readability(tmp_path):
     assert payment["A8"].font.size >= 12
     assert payment["A9"].font.size >= 12
     assert payment.column_dimensions["A"].width >= 18
-    assert payment.column_dimensions["H"].width >= 20
+    assert payment.column_dimensions["J"].width >= 20
 
     assert sales.row_dimensions[8].height >= 32
     assert sales.row_dimensions[9].height >= 34
@@ -166,13 +158,14 @@ def test_reports_have_roomier_cells_for_readability(tmp_path):
 
     assert shift.row_dimensions[5].height >= 32
     assert shift.row_dimensions[6].height >= 32
-    assert shift.row_dimensions[27].height >= 44
+    warning_row = next(row for row in range(1, shift.max_row + 1) if shift.cell(row, 1).value == "异常提示") + 1
+    assert shift.row_dimensions[warning_row].height >= 34
     assert shift["A5"].font.size >= 12
-    assert shift.column_dimensions["C"].width >= 16
-    assert shift.column_dimensions["J"].width >= 16
+    assert shift.column_dimensions["C"].width >= 13
+    assert shift.column_dimensions["J"].width >= 13
 
 
-def test_sales_report_note_column_wraps_and_chart_is_single_series(tmp_path):
+def test_sales_report_note_column_wraps_without_chart(tmp_path):
     workbook = load_order_workbook(FIXTURES / "order_details.xlsx")
 
     result = generate_reports(workbook, default_shift_input(), tmp_path)
@@ -188,31 +181,8 @@ def test_sales_report_note_column_wraps_and_chart_is_single_series(tmp_path):
         assert cell.alignment.vertical == "center"
     assert all(sales.row_dimensions[row].height >= 34 for row in range(9, 13))
 
-    # 油品销量柱状图：单系列 + 分类轴 + 逐柱配色 + 数据标签 + 无图例
-    assert len(sales._charts) == 1
-    chart = sales._charts[0]
-    assert chart.tagname == "barChart"
-    assert chart.type == "col"
-    assert len(chart.series) == 1
-    assert chart.varyColors is True
-    assert chart.legend is None
-    assert chart.dataLabels is not None and chart.dataLabels.showVal is True
-    assert chart.gapWidth == 60
-    categories = chart.series[0].cat.numRef or chart.series[0].cat.strRef
-    assert categories is not None
-    assert chart.y_axis.title is None and chart.x_axis.title is None
-
-    # 图表尺寸存放在 drawing 锚点上（EMU）：宽 >= 16cm、高 >= 8cm
-    with zipfile.ZipFile(result["sales_daily"]) as archive:
-        drawing_xml = next(
-            archive.read(name).decode("utf-8")
-            for name in archive.namelist()
-            if name.startswith("xl/drawings/drawing") and name.endswith(".xml")
-        )
-    extent = re.search(r'<ext cx="(\d+)" cy="(\d+)"', drawing_xml)
-    assert extent, drawing_xml[:400]
-    assert int(extent.group(1)) >= 16 * 360000
-    assert int(extent.group(2)) >= 8 * 360000
+    # 已删除柱状图，报表更简洁
+    assert len(sales._charts) == 0
 
 
 def test_generated_reports_do_not_hide_rows_or_enable_filters(tmp_path):
@@ -238,12 +208,15 @@ def test_shift_report_keeps_unentered_gun_and_tank_readings_pending(tmp_path):
     assert shift["C6"].value == "待录入"
     assert shift["D6"].value == "待录入"
     assert shift["E6"].value == "待录入"
-    assert shift["C20"].value == "待录入"
-    assert shift["J20"].value == "待录入"
+    tank_section = next(row for row in range(1, shift.max_row + 1) if str(shift.cell(row, 1).value or "").startswith("现场实体油罐库存"))
+    first_tank_row = tank_section + 2
+    assert shift.cell(first_tank_row, 3).value == "待录入"
+    assert shift.cell(first_tank_row, 11).value == "待录入"
 
 
-def test_sales_report_prefers_completed_shift_net_volume(tmp_path):
+def test_sales_report_keeps_order_volume_as_primary_when_shift_is_submitted(tmp_path):
     workbook = load_order_workbook(FIXTURES / "order_details.xlsx")
+    summary = build_dashboard_summary(workbook)
     shift_input = default_shift_input()
     shift_input["gun_rows"] = [
         {"oil": "92#", "gun_no": 1, "start_meter": 100, "end_meter": 160, "returned_liters": 10, "handover_status": "submitted"},
@@ -253,12 +226,14 @@ def test_sales_report_prefers_completed_shift_net_volume(tmp_path):
     result = generate_reports(workbook, shift_input, tmp_path)
 
     sales = load_workbook(result["sales_daily"])["销售快报"]
-    assert sales["A4"].value == 105
-    assert sales["B9"].value == 50
-    assert sales["B10"].value == 55
+    assert sales["A3"].value == "订单销量(L)"
+    assert sales["A4"].value == summary.total_volume_liters
+    assert sales["B9"].value == summary.oil_breakdown[0]["volume"]
+    assert sales["B10"].value == summary.oil_breakdown[1]["volume"]
     assert sales["G9"].value == 346
     assert sales["G10"].value == 163
-    assert sales["H9"].value == "交接班净销量口径"
+    assert sales["H9"].value == "订单销量（销售主口径）"
+    assert sales["B8"].value == "订单销量/L"
 
 
 def test_sales_report_uses_provided_local_history_for_daily_comparison(tmp_path):
@@ -280,14 +255,20 @@ def test_sales_report_uses_provided_local_history_for_daily_comparison(tmp_path)
 
 
 def test_quick_detail_requires_shift_price_detail_when_missing(tmp_path):
+    from petrol_station_app.models import OrderWorkbook
+
     workbook = load_order_workbook(FIXTURES / "order_details.xlsx")
+    fuel = workbook.fuel.drop(columns=["本次优惠价(元/升)", "挂牌价(元/升)"])
+    workbook = OrderWorkbook(
+        path=workbook.path, fuel=fuel, recharge=workbook.recharge, store=workbook.store, sheet_names=workbook.sheet_names,
+    )
 
     result = generate_reports(workbook, default_shift_input(), tmp_path)
 
     detail = load_workbook(result["sales_daily"])["快报明细"]
     assert detail["A4"].value == "待录入"
     assert detail["B4"].value == "交接班单价明细"
-    assert "不能直接复原客户快报明细" in detail["H4"].value
+    assert "人工补录单价明细" in detail["H4"].value
 
 
 def test_quick_detail_uses_shift_price_detail_rows(tmp_path):
@@ -340,9 +321,9 @@ def test_payment_report_uses_explicit_non_oil_cash_supplement(tmp_path):
     result = generate_reports(workbook, shift_input, tmp_path)
     payment = load_workbook(result["payment_detail"])["收款明细"]
 
-    assert payment["C11"].value == 891.7
-    assert payment["D11"].value == 891.7
-    assert payment["H11"].value == "人工/POS补录"
+    assert payment["E11"].value == 891.7
+    assert payment["F11"].value == 891.7
+    assert payment["K11"].value == "人工/POS补录"
     assert payment["B18"].value == 891.7
 
 
@@ -370,9 +351,33 @@ def test_shift_handover_uses_shift_report_meter_readings(tmp_path):
     assert shift.cell(16, 8).value == 22
     gun_numbers = [shift.cell(row, 2).value for row in range(6, 17)] + [shift.cell(row, 8).value for row in range(6, 17)]
     assert sorted(no for no in gun_numbers if no is not None) == list(range(1, 23))
-    assert "06-25 08:00:04" in shift["F2"].value
-    # 无漏传、无油罐数据时维持默认提示
-    assert "暂无阻断异常" in shift["A27"].value
+    assert "06-25 08:00:04" in shift["H2"].value
+    # 无漏传时异常提示维持默认文本
+    warning_row = next(row for row in range(1, shift.max_row + 1) if shift.cell(row, 1).value == "异常提示") + 1
+    assert "暂无阻断异常" in shift.cell(warning_row, 1).value
+
+
+def test_shift_handover_marks_optional_measurements_and_warns_negative_system_inventory(tmp_path):
+    from petrol_station_app.supplement_requirements import shift_report_tank_rows
+
+    workbook = load_order_workbook(FIXTURES / "order_details.xlsx")
+    shift_input = _shift_report_input()
+    shift_input["tank_rows"] = shift_report_tank_rows(shift_input["shift_report"])
+
+    result = generate_reports(workbook, shift_input, tmp_path)
+    shift = load_workbook(result["shift_handover"], data_only=True)["油交接班表"]
+
+    tank_section = next(row for row in range(1, shift.max_row + 1) if str(shift.cell(row, 1).value or "").startswith("现场实体油罐库存"))
+    first_tank = tank_section + 2
+    assert shift.cell(first_tank, 3).value == "现场实测（可选）"
+    assert shift.cell(first_tank, 4).value == "现场实测（可选）"
+    assert shift.cell(first_tank, 5).value == -5392273.17
+    assert shift.cell(first_tank, 6).value == 0
+    assert shift.cell(first_tank, 7).value == 0
+    assert shift.cell(first_tank, 8).value == "现场实测（可选）"
+    assert shift.cell(first_tank, 9).value == -5403035.14
+    warning_row = next(row for row in range(1, shift.max_row + 1) if shift.cell(row, 1).value == "异常提示") + 1
+    assert "库存为负" in shift.cell(warning_row, 1).value
 
 
 def test_shift_handover_flags_missed_volume_guns(tmp_path):
@@ -383,7 +388,8 @@ def test_shift_handover_flags_missed_volume_guns(tmp_path):
     result = generate_reports(workbook, shift_input, tmp_path)
     shift = load_workbook(result["shift_handover"])["油交接班表"]
 
-    assert "1号枪漏传油量 3.5 升" in shift["A27"].value
+    warning_row = next(row for row in range(1, shift.max_row + 1) if shift.cell(row, 1).value == "异常提示") + 1
+    assert "1号枪漏传油量 3.5 升" in shift.cell(warning_row, 1).value
 
 
 def test_shift_handover_falls_back_to_manual_gun_rows_without_shift_report(tmp_path):
@@ -396,11 +402,87 @@ def test_shift_handover_falls_back_to_manual_gun_rows_without_shift_report(tmp_p
 
     assert [shift.cell(5, col).value for col in range(1, 6)] == ["品种", "枪号", "接班字码", "交班字码", "走字数"]
     assert [shift.cell(6, col).value for col in range(1, 6)] == ["92#", 1, 100, 160, 60]
-    assert shift.max_column <= 10
+    assert shift.max_column <= 15
+
+
+def test_shift_handover_contains_classified_payment_and_tank_reference_sections(tmp_path):
+    workbook = load_order_workbook(FIXTURES / "order_details.xlsx")
+    shift_input = _shift_report_input(
+        return_oil_supplement={"rows": [{"oil": "92#", "liters": 10}]},
+        payment_review_supplement={"fuel_cash": 100, "fuel_fuyou": 50},
+    )
+    shift_input["shift_report_tank_reference"] = shift_input["shift_report"]["tanks"]
+
+    result = generate_reports(workbook, shift_input, tmp_path)
+    shift = load_workbook(result["shift_handover"], data_only=True)["油交接班表"]
+
+    classified = next(row for row in range(1, shift.max_row + 1) if str(shift.cell(row, 1).value or "").startswith("分类收款明细"))
+    assert shift.cell(classified + 1, 5).value == "分类升数/L"
+    assert shift.cell(classified + 1, 11).value.startswith("分类金额/元")
+    assert [shift.cell(classified + 2, col).value for col in range(5, 10)] == ["现金", "IC卡", "银行卡", "第三方", "其他/待核对"]
+    assert [shift.cell(classified + 2, col).value for col in range(11, 16)] == ["现金", "IC卡", "银行卡", "第三方", "其他/待核对"]
+    assert any("现金·富友人工对账" in str(shift.cell(row, 1).value or "") for row in range(1, shift.max_row + 1))
+
+    entity = next(row for row in range(1, shift.max_row + 1) if str(shift.cell(row, 1).value or "").startswith("现场实体油罐库存"))
+    reference = next(row for row in range(1, shift.max_row + 1) if str(shift.cell(row, 1).value or "").startswith("班报库存参考"))
+    assert entity < reference
+    assert [shift.cell(reference + 1, col).value for col in range(1, 8)] == ["系统槽位", "油品汇总", "起始库存", "本班进油", "调整量", "截止库存", "说明"]
+    assert "并非现场实体罐号" in shift.cell(reference, 1).value
+
+
+def test_shift_handover_formats_large_numbers_and_quarantines_excel_errors(tmp_path):
+    workbook = load_order_workbook(FIXTURES / "order_details.xlsx")
+    shift_input = _shift_report_input()
+    shift_input["shift_report"]["guns"][0].update({
+        "start_volume": 62_997_285.82,
+        "end_volume": "63,001,234.56",
+    })
+    shift_input["shift_report"]["tanks"][0].update({
+        "起始库存": -6_035_872.72,
+        "截止库存": "-6,040,123.45",
+    })
+    shift_input["shift_report"]["tanks"][1].update({
+        "起始库存": "#NAME?",
+        "截止库存": "=A1+1",
+    })
+    shift_input["shift_report_tank_reference"] = shift_input["shift_report"]["tanks"]
+
+    result = generate_reports(workbook, shift_input, tmp_path)
+    shift = load_workbook(result["shift_handover"], data_only=False)["油交接班表"]
+
+    assert shift["D6"].value == 62_997_285.82
+    assert shift["E6"].value == 63_001_234.56
+    assert shift["D6"].number_format == "#,##0.00"
+    assert shift["E6"].number_format == "#,##0.00"
+    for column in ["C", "D", "E", "F", "J", "K"]:
+        assert shift.column_dimensions[column].width >= 18
+
+    reference = next(row for row in range(1, shift.max_row + 1) if str(shift.cell(row, 1).value or "").startswith("班报库存参考"))
+    assert shift.cell(reference + 2, 3).value == -6_035_872.72
+    assert shift.cell(reference + 2, 6).value == -6_040_123.45
+    assert shift.cell(reference + 2, 3).number_format == "#,##0.00"
+    assert shift.cell(reference + 3, 3).value == "待核对"
+    assert shift.cell(reference + 3, 6).value == "待核对"
+    assert shift.cell(reference + 3, 3).data_type != "e"
+    assert shift.cell(reference + 3, 6).data_type != "f"
+
+    warning_row = next(row for row in range(1, shift.max_row + 1) if shift.cell(row, 1).value == "异常提示") + 1
+    warning = str(shift.cell(warning_row, 1).value)
+    assert "#NAME?" in warning
+    assert "=A1+1" in warning
+    assert "起始库存" in warning
+    assert "截止库存" in warning
 
 
 def test_quick_detail_uses_shift_report_oil_sales(tmp_path):
+    from petrol_station_app.models import OrderWorkbook
+
+    # 订单缺少单价字段时，快报明细回退为班报“油品销售统计表”口径
     workbook = load_order_workbook(FIXTURES / "order_details.xlsx")
+    fuel = workbook.fuel.drop(columns=["本次优惠价(元/升)", "挂牌价(元/升)"])
+    workbook = OrderWorkbook(
+        path=workbook.path, fuel=fuel, recharge=workbook.recharge, store=workbook.store, sheet_names=workbook.sheet_names,
+    )
 
     result = generate_reports(workbook, _shift_report_input(), tmp_path)
     detail = load_workbook(result["sales_daily"])["快报明细"]
@@ -417,24 +499,28 @@ def test_quick_detail_uses_shift_report_oil_sales(tmp_path):
 
 def test_sales_report_shows_dual_volume_calibers_from_shift_report(tmp_path):
     workbook = load_order_workbook(FIXTURES / "order_details.xlsx")
+    shift_input = _shift_report_input()
+    shift_input["system_shift_report_basis"] = True
 
-    result = generate_reports(workbook, _shift_report_input(), tmp_path)
+    result = generate_reports(workbook, shift_input, tmp_path)
     sales = load_workbook(result["sales_daily"])["销售快报"]
 
-    assert sales["A18"].value == "销量口径对照（油机毛走字 / 净销量 / 订单口径）"
-    assert [sales.cell(19, col).value for col in range(1, 9)] == ["油品", "油机毛走字/L", "回罐补录/L", "净销量/L", "订单口径/L", "差异(毛-订单)/L", "差异(净-订单)/L", "口径说明"]
+    assert sales["A18"].value == "销量口径对照（订单销量 / 泵码毛走字 / 泵码净销量）"
+    assert [sales.cell(19, col).value for col in range(1, 9)] == ["油品", "泵码毛走字/L", "回罐修订/L", "泵码净销量/L", "订单销量/L", "差异(毛-订单)/L", "差异(净-订单)/L", "口径说明"]
     assert sales["A20"].value == "0#"
     assert sales["B20"].value == 381.52
-    assert sales["C20"].value == "未补录"
+    assert sales["C20"].value == 0
     assert sales["D20"].value == 381.52
-    assert sales["H20"].value == "回罐未补录，净销量=毛走字"
+    assert sales["H20"].value == "系统班报口径，无额外回罐修订"
     assert sales["A21"].value == "92#"
     assert sales["B21"].value == 10761.97
     assert sales["F21"].value == round(10761.97 - sales["E21"].value, 2)
     assert sales["A23"].value == "合计"
     assert sales["B23"].value == 17124.09
     assert sales["D23"].value == 17124.09
-    assert "口径对照" in sales["A16"].value
+    assert "销售日报主表固定使用订单销量" in sales["A16"].value
+    assert "净差异 +1,008.41 L" in sales["A16"].value
+    assert "不改写订单销量和销售额" in sales["A16"].value
 
 
 def test_sales_report_net_volume_deducts_returned_supplement(tmp_path):
@@ -449,7 +535,107 @@ def test_sales_report_net_volume_deducts_returned_supplement(tmp_path):
     assert sales["B21"].value == 10761.97
     assert sales["C21"].value == 10
     assert sales["D21"].value == 10751.97
-    assert sales["H21"].value == "净销量=毛走字-回罐补录"
+    assert sales["H21"].value == "净销量=毛走字-人工回罐修订"
     assert sales["B23"].value == 17124.09
     assert sales["C23"].value == 10
     assert sales["D23"].value == 17114.09
+
+
+def test_payment_report_writes_order_numbers_as_text(tmp_path):
+    workbook = load_order_workbook(FIXTURES / "order_details.xlsx")
+
+    result = generate_reports(workbook, default_shift_input(), tmp_path)
+
+    payment_sheet = load_workbook(result["payment_detail"])["收款明细"]
+    order_cell = payment_sheet["A24"]
+    assert isinstance(order_cell.value, str)
+    assert order_cell.value
+    assert order_cell.number_format == "@"
+
+
+def test_payment_report_coerces_numeric_order_numbers_without_scientific_notation(tmp_path):
+    import pandas as pd
+
+    from petrol_station_app.models import OrderWorkbook
+
+    workbook = load_order_workbook(FIXTURES / "order_details.xlsx")
+    store = workbook.store.copy()
+    store["订单号"] = [2.0202606286410805e19] * len(store)
+    workbook = OrderWorkbook(
+        path=workbook.path,
+        fuel=workbook.fuel,
+        recharge=workbook.recharge,
+        store=store,
+        sheet_names=workbook.sheet_names,
+    )
+
+    result = generate_reports(workbook, default_shift_input(), tmp_path)
+
+    payment_sheet = load_workbook(result["payment_detail"])["收款明细"]
+    order_cell = payment_sheet["A24"]
+    assert isinstance(order_cell.value, str)
+    assert "E+" not in order_cell.value.upper()
+    assert order_cell.value.isdigit()
+
+
+def test_nearby_price_groups_use_full_span_instead_of_chaining():
+    from petrol_station_app.reports import _nearby_price_groups
+
+    assert _nearby_price_groups([6.48, 6.49, 6.50, 6.53]) == [[6.48, 6.49, 6.50], [6.53]]
+    assert _nearby_price_groups([6.48, 6.50, 6.52]) == [[6.48, 6.50], [6.52]]
+
+
+def test_quick_detail_auto_price_tiers_from_order_workbook(tmp_path):
+    from petrol_station_app.analytics import build_dashboard_summary
+
+    workbook = load_order_workbook(FIXTURES / "order_details.xlsx")
+
+    result = generate_reports(
+        workbook,
+        {**default_shift_input(), "station_name": "测试档位站-自动", "business_date": "2030-01-06"},
+        tmp_path,
+    )
+
+    detail = load_workbook(result["sales_daily"])["快报明细"]
+    assert [detail.cell(3, col).value for col in range(1, 10)] == [
+        "项目", "单价", "今日销量/L", "吨数/T", "前日销量/L", "较前日增减", "订单数", "累计吨数", "口径说明",
+    ]
+    # 92# 最低档位：2 单 / 60.62 升；无历史时前日与增减显示待导入历史
+    assert detail["A4"].value == "92#"
+    assert detail["B4"].value == 5.93
+    assert detail["C4"].value == 60.62
+    assert detail["G4"].value == 2
+    assert detail["E4"].value == "待导入历史"
+    assert detail["F4"].value == "待导入历史"
+    assert detail["I4"].value == "订单明细·相近单价归并（≤0.02元）"
+    # 合计行销量与经营摘要口径一致
+    total_row = detail.max_row
+    assert detail.cell(total_row, 1).value == "合计"
+    assert detail.cell(total_row, 3).value == build_dashboard_summary(workbook).total_volume_liters
+
+
+def test_quick_detail_fills_previous_day_and_cumulative_from_imported_history(tmp_path):
+    from petrol_station_app.storage import record_order_import
+
+    station = "测试档位站-历史"
+    previous_workbook = load_order_workbook(FIXTURES / "order_details.xlsx")
+    record_order_import("prev.xlsx", "tier-history-prev-1", tmp_path / "prev.xlsx", {"2030-02-09": previous_workbook}, station)
+
+    today_workbook = load_order_workbook(FIXTURES / "order_details.xlsx")
+    result = generate_reports(
+        today_workbook,
+        {**default_shift_input(), "station_name": station, "business_date": "2030-02-10"},
+        tmp_path,
+    )
+
+    detail = load_workbook(result["sales_daily"])["快报明细"]
+    # 前一日同档位 92# 5.93 卖了 60.62 升，今日同量 → 增减 0
+    assert detail["A4"].value == "92#"
+    assert detail["B4"].value == 5.93
+    assert detail["E4"].value == 60.62
+    assert detail["F4"].value == 0
+    # 累计吨数 = (前日 10053.66 + 今日 10053.66) × 92# 密度 0.75 / 1000
+    assert detail["H4"].value == round(10053.66 * 2 * 0.75 / 1000, 4)
+    total_row = detail.max_row
+    assert detail.cell(total_row, 5).value == 16115.68
+    assert detail.cell(total_row, 9).value == "前日与累计按已导入历史计算"

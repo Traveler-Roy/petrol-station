@@ -33,10 +33,10 @@ def default_shift_input(settings: dict[str, Any] | None = None) -> dict[str, Any
         for gun_no, oil in sorted(GUN_OIL_MAP.items())
     ]
     tank_defaults = config.get("tank_map") or [
-        {"tank_no": 1, "oil": "柴油"},
-        {"tank_no": 1, "oil": "92#"},
+        # 以客户现场液位仪（SS160 PLUS）实体罐为准；班报"罐号"只是油品槽位
+        {"tank_no": 1, "oil": "0#"},
         {"tank_no": 2, "oil": "92#"},
-        {"tank_no": 3, "oil": "92#"},
+        {"tank_no": 3, "oil": "0#"},
         {"tank_no": 4, "oil": "95#"},
     ]
     return {
@@ -94,24 +94,54 @@ def calculate_gun_rows(rows: list[dict[str, Any]]) -> tuple[list[dict[str, Any]]
 def calculate_tank_rows(
     rows: list[dict[str, Any]], sales_by_oil: dict[str, float], warning_threshold: float = 100.0
 ) -> tuple[list[dict[str, Any]], list[str]]:
+    """Calculate inventory differences once per oil, never once per same-oil tank."""
     warnings: list[str] = []
     calculated: list[dict[str, Any]] = []
+    grouped: dict[str, list[dict[str, Any]]] = {}
+    order: list[str] = []
     for row in rows:
         oil = str(row.get("oil", ""))
         sales_key = "0#" if oil == "柴油" else oil
-        required = [row.get("opening_liters"), row.get("closing_liters")]
-        if any(value in (None, "") for value in required):
-            calculated.append({**row, "expected_closing_liters": None, "difference_liters": None, "pending": True})
+        if sales_key not in grouped:
+            grouped[sales_key] = []
+            order.append(sales_key)
+        grouped[sales_key].append(row)
+
+    for sales_key in order:
+        oil_rows = grouped[sales_key]
+        complete = all(
+            row.get("opening_liters") not in (None, "") and row.get("closing_liters") not in (None, "")
+            for row in oil_rows
+        )
+        for row in oil_rows:
+            pending = row.get("opening_liters") in (None, "") or row.get("closing_liters") in (None, "")
+            calculated.append({**row, "expected_closing_liters": None, "difference_liters": None, "pending": pending})
+            if not pending and (_num(row.get("opening_liters")) < 0 or _num(row.get("closing_liters")) < 0):
+                warnings.append(f"{row.get('tank_no')}号罐库存为负，请核对油罐库存初始化或液位仪数据。")
+        if not complete:
             continue
+
         expected = _round(
-            _num(row.get("opening_liters"))
-            + _num(row.get("incoming_liters"))
-            + _num(row.get("transfer_liters"))
+            sum(_num(row.get("opening_liters")) + _num(row.get("incoming_liters")) + _num(row.get("transfer_liters")) for row in oil_rows)
             - _num(sales_by_oil.get(sales_key, 0))
         )
-        difference = _round(expected - _num(row.get("closing_liters")))
-        item = {**row, "expected_closing_liters": expected, "difference_liters": difference, "pending": False}
-        calculated.append(item)
+        closing = _round(sum(_num(row.get("closing_liters")) for row in oil_rows))
+        difference = _round(expected - closing)
+        if len(oil_rows) == 1:
+            calculated[-1].update({"expected_closing_liters": expected, "difference_liters": difference, "pending": False})
+        else:
+            calculated.append({
+                "tank_no": "品种合计",
+                "oil": sales_key,
+                "opening_liters": _round(sum(_num(row.get("opening_liters")) for row in oil_rows)),
+                "incoming_liters": _round(sum(_num(row.get("incoming_liters")) for row in oil_rows)),
+                "transfer_liters": _round(sum(_num(row.get("transfer_liters")) for row in oil_rows)),
+                "closing_liters": closing,
+                "expected_closing_liters": expected,
+                "difference_liters": difference,
+                "pending": False,
+                "aggregate": True,
+            })
         if abs(difference) > warning_threshold:
-            warnings.append(f"{row.get('tank_no')}号罐库存差异 {difference} 升，请复核液位仪读数。")
+            warnings.append(f"{sales_key}油罐汇总库存差异 {difference} 升，请复核液位仪读数。")
     return calculated, warnings

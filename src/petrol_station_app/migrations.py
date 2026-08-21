@@ -20,7 +20,7 @@ from uuid import uuid4
 from .paths import application_root
 
 
-CURRENT_SCHEMA_VERSION = 1
+CURRENT_SCHEMA_VERSION = 3
 
 _MIGRATION_1_SECURITY_TABLES = """
 CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -54,9 +54,42 @@ CREATE INDEX IF NOT EXISTS idx_security_audit_created_at ON security_audit_event
 CREATE INDEX IF NOT EXISTS idx_security_audit_action ON security_audit_events(action);
 """
 
+_MIGRATION_2_CUSTOMER_INTELLIGENCE = """
+CREATE TABLE IF NOT EXISTS customer_daily_metrics (
+    station_name TEXT NOT NULL,
+    business_date TEXT NOT NULL,
+    customer_id TEXT NOT NULL,
+    order_count INTEGER NOT NULL DEFAULT 0,
+    paid_amount REAL NOT NULL DEFAULT 0,
+    volume_liters REAL NOT NULL DEFAULT 0,
+    max_order_amount REAL NOT NULL DEFAULT 0,
+    first_payment_time TEXT NOT NULL DEFAULT '',
+    last_payment_time TEXT NOT NULL DEFAULT '',
+    latest_phone TEXT NOT NULL DEFAULT '',
+    latest_card TEXT NOT NULL DEFAULT '',
+    latest_plate TEXT NOT NULL DEFAULT '',
+    PRIMARY KEY (station_name, business_date, customer_id)
+);
+CREATE INDEX IF NOT EXISTS idx_customer_daily_metrics_station_customer
+    ON customer_daily_metrics(station_name, customer_id, business_date);
+
+CREATE TABLE IF NOT EXISTS customer_intelligence_state (
+    station_name TEXT PRIMARY KEY,
+    source_signature TEXT NOT NULL DEFAULT '',
+    updated_at TEXT NOT NULL DEFAULT ''
+);
+"""
+
+_MIGRATION_3_REMOVE_LOCAL_PIN = """
+DROP TABLE IF EXISTS station_pin_credentials;
+DROP TABLE IF EXISTS security_audit_events;
+"""
+
 # (目标版本, 描述, 在工作副本上执行的 SQL)
 MIGRATIONS: list[tuple[int, str, str]] = [
     (1, "安全能力：站长 PIN 凭据、安全审计事件、迁移版本表", _MIGRATION_1_SECURITY_TABLES),
+    (2, "客户经营模型：按日增量客户聚合与同步状态", _MIGRATION_2_CUSTOMER_INTELLIGENCE),
+    (3, "本地可信模式：移除站长 PIN 凭据与安全审计", _MIGRATION_3_REMOVE_LOCAL_PIN),
 ]
 
 

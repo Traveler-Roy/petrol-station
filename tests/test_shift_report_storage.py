@@ -86,6 +86,28 @@ def test_same_day_reimport_replaces_and_logs(monkeypatch, tmp_path):
     assert "2026.6.29.xlsx" in replacement["detail"]
 
 
+def test_replacing_shift_report_invalidates_reports_built_from_previous_shift(monkeypatch, tmp_path):
+    _isolated_runtime(monkeypatch, tmp_path)
+    station = "班报替换失效站"
+    storage.record_shift_report_import(
+        "旧班报.xlsx", "old-shift", REPORT_0625, load_shift_report(REPORT_0625), station_name=station
+    )
+    report_batch = storage.record_business_day_report_batch(
+        "2026-06-25", {"sales_daily": tmp_path / "old.xlsx"}, station, "orders_and_shift"
+    )
+
+    storage.record_shift_report_import(
+        "新班报.xlsx", "new-shift", REPORT_0629, load_shift_report(REPORT_0629),
+        business_date="2026-06-25", station_name=station,
+    )
+
+    with storage.connect() as connection:
+        row = connection.execute(
+            "SELECT needs_regeneration FROM report_batches WHERE id = ?", (report_batch,)
+        ).fetchone()
+    assert row["needs_regeneration"] == 1
+
+
 def test_file_hash_dedup_is_scoped_per_station(monkeypatch, tmp_path):
     _isolated_runtime(monkeypatch, tmp_path)
     report = load_shift_report(REPORT_0625)
@@ -146,18 +168,15 @@ def test_delete_shift_report_invalidates_only_new_current_station_reports(monkey
     deleted = storage.delete_shift_report_import(imported["import_id"], "站点甲")
 
     assert deleted is not None
-    assert deleted["reports_invalidated"] == 1
+    assert deleted["reports_invalidated"] == 2
     assert storage.business_day_state("2026-06-25", "站点甲") == {"status": "open", "shift_report_mode": "pending"}
     with storage.connect() as connection:
         rows = connection.execute(
             "SELECT id, needs_regeneration FROM report_batches WHERE id IN (?, ?, ?) ORDER BY id",
             (old_batch, new_batch, other_station_batch),
         ).fetchall()
-    assert {int(row["id"]): int(row["needs_regeneration"]) for row in rows} == {
-        old_batch: 1,
-        new_batch: 1,
-        other_station_batch: 0,
-    }
+    # 本站已生成报表随删除一并清理；其他站点的报表批次保留且不受影响
+    assert [(int(row["id"]), int(row["needs_regeneration"])) for row in rows] == [(other_station_batch, 0)]
 
 
 def test_confirm_shift_report_marks_business_day_confirmed(monkeypatch, tmp_path):
@@ -189,6 +208,54 @@ def _activate_station(station: str) -> dict:
     settings["active_station"] = station
     assert client.put("/api/settings/station", json={"settings": settings}).status_code == 200
     return original
+
+
+def test_payment_review_requires_valid_amounts_or_explicit_no_change():
+    """payment_review 不能被空/非法记录绕过：保存校验 + 正式门槛校验。"""
+    from petrol_station_app.app import _valid_payment_review
+
+    # 单元层：成员资格不算数，必须是有效确认
+    assert _valid_payment_review(None) is False
+    assert _valid_payment_review({}) is False
+    assert _valid_payment_review({"data": {}}) is False
+    assert _valid_payment_review({"data": {"confirmed_without_changes": True}}) is True
+    # “无需修改”却带了覆盖金额 → 矛盾，拒绝
+    assert _valid_payment_review({"data": {"confirmed_without_changes": True, "fuel_cash": 100}}) is False
+    assert _valid_payment_review({"data": {"fuel_cash": 100}}) is True
+    assert _valid_payment_review({"data": {"fuel_cash": -5}}) is False
+    assert _valid_payment_review({"data": {"fuel_cash": "abc"}}) is False
+    assert _valid_payment_review({"data": {"fuel_cash": float("nan")}}) is False
+
+    # 接口层：非法记录无法保存
+    station = f"对账校验-{uuid4().hex[:8]}"
+    original = _activate_station(station)
+    try:
+        with ORDER_DETAILS.open("rb") as file:
+            assert client.post(
+                "/api/orders/import",
+                data={"station": station},
+                files=[("files", ("order_details.xlsx", file, XLSX_MIME))],
+            ).status_code == 200
+
+        empty = client.put(
+            "/api/business-days/2026-06-25/supplements/payment_review",
+            json={"data": {}, "recorded_by": "财务"},
+        )
+        assert empty.status_code == 400
+
+        negative = client.put(
+            "/api/business-days/2026-06-25/supplements/payment_review",
+            json={"data": {"fuel_cash": -1}, "recorded_by": "财务"},
+        )
+        assert negative.status_code == 400
+
+        valid = client.put(
+            "/api/business-days/2026-06-25/supplements/payment_review",
+            json={"data": {"fuel_cash": 1097.0}, "recorded_by": "财务"},
+        )
+        assert valid.status_code == 200
+    finally:
+        storage.save_station_settings(original)
 
 
 def test_shift_report_api_import_list_confirm_and_delete():
@@ -260,6 +327,63 @@ def test_shift_report_api_import_list_confirm_and_delete():
         storage.save_station_settings(original)
 
 
+def test_order_deletion_keeps_shift_only_day_manageable_until_shift_is_deleted():
+    station = f"独立删除-{uuid4().hex[:8]}"
+    original = _activate_station(station)
+    try:
+        with REPORT_0625.open("rb") as file:
+            shift_import = client.post(
+                "/api/shift-reports/import",
+                data={"station": station},
+                files=[("files", ("班报.xlsx", file, XLSX_MIME))],
+            )
+        assert shift_import.status_code == 200
+        shift_id = shift_import.json()["files"][0]["import"]["import_id"]
+
+        with ORDER_DETAILS.open("rb") as file:
+            order_import = client.post(
+                "/api/orders/import",
+                data={"station": station},
+                files=[("files", ("订单.xlsx", file, XLSX_MIME))],
+            )
+        assert order_import.status_code == 200
+        order_batch = next(
+            batch for batch in client.get("/api/imports").json()["batches"]
+            if batch["kind"] == "order"
+        )
+
+        deleted_order = client.delete(f"/api/imports/{order_batch['id']}")
+        assert deleted_order.status_code == 200
+
+        history = client.get("/api/business-day-history").json()["days"]
+        remaining = next(day for day in history if day["business_date"] == "2026-06-25")
+        assert remaining["order_count"] == 0
+        assert remaining["has_shift_report"] is True
+        assert remaining["summary"] is None
+
+        detail = client.get("/api/business-days/2026-06-25/history-detail")
+        assert detail.status_code == 200
+        assert detail.json()["summary"] is None
+        assert [source["kind"] for source in detail.json()["source_batches"]] == ["shift_report"]
+
+        deleted_shift = client.delete(f"/api/imports/{shift_id}")
+        assert deleted_shift.status_code == 200
+        assert "2026-06-25" not in {
+            day["business_date"] for day in client.get("/api/business-day-history").json()["days"]
+        }
+
+        with REPORT_0625.open("rb") as file:
+            reimported = client.post(
+                "/api/shift-reports/import",
+                data={"station": station},
+                files=[("files", ("班报.xlsx", file, XLSX_MIME))],
+            )
+        assert reimported.status_code == 200
+        assert reimported.json()["files"][0]["import"]["file_duplicate"] is False
+    finally:
+        storage.save_station_settings(original)
+
+
 def test_shift_report_import_rejects_order_details_file():
     station = f"班报拒绝-{uuid4().hex[:8]}"
     with ORDER_DETAILS.open("rb") as file:
@@ -308,6 +432,17 @@ def test_formal_report_generation_after_shift_report_confirm():
         confirmed = client.post(f"/api/business-days/2026-06-25/confirm-shift-report", json={"confirmed_by": "站长"})
         assert confirmed.status_code == 200
 
+        # 班报确认后仍需现金·富友对账确认
+        still_blocked = client.post("/api/reports/generate", json={"business_date": "2026-06-25", "mode": "formal"})
+        assert still_blocked.status_code == 409
+        assert "现金·富友对账" in still_blocked.json()["detail"]
+
+        reviewed = client.put(
+            "/api/business-days/2026-06-25/supplements/payment_review",
+            json={"data": {"confirmed_without_changes": True}, "recorded_by": "财务"},
+        )
+        assert reviewed.status_code == 200
+
         generated = client.post("/api/reports/generate", json={"business_date": "2026-06-25", "mode": "formal"})
         assert generated.status_code == 200
 
@@ -317,8 +452,11 @@ def test_formal_report_generation_after_shift_report_confirm():
         shift = load_workbook(files["shift_handover"])["油交接班表"]
         assert [shift.cell(6, col).value for col in range(1, 7)] == ["92#", 1, 7.93, 191707.65, 192014.43, 306.78]
         detail = load_workbook(files["sales_daily"])["快报明细"]
+        # 快报明细按订单“本次优惠价”自动归档为 油品×单价档位
+        assert detail["A3"].value == "项目"
         assert detail["A4"].value == "92#"
-        assert detail["B4"].value == 7.93
+        assert detail["B4"].value == 5.93
+        assert detail["I4"].value == "订单明细·相近单价归并（≤0.02元）"
         sales = load_workbook(files["sales_daily"])["销售快报"]
         assert sales["B23"].value == 17124.09
 
@@ -333,7 +471,12 @@ def test_formal_report_generation_after_shift_report_confirm():
         assert after_delete["shift_report"] is None
         assert after_delete["business_day_status"] == "open"
         assert after_delete["shift_report_mode"] == "pending"
-        assert after_delete["latest_report"]["needs_regeneration"] is True
+        # 已生成报表随删除一并清理（数据库登记与磁盘文件），可重新导入后重新生成
+        assert after_delete["latest_report"]["generated"] is False
+        assert after_delete["latest_report"]["needs_regeneration"] is False
+        assert after_delete["latest_report"]["files"] == {}
+        for path in files.values():
+            assert not Path(path).exists()
         # workflow-state.js maps an order day with no shift report back to step 2.
         assert after_delete["summary"]
     finally:
@@ -359,6 +502,16 @@ def test_order_only_report_requires_explicit_skip_and_is_invalidated_by_later_sh
         assert skipped.status_code == 200
         assert skipped.json()["shift_report_mode"] == "skipped"
 
+        # 仅订单出报同样需要现金·富友对账确认
+        still_blocked = client.post("/api/reports/generate", json={"business_date": "2026-06-25", "mode": "formal"})
+        assert still_blocked.status_code == 409
+
+        reviewed = client.put(
+            "/api/business-days/2026-06-25/supplements/payment_review",
+            json={"data": {"confirmed_without_changes": True}, "recorded_by": "财务"},
+        )
+        assert reviewed.status_code == 200
+
         generated = client.post("/api/reports/generate", json={"business_date": "2026-06-25", "mode": "formal"})
         assert generated.status_code == 200
         assert generated.json()["report_basis"] == "orders_only"
@@ -379,6 +532,214 @@ def test_order_only_report_requires_explicit_skip_and_is_invalidated_by_later_sh
         after_shift = client.get("/api/business-days/2026-06-25").json()
         assert after_shift["shift_report_mode"] == "available"
         assert after_shift["latest_report"]["needs_regeneration"] is True
+        assert after_shift["latest_report"]["generated"] is False
+        assert after_shift["latest_report"]["files"] == {}
+    finally:
+        storage.save_station_settings(original)
+
+
+def test_system_shift_report_satisfies_handover_requirements_and_report_values():
+    station = f"自动班报站-{uuid4().hex[:8]}"
+    original = _activate_station(station)
+    try:
+        with ORDER_DETAILS.open("rb") as file:
+            orders = client.post(
+                "/api/orders/import",
+                data={"station": station},
+                files=[("files", ("order_details.xlsx", file, XLSX_MIME))],
+            )
+        assert orders.status_code == 200
+        with REPORT_0625.open("rb") as file:
+            imported = client.post(
+                "/api/shift-reports/import",
+                data={"station": station},
+                files=[("files", ("2026.6.25.xlsx", file, XLSX_MIME))],
+            )
+        assert imported.status_code == 200
+
+        day = client.get("/api/business-days/2026-06-25")
+        assert day.status_code == 200
+        requirements = {item["key"]: item for item in day.json()["supplement_requirements"]}
+        assert requirements["return_oil"]["status"] == "auto"
+        assert requirements["shift_cash"]["status"] == "missing"
+        assert requirements["shift_cash"]["label"] == "交班表现金"
+        assert requirements["shift_cash"]["value_summary"] == "实际交班现金尚未录入"
+        # 现金·富友未对账：恒为 missing 并给出系统参考值；payload 带出拆分预览
+        assert requirements["payment_review"]["status"] == "missing"
+        assert requirements["payment_review"]["source_label"] == "需人工对账"
+        preview = day.json()["payment_preview"]
+        assert preview["by_payment_method"]["油品销售"]["富友收款"] >= 0
+        assert preview["volume_dual"]["order_liters"] > 0
+        assert preview["volume_dual"]["meter_liters"] > 0
+        assert preview["volume_dual"]["delta"] == round(
+            preview["volume_dual"]["meter_liters"] - preview["volume_dual"]["order_liters"], 2
+        )
+
+        # 对账确认后：requirement 变 saved，正式报表放行
+        reviewed = client.put(
+            "/api/business-days/2026-06-25/supplements/payment_review",
+            json={"data": {"fuel_cash": 1097.0, "fuel_fuyou": 640.37}, "recorded_by": "财务"},
+        )
+        assert reviewed.status_code == 200
+        day2 = client.get("/api/business-days/2026-06-25").json()
+        assert {item["key"]: item for item in day2["supplement_requirements"]}["payment_review"]["status"] == "saved"
+
+        generated = client.post("/api/reports/generate", json={"business_date": "2026-06-25", "mode": "preview"})
+        assert generated.status_code == 200
+        from openpyxl import load_workbook
+
+        files = {item["type"]: item["path"] for item in generated.json()["files"]}
+        payment = load_workbook(files["payment_detail"], data_only=True)["收款明细"]
+        assert payment["H9"].value == 0
+        assert payment["I9"].value == 138343.4
+        assert payment["J9"].value == "待录入"
+        assert "现金·富友按人工对账值" in payment["K9"].value
+        # 拆分表现金/富友按人工对账值
+        assert payment["B16"].value == 1097.0
+        assert payment["D16"].value == 640.37
+        # 已完成对账：待补录区不再列出现金·富友，但实体罐库存仍需现场录入
+        pending_header = next(row for row in range(1, payment.max_row + 1) if payment.cell(row, 1).value == "待补录数据")
+        pending_labels = [payment.cell(row, 1).value for row in range(pending_header + 2, payment.max_row + 1)]
+        assert "现金·富友对账" not in pending_labels
+        assert "油罐库存" in pending_labels
+    finally:
+        storage.save_station_settings(original)
+
+
+def test_report_preview_sales_and_handover_models_match_generated_reports():
+    station = f"预览三表站-{uuid4().hex[:8]}"
+    original = _activate_station(station)
+    try:
+        with ORDER_DETAILS.open("rb") as file:
+            orders = client.post(
+                "/api/orders/import",
+                data={"station": station},
+                files=[("files", ("order_details.xlsx", file, XLSX_MIME))],
+            )
+        assert orders.status_code == 200
+        with REPORT_0625.open("rb") as file:
+            imported = client.post(
+                "/api/shift-reports/import",
+                data={"station": station},
+                files=[("files", ("2026.6.25.xlsx", file, XLSX_MIME))],
+            )
+        assert imported.status_code == 200
+
+        preview = client.get("/api/business-days/2026-06-25/report-preview")
+        assert preview.status_code == 200
+        payload = preview.json()
+        sales = payload["sales"]
+        handover = payload["handover"]
+        # 三类报表模型齐备；油罐行来自站点实体罐配置
+        assert [block for block in sales if block.endswith("_block")] == ["summary_block", "comparison_block", "price_block"]
+        assert sales["summary_cards"][0]["label"] == "订单销量"
+        assert sales["volume_caliber"]["primary_label"] == "订单销量"
+        assert sales["volume_caliber"]["meter_available"] is True
+        assert sales["volume_caliber"]["meter_gross"] == 17124.09
+        assert sales["volume_caliber"]["meter_net"] == 17124.09
+        assert sales["volume_caliber"]["net_delta"] == round(
+            17124.09 - sales["volume_caliber"]["primary_value"], 2
+        )
+        assert "不改写订单销量" in sales["volume_caliber"]["note"]
+        assert [block for block in handover if block.endswith("_block")] == ["gun_block", "classified_block", "classified_reference_block", "tank_block", "reference_block"]
+        assert len(handover["gun_block"]["rows"]) == 22
+        assert len(handover["tank_block"]["rows"]) == 4
+        assert all(cell["editable"] for row in handover["tank_block"]["rows"] for cell in row if cell["key"])
+        assert handover["reference_block"]["rows"], "班报油罐参考应保留系统槽位汇总"
+
+        generated = client.post("/api/reports/generate", json={"business_date": "2026-06-25", "mode": "preview"})
+        assert generated.status_code == 200
+        from openpyxl import load_workbook
+
+        files = {item["type"]: item["path"] for item in generated.json()["files"]}
+        sales_sheet = load_workbook(files["sales_daily"], data_only=True)["销售快报"]
+        for index, row in enumerate(sales["summary_block"]["rows"]):
+            excel_row = 9 + index
+            assert row[0]["value"] == sales_sheet.cell(excel_row, 1).value
+            assert row[1]["value"] == sales_sheet.cell(excel_row, 2).value
+
+        handover_sheet = load_workbook(files["shift_handover"], data_only=True)["油交接班表"]
+        tank_header_row = next(
+            row for row in range(1, handover_sheet.max_row + 1)
+            if handover_sheet.cell(row, 1).value == "现场实体油罐库存（罐号与品种以站点设置为准）"
+        ) + 1
+        reference_row = next(
+            (row for row in range(tank_header_row, handover_sheet.max_row + 1)
+             if str(handover_sheet.cell(row, 1).value or "").startswith("班报库存参考")),
+            handover_sheet.max_row + 1,
+        )
+        excel_tanks = {
+            (handover_sheet.cell(row, 1).value, handover_sheet.cell(row, 2).value): row
+            for row in range(tank_header_row + 1, reference_row)
+            if handover_sheet.cell(row, 2).value in ("92#", "95#", "0#", "柴油")
+            and handover_sheet.cell(row, 1).value not in (None, "品种合计")
+        }
+        assert len(excel_tanks) == 4
+        for row in handover["tank_block"]["rows"]:
+            key = (row[0]["value"], row[1]["value"])
+            excel_row = excel_tanks[key]
+            assert row[4]["value"] == handover_sheet.cell(excel_row, 5).value  # 接班净油升数
+            assert row[8]["value"] == handover_sheet.cell(excel_row, 9).value  # 交班净油升数
+    finally:
+        storage.save_station_settings(original)
+
+
+def test_report_preview_model_matches_generated_payment_report():
+    station = f"预览模型站-{uuid4().hex[:8]}"
+    original = _activate_station(station)
+    try:
+        with ORDER_DETAILS.open("rb") as file:
+            orders = client.post(
+                "/api/orders/import",
+                data={"station": station},
+                files=[("files", ("order_details.xlsx", file, XLSX_MIME))],
+            )
+        assert orders.status_code == 200
+        with REPORT_0625.open("rb") as file:
+            imported = client.post(
+                "/api/shift-reports/import",
+                data={"station": station},
+                files=[("files", ("2026.6.25.xlsx", file, XLSX_MIME))],
+            )
+        assert imported.status_code == 200
+        reviewed = client.put(
+            "/api/business-days/2026-06-25/supplements/payment_review",
+            json={"data": {"fuel_cash": 1097.0, "fuel_fuyou": 640.37}, "recorded_by": "财务"},
+        )
+        assert reviewed.status_code == 200
+
+        preview = client.get("/api/business-days/2026-06-25/report-preview")
+        assert preview.status_code == 200
+        payload = preview.json()
+        assert payload["business_date"] == "2026-06-25"
+        assert payload["station_name"] == station
+        payment_model = payload["payment"]
+        fuel_summary = payment_model["summary_block"]["rows"][0]
+        editable = {cell["key"]: cell for cell in fuel_summary if cell["key"]}
+        assert editable["shift_cash"]["editable"] is True
+        split = {cell["key"]: cell for cell in payment_model["split_block"]["rows"][0] if cell["key"]}
+        assert split["split.油品销售.现金"]["value"] == 1097.0
+        assert split["split.油品销售.富友收款"]["value"] == 640.37
+
+        generated = client.post("/api/reports/generate", json={"business_date": "2026-06-25", "mode": "preview"})
+        assert generated.status_code == 200
+        from openpyxl import load_workbook
+
+        files = {item["type"]: item["path"] for item in generated.json()["files"]}
+        sheet = load_workbook(files["payment_detail"], data_only=True)["收款明细"]
+        assert fuel_summary[4]["value"] == sheet["E9"].value
+        assert fuel_summary[5]["value"] == sheet["F9"].value
+        assert split["split.油品销售.现金"]["value"] == sheet["B16"].value
+        assert split["split.油品销售.富友收款"]["value"] == sheet["D16"].value
+        # 拆分表合计行：每个渠道列求和，预览模型与 Excel 一致
+        split_total = payment_model["split_block"]["total_row"]
+        assert split_total[0]["value"] == "合计"
+        assert sheet["A19"].value == "合计"
+        assert split_total[1]["value"] == sheet["B19"].value
+        assert split_total[3]["value"] == sheet["D19"].value
+        assert split_total[1]["value"] == round(
+            sum(row[1]["value"] for row in payment_model["split_block"]["rows"]), 2
+        )
     finally:
         storage.save_station_settings(original)
 
@@ -404,13 +765,19 @@ def test_return_oil_supplement_deducts_net_volume_in_generated_report():
 
         saved = client.put(
             "/api/business-days/2026-06-25/supplements/return_oil",
-            json={"data": {"rows": [{"oil": "92#", "liters": 10}, {"oil": "95#", "liters": 5}]}, "recorded_by": "站长"},
+            json={
+                "data": {
+                    "rows": [{"oil": "92#", "liters": 10}, {"oil": "95#", "liters": 5}],
+                    "handover_person": "王班长",
+                },
+                "recorded_by": "李记账",
+            },
         )
         assert saved.status_code == 200
         assert saved.json()["supplement"]["data"]["rows"][0]["liters"] == 10
 
         day = client.get("/api/business-days/2026-06-25")
-        assert day.json()["supplements"]["return_oil"]["recorded_by"] == "站长"
+        assert day.json()["supplements"]["return_oil"]["recorded_by"] == "李记账"
 
         generated = client.post("/api/reports/generate", json={"business_date": "2026-06-25", "mode": "preview"})
         assert generated.status_code == 200
@@ -419,6 +786,12 @@ def test_return_oil_supplement_deducts_net_volume_in_generated_report():
 
         files = {item["type"]: item["path"] for item in generated.json()["files"]}
         sales = load_workbook(files["sales_daily"])["销售快报"]
+        shift = load_workbook(files["shift_handover"])["油交接班表"]
+        signature_row = next(row for row in range(1, shift.max_row + 1) if shift.cell(row, 1).value == "交班班长")
+        assert shift.cell(signature_row, 2).value == "王班长"
+        assert shift.cell(signature_row, 8).value == "李记账"
+        assert shift.cell(signature_row, 4).value == "待签字"
+        assert shift.cell(signature_row, 6).value == "待签字"
         # 按油品补录的回罐映射到该油品第一把枪，净销量 = 毛走字 - 回罐补录
         assert sales["A21"].value == "92#"
         assert sales["B21"].value == 10761.97
@@ -430,6 +803,160 @@ def test_return_oil_supplement_deducts_net_volume_in_generated_report():
         assert sales["B23"].value == 17124.09
         assert sales["C23"].value == 15
         assert sales["D23"].value == 17109.09
-        assert sales["H21"].value == "净销量=毛走字-回罐补录"
+        assert sales["H21"].value == "净销量=毛走字-人工回罐修订"
+    finally:
+        storage.save_station_settings(original)
+
+
+def test_customer_classified_caliber_drives_preview_and_excel():
+    station = f"客户分类口径站-{uuid4().hex[:8]}"
+    original = _activate_station(station)
+    try:
+        with ORDER_DETAILS.open("rb") as file:
+            assert client.post(
+                "/api/orders/import", data={"station": station},
+                files=[("files", ("order_details.xlsx", file, XLSX_MIME))],
+            ).status_code == 200
+        with REPORT_0625.open("rb") as file:
+            assert client.post(
+                "/api/shift-reports/import", data={"station": station},
+                files=[("files", ("2026.6.25.xlsx", file, XLSX_MIME))],
+            ).status_code == 200
+
+        invalid = client.put(
+            "/api/business-days/2026-06-25/supplements/classified_sales",
+            json={"data": {"rows": [{"oil": "92#", "unit_price": 6.03, "returned": -1}]}},
+        )
+        assert invalid.status_code == 400
+        assert "非负数字" in invalid.json()["detail"]
+
+        rows = [
+            {"oil": "92#", "unit_price": 6.03, "returned": 707.53, "cash": 100.35, "ic_card": 500.0, "bank_card": 200.0, "third_party": 0, "other": 0},
+            {"oil": "95#", "unit_price": 6.57, "returned": 300.0, "cash": 0, "ic_card": 300.0, "bank_card": 400.0, "third_party": 85.56, "other": 0},
+        ]
+        saved = client.put(
+            "/api/business-days/2026-06-25/supplements/classified_sales",
+            json={"data": {"rows": rows}, "recorded_by": "客户"},
+        )
+        assert saved.status_code == 200
+        assert saved.json()["supplement"]["data"]["status"] == "confirmed"
+
+        preview = client.get("/api/business-days/2026-06-25/report-preview").json()
+        handover = preview["handover"]
+        caliber = handover["classified_caliber"]
+        assert caliber["status"] == "confirmed"
+        assert caliber["returned"] == 1007.53
+        assert caliber["net_volume"] == 1585.91
+        assert caliber["walk_volume"] == 2593.44
+        first = handover["classified_block"]["rows"][0]
+        assert first[4]["value"] == 800.35  # 净销量由五个渠道升数合计
+        assert first[10]["value"] == 605.11  # 现金金额由升数×单价计算
+        assert first[0]["editable"] is True
+        assert handover["classified_reference_block"]["rows"]
+        requirements = {item["key"]: item for item in preview["supplement_requirements"]}
+        assert requirements["classified_sales"]["status"] == "saved"
+        assert requirements["return_oil"]["source_label"] == "客户分类口径"
+
+        generated = client.post("/api/reports/generate", json={"business_date": "2026-06-25", "mode": "preview"})
+        assert generated.status_code == 200
+        from openpyxl import load_workbook
+        handover_path = next(item["path"] for item in generated.json()["files"] if item["type"] == "shift_handover")
+        sheet = load_workbook(handover_path, data_only=True)["油交接班表"]
+        section_titles = [sheet.cell(row, 1).value for row in range(1, sheet.max_row + 1)]
+        assert "分类收款明细（客户口径已人工确认；金额=渠道升数×单价）" in section_titles
+        assert "订单推导分类参考（只读，不覆盖客户确认口径）" in section_titles
+    finally:
+        storage.save_station_settings(original)
+
+
+def test_purge_business_day_reports_removes_rows_and_files_but_keeps_uploads(monkeypatch, tmp_path):
+    _isolated_runtime(monkeypatch, tmp_path)
+    station = "站点甲"
+    batch_dir = storage.report_output_dir("2026-06-25", station)
+    batch_dir.mkdir(parents=True, exist_ok=True)
+    report_file = batch_dir / "销售日报_站点甲_2026-06-25.xlsx"
+    report_file.write_bytes(b"placeholder")
+    storage.record_business_day_report_batch("2026-06-25", {"sales_daily": report_file}, station)
+    upload_file = storage.uploads_dir() / "original.xlsx"
+    upload_file.parent.mkdir(parents=True, exist_ok=True)
+    upload_file.write_bytes(b"original")
+
+    purged = storage.purge_business_day_reports(station, ["2026-06-25"])
+
+    assert purged["batches"] == 1
+    assert purged["files"] == 1
+    assert not batch_dir.exists()
+    assert upload_file.exists()  # 原始上传文件必须保留，用于恢复
+    with storage.connect() as connection:
+        assert connection.execute("SELECT COUNT(*) AS c FROM report_batches").fetchone()["c"] == 0
+        assert connection.execute("SELECT COUNT(*) AS c FROM report_files").fetchone()["c"] == 0
+
+
+def test_purge_business_day_reports_never_touches_paths_outside_reports_dir(monkeypatch, tmp_path):
+    _isolated_runtime(monkeypatch, tmp_path)
+    station = "站点甲"
+    outside = tmp_path / "elsewhere"
+    outside.mkdir()
+    stray = outside / "report.xlsx"
+    stray.write_bytes(b"keep me")
+    storage.record_business_day_report_batch("2026-06-25", {"sales_daily": stray}, station)
+
+    purged = storage.purge_business_day_reports(station, ["2026-06-25"])
+
+    assert purged["batches"] == 1
+    assert purged["dirs_removed"] == 0
+    assert stray.exists()  # reports 目录之外的路径绝不清理
+
+
+def test_non_oil_supplement_canonicalizes_channel_amounts_and_total():
+    """非油品分项：服务端只认白名单渠道、合计由分项重算，伪造合计被拒绝。"""
+    from petrol_station_app.app import _canonicalize_non_oil_data
+
+    # 分项合计由服务端重算，忽略/校正客户端 cash_amount
+    normalized = _canonicalize_non_oil_data({"amounts": {"现金": 110.0, "富友": 723.9}, "cash_amount": 833.9})
+    assert normalized["cash_amount"] == 833.9
+    assert normalized["payment_method"] == "分项"
+    assert normalized["amounts"] == {"现金": 110.0, "富友": 723.9}
+
+    # 伪造：合计与分项不一致 → 拒绝
+    with pytest.raises(ValueError):
+        _canonicalize_non_oil_data({"amounts": {"现金": 100.0}, "cash_amount": 999.0})
+    # 非白名单渠道 → 拒绝
+    with pytest.raises(ValueError):
+        _canonicalize_non_oil_data({"amounts": {"微信": 50.0}})
+    # 负数 → 拒绝
+    with pytest.raises(ValueError):
+        _canonicalize_non_oil_data({"amounts": {"现金": -10.0}})
+    # 显式全 0 分项用于确认当日无非油品销售
+    zero = _canonicalize_non_oil_data({"amounts": {"现金": 0}, "cash_amount": 0})
+    assert zero["cash_amount"] == 0
+    assert zero["amounts"] == {}
+    # 旧单金额路径保留
+    legacy = _canonicalize_non_oil_data({"cash_amount": 891.7, "payment_method": "现金"})
+    assert legacy["cash_amount"] == 891.7
+
+    # 接口层：伪造合计无法保存
+    station = f"非油校验-{uuid4().hex[:8]}"
+    original = _activate_station(station)
+    try:
+        with ORDER_DETAILS.open("rb") as file:
+            assert client.post(
+                "/api/orders/import",
+                data={"station": station},
+                files=[("files", ("order_details.xlsx", file, XLSX_MIME))],
+            ).status_code == 200
+
+        forged = client.put(
+            "/api/business-days/2026-06-25/supplements/non_oil",
+            json={"data": {"amounts": {"现金": 100.0}, "cash_amount": 9999.0}},
+        )
+        assert forged.status_code == 400
+
+        ok = client.put(
+            "/api/business-days/2026-06-25/supplements/non_oil",
+            json={"data": {"amounts": {"现金": 110.0, "富友": 723.9}}},
+        )
+        assert ok.status_code == 200
+        assert ok.json()["supplement"]["data"]["cash_amount"] == 833.9
     finally:
         storage.save_station_settings(original)

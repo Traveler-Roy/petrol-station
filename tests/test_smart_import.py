@@ -34,6 +34,24 @@ def _order_bytes(day: str = "2026-07-24", include_store: bool = False) -> bytes:
     return out.getvalue()
 
 
+def _order_bytes_with_times(times: list[str]) -> bytes:
+    fuel = pd.DataFrame([
+        {
+            "订单号": f"F-{index}", "支付时间": payment_time, "支付方式": "微信",
+            "应付金额": 10, "实付金额": 10, "订单状态": "已支付",
+            "枪号": 1, "油号": "92#", "油量(升)": 2,
+        }
+        for index, payment_time in enumerate(times, start=1)
+    ])
+    out = io.BytesIO()
+    with pd.ExcelWriter(out, engine="openpyxl") as writer:
+        fuel.to_excel(writer, sheet_name="油品", index=False)
+        pd.DataFrame(columns=["订单号", "支付时间", "支付方式", "应付金额", "实付金额"]).to_excel(
+            writer, sheet_name="加油卡充值", index=False
+        )
+    return out.getvalue()
+
+
 def test_smart_import_preview_recognizes_order_without_store_and_keeps_data_uncommitted():
     station = f"智能导入预览-{uuid4().hex}"
     with (FIXTURES / "order_details.xlsx").open("rb") as source:
@@ -67,6 +85,73 @@ def test_smart_import_commits_order_without_store_and_ignores_flash_sheet():
     day = load_business_day_workbook("2026-07-24", station)
     assert day is not None
     assert build_dashboard_summary(day).store_orders == 0
+
+
+def test_smart_import_assigns_boundary_outlier_to_majority_day():
+    station = f"多数业务日-{uuid4().hex}"
+    preview = client.post(
+        "/api/smart-import/preview",
+        data={"station": station},
+        files=[(
+            "files",
+            (
+                "7月28日订单.xlsx",
+                _order_bytes_with_times([
+                    "2026-07-28 07:59:43",
+                    "2026-07-28 10:00:00",
+                    "2026-07-28 20:00:00",
+                ]),
+                "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+            ),
+        )],
+    ).json()
+    item = preview["files"][0]
+
+    assert item["status"] == "ready"
+    assert item["business_dates"] == ["2026-07-28"]
+    assert item["business_date_counts"] == {"2026-07-27": 1, "2026-07-28": 2}
+    assert any("1 条跨界时间记录" in message for message in item["messages"])
+
+    response = client.post(
+        "/api/smart-import/commit",
+        json={"preview_id": preview["preview_id"], "selections": [{"file_id": item["id"]}]},
+    )
+
+    assert response.status_code == 200
+    assert load_business_day_workbook("2026-07-27", station) is None
+    workbook = load_business_day_workbook("2026-07-28", station)
+    assert workbook is not None
+    assert len(workbook.fuel) == 3
+
+
+def test_smart_import_tie_requires_and_accepts_explicit_order_business_date():
+    station = f"并列业务日-{uuid4().hex}"
+    content = _order_bytes_with_times(["2026-07-28 07:59:43", "2026-07-28 10:00:00"])
+    preview = client.post(
+        "/api/smart-import/preview",
+        data={"station": station},
+        files=[("files", ("并列.xlsx", content, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))],
+    ).json()
+    item = preview["files"][0]
+
+    assert item["status"] == "needs_business_date"
+    assert item["business_dates"] == ["2026-07-27", "2026-07-28"]
+    missing = client.post(
+        "/api/smart-import/commit",
+        json={"preview_id": preview["preview_id"], "selections": [{"file_id": item["id"]}]},
+    )
+    assert missing.status_code == 422
+
+    accepted = client.post(
+        "/api/smart-import/commit",
+        json={
+            "preview_id": preview["preview_id"],
+            "selections": [{"file_id": item["id"], "order_business_date": "2026-07-28"}],
+        },
+    )
+    assert accepted.status_code == 200
+    assert load_business_day_workbook("2026-07-27", station) is None
+    assert len(load_business_day_workbook("2026-07-28", station).fuel) == 2
 
 
 def test_successful_commit_survives_locked_preview_cleanup(monkeypatch):
@@ -158,6 +243,117 @@ def test_smart_import_requires_explicit_acknowledgement_for_mismatched_order_and
     accepted = client.post("/api/smart-import/commit", json={"preview_id": preview["preview_id"], "confirm_date_mismatch": True, "selections": [{"file_id": item["id"]} for item in preview["files"]]})
     assert accepted.status_code == 200
     assert accepted.json()["imported_count"] == 2
+
+
+def test_shift_preview_requires_confirmation_when_report_differs_from_current_business_day():
+    station = f"班报错日提示-{uuid4().hex}"
+    content = (FIXTURES / "shift_report_2026-06-25.xlsx").read_bytes()
+    preview_response = client.post(
+        "/api/smart-import/preview",
+        data={"station": station, "expected_business_date": "2026-06-26"},
+        files=[("files", ("班报.xlsx", content, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))],
+    )
+
+    assert preview_response.status_code == 200
+    preview = preview_response.json()
+    item = preview["files"][0]
+    assert preview["expected_business_date"] == "2026-06-26"
+    assert item["business_dates"] == ["2026-06-25"]
+    assert item["business_date_mismatch"] is True
+    assert any("当前业务日为 2026-06-26" in message for message in item["messages"])
+
+    blocked = client.post(
+        "/api/smart-import/commit",
+        json={"preview_id": preview["preview_id"], "selections": [{"file_id": item["id"]}]},
+    )
+    assert blocked.status_code == 409
+    assert "2026-06-26" in str(blocked.json()["detail"])
+    assert "2026-06-25" in str(blocked.json()["detail"])
+
+    accepted = client.post(
+        "/api/smart-import/commit",
+        json={
+            "preview_id": preview["preview_id"],
+            "confirm_expected_date_mismatch": True,
+            "selections": [{"file_id": item["id"]}],
+        },
+    )
+    assert accepted.status_code == 200
+    assert accepted.json()["business_dates"] == ["2026-06-25"]
+    assert accepted.json()["waiting_for_order_dates"] == ["2026-06-25"]
+
+
+def test_smart_import_partial_historical_overlap_skips_duplicate_and_imports_new_file():
+    station = f"部分重叠-{uuid4().hex}"
+    old_content = _order_bytes("2026-08-01")
+    new_content = _order_bytes("2026-08-02")
+    first = client.post(
+        "/api/smart-import/preview",
+        data={"station": station},
+        files=[("files", ("已导入.xlsx", old_content, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))],
+    ).json()
+    assert client.post(
+        "/api/smart-import/commit",
+        json={"preview_id": first["preview_id"], "selections": [{"file_id": first["files"][0]["id"]}]},
+    ).status_code == 200
+
+    mixed = client.post(
+        "/api/smart-import/preview",
+        data={"station": station},
+        files=[
+            ("files", ("重复.xlsx", old_content, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")),
+            ("files", ("新增.xlsx", new_content, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")),
+        ],
+    ).json()
+    duplicate, fresh = mixed["files"]
+    assert duplicate["kind"] == "duplicate"
+    assert duplicate["original_kind"] == "order"
+    assert duplicate["business_dates"] == ["2026-08-01"]
+    assert fresh["kind"] == "order"
+
+    committed = client.post(
+        "/api/smart-import/commit",
+        json={
+            "preview_id": mixed["preview_id"],
+            "selections": [
+                {"file_id": duplicate["id"], "selected": False},
+                {"file_id": fresh["id"], "selected": True},
+            ],
+        },
+    )
+    assert committed.status_code == 200
+    result = committed.json()
+    assert result["imported_count"] == 1
+    assert result["skipped_count"] == 1
+    assert result["business_dates"] == ["2026-08-02"]
+    assert load_business_day_workbook("2026-08-01", station) is not None
+    assert load_business_day_workbook("2026-08-02", station) is not None
+
+
+def test_smart_import_all_duplicates_returns_normal_skip_result():
+    station = f"全部重复-{uuid4().hex}"
+    content = _order_bytes("2026-08-03")
+    first = client.post(
+        "/api/smart-import/preview", data={"station": station},
+        files=[("files", ("订单.xlsx", content, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))],
+    ).json()
+    assert client.post(
+        "/api/smart-import/commit",
+        json={"preview_id": first["preview_id"], "selections": [{"file_id": first["files"][0]["id"]}]},
+    ).status_code == 200
+
+    repeated = client.post(
+        "/api/smart-import/preview", data={"station": station},
+        files=[("files", ("订单.xlsx", content, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))],
+    ).json()
+    duplicate = repeated["files"][0]
+    response = client.post(
+        "/api/smart-import/commit",
+        json={"preview_id": repeated["preview_id"], "selections": [{"file_id": duplicate["id"]}]},
+    )
+    assert response.status_code == 200
+    assert response.json()["imported_count"] == 0
+    assert response.json()["skipped_count"] == 1
 
 
 def test_smart_import_duplicate_shift_preview_preserves_business_date_for_workflow_recovery():

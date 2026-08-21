@@ -1,7 +1,8 @@
 from __future__ import annotations
 
+from collections import Counter
+from dataclasses import dataclass
 from datetime import datetime, time, timedelta
-from typing import Iterable
 
 import pandas as pd
 
@@ -23,7 +24,7 @@ def parse_shift_boundary(value: str | time | None = None) -> time:
 
 
 def business_date_for(value: datetime | pd.Timestamp | str, boundary: str | time | None = None) -> str:
-    """Return the station business date for a payment timestamp."""
+    """Return the configured-boundary candidate date for one payment timestamp."""
     timestamp = pd.to_datetime(value, errors="coerce")
     if pd.isna(timestamp):
         raise ValueError(f"无法识别支付时间：{value}")
@@ -33,33 +34,73 @@ def business_date_for(value: datetime | pd.Timestamp | str, boundary: str | time
     return current.date().isoformat()
 
 
-def _split_frame(frame: pd.DataFrame, boundary: str | time | None = None) -> Iterable[tuple[str, pd.DataFrame]]:
-    if frame.empty:
-        return []
-    if "支付时间" not in frame.columns:
-        raise ValueError("订单 sheet 缺少支付时间，无法归属业务日。")
-    rows = frame.copy()
-    rows["__business_date"] = rows["支付时间"].map(lambda value: business_date_for(value, boundary))
-    return [
-        (str(business_date), group.drop(columns=["__business_date"]).reset_index(drop=True))
-        for business_date, group in rows.groupby("__business_date", sort=True)
-    ]
+@dataclass(frozen=True)
+class BusinessDateInference:
+    business_date: str
+    candidate_counts: dict[str, int]
+    total_orders: int
+    reassigned_orders: int
 
 
-def split_order_workbook(workbook: OrderWorkbook, boundary: str | time | None = None) -> dict[str, OrderWorkbook]:
-    """Split fuel, recharge and store records into configured station business days."""
-    grouped: dict[str, dict[str, pd.DataFrame]] = {}
-    for key, frame in (("fuel", workbook.fuel), ("recharge", workbook.recharge), ("store", workbook.store)):
-        for business_date, rows in _split_frame(frame, boundary):
-            grouped.setdefault(business_date, {})[key] = rows
+class AmbiguousBusinessDateError(ValueError):
+    def __init__(self, candidate_counts: dict[str, int]):
+        self.candidate_counts = dict(sorted(candidate_counts.items()))
+        highest = max(self.candidate_counts.values(), default=0)
+        self.candidate_dates = [
+            business_date
+            for business_date, count in self.candidate_counts.items()
+            if count == highest
+        ]
+        super().__init__("订单记录对应多个业务日且数量并列，请选择整张表归属的业务日。")
 
-    result: dict[str, OrderWorkbook] = {}
-    for business_date, frames in grouped.items():
-        result[business_date] = OrderWorkbook(
+
+def order_workbook_business_date_counts(
+    workbook: OrderWorkbook,
+    boundary: str | time | None = None,
+) -> dict[str, int]:
+    counts: Counter[str] = Counter()
+    for frame in (workbook.fuel, workbook.recharge, workbook.store):
+        if frame.empty:
+            continue
+        if "支付时间" not in frame.columns:
+            raise ValueError("订单 sheet 缺少支付时间，无法归属业务日。")
+        counts.update(business_date_for(value, boundary) for value in frame["支付时间"])
+    if not counts:
+        raise ValueError("订单文件中没有可用于识别业务日的订单记录。")
+    return dict(sorted(counts.items()))
+
+
+def infer_order_workbook_business_date(
+    workbook: OrderWorkbook,
+    boundary: str | time | None = None,
+) -> BusinessDateInference:
+    counts = order_workbook_business_date_counts(workbook, boundary)
+    highest = max(counts.values())
+    winners = [business_date for business_date, count in counts.items() if count == highest]
+    if len(winners) != 1:
+        raise AmbiguousBusinessDateError(counts)
+    total = sum(counts.values())
+    return BusinessDateInference(
+        business_date=winners[0],
+        candidate_counts=counts,
+        total_orders=total,
+        reassigned_orders=total - highest,
+    )
+
+
+def split_order_workbook(
+    workbook: OrderWorkbook,
+    boundary: str | time | None = None,
+    business_date_override: str | None = None,
+) -> dict[str, OrderWorkbook]:
+    """Assign every order sheet in one uploaded workbook to exactly one business day."""
+    business_date = business_date_override or infer_order_workbook_business_date(workbook, boundary).business_date
+    return {
+        business_date: OrderWorkbook(
             path=workbook.path,
-            fuel=frames.get("fuel", workbook.fuel.iloc[0:0].copy()),
-            recharge=frames.get("recharge", workbook.recharge.iloc[0:0].copy()),
-            store=frames.get("store", workbook.store.iloc[0:0].copy()),
+            fuel=workbook.fuel.reset_index(drop=True).copy(),
+            recharge=workbook.recharge.reset_index(drop=True).copy(),
+            store=workbook.store.reset_index(drop=True).copy(),
             sheet_names=workbook.sheet_names,
         )
-    return result
+    }
