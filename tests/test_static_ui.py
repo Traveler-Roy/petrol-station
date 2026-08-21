@@ -262,6 +262,15 @@ def test_today_work_moves_report_supplements_into_report_preview():
     assert 'showView("report-preview")' in handler.split("}", 1)[0]
 
 
+def test_report_preview_keeps_errors_visible_and_price_traffic_merge_bound_to_sales_model():
+    source = (Path(__file__).resolve().parents[1] / "frontend" / "report-preview.js").read_text(encoding="utf-8")
+
+    assert 'v-if="error && activeReportModel"' in source
+    assert "block === activeReportModel.value?.price_block" in source
+    assert "activeReportModel.value?.sales?.price_block" not in source
+    assert '["classified.structure", "tank.structure"].includes(key)' in source
+
+
 def test_full_shift_detail_does_not_duplicate_supplement_forms():
     js = (STATIC / "app.js").read_text(encoding="utf-8")
     block = js.split("function renderShiftReportPanel", 1)[1].split("async function confirmShiftReport", 1)[0]
@@ -351,6 +360,19 @@ def test_old_per_gun_handover_workbench_is_removed():
     assert "交接班录入" not in html
 
 
+def test_today_workflow_mounts_the_report_preview_handover_editor_once():
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    app_js = (STATIC / "app.js").read_text(encoding="utf-8")
+    preview_js = (STATIC.parents[2] / "frontend" / "report-preview.js").read_text(encoding="utf-8")
+
+    assert 'id="today-handover-app"' in html
+    assert 'petrol:today-handover-activate' in app_js
+    assert 'window.addEventListener("petrol:today-handover-activate", activate)' in preview_js
+    assert "mountWorkbench(todayMount, true)" in preview_js
+    assert preview_js.count("油交接班表预览与修订") == 1
+    assert '<div class="workflow-shift-detail-header"><h2>' not in html
+
+
 def test_dashboard_shell_matches_approved_concept_structure():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     for text in ["今日工作", "历史业务日", "经营数据看板", "客户分析", "完成今天的工作", "油品销量", "支付方式"]:
@@ -417,7 +439,7 @@ def test_today_view_contains_one_five_step_workflow_and_one_primary_task():
     js = (STATIC / "app.js").read_text(encoding="utf-8")
     today = html.split('data-view="today"')[1].split('<section class="view-panel"', 1)[0]
 
-    for step in ["上传订单", "上传班报", "核对差异", "确认班报", "生成报表"]:
+    for step in ["上传订单", "上传班报", "修订油交接班表", "确认班报", "生成报表"]:
         assert step in today
     assert today.count('data-workflow-step="') == 5
     assert 'id="workflow-current-task"' in today
@@ -526,7 +548,7 @@ def test_workflow_names_shift_confirmation_explicitly():
     assert "<strong>确认班报</strong>" in html
     assert '"确认班报与订单核对结果"' in js
     assert '"确认班报核对结果"' in js
-    assert '"确认后，该业务日将标记为已确认，随后即可生成正式报表。"' in js
+    assert '"确认前仍可重新打开油交接班表修改；确认后即可进入最终报表预览。"' in js
 
 
 def test_completed_dashboard_shows_shift_confirmation_status():
@@ -1240,7 +1262,7 @@ def test_settings_view_manages_stations_with_counts_and_delete_protection():
 
 def test_static_assets_bump_cache_buster_for_report_preview():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
-    assert html.count("v=20260820-classified-reference-tab-fix") == 7
+    assert html.count("v=20260821-report-workflow-qa1") == 7
 
 
 def test_report_preview_table_ref_does_not_dereference_stale_active_block():
@@ -1310,6 +1332,87 @@ def test_sales_preview_explains_fixed_order_caliber_and_meter_reconciliation():
         assert text in preview_js
     assert ".preview-volume-caliber" in css
     assert ".preview-caliber-facts" in css
+
+
+def test_report_preview_editable_tables_keep_first_column_alignment_and_explain_counts():
+    preview_js = (STATIC.parents[2] / "frontend" / "report-preview.js").read_text(encoding="utf-8")
+    css = (STATIC / "styles.css").read_text(encoding="utf-8")
+    assert 'fixedColumnsLeft: 1' not in preview_js
+    assert "综合班报共 {{ activeReportModel.meta?.gun_count || activeBlock.rows.length }} 把枪" in preview_js
+    assert "不与下方客户分类价档行数相等" in preview_js
+    assert "不等于客户手工交接班表" in preview_js
+    assert "box-sizing: border-box" in css
+
+
+def test_report_preview_pending_card_jump_switch_to_payment_split():
+    """待补录卡片在任意报表页签可见，跳转必须先切到班结收款明细，避免工作区空白。"""
+    preview_js = (STATIC.parents[2] / "frontend" / "report-preview.js").read_text(encoding="utf-8")
+
+    jump = preview_js.split("async function jumpToSplit", 1)[1].split("async function", 1)[0]
+    assert 'activeReport.value = "payment"' in jump
+    assert 'await switchSection("split")' in jump
+    assert "actionsOpen.value = false" in jump
+    assert "await nextTick()" in jump
+    assert jump.index("actionsOpen.value = false") < jump.index('await switchSection("split")')
+
+    # 现金·富友与对账单一致时可直接确认，无需编造修改
+    assert "confirmPaymentReview" in preview_js
+    confirm = preview_js.split("async function confirmPaymentReview", 1)[1].split("async function", 1)[0]
+    assert "confirmed_without_changes: true" in confirm
+    assert "supplements/payment_review" in confirm
+
+    # renderBlocks 在目标区块缺失时不得先销毁已渲染表格
+    render = preview_js.split("function renderBlocks", 1)[1].split("hotInstances.forEach", 1)[0]
+    assert "const block = activeBlock.value" in render
+    assert "!block" in render
+
+    # 拆分表内有明确保存入口；保存非油品后会说明另一条对账为何仍待处理
+    assert "保存拆分表修改" in preview_js
+    assert "保存后才会更新对应待补录状态" in preview_js
+    assert "非油品销售收款已保存；仍待处理的是油品销售/会员充值的现金·富友对账" in preview_js
+    assert "requirementLabel(req)" in preview_js
+
+
+def test_report_preview_action_errors_keep_workspace_visible():
+    """生成/保存等操作失败只弹提示条，不能把整个预览工作区换成错误页。"""
+    preview_js = (STATIC.parents[2] / "frontend" / "report-preview.js").read_text(encoding="utf-8")
+
+    assert 'v-if="error && activeReportModel" class="preview-notice" role="alert"' in preview_js
+    assert 'v-else-if="error && !activeReportModel" class="preview-error"' in preview_js
+    # 现金·富友对账未完成时只做风险提醒，不能强制拦截正式报表
+    generate = preview_js.split("async function generateFormal", 1)[1].split("async function", 1)[0]
+    assert "reviewMissing" in generate
+    assert "油品销售/会员充值的现金·富友尚未对账" in generate
+    assert "已保存的非油品销售收款会正常写入" in generate
+    assert "会被拒绝" not in generate
+    assert 'postReport("formal")' in generate
+
+
+def test_report_preview_wide_tables_stay_readable_and_scroll_sanely():
+    """宽表（>8 列）紧凑排版、预留横向滚动条高度，渲染后校准尺寸避免表头/表体错位。"""
+    preview_js = (STATIC.parents[2] / "frontend" / "report-preview.js").read_text(encoding="utf-8")
+    css = (STATIC / "styles.css").read_text(encoding="utf-8")
+
+    assert 'container.classList.toggle("preview-hot-wide", (block.headers?.length || 0) > 8)' in preview_js
+    assert "+ 18)" in preview_js  # 横向滚动条余量，避免多余的纵向滚动条
+    assert "hot.refreshDimensions()" in preview_js
+    assert "hot.updateSettings({ width: container.clientWidth })" in preview_js
+    assert "reportSections.some((definition) => definition.key === activeSection.value)" in preview_js
+    assert ".preview-hot-wide .handsontable td" in css
+    assert ".preview-inline-savebar" in css
+    # 顶栏窄屏允许换行，状态徽标不再被裁出窗口
+    topbar = css.split(".preview-topbar {\n  min-height: 58px", 1)[1].split("}", 1)[0]
+    assert "flex-wrap: wrap" in topbar
+
+
+def test_report_preview_narrow_action_drawer_has_bounded_scroll_height():
+    css = (STATIC / "styles.css").read_text(encoding="utf-8")
+    narrow = css.split("@media (max-width: 1100px)", 1)[1].split("@media", 1)[0]
+
+    assert "height: calc(100vh - 58px)" in narrow
+    assert "max-height: calc(100vh - 58px)" in narrow
+    assert "overflow-y: auto" in narrow
+    assert "bottom: auto" in narrow
 
 
 def test_formal_generation_lives_in_preview_and_auto_saves_drafts():

@@ -126,6 +126,8 @@ def build_payment_model(
     fuel_status = handover_status
     if payment_review_meta["reviewed"]:
         fuel_status = (f"{handover_status}；现金·富友经对账与系统参考值一致" if payment_review_meta["confirmed_without_changes"] else f"{handover_status}；现金·富友按人工对账值")
+    elif "payment_review" in missing_keys:
+        fuel_status = f"{handover_status}；现金·富友未对账，按系统参考值"
     if abs(fuel_amount_delta) > 0.004:
         fuel_status = f"{fuel_status}；差额为订单实付合计与分项渠道合计差异，需核对"
 
@@ -216,7 +218,8 @@ def build_payment_model(
 
 def build_sales_model(order_workbook: OrderWorkbook, shift_input: dict[str, Any], *,
                       sales_history_values, shift_volume_comparison,
-                      shift_price_detail_rows, auto_price_tier_rows, shift_report_data, num) -> dict[str, Any]:
+                      shift_price_detail_rows, auto_price_tier_rows, shift_report_data, num,
+                      classified_price_detail_rows=None) -> dict[str, Any]:
     """Build the sales daily summary, caliber comparison and editable price-detail model."""
     summary = build_dashboard_summary(order_workbook)
     density = shift_input.get("density") or {"92#": 0.75, "95#": 0.75, "0#": 0.835}
@@ -281,20 +284,36 @@ def build_sales_model(order_workbook: OrderWorkbook, shift_input: dict[str, Any]
         })
 
     manual_rows = shift_price_detail_rows(shift_input, density)
-    price_rows = manual_rows or auto_price_tier_rows(order_workbook, shift_input, density)
+    classified_rows = classified_price_detail_rows(order_workbook, shift_input, density) if classified_price_detail_rows else []
+    price_rows = manual_rows or classified_rows or auto_price_tier_rows(order_workbook, shift_input, density)
+    classified_source = not manual_rows and bool(classified_rows)
     price_detail_rows = []
     dirty = bool(manual_rows)
+    traffic_by_oil: dict[str, int] = {}
+    for item in price_rows:
+        oil = str(item.get("oil", ""))
+        count = int(item.get("traffic_count") or 0)
+        # 自动价档按档位计数求和；人工/分类明细通常每行已带油品总数，只取最大值。
+        if dirty or classified_source:
+            traffic_by_oil[oil] = max(traffic_by_oil.get(oil, 0), count)
+        else:
+            traffic_by_oil[oil] = traffic_by_oil.get(oil, 0) + count
+    traffic_shown: set[str] = set()
     for index, item in enumerate(price_rows):
         prefix = f"price.{index}"
+        row_source = "人工快报明细" if dirty else "客户分类口径联动" if classified_source else "订单单价档"
+        oil = str(item.get("oil", ""))
+        traffic_display: Any = traffic_by_oil.get(oil, 0) if oil not in traffic_shown else ""
+        traffic_shown.add(oil)
         price_detail_rows.append([
-            _cell(item.get("oil", ""), key=f"{prefix}.oil", editable=True, source="人工快报明细" if dirty else "订单单价档", dirty=dirty),
-            _cell(item.get("unit_price", ""), key=f"{prefix}.unit_price", editable=True, format="price", source="人工快报明细" if dirty else "订单优惠价", dirty=dirty),
-            _cell(item.get("today_volume", 0), key=f"{prefix}.today_volume", editable=True, format="volume", source="人工快报明细" if dirty else "订单按价档汇总", dirty=dirty),
+            _cell(item.get("oil", ""), key=f"{prefix}.oil", editable=True, source=row_source, dirty=dirty),
+            _cell(item.get("unit_price", ""), key=f"{prefix}.unit_price", editable=True, format="price", source=row_source, dirty=dirty),
+            _cell(item.get("today_volume", 0), key=f"{prefix}.today_volume", editable=True, format="volume", source=row_source, dirty=dirty),
             _cell(item.get("tons", 0), format="tons", source="今日销量×密度"),
-            _cell(item.get("previous_volume", "待导入历史"), key=f"{prefix}.previous_volume", editable=True, format="volume", source="人工快报明细" if dirty else "历史同价档", dirty=dirty),
+            _cell(item.get("previous_volume", "待导入历史"), key=f"{prefix}.previous_volume", editable=True, format="volume", source=row_source, dirty=dirty),
             _cell(item.get("change", "待导入历史"), format="volume", source="今日-前日", allow_negative=True),
-            _cell(item.get("traffic_count", ""), key=f"{prefix}.traffic_count", editable=True, format="count", source="人工快报明细" if dirty else "订单数", dirty=dirty),
-            _cell(item.get("cumulative_tons", "待导入历史"), key=f"{prefix}.cumulative_tons", editable=True, format="tons", source="人工快报明细" if dirty else "本地历史累计", dirty=dirty),
+            _cell(traffic_display, key=f"{prefix}.traffic_count" if traffic_display != "" else None, editable=traffic_display != "", format="count", source=row_source, dirty=dirty),
+            _cell(item.get("cumulative_tons", "待导入历史"), key=f"{prefix}.cumulative_tons", editable=True, format="tons", source=row_source, dirty=dirty),
         ])
     return {
         "summary_cards": [{"label": "订单销量", "value": total_volume, "format": "volume"}, {"label": "油品销售额", "value": summary.fuel_paid_amount, "format": "money"},
@@ -313,12 +332,22 @@ def build_handover_model(order_workbook: OrderWorkbook, shift_input: dict[str, A
     """Build oil-gun, classified-sales, entity-tank and reference inventory blocks."""
     shift_report = shift_report_data(shift_input)
     guns = []
+    effective_guns = {int(row.get("gun_no")): row for row in shift_input.get("gun_rows", []) if row.get("gun_no") is not None}
+    saved_guns = {int(row.get("gun_no")): row for row in shift_input.get("saved_gun_rows", []) if row.get("gun_no") is not None}
     if shift_report:
         for raw in shift_report.get("guns", []):
-            guns.append([_cell(raw.get("oil")), _cell(raw.get("gun_no"), format="count"), _cell(raw.get("price"), format="price"),
-                         _cell(raw.get("start_volume"), format="volume", source="综合班报·油枪泵码表"),
-                         _cell(raw.get("end_volume"), format="volume", source="综合班报·油枪泵码表"),
-                         _cell(raw.get("volume"), format="volume", source="综合班报·油枪泵码表"),
+            gun_no = raw.get("gun_no")
+            effective = effective_guns.get(int(gun_no), {}) if gun_no is not None else {}
+            saved = saved_guns.get(int(gun_no), {}) if gun_no is not None else {}
+            oil = effective.get("oil") or raw.get("oil")
+            start = effective.get("start_meter") if effective.get("start_meter") not in (None, "") else raw.get("start_volume")
+            end = effective.get("end_meter") if effective.get("end_meter") not in (None, "") else raw.get("end_volume")
+            walk = round(num(end) - num(start), 2) if start not in (None, "") and end not in (None, "") else raw.get("volume")
+            source = "客户修订" if saved else "综合班报·油枪泵码表"
+            guns.append([_cell(oil, key=f"gun.{gun_no}.oil", editable=True, source=source, dirty=source == "客户修订"), _cell(gun_no, format="count"), _cell(raw.get("price"), format="price"),
+                         _cell(start, key=f"gun.{gun_no}.start_meter", editable=True, format="volume", source=source, dirty=source == "客户修订"),
+                         _cell(end, key=f"gun.{gun_no}.end_meter", editable=True, format="volume", source=source, dirty=source == "客户修订"),
+                         _cell(walk, format="volume", source="交班字码−接班字码"),
                          _cell(raw.get("missed_volume") or 0, format="volume", source="综合班报·漏传油量")])
     else:
         for raw in shift_input.get("gun_rows", []):
@@ -332,9 +361,26 @@ def build_handover_model(order_workbook: OrderWorkbook, shift_input: dict[str, A
     customer_rows, customer_totals, classified_confirmed = classified_customer_rows(
         shift_input, meter_volume=suggested_totals["meter_volume"],
     )
-    classified = customer_rows if classified_confirmed else suggested_rows
-    totals = customer_totals if classified_confirmed else suggested_totals
     channels = ("现金", "IC卡", "银行卡", "第三方", "其他/待核对")
+    if classified_confirmed:
+        classified = customer_rows
+        totals = customer_totals
+    else:
+        # 两张原始输入表只能提供订单建议，无法恢复客户手工表使用的价档和渠道分配。
+        # 最终口径保持为空白骨架，订单建议在独立只读区块展示，避免把猜测冒充客户数据。
+        classified = [
+            {
+                "oil": oil, "unit_price": None, "walk_volume": 0.0, "returned": 0.0,
+                "net_volume": 0.0, "orders": 0,
+                "channels": {name: {"volume": 0.0, "amount": 0.0} for name in channels},
+            }
+            for oil in ("92#", "95#", "0#")
+        ]
+        totals = {
+            "net_volume": 0.0, "returned": 0.0, "walk_volume": 0.0,
+            "meter_volume": suggested_totals["meter_volume"],
+            "meter_delta": suggested_totals["meter_volume"],
+        }
 
     def classified_cells(items, *, editable: bool, prefix: str):
         model = []
@@ -347,10 +393,11 @@ def build_handover_model(order_workbook: OrderWorkbook, shift_input: dict[str, A
                       editable=editable, source=source, dirty=classified_confirmed and editable),
                 _cell(unit_price, key=f"{prefix}.{index}.unit_price" if editable else None,
                       editable=editable, format="price", source=source, dirty=classified_confirmed and editable),
-                _cell(item["walk_volume"], format="volume", source="净销量+回罐"),
+                _cell(item["walk_volume"], key=f"{prefix}.{index}.walk_volume" if editable else None,
+                      editable=editable, format="volume", source=source, dirty=classified_confirmed and editable),
                 _cell(item["returned"], key=f"{prefix}.{index}.returned" if editable else None,
                       editable=editable, format="volume", source=source, dirty=classified_confirmed and editable),
-                _cell(item["net_volume"], format="volume", source="渠道升数合计"),
+                _cell(item["net_volume"], format="volume", source="总走字数−回罐"),
             ]
             for channel, field in zip(channels, field_names):
                 row.append(_cell(
@@ -367,7 +414,6 @@ def build_handover_model(order_workbook: OrderWorkbook, shift_input: dict[str, A
         return model
 
     classified_model = classified_cells(classified, editable=True, prefix="classified")
-    classified_reference_model = classified_cells(suggested_rows, editable=False, prefix="classified_reference")
 
     def classified_total(items, item_totals, *, derive_amounts: bool):
         row = [
@@ -384,17 +430,17 @@ def build_handover_model(order_workbook: OrderWorkbook, shift_input: dict[str, A
         return row
 
     classified_total_row = classified_total(classified, totals, derive_amounts=True)
-    classified_reference_total = classified_total(suggested_rows, suggested_totals, derive_amounts=False)
     classified_status = "confirmed" if classified_confirmed else "pending"
-    classified_title = "客户分类口径（已确认）" if classified_confirmed else "客户分类口径（待确认，当前为订单建议）"
+    classified_title = "客户分类口径（已确认）" if classified_confirmed else "客户分类口径（待录入客户手工表）"
     classified_headers = [
-        "品种", "单价", "走字数/L", "回罐/L", "净销量/L",
+        "品种", "单价", "总走字数/L", "回罐/L", "净销量/L",
         "现金/L", "IC卡/L", "银行卡/L", "第三方/L", "其他/L",
         "现金/元", "IC卡/元", "银行卡/元", "第三方/元", "其他/元",
     ]
 
     tank_rows, tank_warnings = calculate_tank_rows(shift_input.get("tank_rows", []), sales_by_oil(order_workbook), num(shift_input.get("tank_difference_threshold")) or 100)
     tank_model = []
+    tank_row_index = 0
     tank_fields = ["opening_total_height", "opening_water_height", "opening_liters", "incoming_liters", "transfer_liters", "closing_total_height", "closing_liters"]
     for item in tank_rows:
         if item.get("aggregate"):
@@ -405,9 +451,12 @@ def build_handover_model(order_workbook: OrderWorkbook, shift_input: dict[str, A
             for cell in row: cell["fill"] = "total"
             tank_model.append(row)
             continue
-        key_base = f"tank.{item.get('tank_no')}.{item.get('oil')}"
+        key_base = f"tank.{tank_row_index}"
         source = item.get("source") or "现场实体罐人工读数"
-        row = [_cell(item.get("tank_no"), format="count"), _cell(item.get("oil"))]
+        row = [
+            _cell(item.get("tank_no"), key=f"{key_base}.tank_no", editable=True, format="count", source=source, dirty=bool(item.get("source"))),
+            _cell(item.get("oil"), key=f"{key_base}.oil", editable=True, source=source, dirty=bool(item.get("source"))),
+        ]
         for field in tank_fields:
             value = item.get(field)
             optional = field in {"opening_total_height", "opening_water_height", "closing_total_height"}
@@ -418,27 +467,24 @@ def build_handover_model(order_workbook: OrderWorkbook, shift_input: dict[str, A
         row.extend([_cell(item.get("expected_closing_liters") if not item.get("pending") else "按品种汇总", format="volume", source="接班+进油+调整-销量"),
                     _cell(item.get("difference_liters") if not item.get("pending") else "待录入", format="volume", source="预计-实际", allow_negative=True)])
         tank_model.append(row)
+        tank_row_index += 1
 
-    reference_model = []
-    for item in shift_input.get("shift_report_tank_reference") or []:
-        reference_model.append([_cell(item.get("罐号")), _cell(item.get("油品")), _cell(item.get("起始库存"), format="volume"),
-                                _cell(item.get("本班进油"), format="volume"), _cell(item.get("调整量"), format="volume", allow_negative=True),
-                                _cell(item.get("截止库存"), format="volume"), _cell("班报按油品汇总槽位，仅供核对")])
     warnings = list((shift_report or {}).get("warnings") or []) + classified_warnings + tank_warnings
     return {
         "summary_cards": [{"label": "油枪毛走字", "value": totals["meter_volume"] or totals["walk_volume"], "format": "volume"},
-                          {"label": "客户口径净销量" if classified_confirmed else "订单建议净销量", "value": totals["net_volume"], "format": "volume"},
+                          {"label": "客户口径净销量", "value": totals["net_volume"] if classified_confirmed else "待录入", "format": "volume"},
                           {"label": "回罐修订", "value": totals["returned"], "format": "volume"},
                           {"label": "库存异常", "value": len(tank_warnings), "format": "count"}],
         "gun_block": _block("油枪走字", ["品种", "枪号", "油价", "接班字码", "交班字码", "走字数", "漏传油量"], guns),
         "classified_block": _block(classified_title, classified_headers, classified_model, classified_total_row),
-        "classified_reference_block": _block("订单推导分类（只读参考）", classified_headers, classified_reference_model, classified_reference_total),
         "tank_block": _block("现场实体油罐库存", ["罐号", "品种", "接班油水总高", "接班水高", "接班净油升数", "原发进油升数", "库存调整/移库", "交班油水总高", "交班净油升数", "预计交班合计", "差异"], tank_model),
-        "reference_block": _block("班报库存参考（不自动覆盖实体罐）", ["系统槽位", "油品汇总", "起始库存", "本班进油", "调整量", "截止库存", "说明"], reference_model),
         "warnings": warnings,
         "classified_caliber": {
             "status": classified_status,
-            "source": "客户人工确认" if classified_confirmed else "订单明细推导建议",
+            "source": "客户人工确认" if classified_confirmed else "待录入客户手工表（订单建议仅供参考）",
+            "input_required": not classified_confirmed,
+            "suggested_row_count": len(suggested_rows),
+            "customer_row_count": len(customer_rows),
             "meter_volume": totals["meter_volume"],
             "walk_volume": totals["walk_volume"],
             "returned": totals["returned"],
@@ -447,5 +493,10 @@ def build_handover_model(order_workbook: OrderWorkbook, shift_input: dict[str, A
             "order_net_volume": suggested_totals["net_volume"],
             "order_delta": round(totals["net_volume"] - suggested_totals["net_volume"], 2),
         },
-        "meta": {"tank_difference_threshold": num(shift_input.get("tank_difference_threshold")) or 100},
+        "meta": {
+            "tank_difference_threshold": num(shift_input.get("tank_difference_threshold")) or 100,
+            "gun_count": len(guns),
+            "classified_row_count": len(classified),
+            "classified_reference_row_count": len(suggested_rows),
+        },
     }

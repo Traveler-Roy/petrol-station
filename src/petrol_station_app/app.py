@@ -35,6 +35,7 @@ from .reports import (
     _auto_price_tier_rows,
     _classified_customer_rows,
     _classified_payment_rows,
+    _classified_price_detail_rows,
     _num,
     _payment_columns_from_orders,
     _payment_columns_with_review,
@@ -422,9 +423,9 @@ def _valid_payment_review(record: dict[str, Any] | None) -> bool:
     """Server-side check that a payment_review supplement is a real confirmation.
 
     Dictionary membership is not enough — a malformed or empty record must not
-    satisfy the formal-report gate. A valid record either explicitly confirms
-    "no change" (with no overriding amounts) or supplies at least one amount,
-    and every supplied amount must be finite and non-negative.
+    be presented as a completed review. A valid record either explicitly
+    confirms "no change" (with no overriding amounts) or supplies at least one
+    amount, and every supplied amount must be finite and non-negative.
     """
     if not isinstance(record, dict):
         return False
@@ -519,13 +520,16 @@ def _canonicalize_classified_sales_data(data: Any) -> dict[str, Any]:
         if not isinstance(row, dict):
             raise ValueError(f"客户分类口径第 {index} 行格式不正确。")
         oil = str(row.get("oil") or "").strip()
-        if not oil:
-            raise ValueError(f"客户分类口径第 {index} 行缺少油品。")
+        if oil not in {"92#", "95#", "0#"}:
+            raise ValueError(f"客户分类口径第 {index} 行油品需为 92#、95# 或 0#。")
         normalized = {
             "oil": oil,
             "unit_price": number(row.get("unit_price"), f"第 {index} 行单价", positive=True),
+            "walk_volume": number(row.get("walk_volume"), f"第 {index} 行总走字数"),
             "returned": number(row.get("returned", 0), f"第 {index} 行回罐"),
         }
+        if normalized["returned"] > normalized["walk_volume"]:
+            raise ValueError(f"客户分类口径第 {index} 行回罐不能大于总走字数。")
         for field in _CLASSIFIED_SALES_FIELDS:
             normalized[field] = number(row.get(field, 0), f"第 {index} 行渠道升数")
         if normalized["returned"] <= 0 and not any(normalized[field] > 0 for field in _CLASSIFIED_SALES_FIELDS):
@@ -1139,15 +1143,12 @@ def get_shift_payload(business_date: str, saved: dict | None = None) -> dict:
     if not saved:
         return {**template, "business_date": business_date, "status": "draft", "business_day_status": "open"}
     saved_guns = {int(row["gun_no"]): row for row in saved.get("gun_rows", [])}
-    saved_tanks = {(int(row["tank_no"]), str(row["oil"])): row for row in saved.get("tank_rows", [])}
+    saved_tanks = list(saved.get("tank_rows", []))
     return {
         **template,
         **saved,
         "gun_rows": [{**row, **saved_guns.get(int(row["gun_no"]), {})} for row in template["gun_rows"]],
-        "tank_rows": [
-            {**row, **saved_tanks.get((int(row["tank_no"]), str(row["oil"])), {})}
-            for row in template["tank_rows"]
-        ],
+        "tank_rows": saved_tanks or template["tank_rows"],
     }
 
 
@@ -1269,6 +1270,27 @@ def _assemble_shift_input(
             for row in (saved_shift or {}).get("gun_rows", [])
             if row.get("gun_no") is not None and row.get("returned_liters") not in (None, "")
         }
+        imported_guns = {
+            int(row["gun_no"]): {
+                "gun_no": int(row["gun_no"]),
+                "oil": row.get("oil"),
+                "start_meter": row.get("start_volume"),
+                "end_meter": row.get("end_volume"),
+                "returned_liters": None,
+            }
+            for row in shift_report.get("guns", [])
+            if row.get("gun_no") is not None
+        }
+        saved_guns = {
+            int(row["gun_no"]): row
+            for row in (saved_shift or {}).get("gun_rows", [])
+            if row.get("gun_no") is not None
+        }
+        shift_input["saved_gun_rows"] = list(saved_guns.values())
+        shift_input["gun_rows"] = [
+            {**row, **saved_guns.get(gun_no, {})}
+            for gun_no, row in sorted(imported_guns.items())
+        ]
         oil_written: set[str] = set()
         for row in shift_input.get("gun_rows", []):
             gun_no = row.get("gun_no")
@@ -1282,21 +1304,8 @@ def _assemble_shift_input(
         # 综合班报“罐号”是按油品汇总的系统槽位，不是现场实体罐号。
         # 实体罐始终以站点 tank_map 为骨架，仅叠加同一 (罐号, 品种) 的人工读数。
         configured_tanks = default_shift_input(station_settings())["tank_rows"]
-        manual_by_key = {
-            (str(row.get("tank_no")), str(row.get("oil"))): row
-            for row in ((saved_shift or {}).get("tank_rows") or [])
-        }
-        shift_input["tank_rows"] = [
-            {
-                **row,
-                **{
-                    field: value
-                    for field, value in manual_by_key.get((str(row.get("tank_no")), str(row.get("oil"))), {}).items()
-                    if field not in {"tank_no", "oil"} and value not in (None, "")
-                },
-            }
-            for row in configured_tanks
-        ]
+        saved_tanks = list((saved_shift or {}).get("tank_rows") or [])
+        shift_input["tank_rows"] = saved_tanks or configured_tanks
         shift_input["shift_report_tank_reference"] = list(shift_report.get("tanks") or [])
     # 前日销量/增减/累计：预览和正式报表都注入本地历史（累计自本地最早业务日起算）
     shift_input["sales_history"] = _preview_sales_history(business_date, station)
@@ -1360,6 +1369,7 @@ def _sales_preview_model(workbook: Any, shift_input: dict[str, Any]) -> dict[str
         auto_price_tier_rows=_auto_price_tier_rows,
         shift_report_data=_shift_report_data,
         num=_num,
+        classified_price_detail_rows=_classified_price_detail_rows,
     )
 
 
@@ -1436,15 +1446,21 @@ def generate_report_files(request: ReportRequest) -> dict:
             if not (shift_confirmed or day_status == "confirmed" or report_basis == "orders_only"):
                 raise HTTPException(status_code=409, detail="正式报表需要确认班报；如当天不上传班报，请先明确选择仅订单数据出报。")
         supplements = manual_supplements_for_business_day(request.business_date, station)
-        if mode == "formal" and not _valid_payment_review(supplements.get("payment_review")):
-            # 现金/富友只能按富友对账单人工核对，系统参考值不得直接进入正式报表
-            raise HTTPException(
-                status_code=409,
-                detail="正式报表需要有效的现金·富友对账确认（今日工作→补充信息）；如与系统参考值一致请选择“无需修改，按系统值”。",
-            )
         requirements = build_supplement_requirements(
             workbook, build_dashboard_summary(workbook), shift_report, supplements, saved_shift,
         )
+        report_warnings: list[str] = []
+        payment_review_missing = any(
+            item.get("key") == "payment_review" and item.get("status") == "missing"
+            for item in requirements
+        )
+        if mode == "formal" and payment_review_missing:
+            # 对账属于财务风险提示，不再作为生成门槛。未确认时保留系统推导值，
+            # 其他已保存补录（尤其非油品渠道金额）仍独立进入正式报表。
+            report_warnings.append(
+                "油品销售/会员充值的现金·富友尚未人工对账，本次按系统参考值生成；"
+                "非油品销售的人工补录已照常采用。"
+            )
         shift_input = _assemble_shift_input(
             request.business_date,
             station,
@@ -1467,6 +1483,7 @@ def generate_report_files(request: ReportRequest) -> dict:
             "shift_status": saved_shift.get("status") if saved_shift else "not_started",
             "supplements": supplements,
             "supplement_requirements": requirements,
+            "warnings": report_warnings,
             "database_backup": str(database_backup.resolve()) if database_backup else None,
             "reports": {key: path.name for key, path in generated.items()},
         }
@@ -1478,6 +1495,7 @@ def generate_report_files(request: ReportRequest) -> dict:
             "batch_id": output_dir.name,
             "mode": mode,
             "report_basis": report_basis,
+            "warnings": report_warnings,
             "archive": {"absolute_dir": str(output_dir.resolve()), "relative_dir": str(output_dir.relative_to(project_root()))},
             "manifest_path": str(manifest_path.resolve()),
             "files": [

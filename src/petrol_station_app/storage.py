@@ -2203,27 +2203,39 @@ def save_shift_draft(business_date: str, payload: dict[str, Any], station_name: 
                     row.get("note") or "",
                 ),
             )
-        for row in payload.get("tank_rows", []):
-            connection.execute(
-                """
-                INSERT INTO shift_tank_readings(
-                    session_id, tank_no, oil, opening_total_height, opening_water_height, opening_liters,
-                    incoming_liters, transfer_liters, closing_total_height, closing_liters
-                ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
-                ON CONFLICT(session_id, tank_no, oil) DO UPDATE SET
-                    opening_total_height = excluded.opening_total_height, opening_water_height = excluded.opening_water_height,
-                    opening_liters = excluded.opening_liters, incoming_liters = excluded.incoming_liters,
-                    transfer_liters = excluded.transfer_liters, closing_total_height = excluded.closing_total_height,
-                    closing_liters = excluded.closing_liters
-                """,
-                (
-                    session_id, int(row["tank_no"]), row.get("oil") or row.get("product") or "未知油品",
-                    _nullable_number(row.get("opening_total_height")), _nullable_number(row.get("opening_water_height")),
-                    _nullable_number(row.get("opening_liters", row.get("opening_net_liters"))),
-                    _nullable_number(row.get("incoming_liters", row.get("delivery_liters"))), _nullable_number(row.get("transfer_liters")),
-                    _nullable_number(row.get("closing_total_height")), _nullable_number(row.get("closing_liters", row.get("closing_net_liters"))),
-                ),
-            )
+        tank_rows = payload.get("tank_rows")
+        if tank_rows is not None:
+            normalized_tanks = []
+            seen_tanks: set[tuple[int, str]] = set()
+            for row in tank_rows:
+                tank_no = int(row["tank_no"])
+                oil = str(row.get("oil") or row.get("product") or "").strip()
+                if tank_no <= 0:
+                    raise ValueError("实体油罐罐号需为正整数。")
+                if oil not in {"92#", "95#", "0#"}:
+                    raise ValueError("实体油罐品种需为 92#、95# 或 0#。")
+                key = (tank_no, oil)
+                if key in seen_tanks:
+                    raise ValueError(f"实体油罐 {tank_no}号罐·{oil} 重复。")
+                seen_tanks.add(key)
+                normalized_tanks.append({**row, "tank_no": tank_no, "oil": oil})
+            connection.execute("DELETE FROM shift_tank_readings WHERE session_id = ?", (session_id,))
+            for row in normalized_tanks:
+                connection.execute(
+                    """
+                    INSERT INTO shift_tank_readings(
+                        session_id, tank_no, oil, opening_total_height, opening_water_height, opening_liters,
+                        incoming_liters, transfer_liters, closing_total_height, closing_liters
+                    ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                    """,
+                    (
+                        session_id, row["tank_no"], row["oil"],
+                        _nullable_number(row.get("opening_total_height")), _nullable_number(row.get("opening_water_height")),
+                        _nullable_number(row.get("opening_liters", row.get("opening_net_liters"))),
+                        _nullable_number(row.get("incoming_liters", row.get("delivery_liters"))), _nullable_number(row.get("transfer_liters")),
+                        _nullable_number(row.get("closing_total_height")), _nullable_number(row.get("closing_liters", row.get("closing_net_liters"))),
+                    ),
+                )
     log_operation("shift_draft_saved", f"{business_date_text(business_date)} 交班草稿已保存")
     return shift_for_business_day(business_date, station_name) or {}
 

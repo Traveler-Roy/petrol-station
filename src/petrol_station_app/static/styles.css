@@ -3706,6 +3706,19 @@ input {
 }
 
 /* 班报核对页：班次信息条 hero 化 */
+.today-handover-mount { display: block; }
+#workflow-shift-detail #shift-report-panel { display: none; }
+.today-handover-mount .preview-shell { border: 1px solid var(--line); border-radius: 14px; background: var(--surface); }
+.today-handover-heading { padding: 1.25rem 1.5rem .5rem; }
+.today-handover-heading h2 { margin: .25rem 0; }
+.today-handover-heading p { margin: 0; color: var(--muted); }
+.today-handover-shell .preview-body { min-height: 0; }
+.today-handover-shell .preview-workspace { padding-top: 0; }
+.today-handover-shell .preview-section-tabs { margin-top: 0; }
+.today-handover-shell .preview-hot-scroll { max-height: 720px; }
+.today-handover-shell .preview-actions-rail, .today-handover-shell .preview-actions-drawer { display: none; }
+.today-handover-savebar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 1rem; border-top: 1px solid var(--line); background: #fffdf4; }
+.today-handover-savebar span { color: var(--muted); font-size: var(--fs-sm); }
 #shift-report-panel {
   display: grid;
   gap: var(--space-4);
@@ -4368,7 +4381,7 @@ button[disabled] {
 .workflow-shift-detail-header {
   display: flex;
   align-items: center;
-  justify-content: space-between;
+  justify-content: flex-end;
   margin-bottom: 10px;
 }
 
@@ -6623,6 +6636,7 @@ button[disabled] {
   min-height: 58px;
   display: flex;
   align-items: center;
+  flex-wrap: wrap;
   gap: 16px;
   padding: 9px 20px;
   border-bottom: 1px solid var(--border);
@@ -6656,6 +6670,12 @@ button[disabled] {
   color: var(--gray-500);
   font-size: var(--fs-sm);
   white-space: nowrap;
+  min-width: 0;
+}
+
+.preview-station strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 
 .preview-topbar select {
@@ -7023,6 +7043,27 @@ button[disabled] {
   overflow-y: hidden;
 }
 
+.preview-inline-savebar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 14px 22px;
+  border-top: 1px solid var(--border);
+  color: var(--gray-600);
+  background: #f8fbf9;
+  font-size: 14px;
+}
+
+.preview-inline-savebar.has-changes {
+  color: #7a5008;
+  background: #fff7df;
+}
+
+.preview-inline-savebar button {
+  flex: none;
+}
+
 .preview-hot {
   min-width: 760px;
 }
@@ -7057,12 +7098,26 @@ button[disabled] {
 
 .preview-hot .handsontable td,
 .preview-hot .handsontable th {
+  box-sizing: border-box;
   border-color: var(--border);
   vertical-align: middle;
 }
 
 .preview-hot .handsontable td.preview-number-cell {
   font-variant-numeric: tabular-nums;
+}
+
+/* 宽表（>8 列，如支付方式拆分 13 个渠道）紧凑排版，尽量整表可见、少横向滚动 */
+.preview-hot-wide .handsontable td,
+.preview-hot-wide .handsontable th {
+  height: 54px;
+  padding: 0 10px;
+  font-size: 16px;
+  line-height: 52px;
+}
+
+.preview-hot-wide .handsontable th {
+  font-size: 15px;
 }
 
 .preview-hot .handsontable td.htInvalid {
@@ -7074,6 +7129,7 @@ button[disabled] {
 .preview-hot .handsontable td.preview-editable-cell {
   position: relative;
   border: 1px dashed #e8b23c !important;
+  box-sizing: border-box;
   background: #fff5dd !important;
   background-image: none !important;
   cursor: cell;
@@ -7367,8 +7423,10 @@ button[disabled] {
     position: fixed;
     top: 58px;
     right: 0;
-    bottom: 0;
-    height: auto;
+    bottom: auto;
+    height: calc(100vh - 58px);
+    max-height: calc(100vh - 58px);
+    box-sizing: border-box;
     z-index: 150;
     overflow-y: auto;
     box-shadow: -8px 0 24px rgba(16, 22, 20, 0.14);
@@ -7413,6 +7471,10 @@ button[disabled] {
     grid-template-columns: 1fr 1fr;
   }
   .preview-classified-actions {
+    align-items: stretch;
+    flex-direction: column;
+  }
+  .preview-inline-savebar {
     align-items: stretch;
     flex-direction: column;
   }

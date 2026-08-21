@@ -839,7 +839,7 @@ function renderWorkflowStepThree(target, payload) {
   var result = document.createElement("div");
   var title = document.createElement("strong");
   var values = document.createElement("p");
-  var detailButton = workflowButton("workflow-show-full-shift", "查看完整班报", "secondary-button");
+  var detailButton = workflowButton("workflow-show-full-shift", "打开油交接班表", "secondary-button");
   result.className = issue ? "workflow-review warning" : "workflow-review success";
   title.textContent = issue ? "发现 1 项需要确认" : "核对通过";
   values.textContent = shiftCheck && shiftCheck.system_value != null
@@ -849,7 +849,7 @@ function renderWorkflowStepThree(target, payload) {
     : "系统已完成订单与班报核对。";
   result.append(title, values, detailButton);
   target.replaceChildren(
-    headingBlock("核对订单与班报差异", "先看核对结论，需要时再展开逐枪泵码。"),
+    headingBlock("修订油交接班表并核对差异", "依次核对油枪走字、客户分类口径和现存实体油罐库存；系统已带入正确的油枪数据，只需复核，必要时可修改。"),
     result,
   );
   target.append(workflowButton(
@@ -878,9 +878,10 @@ function renderWorkflowStepFour(target, payload) {
   target.replaceChildren(
     headingBlock(
       "确认班报与订单核对结果",
-      "确认后，该业务日将标记为已确认，随后即可生成正式报表。",
+      "确认前仍可重新打开油交接班表修改；确认后即可进入最终报表预览。",
     ),
     recap,
+    workflowButton("workflow-show-full-shift", "重新打开油交接班表", "secondary-button"),
     workflowButton("workflow-confirm-result", "确认班报核对结果"),
   );
 }
@@ -3995,6 +3996,7 @@ function bindEvents() {
     if (event.target.closest("#workflow-show-full-shift")) {
       var shiftDetail = el("workflow-shift-detail");
       if (shiftDetail) shiftDetail.hidden = false;
+      window.dispatchEvent(new CustomEvent("petrol:today-handover-activate", { detail: { businessDate: activeBusinessDate } }));
     }
     if (event.target.closest("#workflow-hide-full-shift")) {
       var shiftDetailPanel = el("workflow-shift-detail");

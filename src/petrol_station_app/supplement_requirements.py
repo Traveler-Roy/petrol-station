@@ -254,8 +254,8 @@ def build_supplement_requirements(
             [] if cash_status != "missing" else ["cash_actual"], cash_summary,
         ),
         _requirement(
-            "non_oil", "非油品金额", "non_oil", non_oil_status, non_oil_source,
-            "影响收款汇总和支付方式拆分",
+            "non_oil", "非油品销售：收款分项", "non_oil", non_oil_status, non_oil_source,
+            "在支付方式拆分的“非油品销售”行填写并保存后，此项待补录会自动完成",
             [] if non_oil_status != "missing" else ["cash_amount", "payment_method"], non_oil_summary,
         ),
         _requirement(
@@ -269,8 +269,8 @@ def build_supplement_requirements(
             [] if price_status != "missing" else ["rows"], price_summary,
         ),
         _requirement(
-            "payment_review", "现金·富友对账", "payment_review", payment_status, payment_source,
-            "影响收款明细现金/富友列（银行卡按现金录入，需按富友对账单确认）",
+            "payment_review", "现金·富友对账（仅油品销售/会员充值）", "payment_review", payment_status, payment_source,
+            "只核对油品销售与会员充值里的现金、富友金额（银行卡按现金录入，需按富友对账单确认）；与非油品销售的富友收款无关",
             [] if payment_status != "missing" else ["fuel_cash", "fuel_fuyou"], payment_summary,
         ),
     ]

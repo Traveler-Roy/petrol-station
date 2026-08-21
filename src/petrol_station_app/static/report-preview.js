@@ -3189,7 +3189,7 @@ var PetrolReportPreviewBundle = (() => {
         const mainAnchor = n2.anchor = true ? createComment("teleport end") : createText("");
         insert(placeholder, container, anchor);
         insert(mainAnchor, container, anchor);
-        const mount2 = (container2, anchor2) => {
+        const mount = (container2, anchor2) => {
           if (shapeFlag & 16) {
             if (parentComponent && parentComponent.isCE) {
               parentComponent.ce._teleportTarget = container2;
@@ -3216,7 +3216,7 @@ var PetrolReportPreviewBundle = (() => {
               namespace = "mathml";
             }
             if (!disabled) {
-              mount2(target, targetAnchor);
+              mount(target, targetAnchor);
               updateCssVars(n2, false);
             }
           } else if (!disabled) {
@@ -3228,7 +3228,7 @@ var PetrolReportPreviewBundle = (() => {
           }
         };
         if (disabled) {
-          mount2(container, mainAnchor);
+          mount(container, mainAnchor);
           updateCssVars(n2, true);
         }
         if (isTeleportDeferred(n2.props)) {
@@ -12619,7 +12619,7 @@ Expected function or array of functions, received type ${typeof value}.`
       injectNativeTagCheck(app);
       injectCompilerOptionsCheck(app);
     }
-    const { mount: mount2 } = app;
+    const { mount } = app;
     app.mount = (containerOrSelector) => {
       const container = normalizeContainer(containerOrSelector);
       if (!container) return;
@@ -12630,7 +12630,7 @@ Expected function or array of functions, received type ${typeof value}.`
       if (container.nodeType === 1) {
         container.textContent = "";
       }
-      const proxy = mount2(container, false, resolveRootNamespace(container));
+      const proxy = mount(container, false, resolveRootNamespace(container));
       if (container instanceof Element) {
         container.removeAttribute("v-cloak");
         container.setAttribute("data-v-app", "");
@@ -12645,11 +12645,11 @@ Expected function or array of functions, received type ${typeof value}.`
       injectNativeTagCheck(app);
       injectCompilerOptionsCheck(app);
     }
-    const { mount: mount2 } = app;
+    const { mount } = app;
     app.mount = (containerOrSelector) => {
       const container = normalizeContainer(containerOrSelector);
       if (container) {
-        return mount2(container, true, resolveRootNamespace(container));
+        return mount(container, true, resolveRootNamespace(container));
       }
     };
     return app;
@@ -18717,7 +18717,8 @@ ${codeFrame}` : message);
   registerRuntimeCompiler(compileToFunction);
 
   // frontend/report-preview.js
-  var mount = document.getElementById("report-preview-app");
+  var reportMount = document.getElementById("report-preview-app");
+  var todayMount = document.getElementById("today-handover-app");
   function currentBusinessDate() {
     var _a, _b, _c;
     return ((_b = (_a = window.PetrolAppBridge) == null ? void 0 : _a.getBusinessDate) == null ? void 0 : _b.call(_a)) || ((_c = document.getElementById("business-day-select")) == null ? void 0 : _c.value) || "";
@@ -18733,9 +18734,13 @@ ${codeFrame}` : message);
     return new Intl.NumberFormat("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
   }
   var PreviewWorkbench = {
+    props: { todayMode: { type: Boolean, default: false } },
     template: `
-    <div class="preview-shell" :class="{ 'actions-open': actionsOpen }">
-      <header class="preview-topbar">
+    <div class="preview-shell" :class="{ 'actions-open': actionsOpen, 'today-handover-shell': todayMode }">
+      <template v-if="todayMode">
+        <header class="today-handover-heading"><span class="analytics-eyebrow">\u4ECA\u65E5\u5DE5\u4F5C \xB7 \u7B2C 3 \u6B65</span><h2>\u6CB9\u4EA4\u63A5\u73ED\u8868\u9884\u89C8\u4E0E\u4FEE\u8BA2</h2><p>\u5BA2\u6237\u624B\u5DE5\u6CB9\u4EA4\u63A5\u73ED\u8868\u7531\u6CB9\u67AA\u8D70\u5B57\u3001\u5BA2\u6237\u5206\u7C7B\u53E3\u5F84\u3001\u73B0\u5B58\u5B9E\u4F53\u6CB9\u7F50\u5E93\u5B58\u4E09\u90E8\u5206\u7EC4\u6210\u3002\u6CB9\u67AA\u6570\u636E\u5DF2\u7531\u7EFC\u5408\u73ED\u62A5\u5E26\u5165\uFF0C\u5148\u6838\u5BF9\uFF0C\u5FC5\u8981\u65F6\u518D\u7F16\u8F91\u3002</p></header>
+      </template>
+      <header v-if="!todayMode" class="preview-topbar">
         <button class="preview-menu-button" type="button" aria-label="\u6253\u5F00\u4E3B\u5BFC\u822A" @click="openGlobalNav">\u2630</button>
         <h1>\u62A5\u8868\u9884\u89C8</h1>
         <label>\u4E1A\u52A1\u65E5
@@ -18750,7 +18755,7 @@ ${codeFrame}` : message);
 
       <div class="preview-body" @click.self="actionsOpen = false">
         <main class="preview-workspace" @click="actionsOpen = false">
-          <nav class="preview-tabs" role="tablist" aria-label="\u62A5\u8868\u7C7B\u578B">
+          <nav v-if="!todayMode" class="preview-tabs" role="tablist" aria-label="\u62A5\u8868\u7C7B\u578B">
             <button v-for="report in reportTabs" :key="report.key" type="button" role="tab"
               :class="{ active: activeReport === report.key }" :aria-selected="activeReport === report.key"
               @click="switchReport(report.key)">{{ report.title }}</button>
@@ -18764,9 +18769,10 @@ ${codeFrame}` : message);
             </button>
           </nav>
 
-          <div v-if="notice" class="preview-notice" role="status">\u26A0 {{ notice }}</div>
+          <div v-if="notice && !todayMode" class="preview-notice" role="status">\u26A0 {{ notice }}</div>
+          <div v-if="error && activeReportModel" class="preview-notice" role="alert">\u26A0 {{ error }}</div>
           <div v-if="loading" class="report-preview-loading"><strong>\u6B63\u5728\u751F\u6210\u6240\u89C1\u5373\u6240\u5F97\u9884\u89C8\u2026</strong><span>\u6570\u636E\u4E0D\u4F1A\u79BB\u5F00\u672C\u673A</span></div>
-          <div v-else-if="error" class="preview-error"><strong>\u6682\u65F6\u65E0\u6CD5\u663E\u793A\u9884\u89C8</strong><span>{{ error }}</span><button type="button" @click="loadPreview">\u91CD\u65B0\u8BFB\u53D6</button></div>
+          <div v-else-if="error && !activeReportModel" class="preview-error"><strong>\u6682\u65F6\u65E0\u6CD5\u663E\u793A\u9884\u89C8</strong><span>{{ error }}</span><button type="button" @click="loadPreview">\u91CD\u65B0\u8BFB\u53D6</button></div>
           <div v-else-if="!activeReportModel" class="preview-error"><strong>\u8BF7\u9009\u62E9\u5DF2\u6709\u8BA2\u5355\u7684\u4E1A\u52A1\u65E5</strong><span>\u5BFC\u5165\u8BA2\u5355\u540E\u5373\u53EF\u9884\u89C8\u3002</span></div>
           <template v-else>
             <section v-if="activeSection === 'summary'" class="preview-summary-cards" aria-label="\u62A5\u8868\u6458\u8981">
@@ -18792,7 +18798,7 @@ ${codeFrame}` : message);
             <section v-if="activeReport === 'handover' && activeSection === 'classified' && classifiedCaliber" class="preview-classified-caliber" aria-label="\u5BA2\u6237\u5206\u7C7B\u53E3\u5F84\u64CD\u4F5C\u533A">
               <div class="preview-classified-heading">
                 <div><span :class="['preview-caliber-status', classifiedCaliber.status]">{{ classifiedCaliber.status === 'confirmed' ? '\u5DF2\u786E\u8BA4' : '\u5F85\u786E\u8BA4' }}</span><strong>{{ classifiedCaliber.source }}</strong></div>
-                <p>{{ classifiedCaliber.status === 'confirmed' ? '\u672C\u8868\u4E3A\u62A5\u8868\u6700\u7EC8\u53E3\u5F84\uFF1B\u4FEE\u6539\u5E76\u4FDD\u5B58\u5373\u53EF\u66F4\u65B0\u3002' : '\u5F53\u524D\u9EC4\u5E95\u6570\u636E\u6765\u81EA\u8BA2\u5355\u63A8\u5BFC\uFF0C\u8BF7\u6838\u5BF9\u3001\u8C03\u6574\u540E\u4FDD\u5B58\u4E3A\u5BA2\u6237\u6700\u7EC8\u53E3\u5F84\u3002' }}</p>
+                <p>{{ classifiedCaliber.status === 'confirmed' ? '\u672C\u8868\u4E3A\u62A5\u8868\u6700\u7EC8\u53E3\u5F84\uFF1B\u4FEE\u6539\u5E76\u4FDD\u5B58\u5373\u53EF\u66F4\u65B0\u3002' : '\u4E24\u5F20\u539F\u59CB\u8F93\u5165\u8868\u65E0\u6CD5\u53EF\u9760\u6062\u590D\u5BA2\u6237\u624B\u5DE5\u8868\u7684\u5355\u4EF7\u6863\u4E0E\u6E20\u9053\u5206\u914D\u3002\u5F53\u524D\u9EC4\u5E95\u8868\u662F\u5F85\u5F55\u5165\u9AA8\u67B6\uFF0C\u8BF7\u5BF9\u7167\u5BA2\u6237\u624B\u5DE5\u4EA4\u63A5\u73ED\u8868\u9010\u884C\u5F55\u5165\u540E\u518D\u786E\u8BA4\uFF1B\u8BA2\u5355\u51C0\u9500\u91CF\u4EC5\u4F5C\u4E3A\u4E0A\u65B9\u5DEE\u5F02\u6838\u5BF9\u503C\u3002' }}</p>
               </div>
               <dl class="preview-classified-facts">
                 <div><dt>\u6CF5\u7801\u6BDB\u8D70\u5B57</dt><dd>{{ display(classifiedCaliber.meter_volume, 'volume') }} L</dd></div>
@@ -18802,7 +18808,7 @@ ${codeFrame}` : message);
                 <div><dt>\u4E0E\u8BA2\u5355\u51C0\u9500\u91CF\u5DEE\u5F02</dt><dd :class="{ warning: Math.abs(classifiedCaliber.order_delta) > 0.01 }">{{ classifiedCaliber.order_delta > 0 ? '+' : '' }}{{ display(classifiedCaliber.order_delta, 'volume') }} L</dd></div>
               </dl>
               <div class="preview-classified-actions">
-                <span>\u9EC4\u5E95\u683C\u53EF\u7F16\u8F91\uFF1B\u51C0\u9500\u91CF\u3001\u8D70\u5B57\u6570\u548C\u91D1\u989D\u81EA\u52A8\u8BA1\u7B97\u3002</span>
+                <span>\u9EC4\u5E95\u683C\u53EF\u7F16\u8F91\uFF1B\u603B\u8D70\u5B57\u6570\u7531\u5BA2\u6237\u586B\u5199\uFF0C\u51C0\u9500\u91CF=\u603B\u8D70\u5B57\u6570\u2212\u56DE\u7F50\uFF0C\u91D1\u989D\u81EA\u52A8\u8BA1\u7B97\u3002</span>
                 <button type="button" @click="addClassifiedRow">\u65B0\u589E\u4EF7\u6863</button>
                 <button type="button" :disabled="classifiedSelectedRow < 0" @click="removeClassifiedRow">\u5220\u9664\u9009\u4E2D\u884C</button>
                 <button type="button" class="primary" :disabled="busy" @click="saveClassifiedCaliber">{{ classifiedCaliber.status === 'confirmed' ? '\u4FDD\u5B58\u5BA2\u6237\u53E3\u5F84' : '\u786E\u8BA4\u5E76\u91C7\u7528\u5F53\u524D\u53E3\u5F84' }}</button>
@@ -18811,13 +18817,23 @@ ${codeFrame}` : message);
             <section v-if="activeBlock" :key="activeBlock.title" class="preview-sheet-block">
               <header>{{ activeBlock.title }}</header>
               <div v-if="activeSection === 'split'" class="preview-cell-legend"><b>\u9EC4\u5E95\u865A\u7EBF\u683C = \u53EF\u76F4\u63A5\u4FEE\u6539</b>\uFF1B\u767D\u5E95\u683C\u4E3A\u7CFB\u7EDF\u6D3E\u751F\u503C\uFF1B\u4FEE\u6539\u540E\u5408\u8BA1\u4E0E\u5DEE\u989D\u5373\u65F6\u8054\u52A8\u3002</div>
-              <div v-if="activeReport === 'handover' && activeSection === 'classified'" class="preview-cell-legend"><b>\u6CB9\u54C1\u3001\u5355\u4EF7\u3001\u56DE\u7F50\u4E0E\u5404\u6E20\u9053\u5347\u6570\u53EF\u7F16\u8F91</b>\uFF1B\u767D\u5E95\u8D70\u5B57\u3001\u51C0\u9500\u91CF\u53CA\u91D1\u989D\u7531\u7CFB\u7EDF\u8054\u52A8\u8BA1\u7B97\u3002</div>
+              <div v-if="activeReport === 'handover' && activeSection === 'guns'" class="preview-cell-legend"><b>\u7EFC\u5408\u73ED\u62A5\u5171 {{ activeReportModel.meta?.gun_count || activeBlock.rows.length }} \u628A\u67AA</b>\uFF1B\u6570\u636E\u5DF2\u81EA\u52A8\u5E26\u5165\uFF0C\u9EC4\u5E95\u54C1\u79CD\u3001\u63A5\u73ED/\u4EA4\u73ED\u5B57\u7801\u53EF\u7F16\u8F91\uFF0C\u8D70\u5B57\u6570\u81EA\u52A8\u8BA1\u7B97\uFF1B\u6CB9\u67AA\u884C\u6570\u4E0D\u4E0E\u4E0B\u65B9\u5BA2\u6237\u5206\u7C7B\u4EF7\u6863\u884C\u6570\u76F8\u7B49\u3002</div>
+              <div v-if="activeReport === 'handover' && activeSection === 'classified'" class="preview-cell-legend"><b>\u6CB9\u54C1\u3001\u5355\u4EF7\u3001\u603B\u8D70\u5B57\u6570\u3001\u56DE\u7F50\u4E0E\u5404\u6E20\u9053\u5347\u6570\u53EF\u7F16\u8F91</b>\uFF1B\u672A\u786E\u8BA4\u65F6\u7684\u8BA2\u5355\u63A8\u5BFC\u53C2\u8003\u4E0D\u7B49\u4E8E\u5BA2\u6237\u624B\u5DE5\u4EA4\u63A5\u73ED\u8868\uFF1B\u6CB9\u54C1\u4ECE 92#\u300195#\u30010# \u4E2D\u9009\u62E9\uFF1B\u767D\u5E95\u51C0\u9500\u91CF\u53CA\u91D1\u989D\u7531\u7CFB\u7EDF\u8054\u52A8\u8BA1\u7B97\u3002</div>
+              <div v-if="activeReport === 'handover' && activeSection === 'tanks'" class="preview-classified-actions"><span>\u7F50\u53F7\u3001\u54C1\u79CD\u548C\u5E93\u5B58\u8BFB\u6570\u5747\u53EF\u4FEE\u8BA2\uFF1B\u54C1\u79CD\u4ECE 92#\u300195#\u30010# \u4E2D\u9009\u62E9\u3002</span><button type="button" @click="addTankRow">\u65B0\u589E\u5B9E\u4F53\u7F50</button><button type="button" :disabled="tankSelectedRow < 0" @click="removeTankRow">\u5220\u9664\u9009\u4E2D\u7F50</button></div>
               <div class="preview-hot-scroll"><div :data-block-title="activeBlock.title" :ref="setActiveHotContainer" class="preview-hot"></div></div>
+              <div v-if="!todayMode && activeReport === 'payment' && activeSection === 'split'" class="preview-inline-savebar" :class="{ 'has-changes': changes.length }">
+                <span>{{ changes.length ? '\u672C\u6B21\u6709 ' + changes.length + ' \u5904\u672A\u4FDD\u5B58\u4FEE\u6539\uFF1B\u4FDD\u5B58\u540E\u624D\u4F1A\u66F4\u65B0\u5BF9\u5E94\u5F85\u8865\u5F55\u72B6\u6001\u3002' : '\u9EC4\u5E95\u683C\u4FEE\u6539\u540E\uFF0C\u8BF7\u5728\u8FD9\u91CC\u4FDD\u5B58\uFF1B\u975E\u6CB9\u54C1\u6536\u6B3E\u4E0E\u6CB9\u54C1/\u4F1A\u5458\u5145\u503C\u5BF9\u8D26\u662F\u4E24\u9879\u72EC\u7ACB\u53E3\u5F84\u3002' }}</span>
+                <button type="button" class="primary" :disabled="!changes.length || busy" @click="saveChanges">{{ busy ? '\u6B63\u5728\u4FDD\u5B58\u2026' : '\u4FDD\u5B58\u62C6\u5206\u8868\u4FEE\u6539' }}</button>
+              </div>
+              <div v-if="todayMode && activeSection !== 'classified'" class="today-handover-savebar">
+                <span>{{ changes.length ? '\u672C\u6B21\u6709 ' + changes.length + ' \u5904\u672A\u4FDD\u5B58\u4FEE\u6539' : '\u7CFB\u7EDF\u6570\u636E\u5DF2\u5E26\u5165\uFF0C\u53EF\u76F4\u63A5\u6838\u5BF9\uFF1B\u53EA\u6709\u4FEE\u6539\u540E\u624D\u9700\u8981\u4FDD\u5B58\u3002' }}</span>
+                <button type="button" class="primary" :disabled="!changes.length || busy" @click="saveChanges">{{ busy ? '\u6B63\u5728\u4FDD\u5B58\u2026' : '\u4FDD\u5B58\u672C\u90E8\u5206\u4FEE\u6539' }}</button>
+              </div>
             </section>
           </template>
         </main>
 
-        <aside v-if="actionsOpen" class="preview-actions-drawer" @click.stop>
+        <aside v-if="actionsOpen && !todayMode" class="preview-actions-drawer" @click.stop>
           <header><h2>\u4FEE\u6539\u4E0E\u64CD\u4F5C</h2><button type="button" @click="actionsOpen = false" aria-label="\u6536\u8D77\u4FEE\u6539\u4E0E\u64CD\u4F5C">\xD7</button></header>
           <p class="preview-draft-title">\u672C\u6B21\u4FEE\u6539 {{ changes.length }} \u5904{{ changes.length ? '\uFF08\u8349\u7A3F \xB7 \u672A\u4FDD\u5B58\uFF09' : '' }}</p>
           <div v-if="!changes.length && !savedChanges.length" class="preview-actions-empty">\u70B9\u51FB\u8868\u683C\u4E2D\u7684\u9EC4\u5E95\u683C\u5F00\u59CB\u4FEE\u6539\u3002\u4E0E\u7CFB\u7EDF\u521D\u59CB\u503C\u4E0D\u540C\u7684\u4FEE\u6539\u4F1A\u8BB0\u5F55\u5728\u8FD9\u91CC\u3002</div>
@@ -18836,10 +18852,11 @@ ${codeFrame}` : message);
             <hr />
             <h3>\u5F85\u8865\u5F55\uFF08{{ missingRequirements.length }} \u9879\uFF0C\u5728\u6B64\u76F4\u63A5\u586B\u5199\uFF09</h3>
             <div v-for="req in missingRequirements.filter((item) => !['tank_inventory', 'price_detail'].includes(item.key))" :key="req.key" class="preview-req-card">
-              <header><strong>{{ req.label }}</strong><small>{{ req.value_summary }}</small></header>
-              <p v-if="req.impact" class="preview-req-impact">{{ req.impact }}</p>
+              <header><strong>{{ requirementLabel(req) }}</strong><small>{{ req.value_summary }}</small></header>
+              <p v-if="requirementImpact(req)" class="preview-req-impact">{{ requirementImpact(req) }}</p>
               <template v-if="['payment_review', 'non_oil'].includes(req.key)">
                 <button type="button" class="preview-req-jump" @click="jumpToSplit">\u53BB\u62C6\u5206\u8868\u9EC4\u5E95\u683C\u76F4\u63A5\u4FEE\u6539</button>
+                <button v-if="req.key === 'payment_review'" type="button" class="preview-req-jump" :disabled="busy" @click="confirmPaymentReview">\u6211\u5DF2\u6838\u5BF9\uFF0C\u7CFB\u7EDF\u53C2\u8003\u503C\u6B63\u786E</button>
               </template>
               <template v-else-if="req.key === 'classified_sales'">
                 <button type="button" class="preview-req-jump" @click="jumpToClassified">\u53BB\u5BA2\u6237\u5206\u7C7B\u53E3\u5F84\u8868\u6838\u5BF9\u5E76\u786E\u8BA4</button>
@@ -18892,13 +18909,14 @@ ${codeFrame}` : message);
           <p v-if="successNotice" class="preview-success" role="status">\u2713 {{ successNotice }}</p>
           <p class="preview-hint">\u4FDD\u5B58\u4F1A\u5199\u5165\u5BF9\u5E94\u8865\u5F55\uFF1B\u6B63\u5F0F\u62A5\u8868\u4F7F\u7528\u670D\u52A1\u7AEF\u5B8C\u6574\u53E3\u5F84\u751F\u6210\u5E76\u8FDB\u5165\u62A5\u8868\u5386\u53F2\u3002\u751F\u6210\u540E\u5982\u53D1\u73B0\u9519\u8BEF\uFF0C\u53EF\u7EE7\u7EED\u4FEE\u6539\u5E76\u518D\u6B21\u751F\u6210\u3002</p>
         </aside>
-        <button v-else class="preview-actions-rail" type="button" @click.stop="actionsOpen = true" aria-label="\u5C55\u5F00\u4FEE\u6539\u4E0E\u64CD\u4F5C">
+        <button v-else-if="!todayMode" class="preview-actions-rail" type="button" @click.stop="actionsOpen = true" aria-label="\u5C55\u5F00\u4FEE\u6539\u4E0E\u64CD\u4F5C">
           <span>{{ changes.length }}</span><b>\u4FEE\u6539\u4E0E\u64CD\u4F5C</b><i>\u25C0</i>
         </button>
       </div>
     </div>
   `,
-    setup() {
+    setup(props) {
+      const todayMode = props.todayMode;
       const actionsOpen = ref(false);
       const loading = ref(false);
       const error = ref("");
@@ -18907,7 +18925,7 @@ ${codeFrame}` : message);
       const businessDays = ref([]);
       const payload = ref(null);
       const model = ref(null);
-      const activeReport = ref("payment");
+      const activeReport = ref(todayMode ? "handover" : "payment");
       const notice = ref("");
       const successNotice = ref("");
       const missingCount = ref(0);
@@ -18919,10 +18937,12 @@ ${codeFrame}` : message);
       const tankRows = ref([]);
       const priceRows = ref([]);
       const classifiedSelectedRow = ref(-1);
-      const activeSection = ref("summary");
+      const tankSelectedRow = ref(-1);
+      const activeSection = ref(todayMode ? "guns" : "summary");
       const hotContainers = /* @__PURE__ */ new Map();
       const hotInstances = /* @__PURE__ */ new Map();
       const baselineValues = /* @__PURE__ */ new Map();
+      let previewRequestId = 0;
       const REPORT_DEFS = [
         { key: "sales", title: "\u9500\u552E\u65E5\u62A5" },
         { key: "payment", title: "\u73ED\u7ED3\u6536\u6B3E\u660E\u7EC6" },
@@ -18931,7 +18951,7 @@ ${codeFrame}` : message);
       const reportTabs = REPORT_DEFS;
       const reportModel = computed2(() => {
         var _a;
-        return ((_a = payload.value) == null ? void 0 : _a[activeReport.value]) || null;
+        return ((_a = payload.value) == null ? void 0 : _a[todayMode ? "handover" : activeReport.value]) || null;
       });
       const activeReportModel = computed2(() => reportModel.value);
       const volumeCaliber = computed2(() => {
@@ -18945,11 +18965,17 @@ ${codeFrame}` : message);
       const REPORT_SECTIONS = {
         sales: [{ key: "summary", blockKey: "summary_block" }, { key: "comparison", blockKey: "comparison_block" }, { key: "price", blockKey: "price_block" }],
         payment: [{ key: "summary", blockKey: "summary_block" }, { key: "split", blockKey: "split_block" }, { key: "store", blockKey: "store_block" }, { key: "pending", blockKey: "pending_block" }],
-        handover: [{ key: "guns", blockKey: "gun_block" }, { key: "classified", blockKey: "classified_block" }, { key: "classified_reference", blockKey: "classified_reference_block" }, { key: "tanks", blockKey: "tank_block" }, { key: "reference", blockKey: "reference_block" }]
+        handover: [{ key: "guns", blockKey: "gun_block" }, { key: "classified", blockKey: "classified_block" }, { key: "tanks", blockKey: "tank_block" }]
       };
+      const TODAY_HANDOVER_SECTIONS = [
+        { key: "guns", blockKey: "gun_block", title: "\u6CB9\u67AA\u8D70\u5B57" },
+        { key: "classified", blockKey: "classified_block", title: "\u5BA2\u6237\u5206\u7C7B\u53E3\u5F84" },
+        { key: "tanks", blockKey: "tank_block", title: "\u73B0\u5B58\u5B9E\u4F53\u6CB9\u7F50\u5E93\u5B58" }
+      ];
       const sections = computed2(() => {
         const report = activeReportModel.value;
         if (!report) return [];
+        if (todayMode) return TODAY_HANDOVER_SECTIONS.filter((def2) => Boolean(report[def2.blockKey]));
         return (REPORT_SECTIONS[activeReport.value] || []).filter((def2) => Boolean(report[def2.blockKey])).map((def2) => __spreadProps(__spreadValues({}, def2), { title: report[def2.blockKey].title }));
       });
       const activeBlock = computed2(() => {
@@ -18975,7 +19001,7 @@ ${codeFrame}` : message);
       async function switchReport(reportKey) {
         var _a, _b;
         activeReport.value = reportKey;
-        activeSection.value = ((_b = (_a = REPORT_SECTIONS[reportKey]) == null ? void 0 : _a[0]) == null ? void 0 : _b.key) || "summary";
+        activeSection.value = ((_b = (_a = todayMode ? TODAY_HANDOVER_SECTIONS : REPORT_SECTIONS[reportKey]) == null ? void 0 : _a[0]) == null ? void 0 : _b.key) || "summary";
         await nextTick();
         renderBlocks();
       }
@@ -18984,6 +19010,16 @@ ${codeFrame}` : message);
         var _a;
         return (((_a = payload.value) == null ? void 0 : _a.supplement_requirements) || []).filter((item) => item.status === "missing");
       });
+      function requirementLabel(requirement) {
+        if ((requirement == null ? void 0 : requirement.key) === "payment_review") return "\u6CB9\u54C1\u9500\u552E/\u4F1A\u5458\u5145\u503C\uFF1A\u73B0\u91D1\xB7\u5BCC\u53CB\u5BF9\u8D26";
+        if ((requirement == null ? void 0 : requirement.key) === "non_oil") return "\u975E\u6CB9\u54C1\u9500\u552E\uFF1A\u6536\u6B3E\u5206\u9879";
+        return (requirement == null ? void 0 : requirement.label) || "\u5F85\u8865\u5F55\u9879\u76EE";
+      }
+      function requirementImpact(requirement) {
+        if ((requirement == null ? void 0 : requirement.key) === "payment_review") return "\u4EC5\u6838\u5BF9\u6CB9\u54C1\u9500\u552E\u4E0E\u4F1A\u5458\u5145\u503C\u91CC\u7684\u73B0\u91D1\u3001\u5BCC\u53CB\u91D1\u989D\uFF1B\u4E0E\u975E\u6CB9\u54C1\u9500\u552E\u7684\u5BCC\u53CB\u6536\u6B3E\u65E0\u5173\u3002\u672A\u6838\u5BF9\u65F6\u4ECD\u53EF\u751F\u6210\uFF0C\u62A5\u8868\u4F1A\u4F7F\u7528\u7CFB\u7EDF\u53C2\u8003\u503C\u5E76\u4FDD\u7559\u63D0\u9192\u3002";
+        if ((requirement == null ? void 0 : requirement.key) === "non_oil") return "\u5728\u652F\u4ED8\u65B9\u5F0F\u62C6\u5206\u7684\u201C\u975E\u6CB9\u54C1\u9500\u552E\u201D\u884C\u586B\u5199\u5E76\u4FDD\u5B58\u540E\uFF0C\u6B64\u9879\u5F85\u8865\u5F55\u4F1A\u81EA\u52A8\u5B8C\u6210\u3002";
+        return (requirement == null ? void 0 : requirement.impact) || "";
+      }
       const savedChanges = computed2(() => {
         var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n;
         const entries = [];
@@ -19021,14 +19057,32 @@ ${codeFrame}` : message);
         }
         return entries;
       });
-      const formalBlockedText = computed2(() => missingCount.value ? `\u8FD8\u6709 ${missingCount.value} \u9879\u5F85\u8865\u5F55\uFF1B\u53EF\u5148\u751F\u6210\uFF0C\u62A5\u8868\u5BF9\u5E94\u4F4D\u7F6E\u4F1A\u6807\u6CE8"\u5F85\u5F55\u5165"\uFF0C\u8865\u9F50\u540E\u53EF\u518D\u6B21\u751F\u6210` : "");
-      function jumpToSplit() {
-        switchSection("split");
+      const formalBlockedText = computed2(() => missingCount.value ? `\u8FD8\u6709 ${missingCount.value} \u9879\u5F85\u8865\u5F55\u6216\u5F85\u786E\u8BA4\uFF1B\u4E0D\u963B\u6B62\u751F\u6210\uFF0C\u62A5\u8868\u4F1A\u4FDD\u7559\u63D0\u9192\uFF0C\u8865\u9F50\u540E\u53EF\u518D\u6B21\u751F\u6210` : "");
+      async function jumpToSplit() {
+        actionsOpen.value = false;
+        await nextTick();
+        if (activeReport.value !== "payment") activeReport.value = "payment";
+        await switchSection("split");
+      }
+      async function confirmPaymentReview() {
+        if (!selectedDate.value) return;
+        if (!window.confirm("\u786E\u8BA4\u5DF2\u5BF9\u7167\u5BCC\u53CB\u5BF9\u8D26\u5355\u6838\u67E5\u6CB9\u54C1\u9500\u552E/\u4F1A\u5458\u5145\u503C\uFF0C\u4E14\u7CFB\u7EDF\u53C2\u8003\u503C\u6B63\u786E\uFF1F")) return;
+        busy.value = true;
+        try {
+          await putJson(`/api/business-days/${encodeURIComponent(selectedDate.value)}/supplements/payment_review`, { confirmed_without_changes: true });
+          await loadPreview(selectedDate.value);
+          successNotice.value = "\u5DF2\u786E\u8BA4\u73B0\u91D1\xB7\u5BCC\u53CB\u5BF9\u8D26\uFF1A\u6309\u7CFB\u7EDF\u53C2\u8003\u503C\u5165\u8D26\u3002";
+        } catch (caught) {
+          error.value = (caught == null ? void 0 : caught.message) || "\u5BF9\u8D26\u786E\u8BA4\u5931\u8D25\u3002";
+        } finally {
+          busy.value = false;
+        }
       }
       async function jumpToClassified() {
+        actionsOpen.value = false;
+        await nextTick();
         activeReport.value = "handover";
         await switchSection("classified");
-        actionsOpen.value = false;
       }
       async function saveHandoverRequirement(kind) {
         var _a, _b, _c;
@@ -19062,6 +19116,107 @@ ${codeFrame}` : message);
         } finally {
           busy.value = false;
         }
+      }
+      function tankRowDescriptor(index, values = {}) {
+        var _a, _b, _c, _d, _e, _f, _g, _h;
+        const source = "\u5BA2\u6237\u4EBA\u5DE5\u5F55\u5165";
+        const editable = (field, value, format = "volume", allowNegative = false) => ({
+          key: `tank.${index}.${field}`,
+          value,
+          editable: true,
+          pending: value === "" || value == null,
+          source,
+          format,
+          dirty: true,
+          fill: "input",
+          allow_negative: allowNegative,
+          system_value: null
+        });
+        const derived = (value, sourceText) => ({ key: null, value, editable: false, pending: true, source: sourceText, format: "volume", dirty: false, fill: null, allow_negative: true, system_value: null });
+        return [
+          editable("tank_no", (_a = values.tank_no) != null ? _a : "", "count"),
+          editable("oil", values.oil || "92#", "text"),
+          editable("opening_total_height", (_b = values.opening_total_height) != null ? _b : ""),
+          editable("opening_water_height", (_c = values.opening_water_height) != null ? _c : ""),
+          editable("opening_liters", (_d = values.opening_liters) != null ? _d : ""),
+          editable("incoming_liters", (_e = values.incoming_liters) != null ? _e : ""),
+          editable("transfer_liters", (_f = values.transfer_liters) != null ? _f : "", "volume", true),
+          editable("closing_total_height", (_g = values.closing_total_height) != null ? _g : ""),
+          editable("closing_liters", (_h = values.closing_liters) != null ? _h : ""),
+          derived("\u5F85\u4FDD\u5B58\u540E\u8BA1\u7B97", "\u63A5\u73ED+\u8FDB\u6CB9+\u8C03\u6574-\u9500\u91CF"),
+          derived("\u5F85\u4FDD\u5B58\u540E\u8BA1\u7B97", "\u9884\u8BA1-\u5B9E\u9645")
+        ];
+      }
+      function reindexTankRows() {
+        var _a, _b;
+        const block = (_b = (_a = payload.value) == null ? void 0 : _a.handover) == null ? void 0 : _b.tank_block;
+        if (!block) return;
+        const fields = ["tank_no", "oil", "opening_total_height", "opening_water_height", "opening_liters", "incoming_liters", "transfer_liters", "closing_total_height", "closing_liters"];
+        block.rows.forEach((row, index) => {
+          var _a2;
+          if (((_a2 = row[0]) == null ? void 0 : _a2.value) === "\u54C1\u79CD\u5408\u8BA1") return;
+          fields.forEach((field, col) => {
+            if (row[col]) row[col].key = `tank.${index}.${field}`;
+          });
+        });
+      }
+      function syncTankRowsFromBlock() {
+        var _a, _b;
+        const block = (_b = (_a = payload.value) == null ? void 0 : _a.handover) == null ? void 0 : _b.tank_block;
+        if (!block) return;
+        tankRows.value = block.rows.filter((row) => {
+          var _a2;
+          return ((_a2 = row[0]) == null ? void 0 : _a2.value) !== "\u54C1\u79CD\u5408\u8BA1";
+        }).map((row) => {
+          var _a2, _b2, _c, _d, _e, _f, _g, _h, _i;
+          return {
+            tank_no: (_a2 = row[0]) == null ? void 0 : _a2.value,
+            oil: (_b2 = row[1]) == null ? void 0 : _b2.value,
+            opening_total_height: (_c = row[2]) == null ? void 0 : _c.value,
+            opening_water_height: (_d = row[3]) == null ? void 0 : _d.value,
+            opening_liters: (_e = row[4]) == null ? void 0 : _e.value,
+            incoming_liters: (_f = row[5]) == null ? void 0 : _f.value,
+            transfer_liters: (_g = row[6]) == null ? void 0 : _g.value,
+            closing_total_height: (_h = row[7]) == null ? void 0 : _h.value,
+            closing_liters: (_i = row[8]) == null ? void 0 : _i.value
+          };
+        });
+      }
+      async function addTankRow() {
+        var _a, _b;
+        const block = (_b = (_a = payload.value) == null ? void 0 : _a.handover) == null ? void 0 : _b.tank_block;
+        if (!block) return;
+        const aggregateIndex = block.rows.findIndex((row) => {
+          var _a2;
+          return ((_a2 = row[0]) == null ? void 0 : _a2.value) === "\u54C1\u79CD\u5408\u8BA1";
+        });
+        const index = aggregateIndex < 0 ? block.rows.length : aggregateIndex;
+        block.rows.splice(index, 0, tankRowDescriptor(index));
+        reindexTankRows();
+        syncTankRowsFromBlock();
+        changes.value.unshift({ key: "tank.structure", label: "\u5B9E\u4F53\u6CB9\u7F50\u7ED3\u6784", before: "\u539F\u7ED3\u6784", after: "\u5DF2\u65B0\u589E\u5B9E\u4F53\u7F50" });
+        await nextTick();
+        renderBlocks();
+      }
+      async function removeTankRow() {
+        var _a, _b, _c, _d, _e;
+        const block = (_b = (_a = payload.value) == null ? void 0 : _a.handover) == null ? void 0 : _b.tank_block;
+        const editableRows = ((_c = block == null ? void 0 : block.rows) == null ? void 0 : _c.filter((row) => {
+          var _a2;
+          return ((_a2 = row[0]) == null ? void 0 : _a2.value) !== "\u54C1\u79CD\u5408\u8BA1";
+        })) || [];
+        if (!block || tankSelectedRow.value < 0 || ((_e = (_d = block.rows[tankSelectedRow.value]) == null ? void 0 : _d[0]) == null ? void 0 : _e.value) === "\u54C1\u79CD\u5408\u8BA1") return;
+        if (editableRows.length <= 1) {
+          error.value = "\u81F3\u5C11\u9700\u8981\u4FDD\u7559\u4E00\u4E2A\u5B9E\u4F53\u6CB9\u7F50\u3002";
+          return;
+        }
+        block.rows.splice(tankSelectedRow.value, 1);
+        tankSelectedRow.value = -1;
+        reindexTankRows();
+        syncTankRowsFromBlock();
+        changes.value.unshift({ key: "tank.structure", label: "\u5B9E\u4F53\u6CB9\u7F50\u7ED3\u6784", before: "\u539F\u7ED3\u6784", after: "\u5DF2\u5220\u9664\u5B9E\u4F53\u7F50" });
+        await nextTick();
+        renderBlocks();
       }
       async function saveTankReadings() {
         if (!selectedDate.value) return;
@@ -19119,7 +19274,7 @@ ${codeFrame}` : message);
         }
       }
       function classifiedRowDescriptor(index, values = {}) {
-        var _a, _b, _c, _d, _e, _f, _g;
+        var _a, _b, _c, _d, _e, _f, _g, _h;
         const source = "\u5BA2\u6237\u4EBA\u5DE5\u5F55\u5165";
         const editable = (field, value, format = "volume") => ({
           key: `classified.${index}.${field}`,
@@ -19148,14 +19303,14 @@ ${codeFrame}` : message);
         return [
           editable("oil", values.oil || "92#", "text"),
           editable("unit_price", (_a = values.unit_price) != null ? _a : "", "price"),
+          editable("walk_volume", (_b = values.walk_volume) != null ? _b : 0),
+          editable("returned", (_c = values.returned) != null ? _c : 0),
           derived(0),
-          editable("returned", (_b = values.returned) != null ? _b : 0),
-          derived(0),
-          editable("cash", (_c = values.cash) != null ? _c : 0),
-          editable("ic_card", (_d = values.ic_card) != null ? _d : 0),
-          editable("bank_card", (_e = values.bank_card) != null ? _e : 0),
-          editable("third_party", (_f = values.third_party) != null ? _f : 0),
-          editable("other", (_g = values.other) != null ? _g : 0),
+          editable("cash", (_d = values.cash) != null ? _d : 0),
+          editable("ic_card", (_e = values.ic_card) != null ? _e : 0),
+          editable("bank_card", (_f = values.bank_card) != null ? _f : 0),
+          editable("third_party", (_g = values.third_party) != null ? _g : 0),
+          editable("other", (_h = values.other) != null ? _h : 0),
           derived(0, "money", "\u6E20\u9053\u5347\u6570\xD7\u5355\u4EF7"),
           derived(0, "money", "\u6E20\u9053\u5347\u6570\xD7\u5355\u4EF7"),
           derived(0, "money", "\u6E20\u9053\u5347\u6570\xD7\u5355\u4EF7"),
@@ -19166,7 +19321,7 @@ ${codeFrame}` : message);
       function reindexClassifiedRows() {
         var _a, _b, _c;
         const rows = ((_c = (_b = (_a = payload.value) == null ? void 0 : _a.handover) == null ? void 0 : _b.classified_block) == null ? void 0 : _c.rows) || [];
-        const fields = ["oil", "unit_price", null, "returned", null, "cash", "ic_card", "bank_card", "third_party", "other"];
+        const fields = ["oil", "unit_price", "walk_volume", "returned", null, "cash", "ic_card", "bank_card", "third_party", "other"];
         rows.forEach((row, index) => fields.forEach((field, col) => {
           if (field && row[col]) row[col].key = `classified.${index}.${field}`;
         }));
@@ -19215,10 +19370,13 @@ ${codeFrame}` : message);
           const values = row.slice(1, 10).map((cell) => parseAmount(cell == null ? void 0 : cell.value));
           if (!oil) throw new Error(`\u5BA2\u6237\u5206\u7C7B\u53E3\u5F84\u7B2C ${index + 1} \u884C\u7F3A\u5C11\u6CB9\u54C1\u3002`);
           if (values[0] === null || values[0] <= 0) throw new Error(`\u5BA2\u6237\u5206\u7C7B\u53E3\u5F84\u7B2C ${index + 1} \u884C\u5355\u4EF7\u9700\u4E3A\u6B63\u6570\u3002`);
-          if (values.slice(2).some((value) => value === null)) throw new Error(`\u5BA2\u6237\u5206\u7C7B\u53E3\u5F84\u7B2C ${index + 1} \u884C\u5B58\u5728\u65E0\u6548\u5347\u6570\u3002`);
+          if (!["92#", "95#", "0#"].includes(oil)) throw new Error(`\u5BA2\u6237\u5206\u7C7B\u53E3\u5F84\u7B2C ${index + 1} \u884C\u8BF7\u9009\u62E9 92#\u300195# \u6216 0#\u3002`);
+          if (values.slice(1).some((value) => value === null)) throw new Error(`\u5BA2\u6237\u5206\u7C7B\u53E3\u5F84\u7B2C ${index + 1} \u884C\u5B58\u5728\u65E0\u6548\u5347\u6570\u3002`);
+          if (values[2] > values[1]) throw new Error(`\u5BA2\u6237\u5206\u7C7B\u53E3\u5F84\u7B2C ${index + 1} \u884C\u56DE\u7F50\u4E0D\u80FD\u5927\u4E8E\u603B\u8D70\u5B57\u6570\u3002`);
           return {
             oil,
             unit_price: values[0],
+            walk_volume: values[1],
             returned: values[2],
             cash: values[4],
             ic_card: values[5],
@@ -19298,7 +19456,7 @@ ${codeFrame}` : message);
       }
       function restoreChange(key) {
         var _a;
-        if (key === "classified.structure") {
+        if (["classified.structure", "tank.structure"].includes(key)) {
           loadPreview(selectedDate.value);
           return;
         }
@@ -19317,7 +19475,7 @@ ${codeFrame}` : message);
       }
       function undoAll() {
         if (changes.value.length && !window.confirm(`\u5C06\u4E22\u5F03 ${changes.value.length} \u5904\u672A\u4FDD\u5B58\u4FEE\u6539\u3002`)) return;
-        if (changes.value.some((change) => change.key === "classified.structure")) {
+        if (changes.value.some((change) => ["classified.structure", "tank.structure"].includes(change.key))) {
           loadPreview(selectedDate.value);
           return;
         }
@@ -19347,7 +19505,7 @@ ${codeFrame}` : message);
         }
       }
       async function persistChanges() {
-        var _a, _b, _c, _d, _e, _f;
+        var _a, _b, _c, _d, _e, _f, _g, _h, _i;
         if (!selectedDate.value || !changes.value.length) return;
         busy.value = true;
         try {
@@ -19369,7 +19527,7 @@ ${codeFrame}` : message);
             const split = editableValues(["split."]);
             const amounts = {};
             [["\u73B0\u91D1", "split.\u975E\u6CB9\u54C1\u9500\u552E.\u73B0\u91D1"], ["\u5BCC\u53CB", "split.\u975E\u6CB9\u54C1\u9500\u552E.\u5BCC\u53CB\u6536\u6B3E"], ["\u6613\u5B9D", "split.\u975E\u6CB9\u54C1\u9500\u552E.\u6613\u5B9D\u6536\u6B3E"], ["\u4F1A\u5458\u5361", "split.\u975E\u6CB9\u54C1\u9500\u552E.\u672C\u7AD9\u4F1A\u5458\u5361\u6D88\u8D39"], ["\u7535\u6C47", "split.\u975E\u6CB9\u54C1\u9500\u552E.\u7535\u6C47"]].forEach(([name, key]) => {
-              if (Number(split[key]) > 0) amounts[name] = Number(split[key]);
+              if (split[key] !== void 0 && split[key] !== "" && Number.isFinite(Number(split[key]))) amounts[name] = Number(split[key]);
             });
             await putJson(`/api/business-days/${date}/supplements/non_oil`, { amounts, cash_amount: Object.values(amounts).reduce((sum, value) => sum + value, 0), payment_method: "\u5206\u9879" });
           }
@@ -19379,16 +19537,27 @@ ${codeFrame}` : message);
             const existing = ((_c = (_b = (_a = payload.value) == null ? void 0 : _a.supplements) == null ? void 0 : _b.return_oil) == null ? void 0 : _c.data) || {};
             await putJson(`/api/business-days/${date}/supplements/return_oil`, __spreadProps(__spreadValues({}, existing), { cash_actual: cash }));
           }
-          if (changes.value.some((item) => item.key.startsWith("tank."))) {
+          if (changes.value.some((item) => item.key.startsWith("tank.") || item.key.startsWith("gun."))) {
+            syncTankRowsFromBlock();
+            const gunBlock = (_e = (_d = payload.value) == null ? void 0 : _d.handover) == null ? void 0 : _e.gun_block;
+            const gunRows = ((gunBlock == null ? void 0 : gunBlock.rows) || []).map((row) => {
+              var _a2, _b2, _c2, _d2;
+              return {
+                gun_no: (_a2 = row[1]) == null ? void 0 : _a2.value,
+                oil: (_b2 = row[0]) == null ? void 0 : _b2.value,
+                start_meter: Number((_c2 = row[3]) == null ? void 0 : _c2.value),
+                end_meter: Number((_d2 = row[4]) == null ? void 0 : _d2.value)
+              };
+            }).filter((row) => row.gun_no != null && Number.isFinite(row.start_meter) && Number.isFinite(row.end_meter));
             const response = await fetch(`/api/shifts/${date}/draft`, {
               method: "PUT",
               headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({ payload: { tank_rows: tankRows.value } })
+              body: JSON.stringify({ payload: { gun_rows: gunRows, tank_rows: tankRows.value } })
             });
-            if (!response.ok) throw new Error("\u6CB9\u7F50\u5E93\u5B58\u4FDD\u5B58\u5931\u8D25\u3002");
+            if (!response.ok) throw new Error("\u6CB9\u4EA4\u63A5\u73ED\u8868\u4FDD\u5B58\u5931\u8D25\u3002");
           }
           if (changes.value.some((item) => item.key.startsWith("price."))) {
-            const rows = (((_f = (_e = (_d = payload.value) == null ? void 0 : _d.sales) == null ? void 0 : _e.price_block) == null ? void 0 : _f.rows) || []).map((row) => {
+            const rows = (((_h = (_g = (_f = payload.value) == null ? void 0 : _f.sales) == null ? void 0 : _g.price_block) == null ? void 0 : _h.rows) || []).map((row) => {
               var _a2, _b2, _c2, _d2, _e2, _f2;
               return {
                 oil: (_a2 = row[0]) == null ? void 0 : _a2.value,
@@ -19406,6 +19575,14 @@ ${codeFrame}` : message);
             await putJson(`/api/business-days/${date}/supplements/classified_sales`, { rows: classifiedRowsPayload() });
           }
           await loadPreview(selectedDate.value);
+          if (nonOilChanged) {
+            const reviewStillMissing = (((_i = payload.value) == null ? void 0 : _i.supplement_requirements) || []).some((item) => item.key === "payment_review" && item.status === "missing");
+            successNotice.value = reviewStillMissing ? "\u975E\u6CB9\u54C1\u9500\u552E\u6536\u6B3E\u5DF2\u4FDD\u5B58\uFF1B\u4ECD\u5F85\u5904\u7406\u7684\u662F\u6CB9\u54C1\u9500\u552E/\u4F1A\u5458\u5145\u503C\u7684\u73B0\u91D1\xB7\u5BCC\u53CB\u5BF9\u8D26\u3002" : "\u975E\u6CB9\u54C1\u9500\u552E\u6536\u6B3E\u5DF2\u4FDD\u5B58\uFF0C\u5F85\u8865\u5F55\u72B6\u6001\u5DF2\u66F4\u65B0\u3002";
+          } else if (reviewChanged) {
+            successNotice.value = "\u6CB9\u54C1\u9500\u552E/\u4F1A\u5458\u5145\u503C\u7684\u73B0\u91D1\xB7\u5BCC\u53CB\u5BF9\u8D26\u5DF2\u4FDD\u5B58\uFF0C\u5F85\u8865\u5F55\u72B6\u6001\u5DF2\u66F4\u65B0\u3002";
+          } else {
+            successNotice.value = "\u4FEE\u6539\u5DF2\u4FDD\u5B58\u3002";
+          }
         } catch (caught) {
           error.value = (caught == null ? void 0 : caught.message) || "\u4FDD\u5B58\u4FEE\u6539\u5931\u8D25\u3002";
           throw caught;
@@ -19415,7 +19592,7 @@ ${codeFrame}` : message);
       }
       async function saveChanges() {
         if (!selectedDate.value || !changes.value.length) return;
-        if (!window.confirm(`\u5C06\u4FDD\u5B58 ${changes.value.length} \u5904\u4FEE\u6539\uFF0C\u5E76\u5199\u5165\u5BF9\u5E94\u8865\u5F55\u8BB0\u5F55\u3002`)) return;
+        if (!todayMode && !window.confirm(`\u5C06\u4FDD\u5B58 ${changes.value.length} \u5904\u4FEE\u6539\uFF0C\u5E76\u5199\u5165\u5BF9\u5E94\u8865\u5F55\u8BB0\u5F55\u3002`)) return;
         try {
           await persistChanges();
         } catch (e) {
@@ -19458,9 +19635,15 @@ ${codeFrame}` : message);
       async function generateFormal() {
         if (!selectedDate.value || !canGenerateFormal.value) return;
         const unsaved = changes.value.length;
+        const reviewMissing = missingRequirements.value.some((item) => item.key === "payment_review");
+        const otherMissing = missingRequirements.value.filter((item) => item.key !== "payment_review").length;
         const lines = ["\u8BF7\u786E\u8BA4\u6240\u6709\u4FEE\u6539\u5DF2\u6838\u5BF9\u5B8C\u6BD5\uFF0C\u5373\u5C06\u751F\u6210\u6B63\u5F0F\u62A5\u8868\u3002"];
         if (unsaved) lines.push(`\u6709 ${unsaved} \u5904\u4FEE\u6539\u5C1A\u672A\u4FDD\u5B58\uFF0C\u5C06\u5148\u81EA\u52A8\u4FDD\u5B58\u518D\u751F\u6210\u3002`);
-        if (missingCount.value) lines.push(`\u6709 ${missingCount.value} \u9879\u5F85\u8865\u5F55\u672A\u5B8C\u6210\uFF0C\u62A5\u8868\u5BF9\u5E94\u4F4D\u7F6E\u4F1A\u6807\u6CE8"\u5F85\u5F55\u5165"\u3002`);
+        if (reviewMissing) {
+          lines.push("\u6CB9\u54C1\u9500\u552E/\u4F1A\u5458\u5145\u503C\u7684\u73B0\u91D1\xB7\u5BCC\u53CB\u5C1A\u672A\u5BF9\u8D26\uFF1A\u672C\u6B21\u5C06\u6309\u7CFB\u7EDF\u53C2\u8003\u503C\u751F\u6210\uFF0C\u5E76\u5728\u62A5\u8868\u4E2D\u4FDD\u7559\u63D0\u9192\u3002");
+          lines.push("\u5DF2\u4FDD\u5B58\u7684\u975E\u6CB9\u54C1\u9500\u552E\u6536\u6B3E\u4F1A\u6B63\u5E38\u5199\u5165\uFF0C\u4E0D\u4F1A\u88AB\u7CFB\u7EDF\u53C2\u8003\u503C\u8986\u76D6\u3002");
+        }
+        if (otherMissing) lines.push(`\u53E6\u6709 ${otherMissing} \u9879\u5F85\u8865\u5F55\u672A\u5B8C\u6210\uFF0C\u62A5\u8868\u5BF9\u5E94\u4F4D\u7F6E\u4F1A\u6807\u6CE8\u201C\u5F85\u5F55\u5165\u201D\u3002`);
         lines.push("\u751F\u6210\u540E\u5982\u53D1\u73B0\u9519\u8BEF\uFF0C\u53EF\u7EE7\u7EED\u4FEE\u6539\u5E76\u518D\u6B21\u751F\u6210\u3002");
         if (!window.confirm(lines.join("\n"))) return;
         busy.value = true;
@@ -19471,7 +19654,7 @@ ${codeFrame}` : message);
             window.setTimeout(() => triggerDownload(file.download_url, file.filename), index * 400);
           });
           await loadPreview(selectedDate.value);
-          successNotice.value = `\u6B63\u5F0F\u62A5\u8868\u5DF2\u751F\u6210\u5E76\u5F00\u59CB\u4E0B\u8F7D\uFF08${(body.files || []).length} \u4E2A\u6587\u4EF6\uFF09\uFF1B\u5982\u9700\u8C03\u6574\uFF0C\u4FEE\u6539\u4FDD\u5B58\u540E\u53EF\u518D\u6B21\u751F\u6210\u3002`;
+          successNotice.value = (body.warnings || []).length ? `\u6B63\u5F0F\u62A5\u8868\u5DF2\u751F\u6210\u5E76\u5F00\u59CB\u4E0B\u8F7D\uFF08${(body.files || []).length} \u4E2A\u6587\u4EF6\uFF09\uFF1B\u6CB9\u54C1/\u5145\u503C\u73B0\u91D1\xB7\u5BCC\u53CB\u6682\u6309\u7CFB\u7EDF\u53C2\u8003\u503C\uFF0C\u62A5\u8868\u5DF2\u4FDD\u7559\u672A\u5BF9\u8D26\u63D0\u9192\u3002` : `\u6B63\u5F0F\u62A5\u8868\u5DF2\u751F\u6210\u5E76\u5F00\u59CB\u4E0B\u8F7D\uFF08${(body.files || []).length} \u4E2A\u6587\u4EF6\uFF09\uFF1B\u5982\u9700\u8C03\u6574\uFF0C\u4FEE\u6539\u4FDD\u5B58\u540E\u53EF\u518D\u6B21\u751F\u6210\u3002`;
         } catch (caught) {
           error.value = (caught == null ? void 0 : caught.message) || "\u6B63\u5F0F\u62A5\u8868\u751F\u6210\u5931\u8D25\u3002";
         } finally {
@@ -19483,28 +19666,30 @@ ${codeFrame}` : message);
         const parsed = Number(String(value).replace(/,/g, ""));
         return Number.isFinite(parsed) && (allowNegative || parsed >= 0) ? parsed : null;
       }
-      function updateChange(descriptor, label, nextValue) {
+      function updateChange(descriptor, label, nextValue, wasPending = false) {
         if (!(descriptor == null ? void 0 : descriptor.key)) return;
         const baseline = baselineValues.get(descriptor.key);
         const isText2 = descriptor.format === "text";
-        const normalized = isText2 ? String(nextValue != null ? nextValue : "").trim() : parseAmount(nextValue);
+        const isEmpty = nextValue === "" || nextValue === null || nextValue === void 0;
+        const normalized = isText2 ? String(nextValue != null ? nextValue : "").trim() : isEmpty ? "" : parseAmount(nextValue);
         if (!isText2 && normalized === null || isText2 && !normalized) return;
         const index = changes.value.findIndex((item) => item.key === descriptor.key);
-        const baselineIsManual = descriptor.key === "shift_cash" ? baselineValues.get(`${descriptor.key}:dirty`) === true : isText2 ? normalized === String(baseline != null ? baseline : "") : normalized === Number(baseline);
-        const hadPendingPlaceholder = descriptor.pending;
-        if (baselineIsManual && normalized === Number(baseline) && !hadPendingPlaceholder) {
+        const baselineValue = isText2 ? String(baseline != null ? baseline : "").trim() : baseline === null || baseline === void 0 || baseline === "\u5F85\u5F55\u5165" ? "" : Number(baseline);
+        const sameAsBaseline = normalized !== "" && normalized === baselineValue;
+        if (sameAsBaseline && !wasPending) {
           if (index >= 0) changes.value.splice(index, 1);
           descriptor.dirty = baselineValues.get(`${descriptor.key}:dirty`) === true;
-        } else if (baselineIsManual && !hadPendingPlaceholder) {
-          if (index >= 0) changes.value.splice(index, 1);
-          descriptor.dirty = baselineValues.get(`${descriptor.key}:dirty`) === true;
-        } else {
-          const before = hadPendingPlaceholder && normalized === Number(baseline) ? "\u5F85\u5F55\u5165" : baseline;
-          const entry = { key: descriptor.key, label, before, after: normalized };
-          if (index >= 0) changes.value.splice(index, 1, entry);
-          else changes.value.unshift(entry);
-          descriptor.dirty = true;
+          return;
         }
+        const entry = {
+          key: descriptor.key,
+          label,
+          before: wasPending || baselineValue === "" ? "\u5F85\u5F55\u5165" : baseline,
+          after: normalized === "" ? "\u5DF2\u6E05\u7A7A" : normalized
+        };
+        if (index >= 0) changes.value.splice(index, 1, entry);
+        else changes.value.unshift(entry);
+        descriptor.dirty = true;
       }
       function recomputeClassifiedModel() {
         var _a, _b, _c, _d, _e, _f, _g;
@@ -19517,11 +19702,11 @@ ${codeFrame}` : message);
         };
         block.rows.forEach((row) => {
           const price = numeric(row[1]);
+          const walk2 = numeric(row[2]);
           const returned = numeric(row[3]);
           const volumes = row.slice(5, 10).map(numeric);
-          const net = Math.round(volumes.reduce((sum, value) => sum + value, 0) * 100) / 100;
+          const net = Math.round((walk2 - returned) * 100) / 100;
           row[4].value = net;
-          row[2].value = Math.round((net + returned) * 100) / 100;
           volumes.forEach((volume, index) => {
             row[10 + index].value = Math.round(volume * price * 100) / 100;
           });
@@ -19542,9 +19727,12 @@ ${codeFrame}` : message);
         }
         const hot = hotInstances.get(block.title);
         if (hot) {
-          [...block.rows, ...block.total_row ? [block.total_row] : []].forEach((row, rowIndex) => row.forEach((cell, colIndex) => {
-            hot.setDataAtCell(rowIndex, colIndex, cell.value, "recompute");
-          }));
+          block.rows.forEach((row, rowIndex) => {
+            [4, 10, 11, 12, 13, 14].forEach((colIndex) => hot.setDataAtCell(rowIndex, colIndex, row[colIndex].value, "recompute"));
+          });
+          if (block.total_row) {
+            block.total_row.forEach((cell, colIndex) => hot.setDataAtCell(block.rows.length, colIndex, cell.value, "recompute"));
+          }
         }
       }
       function recomputePaymentModel() {
@@ -19554,10 +19742,13 @@ ${codeFrame}` : message);
         const splitRows = payment.split_block.rows || [];
         const summaryRows = payment.summary_block.rows || [];
         splitRows.forEach((splitRow, index) => {
+          var _a2;
           const total = splitRow.slice(1).reduce((sum, cell) => sum + (Number(cell.value) || 0), 0);
           if (summaryRows[index]) {
-            summaryRows[index][5].value = Math.round(total * 100) / 100;
-            summaryRows[index][6].value = Math.round(((Number(summaryRows[index][4].value) || 0) - total) * 100) / 100;
+            const roundedTotal = Math.round(total * 100) / 100;
+            if (((_a2 = splitRow[0]) == null ? void 0 : _a2.value) === "\u975E\u6CB9\u54C1\u9500\u552E") summaryRows[index][4].value = roundedTotal;
+            summaryRows[index][5].value = roundedTotal;
+            summaryRows[index][6].value = Math.round(((Number(summaryRows[index][4].value) || 0) - roundedTotal) * 100) / 100;
           }
         });
         const totalRow = payment.summary_block.total_row;
@@ -19591,14 +19782,38 @@ ${codeFrame}` : message);
           });
         }
       }
+      function trafficMergeRanges(blockCells) {
+        var _a, _b, _c, _d, _e;
+        if (!(blockCells == null ? void 0 : blockCells.length) || !((_a = blockCells[0]) == null ? void 0 : _a.length)) return [];
+        const ranges = [];
+        let start = 0;
+        for (let row = 1; row <= blockCells.length; row += 1) {
+          const sameOil = row < blockCells.length && ((_c = (_b = blockCells[row]) == null ? void 0 : _b[0]) == null ? void 0 : _c.value) === ((_e = (_d = blockCells[start]) == null ? void 0 : _d[0]) == null ? void 0 : _e.value);
+          if (!sameOil) {
+            if (row - start > 1) ranges.push({ row: start, col: 6, rowspan: row - start, colspan: 1 });
+            start = row;
+          }
+        }
+        return ranges;
+      }
+      function resizeHotInstances() {
+        hotInstances.forEach((instance, title) => {
+          const container = hotContainers.get(title);
+          if (!(container == null ? void 0 : container.clientWidth)) return;
+          try {
+            instance.updateSettings({ width: container.clientWidth });
+            instance.refreshDimensions();
+          } catch (e) {
+          }
+        });
+      }
       function renderBlocks() {
+        const block = activeBlock.value;
+        if (!activeReportModel.value || !window.Handsontable || !block) return;
         hotInstances.forEach((instance) => instance.destroy());
         hotInstances.clear();
-        if (!activeReportModel.value || !window.Handsontable) return;
-        const block = activeBlock.value;
-        if (!block) return;
         [block].forEach((block2) => {
-          var _a;
+          var _a, _b, _c;
           const container = hotContainers.get(block2.title);
           if (!container) return;
           const cells = [...block2.rows || [], ...block2.total_row ? [block2.total_row] : []];
@@ -19609,30 +19824,37 @@ ${codeFrame}` : message);
           });
           const data = cells.map((row) => row.map((cell) => cell.value));
           const totalIndex = block2.total_row ? data.length - 1 : -1;
+          container.classList.toggle("preview-hot-wide", (((_a = block2.headers) == null ? void 0 : _a.length) || 0) > 8);
           const hot = new window.Handsontable(container, {
             data,
-            dataSchema: (_a = cells[0]) == null ? void 0 : _a.map((cell) => {
+            dataSchema: (_b = cells[0]) == null ? void 0 : _b.map((cell) => {
               var _a2;
               return (_a2 = cell.value) != null ? _a2 : null;
             }),
             colHeaders: block2.headers,
             rowHeaders: false,
             width: "100%",
-            // 行高 64px + 表头约 65px；超出 720px 由表格自身滚动
-            height: Math.min(720, 66 + data.length * 65),
+            // 行高 64px + 表头约 65px + 横向滚动条余量（否则出现横向条时会多出一条多余的纵向滚动条）；
+            // 超出 720px 由表格自身滚动
+            height: Math.min(720, 66 + data.length * 65 + 18),
             stretchH: "all",
-            fixedColumnsLeft: 1,
             manualColumnResize: true,
+            copyPaste: true,
+            pasteMode: "overwrite",
             licenseKey: "non-commercial-and-evaluation",
+            mergeCells: block2 === ((_c = activeReportModel.value) == null ? void 0 : _c.price_block) ? trafficMergeRanges(cells) : [],
             cells(row, col) {
-              var _a2;
+              var _a2, _b2, _c2, _d;
               const descriptor = ((_a2 = cells[row]) == null ? void 0 : _a2[col]) || {};
               return {
                 readOnly: !descriptor.editable,
                 className: `${cellClass(descriptor, row === totalIndex ? -1 : row)} ${descriptor.format !== "text" ? "htRight" : ""}`,
                 numericFormat: descriptor.format !== "text" ? { pattern: descriptor.format === "count" ? "0,0" : "0,0.00" } : void 0,
                 // 数值型只读格（合计行等）也用 numeric 类型，千分位格式才会生效
-                type: descriptor.format !== "text" && (descriptor.editable || typeof descriptor.value === "number") ? "numeric" : void 0,
+                type: ((_b2 = descriptor.key) == null ? void 0 : _b2.endsWith(".oil")) && ["classified.", "tank.", "gun."].some((prefix) => descriptor.key.startsWith(prefix)) ? "dropdown" : descriptor.format !== "text" && (descriptor.editable || typeof descriptor.value === "number") ? "numeric" : void 0,
+                source: ((_c2 = descriptor.key) == null ? void 0 : _c2.endsWith(".oil")) && ["classified.", "tank.", "gun."].some((prefix) => descriptor.key.startsWith(prefix)) ? ["92#", "95#", "0#"] : void 0,
+                strict: ((_d = descriptor.key) == null ? void 0 : _d.endsWith(".oil")) && ["classified.", "tank.", "gun."].some((prefix) => descriptor.key.startsWith(prefix)),
+                allowInvalid: false,
                 validator(value, callback) {
                   if (descriptor.format === "text") {
                     callback(Boolean(String(value != null ? value : "").trim()));
@@ -19646,51 +19868,75 @@ ${codeFrame}` : message);
                 }
               };
             },
+            beforePaste(pasteData) {
+              pasteData.forEach((row) => row.forEach((value, index) => {
+                if (typeof value === "string") row[index] = value.trim().replace(/，/g, ",");
+              }));
+            },
             afterChange(changeList, source) {
-              if (!changeList || source === "loadData" || source === "recompute") return;
+              if (!changeList || source === "loadData" || source === "recompute" || source === "loadData") return;
               let changed = false;
+              const changedDescriptors = [];
               changeList.forEach(([row, col, oldValue, newValue]) => {
-                var _a2, _b;
+                var _a2;
                 const descriptor = (_a2 = cells[row]) == null ? void 0 : _a2[col];
-                if (!(descriptor == null ? void 0 : descriptor.editable)) return;
+                if (!(descriptor == null ? void 0 : descriptor.editable) || oldValue === newValue) return;
+                const wasPending = Boolean(descriptor.pending);
                 const isText2 = descriptor.format === "text";
-                const parsed = isText2 ? String(newValue != null ? newValue : "").trim() : parseAmount(newValue, descriptor.allow_negative);
-                if (!isText2 && parsed === null || isText2 && !parsed) return;
-                if (oldValue === newValue || !isText2 && parseAmount(oldValue) === parsed && !descriptor.pending) return;
+                const isEmpty = newValue === "" || newValue === null || newValue === void 0;
+                const parsed = isText2 ? String(newValue != null ? newValue : "").trim() : isEmpty ? "" : parseAmount(newValue, descriptor.allow_negative);
+                if (!isText2 && parsed === null || isText2 && !parsed && !isEmpty) return;
                 descriptor.value = parsed;
-                descriptor.pending = false;
-                if ((_b = descriptor.key) == null ? void 0 : _b.startsWith("tank.")) {
-                  const match = descriptor.key.match(/^tank\.([^\.]+)\.(.+)\.(.+)$/);
-                  if (match) {
-                    const tank = tankRows.value.find((item) => String(item.tank_no) === match[1] && String(item.oil) === match[2]);
-                    if (tank) tank[match[3]] = parsed;
-                  }
-                }
-                updateChange(descriptor, descriptorLabel(block2, row, col), parsed);
+                descriptor.pending = isEmpty;
+                updateChange(descriptor, descriptorLabel(block2, row, col), parsed, wasPending);
+                changedDescriptors.push({ descriptor, row, col });
                 changed = true;
               });
-              if (changed) {
-                recomputePaymentModel();
-                if (activeReport.value === "handover" && activeSection.value === "classified") recomputeClassifiedModel();
-                hot.render();
-              }
+              if (!changed) return;
+              changedDescriptors.forEach(({ descriptor, row, col }) => {
+                var _a2, _b2, _c2, _d, _e, _f, _g;
+                if ((_a2 = descriptor.key) == null ? void 0 : _a2.startsWith("tank.")) syncTankRowsFromBlock();
+                if (((_b2 = descriptor.key) == null ? void 0 : _b2.startsWith("gun.")) && (col === 3 || col === 4)) {
+                  const gunRow = (_c2 = block2.rows) == null ? void 0 : _c2[row];
+                  if (gunRow) {
+                    const start = (_e = parseAmount((_d = gunRow[3]) == null ? void 0 : _d.value)) != null ? _e : 0;
+                    const end = (_g = parseAmount((_f = gunRow[4]) == null ? void 0 : _f.value)) != null ? _g : 0;
+                    gunRow[5].value = Math.round((end - start) * 100) / 100;
+                    hot.setDataAtCell(row, 5, gunRow[5].value, "recompute");
+                  }
+                }
+              });
+              if (activeReport.value === "handover" && activeSection.value === "classified") recomputeClassifiedModel();
+              if (activeReport.value === "payment") recomputePaymentModel();
+              hot.render();
             },
             afterSelectionEnd(row) {
-              if (activeReport.value === "handover" && activeSection.value === "classified" && row < (block2.rows || []).length) {
-                classifiedSelectedRow.value = row;
+              var _a2, _b2;
+              if (activeReport.value === "handover" && activeSection.value === "classified") {
+                classifiedSelectedRow.value = row >= 0 && row < (block2.rows || []).length ? row : -1;
+              }
+              if (activeReport.value === "handover" && activeSection.value === "tanks") {
+                tankSelectedRow.value = row >= 0 && row < (block2.rows || []).length && ((_b2 = (_a2 = block2.rows[row]) == null ? void 0 : _a2[0]) == null ? void 0 : _b2.value) !== "\u54C1\u79CD\u5408\u8BA1" ? row : -1;
               }
             },
             afterRenderer(td, row, col) {
-              var _a2, _b;
+              var _a2, _b2;
               const descriptor = (_a2 = cells[row]) == null ? void 0 : _a2[col];
               if (!descriptor) return;
               const editableHint = descriptor.editable ? "\uFF1B\u53EF\u7F16\u8F91\uFF0C\u8F93\u5165\u540E\u6309 Enter \u786E\u8BA4" : "\uFF1B\u7CFB\u7EDF\u6D3E\u751F\u503C\uFF0C\u53EA\u8BFB";
               td.title = `${descriptor.source ? `\u6765\u6E90\uFF1A${descriptor.source}` : "\u6765\u6E90\uFF1A\u62A5\u8868\u6A21\u578B"}${editableHint}`;
-              td.setAttribute("aria-label", `${descriptorLabel(block2, row, col)}\uFF0C\u5F53\u524D\u503C ${(_b = descriptor.value) != null ? _b : "\u5F85\u5F55\u5165"}\uFF0C${td.title}`);
+              td.setAttribute("aria-label", `${descriptorLabel(block2, row, col)}\uFF0C\u5F53\u524D\u503C ${(_b2 = descriptor.value) != null ? _b2 : "\u5F85\u5F55\u5165"}\uFF0C${td.title}`);
               if (descriptor.pending && (td.textContent === "" || td.textContent === null || td.textContent === "\u5F85\u5F55\u5165")) td.textContent = "\u5F85\u5F55\u5165";
             }
           });
           hotInstances.set(block2.title, hot);
+          requestAnimationFrame(() => {
+            try {
+              hot.updateSettings({ width: container.clientWidth });
+              hot.refreshDimensions();
+            } catch (e) {
+            }
+          });
         });
       }
       function buildNotice(nextPayload) {
@@ -19702,7 +19948,8 @@ ${codeFrame}` : message);
         return parts.join("\uFF1B");
       }
       async function loadPreview(date = currentBusinessDate()) {
-        var _a, _b, _c, _d, _e;
+        var _a, _b, _c, _d;
+        const requestId = ++previewRequestId;
         selectedDate.value = date || "";
         stationName.value = currentStationName();
         error.value = "";
@@ -19718,10 +19965,15 @@ ${codeFrame}` : message);
             throw new Error(body.detail || "\u65E0\u6CD5\u8BFB\u53D6\u8BE5\u4E1A\u52A1\u65E5\u7684\u9884\u89C8\u6570\u636E\u3002");
           }
           const nextPayload = await response.json();
+          if (requestId !== previewRequestId) return;
           payload.value = nextPayload;
           model.value = nextPayload.payment;
-          activeReport.value = activeReport.value || "payment";
-          activeSection.value = ((_b = (_a = REPORT_SECTIONS[activeReport.value]) == null ? void 0 : _a[0]) == null ? void 0 : _b.key) || "summary";
+          activeReport.value = todayMode ? "handover" : activeReport.value || "payment";
+          const reportSections = (todayMode ? TODAY_HANDOVER_SECTIONS : REPORT_SECTIONS[activeReport.value] || []).filter((definition) => {
+            var _a2;
+            return Boolean((_a2 = nextPayload == null ? void 0 : nextPayload[activeReport.value]) == null ? void 0 : _a2[definition.blockKey]);
+          });
+          activeSection.value = todayMode ? "guns" : reportSections.some((definition) => definition.key === activeSection.value) ? activeSection.value : ((_a = reportSections[0]) == null ? void 0 : _a.key) || "summary";
           baselineValues.clear();
           stationName.value = nextPayload.station_name || stationName.value;
           missingCount.value = (nextPayload.supplement_requirements || []).filter((item) => item.status === "missing").length;
@@ -19730,17 +19982,18 @@ ${codeFrame}` : message);
           classifiedSelectedRow.value = -1;
           successNotice.value = "";
           tankRows.value = (nextPayload.tank_rows || []).map((row) => __spreadValues({}, row));
-          const returnOil = ((_d = (_c = nextPayload.supplements) == null ? void 0 : _c.return_oil) == null ? void 0 : _d.data) || {};
-          shiftCashInput.value = (_e = returnOil.cash_actual) != null ? _e : "";
+          const returnOil = ((_c = (_b = nextPayload.supplements) == null ? void 0 : _b.return_oil) == null ? void 0 : _c.data) || {};
+          shiftCashInput.value = (_d = returnOil.cash_actual) != null ? _d : "";
           handoverPerson.value = returnOil.handover_person || "";
           loading.value = false;
           await nextTick();
           renderBlocks();
         } catch (caught) {
+          if (requestId !== previewRequestId) return;
           model.value = null;
           error.value = (caught == null ? void 0 : caught.message) || "\u65E0\u6CD5\u8BFB\u53D6\u9884\u89C8\u6570\u636E\u3002";
         } finally {
-          loading.value = false;
+          if (requestId === previewRequestId) loading.value = false;
         }
       }
       async function loadDays() {
@@ -19757,24 +20010,20 @@ ${codeFrame}` : message);
         await loadDays();
         await loadPreview();
       }
-      window.addEventListener("petrol:report-preview-activate", activate);
+      if (todayMode) {
+        window.addEventListener("petrol:today-handover-activate", activate);
+      } else {
+        window.addEventListener("petrol:report-preview-activate", activate);
+      }
       window.addEventListener("petrol:business-day-changed", (event) => {
         var _a;
         return loadPreview((_a = event.detail) == null ? void 0 : _a.businessDate);
       });
       watch2(actionsOpen, async () => {
         await nextTick();
-        hotInstances.forEach((instance) => {
-          var _a;
-          return (_a = instance == null ? void 0 : instance.refreshDimensions) == null ? void 0 : _a.call(instance);
-        });
+        requestAnimationFrame(resizeHotInstances);
       });
-      window.addEventListener("resize", () => {
-        hotInstances.forEach((instance) => {
-          var _a;
-          return (_a = instance == null ? void 0 : instance.refreshDimensions) == null ? void 0 : _a.call(instance);
-        });
-      });
+      window.addEventListener("resize", resizeHotInstances);
       window.addEventListener("keydown", (event) => {
         if (event.key !== "Escape") return;
         actionsOpen.value = false;
@@ -19785,12 +20034,14 @@ ${codeFrame}` : message);
         event.returnValue = "";
       });
       return {
+        todayMode,
         actionsOpen,
         activeBlock,
         activeReport,
         activeReportModel,
         activeSection,
         addClassifiedRow,
+        addTankRow,
         blocks,
         businessDays,
         busy,
@@ -19822,6 +20073,9 @@ ${codeFrame}` : message);
         saveHandoverRequirement,
         savePriceDetail,
         removeClassifiedRow,
+        removeTankRow,
+        requirementImpact,
+        requirementLabel,
         saveClassifiedCaliber,
         saveTankReadings,
         sectionChangeCount,
@@ -19835,14 +20089,16 @@ ${codeFrame}` : message);
         switchReport,
         switchSection,
         tankRows,
+        tankSelectedRow,
         undoAll,
         undoChange,
         volumeCaliber
       };
     }
   };
-  if (mount) {
-    const app = createApp(PreviewWorkbench);
+  function mountWorkbench(mount, todayMode) {
+    if (!mount) return;
+    const app = createApp(PreviewWorkbench, { todayMode });
     app.config.errorHandler = (error) => {
       const panel = document.createElement("div");
       const title = document.createElement("strong");
@@ -19855,6 +20111,8 @@ ${codeFrame}` : message);
     };
     app.mount(mount);
   }
+  mountWorkbench(reportMount, false);
+  mountWorkbench(todayMount, true);
 })();
 /*! Bundled license information:
 

@@ -132,6 +132,31 @@ def test_quick_detail_prefers_manual_price_detail_over_shift_report(tmp_path):
     assert detail["I4"].value == "人工补录"
 
 
+def test_quick_detail_classified_rows_keep_ninth_column_and_input_styling(tmp_path):
+    workbook = load_order_workbook(FIXTURES / "order_details.xlsx")
+    shift_input = _shift_report_input()
+    shift_input["classified_sales_supplement"] = {
+        "rows": [
+            {
+                "oil": "92#",
+                "unit_price": 6.03,
+                "walk_volume": 1507.88,
+                "returned": 707.53,
+                "traffic_count": 346,
+            }
+        ]
+    }
+
+    result = generate_reports(workbook, shift_input, tmp_path)
+    detail = load_workbook(result["sales_daily"])["快报明细"]
+
+    assert "A1:I1" in {str(cell_range) for cell_range in detail.merged_cells.ranges}
+    assert detail["I3"].value == "口径说明"
+    assert detail["I4"].value == "客户分类口径联动"
+    assert detail["A4"].fill.fgColor.rgb != "FFF7C7A8", "分类明细末行不能误标成班报合计行"
+    assert detail["H4"].fill.fgColor.rgb == "FFFFF5DD", "累计吨数仍是待人工确认字段"
+
+
 def test_payment_report_fills_return_oil_amount_and_shift_cash(tmp_path):
     workbook = load_order_workbook(FIXTURES / "order_details.xlsx")
     shift_input = _shift_report_input()
@@ -228,7 +253,7 @@ def test_formal_report_includes_local_sales_history(monkeypatch, tmp_path):
                 files=[("files", ("2026.6.25.xlsx", file, xlsx_mime))],
             ).status_code == 200
         assert client.post("/api/business-days/2026-06-25/confirm-shift-report", json={"confirmed_by": "站长"}).status_code == 200
-        # 现金·富友对账确认后才能出正式报表
+        # 已确认对账时，正式报表应采用确认后的系统参考口径且不再带风险提醒。
         assert client.put(
             "/api/business-days/2026-06-25/supplements/payment_review",
             json={"data": {"confirmed_without_changes": True}, "recorded_by": "财务"},

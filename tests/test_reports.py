@@ -131,7 +131,7 @@ def test_reports_use_designed_layout_without_fake_blanks(tmp_path):
 def test_shift_report_source_defines_entity_tank_and_reference_headers():
     source = (Path(__file__).parents[1] / "src" / "petrol_station_app" / "reports.py").read_text(encoding="utf-8")
     assert '"现场实体油罐库存（罐号与品种以站点设置为准）"' in source
-    assert '"班报库存参考（系统按油品汇总槽位，并非现场实体罐号，不自动覆盖上表）"' in source
+    assert '"班报库存参考（系统按油品汇总槽位，并非现场实体罐号，不自动覆盖上表）"' not in source
 
 
 def test_reports_have_roomier_cells_for_readability(tmp_path):
@@ -268,7 +268,8 @@ def test_quick_detail_requires_shift_price_detail_when_missing(tmp_path):
     detail = load_workbook(result["sales_daily"])["快报明细"]
     assert detail["A4"].value == "待录入"
     assert detail["B4"].value == "交接班单价明细"
-    assert "人工补录单价明细" in detail["H4"].value
+    assert detail["H4"].value is None
+    assert "人工补录单价明细" in detail["I4"].value
 
 
 def test_quick_detail_uses_shift_price_detail_rows(tmp_path):
@@ -424,10 +425,7 @@ def test_shift_handover_contains_classified_payment_and_tank_reference_sections(
     assert any("现金·富友人工对账" in str(shift.cell(row, 1).value or "") for row in range(1, shift.max_row + 1))
 
     entity = next(row for row in range(1, shift.max_row + 1) if str(shift.cell(row, 1).value or "").startswith("现场实体油罐库存"))
-    reference = next(row for row in range(1, shift.max_row + 1) if str(shift.cell(row, 1).value or "").startswith("班报库存参考"))
-    assert entity < reference
-    assert [shift.cell(reference + 1, col).value for col in range(1, 8)] == ["系统槽位", "油品汇总", "起始库存", "本班进油", "调整量", "截止库存", "说明"]
-    assert "并非现场实体罐号" in shift.cell(reference, 1).value
+    assert entity > 0
 
 
 def test_shift_handover_formats_large_numbers_and_quarantines_excel_errors(tmp_path):
@@ -457,21 +455,12 @@ def test_shift_handover_formats_large_numbers_and_quarantines_excel_errors(tmp_p
     for column in ["C", "D", "E", "F", "J", "K"]:
         assert shift.column_dimensions[column].width >= 18
 
-    reference = next(row for row in range(1, shift.max_row + 1) if str(shift.cell(row, 1).value or "").startswith("班报库存参考"))
-    assert shift.cell(reference + 2, 3).value == -6_035_872.72
-    assert shift.cell(reference + 2, 6).value == -6_040_123.45
-    assert shift.cell(reference + 2, 3).number_format == "#,##0.00"
-    assert shift.cell(reference + 3, 3).value == "待核对"
-    assert shift.cell(reference + 3, 6).value == "待核对"
-    assert shift.cell(reference + 3, 3).data_type != "e"
-    assert shift.cell(reference + 3, 6).data_type != "f"
+    assert not any(str(shift.cell(row, 1).value or "").startswith("班报库存参考") for row in range(1, shift.max_row + 1))
 
     warning_row = next(row for row in range(1, shift.max_row + 1) if shift.cell(row, 1).value == "异常提示") + 1
     warning = str(shift.cell(warning_row, 1).value)
-    assert "#NAME?" in warning
-    assert "=A1+1" in warning
-    assert "起始库存" in warning
-    assert "截止库存" in warning
+    assert "#NAME?" not in warning
+    assert "=A1+1" not in warning
 
 
 def test_quick_detail_uses_shift_report_oil_sales(tmp_path):
@@ -600,11 +589,12 @@ def test_quick_detail_auto_price_tiers_from_order_workbook(tmp_path):
     assert [detail.cell(3, col).value for col in range(1, 10)] == [
         "项目", "单价", "今日销量/L", "吨数/T", "前日销量/L", "较前日增减", "订单数", "累计吨数", "口径说明",
     ]
-    # 92# 最低档位：2 单 / 60.62 升；无历史时前日与增减显示待导入历史
+    # 92# 最低档位销量 60.62 升；车流量按整个 92# 汇总并纵向合并。
     assert detail["A4"].value == "92#"
     assert detail["B4"].value == 5.93
     assert detail["C4"].value == 60.62
-    assert detail["G4"].value == 2
+    assert detail["G4"].value == 346
+    assert any(str(merged).startswith("G4:G") for merged in detail.merged_cells.ranges)
     assert detail["E4"].value == "待导入历史"
     assert detail["F4"].value == "待导入历史"
     assert detail["I4"].value == "订单明细·相近单价归并（≤0.02元）"
@@ -614,7 +604,61 @@ def test_quick_detail_auto_price_tiers_from_order_workbook(tmp_path):
     assert detail.cell(total_row, 3).value == build_dashboard_summary(workbook).total_volume_liters
 
 
-def test_quick_detail_fills_previous_day_and_cumulative_from_imported_history(tmp_path):
+def test_quick_detail_previous_only_tier_stays_without_rolling_forward(tmp_path):
+    """今日为 0、前日有量的档位要保留；前前日独有档位不能滚入前日对比（防历史污染）。"""
+    from petrol_station_app.models import OrderWorkbook
+    from petrol_station_app.storage import record_order_import
+
+    station = "测试档位站-防污染"
+
+    def tier_workbook(date: str, price: float, volume: float) -> OrderWorkbook:
+        base = load_order_workbook(FIXTURES / "order_details.xlsx")
+        fuel = base.fuel.copy()
+        fuel = fuel[fuel["油号"].astype(str).str.contains("92")]
+        fuel = fuel[(fuel["订单状态"] == "已支付") & (fuel["消单状态"] == "已消单")].copy()
+        fuel["本次优惠价(元/升)"] = price
+        fuel["油量(升)"] = volume / max(len(fuel), 1)
+        fuel["订单号"] = [f"ORD-{date}-{price}-{index}" for index in range(len(fuel))]
+        return OrderWorkbook(path=f"{date}.xlsx", fuel=fuel, recharge=base.recharge.iloc[0:0], store=base.store.iloc[0:0], sheet_names=["油品订单"])
+
+    record_order_import("d1.xlsx", "anti-pollution-d1", tmp_path / "d1.xlsx", {"2031-03-01": tier_workbook("2031-03-01", 6.66, 50.0)}, station)
+    record_order_import("d2.xlsx", "anti-pollution-d2", tmp_path / "d2.xlsx", {"2031-03-02": tier_workbook("2031-03-02", 6.77, 60.0)}, station)
+
+    today = tier_workbook("2031-03-03", 6.88, 70.0)
+    result = generate_reports(
+        today,
+        {**default_shift_input(), "station_name": station, "business_date": "2031-03-03"},
+        tmp_path,
+    )
+    detail = load_workbook(result["sales_daily"])["快报明细"]
+    tiers = {detail.cell(row, 2).value: row for row in range(4, detail.max_row)}
+    assert set(tiers) == {6.88, 6.77}, "只保留当日与上一有效业务日档位的并集"
+    today_row = tiers[6.88]
+    assert abs(detail.cell(today_row, 3).value - 70.0) < 0.01
+    assert detail.cell(today_row, 5).value == 0  # 前日无 6.88 档
+    assert abs(detail.cell(today_row, 6).value - 70.0) < 0.01
+    prev_row = tiers[6.77]
+    assert detail.cell(prev_row, 3).value == 0  # 今日为 0
+    assert abs(detail.cell(prev_row, 5).value - 60.0) < 0.01  # 前日有量
+    assert abs(detail.cell(prev_row, 6).value - -60.0) < 0.01
+    # 前前日独有的 6.66 档不能滚到前日对比里
+    assert 6.66 not in tiers
+
+    # 把 day2 当作当天：前日应是 day1，6.66 显示为今日 0 档
+    result = generate_reports(
+        tier_workbook("2031-03-02", 6.77, 60.0),
+        {**default_shift_input(), "station_name": station, "business_date": "2031-03-02"},
+        tmp_path,
+    )
+    detail = load_workbook(result["sales_daily"])["快报明细"]
+    tiers = {detail.cell(row, 2).value: row for row in range(4, detail.max_row)}
+    assert set(tiers) == {6.77, 6.66}
+    prev_row = tiers[6.66]
+    assert detail.cell(prev_row, 3).value == 0
+    assert abs(detail.cell(prev_row, 5).value - 50.0) < 0.01
+    assert abs(detail.cell(prev_row, 6).value - -50.0) < 0.01
+
+
     from petrol_station_app.storage import record_order_import
 
     station = "测试档位站-历史"
@@ -639,3 +683,13 @@ def test_quick_detail_fills_previous_day_and_cumulative_from_imported_history(tm
     total_row = detail.max_row
     assert detail.cell(total_row, 5).value == 16115.68
     assert detail.cell(total_row, 9).value == "前日与累计按已导入历史计算"
+    # 同一油品多个价档只展示一次整块车流量，合计不重复累计。
+    oil_rows: dict[str, list[int]] = {}
+    for row in range(4, total_row):
+        oil_rows.setdefault(str(detail.cell(row, 1).value), []).append(row)
+    for rows in oil_rows.values():
+        assert detail.cell(rows[0], 7).value is not None
+        assert all(detail.cell(row, 7).value is None for row in rows[1:])
+        if len(rows) > 1:
+            assert any(str(merged) == f"G{rows[0]}:G{rows[-1]}" for merged in detail.merged_cells.ranges)
+    assert detail.cell(total_row, 7).value == sum(int(detail.cell(rows[0], 7).value or 0) for rows in oil_rows.values())

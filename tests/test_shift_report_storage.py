@@ -254,6 +254,14 @@ def test_payment_review_requires_valid_amounts_or_explicit_no_change():
             json={"data": {"fuel_cash": 1097.0}, "recorded_by": "财务"},
         )
         assert valid.status_code == 200
+
+        # “无需修改，按系统值”单独确认也有效（预览待补录卡片的确认按钮走这条路）
+        confirmed = client.put(
+            "/api/business-days/2026-06-25/supplements/payment_review",
+            json={"data": {"confirmed_without_changes": True}, "recorded_by": "财务"},
+        )
+        assert confirmed.status_code == 200
+        assert confirmed.json()["supplement"]["data"]["confirmed_without_changes"] is True
     finally:
         storage.save_station_settings(original)
 
@@ -432,10 +440,25 @@ def test_formal_report_generation_after_shift_report_confirm():
         confirmed = client.post(f"/api/business-days/2026-06-25/confirm-shift-report", json={"confirmed_by": "站长"})
         assert confirmed.status_code == 200
 
-        # 班报确认后仍需现金·富友对账确认
-        still_blocked = client.post("/api/reports/generate", json={"business_date": "2026-06-25", "mode": "formal"})
-        assert still_blocked.status_code == 409
-        assert "现金·富友对账" in still_blocked.json()["detail"]
+        non_oil = client.put(
+            "/api/business-days/2026-06-25/supplements/non_oil",
+            json={"data": {"amounts": {"富友": 891.70}, "cash_amount": 891.70, "payment_method": "分项"}, "recorded_by": "财务"},
+        )
+        assert non_oil.status_code == 200
+
+        # 班报确认后，现金·富友未对账只做风险提醒，不再阻止生成；
+        # 非油品人工补录仍应进入正式报表。
+        generated_with_warning = client.post("/api/reports/generate", json={"business_date": "2026-06-25", "mode": "formal"})
+        assert generated_with_warning.status_code == 200
+        assert "按系统参考值生成" in generated_with_warning.json()["warnings"][0]
+        assert "非油品销售的人工补录已照常采用" in generated_with_warning.json()["warnings"][0]
+
+        from openpyxl import load_workbook
+
+        warning_files = {item["type"]: item["path"] for item in generated_with_warning.json()["files"]}
+        warning_payment = load_workbook(warning_files["payment_detail"], data_only=True)["收款明细"]
+        assert warning_payment["D18"].value == 891.70
+        assert "现金·富友未对账，按系统参考值" in warning_payment["K9"].value
 
         reviewed = client.put(
             "/api/business-days/2026-06-25/supplements/payment_review",
@@ -445,8 +468,6 @@ def test_formal_report_generation_after_shift_report_confirm():
 
         generated = client.post("/api/reports/generate", json={"business_date": "2026-06-25", "mode": "formal"})
         assert generated.status_code == 200
-
-        from openpyxl import load_workbook
 
         files = {item["type"]: item["path"] for item in generated.json()["files"]}
         shift = load_workbook(files["shift_handover"])["油交接班表"]
@@ -502,9 +523,10 @@ def test_order_only_report_requires_explicit_skip_and_is_invalidated_by_later_sh
         assert skipped.status_code == 200
         assert skipped.json()["shift_report_mode"] == "skipped"
 
-        # 仅订单出报同样需要现金·富友对账确认
-        still_blocked = client.post("/api/reports/generate", json={"business_date": "2026-06-25", "mode": "formal"})
-        assert still_blocked.status_code == 409
+        # 仅订单出报时，对账未完成同样只提醒、不阻止生成。
+        generated_with_warning = client.post("/api/reports/generate", json={"business_date": "2026-06-25", "mode": "formal"})
+        assert generated_with_warning.status_code == 200
+        assert generated_with_warning.json()["warnings"]
 
         reviewed = client.put(
             "/api/business-days/2026-06-25/supplements/payment_review",
@@ -575,7 +597,7 @@ def test_system_shift_report_satisfies_handover_requirements_and_report_values()
             preview["volume_dual"]["meter_liters"] - preview["volume_dual"]["order_liters"], 2
         )
 
-        # 对账确认后：requirement 变 saved，正式报表放行
+        # 对账确认后：requirement 变 saved，后续正式报表不再带未对账提醒。
         reviewed = client.put(
             "/api/business-days/2026-06-25/supplements/payment_review",
             json={"data": {"fuel_cash": 1097.0, "fuel_fuyou": 640.37}, "recorded_by": "财务"},
@@ -641,11 +663,18 @@ def test_report_preview_sales_and_handover_models_match_generated_reports():
             17124.09 - sales["volume_caliber"]["primary_value"], 2
         )
         assert "不改写订单销量" in sales["volume_caliber"]["note"]
-        assert [block for block in handover if block.endswith("_block")] == ["gun_block", "classified_block", "classified_reference_block", "tank_block", "reference_block"]
+        assert [block for block in handover if block.endswith("_block")] == ["gun_block", "classified_block", "tank_block"]
         assert len(handover["gun_block"]["rows"]) == 22
+        assert {row[1]["value"] for row in handover["gun_block"]["rows"]} == set(range(1, 23))
+        assert handover["meta"]["gun_count"] == 22
+        # 分类行是单价档，不是油枪；未确认时客户输入表只给三种油品空白骨架，
+        # 14 行订单建议留在独立只读区，不能冒充客户手工交接班表。
+        assert len(handover["classified_block"]["rows"]) == 3
+        assert all(row[1]["value"] == "" for row in handover["classified_block"]["rows"])
+        assert handover["classified_caliber"]["input_required"] is True
+        assert handover["classified_caliber"]["suggested_row_count"] == 14
         assert len(handover["tank_block"]["rows"]) == 4
         assert all(cell["editable"] for row in handover["tank_block"]["rows"] for cell in row if cell["key"])
-        assert handover["reference_block"]["rows"], "班报油罐参考应保留系统槽位汇总"
 
         generated = client.post("/api/reports/generate", json={"business_date": "2026-06-25", "mode": "preview"})
         assert generated.status_code == 200
@@ -825,14 +854,14 @@ def test_customer_classified_caliber_drives_preview_and_excel():
 
         invalid = client.put(
             "/api/business-days/2026-06-25/supplements/classified_sales",
-            json={"data": {"rows": [{"oil": "92#", "unit_price": 6.03, "returned": -1}]}},
+            json={"data": {"rows": [{"oil": "92#", "unit_price": 6.03, "walk_volume": 1, "returned": -1}]}},
         )
         assert invalid.status_code == 400
         assert "非负数字" in invalid.json()["detail"]
 
         rows = [
-            {"oil": "92#", "unit_price": 6.03, "returned": 707.53, "cash": 100.35, "ic_card": 500.0, "bank_card": 200.0, "third_party": 0, "other": 0},
-            {"oil": "95#", "unit_price": 6.57, "returned": 300.0, "cash": 0, "ic_card": 300.0, "bank_card": 400.0, "third_party": 85.56, "other": 0},
+            {"oil": "92#", "unit_price": 6.03, "walk_volume": 1507.88, "returned": 707.53, "cash": 100.35, "ic_card": 500.0, "bank_card": 200.0, "third_party": 0, "other": 0},
+            {"oil": "95#", "unit_price": 6.57, "walk_volume": 1085.56, "returned": 300.0, "cash": 0, "ic_card": 300.0, "bank_card": 400.0, "third_party": 85.56, "other": 0},
         ]
         saved = client.put(
             "/api/business-days/2026-06-25/supplements/classified_sales",
@@ -849,10 +878,10 @@ def test_customer_classified_caliber_drives_preview_and_excel():
         assert caliber["net_volume"] == 1585.91
         assert caliber["walk_volume"] == 2593.44
         first = handover["classified_block"]["rows"][0]
-        assert first[4]["value"] == 800.35  # 净销量由五个渠道升数合计
+        assert first[2]["value"] == 1507.88  # 总走字数保持客户填写值
+        assert first[4]["value"] == 800.35  # 净销量=总走字数-回罐
         assert first[10]["value"] == 605.11  # 现金金额由升数×单价计算
         assert first[0]["editable"] is True
-        assert handover["classified_reference_block"]["rows"]
         requirements = {item["key"]: item for item in preview["supplement_requirements"]}
         assert requirements["classified_sales"]["status"] == "saved"
         assert requirements["return_oil"]["source_label"] == "客户分类口径"
@@ -864,7 +893,8 @@ def test_customer_classified_caliber_drives_preview_and_excel():
         sheet = load_workbook(handover_path, data_only=True)["油交接班表"]
         section_titles = [sheet.cell(row, 1).value for row in range(1, sheet.max_row + 1)]
         assert "分类收款明细（客户口径已人工确认；金额=渠道升数×单价）" in section_titles
-        assert "订单推导分类参考（只读，不覆盖客户确认口径）" in section_titles
+        assert "订单推导分类（只读参考，不等于客户手工表）" not in section_titles
+        assert not any(str(title or "").startswith("班报库存参考") for title in section_titles)
     finally:
         storage.save_station_settings(original)
 

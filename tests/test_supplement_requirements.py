@@ -112,3 +112,25 @@ def test_store_orders_supply_non_oil_while_absent_store_requires_confirmation():
     assert {item["key"] for item in missing_supplement_requirements(missing)} >= {
         "return_oil", "shift_cash", "non_oil", "tank_inventory", "price_detail",
     }
+
+
+def test_non_oil_fuyou_and_fuel_payment_review_are_distinct_requirements():
+    """录入非油品富友只完成非油品项，不能误报成该金额未保存。"""
+    orders = workbook(store=False)
+    requirements = by_key(build_supplement_requirements(
+        orders,
+        build_dashboard_summary(orders),
+        None,
+        {"non_oil": {"data": {
+            "amounts": {"富友": 891.70},
+            "cash_amount": 891.70,
+            "payment_method": "分项",
+        }}},
+        None,
+    ))
+
+    assert requirements["non_oil"]["status"] == "saved"
+    assert requirements["non_oil"]["value_summary"] == "富友 891.70 元"
+    assert requirements["payment_review"]["status"] == "missing"
+    assert "仅油品销售/会员充值" in requirements["payment_review"]["label"]
+    assert "与非油品销售的富友收款无关" in requirements["payment_review"]["impact"]
