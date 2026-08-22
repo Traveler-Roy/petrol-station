@@ -97,6 +97,7 @@ const PreviewWorkbench = {
                 <button type="button" @click="addClassifiedRow">新增价档</button>
                 <button type="button" :disabled="classifiedSelectedRow < 0" @click="removeClassifiedRow">删除选中行</button>
                 <button type="button" class="primary" :disabled="busy" @click="saveClassifiedCaliber">{{ classifiedCaliber.status === 'confirmed' ? '保存分类明细' : '确认并采用分类明细' }}</button>
+                <button v-if="classifiedCaliber.status === 'confirmed'" type="button" :disabled="busy" @click="clearClassifiedCaliber">清除已保存明细，恢复订单推导</button>
               </div>
             </section>
             <section v-if="activeBlock" :key="activeBlock.title" class="preview-sheet-block">
@@ -589,6 +590,25 @@ const PreviewWorkbench = {
         successNotice.value = "分类收款明细已保存；预览和 Excel 将优先采用该明细。";
       } catch (caught) {
         error.value = caught?.message || "分类收款明细保存失败。";
+      } finally {
+        busy.value = false;
+      }
+    }
+    async function clearClassifiedCaliber() {
+      if (!selectedDate.value) return;
+      if (!window.confirm("确定清除已保存的分类收款明细吗？清除后本表恢复为订单推导预填，需要重新逐行核对并确认。")) return;
+      busy.value = true;
+      error.value = "";
+      try {
+        const response = await fetch(`/api/business-days/${encodeURIComponent(selectedDate.value)}/supplements/classified_sales`, { method: "DELETE" });
+        if (!response.ok) {
+          const body = await response.json().catch(() => ({}));
+          throw new Error(body.detail || "清除分类收款明细失败。");
+        }
+        await loadPreview(selectedDate.value);
+        successNotice.value = "已清除保存的分类收款明细，本表已恢复为订单推导预填。";
+      } catch (caught) {
+        error.value = caught?.message || "清除分类收款明细失败。";
       } finally {
         busy.value = false;
       }
@@ -1193,7 +1213,7 @@ const PreviewWorkbench = {
     });
     return {
       todayMode, actionsOpen, activeBlock, activeReport, activeReportModel, activeSection, addClassifiedRow, addTankRow, blocks, businessDays, busy, canGenerateFormal, changeBusinessDate, changes,
-      classifiedCaliber, classifiedSelectedRow, display, downloadPreview, error, formalBlockedText, generateFormal, goTo, handoverPerson, jumpToClassified, jumpToSplit, loadPreview, loading, missingCount,
+      classifiedCaliber, classifiedSelectedRow, clearClassifiedCaliber, display, downloadPreview, error, formalBlockedText, generateFormal, goTo, handoverPerson, jumpToClassified, jumpToSplit, loadPreview, loading, missingCount,
       missingRequirements, model, notice, openGlobalNav, priceRows, returnOilRows, saveChanges, savedChanges, saveHandoverRequirement, savePriceDetail,
       removeClassifiedRow, removeTankRow, requirementImpact, requirementLabel, saveClassifiedCaliber, saveTankReadings, sectionChangeCount, sections, selectedDate, setActiveHotContainer, shiftCashInput, stationName, successNotice,
       reportTabs, switchReport, switchSection, tankRows, tankSelectedRow, undoAll, undoChange, volumeCaliber,

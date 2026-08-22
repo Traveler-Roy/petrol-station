@@ -54,7 +54,7 @@ from .shift import default_shift_input
 from .shift_report_parser import load_shift_report, validate_shift_report
 from .smart_import import PreviewExpiredError, create_preview, load_preview, remove_preview, staged_path
 from .supplement_requirements import build_supplement_requirements, shift_report_cash_sales_amount
-from .storage import manual_supplements_for_business_day, save_manual_supplement
+from .storage import delete_manual_supplement, manual_supplements_for_business_day, save_manual_supplement
 from .storage import (
     ensure_runtime_dirs,
     analytics_business_days,
@@ -1140,6 +1140,16 @@ def put_manual_supplement(business_date: str, category: str, request: Supplement
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     return {"business_date": business_date, "supplement": supplement}
+
+
+@app.delete("/api/business-days/{business_date}/supplements/{category}")
+def delete_manual_supplement_endpoint(business_date: str, category: str) -> dict:
+    if category not in _SUPPLEMENT_CATEGORIES:
+        raise HTTPException(status_code=400, detail=f"不支持的补录类别：{category}")
+    deleted = delete_manual_supplement(business_date, category, _active_station())
+    if not deleted:
+        raise HTTPException(status_code=404, detail="该补录不存在，无需删除。")
+    return {"business_date": business_date, "deleted": category}
 
 
 def get_shift_payload(business_date: str, saved: dict | None = None) -> dict:

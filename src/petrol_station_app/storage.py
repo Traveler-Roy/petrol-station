@@ -2089,6 +2089,39 @@ def save_manual_supplement(
     return manual_supplements_for_business_day(business_date, station_name)[category_text]
 
 
+def delete_manual_supplement(
+    business_date: str,
+    category: str,
+    station_name: str = "盈曦建北加油站",
+) -> bool:
+    """删除某业务日的一条人工补录；返回是否真的删除了记录。
+
+    用于“清除已保存明细，恢复系统推导/订单推导预填”。删除后该业务日
+    恢复为未补录状态，预览与报表重新走默认推导路径。
+    """
+    ensure_runtime_dirs()
+    category_text = str(category).strip()
+    with connect() as connection:
+        cursor = connection.execute(
+            """
+            DELETE FROM manual_supplements
+            WHERE business_day_id = (
+                SELECT id FROM business_days WHERE station_name = ? AND business_date = ?
+            )
+              AND category = ?
+            """,
+            (station_name, business_date_text(business_date), category_text),
+        )
+        deleted = cursor.rowcount > 0
+    if deleted:
+        log_operation(
+            "manual_supplement_deleted",
+            f"{business_date_text(business_date)} 删除{category_text}补录",
+            level="warning",
+        )
+    return deleted
+
+
 def _shift_session_id(connection: sqlite3.Connection, business_date: str, station_name: str) -> int:
     day_id = _business_day_id(connection, business_date_text(business_date), station_name)
     current = now_text()

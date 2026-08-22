@@ -617,6 +617,31 @@ def test_manual_supplement_endpoint_keeps_business_day_data_auditable():
     assert day.json()["supplements"]["non_oil"]["recorded_by"] == "财务A"
 
 
+def test_manual_supplement_delete_restores_unrecorded_state():
+    saved = client.put(
+        "/api/business-days/2026-06-25/supplements/non_oil",
+        json={"data": {"cash_amount": 891.7, "payment_method": "现金"}, "recorded_by": "财务A", "reason": "POS 班结"},
+    )
+    assert saved.status_code == 200
+    assert "non_oil" in client.get("/api/business-days/2026-06-25").json()["supplements"]
+
+    deleted = client.delete("/api/business-days/2026-06-25/supplements/non_oil")
+    assert deleted.status_code == 200
+    assert deleted.json() == {"business_date": "2026-06-25", "deleted": "non_oil"}
+    assert "non_oil" not in client.get("/api/business-days/2026-06-25").json()["supplements"]
+
+    # 已删除的记录再次删除返回 404，避免前端误判
+    again = client.delete("/api/business-days/2026-06-25/supplements/non_oil")
+    assert again.status_code == 404
+
+    # 未删除记录仍保留
+    keep = client.put(
+        "/api/business-days/2026-06-25/supplements/non_oil",
+        json={"data": {"cash_amount": 500.0, "payment_method": "现金"}, "recorded_by": "财务A"},
+    )
+    assert keep.status_code == 200
+
+
 def test_business_day_reports_use_saved_non_oil_supplement():
     response = client.put(
         "/api/business-days/2026-06-25/supplements/non_oil",

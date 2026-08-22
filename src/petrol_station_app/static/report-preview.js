@@ -18812,6 +18812,7 @@ ${codeFrame}` : message);
                 <button type="button" @click="addClassifiedRow">\u65B0\u589E\u4EF7\u6863</button>
                 <button type="button" :disabled="classifiedSelectedRow < 0" @click="removeClassifiedRow">\u5220\u9664\u9009\u4E2D\u884C</button>
                 <button type="button" class="primary" :disabled="busy" @click="saveClassifiedCaliber">{{ classifiedCaliber.status === 'confirmed' ? '\u4FDD\u5B58\u5206\u7C7B\u660E\u7EC6' : '\u786E\u8BA4\u5E76\u91C7\u7528\u5206\u7C7B\u660E\u7EC6' }}</button>
+                <button v-if="classifiedCaliber.status === 'confirmed'" type="button" :disabled="busy" @click="clearClassifiedCaliber">\u6E05\u9664\u5DF2\u4FDD\u5B58\u660E\u7EC6\uFF0C\u6062\u590D\u8BA2\u5355\u63A8\u5BFC</button>
               </div>
             </section>
             <section v-if="activeBlock" :key="activeBlock.title" class="preview-sheet-block">
@@ -19397,6 +19398,25 @@ ${codeFrame}` : message);
           successNotice.value = "\u5206\u7C7B\u6536\u6B3E\u660E\u7EC6\u5DF2\u4FDD\u5B58\uFF1B\u9884\u89C8\u548C Excel \u5C06\u4F18\u5148\u91C7\u7528\u8BE5\u660E\u7EC6\u3002";
         } catch (caught) {
           error.value = (caught == null ? void 0 : caught.message) || "\u5206\u7C7B\u6536\u6B3E\u660E\u7EC6\u4FDD\u5B58\u5931\u8D25\u3002";
+        } finally {
+          busy.value = false;
+        }
+      }
+      async function clearClassifiedCaliber() {
+        if (!selectedDate.value) return;
+        if (!window.confirm("\u786E\u5B9A\u6E05\u9664\u5DF2\u4FDD\u5B58\u7684\u5206\u7C7B\u6536\u6B3E\u660E\u7EC6\u5417\uFF1F\u6E05\u9664\u540E\u672C\u8868\u6062\u590D\u4E3A\u8BA2\u5355\u63A8\u5BFC\u9884\u586B\uFF0C\u9700\u8981\u91CD\u65B0\u9010\u884C\u6838\u5BF9\u5E76\u786E\u8BA4\u3002")) return;
+        busy.value = true;
+        error.value = "";
+        try {
+          const response = await fetch(`/api/business-days/${encodeURIComponent(selectedDate.value)}/supplements/classified_sales`, { method: "DELETE" });
+          if (!response.ok) {
+            const body = await response.json().catch(() => ({}));
+            throw new Error(body.detail || "\u6E05\u9664\u5206\u7C7B\u6536\u6B3E\u660E\u7EC6\u5931\u8D25\u3002");
+          }
+          await loadPreview(selectedDate.value);
+          successNotice.value = "\u5DF2\u6E05\u9664\u4FDD\u5B58\u7684\u5206\u7C7B\u6536\u6B3E\u660E\u7EC6\uFF0C\u672C\u8868\u5DF2\u6062\u590D\u4E3A\u8BA2\u5355\u63A8\u5BFC\u9884\u586B\u3002";
+        } catch (caught) {
+          error.value = (caught == null ? void 0 : caught.message) || "\u6E05\u9664\u5206\u7C7B\u6536\u6B3E\u660E\u7EC6\u5931\u8D25\u3002";
         } finally {
           busy.value = false;
         }
@@ -20052,6 +20072,7 @@ ${codeFrame}` : message);
         changes,
         classifiedCaliber,
         classifiedSelectedRow,
+        clearClassifiedCaliber,
         display,
         downloadPreview,
         error,

@@ -1262,7 +1262,7 @@ def test_settings_view_manages_stations_with_counts_and_delete_protection():
 
 def test_static_assets_bump_cache_buster_for_report_preview():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
-    assert html.count("v=20260821-report-workflow-qa1") == 7
+    assert html.count("v=20260822-classified-prefill") == 7
 
 
 def test_report_preview_table_ref_does_not_dereference_stale_active_block():
@@ -1342,6 +1342,16 @@ def test_report_preview_editable_tables_keep_first_column_alignment_and_explain_
     assert "不与下方客户分类价档行数相等" in preview_js
     assert "未确认时为订单推导预填，逐行核对修正即可" in preview_js
     assert "box-sizing: border-box" in css
+
+
+def test_report_preview_clear_classified_restores_prefill():
+    preview_js = (STATIC.parents[2] / "frontend" / "report-preview.js").read_text(encoding="utf-8")
+
+    assert "清除已保存明细，恢复订单推导" in preview_js
+    assert "async function clearClassifiedCaliber" in preview_js
+    assert "method: \"DELETE\"" in preview_js
+    assert "/supplements/classified_sales" in preview_js
+    assert "已清除保存的分类收款明细，本表已恢复为订单推导预填。" in preview_js
 
 
 def test_report_preview_pending_card_jump_switch_to_payment_split():
