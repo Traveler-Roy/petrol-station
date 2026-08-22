@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import datetime, timedelta
 import math
 from pathlib import Path
 import re
@@ -388,7 +388,10 @@ def _today_price_tiers(order_workbook: OrderWorkbook) -> dict[tuple[str, float],
 def _history_price_tier_volumes(
     station_name: str, current_date: str
 ) -> tuple[dict[tuple[str, float], float], dict[str, float], str | None]:
-    """已导入历史（不含当日）：返回 (前一日各档位升数, 各油品历史累计升数, 前一业务日)。"""
+    """已导入历史（不含当日）：返回 (紧邻前一日各档位升数, 各油品历史累计升数, 紧邻前一日)。
+
+    紧邻前一日（当前日期减一天）未导入时为 None，不得拿更早业务日冒充前日；
+    累计升数仍统计全部更早历史，口径不受影响。"""
     by_key: dict[tuple[str, str, float], float] = {}
     dates: set[str] = set()
     for row in fuel_price_tier_history(station_name):
@@ -407,7 +410,9 @@ def _history_price_tier_volumes(
         # 先累计原始值，最后再保留两位小数；逐行四舍五入会随订单数放大误差
         by_key[key] = by_key.get(key, 0.0) + volume
         dates.add(date)
-    previous_date = max((d for d in dates if d < current_date), default=None)
+    # 前日 = 紧邻的前一自然业务日；该日未导入时不得拿更早日期冒充前日
+    expected_previous = (datetime.strptime(current_date, "%Y-%m-%d") - timedelta(days=1)).strftime("%Y-%m-%d")
+    previous_date = expected_previous if expected_previous in dates else None
     previous: dict[tuple[str, float], float] = {}
     cumulative: dict[str, float] = {}
     for (date, oil, price), volume in by_key.items():
@@ -692,10 +697,10 @@ def _classified_customer_rows(
 def _classified_price_detail_rows(
     order_workbook: OrderWorkbook, shift_input: dict[str, Any], density: dict[str, float]
 ) -> list[dict[str, Any]]:
-    """客户分类口径确认后的快报明细：今日销量=客户分类走字数−回罐。
+    """分类收款明细确认后的快报明细：今日销量=客户分类走字数−回罐。
 
-    客户手工销售日报的价档来自客户分类业务口径，不是订单原始价格字段；
-    因此分类口径一旦保存，快报明细应从同一来源联动生成，避免两处重复维护。
+    客户手工销售日报的价档来自分类收款明细的业务口径，不是订单原始价格字段；
+    因此分类明细一旦保存，快报明细应从同一来源联动生成，避免两处重复维护。
     """
     rows, _, confirmed = _classified_customer_rows(shift_input)
     if not confirmed:
@@ -1036,7 +1041,7 @@ def _write_sales_report(order_workbook: OrderWorkbook, shift_input: dict[str, An
                 ]
             )
     elif classified_detail_rows:
-        # 客户分类口径已确认：快报明细与分类口径联动，车流量按油品汇总。
+        # 分类收款明细已确认：快报明细与分类明细联动，车流量按油品汇总。
         _header_row(detail, 3, ["项目", "单价", "今日销量/L", "吨数/T", "前日销量/L", "较前日增减", "订单数", "累计吨数", "口径说明"])
         for item in classified_detail_rows:
             detail.append([
@@ -1048,7 +1053,7 @@ def _write_sales_report(order_workbook: OrderWorkbook, shift_input: dict[str, An
                 item["change"],
                 tier_traffic_value(str(item["oil"])),
                 item["cumulative_tons"],
-                "客户分类口径联动",
+                "分类收款明细联动",
             ])
     elif auto_tier_rows:
         # 客户版快报明细：订单明细按 油品×本次优惠价 自动归档，前日/累计来自已导入历史
@@ -1445,21 +1450,20 @@ def _write_shift_report(order_workbook: OrderWorkbook, shift_input: dict[str, An
         classified_rows = customer_classified_rows
         classified_totals = customer_classified_totals
     else:
-        # 原始订单只能生成只读参考，不能代替客户手工表的价档与渠道分配。
+        # 未确认时按订单推导预填价档与渠道升数，客户逐行核对修订；预填值不冒充人工数据。
         classified_rows = [
             {
-                "oil": oil, "unit_price": None, "walk_volume": 0.0, "returned": 0.0,
-                "net_volume": 0.0, "channels": {name: {"volume": 0.0, "amount": 0.0} for name in CLASSIFIED_PAYMENT_CHANNELS},
+                "oil": row["oil"], "unit_price": row["unit_price"],
+                "walk_volume": row["walk_volume"], "returned": row["returned"],
+                "net_volume": row["net_volume"], "channels": row["channels"],
             }
-            for oil in ("92#", "95#", "0#")
+            for row in suggested_classified_rows
         ]
-        classified_totals = {"walk_volume": 0.0, "returned": 0.0, "net_volume": 0.0,
-                             "meter_volume": suggested_classified_totals["meter_volume"],
-                             "meter_delta": suggested_classified_totals["meter_volume"]}
+        classified_totals = dict(suggested_classified_totals)
     classified_section_title = (
         "分类收款明细（客户口径已人工确认；金额=渠道升数×单价）"
         if classified_confirmed
-        else "分类收款明细（待录入客户手工表；订单推导仅供只读参考）"
+        else "分类收款明细（订单推导预填待核对；金额按订单实付）"
     )
     _section(ws, cursor, classified_section_title, 1, table_width)
     level_one = cursor + 1
@@ -1472,7 +1476,7 @@ def _write_shift_report(order_workbook: OrderWorkbook, shift_input: dict[str, An
     ws.merge_cells(start_row=level_one, start_column=10, end_row=level_two, end_column=10)
     ws.cell(level_one, 10, "代表单价")
     ws.merge_cells(start_row=level_one, start_column=11, end_row=level_one, end_column=15)
-    ws.cell(level_one, 11, "分类金额/元（客户口径按渠道升数×单价；订单建议按实付金额）")
+    ws.cell(level_one, 11, "分类金额/元（人工确认按渠道升数×单价；订单预填按实付金额）")
     for index, channel in enumerate(CLASSIFIED_PAYMENT_CHANNELS):
         ws.cell(level_two, 5 + index, channel)
         ws.cell(level_two, 11 + index, channel)

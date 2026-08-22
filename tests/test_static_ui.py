@@ -1340,7 +1340,7 @@ def test_report_preview_editable_tables_keep_first_column_alignment_and_explain_
     assert 'fixedColumnsLeft: 1' not in preview_js
     assert "综合班报共 {{ activeReportModel.meta?.gun_count || activeBlock.rows.length }} 把枪" in preview_js
     assert "不与下方客户分类价档行数相等" in preview_js
-    assert "不等于客户手工交接班表" in preview_js
+    assert "未确认时为订单推导预填，逐行核对修正即可" in preview_js
     assert "box-sizing: border-box" in css
 
 
@@ -1371,6 +1371,20 @@ def test_report_preview_pending_card_jump_switch_to_payment_split():
     assert "保存后才会更新对应待补录状态" in preview_js
     assert "非油品销售收款已保存；仍待处理的是油品销售/会员充值的现金·富友对账" in preview_js
     assert "requirementLabel(req)" in preview_js
+
+
+def test_report_preview_oil_dropdown_shows_all_options_without_dragging_scrollbar():
+    """油品只允许三个固定值，下拉应一次显示完整列表并放大点击区域。"""
+    preview_js = (STATIC.parents[2] / "frontend" / "report-preview.js").read_text(encoding="utf-8")
+    css = (STATIC / "styles.css").read_text(encoding="utf-8")
+
+    assert '? "dropdown"' in preview_js
+    assert '["92#", "95#", "0#"]' in preview_js
+    assert "visibleRows: 3" in preview_js
+    assert "trimDropdown" not in preview_js
+    assert ".handsontableEditor.autocompleteEditor" in css
+    assert "height: 164px !important" in css
+    assert "min-width: 180px !important" in css
 
 
 def test_report_preview_action_errors_keep_workspace_visible():

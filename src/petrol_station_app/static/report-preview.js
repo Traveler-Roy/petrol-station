@@ -18738,7 +18738,7 @@ ${codeFrame}` : message);
     template: `
     <div class="preview-shell" :class="{ 'actions-open': actionsOpen, 'today-handover-shell': todayMode }">
       <template v-if="todayMode">
-        <header class="today-handover-heading"><span class="analytics-eyebrow">\u4ECA\u65E5\u5DE5\u4F5C \xB7 \u7B2C 3 \u6B65</span><h2>\u6CB9\u4EA4\u63A5\u73ED\u8868\u9884\u89C8\u4E0E\u4FEE\u8BA2</h2><p>\u5BA2\u6237\u624B\u5DE5\u6CB9\u4EA4\u63A5\u73ED\u8868\u7531\u6CB9\u67AA\u8D70\u5B57\u3001\u5BA2\u6237\u5206\u7C7B\u53E3\u5F84\u3001\u73B0\u5B58\u5B9E\u4F53\u6CB9\u7F50\u5E93\u5B58\u4E09\u90E8\u5206\u7EC4\u6210\u3002\u6CB9\u67AA\u6570\u636E\u5DF2\u7531\u7EFC\u5408\u73ED\u62A5\u5E26\u5165\uFF0C\u5148\u6838\u5BF9\uFF0C\u5FC5\u8981\u65F6\u518D\u7F16\u8F91\u3002</p></header>
+        <header class="today-handover-heading"><span class="analytics-eyebrow">\u4ECA\u65E5\u5DE5\u4F5C \xB7 \u7B2C 3 \u6B65</span><h2>\u6CB9\u4EA4\u63A5\u73ED\u8868\u9884\u89C8\u4E0E\u4FEE\u8BA2</h2><p>\u5BA2\u6237\u624B\u5DE5\u6CB9\u4EA4\u63A5\u73ED\u8868\u7531\u6CB9\u67AA\u8D70\u5B57\u3001\u5206\u7C7B\u6536\u6B3E\u660E\u7EC6\u3001\u73B0\u5B58\u5B9E\u4F53\u6CB9\u7F50\u5E93\u5B58\u4E09\u90E8\u5206\u7EC4\u6210\u3002\u6CB9\u67AA\u6570\u636E\u5DF2\u7531\u7EFC\u5408\u73ED\u62A5\u5E26\u5165\uFF0C\u5148\u6838\u5BF9\uFF0C\u5FC5\u8981\u65F6\u518D\u7F16\u8F91\u3002</p></header>
       </template>
       <header v-if="!todayMode" class="preview-topbar">
         <button class="preview-menu-button" type="button" aria-label="\u6253\u5F00\u4E3B\u5BFC\u822A" @click="openGlobalNav">\u2630</button>
@@ -18795,10 +18795,10 @@ ${codeFrame}` : message);
                 <button v-if="volumeCaliber.meter_available" type="button" @click="switchSection('comparison')">\u67E5\u770B\u9010\u6CB9\u54C1\u5BF9\u7167</button>
               </div>
             </section>
-            <section v-if="activeReport === 'handover' && activeSection === 'classified' && classifiedCaliber" class="preview-classified-caliber" aria-label="\u5BA2\u6237\u5206\u7C7B\u53E3\u5F84\u64CD\u4F5C\u533A">
+            <section v-if="activeReport === 'handover' && activeSection === 'classified' && classifiedCaliber" class="preview-classified-caliber" aria-label="\u5206\u7C7B\u6536\u6B3E\u660E\u7EC6\u64CD\u4F5C\u533A">
               <div class="preview-classified-heading">
                 <div><span :class="['preview-caliber-status', classifiedCaliber.status]">{{ classifiedCaliber.status === 'confirmed' ? '\u5DF2\u786E\u8BA4' : '\u5F85\u786E\u8BA4' }}</span><strong>{{ classifiedCaliber.source }}</strong></div>
-                <p>{{ classifiedCaliber.status === 'confirmed' ? '\u672C\u8868\u4E3A\u62A5\u8868\u6700\u7EC8\u53E3\u5F84\uFF1B\u4FEE\u6539\u5E76\u4FDD\u5B58\u5373\u53EF\u66F4\u65B0\u3002' : '\u4E24\u5F20\u539F\u59CB\u8F93\u5165\u8868\u65E0\u6CD5\u53EF\u9760\u6062\u590D\u5BA2\u6237\u624B\u5DE5\u8868\u7684\u5355\u4EF7\u6863\u4E0E\u6E20\u9053\u5206\u914D\u3002\u5F53\u524D\u9EC4\u5E95\u8868\u662F\u5F85\u5F55\u5165\u9AA8\u67B6\uFF0C\u8BF7\u5BF9\u7167\u5BA2\u6237\u624B\u5DE5\u4EA4\u63A5\u73ED\u8868\u9010\u884C\u5F55\u5165\u540E\u518D\u786E\u8BA4\uFF1B\u8BA2\u5355\u51C0\u9500\u91CF\u4EC5\u4F5C\u4E3A\u4E0A\u65B9\u5DEE\u5F02\u6838\u5BF9\u503C\u3002' }}</p>
+                <p>{{ classifiedCaliber.status === 'confirmed' ? '\u672C\u8868\u4E3A\u62A5\u8868\u6700\u7EC8\u53E3\u5F84\uFF1B\u4FEE\u6539\u5E76\u4FDD\u5B58\u5373\u53EF\u66F4\u65B0\u3002' : '\u4EF7\u6863\u548C\u6E20\u9053\u5347\u6570\u5DF2\u6309\u8BA2\u5355\u63A8\u5BFC\u9884\u586B\uFF0C\u8BF7\u5BF9\u7167\u5BA2\u6237\u624B\u5DE5\u4EA4\u63A5\u73ED\u8868\u9010\u884C\u6838\u5BF9\u3001\u4FEE\u6B63\u540E\u518D\u786E\u8BA4\u3002' }}</p>
               </div>
               <dl class="preview-classified-facts">
                 <div><dt>\u6CF5\u7801\u6BDB\u8D70\u5B57</dt><dd>{{ display(classifiedCaliber.meter_volume, 'volume') }} L</dd></div>
@@ -18811,14 +18811,14 @@ ${codeFrame}` : message);
                 <span>\u9EC4\u5E95\u683C\u53EF\u7F16\u8F91\uFF1B\u603B\u8D70\u5B57\u6570\u7531\u5BA2\u6237\u586B\u5199\uFF0C\u51C0\u9500\u91CF=\u603B\u8D70\u5B57\u6570\u2212\u56DE\u7F50\uFF0C\u91D1\u989D\u81EA\u52A8\u8BA1\u7B97\u3002</span>
                 <button type="button" @click="addClassifiedRow">\u65B0\u589E\u4EF7\u6863</button>
                 <button type="button" :disabled="classifiedSelectedRow < 0" @click="removeClassifiedRow">\u5220\u9664\u9009\u4E2D\u884C</button>
-                <button type="button" class="primary" :disabled="busy" @click="saveClassifiedCaliber">{{ classifiedCaliber.status === 'confirmed' ? '\u4FDD\u5B58\u5BA2\u6237\u53E3\u5F84' : '\u786E\u8BA4\u5E76\u91C7\u7528\u5F53\u524D\u53E3\u5F84' }}</button>
+                <button type="button" class="primary" :disabled="busy" @click="saveClassifiedCaliber">{{ classifiedCaliber.status === 'confirmed' ? '\u4FDD\u5B58\u5206\u7C7B\u660E\u7EC6' : '\u786E\u8BA4\u5E76\u91C7\u7528\u5206\u7C7B\u660E\u7EC6' }}</button>
               </div>
             </section>
             <section v-if="activeBlock" :key="activeBlock.title" class="preview-sheet-block">
               <header>{{ activeBlock.title }}</header>
               <div v-if="activeSection === 'split'" class="preview-cell-legend"><b>\u9EC4\u5E95\u865A\u7EBF\u683C = \u53EF\u76F4\u63A5\u4FEE\u6539</b>\uFF1B\u767D\u5E95\u683C\u4E3A\u7CFB\u7EDF\u6D3E\u751F\u503C\uFF1B\u4FEE\u6539\u540E\u5408\u8BA1\u4E0E\u5DEE\u989D\u5373\u65F6\u8054\u52A8\u3002</div>
               <div v-if="activeReport === 'handover' && activeSection === 'guns'" class="preview-cell-legend"><b>\u7EFC\u5408\u73ED\u62A5\u5171 {{ activeReportModel.meta?.gun_count || activeBlock.rows.length }} \u628A\u67AA</b>\uFF1B\u6570\u636E\u5DF2\u81EA\u52A8\u5E26\u5165\uFF0C\u9EC4\u5E95\u54C1\u79CD\u3001\u63A5\u73ED/\u4EA4\u73ED\u5B57\u7801\u53EF\u7F16\u8F91\uFF0C\u8D70\u5B57\u6570\u81EA\u52A8\u8BA1\u7B97\uFF1B\u6CB9\u67AA\u884C\u6570\u4E0D\u4E0E\u4E0B\u65B9\u5BA2\u6237\u5206\u7C7B\u4EF7\u6863\u884C\u6570\u76F8\u7B49\u3002</div>
-              <div v-if="activeReport === 'handover' && activeSection === 'classified'" class="preview-cell-legend"><b>\u6CB9\u54C1\u3001\u5355\u4EF7\u3001\u603B\u8D70\u5B57\u6570\u3001\u56DE\u7F50\u4E0E\u5404\u6E20\u9053\u5347\u6570\u53EF\u7F16\u8F91</b>\uFF1B\u672A\u786E\u8BA4\u65F6\u7684\u8BA2\u5355\u63A8\u5BFC\u53C2\u8003\u4E0D\u7B49\u4E8E\u5BA2\u6237\u624B\u5DE5\u4EA4\u63A5\u73ED\u8868\uFF1B\u6CB9\u54C1\u4ECE 92#\u300195#\u30010# \u4E2D\u9009\u62E9\uFF1B\u767D\u5E95\u51C0\u9500\u91CF\u53CA\u91D1\u989D\u7531\u7CFB\u7EDF\u8054\u52A8\u8BA1\u7B97\u3002</div>
+              <div v-if="activeReport === 'handover' && activeSection === 'classified'" class="preview-cell-legend"><b>\u6CB9\u54C1\u3001\u5355\u4EF7\u3001\u603B\u8D70\u5B57\u6570\u3001\u56DE\u7F50\u4E0E\u5404\u6E20\u9053\u5347\u6570\u53EF\u7F16\u8F91</b>\uFF1B\u672A\u786E\u8BA4\u65F6\u4E3A\u8BA2\u5355\u63A8\u5BFC\u9884\u586B\uFF0C\u9010\u884C\u6838\u5BF9\u4FEE\u6B63\u5373\u53EF\uFF1B\u6CB9\u54C1\u4ECE 92#\u300195#\u30010# \u4E2D\u9009\u62E9\uFF1B\u767D\u5E95\u51C0\u9500\u91CF\u53CA\u91D1\u989D\u7531\u7CFB\u7EDF\u8054\u52A8\u8BA1\u7B97\u3002</div>
               <div v-if="activeReport === 'handover' && activeSection === 'tanks'" class="preview-classified-actions"><span>\u7F50\u53F7\u3001\u54C1\u79CD\u548C\u5E93\u5B58\u8BFB\u6570\u5747\u53EF\u4FEE\u8BA2\uFF1B\u54C1\u79CD\u4ECE 92#\u300195#\u30010# \u4E2D\u9009\u62E9\u3002</span><button type="button" @click="addTankRow">\u65B0\u589E\u5B9E\u4F53\u7F50</button><button type="button" :disabled="tankSelectedRow < 0" @click="removeTankRow">\u5220\u9664\u9009\u4E2D\u7F50</button></div>
               <div class="preview-hot-scroll"><div :data-block-title="activeBlock.title" :ref="setActiveHotContainer" class="preview-hot"></div></div>
               <div v-if="!todayMode && activeReport === 'payment' && activeSection === 'split'" class="preview-inline-savebar" :class="{ 'has-changes': changes.length }">
@@ -18859,7 +18859,7 @@ ${codeFrame}` : message);
                 <button v-if="req.key === 'payment_review'" type="button" class="preview-req-jump" :disabled="busy" @click="confirmPaymentReview">\u6211\u5DF2\u6838\u5BF9\uFF0C\u7CFB\u7EDF\u53C2\u8003\u503C\u6B63\u786E</button>
               </template>
               <template v-else-if="req.key === 'classified_sales'">
-                <button type="button" class="preview-req-jump" @click="jumpToClassified">\u53BB\u5BA2\u6237\u5206\u7C7B\u53E3\u5F84\u8868\u6838\u5BF9\u5E76\u786E\u8BA4</button>
+                <button type="button" class="preview-req-jump" @click="jumpToClassified">\u53BB\u5206\u7C7B\u6536\u6B3E\u660E\u7EC6\u8868\u6838\u5BF9\u5E76\u786E\u8BA4</button>
               </template>
               <template v-else-if="req.key === 'return_oil' || req.key === 'shift_cash'">
                 <div class="preview-req-form">
@@ -18969,7 +18969,7 @@ ${codeFrame}` : message);
       };
       const TODAY_HANDOVER_SECTIONS = [
         { key: "guns", blockKey: "gun_block", title: "\u6CB9\u67AA\u8D70\u5B57" },
-        { key: "classified", blockKey: "classified_block", title: "\u5BA2\u6237\u5206\u7C7B\u53E3\u5F84" },
+        { key: "classified", blockKey: "classified_block", title: "\u5206\u7C7B\u6536\u6B3E\u660E\u7EC6" },
         { key: "tanks", blockKey: "tank_block", title: "\u73B0\u5B58\u5B9E\u4F53\u6CB9\u7F50\u5E93\u5B58" }
       ];
       const sections = computed2(() => {
@@ -19053,7 +19053,7 @@ ${codeFrame}` : message);
         }
         const classifiedRows = ((_n = (_m = (_l = (_k = payload.value) == null ? void 0 : _k.supplements) == null ? void 0 : _l.classified_sales) == null ? void 0 : _m.data) == null ? void 0 : _n.rows) || [];
         if (classifiedRows.length) {
-          entries.push({ key: "classified_sales", label: "\u6CB9\u4EA4\u63A5\u73ED\u8868 \xB7 \u5BA2\u6237\u5206\u7C7B\u53E3\u5F84", before: "\u8BA2\u5355\u63A8\u5BFC\u53C2\u8003", after: `\u5BA2\u6237\u5DF2\u786E\u8BA4 ${classifiedRows.length} \u4E2A\u4EF7\u6863` });
+          entries.push({ key: "classified_sales", label: "\u6CB9\u4EA4\u63A5\u73ED\u8868 \xB7 \u5206\u7C7B\u6536\u6B3E\u660E\u7EC6", before: "\u8BA2\u5355\u63A8\u5BFC\u53C2\u8003", after: `\u5BA2\u6237\u5DF2\u786E\u8BA4 ${classifiedRows.length} \u4E2A\u4EF7\u6863` });
         }
         return entries;
       });
@@ -19328,7 +19328,7 @@ ${codeFrame}` : message);
       }
       function markClassifiedStructureChange(label) {
         const key = "classified.structure";
-        const entry = { key, label: "\u5BA2\u6237\u5206\u7C7B\u53E3\u5F84 \xB7 \u4EF7\u6863\u884C", before: "\u539F\u8868\u7ED3\u6784", after: label };
+        const entry = { key, label: "\u5206\u7C7B\u6536\u6B3E\u660E\u7EC6 \xB7 \u4EF7\u6863\u884C", before: "\u539F\u8868\u7ED3\u6784", after: label };
         const index = changes.value.findIndex((item) => item.key === key);
         if (index >= 0) changes.value.splice(index, 1, entry);
         else changes.value.unshift(entry);
@@ -19350,7 +19350,7 @@ ${codeFrame}` : message);
         const row = classifiedSelectedRow.value;
         if (!block || row < 0 || row >= block.rows.length) return;
         if (block.rows.length <= 1) {
-          error.value = "\u5BA2\u6237\u5206\u7C7B\u53E3\u5F84\u81F3\u5C11\u9700\u8981\u4FDD\u7559\u4E00\u884C\u3002";
+          error.value = "\u5206\u7C7B\u6536\u6B3E\u660E\u7EC6\u81F3\u5C11\u9700\u8981\u4FDD\u7559\u4E00\u884C\u3002";
           return;
         }
         block.rows.splice(row, 1);
@@ -19368,11 +19368,11 @@ ${codeFrame}` : message);
           var _a2;
           const oil = String(((_a2 = row[0]) == null ? void 0 : _a2.value) || "").trim();
           const values = row.slice(1, 10).map((cell) => parseAmount(cell == null ? void 0 : cell.value));
-          if (!oil) throw new Error(`\u5BA2\u6237\u5206\u7C7B\u53E3\u5F84\u7B2C ${index + 1} \u884C\u7F3A\u5C11\u6CB9\u54C1\u3002`);
-          if (values[0] === null || values[0] <= 0) throw new Error(`\u5BA2\u6237\u5206\u7C7B\u53E3\u5F84\u7B2C ${index + 1} \u884C\u5355\u4EF7\u9700\u4E3A\u6B63\u6570\u3002`);
-          if (!["92#", "95#", "0#"].includes(oil)) throw new Error(`\u5BA2\u6237\u5206\u7C7B\u53E3\u5F84\u7B2C ${index + 1} \u884C\u8BF7\u9009\u62E9 92#\u300195# \u6216 0#\u3002`);
-          if (values.slice(1).some((value) => value === null)) throw new Error(`\u5BA2\u6237\u5206\u7C7B\u53E3\u5F84\u7B2C ${index + 1} \u884C\u5B58\u5728\u65E0\u6548\u5347\u6570\u3002`);
-          if (values[2] > values[1]) throw new Error(`\u5BA2\u6237\u5206\u7C7B\u53E3\u5F84\u7B2C ${index + 1} \u884C\u56DE\u7F50\u4E0D\u80FD\u5927\u4E8E\u603B\u8D70\u5B57\u6570\u3002`);
+          if (!oil) throw new Error(`\u5206\u7C7B\u6536\u6B3E\u660E\u7EC6\u7B2C ${index + 1} \u884C\u7F3A\u5C11\u6CB9\u54C1\u3002`);
+          if (values[0] === null || values[0] <= 0) throw new Error(`\u5206\u7C7B\u6536\u6B3E\u660E\u7EC6\u7B2C ${index + 1} \u884C\u5355\u4EF7\u9700\u4E3A\u6B63\u6570\u3002`);
+          if (!["92#", "95#", "0#"].includes(oil)) throw new Error(`\u5206\u7C7B\u6536\u6B3E\u660E\u7EC6\u7B2C ${index + 1} \u884C\u8BF7\u9009\u62E9 92#\u300195# \u6216 0#\u3002`);
+          if (values.slice(1).some((value) => value === null)) throw new Error(`\u5206\u7C7B\u6536\u6B3E\u660E\u7EC6\u7B2C ${index + 1} \u884C\u5B58\u5728\u65E0\u6548\u5347\u6570\u3002`);
+          if (values[2] > values[1]) throw new Error(`\u5206\u7C7B\u6536\u6B3E\u660E\u7EC6\u7B2C ${index + 1} \u884C\u56DE\u7F50\u4E0D\u80FD\u5927\u4E8E\u603B\u8D70\u5B57\u6570\u3002`);
           return {
             oil,
             unit_price: values[0],
@@ -19394,9 +19394,9 @@ ${codeFrame}` : message);
           const rows = classifiedRowsPayload();
           await putJson(`/api/business-days/${encodeURIComponent(selectedDate.value)}/supplements/classified_sales`, { rows });
           await loadPreview(selectedDate.value);
-          successNotice.value = "\u5BA2\u6237\u5206\u7C7B\u53E3\u5F84\u5DF2\u4FDD\u5B58\uFF1B\u9884\u89C8\u548C Excel \u5C06\u4F18\u5148\u91C7\u7528\u8BE5\u53E3\u5F84\u3002";
+          successNotice.value = "\u5206\u7C7B\u6536\u6B3E\u660E\u7EC6\u5DF2\u4FDD\u5B58\uFF1B\u9884\u89C8\u548C Excel \u5C06\u4F18\u5148\u91C7\u7528\u8BE5\u660E\u7EC6\u3002";
         } catch (caught) {
-          error.value = (caught == null ? void 0 : caught.message) || "\u5BA2\u6237\u5206\u7C7B\u53E3\u5F84\u4FDD\u5B58\u5931\u8D25\u3002";
+          error.value = (caught == null ? void 0 : caught.message) || "\u5206\u7C7B\u6536\u6B3E\u660E\u7EC6\u4FDD\u5B58\u5931\u8D25\u3002";
         } finally {
           busy.value = false;
         }
@@ -19855,6 +19855,8 @@ ${codeFrame}` : message);
                 source: ((_c2 = descriptor.key) == null ? void 0 : _c2.endsWith(".oil")) && ["classified.", "tank.", "gun."].some((prefix) => descriptor.key.startsWith(prefix)) ? ["92#", "95#", "0#"] : void 0,
                 strict: ((_d = descriptor.key) == null ? void 0 : _d.endsWith(".oil")) && ["classified.", "tank.", "gun."].some((prefix) => descriptor.key.startsWith(prefix)),
                 allowInvalid: false,
+                // 油品下拉固定展示全部三个品种；三行无需滚动，鼠标和方向键均可直接选择
+                visibleRows: 3,
                 validator(value, callback) {
                   if (descriptor.format === "text") {
                     callback(Boolean(String(value != null ? value : "").trim()));

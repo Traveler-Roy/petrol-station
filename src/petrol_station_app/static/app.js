@@ -849,7 +849,7 @@ function renderWorkflowStepThree(target, payload) {
     : "系统已完成订单与班报核对。";
   result.append(title, values, detailButton);
   target.replaceChildren(
-    headingBlock("修订油交接班表并核对差异", "依次核对油枪走字、客户分类口径和现存实体油罐库存；系统已带入正确的油枪数据，只需复核，必要时可修改。"),
+    headingBlock("修订油交接班表并核对差异", "依次核对油枪走字、分类收款明细和现存实体油罐库存；系统已带入正确的油枪数据，只需复核，必要时可修改。"),
     result,
   );
   target.append(workflowButton(

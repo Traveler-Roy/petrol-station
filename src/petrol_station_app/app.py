@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 from dataclasses import asdict
-from datetime import date, datetime
+from datetime import date, datetime, timedelta
 from hashlib import sha256
 import json
 import math
@@ -500,11 +500,11 @@ _CLASSIFIED_SALES_FIELDS = ("cash", "ic_card", "bank_card", "third_party", "othe
 def _canonicalize_classified_sales_data(data: Any) -> dict[str, Any]:
     """Validate customer-confirmed classified sales facts before persistence."""
     if not isinstance(data, dict) or not isinstance(data.get("rows"), list):
-        raise ValueError("客户分类口径格式不正确。")
+        raise ValueError("分类收款明细格式不正确。")
     if not data["rows"]:
-        raise ValueError("客户分类口径至少需要一行数据。")
+        raise ValueError("分类收款明细至少需要一行数据。")
     if len(data["rows"]) > 100:
-        raise ValueError("客户分类口径最多允许 100 行。")
+        raise ValueError("分类收款明细最多允许 100 行。")
 
     def number(value: Any, label: str, *, positive: bool = False) -> float:
         try:
@@ -518,10 +518,10 @@ def _canonicalize_classified_sales_data(data: Any) -> dict[str, Any]:
     normalized_rows = []
     for index, row in enumerate(data["rows"], 1):
         if not isinstance(row, dict):
-            raise ValueError(f"客户分类口径第 {index} 行格式不正确。")
+            raise ValueError(f"分类收款明细第 {index} 行格式不正确。")
         oil = str(row.get("oil") or "").strip()
         if oil not in {"92#", "95#", "0#"}:
-            raise ValueError(f"客户分类口径第 {index} 行油品需为 92#、95# 或 0#。")
+            raise ValueError(f"分类收款明细第 {index} 行油品需为 92#、95# 或 0#。")
         normalized = {
             "oil": oil,
             "unit_price": number(row.get("unit_price"), f"第 {index} 行单价", positive=True),
@@ -529,11 +529,11 @@ def _canonicalize_classified_sales_data(data: Any) -> dict[str, Any]:
             "returned": number(row.get("returned", 0), f"第 {index} 行回罐"),
         }
         if normalized["returned"] > normalized["walk_volume"]:
-            raise ValueError(f"客户分类口径第 {index} 行回罐不能大于总走字数。")
+            raise ValueError(f"分类收款明细第 {index} 行回罐不能大于总走字数。")
         for field in _CLASSIFIED_SALES_FIELDS:
             normalized[field] = number(row.get(field, 0), f"第 {index} 行渠道升数")
         if normalized["returned"] <= 0 and not any(normalized[field] > 0 for field in _CLASSIFIED_SALES_FIELDS):
-            raise ValueError(f"客户分类口径第 {index} 行没有销量或回罐数据。")
+            raise ValueError(f"分类收款明细第 {index} 行没有销量或回罐数据。")
         normalized_rows.append(normalized)
     return {
         "status": "confirmed",
@@ -573,9 +573,14 @@ def _payment_preview(
 
 
 def _preview_sales_history(business_date: str, station_name: str | None = None) -> dict:
-    """Build report-only comparison fields from earlier locally archived order days."""
+    """Build report-only comparison fields from earlier locally archived order days.
+
+    前日销量只取紧邻前一自然业务日；该日未导入时不冒充前日（返回空 previous_by_oil）。
+    累计吨数仍统计全部更早历史 + 当日，口径自本地最早业务日起算。
+    """
     station = station_name or _active_station()
     density = station_settings()["density"]
+    prev_date = (datetime.strptime(business_date, "%Y-%m-%d") - timedelta(days=1)).strftime("%Y-%m-%d")
     earlier_days = sorted(
         str(item["business_date"])
         for item in business_days(station)
@@ -592,11 +597,12 @@ def _preview_sales_history(business_date: str, station_name: str | None = None) 
             continue
         summary = build_dashboard_summary(workbook)
         day_by_oil = {str(item["name"]): float(item["volume"]) for item in summary.oil_breakdown}
-        previous_by_oil = day_by_oil
+        if day == prev_date:
+            previous_by_oil = day_by_oil
         for oil, volume in day_by_oil.items():
             cumulative_tons[oil] = round(cumulative_tons.get(oil, 0.0) + volume * density.get(oil, 0.75) / 1000, 4)
 
-    if not previous_by_oil:
+    if not previous_by_oil and not cumulative_tons:
         return {}
     return {
         "previous_by_oil": previous_by_oil,
@@ -1315,7 +1321,7 @@ def _assemble_shift_input(
     shift_input["classified_sales_supplement"] = classified_record.get("data") or {}
     return_oil_record = supplements.get("return_oil") or {}
     shift_input["return_oil_supplement"] = return_oil_record.get("data") or {}
-    # 客户分类口径中的回罐是交接班表最终事实。确认后同步成为所有报表的
+    # 分类收款明细中的回罐是交接班表最终事实。确认后同步成为所有报表的
     # 回罐来源，用户无需在两个入口重复录入同一数据。
     classified_rows = shift_input["classified_sales_supplement"].get("rows") or []
     if classified_rows:

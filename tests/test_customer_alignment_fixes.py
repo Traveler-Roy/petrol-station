@@ -152,7 +152,7 @@ def test_quick_detail_classified_rows_keep_ninth_column_and_input_styling(tmp_pa
 
     assert "A1:I1" in {str(cell_range) for cell_range in detail.merged_cells.ranges}
     assert detail["I3"].value == "口径说明"
-    assert detail["I4"].value == "客户分类口径联动"
+    assert detail["I4"].value == "分类收款明细联动"
     assert detail["A4"].fill.fgColor.rgb != "FFF7C7A8", "分类明细末行不能误标成班报合计行"
     assert detail["H4"].fill.fgColor.rgb == "FFFFF5DD", "累计吨数仍是待人工确认字段"
 
@@ -270,6 +270,41 @@ def test_formal_report_includes_local_sales_history(monkeypatch, tmp_path):
         assert "累计吨数自本地最早业务日起算" in sales["A16"].value
     finally:
         storage.save_station_settings(original)
+
+
+def test_preview_sales_history_previous_requires_adjacent_day(tmp_path):
+    """紧邻前一日未导入时不冒充前日：previous_by_oil 为空，累计吨数仍按全部历史。"""
+    from uuid import uuid4
+
+    import petrol_station_app.app as app_module
+    from petrol_station_app import storage
+
+    station = f"前日口径站-{uuid4().hex[:8]}"
+    for index, business_date in enumerate(["2030-03-10", "2030-03-15"]):
+        storage.record_order_import(
+            f"adjacent-{index}.xlsx",
+            f"adjacent-hash-{uuid4().hex}",
+            tmp_path / f"adjacent-{index}.xlsx",
+            {business_date: load_order_workbook(FIXTURES / "order_details.xlsx")},
+            station,
+        )
+    # 03-15 后缺 03-16：更早的 03-10/03-15 不得冒充“前日”
+    history = app_module._preview_sales_history("2030-03-17", station)
+    assert history["previous_by_oil"] == {}
+    assert history["previous_cumulative_tons_by_oil"]  # 累计口径不受影响
+
+    # 补上紧邻前一日 03-20 后，前日销量取 03-20 而非更早日期
+    storage.record_order_import(
+        "adjacent-2.xlsx",
+        f"adjacent-hash-{uuid4().hex}",
+        tmp_path / "adjacent-2.xlsx",
+        {"2030-03-20": load_order_workbook(FIXTURES / "order_details.xlsx")},
+        station,
+    )
+    history = app_module._preview_sales_history("2030-03-21", station)
+    summary = build_dashboard_summary(load_order_workbook(FIXTURES / "order_details.xlsx"))
+    expected = {str(item["name"]): float(item["volume"]) for item in summary.oil_breakdown}
+    assert history["previous_by_oil"] == expected
 
 
 # ---------------------------------------------------------------------------

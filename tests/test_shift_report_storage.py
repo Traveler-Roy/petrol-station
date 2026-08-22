@@ -667,10 +667,11 @@ def test_report_preview_sales_and_handover_models_match_generated_reports():
         assert len(handover["gun_block"]["rows"]) == 22
         assert {row[1]["value"] for row in handover["gun_block"]["rows"]} == set(range(1, 23))
         assert handover["meta"]["gun_count"] == 22
-        # 分类行是单价档，不是油枪；未确认时客户输入表只给三种油品空白骨架，
-        # 14 行订单建议留在独立只读区，不能冒充客户手工交接班表。
-        assert len(handover["classified_block"]["rows"]) == 3
-        assert all(row[1]["value"] == "" for row in handover["classified_block"]["rows"])
+        # 分类行是单价档，不是油枪；未确认时按订单推导预填全部价档，客户逐行核对修订，
+        # 不再从三行空白骨架逐行新增。
+        assert len(handover["classified_block"]["rows"]) == 14
+        assert handover["classified_block"]["rows"][0][1]["value"] is not None
+        assert handover["classified_block"]["rows"][0][0]["editable"] is True
         assert handover["classified_caliber"]["input_required"] is True
         assert handover["classified_caliber"]["suggested_row_count"] == 14
         assert len(handover["tank_block"]["rows"]) == 4
@@ -838,7 +839,7 @@ def test_return_oil_supplement_deducts_net_volume_in_generated_report():
 
 
 def test_customer_classified_caliber_drives_preview_and_excel():
-    station = f"客户分类口径站-{uuid4().hex[:8]}"
+    station = f"分类收款明细站-{uuid4().hex[:8]}"
     original = _activate_station(station)
     try:
         with ORDER_DETAILS.open("rb") as file:
@@ -884,7 +885,7 @@ def test_customer_classified_caliber_drives_preview_and_excel():
         assert first[0]["editable"] is True
         requirements = {item["key"]: item for item in preview["supplement_requirements"]}
         assert requirements["classified_sales"]["status"] == "saved"
-        assert requirements["return_oil"]["source_label"] == "客户分类口径"
+        assert requirements["return_oil"]["source_label"] == "分类收款明细"
 
         generated = client.post("/api/reports/generate", json={"business_date": "2026-06-25", "mode": "preview"})
         assert generated.status_code == 200

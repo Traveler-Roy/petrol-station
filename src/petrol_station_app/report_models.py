@@ -301,7 +301,7 @@ def build_sales_model(order_workbook: OrderWorkbook, shift_input: dict[str, Any]
     traffic_shown: set[str] = set()
     for index, item in enumerate(price_rows):
         prefix = f"price.{index}"
-        row_source = "人工快报明细" if dirty else "客户分类口径联动" if classified_source else "订单单价档"
+        row_source = "人工快报明细" if dirty else "分类收款明细联动" if classified_source else "订单单价档"
         oil = str(item.get("oil", ""))
         traffic_display: Any = traffic_by_oil.get(oil, 0) if oil not in traffic_shown else ""
         traffic_shown.add(oil)
@@ -366,26 +366,23 @@ def build_handover_model(order_workbook: OrderWorkbook, shift_input: dict[str, A
         classified = customer_rows
         totals = customer_totals
     else:
-        # 两张原始输入表只能提供订单建议，无法恢复客户手工表使用的价档和渠道分配。
-        # 最终口径保持为空白骨架，订单建议在独立只读区块展示，避免把猜测冒充客户数据。
+        # 未确认时用订单推导的价档与渠道升数预填整张表，客户只需逐行核对修订，
+        # 不再从三行空白骨架逐行新增；确认前这些预填值仍是待核对状态。
         classified = [
             {
-                "oil": oil, "unit_price": None, "walk_volume": 0.0, "returned": 0.0,
-                "net_volume": 0.0, "orders": 0,
-                "channels": {name: {"volume": 0.0, "amount": 0.0} for name in channels},
+                "oil": row["oil"], "unit_price": row["unit_price"],
+                "walk_volume": row["walk_volume"], "returned": row["returned"],
+                "net_volume": row["net_volume"], "orders": row["orders"],
+                "channels": row["channels"],
             }
-            for oil in ("92#", "95#", "0#")
+            for row in suggested_rows
         ]
-        totals = {
-            "net_volume": 0.0, "returned": 0.0, "walk_volume": 0.0,
-            "meter_volume": suggested_totals["meter_volume"],
-            "meter_delta": suggested_totals["meter_volume"],
-        }
+        totals = dict(suggested_totals)
 
     def classified_cells(items, *, editable: bool, prefix: str):
         model = []
         field_names = ("cash", "ic_card", "bank_card", "third_party", "other")
-        source = "客户人工确认" if classified_confirmed and editable else "订单明细推导建议"
+        source = "客户人工确认" if classified_confirmed and editable else "订单明细推导（待核对修订）"
         for index, item in enumerate(items):
             unit_price = item["unit_price"] if item["unit_price"] is not None else ""
             row = [
@@ -431,7 +428,7 @@ def build_handover_model(order_workbook: OrderWorkbook, shift_input: dict[str, A
 
     classified_total_row = classified_total(classified, totals, derive_amounts=True)
     classified_status = "confirmed" if classified_confirmed else "pending"
-    classified_title = "客户分类口径（已确认）" if classified_confirmed else "客户分类口径（待录入客户手工表）"
+    classified_title = "分类收款明细（已确认）" if classified_confirmed else "分类收款明细（订单推导待核对）"
     classified_headers = [
         "品种", "单价", "总走字数/L", "回罐/L", "净销量/L",
         "现金/L", "IC卡/L", "银行卡/L", "第三方/L", "其他/L",
@@ -472,7 +469,7 @@ def build_handover_model(order_workbook: OrderWorkbook, shift_input: dict[str, A
     warnings = list((shift_report or {}).get("warnings") or []) + classified_warnings + tank_warnings
     return {
         "summary_cards": [{"label": "油枪毛走字", "value": totals["meter_volume"] or totals["walk_volume"], "format": "volume"},
-                          {"label": "客户口径净销量", "value": totals["net_volume"] if classified_confirmed else "待录入", "format": "volume"},
+                          {"label": "分类明细净销量", "value": totals["net_volume"] if classified_confirmed else "待确认", "format": "volume"},
                           {"label": "回罐修订", "value": totals["returned"], "format": "volume"},
                           {"label": "库存异常", "value": len(tank_warnings), "format": "count"}],
         "gun_block": _block("油枪走字", ["品种", "枪号", "油价", "接班字码", "交班字码", "走字数", "漏传油量"], guns),
@@ -481,7 +478,7 @@ def build_handover_model(order_workbook: OrderWorkbook, shift_input: dict[str, A
         "warnings": warnings,
         "classified_caliber": {
             "status": classified_status,
-            "source": "客户人工确认" if classified_confirmed else "待录入客户手工表（订单建议仅供参考）",
+            "source": "客户人工确认" if classified_confirmed else "已按订单推导预填，请逐行核对修订后再确认",
             "input_required": not classified_confirmed,
             "suggested_row_count": len(suggested_rows),
             "customer_row_count": len(customer_rows),

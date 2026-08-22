@@ -7107,6 +7107,34 @@ button[disabled] {
   font-variant-numeric: tabular-nums;
 }
 
+/* 油品下拉菜单（92#/95#/0#）：编辑器挂在 body 上，需用全局选择器；
+   固定显示全部三个品种，菜单加宽、选项整行可点，不依赖滚动条 */
+.handsontableEditor.autocompleteEditor {
+  min-width: 180px !important;
+  height: 164px !important;
+  z-index: 1000 !important;
+}
+
+.handsontableEditor.autocompleteEditor > .ht_master > .wtHolder,
+.handsontableEditor.autocompleteEditor > .ht_master > .wtHolder > .wtHider {
+  min-width: 180px !important;
+  height: 164px !important;
+  max-height: none !important;
+}
+
+.handsontableEditor.autocompleteEditor td {
+  padding: 0 18px !important;
+  font-size: 17px;
+  cursor: pointer;
+  white-space: nowrap;
+}
+
+.handsontableEditor.autocompleteEditor td.current {
+  background: var(--color-success-soft) !important;
+  color: var(--green-dark);
+  font-weight: 700;
+}
+
 /* 宽表（>8 列，如支付方式拆分 13 个渠道）紧凑排版，尽量整表可见、少横向滚动 */
 .preview-hot-wide .handsontable td,
 .preview-hot-wide .handsontable th {

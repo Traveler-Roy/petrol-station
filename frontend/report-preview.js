@@ -23,7 +23,7 @@ const PreviewWorkbench = {
   template: `
     <div class="preview-shell" :class="{ 'actions-open': actionsOpen, 'today-handover-shell': todayMode }">
       <template v-if="todayMode">
-        <header class="today-handover-heading"><span class="analytics-eyebrow">今日工作 · 第 3 步</span><h2>油交接班表预览与修订</h2><p>客户手工油交接班表由油枪走字、客户分类口径、现存实体油罐库存三部分组成。油枪数据已由综合班报带入，先核对，必要时再编辑。</p></header>
+        <header class="today-handover-heading"><span class="analytics-eyebrow">今日工作 · 第 3 步</span><h2>油交接班表预览与修订</h2><p>客户手工油交接班表由油枪走字、分类收款明细、现存实体油罐库存三部分组成。油枪数据已由综合班报带入，先核对，必要时再编辑。</p></header>
       </template>
       <header v-if="!todayMode" class="preview-topbar">
         <button class="preview-menu-button" type="button" aria-label="打开主导航" @click="openGlobalNav">☰</button>
@@ -80,10 +80,10 @@ const PreviewWorkbench = {
                 <button v-if="volumeCaliber.meter_available" type="button" @click="switchSection('comparison')">查看逐油品对照</button>
               </div>
             </section>
-            <section v-if="activeReport === 'handover' && activeSection === 'classified' && classifiedCaliber" class="preview-classified-caliber" aria-label="客户分类口径操作区">
+            <section v-if="activeReport === 'handover' && activeSection === 'classified' && classifiedCaliber" class="preview-classified-caliber" aria-label="分类收款明细操作区">
               <div class="preview-classified-heading">
                 <div><span :class="['preview-caliber-status', classifiedCaliber.status]">{{ classifiedCaliber.status === 'confirmed' ? '已确认' : '待确认' }}</span><strong>{{ classifiedCaliber.source }}</strong></div>
-                <p>{{ classifiedCaliber.status === 'confirmed' ? '本表为报表最终口径；修改并保存即可更新。' : '两张原始输入表无法可靠恢复客户手工表的单价档与渠道分配。当前黄底表是待录入骨架，请对照客户手工交接班表逐行录入后再确认；订单净销量仅作为上方差异核对值。' }}</p>
+                <p>{{ classifiedCaliber.status === 'confirmed' ? '本表为报表最终口径；修改并保存即可更新。' : '价档和渠道升数已按订单推导预填，请对照客户手工交接班表逐行核对、修正后再确认。' }}</p>
               </div>
               <dl class="preview-classified-facts">
                 <div><dt>泵码毛走字</dt><dd>{{ display(classifiedCaliber.meter_volume, 'volume') }} L</dd></div>
@@ -96,14 +96,14 @@ const PreviewWorkbench = {
                 <span>黄底格可编辑；总走字数由客户填写，净销量=总走字数−回罐，金额自动计算。</span>
                 <button type="button" @click="addClassifiedRow">新增价档</button>
                 <button type="button" :disabled="classifiedSelectedRow < 0" @click="removeClassifiedRow">删除选中行</button>
-                <button type="button" class="primary" :disabled="busy" @click="saveClassifiedCaliber">{{ classifiedCaliber.status === 'confirmed' ? '保存客户口径' : '确认并采用当前口径' }}</button>
+                <button type="button" class="primary" :disabled="busy" @click="saveClassifiedCaliber">{{ classifiedCaliber.status === 'confirmed' ? '保存分类明细' : '确认并采用分类明细' }}</button>
               </div>
             </section>
             <section v-if="activeBlock" :key="activeBlock.title" class="preview-sheet-block">
               <header>{{ activeBlock.title }}</header>
               <div v-if="activeSection === 'split'" class="preview-cell-legend"><b>黄底虚线格 = 可直接修改</b>；白底格为系统派生值；修改后合计与差额即时联动。</div>
               <div v-if="activeReport === 'handover' && activeSection === 'guns'" class="preview-cell-legend"><b>综合班报共 {{ activeReportModel.meta?.gun_count || activeBlock.rows.length }} 把枪</b>；数据已自动带入，黄底品种、接班/交班字码可编辑，走字数自动计算；油枪行数不与下方客户分类价档行数相等。</div>
-              <div v-if="activeReport === 'handover' && activeSection === 'classified'" class="preview-cell-legend"><b>油品、单价、总走字数、回罐与各渠道升数可编辑</b>；未确认时的订单推导参考不等于客户手工交接班表；油品从 92#、95#、0# 中选择；白底净销量及金额由系统联动计算。</div>
+              <div v-if="activeReport === 'handover' && activeSection === 'classified'" class="preview-cell-legend"><b>油品、单价、总走字数、回罐与各渠道升数可编辑</b>；未确认时为订单推导预填，逐行核对修正即可；油品从 92#、95#、0# 中选择；白底净销量及金额由系统联动计算。</div>
               <div v-if="activeReport === 'handover' && activeSection === 'tanks'" class="preview-classified-actions"><span>罐号、品种和库存读数均可修订；品种从 92#、95#、0# 中选择。</span><button type="button" @click="addTankRow">新增实体罐</button><button type="button" :disabled="tankSelectedRow < 0" @click="removeTankRow">删除选中罐</button></div>
               <div class="preview-hot-scroll"><div :data-block-title="activeBlock.title" :ref="setActiveHotContainer" class="preview-hot"></div></div>
               <div v-if="!todayMode && activeReport === 'payment' && activeSection === 'split'" class="preview-inline-savebar" :class="{ 'has-changes': changes.length }">
@@ -144,7 +144,7 @@ const PreviewWorkbench = {
                 <button v-if="req.key === 'payment_review'" type="button" class="preview-req-jump" :disabled="busy" @click="confirmPaymentReview">我已核对，系统参考值正确</button>
               </template>
               <template v-else-if="req.key === 'classified_sales'">
-                <button type="button" class="preview-req-jump" @click="jumpToClassified">去客户分类口径表核对并确认</button>
+                <button type="button" class="preview-req-jump" @click="jumpToClassified">去分类收款明细表核对并确认</button>
               </template>
               <template v-else-if="req.key === 'return_oil' || req.key === 'shift_cash'">
                 <div class="preview-req-form">
@@ -246,7 +246,7 @@ const PreviewWorkbench = {
     };
     const TODAY_HANDOVER_SECTIONS = [
       { key: "guns", blockKey: "gun_block", title: "油枪走字" },
-      { key: "classified", blockKey: "classified_block", title: "客户分类口径" },
+      { key: "classified", blockKey: "classified_block", title: "分类收款明细" },
       { key: "tanks", blockKey: "tank_block", title: "现存实体油罐库存" },
     ];
     const sections = computed(() => {
@@ -337,7 +337,7 @@ const PreviewWorkbench = {
       }
       const classifiedRows = payload.value?.supplements?.classified_sales?.data?.rows || [];
       if (classifiedRows.length) {
-        entries.push({ key: "classified_sales", label: "油交接班表 · 客户分类口径", before: "订单推导参考", after: `客户已确认 ${classifiedRows.length} 个价档` });
+        entries.push({ key: "classified_sales", label: "油交接班表 · 分类收款明细", before: "订单推导参考", after: `客户已确认 ${classifiedRows.length} 个价档` });
       }
       return entries;
     });
@@ -534,7 +534,7 @@ const PreviewWorkbench = {
     }
     function markClassifiedStructureChange(label) {
       const key = "classified.structure";
-      const entry = { key, label: "客户分类口径 · 价档行", before: "原表结构", after: label };
+      const entry = { key, label: "分类收款明细 · 价档行", before: "原表结构", after: label };
       const index = changes.value.findIndex((item) => item.key === key);
       if (index >= 0) changes.value.splice(index, 1, entry);
       else changes.value.unshift(entry);
@@ -553,7 +553,7 @@ const PreviewWorkbench = {
       const block = payload.value?.handover?.classified_block;
       const row = classifiedSelectedRow.value;
       if (!block || row < 0 || row >= block.rows.length) return;
-      if (block.rows.length <= 1) { error.value = "客户分类口径至少需要保留一行。"; return; }
+      if (block.rows.length <= 1) { error.value = "分类收款明细至少需要保留一行。"; return; }
       block.rows.splice(row, 1);
       classifiedSelectedRow.value = -1;
       reindexClassifiedRows();
@@ -567,11 +567,11 @@ const PreviewWorkbench = {
       return rows.map((row, index) => {
         const oil = String(row[0]?.value || "").trim();
         const values = row.slice(1, 10).map((cell) => parseAmount(cell?.value));
-        if (!oil) throw new Error(`客户分类口径第 ${index + 1} 行缺少油品。`);
-        if (values[0] === null || values[0] <= 0) throw new Error(`客户分类口径第 ${index + 1} 行单价需为正数。`);
-        if (!["92#", "95#", "0#"].includes(oil)) throw new Error(`客户分类口径第 ${index + 1} 行请选择 92#、95# 或 0#。`);
-        if (values.slice(1).some((value) => value === null)) throw new Error(`客户分类口径第 ${index + 1} 行存在无效升数。`);
-        if (values[2] > values[1]) throw new Error(`客户分类口径第 ${index + 1} 行回罐不能大于总走字数。`);
+        if (!oil) throw new Error(`分类收款明细第 ${index + 1} 行缺少油品。`);
+        if (values[0] === null || values[0] <= 0) throw new Error(`分类收款明细第 ${index + 1} 行单价需为正数。`);
+        if (!["92#", "95#", "0#"].includes(oil)) throw new Error(`分类收款明细第 ${index + 1} 行请选择 92#、95# 或 0#。`);
+        if (values.slice(1).some((value) => value === null)) throw new Error(`分类收款明细第 ${index + 1} 行存在无效升数。`);
+        if (values[2] > values[1]) throw new Error(`分类收款明细第 ${index + 1} 行回罐不能大于总走字数。`);
         return {
           oil, unit_price: values[0], walk_volume: values[1], returned: values[2], cash: values[4], ic_card: values[5],
           bank_card: values[6], third_party: values[7], other: values[8],
@@ -586,9 +586,9 @@ const PreviewWorkbench = {
         const rows = classifiedRowsPayload();
         await putJson(`/api/business-days/${encodeURIComponent(selectedDate.value)}/supplements/classified_sales`, { rows });
         await loadPreview(selectedDate.value);
-        successNotice.value = "客户分类口径已保存；预览和 Excel 将优先采用该口径。";
+        successNotice.value = "分类收款明细已保存；预览和 Excel 将优先采用该明细。";
       } catch (caught) {
-        error.value = caught?.message || "客户分类口径保存失败。";
+        error.value = caught?.message || "分类收款明细保存失败。";
       } finally {
         busy.value = false;
       }
@@ -1021,6 +1021,8 @@ const PreviewWorkbench = {
               source: descriptor.key?.endsWith(".oil") && ["classified.", "tank.", "gun."].some((prefix) => descriptor.key.startsWith(prefix)) ? ["92#", "95#", "0#"] : undefined,
               strict: descriptor.key?.endsWith(".oil") && ["classified.", "tank.", "gun."].some((prefix) => descriptor.key.startsWith(prefix)),
               allowInvalid: false,
+              // 油品下拉固定展示全部三个品种；三行无需滚动，鼠标和方向键均可直接选择
+              visibleRows: 3,
               validator(value, callback) {
                 if (descriptor.format === "text") { callback(Boolean(String(value ?? "").trim())); return; }
                 // 空值允许（撤销到空），非空必须是非负数字；千分位字符串也算合法

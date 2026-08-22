@@ -133,8 +133,8 @@ def build_supplement_requirements(
         classified_status, classified_source = "saved", "客户人工确认"
         classified_summary = f"已确认 {len(classified_rows)} 个油品价档"
     else:
-        classified_status, classified_source = "missing", "订单推导仅供参考"
-        classified_summary = "尚未确认；当前显示订单推导建议"
+        classified_status, classified_source = "missing", "订单推导预填待核对"
+        classified_summary = "尚未确认；已按订单推导预填价档，请逐行核对修正"
 
     return_supplement = supplements.get("return_oil")
     return_data = (return_supplement or {}).get("data") or {}
@@ -157,7 +157,7 @@ def build_supplement_requirements(
         cash_status, cash_source, cash_summary = "missing", "需人工录入", "实际交班现金尚未录入"
 
     if return_saved:
-        return_status, return_source = "saved", "客户分类口径" if classified_saved else "人工修订"
+        return_status, return_source = "saved", "分类收款明细" if classified_saved else "人工修订"
         return_summary = f"已修订 {returned_total:,.2f} 升"
     elif shift_report is not None:
         return_status, return_source = "auto", "综合班报·系统班结口径"
@@ -239,7 +239,7 @@ def build_supplement_requirements(
 
     return [
         _requirement(
-            "classified_sales", "客户分类收款与销量口径", "handover", classified_status, classified_source,
+            "classified_sales", "分类收款明细（油品价档）", "handover", classified_status, classified_source,
             "决定油交接班表最终价档、回罐与渠道销量；金额按升数×单价自动计算",
             [] if classified_saved else ["rows"], classified_summary,
         ),

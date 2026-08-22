@@ -693,3 +693,38 @@ def test_quick_detail_previous_only_tier_stays_without_rolling_forward(tmp_path)
         if len(rows) > 1:
             assert any(str(merged) == f"G{rows[0]}:G{rows[-1]}" for merged in detail.merged_cells.ranges)
     assert detail.cell(total_row, 7).value == sum(int(detail.cell(rows[0], 7).value or 0) for rows in oil_rows.values())
+
+
+def test_quick_detail_previous_volume_requires_adjacent_previous_day(tmp_path):
+    """紧邻前一日未导入时，前日销量/增减为“待导入历史”，更早档位不渗入；累计吨数口径不变。"""
+    from petrol_station_app.models import OrderWorkbook
+    from petrol_station_app.storage import record_order_import
+
+    station = "测试档位站-隔日"
+
+    def tier_workbook(date: str, price: float, volume: float) -> OrderWorkbook:
+        base = load_order_workbook(FIXTURES / "order_details.xlsx")
+        fuel = base.fuel.copy()
+        fuel = fuel[fuel["油号"].astype(str).str.contains("92")]
+        fuel = fuel[(fuel["订单状态"] == "已支付") & (fuel["消单状态"] == "已消单")].copy()
+        fuel["本次优惠价(元/升)"] = price
+        fuel["油量(升)"] = volume / max(len(fuel), 1)
+        fuel["订单号"] = [f"ORD-{date}-{price}-{index}" for index in range(len(fuel))]
+        return OrderWorkbook(path=f"{date}.xlsx", fuel=fuel, recharge=base.recharge.iloc[0:0], store=base.store.iloc[0:0], sheet_names=["油品订单"])
+
+    record_order_import("g1.xlsx", "gap-history-1", tmp_path / "g1.xlsx", {"2031-04-01": tier_workbook("2031-04-01", 6.66, 50.0)}, station)
+    record_order_import("g2.xlsx", "gap-history-2", tmp_path / "g2.xlsx", {"2031-04-05": tier_workbook("2031-04-05", 6.77, 60.0)}, station)
+
+    # 当天 04-07，紧邻前一日 04-06 未导入 → 更早的 04-05 不得冒充前日
+    result = generate_reports(
+        tier_workbook("2031-04-07", 6.88, 70.0),
+        {**default_shift_input(), "station_name": station, "business_date": "2031-04-07"},
+        tmp_path,
+    )
+    detail = load_workbook(result["sales_daily"])["快报明细"]
+    tiers = {detail.cell(row, 2).value: row for row in range(4, detail.max_row)}
+    assert set(tiers) == {6.88}, "前日未导入，更早档位不得冒充前日渗入"
+    assert detail["E4"].value == "待导入历史"
+    assert detail["F4"].value == "待导入历史"
+    # 累计吨数仍自本地最早业务日起算：04-01 50 + 04-05 60 + 当日 70 = 180 × 0.75 / 1000
+    assert detail["H4"].value == round(180 * 0.75 / 1000, 4)
