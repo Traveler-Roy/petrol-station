@@ -65,7 +65,7 @@ def test_reports_use_designed_layout_without_fake_blanks(tmp_path):
     payment_sheet = payment["收款明细"]
     assert payment_sheet["A1"].value == "2026年6月25日 盈曦建北加油站班结收款明细"
     assert payment_sheet["A1"].fill.fgColor.rgb == "FF0F6B3D"
-    assert payment_sheet.max_column <= 13
+    assert payment_sheet.max_column <= 14
     assert payment_sheet["A3"].value == "油品销售"
     assert payment_sheet["A7"].value == "订单收款汇总"
     assert payment_sheet["A14"].value == "支付方式拆分"
@@ -78,9 +78,9 @@ def test_reports_use_designed_layout_without_fake_blanks(tmp_path):
     assert payment_sheet["D25"].value == "400积分"
     assert payment_sheet["A28"].value == "待补录数据"
     merged_ranges = {str(cell_range) for cell_range in payment_sheet.merged_cells.ranges}
-    assert "C29:M29" in merged_ranges
-    assert "C30:M30" in merged_ranges
-    assert "C33:M33" in merged_ranges
+    assert "C29:N29" in merged_ranges
+    assert "C30:N30" in merged_ranges
+    assert "C33:N33" in merged_ranges
     assert payment_sheet["C30"].alignment.wrap_text is True
     assert payment_sheet.row_dimensions[33].height >= 32
     assert payment_sheet["H9"].value == "待录入"

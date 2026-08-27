@@ -379,6 +379,15 @@ def test_payment_review_overrides_cash_and_fuyou_cells():
     assert "油品销售·现金" in meta["overridden_fields"]
 
 
+def test_payment_review_applies_recharge_refund_as_positive_deduction():
+    workbook = _split_workbook()
+
+    columns, meta = _payment_columns_with_review(workbook, None, {"recharge_refund": 300.0})
+
+    assert columns["会员充值"]["充值退款"] == 300.0
+    assert "会员充值·充值退款" in meta["overridden_fields"]
+
+
 def test_payment_review_empty_fields_keep_system_reference():
     workbook = _split_workbook()
 
@@ -398,8 +407,8 @@ def test_payment_report_lists_third_party_channels_separately(tmp_path):
     result = generate_reports(workbook, default_shift_input(), tmp_path)
     payment = load_workbook(result["payment_detail"])["收款明细"]
 
-    assert [payment.cell(15, col).value for col in range(1, 14)] == [
-        "类别", "现金", "会员卡", "富友", "易宝", "电汇", "滴滴", "团油", "抖音", "交行", "北国", "充值返利", "其他",
+    assert [payment.cell(15, col).value for col in range(1, 15)] == [
+        "类别", "现金", "会员卡", "富友", "易宝", "电汇", "滴滴", "团油", "抖音", "交行", "北国", "充值返利", "充值退款", "其他",
     ]
     # 油品销售行：第三方四渠道独立列，不再并入“第三方”
     assert payment["G16"].value == 163.04   # 滴滴

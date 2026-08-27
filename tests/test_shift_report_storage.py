@@ -861,8 +861,8 @@ def test_customer_classified_caliber_drives_preview_and_excel():
         assert "非负数字" in invalid.json()["detail"]
 
         rows = [
-            {"oil": "92#", "unit_price": 6.03, "walk_volume": 1507.88, "returned": 707.53, "cash": 100.35, "ic_card": 500.0, "bank_card": 200.0, "third_party": 0, "other": 0},
-            {"oil": "95#", "unit_price": 6.57, "walk_volume": 1085.56, "returned": 300.0, "cash": 0, "ic_card": 300.0, "bank_card": 400.0, "third_party": 85.56, "other": 0},
+            {"oil": "92#", "unit_price": 6.03, "net_volume": 800.35, "returned": 707.53, "cash": 100.35, "ic_card": 500.0, "bank_card": 200.0, "third_party": 0, "other": 0},
+            {"oil": "95#", "unit_price": 6.57, "net_volume": 785.56, "returned": 300.0, "cash": 0, "ic_card": 300.0, "bank_card": 400.0, "third_party": 85.56, "other": 0},
         ]
         saved = client.put(
             "/api/business-days/2026-06-25/supplements/classified_sales",
@@ -879,8 +879,11 @@ def test_customer_classified_caliber_drives_preview_and_excel():
         assert caliber["net_volume"] == 1585.91
         assert caliber["walk_volume"] == 2593.44
         first = handover["classified_block"]["rows"][0]
-        assert first[2]["value"] == 1507.88  # 总走字数保持客户填写值
-        assert first[4]["value"] == 800.35  # 净销量=总走字数-回罐
+        assert first[2]["value"] == 1507.88  # 总走字数=回罐+净销量自动计算
+        assert first[2]["editable"] is False
+        assert first[4]["value"] == 800.35
+        assert first[4]["editable"] is True
+        assert first[4]["key"] == "classified.0.net_volume"
         assert first[10]["value"] == 605.11  # 现金金额由升数×单价计算
         assert first[0]["editable"] is True
         requirements = {item["key"]: item for item in preview["supplement_requirements"]}

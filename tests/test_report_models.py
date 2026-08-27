@@ -77,6 +77,22 @@ def test_model_marks_review_and_non_oil_channels_editable():
     assert "split.油品销售.本站会员卡消费" not in member
 
 
+def test_recharge_refund_is_editable_and_deducted_from_received_amount():
+    shift_input = _full_shift_input()
+    shift_input["payment_review_supplement"]["recharge_refund"] = 125.0
+
+    model = _model(shift_input)
+    member_row = model["split_block"]["rows"][1]
+    refund = next(cell for cell in member_row if cell["key"] == "split.会员充值.充值退款")
+
+    assert refund["value"] == 125.0
+    assert refund["editable"] is True
+    # 退款按正数展示，但从会员充值实收中扣减。
+    member_summary = model["summary_block"]["rows"][1]
+    assert member_summary[4]["value"] - member_summary[5]["value"] == 125.0
+    assert model["summary_cards"][2]["value"] == member_summary[5]["value"]
+
+
 def test_model_preserves_system_baseline_for_saved_manual_changes():
     shift_input = _full_shift_input()
     workbook = load_order_workbook(FIXTURES / "order_details.xlsx")

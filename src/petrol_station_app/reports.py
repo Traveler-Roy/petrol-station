@@ -661,8 +661,13 @@ def _classified_customer_rows(
         if not oil:
             continue
         unit_price = round(_num(source.get("unit_price")), 2)
-        walk_volume = round(_num(source.get("walk_volume")), 2)
         returned = round(_num(source.get("returned")), 2)
+        if source.get("net_volume") in (None, ""):
+            walk_volume = round(_num(source.get("walk_volume")), 2)
+            net = round(walk_volume - returned, 2)
+        else:
+            net = round(_num(source.get("net_volume")), 2)
+            walk_volume = round(returned + net, 2)
         channels: dict[str, dict[str, float]] = {}
         for channel, field in CLASSIFIED_SUPPLEMENT_FIELDS.items():
             volume = round(_num(source.get(field)), 2)
@@ -670,7 +675,6 @@ def _classified_customer_rows(
                 "volume": volume,
                 "amount": round(volume * unit_price, 2),
             }
-        net = round(walk_volume - returned, 2)
         rows.append({
             "oil": oil,
             "unit_price": unit_price,
@@ -740,6 +744,7 @@ def _payment_columns_from_orders(
             "富友收款": 0.0,
             "易宝收款": 0.0,
             "充值返利": 0.0,
+            "充值退款": 0.0,
             "电汇": 0.0,
             "滴滴": 0.0,
             "团油": 0.0,
@@ -839,6 +844,10 @@ def _payment_columns_with_review(
             overridden.append(f"{target}·{cash_column}")
         if review.get(fuyou_field) not in (None, ""):
             overridden.append(f"{target}·{fuyou_column}")
+    refund_value = review.get("recharge_refund")
+    if refund_value not in (None, ""):
+        columns["会员充值"]["充值退款"] = round(_num(refund_value), 2)
+        overridden.append("会员充值·充值退款")
     meta = {
         "reviewed": bool(review),
         "confirmed_without_changes": bool(review.get("confirmed_without_changes")),
@@ -1266,14 +1275,15 @@ def _write_payment_report(order_workbook: OrderWorkbook, shift_input: dict[str, 
     ws = wb.active
     ws.title = "收款明细"
     station_name = str(shift_input.get("station_name") or "盈曦建北加油站")
-    _title(ws, f"{date} {station_name}班结收款明细", 13)
+    table_width = len(split_block["headers"])
+    _title(ws, f"{date} {station_name}班结收款明细", table_width)
 
     _summary_card(ws, 3, 1, 2, summary_cards[0]["label"], summary_cards[0]["value"])
     _summary_card(ws, 3, 3, 2, summary_cards[1]["label"], summary_cards[1]["value"])
     _summary_card(ws, 3, 5, 2, summary_cards[2]["label"], summary_cards[2]["value"])
     _summary_card(ws, 3, 7, 2, summary_cards[3]["label"], summary_cards[3]["value"], COUNT_FORMAT)
 
-    _section(ws, 7, summary_block["title"], 1, 13)
+    _section(ws, 7, summary_block["title"], 1, table_width)
     _header_row(ws, 8, summary_block["headers"])
     for row_cells in summary_block["rows"] + [summary_block["total_row"]]:
         ws.append([cell["value"] for cell in row_cells])
@@ -1289,23 +1299,23 @@ def _write_payment_report(order_workbook: OrderWorkbook, shift_input: dict[str, 
         cell.fill = TOTAL_FILL
         cell.font = HEADER_FONT
 
-    _section(ws, 14, split_block["title"], 1, 13)
+    _section(ws, 14, split_block["title"], 1, table_width)
     _header_row(ws, 15, split_block["headers"])
     for row_cells in split_block["rows"]:
         ws.append([cell["value"] for cell in row_cells])
     if split_block.get("total_row"):
         ws.append([cell["value"] for cell in split_block["total_row"]])
     split_total_row = 15 + len(split_block["rows"]) + (1 if split_block.get("total_row") else 0)
-    _style_table(ws, 15, split_total_row, 1, 13)
+    _style_table(ws, 15, split_total_row, 1, table_width)
     for row in range(16, split_total_row + 1):
-        for col in range(2, 14):
+        for col in range(2, table_width + 1):
             ws.cell(row, col).number_format = MONEY_FORMAT
     if split_block.get("total_row"):
         for cell in ws[split_total_row]:
             cell.fill = TOTAL_FILL
             cell.font = HEADER_FONT
 
-    _section(ws, 22, store_block["title"], 1, 13)
+    _section(ws, 22, store_block["title"], 1, table_width)
     _header_row(ws, 23, store_block["headers"])
     detail_row = 24
     for row_cells in store_block["rows"]:
@@ -1321,7 +1331,7 @@ def _write_payment_report(order_workbook: OrderWorkbook, shift_input: dict[str, 
         ws.row_dimensions[row].height = 42
 
     pending_start = detail_row + 2
-    _section(ws, pending_start, pending_block["title"], 1, 13)
+    _section(ws, pending_start, pending_block["title"], 1, table_width)
     ws.cell(pending_start + 1, 1, pending_block["headers"][0])
     ws.cell(pending_start + 1, 2, pending_block["headers"][1])
     ws.cell(pending_start + 1, 3, pending_block["headers"][2])
@@ -1330,15 +1340,15 @@ def _write_payment_report(order_workbook: OrderWorkbook, shift_input: dict[str, 
     pending_end = pending_start + 1 + len(pending_block["rows"])
     _style_table(ws, pending_start + 1, pending_end, 1, 3)
     impact_header_row = pending_start + 1
-    ws.merge_cells(start_row=impact_header_row, start_column=3, end_row=impact_header_row, end_column=13)
+    ws.merge_cells(start_row=impact_header_row, start_column=3, end_row=impact_header_row, end_column=table_width)
     impact_header = ws.cell(impact_header_row, 3)
     impact_header.fill = HEADER_FILL
     impact_header.font = HEADER_FONT
     impact_header.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
     for row in range(pending_start + 2, pending_end + 1):
-        for col in range(3, 14):
+        for col in range(3, table_width + 1):
             ws.cell(row, col).border = BORDER
-        ws.merge_cells(start_row=row, start_column=3, end_row=row, end_column=13)
+        ws.merge_cells(start_row=row, start_column=3, end_row=row, end_column=table_width)
         ws.cell(row, 1).fill = INPUT_FILL
         impact_cell = ws.cell(row, 3)
         impact_cell.alignment = Alignment(horizontal="left", vertical="center", wrap_text=True)
@@ -1346,7 +1356,7 @@ def _write_payment_report(order_workbook: OrderWorkbook, shift_input: dict[str, 
         lines = max(1, -(-display_width // 72))
         ws.row_dimensions[row].height = max(32, lines * 18 + 10)
 
-    _set_widths(ws, {"A": 20, "B": 14, "C": 13, "D": 12, "E": 13, "F": 13, "G": 12, "H": 13, "I": 13, "J": 24, "K": 11, "L": 12, "M": 11})
+    _set_widths(ws, {"A": 20, "B": 14, "C": 13, "D": 12, "E": 13, "F": 13, "G": 12, "H": 13, "I": 13, "J": 24, "K": 11, "L": 12, "M": 13, "N": 11})
     _finish_sheet(ws)
     return _save(wb, output_dir / _report_filename("收款明细", order_workbook, shift_input))
 

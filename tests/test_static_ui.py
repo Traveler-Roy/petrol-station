@@ -268,6 +268,9 @@ def test_report_preview_keeps_errors_visible_and_price_traffic_merge_bound_to_sa
     assert 'v-if="error && activeReportModel"' in source
     assert "block === activeReportModel.value?.price_block" in source
     assert "activeReportModel.value?.sales?.price_block" not in source
+    assert '["车流量", "累计吨数/T"]' in source
+    assert "trafficMergeRanges(cells, block.headers)" in source
+    assert "mergeColumns.forEach" in source
     assert '["classified.structure", "tank.structure"].includes(key)' in source
 
 
@@ -1262,7 +1265,7 @@ def test_settings_view_manages_stations_with_counts_and_delete_protection():
 
 def test_static_assets_bump_cache_buster_for_report_preview():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
-    assert html.count("v=20260822-classified-prefill") == 7
+    assert html.count("v=20260825-grid-row-align1") == 7
 
 
 def test_report_preview_table_ref_does_not_dereference_stale_active_block():
@@ -1354,6 +1357,48 @@ def test_report_preview_clear_classified_restores_prefill():
     assert "已清除保存的分类收款明细，本表已恢复为订单推导预填。" in preview_js
 
 
+def test_classified_entry_derives_walk_volume_and_has_direct_row_insert():
+    preview_js = (STATIC.parents[2] / "frontend" / "report-preview.js").read_text(encoding="utf-8")
+
+    assert "总走字数=回罐+净销量" in preview_js
+    assert 'editable("net_volume"' in preview_js
+    assert 'derived(0, "volume", "回罐+净销量")' in preview_js
+    assert "const insertIndex = afterRow + 1" in preview_js
+    assert "block.rows.splice(insertIndex, 0" in preview_js
+    assert "每行左侧的“＋/－”可直接在该行下方插入或删除该行" in preview_js
+    assert 'button.className = "preview-row-insert-button"' in preview_js
+    assert 'removeButton.className = "preview-row-remove-button"' in preview_js
+    assert "insertClassifiedRowAfter(row)" in preview_js
+    assert "removeClassifiedRowAt(row)" in preview_js
+    assert "removeButton.disabled = block.rows.length <= 1" in preview_js
+
+
+def test_preview_editable_cells_single_click_and_defer_render():
+    preview_js = (STATIC.parents[2] / "frontend" / "report-preview.js").read_text(encoding="utf-8")
+    css = (STATIC / "styles.css").read_text(encoding="utf-8")
+
+    assert "afterOnCellMouseUp(event, coords)" in preview_js
+    assert "editor.beginEditing(currentValue)" in preview_js
+    assert "editor.setValue(String(currentValue))" in preview_js
+    assert "editor?.TEXTAREA?.select?.()" in preview_js
+    assert "beforeChange(changeList, source)" in preview_js
+    assert "change[3] = oldValue" in preview_js
+    assert "只能输入大于等于 0 的数字" in preview_js
+    assert 'class="preview-input-error" role="alert"' in preview_js
+    assert "window.setTimeout(() =>" in preview_js
+    assert "不在 afterChange 调用栈中同步强制重绘" in preview_js
+    assert "requestAnimationFrame(() =>" in preview_js
+    assert ".preview-hot .handsontableInput" in css
+
+
+def test_payment_split_includes_recharge_refund_and_persists_it():
+    preview_js = (STATIC.parents[2] / "frontend" / "report-preview.js").read_text(encoding="utf-8")
+
+    assert "split.会员充值.充值退款" in preview_js
+    assert "recharge_refund" in preview_js
+    assert 'indexOf("充值退款")' in preview_js
+
+
 def test_report_preview_pending_card_jump_switch_to_payment_split():
     """待补录卡片在任意报表页签可见，跳转必须先切到班结收款明细，避免工作区空白。"""
     preview_js = (STATIC.parents[2] / "frontend" / "report-preview.js").read_text(encoding="utf-8")
@@ -1417,12 +1462,15 @@ def test_report_preview_wide_tables_stay_readable_and_scroll_sanely():
     preview_js = (STATIC.parents[2] / "frontend" / "report-preview.js").read_text(encoding="utf-8")
     css = (STATIC / "styles.css").read_text(encoding="utf-8")
 
-    assert 'container.classList.toggle("preview-hot-wide", (block.headers?.length || 0) > 8)' in preview_js
+    assert 'container.classList.toggle("preview-hot-wide", isWideBlock)' in preview_js
+    assert "rowHeights: isClassifiedBlock ? tableRowHeight : undefined" in preview_js
     assert "+ 18)" in preview_js  # 横向滚动条余量，避免多余的纵向滚动条
     assert "hot.refreshDimensions()" in preview_js
     assert "hot.updateSettings({ width: container.clientWidth })" in preview_js
     assert "reportSections.some((definition) => definition.key === activeSection.value)" in preview_js
     assert ".preview-hot-wide .handsontable td" in css
+    assert ".preview-hot-wide .ht_clone_left tbody th.preview-insert-row-header" in css
+    assert "height: 54px !important" in css
     assert ".preview-inline-savebar" in css
     # 顶栏窄屏允许换行，状态徽标不再被裁出窗口
     topbar = css.split(".preview-topbar {\n  min-height: 58px", 1)[1].split("}", 1)[0]

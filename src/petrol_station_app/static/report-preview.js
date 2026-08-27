@@ -18808,8 +18808,8 @@ ${codeFrame}` : message);
                 <div><dt>\u4E0E\u8BA2\u5355\u51C0\u9500\u91CF\u5DEE\u5F02</dt><dd :class="{ warning: Math.abs(classifiedCaliber.order_delta) > 0.01 }">{{ classifiedCaliber.order_delta > 0 ? '+' : '' }}{{ display(classifiedCaliber.order_delta, 'volume') }} L</dd></div>
               </dl>
               <div class="preview-classified-actions">
-                <span>\u9EC4\u5E95\u683C\u53EF\u7F16\u8F91\uFF1B\u603B\u8D70\u5B57\u6570\u7531\u5BA2\u6237\u586B\u5199\uFF0C\u51C0\u9500\u91CF=\u603B\u8D70\u5B57\u6570\u2212\u56DE\u7F50\uFF0C\u91D1\u989D\u81EA\u52A8\u8BA1\u7B97\u3002</span>
-                <button type="button" @click="addClassifiedRow">\u65B0\u589E\u4EF7\u6863</button>
+                <span>\u6BCF\u884C\u5DE6\u4FA7\u7684\u201C\uFF0B/\uFF0D\u201D\u53EF\u76F4\u63A5\u5728\u8BE5\u884C\u4E0B\u65B9\u63D2\u5165\u6216\u5220\u9664\u8BE5\u884C\uFF1B\u9EC4\u5E95\u683C\u53EF\u7F16\u8F91\uFF0C\u603B\u8D70\u5B57\u6570\u7531\u56DE\u7F50+\u51C0\u9500\u91CF\u81EA\u52A8\u8BA1\u7B97\u3002</span>
+                <button type="button" @click="addClassifiedRow">\u5728\u672B\u5C3E\u65B0\u589E\u4EF7\u6863</button>
                 <button type="button" :disabled="classifiedSelectedRow < 0" @click="removeClassifiedRow">\u5220\u9664\u9009\u4E2D\u884C</button>
                 <button type="button" class="primary" :disabled="busy" @click="saveClassifiedCaliber">{{ classifiedCaliber.status === 'confirmed' ? '\u4FDD\u5B58\u5206\u7C7B\u660E\u7EC6' : '\u786E\u8BA4\u5E76\u91C7\u7528\u5206\u7C7B\u660E\u7EC6' }}</button>
                 <button v-if="classifiedCaliber.status === 'confirmed'" type="button" :disabled="busy" @click="clearClassifiedCaliber">\u6E05\u9664\u5DF2\u4FDD\u5B58\u660E\u7EC6\uFF0C\u6062\u590D\u8BA2\u5355\u63A8\u5BFC</button>
@@ -18819,8 +18819,9 @@ ${codeFrame}` : message);
               <header>{{ activeBlock.title }}</header>
               <div v-if="activeSection === 'split'" class="preview-cell-legend"><b>\u9EC4\u5E95\u865A\u7EBF\u683C = \u53EF\u76F4\u63A5\u4FEE\u6539</b>\uFF1B\u767D\u5E95\u683C\u4E3A\u7CFB\u7EDF\u6D3E\u751F\u503C\uFF1B\u4FEE\u6539\u540E\u5408\u8BA1\u4E0E\u5DEE\u989D\u5373\u65F6\u8054\u52A8\u3002</div>
               <div v-if="activeReport === 'handover' && activeSection === 'guns'" class="preview-cell-legend"><b>\u7EFC\u5408\u73ED\u62A5\u5171 {{ activeReportModel.meta?.gun_count || activeBlock.rows.length }} \u628A\u67AA</b>\uFF1B\u6570\u636E\u5DF2\u81EA\u52A8\u5E26\u5165\uFF0C\u9EC4\u5E95\u54C1\u79CD\u3001\u63A5\u73ED/\u4EA4\u73ED\u5B57\u7801\u53EF\u7F16\u8F91\uFF0C\u8D70\u5B57\u6570\u81EA\u52A8\u8BA1\u7B97\uFF1B\u6CB9\u67AA\u884C\u6570\u4E0D\u4E0E\u4E0B\u65B9\u5BA2\u6237\u5206\u7C7B\u4EF7\u6863\u884C\u6570\u76F8\u7B49\u3002</div>
-              <div v-if="activeReport === 'handover' && activeSection === 'classified'" class="preview-cell-legend"><b>\u6CB9\u54C1\u3001\u5355\u4EF7\u3001\u603B\u8D70\u5B57\u6570\u3001\u56DE\u7F50\u4E0E\u5404\u6E20\u9053\u5347\u6570\u53EF\u7F16\u8F91</b>\uFF1B\u672A\u786E\u8BA4\u65F6\u4E3A\u8BA2\u5355\u63A8\u5BFC\u9884\u586B\uFF0C\u9010\u884C\u6838\u5BF9\u4FEE\u6B63\u5373\u53EF\uFF1B\u6CB9\u54C1\u4ECE 92#\u300195#\u30010# \u4E2D\u9009\u62E9\uFF1B\u767D\u5E95\u51C0\u9500\u91CF\u53CA\u91D1\u989D\u7531\u7CFB\u7EDF\u8054\u52A8\u8BA1\u7B97\u3002</div>
+              <div v-if="activeReport === 'handover' && activeSection === 'classified'" class="preview-cell-legend"><b>\u6CB9\u54C1\u3001\u5355\u4EF7\u3001\u56DE\u7F50\u3001\u51C0\u9500\u91CF\u4E0E\u5404\u6E20\u9053\u5347\u6570\u53EF\u7F16\u8F91</b>\uFF1B\u603B\u8D70\u5B57\u6570=\u56DE\u7F50+\u51C0\u9500\u91CF\uFF0C\u767D\u5E95\u53EA\u8BFB\u5E76\u81EA\u52A8\u8BA1\u7B97\uFF1B\u672A\u786E\u8BA4\u65F6\u4E3A\u8BA2\u5355\u63A8\u5BFC\u9884\u586B\uFF0C\u9010\u884C\u6838\u5BF9\u4FEE\u6B63\u5373\u53EF\u3002</div>
               <div v-if="activeReport === 'handover' && activeSection === 'tanks'" class="preview-classified-actions"><span>\u7F50\u53F7\u3001\u54C1\u79CD\u548C\u5E93\u5B58\u8BFB\u6570\u5747\u53EF\u4FEE\u8BA2\uFF1B\u54C1\u79CD\u4ECE 92#\u300195#\u30010# \u4E2D\u9009\u62E9\u3002</span><button type="button" @click="addTankRow">\u65B0\u589E\u5B9E\u4F53\u7F50</button><button type="button" :disabled="tankSelectedRow < 0" @click="removeTankRow">\u5220\u9664\u9009\u4E2D\u7F50</button></div>
+              <div v-if="cellInputError" class="preview-input-error" role="alert">{{ cellInputError }}</div>
               <div class="preview-hot-scroll"><div :data-block-title="activeBlock.title" :ref="setActiveHotContainer" class="preview-hot"></div></div>
               <div v-if="!todayMode && activeReport === 'payment' && activeSection === 'split'" class="preview-inline-savebar" :class="{ 'has-changes': changes.length }">
                 <span>{{ changes.length ? '\u672C\u6B21\u6709 ' + changes.length + ' \u5904\u672A\u4FDD\u5B58\u4FEE\u6539\uFF1B\u4FDD\u5B58\u540E\u624D\u4F1A\u66F4\u65B0\u5BF9\u5E94\u5F85\u8865\u5F55\u72B6\u6001\u3002' : '\u9EC4\u5E95\u683C\u4FEE\u6539\u540E\uFF0C\u8BF7\u5728\u8FD9\u91CC\u4FDD\u5B58\uFF1B\u975E\u6CB9\u54C1\u6536\u6B3E\u4E0E\u6CB9\u54C1/\u4F1A\u5458\u5145\u503C\u5BF9\u8D26\u662F\u4E24\u9879\u72EC\u7ACB\u53E3\u5F84\u3002' }}</span>
@@ -18929,6 +18930,7 @@ ${codeFrame}` : message);
       const activeReport = ref(todayMode ? "handover" : "payment");
       const notice = ref("");
       const successNotice = ref("");
+      const cellInputError = ref("");
       const missingCount = ref(0);
       const busy = ref(false);
       const changes = ref([]);
@@ -18994,6 +18996,7 @@ ${codeFrame}` : message);
         }).length;
       }
       async function switchSection(sectionKey) {
+        cellInputError.value = "";
         activeSection.value = sectionKey;
         await nextTick();
         renderBlocks();
@@ -19001,6 +19004,7 @@ ${codeFrame}` : message);
       const blocks = computed2(() => activeReportModel.value ? sections.value.map((section) => activeReportModel.value[section.blockKey]).filter(Boolean) : []);
       async function switchReport(reportKey) {
         var _a, _b;
+        cellInputError.value = "";
         activeReport.value = reportKey;
         activeSection.value = ((_b = (_a = todayMode ? TODAY_HANDOVER_SECTIONS : REPORT_SECTIONS[reportKey]) == null ? void 0 : _a[0]) == null ? void 0 : _b.key) || "summary";
         await nextTick();
@@ -19304,9 +19308,9 @@ ${codeFrame}` : message);
         return [
           editable("oil", values.oil || "92#", "text"),
           editable("unit_price", (_a = values.unit_price) != null ? _a : "", "price"),
-          editable("walk_volume", (_b = values.walk_volume) != null ? _b : 0),
-          editable("returned", (_c = values.returned) != null ? _c : 0),
-          derived(0),
+          derived(0, "volume", "\u56DE\u7F50+\u51C0\u9500\u91CF"),
+          editable("returned", (_b = values.returned) != null ? _b : 0),
+          editable("net_volume", (_c = values.net_volume) != null ? _c : 0),
           editable("cash", (_d = values.cash) != null ? _d : 0),
           editable("ic_card", (_e = values.ic_card) != null ? _e : 0),
           editable("bank_card", (_f = values.bank_card) != null ? _f : 0),
@@ -19322,7 +19326,7 @@ ${codeFrame}` : message);
       function reindexClassifiedRows() {
         var _a, _b, _c;
         const rows = ((_c = (_b = (_a = payload.value) == null ? void 0 : _a.handover) == null ? void 0 : _b.classified_block) == null ? void 0 : _c.rows) || [];
-        const fields = ["oil", "unit_price", "walk_volume", "returned", null, "cash", "ic_card", "bank_card", "third_party", "other"];
+        const fields = ["oil", "unit_price", null, "returned", "net_volume", "cash", "ic_card", "bank_card", "third_party", "other"];
         rows.forEach((row, index) => fields.forEach((field, col) => {
           if (field && row[col]) row[col].key = `classified.${index}.${field}`;
         }));
@@ -19334,56 +19338,77 @@ ${codeFrame}` : message);
         if (index >= 0) changes.value.splice(index, 1, entry);
         else changes.value.unshift(entry);
       }
-      async function addClassifiedRow() {
+      async function insertClassifiedRowAfter(rowIndex) {
         var _a, _b;
         const block = (_b = (_a = payload.value) == null ? void 0 : _a.handover) == null ? void 0 : _b.classified_block;
         if (!block) return;
-        block.rows.push(classifiedRowDescriptor(block.rows.length));
+        const afterRow = Number.isInteger(rowIndex) && rowIndex >= 0 && rowIndex < block.rows.length ? rowIndex : block.rows.length - 1;
+        const insertIndex = afterRow + 1;
+        block.rows.splice(insertIndex, 0, classifiedRowDescriptor(insertIndex));
         reindexClassifiedRows();
-        markClassifiedStructureChange("\u5DF2\u65B0\u589E\u4EF7\u6863");
+        markClassifiedStructureChange(insertIndex < block.rows.length - 1 ? `\u5DF2\u5728\u7B2C ${afterRow + 1} \u884C\u4E0B\u65B9\u63D2\u5165\u4EF7\u6863` : "\u5DF2\u5728\u672B\u5C3E\u65B0\u589E\u4EF7\u6863");
         recomputeClassifiedModel();
         await nextTick();
         renderBlocks();
+        classifiedSelectedRow.value = insertIndex;
+        requestAnimationFrame(() => {
+          var _a2;
+          return (_a2 = hotInstances.get(block.title)) == null ? void 0 : _a2.selectCell(insertIndex, 0);
+        });
       }
-      async function removeClassifiedRow() {
+      function addClassifiedRow() {
+        var _a, _b, _c;
+        const rows = ((_c = (_b = (_a = payload.value) == null ? void 0 : _a.handover) == null ? void 0 : _b.classified_block) == null ? void 0 : _c.rows) || [];
+        return insertClassifiedRowAfter(rows.length - 1);
+      }
+      async function removeClassifiedRowAt(row) {
         var _a, _b;
         const block = (_b = (_a = payload.value) == null ? void 0 : _a.handover) == null ? void 0 : _b.classified_block;
-        const row = classifiedSelectedRow.value;
         if (!block || row < 0 || row >= block.rows.length) return;
         if (block.rows.length <= 1) {
           error.value = "\u5206\u7C7B\u6536\u6B3E\u660E\u7EC6\u81F3\u5C11\u9700\u8981\u4FDD\u7559\u4E00\u884C\u3002";
           return;
         }
         block.rows.splice(row, 1);
-        classifiedSelectedRow.value = -1;
+        const nextSelected = Math.min(row, block.rows.length - 1);
+        classifiedSelectedRow.value = nextSelected;
         reindexClassifiedRows();
-        markClassifiedStructureChange("\u5DF2\u5220\u9664\u4EF7\u6863");
+        markClassifiedStructureChange(`\u5DF2\u5220\u9664\u7B2C ${row + 1} \u884C\u4EF7\u6863`);
         recomputeClassifiedModel();
         await nextTick();
         renderBlocks();
+        requestAnimationFrame(() => {
+          var _a2;
+          return (_a2 = hotInstances.get(block.title)) == null ? void 0 : _a2.selectCell(nextSelected, 0);
+        });
+      }
+      function removeClassifiedRow() {
+        return removeClassifiedRowAt(classifiedSelectedRow.value);
       }
       function classifiedRowsPayload() {
         var _a, _b, _c;
         const rows = ((_c = (_b = (_a = payload.value) == null ? void 0 : _a.handover) == null ? void 0 : _b.classified_block) == null ? void 0 : _c.rows) || [];
         return rows.map((row, index) => {
-          var _a2;
+          var _a2, _b2, _c2, _d;
           const oil = String(((_a2 = row[0]) == null ? void 0 : _a2.value) || "").trim();
-          const values = row.slice(1, 10).map((cell) => parseAmount(cell == null ? void 0 : cell.value));
+          const unitPrice = parseAmount((_b2 = row[1]) == null ? void 0 : _b2.value);
+          const returned = parseAmount((_c2 = row[3]) == null ? void 0 : _c2.value);
+          const netVolume = parseAmount((_d = row[4]) == null ? void 0 : _d.value);
+          const channelValues = row.slice(5, 10).map((cell) => parseAmount(cell == null ? void 0 : cell.value));
           if (!oil) throw new Error(`\u5206\u7C7B\u6536\u6B3E\u660E\u7EC6\u7B2C ${index + 1} \u884C\u7F3A\u5C11\u6CB9\u54C1\u3002`);
-          if (values[0] === null || values[0] <= 0) throw new Error(`\u5206\u7C7B\u6536\u6B3E\u660E\u7EC6\u7B2C ${index + 1} \u884C\u5355\u4EF7\u9700\u4E3A\u6B63\u6570\u3002`);
+          if (unitPrice === null || unitPrice <= 0) throw new Error(`\u5206\u7C7B\u6536\u6B3E\u660E\u7EC6\u7B2C ${index + 1} \u884C\u5355\u4EF7\u9700\u4E3A\u6B63\u6570\u3002`);
           if (!["92#", "95#", "0#"].includes(oil)) throw new Error(`\u5206\u7C7B\u6536\u6B3E\u660E\u7EC6\u7B2C ${index + 1} \u884C\u8BF7\u9009\u62E9 92#\u300195# \u6216 0#\u3002`);
-          if (values.slice(1).some((value) => value === null)) throw new Error(`\u5206\u7C7B\u6536\u6B3E\u660E\u7EC6\u7B2C ${index + 1} \u884C\u5B58\u5728\u65E0\u6548\u5347\u6570\u3002`);
-          if (values[2] > values[1]) throw new Error(`\u5206\u7C7B\u6536\u6B3E\u660E\u7EC6\u7B2C ${index + 1} \u884C\u56DE\u7F50\u4E0D\u80FD\u5927\u4E8E\u603B\u8D70\u5B57\u6570\u3002`);
+          if (returned === null || netVolume === null || channelValues.some((value) => value === null)) throw new Error(`\u5206\u7C7B\u6536\u6B3E\u660E\u7EC6\u7B2C ${index + 1} \u884C\u5B58\u5728\u65E0\u6548\u5347\u6570\u3002`);
           return {
             oil,
-            unit_price: values[0],
-            walk_volume: values[1],
-            returned: values[2],
-            cash: values[4],
-            ic_card: values[5],
-            bank_card: values[6],
-            third_party: values[7],
-            other: values[8]
+            unit_price: unitPrice,
+            returned,
+            net_volume: netVolume,
+            cash: channelValues[0],
+            ic_card: channelValues[1],
+            bank_card: channelValues[2],
+            third_party: channelValues[3],
+            other: channelValues[4]
           };
         });
       }
@@ -19531,7 +19556,7 @@ ${codeFrame}` : message);
         try {
           const date = encodeURIComponent(selectedDate.value);
           const changedKeys = new Set(changes.value.map((item) => item.key));
-          const reviewChanged = ["split.\u6CB9\u54C1\u9500\u552E.\u73B0\u91D1", "split.\u6CB9\u54C1\u9500\u552E.\u5BCC\u53CB\u6536\u6B3E", "split.\u4F1A\u5458\u5145\u503C.\u73B0\u91D1", "split.\u4F1A\u5458\u5145\u503C.\u5BCC\u53CB\u6536\u6B3E"].some((key) => changedKeys.has(key));
+          const reviewChanged = ["split.\u6CB9\u54C1\u9500\u552E.\u73B0\u91D1", "split.\u6CB9\u54C1\u9500\u552E.\u5BCC\u53CB\u6536\u6B3E", "split.\u4F1A\u5458\u5145\u503C.\u73B0\u91D1", "split.\u4F1A\u5458\u5145\u503C.\u5BCC\u53CB\u6536\u6B3E", "split.\u4F1A\u5458\u5145\u503C.\u5145\u503C\u9000\u6B3E"].some((key) => changedKeys.has(key));
           const nonOilChanged = [...changedKeys].some((key) => key.startsWith("split.\u975E\u6CB9\u54C1\u9500\u552E."));
           if (reviewChanged) {
             const split = editableValues(["split."]);
@@ -19540,6 +19565,7 @@ ${codeFrame}` : message);
               fuel_fuyou: split["split.\u6CB9\u54C1\u9500\u552E.\u5BCC\u53CB\u6536\u6B3E"],
               recharge_cash: split["split.\u4F1A\u5458\u5145\u503C.\u73B0\u91D1"],
               recharge_fuyou: split["split.\u4F1A\u5458\u5145\u503C.\u5BCC\u53CB\u6536\u6B3E"],
+              recharge_refund: split["split.\u4F1A\u5458\u5145\u503C.\u5145\u503C\u9000\u6B3E"],
               confirmed_without_changes: false
             });
           }
@@ -19599,7 +19625,7 @@ ${codeFrame}` : message);
             const reviewStillMissing = (((_i = payload.value) == null ? void 0 : _i.supplement_requirements) || []).some((item) => item.key === "payment_review" && item.status === "missing");
             successNotice.value = reviewStillMissing ? "\u975E\u6CB9\u54C1\u9500\u552E\u6536\u6B3E\u5DF2\u4FDD\u5B58\uFF1B\u4ECD\u5F85\u5904\u7406\u7684\u662F\u6CB9\u54C1\u9500\u552E/\u4F1A\u5458\u5145\u503C\u7684\u73B0\u91D1\xB7\u5BCC\u53CB\u5BF9\u8D26\u3002" : "\u975E\u6CB9\u54C1\u9500\u552E\u6536\u6B3E\u5DF2\u4FDD\u5B58\uFF0C\u5F85\u8865\u5F55\u72B6\u6001\u5DF2\u66F4\u65B0\u3002";
           } else if (reviewChanged) {
-            successNotice.value = "\u6CB9\u54C1\u9500\u552E/\u4F1A\u5458\u5145\u503C\u7684\u73B0\u91D1\xB7\u5BCC\u53CB\u5BF9\u8D26\u5DF2\u4FDD\u5B58\uFF0C\u5F85\u8865\u5F55\u72B6\u6001\u5DF2\u66F4\u65B0\u3002";
+            successNotice.value = "\u6CB9\u54C1\u9500\u552E/\u4F1A\u5458\u5145\u503C\u7684\u73B0\u91D1\xB7\u5BCC\u53CB\u53CA\u5145\u503C\u9000\u6B3E\u5DF2\u4FDD\u5B58\uFF0C\u5F85\u8865\u5F55\u72B6\u6001\u5DF2\u66F4\u65B0\u3002";
           } else {
             successNotice.value = "\u4FEE\u6539\u5DF2\u4FDD\u5B58\u3002";
           }
@@ -19691,7 +19717,7 @@ ${codeFrame}` : message);
         const baseline = baselineValues.get(descriptor.key);
         const isText2 = descriptor.format === "text";
         const isEmpty = nextValue === "" || nextValue === null || nextValue === void 0;
-        const normalized = isText2 ? String(nextValue != null ? nextValue : "").trim() : isEmpty ? "" : parseAmount(nextValue);
+        const normalized = isText2 ? String(nextValue != null ? nextValue : "").trim() : isEmpty ? "" : parseAmount(nextValue, descriptor.allow_negative);
         if (!isText2 && normalized === null || isText2 && !normalized) return;
         const index = changes.value.findIndex((item) => item.key === descriptor.key);
         const baselineValue = isText2 ? String(baseline != null ? baseline : "").trim() : baseline === null || baseline === void 0 || baseline === "\u5F85\u5F55\u5165" ? "" : Number(baseline);
@@ -19722,11 +19748,10 @@ ${codeFrame}` : message);
         };
         block.rows.forEach((row) => {
           const price = numeric(row[1]);
-          const walk2 = numeric(row[2]);
           const returned = numeric(row[3]);
+          const net = numeric(row[4]);
           const volumes = row.slice(5, 10).map(numeric);
-          const net = Math.round((walk2 - returned) * 100) / 100;
-          row[4].value = net;
+          row[2].value = Math.round((returned + net) * 100) / 100;
           volumes.forEach((volume, index) => {
             row[10 + index].value = Math.round(volume * price * 100) / 100;
           });
@@ -19747,23 +19772,30 @@ ${codeFrame}` : message);
         }
         const hot = hotInstances.get(block.title);
         if (hot) {
+          const updates = [];
           block.rows.forEach((row, rowIndex) => {
-            [4, 10, 11, 12, 13, 14].forEach((colIndex) => hot.setDataAtCell(rowIndex, colIndex, row[colIndex].value, "recompute"));
+            [2, 10, 11, 12, 13, 14].forEach((colIndex) => updates.push([rowIndex, colIndex, row[colIndex].value]));
           });
           if (block.total_row) {
-            block.total_row.forEach((cell, colIndex) => hot.setDataAtCell(block.rows.length, colIndex, cell.value, "recompute"));
+            block.total_row.forEach((cell, colIndex) => updates.push([block.rows.length, colIndex, cell.value]));
           }
+          if (updates.length) hot.setDataAtCell(updates, "recompute");
         }
       }
       function recomputePaymentModel() {
-        var _a, _b, _c, _d, _e, _f, _g;
+        var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k;
         const payment = (_a = payload.value) == null ? void 0 : _a.payment;
         if (!payment || activeReport.value !== "payment") return;
         const splitRows = payment.split_block.rows || [];
         const summaryRows = payment.summary_block.rows || [];
+        const refundIndex = (_c = (_b = payment.split_block.headers) == null ? void 0 : _b.indexOf("\u5145\u503C\u9000\u6B3E")) != null ? _c : -1;
         splitRows.forEach((splitRow, index) => {
           var _a2;
-          const total = splitRow.slice(1).reduce((sum, cell) => sum + (Number(cell.value) || 0), 0);
+          const total = splitRow.slice(1).reduce((sum, cell, offset) => {
+            const colIndex = offset + 1;
+            const amount = Number(cell.value) || 0;
+            return sum + (colIndex === refundIndex ? -amount : amount);
+          }, 0);
           if (summaryRows[index]) {
             const roundedTotal = Math.round(total * 100) / 100;
             if (((_a2 = splitRow[0]) == null ? void 0 : _a2.value) === "\u975E\u6CB9\u54C1\u9500\u552E") summaryRows[index][4].value = roundedTotal;
@@ -19784,33 +19816,36 @@ ${codeFrame}` : message);
             }, 0) * 100) / 100;
           }
         }
-        totalRow[9].value = (_c = (_b = summaryRows[0]) == null ? void 0 : _b[9]) == null ? void 0 : _c.value;
-        payment.summary_cards[0].value = ((_e = (_d = summaryRows[0]) == null ? void 0 : _d[5]) == null ? void 0 : _e.value) || 0;
+        totalRow[9].value = (_e = (_d = summaryRows[0]) == null ? void 0 : _d[9]) == null ? void 0 : _e.value;
+        payment.summary_cards[0].value = ((_g = (_f = summaryRows[0]) == null ? void 0 : _f[5]) == null ? void 0 : _g.value) || 0;
         payment.summary_cards[1].value = Math.round(summaryRows.reduce((sum, row) => sum + (Number(row[5].value) || 0), 0) * 100) / 100;
-        payment.meta.fuel_amount_delta = ((_g = (_f = summaryRows[0]) == null ? void 0 : _f[6]) == null ? void 0 : _g.value) || 0;
+        payment.summary_cards[2].value = ((_i = (_h = summaryRows[1]) == null ? void 0 : _h[5]) == null ? void 0 : _i.value) || 0;
+        payment.meta.fuel_amount_delta = ((_k = (_j = summaryRows[0]) == null ? void 0 : _j[6]) == null ? void 0 : _k.value) || 0;
         notice.value = buildNotice(__spreadProps(__spreadValues({}, payload.value), { payment }));
         const summaryHot = hotInstances.get(payment.summary_block.title);
         if (summaryHot) {
-          [...summaryRows, totalRow].forEach((row, rowIndex) => row.forEach((cell, colIndex) => {
-            summaryHot.setDataAtCell(rowIndex, colIndex, cell.value, "recompute");
-          }));
+          const updates = [];
+          [...summaryRows, totalRow].forEach((row, rowIndex) => row.forEach((cell, colIndex) => updates.push([rowIndex, colIndex, cell.value])));
+          if (updates.length) summaryHot.setDataAtCell(updates, "recompute");
         }
         const splitHot = hotInstances.get(payment.split_block.title);
         if (splitHot && splitTotal) {
-          splitTotal.forEach((cell, colIndex) => {
-            splitHot.setDataAtCell(splitRows.length, colIndex, cell.value, "recompute");
-          });
+          splitHot.setDataAtCell(splitTotal.map((cell, colIndex) => [splitRows.length, colIndex, cell.value]), "recompute");
         }
       }
-      function trafficMergeRanges(blockCells) {
+      function trafficMergeRanges(blockCells, headers = []) {
         var _a, _b, _c, _d, _e;
         if (!(blockCells == null ? void 0 : blockCells.length) || !((_a = blockCells[0]) == null ? void 0 : _a.length)) return [];
+        const mergeColumns = ["\u8F66\u6D41\u91CF", "\u7D2F\u8BA1\u5428\u6570/T"].map((header) => headers.indexOf(header)).filter((col) => col >= 0);
+        if (!mergeColumns.length) return [];
         const ranges = [];
         let start = 0;
         for (let row = 1; row <= blockCells.length; row += 1) {
           const sameOil = row < blockCells.length && ((_c = (_b = blockCells[row]) == null ? void 0 : _b[0]) == null ? void 0 : _c.value) === ((_e = (_d = blockCells[start]) == null ? void 0 : _d[0]) == null ? void 0 : _e.value);
           if (!sameOil) {
-            if (row - start > 1) ranges.push({ row: start, col: 6, rowspan: row - start, colspan: 1 });
+            if (row - start > 1) {
+              mergeColumns.forEach((col) => ranges.push({ row: start, col, rowspan: row - start, colspan: 1 }));
+            }
             start = row;
           }
         }
@@ -19833,9 +19868,10 @@ ${codeFrame}` : message);
         hotInstances.forEach((instance) => instance.destroy());
         hotInstances.clear();
         [block].forEach((block2) => {
-          var _a, _b, _c;
+          var _a, _b, _c, _d;
           const container = hotContainers.get(block2.title);
           if (!container) return;
+          const isClassifiedBlock = activeReport.value === "handover" && activeSection.value === "classified" && block2 === ((_a = activeReportModel.value) == null ? void 0 : _a.classified_block);
           const cells = [...block2.rows || [], ...block2.total_row ? [block2.total_row] : []];
           cells.flat().forEach((cell) => {
             if (!(cell == null ? void 0 : cell.key) || baselineValues.has(cell.key)) return;
@@ -19844,15 +19880,22 @@ ${codeFrame}` : message);
           });
           const data = cells.map((row) => row.map((cell) => cell.value));
           const totalIndex = block2.total_row ? data.length - 1 : -1;
-          container.classList.toggle("preview-hot-wide", (((_a = block2.headers) == null ? void 0 : _a.length) || 0) > 8);
+          const isWideBlock = (((_b = block2.headers) == null ? void 0 : _b.length) || 0) > 8;
+          const tableRowHeight = isWideBlock ? 54 : 64;
+          container.classList.toggle("preview-hot-wide", isWideBlock);
           const hot = new window.Handsontable(container, {
             data,
-            dataSchema: (_b = cells[0]) == null ? void 0 : _b.map((cell) => {
+            dataSchema: (_c = cells[0]) == null ? void 0 : _c.map((cell) => {
               var _a2;
               return (_a2 = cell.value) != null ? _a2 : null;
             }),
             colHeaders: block2.headers,
-            rowHeaders: false,
+            rowHeaders: isClassifiedBlock,
+            rowHeaderWidth: isClassifiedBlock ? 104 : 50,
+            // 分类明细左侧“＋/－/序号”由 Handsontable 的固定行头叠层渲染。
+            // 显式给数据区和行头共用同一行高，避免叠层按内容算成 52px、
+            // 数据区按 CSS 算成 54px 后横线逐行错开。
+            rowHeights: isClassifiedBlock ? tableRowHeight : void 0,
             width: "100%",
             // 行高 64px + 表头约 65px + 横向滚动条余量（否则出现横向条时会多出一条多余的纵向滚动条）；
             // 超出 720px 由表格自身滚动
@@ -19862,9 +19905,9 @@ ${codeFrame}` : message);
             copyPaste: true,
             pasteMode: "overwrite",
             licenseKey: "non-commercial-and-evaluation",
-            mergeCells: block2 === ((_c = activeReportModel.value) == null ? void 0 : _c.price_block) ? trafficMergeRanges(cells) : [],
+            mergeCells: block2 === ((_d = activeReportModel.value) == null ? void 0 : _d.price_block) ? trafficMergeRanges(cells, block2.headers) : [],
             cells(row, col) {
-              var _a2, _b2, _c2, _d;
+              var _a2, _b2, _c2, _d2;
               const descriptor = ((_a2 = cells[row]) == null ? void 0 : _a2[col]) || {};
               return {
                 readOnly: !descriptor.editable,
@@ -19873,22 +19916,42 @@ ${codeFrame}` : message);
                 // 数值型只读格（合计行等）也用 numeric 类型，千分位格式才会生效
                 type: ((_b2 = descriptor.key) == null ? void 0 : _b2.endsWith(".oil")) && ["classified.", "tank.", "gun."].some((prefix) => descriptor.key.startsWith(prefix)) ? "dropdown" : descriptor.format !== "text" && (descriptor.editable || typeof descriptor.value === "number") ? "numeric" : void 0,
                 source: ((_c2 = descriptor.key) == null ? void 0 : _c2.endsWith(".oil")) && ["classified.", "tank.", "gun."].some((prefix) => descriptor.key.startsWith(prefix)) ? ["92#", "95#", "0#"] : void 0,
-                strict: ((_d = descriptor.key) == null ? void 0 : _d.endsWith(".oil")) && ["classified.", "tank.", "gun."].some((prefix) => descriptor.key.startsWith(prefix)),
+                strict: ((_d2 = descriptor.key) == null ? void 0 : _d2.endsWith(".oil")) && ["classified.", "tank.", "gun."].some((prefix) => descriptor.key.startsWith(prefix)),
                 allowInvalid: false,
                 // 油品下拉固定展示全部三个品种；三行无需滚动，鼠标和方向键均可直接选择
                 visibleRows: 3,
                 validator(value, callback) {
                   if (descriptor.format === "text") {
-                    callback(Boolean(String(value != null ? value : "").trim()));
+                    const valid2 = Boolean(String(value != null ? value : "").trim());
+                    if (!valid2 && !descriptor.pending) cellInputError.value = `${descriptorLabel(block2, row, col)}\u4E0D\u80FD\u4E3A\u7A7A\u3002`;
+                    callback(valid2);
                     return;
                   }
                   if (value === "" || value === null || value === void 0) {
                     callback(true);
                     return;
                   }
-                  callback(parseAmount(value, descriptor.allow_negative) !== null);
+                  const valid = parseAmount(value, descriptor.allow_negative) !== null;
+                  if (!valid) {
+                    cellInputError.value = descriptor.allow_negative ? `${descriptorLabel(block2, row, col)}\u53EA\u80FD\u8F93\u5165\u6570\u5B57\u3002` : `${descriptorLabel(block2, row, col)}\u53EA\u80FD\u8F93\u5165\u5927\u4E8E\u7B49\u4E8E 0 \u7684\u6570\u5B57\u3002`;
+                  }
+                  callback(valid);
                 }
               };
+            },
+            beforeChange(changeList, source) {
+              if (!changeList || source === "loadData" || source === "recompute") return;
+              let restored = false;
+              changeList.forEach((change) => {
+                var _a2;
+                const [row, col, oldValue, newValue] = change;
+                const descriptor = (_a2 = cells[row]) == null ? void 0 : _a2[col];
+                const isEmpty = newValue === "" || newValue === null || newValue === void 0;
+                if (!(descriptor == null ? void 0 : descriptor.editable) || descriptor.pending || !isEmpty) return;
+                change[3] = oldValue;
+                restored = true;
+              });
+              if (restored) cellInputError.value = "";
             },
             beforePaste(pasteData) {
               pasteData.forEach((row) => row.forEach((value, index) => {
@@ -19896,7 +19959,7 @@ ${codeFrame}` : message);
               }));
             },
             afterChange(changeList, source) {
-              if (!changeList || source === "loadData" || source === "recompute" || source === "loadData") return;
+              if (!changeList || source === "loadData" || source === "recompute") return;
               let changed = false;
               const changedDescriptors = [];
               changeList.forEach(([row, col, oldValue, newValue]) => {
@@ -19915,13 +19978,14 @@ ${codeFrame}` : message);
                 changed = true;
               });
               if (!changed) return;
+              cellInputError.value = "";
               changedDescriptors.forEach(({ descriptor, row, col }) => {
-                var _a2, _b2, _c2, _d, _e, _f, _g;
+                var _a2, _b2, _c2, _d2, _e, _f, _g;
                 if ((_a2 = descriptor.key) == null ? void 0 : _a2.startsWith("tank.")) syncTankRowsFromBlock();
                 if (((_b2 = descriptor.key) == null ? void 0 : _b2.startsWith("gun.")) && (col === 3 || col === 4)) {
                   const gunRow = (_c2 = block2.rows) == null ? void 0 : _c2[row];
                   if (gunRow) {
-                    const start = (_e = parseAmount((_d = gunRow[3]) == null ? void 0 : _d.value)) != null ? _e : 0;
+                    const start = (_e = parseAmount((_d2 = gunRow[3]) == null ? void 0 : _d2.value)) != null ? _e : 0;
                     const end = (_g = parseAmount((_f = gunRow[4]) == null ? void 0 : _f.value)) != null ? _g : 0;
                     gunRow[5].value = Math.round((end - start) * 100) / 100;
                     hot.setDataAtCell(row, 5, gunRow[5].value, "recompute");
@@ -19930,7 +19994,34 @@ ${codeFrame}` : message);
               });
               if (activeReport.value === "handover" && activeSection.value === "classified") recomputeClassifiedModel();
               if (activeReport.value === "payment") recomputePaymentModel();
-              hot.render();
+              requestAnimationFrame(() => {
+                try {
+                  hot.render();
+                } catch (e) {
+                }
+              });
+            },
+            afterOnCellMouseUp(event, coords) {
+              var _a2;
+              const descriptor = (_a2 = cells[coords.row]) == null ? void 0 : _a2[coords.col];
+              if (!(descriptor == null ? void 0 : descriptor.editable) || event.button !== 0) return;
+              window.setTimeout(() => {
+                var _a3, _b2, _c2, _d2, _e;
+                try {
+                  hot.listen();
+                  const editor = hot.getActiveEditor();
+                  const currentValue = descriptor.value;
+                  if (editor && !editor.isOpened()) {
+                    editor.beginEditing(currentValue);
+                  }
+                  if (editor && !descriptor.pending && currentValue !== "" && currentValue !== null && currentValue !== void 0 && String((_b2 = (_a3 = editor.getValue) == null ? void 0 : _a3.call(editor)) != null ? _b2 : "") === "") {
+                    editor.setValue(String(currentValue));
+                  }
+                  (_c2 = editor == null ? void 0 : editor.focus) == null ? void 0 : _c2.call(editor);
+                  (_e = (_d2 = editor == null ? void 0 : editor.TEXTAREA) == null ? void 0 : _d2.select) == null ? void 0 : _e.call(_d2);
+                } catch (e) {
+                }
+              }, 0);
             },
             afterSelectionEnd(row) {
               var _a2, _b2;
@@ -19940,6 +20031,58 @@ ${codeFrame}` : message);
               if (activeReport.value === "handover" && activeSection.value === "tanks") {
                 tankSelectedRow.value = row >= 0 && row < (block2.rows || []).length && ((_b2 = (_a2 = block2.rows[row]) == null ? void 0 : _a2[0]) == null ? void 0 : _b2.value) !== "\u54C1\u79CD\u5408\u8BA1" ? row : -1;
               }
+            },
+            afterGetRowHeader(row, th) {
+              if (!isClassifiedBlock || row < 0) return;
+              while (th.firstChild) th.removeChild(th.firstChild);
+              th.classList.add("preview-insert-row-header");
+              if (row >= (block2.rows || []).length) {
+                th.classList.add("preview-insert-row-total");
+                th.textContent = "\u5408\u8BA1";
+                th.setAttribute("aria-label", "\u5408\u8BA1\u884C");
+                return;
+              }
+              th.classList.remove("preview-insert-row-total");
+              const wrap = document.createElement("span");
+              wrap.className = "preview-row-insert-wrap";
+              const button = document.createElement("button");
+              button.type = "button";
+              button.className = "preview-row-insert-button";
+              button.textContent = "+";
+              button.title = `\u5728\u7B2C ${row + 1} \u884C\u4E0B\u65B9\u63D2\u5165\u65B0\u4EF7\u6863`;
+              button.setAttribute("aria-label", button.title);
+              button.addEventListener("mousedown", (event) => {
+                event.preventDefault();
+                event.stopPropagation();
+              });
+              button.addEventListener("click", (event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                insertClassifiedRowAfter(row);
+              });
+              const removeButton = document.createElement("button");
+              removeButton.type = "button";
+              removeButton.className = "preview-row-remove-button";
+              removeButton.textContent = "\u2212";
+              removeButton.disabled = block2.rows.length <= 1;
+              removeButton.title = removeButton.disabled ? "\u5206\u7C7B\u6536\u6B3E\u660E\u7EC6\u81F3\u5C11\u4FDD\u7559\u4E00\u884C" : `\u5220\u9664\u7B2C ${row + 1} \u884C\u4EF7\u6863`;
+              removeButton.setAttribute("aria-label", removeButton.title);
+              removeButton.addEventListener("mousedown", (event) => {
+                event.preventDefault();
+                event.stopPropagation();
+              });
+              removeButton.addEventListener("click", (event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                if (!removeButton.disabled) removeClassifiedRowAt(row);
+              });
+              const number = document.createElement("span");
+              number.className = "preview-row-number";
+              number.textContent = String(row + 1);
+              wrap.appendChild(button);
+              wrap.appendChild(removeButton);
+              wrap.appendChild(number);
+              th.appendChild(wrap);
             },
             afterRenderer(td, row, col) {
               var _a2, _b2;
@@ -20003,6 +20146,7 @@ ${codeFrame}` : message);
           changes.value = [];
           classifiedSelectedRow.value = -1;
           successNotice.value = "";
+          cellInputError.value = "";
           tankRows.value = (nextPayload.tank_rows || []).map((row) => __spreadValues({}, row));
           const returnOil = ((_c = (_b = nextPayload.supplements) == null ? void 0 : _b.return_oil) == null ? void 0 : _c.data) || {};
           shiftCashInput.value = (_d = returnOil.cash_actual) != null ? _d : "";
@@ -20049,6 +20193,7 @@ ${codeFrame}` : message);
       window.addEventListener("keydown", (event) => {
         if (event.key !== "Escape") return;
         actionsOpen.value = false;
+        cellInputError.value = "";
       });
       window.addEventListener("beforeunload", (event) => {
         if (!changes.value.length) return;
@@ -20068,6 +20213,7 @@ ${codeFrame}` : message);
         businessDays,
         busy,
         canGenerateFormal,
+        cellInputError,
         changeBusinessDate,
         changes,
         classifiedCaliber,

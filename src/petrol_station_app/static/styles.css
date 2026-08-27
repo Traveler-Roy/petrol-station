@@ -7037,6 +7037,18 @@ button[disabled] {
   color: var(--gray-700);
 }
 
+.preview-input-error {
+  margin: 0 22px 12px;
+  padding: 10px 12px;
+  border: 1px solid #e4aaa5;
+  border-radius: 8px;
+  color: #922b23;
+  background: #fff1ef;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 1.5;
+}
+
 .preview-hot-scroll {
   width: 100%;
   overflow-x: auto;
@@ -7094,6 +7106,109 @@ button[disabled] {
   background: #eaf6ef;
   font-weight: 700;
   font-size: 18px;
+}
+
+/* 油交接班表的分类价档支持逐行插入。操作放在固定行头，横向滚动时也始终可见。 */
+.preview-hot .handsontable th.preview-insert-row-header {
+  padding: 0 5px;
+  color: var(--gray-500);
+  background: #f8fbf9;
+  font-size: 12px;
+  line-height: normal;
+}
+
+/* Handsontable 6.2.2 会给固定行头叠层写入比数据行少 1px 的内联高度。
+   覆盖该内联值，确保分类明细左侧操作列的每条横线与数据区完全重合。 */
+.preview-hot .ht_clone_left tbody th.preview-insert-row-header {
+  height: 64px !important;
+}
+
+.preview-hot-wide .ht_clone_left tbody th.preview-insert-row-header {
+  height: 54px !important;
+}
+
+.preview-row-insert-wrap {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 5px;
+  width: 100%;
+  height: 100%;
+}
+
+.preview-row-insert-button,
+.preview-row-remove-button {
+  display: inline-flex;
+  width: 30px;
+  height: 30px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  border: 1px solid #0a7d3a;
+  border-radius: 7px;
+  color: #086b33;
+  background: #ffffff;
+  font-size: 22px;
+  font-weight: 700;
+  line-height: 1;
+  cursor: pointer;
+  transition: background-color 160ms ease, color 160ms ease, box-shadow 160ms ease;
+}
+
+.preview-row-insert-button:hover {
+  color: #ffffff;
+  background: #0a7d3a;
+}
+
+.preview-row-remove-button {
+  border-color: #c9362b;
+  color: #a62c24;
+}
+
+.preview-row-remove-button:hover:not(:disabled) {
+  color: #ffffff;
+  background: #c9362b;
+}
+
+.preview-row-remove-button:disabled {
+  border-color: #cbd5d0;
+  color: #7c8983;
+  background: #eef2f0;
+  cursor: not-allowed;
+}
+
+.preview-row-insert-button:focus-visible,
+.preview-row-remove-button:focus-visible {
+  outline: 3px solid rgba(29, 111, 196, 0.35);
+  outline-offset: 1px;
+}
+
+.preview-row-insert-button:active {
+  background: #086b33;
+}
+
+.preview-row-remove-button:active:not(:disabled) {
+  background: #a62c24;
+}
+
+.preview-row-number {
+  min-width: 14px;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.preview-hot .handsontable th.preview-insert-row-total {
+  color: var(--gray-700);
+  background: #f7c7a8;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .preview-row-insert-button,
+  .preview-row-remove-button {
+    transition: none;
+  }
 }
 
 .preview-hot .handsontable td,
@@ -7160,7 +7275,18 @@ button[disabled] {
   box-sizing: border-box;
   background: #fff5dd !important;
   background-image: none !important;
-  cursor: cell;
+  cursor: text;
+}
+
+/* Handsontable 6 的编辑器是覆盖在单元格上的 textarea。显式给出可读的
+   字号、行高和焦点边框，避免旧 Firefox 下编辑态看似没有激活。 */
+.preview-hot .handsontableInput {
+  color: var(--gray-900);
+  background: #ffffff;
+  font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", Arial, sans-serif;
+  font-size: 17px;
+  line-height: 30px;
+  box-shadow: inset 0 0 0 3px #1d6fc4;
 }
 
 .preview-hot .handsontable td.preview-editable-cell.current,

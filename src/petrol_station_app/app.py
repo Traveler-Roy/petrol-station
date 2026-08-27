@@ -416,7 +416,7 @@ def _business_day_payload(
     }
 
 
-_PAYMENT_REVIEW_FIELDS = ("fuel_cash", "fuel_fuyou", "recharge_cash", "recharge_fuyou")
+_PAYMENT_REVIEW_FIELDS = ("fuel_cash", "fuel_fuyou", "recharge_cash", "recharge_fuyou", "recharge_refund")
 
 
 def _valid_payment_review(record: dict[str, Any] | None) -> bool:
@@ -525,11 +525,18 @@ def _canonicalize_classified_sales_data(data: Any) -> dict[str, Any]:
         normalized = {
             "oil": oil,
             "unit_price": number(row.get("unit_price"), f"第 {index} 行单价", positive=True),
-            "walk_volume": number(row.get("walk_volume"), f"第 {index} 行总走字数"),
             "returned": number(row.get("returned", 0), f"第 {index} 行回罐"),
         }
-        if normalized["returned"] > normalized["walk_volume"]:
-            raise ValueError(f"分类收款明细第 {index} 行回罐不能大于总走字数。")
+        # 新口径由客户填写回罐和净销量，总走字数始终由两者相加派生。
+        # 兼容旧补录：旧记录没有 net_volume 时仍可由 walk_volume-returned 恢复。
+        if row.get("net_volume") in (None, ""):
+            legacy_walk = number(row.get("walk_volume"), f"第 {index} 行总走字数")
+            if normalized["returned"] > legacy_walk:
+                raise ValueError(f"分类收款明细第 {index} 行回罐不能大于总走字数。")
+            normalized["net_volume"] = round(legacy_walk - normalized["returned"], 2)
+        else:
+            normalized["net_volume"] = number(row.get("net_volume"), f"第 {index} 行净销量")
+        normalized["walk_volume"] = round(normalized["returned"] + normalized["net_volume"], 2)
         for field in _CLASSIFIED_SALES_FIELDS:
             normalized[field] = number(row.get(field, 0), f"第 {index} 行渠道升数")
         if normalized["returned"] <= 0 and not any(normalized[field] > 0 for field in _CLASSIFIED_SALES_FIELDS):
@@ -1115,7 +1122,7 @@ def put_manual_supplement(business_date: str, category: str, request: Supplement
     if category == "payment_review" and not _valid_payment_review({"data": request.data}):
         raise HTTPException(
             status_code=400,
-            detail="现金·富友对账无效：请勾选“无需修改，按系统值”，或至少填写一项非负的实际金额。",
+            detail="收款对账无效：请勾选“无需修改，按系统值”，或至少填写一项现金、富友或充值退款的非负实际金额。",
         )
     data = request.data
     if category == "non_oil":

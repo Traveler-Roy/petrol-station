@@ -12,8 +12,8 @@ from .models import OrderWorkbook
 from .shift import calculate_tank_rows
 from .supplement_requirements import shift_report_cash_sales_amount
 
-PAYMENT_CHANNELS = ["现金", "本站会员卡消费", "富友收款", "易宝收款", "电汇", "滴滴", "团油", "抖音", "交行", "北国", "充值返利", "其他"]
-PAYMENT_CHANNEL_HEADERS = ["类别", "现金", "会员卡", "富友", "易宝", "电汇", "滴滴", "团油", "抖音", "交行", "北国", "充值返利", "其他"]
+PAYMENT_CHANNELS = ["现金", "本站会员卡消费", "富友收款", "易宝收款", "电汇", "滴滴", "团油", "抖音", "交行", "北国", "充值返利", "充值退款", "其他"]
+PAYMENT_CHANNEL_HEADERS = ["类别", "现金", "会员卡", "富友", "易宝", "电汇", "滴滴", "团油", "抖音", "交行", "北国", "充值返利", "充值退款", "其他"]
 SUMMARY_HEADERS = ["类别", "订单销量/L", "泵码毛走字/L", "差异/L", "应收金额", "实收金额", "差额", "回罐油金额", "班报现金销售合计", "交班表现金", "状态"]
 STORE_HEADERS = ["订单号", "商品名称", "数量", "单价/积分", "支付方式", "订单状态", "实付金额", "口径说明"]
 
@@ -22,6 +22,7 @@ EDITABLE_CHANNEL_TARGET = {
     ("油品销售", "富友收款"): ("payment_review", "fuel_fuyou"),
     ("会员充值", "现金"): ("payment_review", "recharge_cash"),
     ("会员充值", "富友收款"): ("payment_review", "recharge_fuyou"),
+    ("会员充值", "充值退款"): ("payment_review", "recharge_refund"),
     ("非油品销售", "现金"): ("non_oil", "amounts.现金"),
     ("非油品销售", "富友收款"): ("non_oil", "amounts.富友"),
     ("非油品销售", "易宝收款"): ("non_oil", "amounts.易宝"),
@@ -104,7 +105,13 @@ def build_payment_model(
         else "积分/免单记录已列明" if store_items and summary.store_amount == 0 else "订单明细已统计"
     )
     return_oil_amount, shift_cash_actual = return_oil_and_cash_values(order_workbook, shift_input, summary)
-    fuel_split_total = round(sum(payment_columns["油品销售"].values()), 2)
+    def split_total(label: str) -> float:
+        """退款按正数展示，但在实收合计中作为扣值。"""
+        values = payment_columns[label]
+        return round(sum(value for channel, value in values.items() if channel != "充值退款") - values["充值退款"], 2)
+
+    fuel_split_total = split_total("油品销售")
+    recharge_split_total = split_total("会员充值")
     fuel_amount_delta = round(summary.fuel_receivable_amount - fuel_split_total, 2)
     shift_report = shift_report_data(shift_input)
     cash_sales_amount = shift_input.get("shift_report_cash_sales_amount")
@@ -145,7 +152,7 @@ def build_payment_model(
 
     summary_rows = [
         summary_row("油品销售", order_volume, summary.fuel_receivable_amount, fuel_split_total, fuel_status, return_oil_amount, cash_sales_value, shift_cash_actual, meter_cell, volume_delta, True),
-        summary_row("会员充值", 0, summary.recharge_amount, summary.recharge_amount, "订单明细已统计"),
+        summary_row("会员充值", 0, summary.recharge_amount, recharge_split_total, "充值退款按正数录入并从实收中扣减"),
         summary_row("非油品销售", store_quantity, non_oil_amount, non_oil_amount, store_status),
     ]
     total_row = [
@@ -203,8 +210,8 @@ def build_payment_model(
     return {
         "summary_cards": [
             {"label": "油品销售", "value": fuel_split_total, "format": "money"},
-            {"label": "实收合计", "value": summary.paid_amount - summary.store_amount + non_oil_amount, "format": "money"},
-            {"label": "会员充值", "value": summary.recharge_amount, "format": "money"},
+            {"label": "实收合计", "value": round(fuel_split_total + recharge_split_total + non_oil_amount, 2), "format": "money"},
+            {"label": "会员充值", "value": recharge_split_total, "format": "money"},
             {"label": "剔除订单", "value": summary.excluded_fuel_orders, "format": "count"},
         ],
         "summary_block": _block("订单收款汇总", SUMMARY_HEADERS, summary_rows, total_row),
@@ -390,11 +397,11 @@ def build_handover_model(order_workbook: OrderWorkbook, shift_input: dict[str, A
                       editable=editable, source=source, dirty=classified_confirmed and editable),
                 _cell(unit_price, key=f"{prefix}.{index}.unit_price" if editable else None,
                       editable=editable, format="price", source=source, dirty=classified_confirmed and editable),
-                _cell(item["walk_volume"], key=f"{prefix}.{index}.walk_volume" if editable else None,
-                      editable=editable, format="volume", source=source, dirty=classified_confirmed and editable),
+                _cell(item["walk_volume"], format="volume", source="回罐+净销量"),
                 _cell(item["returned"], key=f"{prefix}.{index}.returned" if editable else None,
                       editable=editable, format="volume", source=source, dirty=classified_confirmed and editable),
-                _cell(item["net_volume"], format="volume", source="总走字数−回罐"),
+                _cell(item["net_volume"], key=f"{prefix}.{index}.net_volume" if editable else None,
+                      editable=editable, format="volume", source=source, dirty=classified_confirmed and editable),
             ]
             for channel, field in zip(channels, field_names):
                 row.append(_cell(
