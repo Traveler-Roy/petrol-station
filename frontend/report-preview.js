@@ -1,4 +1,6 @@
 import { computed, createApp, nextTick, ref, watch } from "vue";
+import { TabulatorFull as Tabulator } from "tabulator-tables";
+import "tabulator-tables/dist/css/tabulator.min.css";
 
 const reportMount = document.getElementById("report-preview-app");
 const todayMount = document.getElementById("today-handover-app");
@@ -35,7 +37,7 @@ const PreviewWorkbench = {
           </select>
         </label>
         <span class="preview-station">站点 <strong>{{ stationName || '—' }}</strong></span>
-        <span class="preview-data-status" :class="{ warning: error }">● {{ error ? '数据读取失败' : loading ? '正在读取' : '数据已是最新' }}</span>
+        <span class="preview-data-status" :class="{ warning: error }">● {{ reportStateLabel }}</span>
       </header>
 
       <div class="preview-body" @click.self="actionsOpen = false">
@@ -54,6 +56,9 @@ const PreviewWorkbench = {
             </button>
           </nav>
 
+          <div v-if="activeReportModel?.meta?.price_detail_stale" class="preview-notice" role="alert"><strong>人工快报明细需复核</strong>：订单、分类、密度或历史依据变化；已保留人工值，请核对后重新保存。</div>
+          <div v-for="(warning, i) in reportWarnings" :key="'warning-' + i" class="preview-notice" role="status">{{ warning }}</div>
+          <details v-if="reportNotes.length" class="preview-help-details"><summary>报表备注与修订说明（{{ reportNotes.length }}）</summary><p v-for="(note, i) in reportNotes" :key="i">{{ note }}</p></details>
           <div v-if="notice && !todayMode" class="preview-notice" role="status">⚠ {{ notice }}</div>
           <div v-if="error && activeReportModel" class="preview-notice" role="alert">⚠ {{ error }}</div>
           <div v-if="loading" class="report-preview-loading"><strong>正在生成所见即所得预览…</strong><span>数据不会离开本机</span></div>
@@ -82,8 +87,8 @@ const PreviewWorkbench = {
             </section>
             <section v-if="activeReport === 'handover' && activeSection === 'classified' && classifiedCaliber" class="preview-classified-caliber" aria-label="分类收款明细操作区">
               <div class="preview-classified-heading">
-                <div><span :class="['preview-caliber-status', classifiedCaliber.status]">{{ classifiedCaliber.status === 'confirmed' ? '已确认' : '待确认' }}</span><strong>{{ classifiedCaliber.source }}</strong></div>
-                <p>{{ classifiedCaliber.status === 'confirmed' ? '本表为报表最终口径；修改并保存即可更新。' : '价档和渠道升数已按订单推导预填，请对照客户手工交接班表逐行核对、修正后再确认。' }}</p>
+                <div><span :class="['preview-caliber-status', classifiedCaliber.status]">{{ classifiedCaliber.status === 'confirmed' ? '已确认' : classifiedCaliber.status === 'draft' ? '已暂存 · 未确认' : '待确认' }}</span><strong>{{ classifiedCaliber.source }}</strong></div>
+                <details class="preview-help-details"><summary>口径与编辑说明</summary><p>{{ classifiedCaliber.status === 'confirmed' ? '本表为报表最终口径；修改并保存即可更新。' : '价档和渠道升数已按订单推导预填，请对照客户手工交接班表逐行核对、修正后再确认。' }}</p><p>未确认金额采用订单实付；修改草稿中的金额按渠道升数×单价试算，保存确认后采用。矩形粘贴不能跨越只读或合计格。</p></details>
               </div>
               <dl class="preview-classified-facts">
                 <div><dt>泵码毛走字</dt><dd>{{ display(classifiedCaliber.meter_volume, 'volume') }} L</dd></div>
@@ -92,10 +97,19 @@ const PreviewWorkbench = {
                 <div><dt>与泵码差异</dt><dd :class="{ warning: Math.abs(classifiedCaliber.meter_delta) > 0.01 }">{{ classifiedCaliber.meter_delta > 0 ? '+' : '' }}{{ display(classifiedCaliber.meter_delta, 'volume') }} L</dd></div>
                 <div><dt>与订单净销量差异</dt><dd :class="{ warning: Math.abs(classifiedCaliber.order_delta) > 0.01 }">{{ classifiedCaliber.order_delta > 0 ? '+' : '' }}{{ display(classifiedCaliber.order_delta, 'volume') }} L</dd></div>
               </dl>
+              <div class="preview-cell-legend"><b>金额来源：{{ classifiedCaliber.amount_source }}</b> · 渠道合计－净销量 {{ display(classifiedCaliber.channel_volume_delta, 'volume') }} L
+                <span v-for="(delta, i) in classifiedCaliber.row_channel_deltas || []" :key="i" v-show="Math.abs(delta) > 0.01">；第 {{ i + 1 }} 行差异 {{ display(delta, 'volume') }} L</span>
+              </div>
+              <div class="preview-business-notes">
+                <label>差异原因（不平衡确认必填）<input v-model="classifiedImbalanceNote" placeholder="渠道合计与净销量差异的业务原因"></label>
+                <label>交接 / 回罐备注<input v-model="classifiedNote" placeholder="备注将保留到预览与 Excel"></label>
+                <label>修订原因<input v-model="classifiedRevisionReason" placeholder="说明此次修订依据"></label>
+              </div>
               <div class="preview-classified-actions">
                 <span>每行左侧的“＋/－”可直接在该行下方插入或删除该行；黄底格可编辑，总走字数由回罐+净销量自动计算。</span>
                 <button type="button" @click="addClassifiedRow">在末尾新增价档</button>
                 <button type="button" :disabled="classifiedSelectedRow < 0" @click="removeClassifiedRow">删除选中行</button>
+                <button type="button" :disabled="busy" @click="saveClassifiedDraft">暂存，不采用到正式口径</button>
                 <button type="button" class="primary" :disabled="busy" @click="saveClassifiedCaliber">{{ classifiedCaliber.status === 'confirmed' ? '保存分类明细' : '确认并采用分类明细' }}</button>
                 <button v-if="classifiedCaliber.status === 'confirmed'" type="button" :disabled="busy" @click="clearClassifiedCaliber">清除已保存明细，恢复订单推导</button>
               </div>
@@ -104,17 +118,19 @@ const PreviewWorkbench = {
               <header>{{ activeBlock.title }}</header>
               <div v-if="activeSection === 'split'" class="preview-cell-legend"><b>黄底虚线格 = 可直接修改</b>；白底格为系统派生值；修改后合计与差额即时联动。</div>
               <div v-if="activeReport === 'handover' && activeSection === 'guns'" class="preview-cell-legend"><b>综合班报共 {{ activeReportModel.meta?.gun_count || activeBlock.rows.length }} 把枪</b>；数据已自动带入，黄底品种、接班/交班字码可编辑，走字数自动计算；油枪行数不与下方客户分类价档行数相等。</div>
+              <div v-if="activeReport === 'handover' && activeSection === 'guns' && activeReportModel.gun_totals" class="preview-cell-legend"><b>班报原始 {{ display(activeReportModel.gun_totals.original_volume, 'volume') }} L</b> · 修订后 {{ display(activeReportModel.gun_totals.revised_volume, 'volume') }} L · 差异 {{ display(activeReportModel.gun_totals.revision_delta, 'volume') }} L</div>
               <div v-if="activeReport === 'handover' && activeSection === 'classified'" class="preview-cell-legend"><b>油品、单价、回罐、净销量与各渠道升数可编辑</b>；总走字数=回罐+净销量，白底只读并自动计算；未确认时为订单推导预填，逐行核对修正即可。</div>
               <div v-if="activeReport === 'handover' && activeSection === 'tanks'" class="preview-classified-actions"><span>罐号、品种和库存读数均可修订；品种从 92#、95#、0# 中选择。</span><button type="button" @click="addTankRow">新增实体罐</button><button type="button" :disabled="tankSelectedRow < 0" @click="removeTankRow">删除选中罐</button></div>
+              <div v-if="activeReport === 'payment' && activeSection === 'split'" class="preview-cell-legend"><button type="button" :disabled="busy" @click="confirmNoNonOil">确认本日无非油品销售</button><span>零金额记录不代表人工确认；有销售请填写各收款分项。</span></div>
               <div v-if="cellInputError" class="preview-input-error" role="alert">{{ cellInputError }}</div>
-              <div class="preview-hot-scroll"><div :data-block-title="activeBlock.title" :ref="setActiveHotContainer" class="preview-hot"></div></div>
+              <div class="preview-grid-scroll"><div :data-block-title="activeBlock.title" :ref="setActiveGridContainer" class="preview-grid"></div></div>
               <div v-if="!todayMode && activeReport === 'payment' && activeSection === 'split'" class="preview-inline-savebar" :class="{ 'has-changes': changes.length }">
                 <span>{{ changes.length ? '本次有 ' + changes.length + ' 处未保存修改；保存后才会更新对应待补录状态。' : '黄底格修改后，请在这里保存；非油品收款与油品/会员充值对账是两项独立口径。' }}</span>
-                <button type="button" class="primary" :disabled="!changes.length || busy" @click="saveChanges">{{ busy ? '正在保存…' : '保存拆分表修改' }}</button>
+                <button type="button" class="primary" :disabled="!hasUnsaved || busy" @click="saveChanges">{{ busy ? '正在保存…' : '保存拆分表修改' }}</button>
               </div>
               <div v-if="todayMode && activeSection !== 'classified'" class="today-handover-savebar">
                 <span>{{ changes.length ? '本次有 ' + changes.length + ' 处未保存修改' : '系统数据已带入，可直接核对；只有修改后才需要保存。' }}</span>
-                <button type="button" class="primary" :disabled="!changes.length || busy" @click="saveChanges">{{ busy ? '正在保存…' : '保存本部分修改' }}</button>
+                <button type="button" class="primary" :disabled="!hasUnsaved || busy" @click="saveChanges">{{ busy ? '正在保存…' : '保存全部修改' }}</button>
               </div>
             </section>
           </template>
@@ -124,8 +140,8 @@ const PreviewWorkbench = {
           <header><h2>修改与操作</h2><button type="button" @click="actionsOpen = false" aria-label="收起修改与操作">×</button></header>
           <p class="preview-draft-title">本次修改 {{ changes.length }} 处{{ changes.length ? '（草稿 · 未保存）' : '' }}</p>
           <div v-if="!changes.length && !savedChanges.length" class="preview-actions-empty">点击表格中的黄底格开始修改。与系统初始值不同的修改会记录在这里。</div>
-          <div v-for="change in changes" :key="change.key" class="preview-change-card"><small>{{ change.label }}</small><strong>{{ change.before === '待录入' ? change.before : display(change.before, 'money') }} → {{ display(change.after, 'money') }}</strong><button v-if="change.key !== 'shift_cash'" type="button" @click="undoChange(change.key)">恢复系统值</button><small v-else>人工值不可恢复为系统值，可继续修改或保存</small></div>
-          <div class="preview-action-buttons"><button type="button" :disabled="!changes.length || busy" @click="undoAll">撤销全部</button><button type="button" class="primary" :disabled="!changes.length || busy" @click="saveChanges">{{ busy ? '处理中…' : '保存修改' }}</button></div>
+          <div v-for="change in changes" :key="change.key" class="preview-change-card"><small>{{ change.label }}</small><strong>{{ change.before === '待录入' ? change.before : display(change.before, 'money') }} → {{ display(change.after, 'money') }}</strong><button type="button" @click="undoChange(change.key)">撤销本次修改</button></div>
+          <div class="preview-action-buttons"><button type="button" :disabled="!hasUnsaved || busy" @click="undoAll">撤销全部</button><button type="button" class="primary" :disabled="!hasUnsaved || busy" @click="saveChanges">{{ busy ? '处理中…' : '保存修改' }}</button></div>
           <template v-if="savedChanges.length">
             <hr />
             <h3>已保存的修改（{{ savedChanges.length }} 处 · 相对系统初始值）</h3>
@@ -215,6 +231,7 @@ const PreviewWorkbench = {
     const activeReport = ref(todayMode ? "handover" : "payment");
     const notice = ref("");
     const successNotice = ref("");
+    const generationState = ref("loaded");
     const cellInputError = ref("");
     const missingCount = ref(0);
     const busy = ref(false);
@@ -222,15 +239,87 @@ const PreviewWorkbench = {
     const returnOilRows = ref([{ oil: "92#", liters: "" }, { oil: "95#", liters: "" }, { oil: "0#", liters: "" }]);
     const shiftCashInput = ref("");
     const handoverPerson = ref("");
+    const classifiedImbalanceNote = ref("");
+    const classifiedNote = ref("");
+    const classifiedRevisionReason = ref("");
     const tankRows = ref([]);
     const priceRows = ref([]);
     const classifiedSelectedRow = ref(-1);
     const tankSelectedRow = ref(-1);
     const activeSection = ref(todayMode ? "guns" : "summary");
-    const hotContainers = new Map();
-    const hotInstances = new Map();
+    const gridContainers = new Map();
+    const gridInstances = new Map();
     const baselineValues = new Map();
     let previewRequestId = 0;
+    let baselinePayload = null;
+    let loadedDate = "";
+    let loadedStation = "";
+    let baselineForms = "";
+    function formSnapshot() { return JSON.stringify({ returnOil: returnOilRows.value, cash: shiftCashInput.value, person: handoverPerson.value, price: priceRows.value, classifiedImbalanceNote: classifiedImbalanceNote.value, classifiedNote: classifiedNote.value, classifiedRevisionReason: classifiedRevisionReason.value }); }
+    function hasFormDraft() { return Boolean(baselineForms && baselineForms !== formSnapshot()); }
+    const hasUnsaved = computed(() => changes.value.length > 0 || hasFormDraft());
+    const reportStateLabel = computed(() => error.value ? "数据读取失败" : loading.value ? "正在读取" : hasUnsaved.value ? "有未保存修改" : generationState.value === "generated" ? "已生成最新报表" : generationState.value === "stale" ? "已保存，需重新生成" : "已载入保存数据");
+    const reportWarnings = computed(() => [...new Set([...(activeReportModel.value?.warnings || []), ...(activeReportModel.value?.meta?.warnings || [])])]);
+    const reportNotes = computed(() => [...new Set(activeReportModel.value?.notes || [])].filter((note) => !reportWarnings.value.includes(note)));
+    let nextRowId = 0;
+    const rowIds = new WeakMap();
+    function rowId(row) {
+      if (!rowIds.has(row)) rowIds.set(row, `preview-row-${++nextRowId}`);
+      return rowIds.get(row);
+    }
+    function allBlocks() {
+      return [payload.value?.payment, payload.value?.sales, payload.value?.handover]
+        .flatMap((report) => Object.entries(report || {}).filter(([key]) => key.endsWith("_block")).map(([, block]) => block)).filter(Boolean);
+    }
+    function stopGrids() {
+      gridInstances.forEach((instance) => instance.destroy());
+      gridInstances.clear();
+    }
+    function activeEditorCell(table) {
+      const current = table?.modules?.edit?.currentCell;
+      // Tabulator clears currentCell to false, not null. Some adapters expose
+      // the public CellComponent directly rather than the internal Cell.
+      if (!current) return null;
+      const component = typeof current.getComponent === "function" ? current.getComponent() : current;
+      return component && typeof component.getElement === "function" ? component : null;
+    }
+    async function commitActiveEditor() {
+      for (const table of gridInstances.values()) {
+        const cell = activeEditorCell(table);
+        if (!cell) continue;
+        const input = cell.getElement().querySelector("input,textarea,select");
+        if (input) input.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", keyCode: 13, bubbles: true }));
+        await nextTick();
+        if (activeEditorCell(table)) {
+          cellInputError.value ||= "请先完成当前单元格输入，或按 Esc 取消。";
+          return false;
+        }
+      }
+      return true;
+    }
+    async function guardNavigation() {
+      if (busy.value || !(await commitActiveEditor())) return false;
+      if (!hasUnsaved.value) return true;
+      const choice = await window.PetrolAppBridge?.askUnsaved?.();
+      if (choice === "save") {
+        try { await persistChanges(); return true; } catch { return false; }
+      }
+      if (choice === "discard") {
+        await loadPreview(loadedDate);
+        return !error.value;
+      }
+      return false;
+    }
+    let registeredDraftBridge = null;
+    let unregisterDraftGuard = null;
+    function ensureDraftGuardRegistered() {
+      const bridge = window.PetrolAppBridge;
+      if (!bridge?.registerDraftGuard || bridge === registeredDraftBridge) return;
+      unregisterDraftGuard?.();
+      unregisterDraftGuard = bridge.registerDraftGuard(guardNavigation);
+      registeredDraftBridge = bridge;
+    }
+    ensureDraftGuardRegistered();
 
     const REPORT_DEFS = [
       { key: "sales", title: "销售日报" },
@@ -278,6 +367,7 @@ const PreviewWorkbench = {
       }).length;
     }
     async function switchSection(sectionKey) {
+      if (!(await commitActiveEditor())) return;
       cellInputError.value = "";
       activeSection.value = sectionKey;
       await nextTick();
@@ -288,6 +378,7 @@ const PreviewWorkbench = {
       ? sections.value.map((section) => activeReportModel.value[section.blockKey]).filter(Boolean)
       : []);
     async function switchReport(reportKey) {
+      if (!(await commitActiveEditor())) return;
       cellInputError.value = "";
       activeReport.value = reportKey;
       activeSection.value = (todayMode ? TODAY_HANDOVER_SECTIONS : REPORT_SECTIONS[reportKey])?.[0]?.key || "summary";
@@ -352,8 +443,8 @@ const PreviewWorkbench = {
     // 待补录卡片在任意报表页签都可见；拆分表只属于班结收款明细，
     // 必须先切到 payment 再定位 split，否则会把工作区清成空白。
     async function jumpToSplit() {
-      // 先关闭抽屉，让主工作区恢复完整宽度后再创建 Handsontable；
-      // 否则表格会记住抽屉打开时的窄宽度，出现右侧列被裁和大块空白。
+      // 先关闭抽屉，让主工作区恢复完整宽度后再创建表格，避免初始宽度
+      // 按抽屉打开时的窄工作区计算。
       actionsOpen.value = false;
       await nextTick();
       if (activeReport.value !== "payment") activeReport.value = "payment";
@@ -362,6 +453,7 @@ const PreviewWorkbench = {
     async function confirmPaymentReview() {
       if (!selectedDate.value) return;
       if (!window.confirm("确认已对照富友对账单核查油品销售/会员充值，且系统参考值正确？")) return;
+      if (!(await guardNavigation())) return;
       busy.value = true;
       try {
         await putJson(`/api/business-days/${encodeURIComponent(selectedDate.value)}/supplements/payment_review`, { confirmed_without_changes: true });
@@ -380,6 +472,7 @@ const PreviewWorkbench = {
       await switchSection("classified");
     }
     async function saveHandoverRequirement(kind) {
+      if (!(await commitActiveEditor())) return;
       if (!selectedDate.value) return;
       const date = encodeURIComponent(selectedDate.value);
       const existing = payload.value?.supplements?.return_oil?.data || {};
@@ -397,6 +490,7 @@ const PreviewWorkbench = {
       if (handoverPerson.value.trim()) data.handover_person = handoverPerson.value.trim();
       busy.value = true;
       try {
+        if (hasUnsaved.value) await persistChanges();
         await putJson(`/api/business-days/${date}/supplements/return_oil`, data);
         await loadPreview(selectedDate.value);
       } catch (caught) {
@@ -420,15 +514,6 @@ const PreviewWorkbench = {
         editable("closing_liters", values.closing_liters ?? ""), derived("待保存后计算", "接班+进油+调整-销量"), derived("待保存后计算", "预计-实际"),
       ];
     }
-    function reindexTankRows() {
-      const block = payload.value?.handover?.tank_block;
-      if (!block) return;
-      const fields = ["tank_no", "oil", "opening_total_height", "opening_water_height", "opening_liters", "incoming_liters", "transfer_liters", "closing_total_height", "closing_liters"];
-      block.rows.forEach((row, index) => {
-        if (row[0]?.value === "品种合计") return;
-        fields.forEach((field, col) => { if (row[col]) row[col].key = `tank.${index}.${field}`; });
-      });
-    }
     function syncTankRowsFromBlock() {
       const block = payload.value?.handover?.tank_block;
       if (!block) return;
@@ -443,8 +528,10 @@ const PreviewWorkbench = {
       if (!block) return;
       const aggregateIndex = block.rows.findIndex((row) => row[0]?.value === "品种合计");
       const index = aggregateIndex < 0 ? block.rows.length : aggregateIndex;
-      block.rows.splice(index, 0, tankRowDescriptor(index));
-      reindexTankRows();
+      if (!(await commitActiveEditor())) return;
+      stopGrids();
+      block.rows.splice(index, 0, tankRowDescriptor(`new-${++nextRowId}`));
+      // Keep existing descriptor keys.
       syncTankRowsFromBlock();
       changes.value.unshift({ key: "tank.structure", label: "实体油罐结构", before: "原结构", after: "已新增实体罐" });
       await nextTick(); renderBlocks();
@@ -453,15 +540,20 @@ const PreviewWorkbench = {
       const block = payload.value?.handover?.tank_block;
       const editableRows = block?.rows?.filter((row) => row[0]?.value !== "品种合计") || [];
       if (!block || tankSelectedRow.value < 0 || block.rows[tankSelectedRow.value]?.[0]?.value === "品种合计") return;
+      if (!window.confirm(`删除实体油罐 ${block.rows[tankSelectedRow.value]?.[0]?.value}（${block.rows[tankSelectedRow.value]?.[1]?.value}）？可撤销本次修改。`)) return;
       if (editableRows.length <= 1) { error.value = "至少需要保留一个实体油罐。"; return; }
+      if (!(await commitActiveEditor())) return;
+      stopGrids();
       block.rows.splice(tankSelectedRow.value, 1);
       tankSelectedRow.value = -1;
-      reindexTankRows(); syncTankRowsFromBlock();
+      syncTankRowsFromBlock();
       changes.value.unshift({ key: "tank.structure", label: "实体油罐结构", before: "原结构", after: "已删除实体罐" });
       await nextTick(); renderBlocks();
     }
     async function saveTankReadings() {
+      if (!(await commitActiveEditor())) return;
       if (!selectedDate.value) return;
+      if (hasUnsaved.value) { try { await persistChanges(); } catch {} return; }
       const rows = tankRows.value;
       const invalid = rows.some((row) => {
         const fields = [row.opening_liters, row.closing_liters];
@@ -487,6 +579,7 @@ const PreviewWorkbench = {
       }
     }
     async function savePriceDetail() {
+      if (!(await commitActiveEditor())) return;
       if (!selectedDate.value || !priceRows.value.length) return;
       const required = ["unit_price", "today_volume", "previous_volume", "traffic_count", "cumulative_tons"];
       const incomplete = priceRows.value.find((row) => required.some((field) => row[field] === "" || row[field] == null));
@@ -501,6 +594,7 @@ const PreviewWorkbench = {
           traffic_count: Number(row.traffic_count),
           cumulative_tons: Number(row.cumulative_tons),
         }));
+        if (hasUnsaved.value) await persistChanges();
         await putJson(`/api/business-days/${encodeURIComponent(selectedDate.value)}/supplements/price_detail`, { rows });
         await loadPreview(selectedDate.value);
       } catch (caught) {
@@ -530,13 +624,6 @@ const PreviewWorkbench = {
         derived(0, "money", "渠道升数×单价"),
       ];
     }
-    function reindexClassifiedRows() {
-      const rows = payload.value?.handover?.classified_block?.rows || [];
-      const fields = ["oil", "unit_price", null, "returned", "net_volume", "cash", "ic_card", "bank_card", "third_party", "other"];
-      rows.forEach((row, index) => fields.forEach((field, col) => {
-        if (field && row[col]) row[col].key = `classified.${index}.${field}`;
-      }));
-    }
     function markClassifiedStructureChange(label) {
       const key = "classified.structure";
       const entry = { key, label: "分类收款明细 · 价档行", before: "原表结构", after: label };
@@ -551,14 +638,16 @@ const PreviewWorkbench = {
         ? rowIndex
         : block.rows.length - 1;
       const insertIndex = afterRow + 1;
-      block.rows.splice(insertIndex, 0, classifiedRowDescriptor(insertIndex));
-      reindexClassifiedRows();
+      if (!(await commitActiveEditor())) return;
+      stopGrids();
+      block.rows.splice(insertIndex, 0, classifiedRowDescriptor(`new-${++nextRowId}`));
+      // Keep existing descriptor keys.
       markClassifiedStructureChange(insertIndex < block.rows.length - 1 ? `已在第 ${afterRow + 1} 行下方插入价档` : "已在末尾新增价档");
       recomputeClassifiedModel();
       await nextTick();
       renderBlocks();
       classifiedSelectedRow.value = insertIndex;
-      requestAnimationFrame(() => hotInstances.get(block.title)?.selectCell(insertIndex, 0));
+      requestAnimationFrame(() => selectGridRow(gridInstances.get(block.title), insertIndex));
     }
     function addClassifiedRow() {
       const rows = payload.value?.handover?.classified_block?.rows || [];
@@ -568,15 +657,17 @@ const PreviewWorkbench = {
       const block = payload.value?.handover?.classified_block;
       if (!block || row < 0 || row >= block.rows.length) return;
       if (block.rows.length <= 1) { error.value = "分类收款明细至少需要保留一行。"; return; }
+      if (!(await commitActiveEditor())) return;
+      stopGrids();
       block.rows.splice(row, 1);
       const nextSelected = Math.min(row, block.rows.length - 1);
       classifiedSelectedRow.value = nextSelected;
-      reindexClassifiedRows();
+      // Keep existing descriptor keys.
       markClassifiedStructureChange(`已删除第 ${row + 1} 行价档`);
       recomputeClassifiedModel();
       await nextTick();
       renderBlocks();
-      requestAnimationFrame(() => hotInstances.get(block.title)?.selectCell(nextSelected, 0));
+      requestAnimationFrame(() => selectGridRow(gridInstances.get(block.title), nextSelected));
     }
     function removeClassifiedRow() {
       return removeClassifiedRowAt(classifiedSelectedRow.value);
@@ -599,24 +690,52 @@ const PreviewWorkbench = {
         };
       });
     }
+    function classifiedSaveData(confirmed = false) {
+      const rows = classifiedRowsPayload();
+      const unbalanced = rows.map((row, index) => ({ index, delta: Math.round((["cash", "ic_card", "bank_card", "third_party", "other"].reduce((sum, field) => sum + row[field], 0) - row.net_volume) * 100) / 100 })).filter((row) => Math.abs(row.delta) > 0.01);
+      if (confirmed && unbalanced.length && !classifiedImbalanceNote.value.trim()) throw new Error(`第 ${unbalanced.map((row) => row.index + 1).join("、")} 行渠道合计与净销量不平衡；请填写差异原因，或选择暂存。`);
+      return { rows, confirmed, status: confirmed ? "confirmed" : "draft", imbalance_note: classifiedImbalanceNote.value.trim(), note: classifiedNote.value.trim(), revision_reason: classifiedRevisionReason.value.trim() };
+    }
+    async function saveClassifiedDraft() {
+      if (!(await commitActiveEditor())) return;
+      try {
+        const data = classifiedSaveData(false);
+        if (hasUnsaved.value) await persistChanges();
+        await putJson(`/api/business-days/${encodeURIComponent(selectedDate.value)}/supplements/classified_sales`, data);
+        await loadPreview(selectedDate.value);
+        successNotice.value = "分类明细已暂存，尚未确认；正式报表不采用本草稿。";
+      } catch (caught) { error.value = caught?.message || "暂存失败。"; }
+    }
     async function saveClassifiedCaliber() {
-      if (!selectedDate.value) return;
-      busy.value = true;
+      if (!(await commitActiveEditor()) || !selectedDate.value) return;
       error.value = "";
       try {
-        const rows = classifiedRowsPayload();
-        await putJson(`/api/business-days/${encodeURIComponent(selectedDate.value)}/supplements/classified_sales`, { rows });
+        const data = classifiedSaveData(true);
+        if (!window.confirm("确认逐行核对分类明细并采用到报表？存在渠道差异时，将保留填写的业务原因。")) return;
+        busy.value = true;
+        if (hasUnsaved.value) await persistChanges();
+        await putJson(`/api/business-days/${encodeURIComponent(selectedDate.value)}/supplements/classified_sales`, data);
         await loadPreview(selectedDate.value);
-        successNotice.value = "分类收款明细已保存；预览和 Excel 将优先采用该明细。";
-      } catch (caught) {
-        error.value = caught?.message || "分类收款明细保存失败。";
-      } finally {
-        busy.value = false;
-      }
+        successNotice.value = "分类收款明细已确认保存；需重新生成 Excel。";
+      } catch (caught) { error.value = caught?.message || "分类收款明细保存失败。"; }
+      finally { busy.value = false; }
+    }
+    async function confirmNoNonOil() {
+      if (!(await commitActiveEditor())) return;
+      const values = editableValues(["split.非油品销售."]);
+      if (Object.values(values).some((value) => value !== 0)) { error.value = "非油品收款分项存在非零金额，不能确认无销售。"; return; }
+      if (!window.confirm("确认该业务日确实没有非油品销售？零元便利店记录不会自动代替人工确认。")) return;
+      try {
+        if (hasUnsaved.value) await persistChanges({ confirmNonOil: true });
+        await putJson(`/api/business-days/${encodeURIComponent(selectedDate.value)}/supplements/non_oil`, { amounts: { 现金: 0, 富友: 0, 易宝: 0, 会员卡: 0, 电汇: 0 }, cash_amount: 0, payment_method: "分项", manual_confirmed: true });
+        await loadPreview(selectedDate.value);
+        successNotice.value = "已人工确认本日无非油品销售。";
+      } catch (caught) { error.value = caught?.message || "确认失败。"; }
     }
     async function clearClassifiedCaliber() {
       if (!selectedDate.value) return;
       if (!window.confirm("确定清除已保存的分类收款明细吗？清除后本表恢复为订单推导预填，需要重新逐行核对并确认。")) return;
+      if (!(await guardNavigation())) return;
       busy.value = true;
       error.value = "";
       try {
@@ -625,6 +744,7 @@ const PreviewWorkbench = {
           const body = await response.json().catch(() => ({}));
           throw new Error(body.detail || "清除分类收款明细失败。");
         }
+        generationState.value = "stale";
         await loadPreview(selectedDate.value);
         successNotice.value = "已清除保存的分类收款明细，本表已恢复为订单推导预填。";
       } catch (caught) {
@@ -634,18 +754,18 @@ const PreviewWorkbench = {
       }
     }
     function display(value, format) { return formatValue(value, format); }
-    function setHotContainer(title, node) {
-      if (node) hotContainers.set(title, node);
-      else hotContainers.delete(title);
+    function setGridContainer(title, node) {
+      if (node) gridContainers.set(title, node);
+      else gridContainers.delete(title);
     }
-    function setActiveHotContainer(node) {
+    function setActiveGridContainer(node) {
       // Vue 在 v-if 切换/重新加载时会以 null 再次调用旧 ref。此时
       // activeBlock 可能已不存在，不能从响应式状态读取 activeBlock.title。
       if (!node) {
-        hotContainers.clear();
+        gridContainers.clear();
         return;
       }
-      setHotContainer(node.dataset.blockTitle, node);
+      setGridContainer(node.dataset.blockTitle, node);
     }
     function goTo(view) {
       window.PetrolAppBridge?.showView?.(view);
@@ -654,12 +774,13 @@ const PreviewWorkbench = {
       window.PetrolAppBridge?.openNav?.();
     }
     async function changeBusinessDate() {
-      window.PetrolAppBridge?.selectBusinessDate?.(selectedDate.value);
-      await loadPreview(selectedDate.value);
+      const date = selectedDate.value;
+      selectedDate.value = loadedDate;
+      if (await window.PetrolAppBridge?.selectBusinessDate?.(date)) await loadPreview(date);
     }
     function cellClass(cell, rowIndex) {
       const classes = [];
-      if (cell?.format !== "text") classes.push("htRight", "preview-number-cell");
+      if (cell?.format !== "text") classes.push("preview-align-right", "preview-number-cell");
       else classes.push("preview-wrap-cell");
       if (cell?.editable) classes.push("preview-editable-cell");
       if (cell?.dirty) classes.push("preview-dirty-cell");
@@ -671,7 +792,7 @@ const PreviewWorkbench = {
       return `${block.title} · ${block.rows?.[row]?.[0]?.value || "合计"} · ${block.headers?.[col] || "数值"}`;
     }
     function findCell(key) {
-      for (const block of blocks.value) {
+      for (const block of allBlocks()) {
         const cells = [...(block.rows || []), ...(block.total_row ? [block.total_row] : [])];
         for (let row = 0; row < cells.length; row += 1) {
           for (let col = 0; col < cells[row].length; col += 1) {
@@ -682,26 +803,42 @@ const PreviewWorkbench = {
       return null;
     }
     function restoreChange(key) {
-      if (["classified.structure", "tank.structure"].includes(key)) { loadPreview(selectedDate.value); return; }
+      if (["classified.structure", "tank.structure"].includes(key)) {
+        const prefix = key.split(".")[0];
+        stopGrids();
+        payload.value.handover[`${prefix}_block`] = JSON.parse(JSON.stringify(baselinePayload.handover[`${prefix}_block`]));
+        changes.value = changes.value.filter((change) => !change.key.startsWith(`${prefix}.`));
+        recomputeDerived(); nextTick(renderBlocks); return;
+      }
       const found = findCell(key);
-      if (!found || found.cell.key === "shift_cash") return;
+      if (!found) return;
       const baseline = baselineValues.get(key);
       found.cell.value = baseline;
+      found.cell.pending = baselineValues.get(`${key}:pending`) === true;
       found.cell.dirty = baselineValues.get(`${key}:dirty`) === true;
       const index = changes.value.findIndex((item) => item.key === key);
       if (index >= 0) changes.value.splice(index, 1);
-      hotInstances.get(found.block.title)?.setDataAtCell(found.row, found.col, baseline, "recompute");
-      recomputePaymentModel();
+      updateGridCells(found.block.title, [[found.row, found.col, baseline]]);
+      recomputeDerived();
     }
-    function undoChange(key) { restoreChange(key); }
-    function undoAll() {
-      if (changes.value.length && !window.confirm(`将丢弃 ${changes.value.length} 处未保存修改。`)) return;
-      if (changes.value.some((change) => ["classified.structure", "tank.structure"].includes(change.key))) { loadPreview(selectedDate.value); return; }
+    async function undoChange(key) { if (await commitActiveEditor()) restoreChange(key); }
+    async function undoAll() {
+      if (!(await commitActiveEditor())) return;
+      if (hasUnsaved.value && !window.confirm("将撤销全部未保存修改，恢复到本次载入的已保存数据。")) return;
+      if (hasFormDraft()) {
+        const forms = JSON.parse(baselineForms);
+        returnOilRows.value = forms.returnOil; shiftCashInput.value = forms.cash;
+        handoverPerson.value = forms.person; priceRows.value = forms.price;
+        classifiedImbalanceNote.value = forms.classifiedImbalanceNote; classifiedNote.value = forms.classifiedNote; classifiedRevisionReason.value = forms.classifiedRevisionReason;
+      }
+      if (changes.value.some((change) => ["classified.structure", "tank.structure"].includes(change.key))) {
+        stopGrids(); payload.value = JSON.parse(JSON.stringify(baselinePayload)); model.value = payload.value.payment; changes.value = []; recomputeDerived(); nextTick(renderBlocks); return;
+      }
       [...changes.value].reverse().forEach((change) => restoreChange(change.key));
     }
     function editableValues(prefixes) {
       const values = {};
-      blocks.value.forEach((block) => {
+      allBlocks().forEach((block) => {
         [...(block.rows || []), ...(block.total_row ? [block.total_row] : [])].flat().forEach((cell) => {
           if (cell?.key && prefixes.some((prefix) => cell.key === prefix || cell.key.startsWith(prefix))) {
             const parsed = parseAmount(cell.value);
@@ -721,12 +858,35 @@ const PreviewWorkbench = {
         const body = await response.json().catch(() => ({}));
         throw new Error(body.detail || "保存补录失败。");
       }
+      generationState.value = "stale";
     }
-    async function persistChanges() {
-      if (!selectedDate.value || !changes.value.length) return;
+    async function persistChanges(options = {}) {
+      if (!(await commitActiveEditor())) throw new Error(cellInputError.value);
+      if (!selectedDate.value || !hasUnsaved.value) return;
       busy.value = true;
       try {
         const date = encodeURIComponent(selectedDate.value);
+        if (hasFormDraft()) {
+          const baseline = JSON.parse(baselineForms);
+          if (baseline.cash !== shiftCashInput.value || baseline.person !== handoverPerson.value || JSON.stringify(baseline.returnOil) !== JSON.stringify(returnOilRows.value)) {
+            const data = { ...(payload.value?.supplements?.return_oil?.data || {}) };
+            if (baseline.cash !== shiftCashInput.value) {
+              data.cash_actual = parseAmount(shiftCashInput.value);
+              if (data.cash_actual === null) throw new Error("交班表现金金额无效。");
+            }
+            if (baseline.person !== handoverPerson.value) data.handover_person = handoverPerson.value.trim();
+            if (JSON.stringify(baseline.returnOil) !== JSON.stringify(returnOilRows.value)) {
+              data.rows = returnOilRows.value.map((row) => ({ oil: row.oil, liters: parseAmount(row.liters) }));
+              if (data.rows.some((row) => row.liters === null)) throw new Error("回罐升数需为非负数字。");
+            }
+            await putJson(`/api/business-days/${date}/supplements/return_oil`, data);
+          }
+          if (JSON.stringify(baseline.price) !== JSON.stringify(priceRows.value)) {
+            const rows = priceRows.value.map((row) => ({ ...row }));
+            if (!rows.length || rows.some((row) => ["unit_price", "today_volume", "previous_volume", "traffic_count", "cumulative_tons"].some((key) => parseAmount(row[key]) === null))) throw new Error("请完整填写每条快报明细。");
+            await putJson(`/api/business-days/${date}/supplements/price_detail`, { rows });
+          }
+        }
         const changedKeys = new Set(changes.value.map((item) => item.key));
         const reviewChanged = ["split.油品销售.现金", "split.油品销售.富友收款", "split.会员充值.现金", "split.会员充值.富友收款", "split.会员充值.充值退款"].some((key) => changedKeys.has(key));
         const nonOilChanged = [...changedKeys].some((key) => key.startsWith("split.非油品销售."));
@@ -747,7 +907,7 @@ const PreviewWorkbench = {
           [["现金", "split.非油品销售.现金"], ["富友", "split.非油品销售.富友收款"], ["易宝", "split.非油品销售.易宝收款"], ["会员卡", "split.非油品销售.本站会员卡消费"], ["电汇", "split.非油品销售.电汇"]].forEach(([name, key]) => {
             if (split[key] !== undefined && split[key] !== "" && Number.isFinite(Number(split[key]))) amounts[name] = Number(split[key]);
           });
-          await putJson(`/api/business-days/${date}/supplements/non_oil`, { amounts, cash_amount: Object.values(amounts).reduce((sum, value) => sum + value, 0), payment_method: "分项" });
+          await putJson(`/api/business-days/${date}/supplements/non_oil`, { amounts, cash_amount: Object.values(amounts).reduce((sum, value) => sum + value, 0), payment_method: "分项", manual_confirmed: options.confirmNonOil === true || Object.values(amounts).some((value) => value !== 0) });
         }
         if (changes.value.some((item) => item.key === "shift_cash")) {
           const cash = editableValues(["shift_cash"]).shift_cash;
@@ -769,6 +929,7 @@ const PreviewWorkbench = {
             body: JSON.stringify({ payload: { gun_rows: gunRows, tank_rows: tankRows.value } }),
           });
           if (!response.ok) throw new Error("油交接班表保存失败。");
+          generationState.value = "stale";
         }
         if (changes.value.some((item) => item.key.startsWith("price."))) {
           const rows = (payload.value?.sales?.price_block?.rows || []).map((row) => ({
@@ -778,8 +939,8 @@ const PreviewWorkbench = {
           if (rows.some((row) => !row.oil || Object.values(row).slice(1).some((value) => !Number.isFinite(value)))) throw new Error("快报明细存在未完成的字段。");
           await putJson(`/api/business-days/${date}/supplements/price_detail`, { rows });
         }
-        if (changes.value.some((item) => item.key.startsWith("classified."))) {
-          await putJson(`/api/business-days/${date}/supplements/classified_sales`, { rows: classifiedRowsPayload() });
+        if (changes.value.some((item) => item.key.startsWith("classified.")) || (hasFormDraft() && ["classifiedImbalanceNote", "classifiedNote", "classifiedRevisionReason"].some((key) => JSON.parse(baselineForms)[key] !== JSON.parse(formSnapshot())[key]))) {
+          await putJson(`/api/business-days/${date}/supplements/classified_sales`, classifiedSaveData(false));
         }
         await loadPreview(selectedDate.value);
         if (nonOilChanged) {
@@ -801,8 +962,9 @@ const PreviewWorkbench = {
       }
     }
     async function saveChanges() {
-      if (!selectedDate.value || !changes.value.length) return;
-      if (!todayMode && !window.confirm(`将保存 ${changes.value.length} 处修改，并写入对应补录记录。`)) return;
+      if (!(await commitActiveEditor())) return;
+      if (!selectedDate.value || !hasUnsaved.value) return;
+      if (!todayMode && !window.confirm(`将保存全部未保存修改，并写入对应补录记录。`)) return;
       try {
         await persistChanges();
       } catch {
@@ -827,12 +989,16 @@ const PreviewWorkbench = {
         const body = await response.json().catch(() => ({}));
         throw new Error(body.detail || (mode === "formal" ? "正式报表生成失败。" : "预览报表生成失败。"));
       }
-      return response.json();
+      const body = await response.json();
+      if (mode === "formal") generationState.value = "generated";
+      return body;
     }
     async function downloadPreview() {
+      if (!(await commitActiveEditor())) return;
       if (!selectedDate.value) return;
       busy.value = true;
       try {
+        if (hasUnsaved.value) await persistChanges();
         const body = await postReport("preview");
         const paymentFile = (body.files || []).find((item) => item.type === "payment_detail") || (body.files || [])[0];
         if (!paymentFile?.download_url) throw new Error("预览报表没有可下载文件。");
@@ -844,8 +1010,9 @@ const PreviewWorkbench = {
       }
     }
     async function generateFormal() {
+      if (!(await commitActiveEditor())) return;
       if (!selectedDate.value || !canGenerateFormal.value) return;
-      const unsaved = changes.value.length;
+      const unsaved = changes.value.length + (hasFormDraft() ? 1 : 0);
       const reviewMissing = missingRequirements.value.some((item) => item.key === "payment_review");
       const otherMissing = missingRequirements.value.filter((item) => item.key !== "payment_review").length;
       const lines = ["请确认所有修改已核对完毕，即将生成正式报表。"];
@@ -866,6 +1033,7 @@ const PreviewWorkbench = {
           window.setTimeout(() => triggerDownload(file.download_url, file.filename), index * 400);
         });
         await loadPreview(selectedDate.value);
+        generationState.value = "generated";
         successNotice.value = (body.warnings || []).length
           ? `正式报表已生成并开始下载（${(body.files || []).length} 个文件）；油品/充值现金·富友暂按系统参考值，报表已保留未对账提醒。`
           : `正式报表已生成并开始下载（${(body.files || []).length} 个文件）；如需调整，修改保存后可再次生成。`;
@@ -908,6 +1076,61 @@ const PreviewWorkbench = {
       else changes.value.unshift(entry);
       descriptor.dirty = true;
     }
+    function recomputeDerived() {
+      recomputePaymentModel();
+      if (changes.value.some((change) => change.key.startsWith("classified."))) recomputeClassifiedModel();
+      else {
+        const block = payload.value?.handover?.classified_block;
+        const baseline = baselinePayload?.handover?.classified_block;
+        if (block && baseline && block.rows.length === baseline.rows.length) {
+          block.rows.forEach((row, r) => row.forEach((cell, c) => { if (!cell.editable) cell.value = baseline.rows[r][c].value; }));
+          if (block.total_row) block.total_row.forEach((cell, c) => { cell.value = baseline.total_row[c].value; });
+          if (baselinePayload.handover.classified_caliber) payload.value.handover.classified_caliber = JSON.parse(JSON.stringify(baselinePayload.handover.classified_caliber));
+          updateGridCells(block.title, [...block.rows, ...(block.total_row ? [block.total_row] : [])].flatMap((row, r) => row.map((cell, c) => [r, c, cell.value])));
+        }
+      }
+      const price = payload.value?.sales?.price_block;
+      price?.rows.forEach((row, r) => {
+        const base = baselinePayload?.sales?.price_block?.rows[r];
+        const today = parseAmount(row[2]?.value), previous = parseAmount(row[4]?.value);
+        if (row[5]) row[5].value = today !== null && previous !== null ? Math.round((today - previous) * 100) / 100 : base?.[5]?.value;
+        const density = Number(payload.value?.sales?.meta?.density?.[row[0]?.value]);
+        if (row[3]) row[3].value = density > 0 && today !== null ? Math.round(today * density / 1000 * 10000) / 10000
+          : row[0]?.value === base?.[0]?.value && today === Number(base?.[2]?.value) ? base?.[3]?.value : "保存后重算";
+      });
+      if (price) updateGridCells(price.title, price.rows.flatMap((row, r) => [3, 5].map((c) => [r, c, row[c]?.value])));
+      syncTankRowsFromBlock();
+      const tanks = payload.value?.handover?.tank_block;
+      if (tanks) {
+        const groups = new Map();
+        tanks.rows.filter((row) => row[0]?.value !== "品种合计").forEach((row) => {
+          const oil = row[1]?.value === "柴油" ? "0#" : row[1]?.value;
+          if (!groups.has(oil)) groups.set(oil, []);
+          groups.get(oil).push(row);
+        });
+        tanks.rows.forEach((row) => {
+          const oil = row[1]?.value === "柴油" ? "0#" : row[1]?.value;
+          const rows = groups.get(oil) || [];
+          const aggregate = row[0]?.value === "品种合计";
+          if (!aggregate && rows.length > 1) { if (row[9]) row[9].value = "按品种汇总"; if (row[10]) row[10].value = "按品种汇总"; return; }
+          const complete = rows.length && rows.every((item) => parseAmount(item[4]?.value) !== null && parseAmount(item[8]?.value) !== null);
+          if (aggregate) [4, 5, 6, 8].forEach((col) => { row[col].value = complete ? Math.round(rows.reduce((sum, item) => sum + (parseAmount(item[col]?.value, col === 6) || 0), 0) * 100) / 100 : "待录入"; });
+          const salesRow = payload.value?.sales?.summary_block?.rows?.find((item) => item[0]?.value === oil);
+          const sales = parseAmount(salesRow?.[1]?.value);
+          if (row[9]) row[9].value = complete && sales !== null ? Math.round((rows.reduce((sum, item) => sum + (parseAmount(item[4]?.value) || 0) + (parseAmount(item[5]?.value) || 0) + (parseAmount(item[6]?.value, true) || 0), 0) - sales) * 100) / 100 : "保存后重算";
+          if (row[10]) row[10].value = typeof row[9]?.value === "number" ? Math.round((row[9].value - rows.reduce((sum, item) => sum + Number(item[8].value), 0)) * 100) / 100 : "待录入";
+        });
+        updateGridCells(tanks.title, tanks.rows.flatMap((row, r) => row.map((cell, c) => [r, c, cell.value])));
+      }
+      const block = payload.value?.handover?.gun_block;
+      if (block) {
+        block.rows.forEach((row) => { if (row[5]) row[5].value = Math.round(((parseAmount(row[4]?.value) || 0) - (parseAmount(row[3]?.value) || 0)) * 100) / 100; });
+        if (block.total_row?.[5]) block.total_row[5].value = Math.round(block.rows.reduce((sum, row) => sum + (Number(row[5]?.value) || 0), 0) * 100) / 100;
+        const totals = payload.value.handover.gun_totals;
+        if (totals) { totals.revised_volume = block.total_row?.[5]?.value || 0; totals.revision_delta = Math.round((totals.revised_volume - totals.original_volume) * 100) / 100; }
+        updateGridCells(block.title, [...block.rows, ...(block.total_row ? [block.total_row] : [])].map((row, i) => [i, 5, row[5]?.value]));
+      }
+    }
     function recomputeClassifiedModel() {
       const handover = payload.value?.handover;
       const block = handover?.classified_block;
@@ -929,14 +1152,16 @@ const PreviewWorkbench = {
       }
       const caliber = handover.classified_caliber;
       if (caliber) {
+        caliber.amount_source = "草稿试算：渠道升数×单价（保存不等于确认）";
+        caliber.row_channel_deltas = block.rows.map((row) => Math.round((row.slice(5, 10).reduce((sum, cell) => sum + numeric(cell), 0) - numeric(row[4])) * 100) / 100);
+        caliber.channel_volume_delta = Math.round(caliber.row_channel_deltas.reduce((sum, delta) => sum + delta, 0) * 100) / 100;
         caliber.walk_volume = block.total_row?.[2]?.value || 0;
         caliber.returned = block.total_row?.[3]?.value || 0;
         caliber.net_volume = block.total_row?.[4]?.value || 0;
         caliber.meter_delta = Math.round(((Number(caliber.meter_volume) || 0) - caliber.walk_volume) * 100) / 100;
         caliber.order_delta = Math.round((caliber.net_volume - (Number(caliber.order_net_volume) || 0)) * 100) / 100;
       }
-      const hot = hotInstances.get(block.title);
-      if (hot) {
+      if (gridInstances.has(block.title)) {
         const updates = [];
         block.rows.forEach((row, rowIndex) => {
           [2, 10, 11, 12, 13, 14].forEach((colIndex) => updates.push([rowIndex, colIndex, row[colIndex].value]));
@@ -944,12 +1169,12 @@ const PreviewWorkbench = {
         if (block.total_row) {
           block.total_row.forEach((cell, colIndex) => updates.push([block.rows.length, colIndex, cell.value]));
         }
-        if (updates.length) hot.setDataAtCell(updates, "recompute");
+        if (updates.length) updateGridCells(block.title, updates);
       }
     }
     function recomputePaymentModel() {
       const payment = payload.value?.payment;
-      if (!payment || activeReport.value !== "payment") return;
+      if (!payment?.split_block || !payment?.summary_block) return;
       const splitRows = payment.split_block.rows || [];
       const summaryRows = payment.summary_block.rows || [];
       const refundIndex = payment.split_block.headers?.indexOf("充值退款") ?? -1;
@@ -984,290 +1209,418 @@ const PreviewWorkbench = {
       payment.summary_cards[2].value = summaryRows[1]?.[5]?.value || 0;
       payment.meta.fuel_amount_delta = summaryRows[0]?.[6]?.value || 0;
       notice.value = buildNotice({ ...payload.value, payment });
-      const summaryHot = hotInstances.get(payment.summary_block.title);
-      if (summaryHot) {
+      if (gridInstances.has(payment.summary_block.title)) {
         const updates = [];
         [...summaryRows, totalRow].forEach((row, rowIndex) => row.forEach((cell, colIndex) => updates.push([rowIndex, colIndex, cell.value])));
-        if (updates.length) summaryHot.setDataAtCell(updates, "recompute");
+        if (updates.length) updateGridCells(payment.summary_block.title, updates);
       }
-      const splitHot = hotInstances.get(payment.split_block.title);
-      if (splitHot && splitTotal) {
-        splitHot.setDataAtCell(splitTotal.map((cell, colIndex) => [splitRows.length, colIndex, cell.value]), "recompute");
+      if (gridInstances.has(payment.split_block.title) && splitTotal) {
+        updateGridCells(payment.split_block.title, splitTotal.map((cell, colIndex) => [splitRows.length, colIndex, cell.value]));
       }
     }
-    function trafficMergeRanges(blockCells, headers = []) {
-      if (!blockCells?.length || !blockCells[0]?.length) return [];
-      const mergeColumns = ["车流量", "累计吨数/T"]
-        .map((header) => headers.indexOf(header))
+    function isOilDescriptor(descriptor) {
+      return descriptor?.key?.endsWith(".oil")
+        && ["classified.", "tank.", "gun.", "price."].some((prefix) => descriptor.key.startsWith(prefix));
+    }
+    function priceGroupMetadata(block) {
+      const metadata = new Map();
+      if (block !== activeReportModel.value?.price_block) return metadata;
+      const groupColumns = ["车流量", "累计吨数/T"]
+        .map((header) => block.headers?.indexOf(header) ?? -1)
         .filter((col) => col >= 0);
-      if (!mergeColumns.length) return [];
-      const ranges = [];
       let start = 0;
-      for (let row = 1; row <= blockCells.length; row += 1) {
-        const sameOil = row < blockCells.length && blockCells[row]?.[0]?.value === blockCells[start]?.[0]?.value;
-        if (!sameOil) {
-          if (row - start > 1) {
-            mergeColumns.forEach((col) => ranges.push({ row: start, col, rowspan: row - start, colspan: 1 }));
-          }
-          start = row;
+      const rows = block.rows || [];
+      for (let row = 1; row <= rows.length; row += 1) {
+        const sameOil = row < rows.length && rows[row]?.[0]?.value === rows[start]?.[0]?.value;
+        if (sameOil) continue;
+        const rowIndexes = Array.from({ length: row - start }, (_, offset) => start + offset);
+        if (rowIndexes.length > 1) {
+          groupColumns.forEach((col) => rowIndexes.forEach((rowIndex, offset) => {
+            metadata.set(`${rowIndex}:${col}`, {
+              role: offset === 0 ? "first" : "continuation",
+              span: rowIndexes.length,
+              rowIndexes,
+            });
+          }));
         }
+        start = row;
       }
-      return ranges;
+      return metadata;
     }
-    function resizeHotInstances() {
-      hotInstances.forEach((instance, title) => {
-        const container = hotContainers.get(title);
-        if (!container?.clientWidth) return;
-        try {
-          instance.updateSettings({ width: container.clientWidth });
-          instance.refreshDimensions();
-        } catch { /* 已销毁则忽略 */ }
+    function updateGridCells(title, updates) {
+      const table = gridInstances.get(title);
+      if (!table || !updates?.length) return;
+      const targetBlock = allBlocks().find((item) => item?.title === title);
+      const targetCells = targetBlock
+        ? [...(targetBlock.rows || []), ...(targetBlock.total_row ? [targetBlock.total_row] : [])]
+        : [];
+      const patches = new Map();
+      updates.forEach(([row, col, value]) => {
+        const id = targetCells[row] ? rowId(targetCells[row]) : null;
+        const renderedRow = table.getRows().find((item) => item.getData()?.id === id);
+        if (!renderedRow) return;
+        if (!patches.has(id)) patches.set(id, { id });
+        patches.get(id)[`c${col}`] = value;
+
+      });
+      if (patches.size) table.updateData([...patches.values()]).catch(() => { /* 切换页签时表格可能已销毁 */ });
+    }
+    function selectGridRow(table, rowIndex) {
+      if (!table || rowIndex < 0) return;
+      try {
+        const row = table.getRows().find((item) => item.getData()?.__rowIndex === rowIndex);
+        if (!row) return;
+        table.getRows().forEach((item) => item.getElement().classList.remove("preview-grid-active-row"));
+        row.getElement().classList.add("preview-grid-active-row");
+        table.scrollToRow(row, "center", false).catch(() => {});
+      } catch { /* 切换页签时表格可能已销毁 */ }
+    }
+    function resizeGridInstances() {
+      gridInstances.forEach((instance, title) => {
+        if (!gridContainers.get(title)?.clientWidth) return;
+        try { instance.redraw(true); } catch { /* 已销毁则忽略 */ }
       });
     }
     function renderBlocks() {
       // 先确认当前区块存在再销毁旧表格：跳转目标页签在当前报表下不存在时
       // （例如从销售日报点“去拆分表”），不能把工作区清成空白。
       const block = activeBlock.value;
-      if (!activeReportModel.value || !window.Handsontable || !block) return;
-      hotInstances.forEach((instance) => instance.destroy());
-      hotInstances.clear();
-      // 一次只渲染当前区块：一屏一张关键表，避免信息过载
-      [block].forEach((block) => {
-        const container = hotContainers.get(block.title);
-        if (!container) return;
-        const isClassifiedBlock = activeReport.value === "handover"
-          && activeSection.value === "classified"
-          && block === activeReportModel.value?.classified_block;
-        const cells = [...(block.rows || []), ...(block.total_row ? [block.total_row] : [])];
-        cells.flat().forEach((cell) => {
-          if (!cell?.key || baselineValues.has(cell.key)) return;
-          baselineValues.set(cell.key, cell.value);
-          baselineValues.set(`${cell.key}:dirty`, Boolean(cell.dirty));
-        });
-        const data = cells.map((row) => row.map((cell) => cell.value));
-        const totalIndex = block.total_row ? data.length - 1 : -1;
-        // 宽表（支付方式拆分 13 列等）用紧凑字号，尽量整表放下、减少横向滚动
-        const isWideBlock = (block.headers?.length || 0) > 8;
-        const tableRowHeight = isWideBlock ? 54 : 64;
-        container.classList.toggle("preview-hot-wide", isWideBlock);
-        const hot = new window.Handsontable(container, {
-          data,
-          dataSchema: cells[0]?.map((cell) => cell.value ?? null),
-          colHeaders: block.headers,
-          rowHeaders: isClassifiedBlock,
-          rowHeaderWidth: isClassifiedBlock ? 104 : 50,
-          // 分类明细左侧“＋/－/序号”由 Handsontable 的固定行头叠层渲染。
-          // 显式给数据区和行头共用同一行高，避免叠层按内容算成 52px、
-          // 数据区按 CSS 算成 54px 后横线逐行错开。
-          rowHeights: isClassifiedBlock ? tableRowHeight : undefined,
-          width: "100%",
-          // 行高 64px + 表头约 65px + 横向滚动条余量（否则出现横向条时会多出一条多余的纵向滚动条）；
-          // 超出 720px 由表格自身滚动
-          height: Math.min(720, 66 + data.length * 65 + 18),
-          stretchH: "all",
-          manualColumnResize: true,
-          copyPaste: true,
-          pasteMode: "overwrite",
-          licenseKey: "non-commercial-and-evaluation",
-          mergeCells: block === activeReportModel.value?.price_block ? trafficMergeRanges(cells, block.headers) : [],
-          cells(row, col) {
-            const descriptor = cells[row]?.[col] || {};
-            return {
-              readOnly: !descriptor.editable,
-              className: `${cellClass(descriptor, row === totalIndex ? -1 : row)} ${descriptor.format !== "text" ? "htRight" : ""}`,
-              numericFormat: descriptor.format !== "text" ? { pattern: descriptor.format === "count" ? "0,0" : "0,0.00" } : undefined,
-              // 数值型只读格（合计行等）也用 numeric 类型，千分位格式才会生效
-              type: descriptor.key?.endsWith(".oil") && ["classified.", "tank.", "gun."].some((prefix) => descriptor.key.startsWith(prefix))
-                ? "dropdown"
-                : descriptor.format !== "text" && (descriptor.editable || typeof descriptor.value === "number") ? "numeric" : undefined,
-              source: descriptor.key?.endsWith(".oil") && ["classified.", "tank.", "gun."].some((prefix) => descriptor.key.startsWith(prefix)) ? ["92#", "95#", "0#"] : undefined,
-              strict: descriptor.key?.endsWith(".oil") && ["classified.", "tank.", "gun."].some((prefix) => descriptor.key.startsWith(prefix)),
-              allowInvalid: false,
-              // 油品下拉固定展示全部三个品种；三行无需滚动，鼠标和方向键均可直接选择
-              visibleRows: 3,
-              validator(value, callback) {
-                if (descriptor.format === "text") {
-                  const valid = Boolean(String(value ?? "").trim());
-                  if (!valid && !descriptor.pending) cellInputError.value = `${descriptorLabel(block, row, col)}不能为空。`;
-                  callback(valid);
-                  return;
-                }
-                // 原本待录入的空值允许保留；已有值被清空会在 beforeChange 恢复。
-                if (value === "" || value === null || value === undefined) { callback(true); return; }
-                const valid = parseAmount(value, descriptor.allow_negative) !== null;
-                if (!valid) {
-                  cellInputError.value = descriptor.allow_negative
-                    ? `${descriptorLabel(block, row, col)}只能输入数字。`
-                    : `${descriptorLabel(block, row, col)}只能输入大于等于 0 的数字。`;
-                }
-                callback(valid);
-              },
-            };
-          },
-          beforeChange(changeList, source) {
-            if (!changeList || source === "loadData" || source === "recompute") return;
-            let restored = false;
-            changeList.forEach((change) => {
-              const [row, col, oldValue, newValue] = change;
-              const descriptor = cells[row]?.[col];
-              const isEmpty = newValue === "" || newValue === null || newValue === undefined;
-              if (!descriptor?.editable || descriptor.pending || !isEmpty) return;
-              // 已有值被全选删除但没有填入新值时，退出编辑即恢复本次编辑前的值。
-              change[3] = oldValue;
-              restored = true;
-            });
-            if (restored) cellInputError.value = "";
-          },
-          beforePaste(pasteData) {
-            pasteData.forEach((row) => row.forEach((value, index) => {
-              if (typeof value === "string") row[index] = value.trim().replace(/，/g, ",");
-            }));
-          },
-          afterChange(changeList, source) {
-            if (!changeList || source === "loadData" || source === "recompute") return;
-            let changed = false;
-            const changedDescriptors = [];
-            changeList.forEach(([row, col, oldValue, newValue]) => {
-              const descriptor = cells[row]?.[col];
-              if (!descriptor?.editable || oldValue === newValue) return;
-              const wasPending = Boolean(descriptor.pending);
-              const isText = descriptor.format === "text";
-              const isEmpty = newValue === "" || newValue === null || newValue === undefined;
-              const parsed = isText ? String(newValue ?? "").trim() : (isEmpty ? "" : parseAmount(newValue, descriptor.allow_negative));
-              if ((!isText && parsed === null) || (isText && !parsed && !isEmpty)) return;
-              descriptor.value = parsed;
-              descriptor.pending = isEmpty;
-              updateChange(descriptor, descriptorLabel(block, row, col), parsed, wasPending);
-              changedDescriptors.push({ descriptor, row, col });
-              changed = true;
-            });
-            if (!changed) return;
-            cellInputError.value = "";
-            changedDescriptors.forEach(({ descriptor, row, col }) => {
-              if (descriptor.key?.startsWith("tank.")) syncTankRowsFromBlock();
-              if (descriptor.key?.startsWith("gun.") && (col === 3 || col === 4)) {
-                const gunRow = block.rows?.[row];
-                if (gunRow) {
-                  const start = parseAmount(gunRow[3]?.value) ?? 0;
-                  const end = parseAmount(gunRow[4]?.value) ?? 0;
-                  gunRow[5].value = Math.round((end - start) * 100) / 100;
-                  hot.setDataAtCell(row, 5, gunRow[5].value, "recompute");
-                }
-              }
-            });
-            if (activeReport.value === "handover" && activeSection.value === "classified") recomputeClassifiedModel();
-            if (activeReport.value === "payment") recomputePaymentModel();
-            // 不在 afterChange 调用栈中同步强制重绘。旧版 Handsontable 在部分
-            // Firefox/低性能机器上会因此抢走编辑器焦点，表现为数字要重复输入。
-            requestAnimationFrame(() => {
-              try { hot.render(); } catch { /* 表格已切换时忽略 */ }
-            });
-          },
-          afterOnCellMouseUp(event, coords) {
-            const descriptor = cells[coords.row]?.[coords.col];
-            if (!descriptor?.editable || event.button !== 0) return;
-            // 必须等 Handsontable 完成 mouseup/选区监听后再聚焦编辑器，否则 6.2.2
-            // 会把焦点抢回隐藏的 CopyPaste textarea，造成首个或整段数字丢失。
-            window.setTimeout(() => {
-              try {
-                hot.listen();
-                const editor = hot.getActiveEditor();
-                const currentValue = descriptor.value;
-                // Handsontable 6.2.2 在延迟 beginEditing() 时不会自行恢复原值，
-                // 编辑器会以空字符串打开；用户即使未输入，Enter/失焦也会把原值清空。
-                // 某些浏览器下编辑器在此时已经打开，因此除了传入初始值，还要在
-                // 非待录入单元格的编辑框为空时显式恢复，保证单击本身不修改数据。
-                if (editor && !editor.isOpened()) {
-                  editor.beginEditing(currentValue);
-                }
-                if (editor && !descriptor.pending && currentValue !== "" && currentValue !== null && currentValue !== undefined
-                  && String(editor.getValue?.() ?? "") === "") {
-                  editor.setValue(String(currentValue));
-                }
-                editor?.focus?.();
-                editor?.TEXTAREA?.select?.();
-              } catch { /* 快速切换页签时表格可能已经销毁 */ }
-            }, 0);
-          },
-          afterSelectionEnd(row) {
-            if (activeReport.value === "handover" && activeSection.value === "classified") {
-              classifiedSelectedRow.value = row >= 0 && row < (block.rows || []).length ? row : -1;
-            }
-            if (activeReport.value === "handover" && activeSection.value === "tanks") {
-              tankSelectedRow.value = row >= 0 && row < (block.rows || []).length && block.rows[row]?.[0]?.value !== "品种合计" ? row : -1;
-            }
-          },
-          afterGetRowHeader(row, th) {
-            if (!isClassifiedBlock || row < 0) return;
-            while (th.firstChild) th.removeChild(th.firstChild);
-            th.classList.add("preview-insert-row-header");
-            if (row >= (block.rows || []).length) {
-              th.classList.add("preview-insert-row-total");
-              th.textContent = "合计";
-              th.setAttribute("aria-label", "合计行");
-              return;
-            }
-            th.classList.remove("preview-insert-row-total");
-            const wrap = document.createElement("span");
-            wrap.className = "preview-row-insert-wrap";
-            const button = document.createElement("button");
-            button.type = "button";
-            button.className = "preview-row-insert-button";
-            button.textContent = "+";
-            button.title = `在第 ${row + 1} 行下方插入新价档`;
-            button.setAttribute("aria-label", button.title);
-            button.addEventListener("mousedown", (event) => {
-              event.preventDefault();
-              event.stopPropagation();
-            });
-            button.addEventListener("click", (event) => {
-              event.preventDefault();
-              event.stopPropagation();
-              insertClassifiedRowAfter(row);
-            });
-            const removeButton = document.createElement("button");
-            removeButton.type = "button";
-            removeButton.className = "preview-row-remove-button";
-            removeButton.textContent = "−";
-            removeButton.disabled = block.rows.length <= 1;
-            removeButton.title = removeButton.disabled ? "分类收款明细至少保留一行" : `删除第 ${row + 1} 行价档`;
-            removeButton.setAttribute("aria-label", removeButton.title);
-            removeButton.addEventListener("mousedown", (event) => {
-              event.preventDefault();
-              event.stopPropagation();
-            });
-            removeButton.addEventListener("click", (event) => {
-              event.preventDefault();
-              event.stopPropagation();
-              if (!removeButton.disabled) removeClassifiedRowAt(row);
-            });
-            const number = document.createElement("span");
-            number.className = "preview-row-number";
-            number.textContent = String(row + 1);
-            wrap.appendChild(button);
-            wrap.appendChild(removeButton);
-            wrap.appendChild(number);
-            th.appendChild(wrap);
-          },
-          afterRenderer(td, row, col) {
-            const descriptor = cells[row]?.[col];
-            if (!descriptor) return;
-            const editableHint = descriptor.editable ? "；可编辑，输入后按 Enter 确认" : "；系统派生值，只读";
-            td.title = `${descriptor.source ? `来源：${descriptor.source}` : "来源：报表模型"}${editableHint}`;
-            td.setAttribute("aria-label", `${descriptorLabel(block, row, col)}，当前值 ${descriptor.value ?? "待录入"}，${td.title}`);
-            if (descriptor.pending && (td.textContent === "" || td.textContent === null || td.textContent === "待录入")) td.textContent = "待录入";
-          },
-        });
-        hotInstances.set(block.title, hot);
-        // 侧栏开合/视图切换可能让初始化时的容器宽度过期：下一帧再校准一次，
-        // 避免表头与表体视口宽度不一致（表头露出、表体被裁）。
-        requestAnimationFrame(() => {
-          try {
-            hot.updateSettings({ width: container.clientWidth });
-            hot.refreshDimensions();
-          } catch { /* 已销毁则忽略 */ }
-        });
+      if (!activeReportModel.value || !block) return;
+      stopGrids();
+      const container = gridContainers.get(block.title);
+      if (!container) return;
+      const isClassifiedBlock = activeReport.value === "handover"
+        && activeSection.value === "classified"
+        && block === activeReportModel.value?.classified_block;
+      const cells = [...(block.rows || []), ...(block.total_row ? [block.total_row] : [])];
+      cells.flat().forEach((cell) => {
+        if (!cell?.key || baselineValues.has(cell.key)) return;
+        baselineValues.set(cell.key, cell.value);
+        baselineValues.set(`${cell.key}:dirty`, Boolean(cell.dirty));
       });
+      const totalIndex = block.total_row ? cells.length - 1 : -1;
+      const isWideBlock = (block.headers?.length || 0) > 8;
+      const tableRowHeight = isWideBlock ? 46 : 52;
+      const groupMetadata = priceGroupMetadata(block);
+      const hasGroupedRows = groupMetadata.size > 0;
+      container.classList.toggle("preview-grid-wide", isWideBlock);
+      container.classList.toggle("preview-grid-grouped", hasGroupedRows);
+      container.style.setProperty("--preview-grid-row-height", `${tableRowHeight}px`);
+      const data = cells.map((row, rowIndex) => {
+        const record = { id: rowId(row), __rowIndex: rowIndex, __total: rowIndex === totalIndex, __descriptors: row, __groups: {} };
+        row.forEach((cell, colIndex) => {
+          record[`c${colIndex}`] = cell.value;
+          const group = groupMetadata.get(`${rowIndex}:${colIndex}`);
+          if (group) record.__groups[`c${colIndex}`] = group;
+        });
+        return record;
+      });
+      const descriptorFor = (cell) => {
+        const record = cell.getRow().getData();
+        const col = Number(cell.getField().slice(1));
+        return { descriptor: record.__descriptors?.[col] || {}, row: record.__rowIndex, col, record };
+      };
+      const clearCellStateClasses = (element) => {
+        ["preview-number-cell", "preview-wrap-cell", "preview-editable-cell", "preview-dirty-cell", "preview-pending-cell", "preview-total-cell", "preview-align-right", "preview-group-first", "preview-group-continuation"]
+          .forEach((name) => element.classList.remove(name));
+      };
+      const formatter = (cell) => {
+        const { descriptor, row, col, record } = descriptorFor(cell);
+        const element = cell.getElement();
+        clearCellStateClasses(element);
+        cellClass(descriptor, row === totalIndex ? -1 : row).split(" ").filter(Boolean).forEach((name) => element.classList.add(name));
+        const group = record.__groups?.[`c${col}`];
+        if (group) element.classList.add(group.role === "first" ? "preview-group-first" : "preview-group-continuation");
+        const editableHint = descriptor.editable && group?.role !== "continuation" ? "；可编辑，输入后按 Enter 确认" : "；系统派生值，只读";
+        element.title = `${descriptor.source ? `来源：${descriptor.source}` : "来源：报表模型"}${editableHint}`;
+        element.setAttribute("aria-label", `${descriptorLabel(block, row, col)}，当前值 ${descriptor.value ?? "待录入"}，${element.title}`);
+        const currentValue = cell.getValue();
+        const value = descriptor.pending && (currentValue === "" || currentValue == null || currentValue === "待录入")
+          ? "待录入"
+          : formatValue(currentValue, descriptor.format);
+        const output = document.createElement("span");
+        output.className = group?.role === "first" ? "preview-group-span" : "preview-cell-value";
+        if (group?.role === "first") {
+          output.style.height = `${group.span * tableRowHeight}px`;
+          output.classList.toggle("preview-group-span-editable", Boolean(descriptor.editable));
+        }
+        output.textContent = group?.role === "continuation" ? "" : value;
+        return output;
+      };
+      const validator = (cell, value) => {
+        const { descriptor, row, col } = descriptorFor(cell);
+        if (!descriptor.editable) return true;
+        const isEmpty = value === "" || value === null || value === undefined;
+        if (descriptor.format === "text") {
+          const valid = Boolean(String(value ?? "").trim());
+          if (!valid) cellInputError.value = `${descriptorLabel(block, row, col)}不能为空。`;
+          return valid;
+        }
+        // 原本待录入的空值可继续留空；已有值被清空时 Tabulator 的 blocking
+        // 校验会取消提交并保留原值。
+        if (isEmpty) {
+          if (descriptor.pending) return true;
+          cellInputError.value = `${descriptorLabel(block, row, col)}不能为空，只能输入数字。`;
+          return false;
+        }
+        const valid = parseAmount(value, descriptor.allow_negative) !== null;
+        if (!valid) {
+          cellInputError.value = descriptor.allow_negative
+            ? `${descriptorLabel(block, row, col)}只能输入数字。`
+            : `${descriptorLabel(block, row, col)}只能输入大于等于 0 的数字。`;
+        }
+        return valid;
+      };
+      const cellEdited = (cell) => {
+        const { descriptor, row, col, record } = descriptorFor(cell);
+        if (!descriptor.editable || cell.getOldValue() === cell.getValue()) return;
+        const wasPending = Boolean(descriptor.pending);
+        const isText = descriptor.format === "text";
+        const value = cell.getValue();
+        const isEmpty = value === "" || value === null || value === undefined;
+        const parsed = isText ? String(value ?? "").trim() : (isEmpty ? "" : parseAmount(value, descriptor.allow_negative));
+        if ((!isText && parsed === null) || (isText && !parsed)) return;
+        const group = record.__groups?.[`c${col}`];
+        const affectedRows = group?.role === "first" ? group.rowIndexes : [row];
+        affectedRows.forEach((rowIndex) => {
+          const affected = cells[rowIndex]?.[col];
+          if (!affected?.editable) return;
+          const affectedWasPending = Boolean(affected.pending);
+          affected.value = parsed;
+          affected.pending = isEmpty;
+          updateChange(affected, descriptorLabel(block, rowIndex, col), parsed, affectedWasPending);
+          const renderedRow = table.getRows().find((item) => item.getData()?.__rowIndex === rowIndex);
+
+        });
+        updateGridCells(block.title, affectedRows.map((rowIndex) => [rowIndex, col, parsed]));
+        cellInputError.value = "";
+        if (descriptor.key?.startsWith("tank.")) syncTankRowsFromBlock();
+        if (descriptor.key?.startsWith("gun.") && (col === 3 || col === 4)) {
+          const gunRow = block.rows?.[row];
+          if (gunRow) {
+            const start = parseAmount(gunRow[3]?.value) ?? 0;
+            const end = parseAmount(gunRow[4]?.value) ?? 0;
+            gunRow[5].value = Math.round((end - start) * 100) / 100;
+            updateGridCells(block.title, [[row, 5, gunRow[5].value]]);
+          }
+        }
+        recomputeDerived();
+      };
+      const makeRowHeader = (cell) => {
+        const record = cell.getRow().getData();
+        const row = record.__rowIndex;
+        const element = cell.getElement();
+        element.classList.add("preview-insert-row-header");
+        if (record.__total) {
+          element.classList.add("preview-insert-row-total");
+          element.setAttribute("aria-label", "合计行");
+          return "合计";
+        }
+        element.classList.remove("preview-insert-row-total");
+        const wrap = document.createElement("span");
+        wrap.className = "preview-row-insert-wrap";
+        const button = document.createElement("button");
+        button.type = "button";
+        button.className = "preview-row-insert-button";
+        button.textContent = "+";
+        button.title = `在第 ${row + 1} 行下方插入新价档`;
+        button.setAttribute("aria-label", button.title);
+        // Keep focus in the editor until the action commits it explicitly. A
+        // native mousedown blur reformats the row header, detaching this button
+        // before mouseup/click, so the user's first insertion would disappear.
+        button.addEventListener("mousedown", (event) => {
+          if (event.button !== 0) return;
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          // Execute on press: committing the editor can rebuild this header
+          // before a click is delivered. Keyboard activation still uses click.
+          insertClassifiedRowAfter(row);
+        });
+        button.addEventListener("click", (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          if (event.detail === 0) insertClassifiedRowAfter(row);
+        });
+        const removeButton = document.createElement("button");
+        removeButton.type = "button";
+        removeButton.className = "preview-row-remove-button";
+        removeButton.textContent = "−";
+        removeButton.disabled = block.rows.length <= 1;
+        removeButton.title = removeButton.disabled ? "分类收款明细至少保留一行" : `删除第 ${row + 1} 行价档`;
+        removeButton.setAttribute("aria-label", removeButton.title);
+        removeButton.addEventListener("mousedown", (event) => {
+          if (event.button !== 0) return;
+          event.preventDefault();
+          event.stopImmediatePropagation();
+          if (!removeButton.disabled) removeClassifiedRowAt(row);
+        });
+        removeButton.addEventListener("click", (event) => {
+          event.preventDefault();
+          event.stopPropagation();
+          if (event.detail === 0 && !removeButton.disabled) removeClassifiedRowAt(row);
+        });
+        const number = document.createElement("span");
+        number.className = "preview-row-number";
+        number.textContent = String(row + 1);
+        wrap.append(button, removeButton, number);
+        return wrap;
+      };
+      const visualTextWidth = (value, fontSize) => Array.from(String(value ?? "")).reduce((width, character) => {
+        // 中文按全角，数字/拉丁字符按约 0.56em 估算；最终仍由 Tabulator
+        // 在实际字体下布局，此处只负责给出不会裁数值的安全最小宽度。
+        return width + (/[^\x00-\xff]/.test(character) ? fontSize : fontSize * 0.64);
+      }, 0);
+      const columnMinWidth = (title, col) => {
+        const fontSize = isWideBlock ? 13 : 15;
+        const padding = isWideBlock ? 14 : 28;
+        const descriptors = cells.map((row) => row[col]).filter(Boolean);
+        const textColumn = descriptors.some((descriptor) => descriptor.format === "text");
+        const headerWidth = visualTextWidth(title, fontSize) + padding;
+        const contentWidth = Math.max(0, ...descriptors.map((descriptor) => visualTextWidth(
+          formatValue(descriptor.value, descriptor.format), fontSize,
+        ))) + padding;
+        const floor = isWideBlock ? 96 : 114;
+        // 长说明允许换行，避免为了极端文本把整张表撑得过宽；数值列则完整容纳
+        // 当前最长格式化结果，浏览器缩放后也不会从左侧裁掉数字。
+        const ceiling = textColumn ? 260 : (isWideBlock ? 148 : 180);
+        return Math.round(Math.min(ceiling, Math.max(floor, headerWidth, contentWidth)));
+      };
+      const columns = (block.headers || []).map((title, col) => {
+        const hasOilEditor = cells.some((row) => isOilDescriptor(row[col]));
+        const hasTextCells = cells.some((row) => row[col]?.format === "text");
+        return {
+          title,
+          field: `c${col}`,
+          minWidth: columnMinWidth(title, col),
+          widthGrow: col === 0 ? 1.25 : 1,
+          headerSort: false,
+          headerHozAlign: "center",
+          hozAlign: cells.some((row) => row[col]?.format !== "text") ? "right" : "left",
+          resizable: true,
+          variableHeight: hasTextCells && !hasGroupedRows,
+          formatter,
+          editable: (cell) => {
+            const { descriptor, record } = descriptorFor(cell);
+            return Boolean(descriptor.editable && record.__groups?.[`c${col}`]?.role !== "continuation");
+          },
+          // 数值列使用 Tabulator 的 input editor，而不是浏览器 number 控件；
+          // 这样没有突兀的上下步进箭头，合法性仍由 blocking validator 保证。
+          editor: hasOilEditor ? "list" : "input",
+          editorParams: hasOilEditor
+            ? { values: ["92#", "95#", "0#"], autocomplete: false, clearable: false, verticalNavigation: "editor" }
+            : () => {
+              return {
+                selectContents: true,
+                elementAttributes: { inputmode: "decimal", autocomplete: "off", spellcheck: "false" },
+              };
+            },
+          validator,
+          cellEdited,
+        };
+      });
+      const table = new Tabulator(container, {
+        data,
+        columns,
+        index: "id",
+        layout: "fitColumns",
+        maxHeight: 720,
+        ...(hasGroupedRows ? { rowHeight: tableRowHeight } : {}),
+        renderVertical: "basic",
+        renderHorizontal: "basic",
+        columnHeaderVertAlign: "middle",
+        editTriggerEvent: "click",
+        validationMode: "blocking",
+        clipboard: true,
+        clipboardCopyRowRange: "all",
+        clipboardPasteAction: () => {},
+        // 分类表优先保证左侧逐行操作始终固定可见；Tabulator 明确不建议
+        // 把自定义冻结行头和范围选择同时启用。其他表保留范围复制粘贴。
+        selectableRange: isClassifiedBlock ? false : 1,
+        selectableRangeClearCells: false,
+        rowHeader: isClassifiedBlock ? {
+          formatter: makeRowHeader,
+          headerSort: false,
+          frozen: true,
+          width: 104,
+          minWidth: 104,
+          resizable: false,
+          hozAlign: "center",
+          cssClass: "preview-row-actions-column",
+        } : false,
+        rowFormatter(rowComponent) {
+          rowComponent.getElement().classList.toggle("preview-grid-total-row", Boolean(rowComponent.getData().__total));
+        },
+      });
+      table.on("rowClick", (event, rowComponent) => {
+          const row = rowComponent.getData().__rowIndex;
+          if (rowComponent.getData().__total) return;
+          table.getRows().forEach((item) => item.getElement().classList.remove("preview-grid-active-row"));
+          rowComponent.getElement().classList.add("preview-grid-active-row");
+          if (activeReport.value === "handover" && activeSection.value === "classified") classifiedSelectedRow.value = row;
+          if (activeReport.value === "handover" && activeSection.value === "tanks") {
+            tankSelectedRow.value = block.rows[row]?.[0]?.value !== "品种合计" ? row : -1;
+          }
+      });
+      const pasteController = new AbortController();
+      table.on("tableDestroyed", () => pasteController.abort());
+      // Editable cells may consume click while opening their editor. Select
+      // the row before Tabulator handles the pointer, without cancelling edits.
+      container.addEventListener("pointerdown", (event) => {
+        const element = event.target?.closest?.(".tabulator-row");
+        if (!element) return;
+        const component = table.getRows().find((item) => item.getElement() === element);
+        const record = component?.getData();
+        if (!record || record.__total) return;
+        const row = record.__rowIndex;
+        table.getRows().forEach((item) => item.getElement().classList.toggle("preview-grid-active-row", item === component));
+        if (activeReport.value === "handover" && activeSection.value === "classified") classifiedSelectedRow.value = row;
+        if (activeReport.value === "handover" && activeSection.value === "tanks") tankSelectedRow.value = block.rows[row]?.[0]?.value !== "品种合计" ? row : -1;
+      }, { capture: true, signal: pasteController.signal });
+      let pasteAnchor = null;
+      table.on("cellClick", (_event, cell) => { pasteAnchor = cell; });
+      // Capture TSV before Tabulator's range parser: never compress away protected
+      // columns or partially apply an invalid rectangle.
+      container.addEventListener("paste", (event) => {
+        const text = event.clipboardData?.getData("text/plain");
+        if (!text || (!text.includes("\t") && !text.includes("\n"))) return;
+        event.preventDefault();
+        event.stopImmediatePropagation();
+        const targetElement = event.target?.closest?.(".tabulator-cell[tabulator-field]");
+        const targetRowElement = targetElement?.closest(".tabulator-row");
+        const targetRow = targetRowElement ? table.getRows().find((row) => row.getElement() === targetRowElement) : null;
+        const targetCell = targetRow?.getCell(targetElement.getAttribute("tabulator-field"));
+        const anchor = activeEditorCell(table) || targetCell || pasteAnchor;
+        if (!anchor) { cellInputError.value = "请先选择粘贴起始单元格。"; return; }
+        const start = descriptorFor(anchor);
+        const matrix = text.replace(/\r/g, "").replace(/\n$/, "").split("\n").map((line) => line.split("\t"));
+        const patches = [];
+        if (matrix.some((row) => row.length !== matrix[0].length)) { cellInputError.value = "粘贴内容必须是完整矩形。"; return; }
+        for (let r = 0; r < matrix.length; r += 1) {
+          for (let c = 0; c < matrix[r].length; c += 1) {
+            const row = start.row + r, col = start.col + c;
+            const descriptor = cells[row]?.[col];
+            if (!descriptor || row === totalIndex || !descriptor.editable || groupMetadata.get(`${row}:${col}`)?.role === "continuation") {
+              cellInputError.value = `粘贴第 ${row + 1} 行、第 ${col + 1} 列包含只读、合计或越界单元格；未修改任何值。`; return;
+            }
+            const raw = matrix[r][c].trim();
+            const value = descriptor.format === "text" ? raw : parseAmount(raw, descriptor.allow_negative);
+            if (value === null || value === "" || (isOilDescriptor(descriptor) && !["92#", "95#", "0#"].includes(value))) {
+              cellInputError.value = `${descriptorLabel(block, row, col)}粘贴值无效；未修改任何值。`; return;
+            }
+            patches.push({ row, col, descriptor, value });
+          }
+        }
+        anchor.cancelEdit?.();
+        patches.forEach(({ row, col, descriptor, value }) => {
+          const pending = descriptor.pending;
+          descriptor.value = value; descriptor.pending = false;
+          updateChange(descriptor, descriptorLabel(block, row, col), value, pending);
+        });
+        updateGridCells(block.title, patches.map(({ row, col, value }) => [row, col, value]));
+        recomputeDerived();
+        cellInputError.value = "";
+      }, { capture: true, signal: pasteController.signal });
+      gridInstances.set(block.title, table);
     }
     function buildNotice(nextPayload) {
       const parts = [];
@@ -1277,6 +1630,7 @@ const PreviewWorkbench = {
       return parts.join("；");
     }
     async function loadPreview(date = currentBusinessDate()) {
+      ensureDraftGuardRegistered();
       const requestId = ++previewRequestId;
       selectedDate.value = date || "";
       stationName.value = currentStationName();
@@ -1291,6 +1645,8 @@ const PreviewWorkbench = {
         }
         const nextPayload = await response.json();
         if (requestId !== previewRequestId) return;
+        if (loadedDate !== selectedDate.value || loadedStation !== currentStationName()) generationState.value = "loaded";
+        if (nextPayload.latest_report) generationState.value = nextPayload.latest_report.generated ? "generated" : "stale";
         payload.value = nextPayload;
         model.value = nextPayload.payment;
         activeReport.value = todayMode ? "handover" : (activeReport.value || "payment");
@@ -1302,6 +1658,15 @@ const PreviewWorkbench = {
             ? activeSection.value
             : (reportSections[0]?.key || "summary"));
         baselineValues.clear();
+        baselinePayload = JSON.parse(JSON.stringify(nextPayload));
+        loadedDate = selectedDate.value;
+        loadedStation = currentStationName();
+        allBlocks().forEach((block) => [...(block.rows || []), ...(block.total_row ? [block.total_row] : [])].flat().forEach((cell) => {
+          if (!cell?.key) return;
+          baselineValues.set(cell.key, cell.value);
+          baselineValues.set(`${cell.key}:dirty`, Boolean(cell.dirty));
+          baselineValues.set(`${cell.key}:pending`, Boolean(cell.pending));
+        }));
         stationName.value = nextPayload.station_name || stationName.value;
         missingCount.value = (nextPayload.supplement_requirements || []).filter((item) => item.status === "missing").length;
         notice.value = buildNotice(nextPayload);
@@ -1313,6 +1678,13 @@ const PreviewWorkbench = {
         const returnOil = nextPayload.supplements?.return_oil?.data || {};
         shiftCashInput.value = returnOil.cash_actual ?? "";
         handoverPerson.value = returnOil.handover_person || "";
+        returnOilRows.value = ["92#", "95#", "0#"].map((oil) => ({ oil, liters: (returnOil.rows || []).find((row) => row.oil === oil)?.liters ?? "" }));
+        priceRows.value = (nextPayload.supplements?.price_detail?.data?.rows || []).map((row) => ({ ...row }));
+        const classifiedData = nextPayload.supplements?.classified_sales?.data || {};
+        classifiedImbalanceNote.value = classifiedData.imbalance_note || "";
+        classifiedNote.value = classifiedData.note || "";
+        classifiedRevisionReason.value = classifiedData.revision_reason || "";
+        baselineForms = formSnapshot();
         // 先结束 loading 再渲染表格：v-if="loading" 为真时表格容器不在 DOM 中，
         // 直接 renderBlocks 会找不到容器静默跳过（经导航两次激活时才"碰巧"渲染成功）
         loading.value = false;
@@ -1337,7 +1709,9 @@ const PreviewWorkbench = {
       }
     }
     async function activate() {
+      ensureDraftGuardRegistered();
       await loadDays();
+      if (loadedDate === currentBusinessDate() && loadedStation === currentStationName() && hasUnsaved.value) return;
       await loadPreview();
     }
     if (todayMode) {
@@ -1346,12 +1720,12 @@ const PreviewWorkbench = {
       window.addEventListener("petrol:report-preview-activate", activate);
     }
     window.addEventListener("petrol:business-day-changed", (event) => loadPreview(event.detail?.businessDate));
-    // 侧栏开合会改变表格可用宽度，Handsontable 需要显式重算尺寸才能正确拉伸/出滚动条
+    // 侧栏开合会改变表格可用宽度，显式触发 Tabulator 重排。
     watch(actionsOpen, async () => {
       await nextTick();
-      requestAnimationFrame(resizeHotInstances);
+      requestAnimationFrame(resizeGridInstances);
     });
-    window.addEventListener("resize", resizeHotInstances);
+    window.addEventListener("resize", resizeGridInstances);
     window.addEventListener("keydown", (event) => {
       if (event.key !== "Escape") return;
       actionsOpen.value = false;
@@ -1359,15 +1733,16 @@ const PreviewWorkbench = {
     });
     // 离开页面前有未保存草稿时提醒，避免误以为已生效
     window.addEventListener("beforeunload", (event) => {
-      if (!changes.value.length) return;
+      const editing = [...gridInstances.values()].some((table) => Boolean(table.modules.edit?.currentCell));
+      if (!hasUnsaved.value && !editing) return;
       event.preventDefault();
       event.returnValue = "";
     });
     return {
-      todayMode, actionsOpen, activeBlock, activeReport, activeReportModel, activeSection, addClassifiedRow, addTankRow, blocks, businessDays, busy, canGenerateFormal, cellInputError, changeBusinessDate, changes,
+      reportStateLabel, reportWarnings, reportNotes, classifiedImbalanceNote, classifiedNote, classifiedRevisionReason, saveClassifiedDraft, confirmNoNonOil, hasUnsaved, todayMode, actionsOpen, activeBlock, activeReport, activeReportModel, activeSection, addClassifiedRow, addTankRow, blocks, businessDays, busy, canGenerateFormal, cellInputError, changeBusinessDate, changes,
       classifiedCaliber, classifiedSelectedRow, clearClassifiedCaliber, display, downloadPreview, error, formalBlockedText, generateFormal, goTo, handoverPerson, jumpToClassified, jumpToSplit, loadPreview, loading, missingCount,
       missingRequirements, model, notice, openGlobalNav, priceRows, returnOilRows, saveChanges, savedChanges, saveHandoverRequirement, savePriceDetail,
-      removeClassifiedRow, removeTankRow, requirementImpact, requirementLabel, saveClassifiedCaliber, saveTankReadings, sectionChangeCount, sections, selectedDate, setActiveHotContainer, shiftCashInput, stationName, successNotice,
+      removeClassifiedRow, removeTankRow, requirementImpact, requirementLabel, saveClassifiedCaliber, saveTankReadings, sectionChangeCount, sections, selectedDate, setActiveGridContainer, shiftCashInput, stationName, successNotice,
       reportTabs, switchReport, switchSection, tankRows, tankSelectedRow, undoAll, undoChange, volumeCaliber,
     };
   },

@@ -49,6 +49,7 @@ from .reports import (
     _shift_volume_comparison,
     _store_item_rows,
     generate_reports,
+    price_detail_basis_signature,
 )
 from .shift import default_shift_input
 from .shift_report_parser import load_shift_report, validate_shift_report
@@ -80,7 +81,6 @@ from .storage import (
     references_for_business_day,
     report_history,
     report_output_dir,
-    reports_dir,
     runtime_dir,
     safe_filename,
     save_shift_handover,
@@ -90,7 +90,9 @@ from .storage import (
     confirm_shift_takeover,
     return_shift_handover,
     shift_for_business_day,
-    latest_report_file,
+    registered_report_file,
+    latest_report_for_business_day,
+    station_has_data,
     upload_days,
     upload_history_records,
     upload_record_for_date,
@@ -241,8 +243,7 @@ def delete_station(name: str) -> dict:
         raise HTTPException(status_code=400, detail="当前站点不可删除，请先切换到其他站点。")
     if len(settings["stations"]) <= 1:
         raise HTTPException(status_code=400, detail="至少保留一个站点。")
-    counts = {item["station_name"]: item["business_day_count"] for item in list_stations_with_counts()}
-    if counts.get(name, 0) > 0:
+    if station_has_data(name):
         raise HTTPException(status_code=409, detail="该站点已有业务日数据，不能删除。")
     settings["stations"] = [item for item in settings["stations"] if item != name]
     return {"settings": save_station_settings(settings)}
@@ -322,14 +323,7 @@ def _business_day_report_payload(
 
 
 def _latest_business_day_report(business_date: str, station_name: str) -> dict:
-    item = next(
-        (
-            row
-            for row in report_history(station_name)
-            if str(row.get("business_date")) == business_date
-        ),
-        None,
-    )
+    item = latest_report_for_business_day(business_date, station_name)
     return _business_day_report_payload(business_date, item)
 
 
@@ -487,10 +481,14 @@ def _canonicalize_non_oil_data(data: Any) -> dict[str, Any]:
         normalized["amounts"] = channel_amounts
         normalized["cash_amount"] = channel_total
         normalized["payment_method"] = "分项"
+        if channel_total == 0 and data.get("manual_confirmed") is not True:
+            raise ValueError("零元非油品补录需明确确认当天无非油销售。")
         return normalized
 
     # 兼容旧的单金额 + 单一收款方式补录
     normalized["cash_amount"] = parse_amount(data.get("cash_amount", 0), "金额")
+    if normalized["cash_amount"] == 0 and data.get("manual_confirmed") is not True:
+        raise ValueError("零元非油品补录需明确确认当天无非油销售。")
     return normalized
 
 
@@ -515,6 +513,10 @@ def _canonicalize_classified_sales_data(data: Any) -> dict[str, Any]:
             raise ValueError(f"{label}需为{'正数' if positive else '非负数字'}。")
         return round(result, 2)
 
+    confirmed = data.get("confirmed", data.get("status", "confirmed") == "confirmed")
+    if not isinstance(confirmed, bool) or data.get("status", "confirmed") not in ("draft", "confirmed"):
+        raise ValueError("分类收款明细确认状态不正确。")
+    imbalance_note = str(data.get("imbalance_note") or "").strip()
     normalized_rows = []
     for index, row in enumerate(data["rows"], 1):
         if not isinstance(row, dict):
@@ -539,13 +541,19 @@ def _canonicalize_classified_sales_data(data: Any) -> dict[str, Any]:
         normalized["walk_volume"] = round(normalized["returned"] + normalized["net_volume"], 2)
         for field in _CLASSIFIED_SALES_FIELDS:
             normalized[field] = number(row.get(field, 0), f"第 {index} 行渠道升数")
-        if normalized["returned"] <= 0 and not any(normalized[field] > 0 for field in _CLASSIFIED_SALES_FIELDS):
+        if confirmed and normalized["returned"] <= 0 and normalized["net_volume"] <= 0 and not any(normalized[field] > 0 for field in _CLASSIFIED_SALES_FIELDS):
             raise ValueError(f"分类收款明细第 {index} 行没有销量或回罐数据。")
+        normalized["channel_difference"] = round(sum(normalized[field] for field in _CLASSIFIED_SALES_FIELDS) - normalized["net_volume"], 2)
+        if confirmed and abs(normalized["channel_difference"]) > 0.01 and not imbalance_note:
+            raise ValueError(f"分类收款明细第 {index} 行渠道合计与净销量不平衡，请暂存或填写差异原因后确认。")
         normalized_rows.append(normalized)
     return {
-        "status": "confirmed",
+        "status": "confirmed" if confirmed else "draft",
+        "confirmed": confirmed,
         "rows": normalized_rows,
         "note": str(data.get("note") or "").strip(),
+        "imbalance_note": imbalance_note,
+        "revision_reason": str(data.get("revision_reason") or "").strip(),
     }
 
 
@@ -590,7 +598,7 @@ def _preview_sales_history(business_date: str, station_name: str | None = None) 
     prev_date = (datetime.strptime(business_date, "%Y-%m-%d") - timedelta(days=1)).strftime("%Y-%m-%d")
     earlier_days = sorted(
         str(item["business_date"])
-        for item in business_days(station)
+        for item in analytics_business_days(station, cutoff=business_date)
         if str(item["business_date"]) < business_date
     )
     if not earlier_days:
@@ -1135,6 +1143,18 @@ def put_manual_supplement(business_date: str, category: str, request: Supplement
             data = _canonicalize_classified_sales_data(request.data)
         except ValueError as exc:
             raise HTTPException(status_code=400, detail=str(exc)) from exc
+    if category == "price_detail":
+        station = _active_station()
+        workbook = load_business_day_workbook(business_date, station)
+        if workbook is None:
+            raise HTTPException(status_code=404, detail="该业务日没有可用订单数据，无法确认人工快报依据。")
+        saved_shift = shift_for_business_day(business_date, station)
+        shift_report = shift_report_for_business_day(business_date, station)
+        supplements = manual_supplements_for_business_day(business_date, station)
+        shift_input = _assemble_shift_input(
+            business_date, station, "preview", workbook, saved_shift, shift_report, supplements, [],
+        )
+        data = {**data, "basis_signature": price_detail_basis_signature(workbook, shift_input)}
     try:
         supplement = save_manual_supplement(
             business_date,
@@ -1280,12 +1300,27 @@ def _assemble_shift_input(
         shift_input.update(saved_shift)
     else:
         shift_input.update(extra_shift_input or {})
+    classified_data = (supplements.get("classified_sales") or {}).get("data") or {}
+    # Legacy persisted records omitted confirmed; explicit drafts never become report facts.
+    classified_confirmed = classified_data.get("confirmed", classified_data.get("status", "confirmed") == "confirmed") is True
+    shift_input["classified_sales_supplement"] = classified_data if classified_confirmed else {}
+    classified_rows = shift_input["classified_sales_supplement"].get("rows") or []
+    return_oil_record = supplements.get("return_oil") or {}
+    shift_input["return_oil_supplement"] = dict(return_oil_record.get("data") or {})
+    if classified_rows:
+        classified_returns: dict[str, float] = {}
+        for row in classified_rows:
+            oil = str(row.get("oil") or "").strip()
+            classified_returns[oil] = round(classified_returns.get(oil, 0.0) + _num(row.get("returned")), 2)
+        shift_input["return_oil_supplement"]["rows"] = [
+            {"oil": oil, "liters": liters} for oil, liters in classified_returns.items()
+        ]
     if shift_report:
         shift_input["shift_report"] = shift_report
-        # 回罐补录：优先按油品补录（manual_supplements/return_oil），无补录时回退旧的按枪录入
+        # Resolve confirmed classified returns before constructing gun and sales models.
         returned_by_oil = {
             str(item.get("oil") or "").strip(): item.get("liters")
-            for item in (((supplements.get("return_oil") or {}).get("data") or {}).get("rows") or [])
+            for item in (shift_input["return_oil_supplement"].get("rows") or [])
             if str(item.get("oil") or "").strip() and item.get("liters") not in (None, "")
         }
         returned_by_gun = {
@@ -1334,22 +1369,6 @@ def _assemble_shift_input(
     shift_input["sales_history"] = _preview_sales_history(business_date, station)
     shift_input["non_oil_supplement"] = (supplements.get("non_oil") or {}).get("data") or {}
     shift_input["payment_review_supplement"] = (supplements.get("payment_review") or {}).get("data") or {}
-    classified_record = supplements.get("classified_sales") or {}
-    shift_input["classified_sales_supplement"] = classified_record.get("data") or {}
-    return_oil_record = supplements.get("return_oil") or {}
-    shift_input["return_oil_supplement"] = return_oil_record.get("data") or {}
-    # 分类收款明细中的回罐是交接班表最终事实。确认后同步成为所有报表的
-    # 回罐来源，用户无需在两个入口重复录入同一数据。
-    classified_rows = shift_input["classified_sales_supplement"].get("rows") or []
-    if classified_rows:
-        returned_by_oil: dict[str, float] = {}
-        for row in classified_rows:
-            oil = str(row.get("oil") or "").strip()
-            returned_by_oil[oil] = round(returned_by_oil.get(oil, 0.0) + _num(row.get("returned")), 2)
-        shift_input["return_oil_supplement"] = {
-            **shift_input["return_oil_supplement"],
-            "rows": [{"oil": oil, "liters": liters} for oil, liters in returned_by_oil.items()],
-        }
     shift_input["system_shift_report_basis"] = bool(shift_report and not return_oil_record and not classified_rows)
     # 今日工作中的人员字段进入交接班表签字区；完整交接班保存值仍具有更高优先级。
     return_oil_data = shift_input["return_oil_supplement"]
@@ -1361,7 +1380,9 @@ def _assemble_shift_input(
     if shift_input.get("cash_actual") in (None, "") and saved_shift and saved_shift.get("cash_actual") is not None:
         shift_input["cash_actual"] = saved_shift["cash_actual"]
     shift_input["shift_report_cash_sales_amount"] = shift_report_cash_sales_amount(shift_report)
-    shift_input["price_detail_rows"] = (supplements.get("price_detail") or {}).get("data", {}).get("rows") or []
+    price_detail_data = (supplements.get("price_detail") or {}).get("data") or {}
+    shift_input["price_detail_rows"] = price_detail_data.get("rows") or []
+    shift_input["price_detail_basis_signature"] = price_detail_data.get("basis_signature")
     shift_input["supplement_requirements"] = requirements
     shift_input["business_date"] = business_date
     shift_input["report_mode"] = mode
@@ -1461,10 +1482,7 @@ def generate_report_files(request: ReportRequest) -> dict:
         report_basis = "orders_only" if day_state["shift_report_mode"] == "skipped" else "orders_and_shift"
         if mode == "formal":
             # formal 门槛：班报确认（业务日置 confirmed）或旧的交接班 confirmed 任一即可
-            day_status = next(
-                (item.get("status") for item in business_days(station) if str(item["business_date"]) == request.business_date),
-                "open",
-            )
+            day_status = day_state["status"]
             shift_confirmed = bool(saved_shift and saved_shift.get("status") == "confirmed")
             if not (shift_confirmed or day_status == "confirmed" or report_basis == "orders_only"):
                 raise HTTPException(status_code=409, detail="正式报表需要确认班报；如当天不上传班报，请先明确选择仅订单数据出报。")
@@ -1564,10 +1582,10 @@ def generate_report_files(request: ReportRequest) -> dict:
 
 @app.get("/api/reports/download/{upload_id}/{filename}")
 def download_report(upload_id: str, filename: str) -> FileResponse:
-    path = latest_report_file(upload_id, filename)
-    if path is None:
-        matches = list(reports_dir().glob(f"**/{filename}"))
-        path = matches[0] if matches else None
+    try:
+        path = registered_report_file(filename, _active_station(), upload_id=upload_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
     if path is None:
         raise HTTPException(status_code=404, detail="报表文件不存在。")
     return FileResponse(path, filename=filename)
@@ -1575,10 +1593,13 @@ def download_report(upload_id: str, filename: str) -> FileResponse:
 
 @app.get("/api/reports/file/{batch_id}/{filename}")
 def download_report_file(batch_id: str, filename: str) -> FileResponse:
-    matches = list(reports_dir().glob(f"**/{batch_id}/{filename}"))
-    if len(matches) != 1:
+    try:
+        path = registered_report_file(filename, _active_station(), batch_id=batch_id)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    if path is None:
         raise HTTPException(status_code=404, detail="没有找到指定报表批次中的文件。")
-    return FileResponse(matches[0], filename=filename)
+    return FileResponse(path, filename=filename)
 
 
 @app.get("/api/reports/history")

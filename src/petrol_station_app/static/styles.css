@@ -3715,7 +3715,7 @@ input {
 .today-handover-shell .preview-body { min-height: 0; }
 .today-handover-shell .preview-workspace { padding-top: 0; }
 .today-handover-shell .preview-section-tabs { margin-top: 0; }
-.today-handover-shell .preview-hot-scroll { max-height: 720px; }
+.today-handover-shell .preview-grid-scroll { max-height: 720px; }
 .today-handover-shell .preview-actions-rail, .today-handover-shell .preview-actions-drawer { display: none; }
 .today-handover-savebar { display: flex; justify-content: space-between; align-items: center; gap: 1rem; padding: 1rem; border-top: 1px solid var(--line); background: #fffdf4; }
 .today-handover-savebar span { color: var(--muted); font-size: var(--fs-sm); }
@@ -6632,12 +6632,32 @@ button[disabled] {
   cursor: pointer;
 }
 
+.preview-business-notes { display: flex; flex-wrap: wrap; gap: 8px; margin: 8px 0; }
+.preview-business-notes label { display: flex; flex: 1 1 220px; flex-direction: column; gap: 4px; font-size: 12px; }
+.preview-business-notes input { min-width: 0; padding: 7px 9px; border: 1px solid var(--border); border-radius: 6px; }
+.preview-help-details { margin: 4px 0; font-size: 12px; }
+.preview-help-details summary { cursor: pointer; color: var(--gray-500); }
+.preview-help-details p { margin: 6px 0; }
+
+.preview-unsaved-dialog {
+  width: min(460px, calc(100vw - 32px));
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  padding: 24px;
+  color: var(--gray-800);
+}
+.preview-unsaved-dialog::backdrop { background: rgb(0 0 0 / 35%); }
+.preview-unsaved-dialog p { margin: 12px 0 20px; line-height: 1.6; }
+.preview-unsaved-dialog button { margin: 4px 8px 4px 0; padding: 9px 14px; }
+.preview-unsaved-dialog button:first-of-type { background: var(--green-dark); color: white; }
+.preview-grid-wide::after { content: "宽表可横向滚动；黄底格可编辑，合计格只读"; display: block; padding: 6px; font-size: 12px; color: var(--gray-500); }
+
 .preview-topbar {
-  min-height: 58px;
+  min-height: 50px;
   display: flex;
   align-items: center;
   flex-wrap: wrap;
-  gap: 16px;
+  gap: 12px;
   padding: 9px 20px;
   border-bottom: 1px solid var(--border);
   background: #fff;
@@ -6753,12 +6773,12 @@ button[disabled] {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  padding: 11px 22px;
+  padding: 9px 15px;
   border: 1px solid var(--border);
-  border-radius: 999px;
+  border-radius: 8px;
   color: var(--gray-500);
   background: #fff;
-  font-size: 15px;
+  font-size: 14px;
   font-weight: 700;
   cursor: pointer;
 }
@@ -7020,17 +7040,17 @@ button[disabled] {
 }
 
 .preview-sheet-block > header {
-  padding: 16px 22px;
+  padding: 13px 18px;
   color: #fff;
   background: var(--green-dark);
-  font-size: 20px;
+  font-size: 18px;
   font-weight: 800;
 }
 
 .preview-cell-legend {
-  padding: 13px 22px;
+  padding: 11px 18px;
   color: var(--gray-500);
-  font-size: 15px;
+  font-size: 14px;
 }
 
 .preview-cell-legend b {
@@ -7049,10 +7069,9 @@ button[disabled] {
   line-height: 1.5;
 }
 
-.preview-hot-scroll {
+.preview-grid-scroll {
   width: 100%;
-  overflow-x: auto;
-  overflow-y: hidden;
+  overflow: hidden;
 }
 
 .preview-inline-savebar {
@@ -7076,55 +7095,109 @@ button[disabled] {
   flex: none;
 }
 
-.preview-hot {
-  min-width: 760px;
+.preview-grid {
+  width: 100%;
+  min-width: 0;
 }
 
-.preview-hot .handsontable td,
-.preview-hot .handsontable th {
+.preview-grid.tabulator {
+  border: 0;
+  background: #fff;
+  font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", Arial, sans-serif;
+}
+
+.preview-grid .tabulator-header,
+.preview-grid .tabulator-header .tabulator-col {
+  border-color: var(--border);
+  color: var(--gray-700);
+  background: #eaf6ef;
+}
+
+.preview-grid .tabulator-header .tabulator-col {
+  min-height: 52px;
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.preview-grid .tabulator-header .tabulator-col .tabulator-col-content {
+  display: flex;
+  min-height: 52px;
+  align-items: center;
+  justify-content: center;
+  padding: 0 13px;
+}
+
+.preview-grid .tabulator-header .tabulator-col-title {
+  overflow: visible;
+  text-align: center;
+  text-overflow: clip;
+  white-space: normal;
+}
+
+.preview-grid .tabulator-tableholder {
+  overflow: auto;
+}
+
+.preview-grid .tabulator-tableholder .tabulator-table,
+.preview-grid .tabulator-row {
+  overflow: visible;
+}
+
+.preview-grid .tabulator-row {
+  min-height: var(--preview-grid-row-height);
+  border-color: var(--border);
+  background: #fff;
+}
+
+.preview-grid .tabulator-row:hover,
+.preview-grid .tabulator-row.preview-grid-active-row {
+  background: #f8fbf9;
+}
+
+.preview-grid .tabulator-row .tabulator-cell {
+  display: inline-flex;
+  min-height: var(--preview-grid-row-height);
+  align-items: center;
+  padding: 0 13px;
+  border-color: var(--border);
+  font-size: 15px;
+  line-height: normal;
+  vertical-align: middle;
   white-space: nowrap;
 }
 
+/* 普通表格允许长说明、订单号等内容把整行自然撑高；只有快报分组大格
+   依赖固定行高，以保证跨行覆盖层与油品分组边界一致。 */
+.preview-grid-grouped .tabulator-row .tabulator-cell {
+  height: var(--preview-grid-row-height);
+}
+
 /* 状态/说明类长文本列允许换行，避免放大字号后被裁切 */
-.preview-hot .handsontable td.preview-wrap-cell {
+.preview-grid .tabulator-cell.preview-wrap-cell {
   white-space: normal;
   line-height: 1.5;
-  font-size: 16px;
+  font-size: 14px;
 }
 
-/* 一屏一张表后空间充裕：字号、行高、内边距整体放大一档，更接近 Excel 阅读体验。 */
-.preview-hot .handsontable td,
-.preview-hot .handsontable th {
-  height: 64px;
-  padding: 0 22px;
-  font-size: 19px;
-  line-height: 62px;
+.preview-grid .tabulator-cell.preview-wrap-cell .preview-cell-value {
+  display: block;
+  width: 100%;
+  overflow-wrap: anywhere;
 }
 
-.preview-hot .handsontable th {
-  color: var(--gray-700);
-  background: #eaf6ef;
-  font-weight: 700;
-  font-size: 18px;
+.preview-grid .tabulator-cell.preview-align-right {
+  justify-content: flex-end;
+  text-align: right;
 }
 
 /* 油交接班表的分类价档支持逐行插入。操作放在固定行头，横向滚动时也始终可见。 */
-.preview-hot .handsontable th.preview-insert-row-header {
+.preview-grid .tabulator-row-header.preview-insert-row-header,
+.preview-grid .tabulator-cell.preview-row-actions-column {
   padding: 0 5px;
   color: var(--gray-500);
   background: #f8fbf9;
   font-size: 12px;
   line-height: normal;
-}
-
-/* Handsontable 6.2.2 会给固定行头叠层写入比数据行少 1px 的内联高度。
-   覆盖该内联值，确保分类明细左侧操作列的每条横线与数据区完全重合。 */
-.preview-hot .ht_clone_left tbody th.preview-insert-row-header {
-  height: 64px !important;
-}
-
-.preview-hot-wide .ht_clone_left tbody th.preview-insert-row-header {
-  height: 54px !important;
 }
 
 .preview-row-insert-wrap {
@@ -7197,7 +7270,8 @@ button[disabled] {
   text-align: right;
 }
 
-.preview-hot .handsontable th.preview-insert-row-total {
+.preview-grid .tabulator-row-header.preview-insert-row-total,
+.preview-grid .tabulator-cell.preview-insert-row-total {
   color: var(--gray-700);
   background: #f7c7a8;
   font-size: 12px;
@@ -7211,91 +7285,74 @@ button[disabled] {
   }
 }
 
-.preview-hot .handsontable td,
-.preview-hot .handsontable th {
-  box-sizing: border-box;
-  border-color: var(--border);
-  vertical-align: middle;
-}
-
-.preview-hot .handsontable td.preview-number-cell {
+.preview-grid .tabulator-cell.preview-number-cell {
   font-variant-numeric: tabular-nums;
 }
 
-/* 油品下拉菜单（92#/95#/0#）：编辑器挂在 body 上，需用全局选择器；
-   固定显示全部三个品种，菜单加宽、选项整行可点，不依赖滚动条 */
-.handsontableEditor.autocompleteEditor {
-  min-width: 180px !important;
-  height: 164px !important;
-  z-index: 1000 !important;
+/* 油品下拉由 Tabulator 的 list editor 提供，固定展示 92#/95#/0#。 */
+.tabulator-edit-list {
+  min-width: 180px;
+  z-index: 1000;
 }
 
-.handsontableEditor.autocompleteEditor > .ht_master > .wtHolder,
-.handsontableEditor.autocompleteEditor > .ht_master > .wtHolder > .wtHider {
-  min-width: 180px !important;
-  height: 164px !important;
-  max-height: none !important;
-}
-
-.handsontableEditor.autocompleteEditor td {
-  padding: 0 18px !important;
-  font-size: 17px;
+.tabulator-edit-list .tabulator-edit-list-item {
+  padding: 10px 16px;
+  font-size: 15px;
   cursor: pointer;
   white-space: nowrap;
 }
 
-.handsontableEditor.autocompleteEditor td.current {
-  background: var(--color-success-soft) !important;
+.tabulator-edit-list .tabulator-edit-list-item.active,
+.tabulator-edit-list .tabulator-edit-list-item.focused {
+  background: var(--color-success-soft);
   color: var(--green-dark);
   font-weight: 700;
 }
 
-/* 宽表（>8 列，如支付方式拆分 13 个渠道）紧凑排版，尽量整表可见、少横向滚动 */
-.preview-hot-wide .handsontable td,
-.preview-hot-wide .handsontable th {
-  height: 54px;
-  padding: 0 10px;
-  font-size: 16px;
-  line-height: 52px;
+/* 宽表（>8 列，如支付方式拆分）紧凑排版，尽量整表可见、少横向滚动。 */
+.preview-grid-wide .tabulator-row .tabulator-cell {
+  padding: 0 6px;
+  font-size: 13px;
 }
 
-.preview-hot-wide .handsontable th {
-  font-size: 15px;
+.preview-grid-wide .tabulator-header .tabulator-col {
+  min-height: 46px;
+  font-size: 13px;
 }
 
-.preview-hot .handsontable td.htInvalid {
+.preview-grid-wide .tabulator-header .tabulator-col .tabulator-col-content {
+  min-height: 46px;
+  padding: 0 6px;
+}
+
+.preview-grid .tabulator-cell.tabulator-validation-fail {
   color: var(--color-error);
   background: var(--color-error-soft) !important;
-  background-image: none !important;
 }
 
-.preview-hot .handsontable td.preview-editable-cell {
+.preview-grid .tabulator-cell.preview-editable-cell {
   position: relative;
   border: 1px dashed #e8b23c !important;
-  box-sizing: border-box;
   background: #fff5dd !important;
-  background-image: none !important;
   cursor: text;
 }
 
-/* Handsontable 6 的编辑器是覆盖在单元格上的 textarea。显式给出可读的
-   字号、行高和焦点边框，避免旧 Firefox 下编辑态看似没有激活。 */
-.preview-hot .handsontableInput {
+/* 编辑器使用真实 input；单击直接编辑并全选原值，不需要额外的焦点补丁。 */
+.preview-grid .tabulator-cell.tabulator-editing input,
+.preview-grid .tabulator-cell.tabulator-editing select {
+  width: 100%;
+  height: 100%;
+  padding: 0 10px;
+  border: 0;
+  outline: 3px solid #1d6fc4;
+  outline-offset: -3px;
   color: var(--gray-900);
   background: #ffffff;
   font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", Arial, sans-serif;
-  font-size: 17px;
-  line-height: 30px;
-  box-shadow: inset 0 0 0 3px #1d6fc4;
+  font-size: 15px;
 }
 
-.preview-hot .handsontable td.preview-editable-cell.current,
-.preview-hot .handsontable td.preview-editable-cell.area {
-  background: #fff5dd !important;
-  background-image: none !important;
-}
-
-.preview-hot .handsontable td.preview-dirty-cell::before {
+.preview-grid .tabulator-cell.preview-dirty-cell::before {
   content: "";
   position: absolute;
   top: 0;
@@ -7305,15 +7362,54 @@ button[disabled] {
   border-color: var(--green-dark) transparent transparent transparent;
 }
 
-.preview-hot .handsontable td.preview-pending-cell {
+.preview-grid .tabulator-cell.preview-pending-cell {
   color: var(--gray-400);
   font-style: italic;
 }
 
-.preview-hot .handsontable td.preview-total-cell {
+.preview-grid .tabulator-cell.preview-total-cell,
+.preview-grid .preview-grid-total-row .tabulator-cell {
   background: #f7c7a8 !important;
-  background-image: none !important;
   font-weight: 800;
+}
+
+/* Tabulator 不提供任意 rowspan。快报的车流量/累计吨数只在油品组首格
+   编辑，值会同步到组内各价档；下面的覆盖层保持客户熟悉的合并格外观。 */
+.preview-grid .tabulator-cell.preview-group-first {
+  overflow: visible;
+  z-index: 8;
+  padding: 0;
+}
+
+.preview-grid .tabulator-cell.preview-group-continuation {
+  color: transparent;
+  border-top-color: transparent;
+  border-bottom-color: transparent;
+}
+
+.preview-group-span {
+  position: absolute;
+  top: 0;
+  right: -1px;
+  left: 0;
+  display: flex;
+  align-items: center;
+  justify-content: flex-end;
+  padding: 0 13px;
+  border-right: 1px solid var(--border);
+  border-bottom: 1px solid var(--border);
+  background: #fff;
+  font-variant-numeric: tabular-nums;
+}
+
+.preview-grid-wide .preview-group-span {
+  padding: 0 6px;
+}
+
+.preview-group-span.preview-group-span-editable {
+  border: 1px dashed #e8b23c;
+  background: #fff5dd;
+  cursor: text;
 }
 
 .preview-actions-rail {
@@ -7573,6 +7669,21 @@ button[disabled] {
 }
 
 @media (max-width: 1100px) {
+  .preview-topbar {
+    gap: 9px;
+    padding-inline: 14px;
+  }
+  .preview-workspace {
+    padding: 14px 14px 24px;
+  }
+  .preview-tabs,
+  .preview-section-tabs {
+    gap: 6px;
+  }
+  .preview-tabs button,
+  .preview-section-tabs button {
+    padding-inline: 13px;
+  }
   .preview-actions-drawer {
     position: fixed;
     top: 58px;
@@ -7617,6 +7728,21 @@ button[disabled] {
   }
   .preview-tabs {
     overflow-x: auto;
+    padding-bottom: 2px;
+  }
+  .preview-tabs button,
+  .preview-section-tabs button {
+    flex: none;
+    padding: 8px 11px;
+    font-size: 13px;
+  }
+  .preview-sheet-block > header {
+    padding: 11px 14px;
+    font-size: 16px;
+  }
+  .preview-cell-legend {
+    padding: 9px 14px;
+    font-size: 13px;
   }
   .preview-caliber-facts {
     grid-template-columns: 1fr 1fr;

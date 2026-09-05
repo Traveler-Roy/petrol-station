@@ -28,7 +28,10 @@ _MISS = object()
 
 
 def revision_signature(station: str) -> tuple:
-    """用快速聚合 SQL 派生数据修订签名。
+    """用事务修订计数与快速聚合 SQL 派生数据修订签名。
+
+    lifecycle_revision 由 SQLite 触发器在来源写入事务中更新，覆盖同秒内容
+    替换、日期重分配与回滚；全库计数只会安全地过度失效，不会跨站复用。
 
     组成部分：
     - business_days（按站点）：行数、MAX(updated_at)、按日期排序的
@@ -76,7 +79,9 @@ def revision_signature(station: str) -> tuple:
             """,
             (station,),
         ).fetchone()
+        revision = connection.execute("SELECT revision FROM lifecycle_revision WHERE id = 1").fetchone()[0]
     return (
+        int(revision),
         (int(business[0]), str(business[1]), str(business[2])),
         (int(orders[0]), int(orders[1])),
         int(batches[0]),

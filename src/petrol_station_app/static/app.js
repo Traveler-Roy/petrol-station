@@ -125,7 +125,53 @@ function closeGlobalNav() {
   if (backdrop) backdrop.hidden = true;
 }
 
-function showView(view, updateUrl) {
+const previewDraftGuards = new Set();
+let draftNavigationPending = false;
+async function guardPreviewNavigation() {
+  if (draftNavigationPending) return false;
+  draftNavigationPending = true;
+  try {
+    for (const guard of previewDraftGuards) if (!(await guard())) return false;
+    return true;
+  } finally { draftNavigationPending = false; }
+}
+function askUnsavedPreview() {
+  return new Promise((resolve) => {
+    const dialog = document.createElement("dialog");
+    dialog.className = "preview-unsaved-dialog";
+    const title = document.createElement("h2");
+    title.textContent = "有未保存修改";
+    const text = document.createElement("p");
+    text.textContent = "保存后继续，或放弃本次修改。取消将留在当前业务日和站点。";
+    dialog.append(title, text);
+    const finish = (choice) => { dialog.close(); dialog.remove(); resolve(choice); };
+    [["save", "保存并继续"], ["discard", "放弃修改"], ["cancel", "取消"]].forEach(([choice, label]) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = label;
+      button.addEventListener("click", () => finish(choice));
+      dialog.append(button);
+    });
+    dialog.addEventListener("cancel", (event) => { event.preventDefault(); finish("cancel"); });
+    document.body.append(dialog);
+    dialog.showModal();
+    dialog.querySelector("button:last-child").focus();
+  });
+}
+async function selectPreviewBusinessDate(businessDate) {
+  if (!businessDate) return false;
+  if (!(await guardPreviewNavigation())) {
+    if (el("business-day-select")) el("business-day-select").value = activeBusinessDate || "";
+    return false;
+  }
+  try {
+    await loadDashboardDay(businessDate);
+    window.dispatchEvent(new CustomEvent("petrol:business-day-changed", { detail: { businessDate } }));
+    return true;
+  } catch (error) { toastError("业务日切换失败：", error); return false; }
+}
+async function showView(view, updateUrl) {
+  if (!(await guardPreviewNavigation())) return false;
   var targetView = validViews.has(view) ? view : "today";
   document.querySelectorAll(".view-panel").forEach(function toggle(panel) {
     panel.classList.toggle("active", panel.dataset.view === targetView);
@@ -152,13 +198,9 @@ window.PetrolAppBridge = {
   getBusinessDate: () => activeBusinessDate,
   getStationName: () => stationSettings?.active_station || el("station-select")?.value || el("topbar-station-name")?.textContent || "",
   openNav: openGlobalNav,
-  selectBusinessDate: (businessDate) => {
-    if (!businessDate) return;
-    activeBusinessDate = businessDate;
-    const selector = el("business-day-select");
-    if (selector) selector.value = businessDate;
-    loadDashboardDay(businessDate).catch((error) => toastError("业务日切换失败：", error));
-  },
+  registerDraftGuard: (guard) => { previewDraftGuards.add(guard); return () => previewDraftGuards.delete(guard); },
+  askUnsaved: askUnsavedPreview,
+  selectBusinessDate: selectPreviewBusinessDate,
   showView,
 };
 
@@ -719,6 +761,7 @@ async function switchActiveStation(name) {
     return;
   }
   if (!name || name === previous) return;
+  if (!(await guardPreviewNavigation())) { if (select) select.value = previous; return; }
   try {
     setStationSwitchStatus("loading", `正在切换到 ${name} ...`);
     const payload = await fetchJson("/api/settings/station");
@@ -4137,11 +4180,8 @@ function bindEvents() {
     const analyticsBusinessDay = event.target.closest("[data-analytics-business-date]");
     if (analyticsBusinessDay) {
       const businessDate = analyticsBusinessDay.dataset.analyticsBusinessDate;
-      const daySelect = el("business-day-select");
-      if (daySelect) daySelect.value = businessDate;
-      activeBusinessDate = businessDate;
-      loadDashboardDay(businessDate)
-        .then(() => showView("today"))
+      selectPreviewBusinessDate(businessDate)
+        .then((changed) => { if (changed) showView("today"); })
         .catch((error) => toastError("业务日打开失败：", error));
     }
     const analyticsTrendDay = event.target.closest("[data-analytics-trend-date]");
@@ -4269,9 +4309,7 @@ function bindEvents() {
     if (smartImportPreview && !smartImportCommitted && !smartImportCommitting) cancelSmartImportPreview();
   });
   el("business-day-select")?.addEventListener("change", (event) => {
-    loadDashboardDay(event.target.value)
-      .then(() => window.dispatchEvent(new CustomEvent("petrol:business-day-changed", { detail: { businessDate: event.target.value } })))
-      .catch((error) => setMessage("error", `业务日切换失败：${error.message}`));
+    selectPreviewBusinessDate(event.target.value);
   });
   el("station-select")?.addEventListener("change", (event) => switchActiveStation(event.target.value));
   el("supplement-business-date")?.addEventListener("change", (event) => loadManualSupplements(event.target.value));

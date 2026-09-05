@@ -250,6 +250,51 @@ def _sales_by_oil(order_workbook: OrderWorkbook) -> dict[str, float]:
     }
 
 
+def _resolved_returns(shift_input: dict[str, Any]) -> tuple[dict[str, float], bool, str]:
+    classified, _, confirmed = _classified_customer_rows(shift_input)
+    supplement = shift_input.get("return_oil_supplement") or {}
+    oil_rows = [row for row in supplement.get("rows") or []
+                if str(row.get("oil") or "").strip() and row.get("liters") not in (None, "")]
+    # API supplies {} when absent. Only explicit facts (including a zero-liter row)
+    # or an explicit no-return confirmation may take precedence over legacy guns.
+    confirmed_zero = supplement.get("confirmed_zero") is True
+    if confirmed:
+        rows, field, source = classified, "returned", "已确认分类收款明细"
+    elif oil_rows or confirmed_zero:
+        rows = oil_rows
+        field, source = "liters", "按油品回罐补录"
+    else:
+        rows = [row for row in shift_input.get("gun_rows", []) if row.get("returned_liters") not in (None, "")]
+        field, source = "returned_liters", "按枪回罐补录"
+    result: dict[str, float] = {}
+    gun_oils = {str(row.get("gun_no")): row.get("oil") for row in (_shift_report_data(shift_input) or {}).get("guns", [])}
+    for row in rows:
+        oil = normalize_oil_name(row.get("oil") or gun_oils.get(str(row.get("gun_no")), ""))
+        result[oil] = round(result.get(oil, 0.0) + _num(row.get(field)), 2)
+    return result, bool(rows) or confirmed or source == "按油品回罐补录", source
+
+
+def recharge_totals(order_workbook: OrderWorkbook) -> dict[str, float]:
+    recharge = effective_recharge(order_workbook.recharge)
+    principal = round(sum(_num(row.get("实付金额")) for _, row in recharge.iterrows()), 2)
+    rebate = round(sum(_num(row.get("优惠金额")) for _, row in recharge.iterrows()), 2)
+    return {"principal": principal, "rebate": rebate, "credited": round(principal + rebate, 2)}
+
+
+def report_business_notes(shift_input: dict[str, Any]) -> list[str]:
+    notes = []
+    for label, data in [("交接班", shift_input), ("回罐", shift_input.get("return_oil_supplement") or {}), ("分类收款", shift_input.get("classified_sales_supplement") or {})]:
+        for field, title in (("note", "备注"), ("revision_reason", "修订原因")):
+            if str(data.get(field) or "").strip():
+                notes.append(f"{label}{title}：{str(data[field]).strip()}")
+    return notes
+
+
+def classified_balance_warnings(rows: list[dict[str, Any]]) -> list[str]:
+    return [f"分类第{index + 1}行 {row['oil']} 单价{row['unit_price']}：渠道合计与净销量差异 {row['channel_volume_delta']:+.2f} L，确认需记录业务原因。"
+            for index, row in enumerate(rows) if abs(row.get("channel_volume_delta", 0)) > 0.01]
+
+
 def _shift_volume_comparison(shift_input: dict[str, Any], shift_report: dict[str, Any], summary: Any) -> list[list[Any]]:
     """Build per-oil 口径对照 rows: 油机毛走字 / 回罐补录 / 净销量 / 订单口径."""
     guns = shift_report.get("guns", [])
@@ -261,24 +306,13 @@ def _shift_volume_comparison(shift_input: dict[str, Any], shift_report: dict[str
         if row.get("gun_no") is not None:
             gun_oil[int(row["gun_no"])] = oil
 
-    # 回罐补录按枪存于交接班 gun_rows.returned_liters，按班报枪号归并到油品
-    returned_by_oil: dict[str, float] = {}
-    has_returned = False
-    for row in shift_input.get("gun_rows", []) or []:
-        value = row.get("returned_liters")
-        if value in (None, ""):
-            continue
-        gun_no = row.get("gun_no")
-        oil = gun_oil.get(int(gun_no)) if gun_no is not None else None
-        oil = oil or normalize_oil_name(row.get("oil", ""))
-        returned_by_oil[oil] = round(returned_by_oil.get(oil, 0.0) + _num(value), 2)
-        has_returned = True
+    returned_by_oil, has_returned, return_source = _resolved_returns(shift_input)
 
     order_by_oil = {str(item["name"]): _num(item.get("volume")) for item in summary.oil_breakdown}
     system_basis = bool(shift_input.get("system_shift_report_basis"))
     return_resolved = has_returned or system_basis
     note = (
-        "净销量=毛走字-人工回罐修订"
+        f"净销量=原始班报毛走字-回罐修订；来源：{return_source}"
         if has_returned
         else "系统班报口径，无额外回罐修订"
         if system_basis
@@ -300,7 +334,7 @@ def _shift_volume_comparison(shift_input: dict[str, Any], shift_report: dict[str
 
     rows = [
         comparison_row(oil, gross_by_oil.get(oil, 0.0), returned_by_oil.get(oil, 0.0), order_by_oil.get(oil, 0.0))
-        for oil in sorted(set(gross_by_oil) | set(order_by_oil))
+        for oil in sorted(set(gross_by_oil) | set(order_by_oil) | set(returned_by_oil))
     ]
     total_gross = _num((shift_report.get("gun_total") or {}).get("volume")) or round(sum(gross_by_oil.values()), 2)
     rows.append(
@@ -396,7 +430,7 @@ def _history_price_tier_volumes(
     dates: set[str] = set()
     for row in fuel_price_tier_history(station_name):
         date = row["business_date"]
-        if date == current_date:
+        if date >= current_date:
             continue
         status, cancel = str(row.get("order_status") or ""), str(row.get("cancel_status") or "")
         if status and cancel and not (status == "已支付" and cancel == "已消单"):
@@ -565,11 +599,7 @@ def _classified_payment_rows(
             item["volume"] += volume
             item["amount"] += _num(source.get("实付金额"))
 
-    returned_by_oil = {
-        normalize_oil_name(row.get("oil", "")): _num(row.get("liters"))
-        for row in ((shift_input.get("return_oil_supplement") or {}).get("rows") or [])
-        if normalize_oil_name(row.get("oil", ""))
-    }
+    returned_by_oil, _, _ = _resolved_returns(shift_input)
     machine_price_by_oil = {
         str(row.get("oil") or "").strip(): round(_num(row.get("machine_price")), 2)
         for row in ((_shift_report_data(shift_input) or {}).get("oils") or [])
@@ -695,7 +725,7 @@ def _classified_customer_rows(
         "meter_volume": round(meter_volume, 2),
         "meter_delta": round(meter_volume - walk, 2),
     }
-    return rows, totals, bool(source_rows)
+    return rows, totals, bool(source_rows) and supplement.get("confirmed", True) is not False
 
 
 def _classified_price_detail_rows(
@@ -713,22 +743,54 @@ def _classified_price_detail_rows(
         str(item.get("name")): int(item.get("orders", 0))
         for item in build_dashboard_summary(order_workbook).oil_breakdown
     }
+    date = pd.to_datetime(shift_input.get("business_date"), errors="coerce")
+    if pd.isna(date):
+        date = _report_date(order_workbook)
+    previous, cumulative, previous_date = _history_price_tier_volumes(
+        str(shift_input.get("station_name") or "盈曦建北加油站"), f"{date:%Y-%m-%d}",
+    )
+    today_by_oil: dict[str, float] = {}
+    key_counts: dict[tuple[str, float], int] = {}
+    for item in rows:
+        oil = item["oil"]
+        today_by_oil[oil] = today_by_oil.get(oil, 0) + item["net_volume"]
+        key = (oil, item["unit_price"])
+        key_counts[key] = key_counts.get(key, 0) + 1
     result: list[dict[str, Any]] = []
     for item in rows:
+        oil, price = item["oil"], item["unit_price"]
+        key = (oil, price)
         volume = round(item["net_volume"], 2)
-        result.append(
-            {
-                "oil": item["oil"],
-                "unit_price": item["unit_price"],
-                "today_volume": volume,
-                "tons": round(volume * density.get(item["oil"], 0.75) / 1000, 4),
-                "previous_volume": HISTORY_PENDING,
-                "change": HISTORY_PENDING,
-                "traffic_count": traffic_by_oil.get(item["oil"], 0),
-                "cumulative_tons": HISTORY_PENDING,
-            }
-        )
+        # Exact oil/price match only; never divide one historical tier across ambiguous rows.
+        prev = previous[key] if previous_date and key in previous and key_counts[key] == 1 else HISTORY_PENDING
+        result.append({
+            "oil": oil, "unit_price": price, "today_volume": volume,
+            "tons": round(volume * density.get(oil, 0.75) / 1000, 4),
+            "previous_volume": prev,
+            "change": round(volume - prev, 2) if prev != HISTORY_PENDING else HISTORY_PENDING,
+            "traffic_count": traffic_by_oil.get(oil, 0),
+            "cumulative_tons": round((cumulative[oil] + today_by_oil[oil]) * density.get(oil, 0.75) / 1000, 4) if oil in cumulative else HISTORY_PENDING,
+        })
     return result
+
+
+def price_detail_basis_signature(order_workbook: OrderWorkbook, shift_input: dict[str, Any]) -> str:
+    """Fingerprint auto-derived inputs only, excluding the manual override itself."""
+    import hashlib
+    import json
+    density = shift_input.get("density") or {"92#": 0.75, "95#": 0.75, "0#": 0.835}
+    rows = _classified_price_detail_rows(order_workbook, shift_input, density) or _auto_price_tier_rows(order_workbook, shift_input, density)
+    basis = {"rows": rows, "density": density, "orders": sorted((str(key), value) for key, value in _today_price_tiers(order_workbook).items()), "classified": shift_input.get("classified_sales_supplement"), "history": shift_input.get("sales_history")}
+    return hashlib.sha256(json.dumps(basis, ensure_ascii=False, sort_keys=True, default=str).encode("utf-8")).hexdigest()
+
+
+def price_detail_freshness(order_workbook: OrderWorkbook, shift_input: dict[str, Any]) -> dict[str, Any]:
+    signature = price_detail_basis_signature(order_workbook, shift_input)
+    saved = shift_input.get("price_detail_basis_signature")
+    manual = bool(shift_input.get("price_detail_rows"))
+    stale = manual and saved != signature
+    return {"price_detail_basis_signature": signature, "price_detail_stale": stale,
+            "warnings": ["人工快报明细需复核：订单、分类、密度或历史依据已变化（或旧记录未保存依据签名）；保留人工值，不自动覆盖。"] if stale else []}
 
 
 def _payment_columns_from_orders(
@@ -800,6 +862,9 @@ def _payment_columns_from_orders(
 
     for _, row in fuel.iterrows():
         add("油品销售", row, _num(row.get("实付金额")))
+    # Keep the same store fact set as DashboardSummary and the itemized store block.
+    for _, row in order_workbook.store.iterrows():
+        add("非油品销售", row, _num(row.get("实付金额")))
     for _, row in recharge.iterrows():
         add("会员充值", row, _num(row.get("实付金额")))
         result["会员充值"]["充值返利"] += _num(row.get("优惠金额"))
@@ -904,7 +969,7 @@ def _write_sales_report(order_workbook: OrderWorkbook, shift_input: dict[str, An
 
     _summary_card(ws, 3, 1, 2, "订单销量(L)", total_volume, VOLUME_FORMAT)
     _summary_card(ws, 3, 3, 2, "油品销售额", summary.fuel_paid_amount)
-    _summary_card(ws, 3, 5, 2, "充值金额", summary.recharge_amount)
+    _summary_card(ws, 3, 5, 2, "充值本金", recharge_totals(order_workbook)["principal"])
     _summary_card(ws, 3, 7, 2, "有效订单", summary.total_fuel_orders, COUNT_FORMAT)
 
     _section(ws, 7, "订单口径销售明细", 1, 8)
@@ -1204,6 +1269,9 @@ def _write_sales_report(order_workbook: OrderWorkbook, shift_input: dict[str, An
 
     _set_widths(ws, {"A": 14, "B": 15, "C": 14, "D": 16, "E": 17, "F": 16, "G": 14, "H": 40})
     _set_widths(detail, {get_column_letter(i): width for i, width in enumerate([14, 12, 16, 13, 16, 16, 14, 17, 22], 1)})
+    freshness = price_detail_freshness(order_workbook, shift_input)
+    for text in freshness["warnings"] + report_business_notes(shift_input):
+        ws.append([text])
     _finish_sheet(ws)
     _finish_sheet(detail)
     return _save(wb, output_dir / _report_filename("销售日报", order_workbook, shift_input))
@@ -1212,21 +1280,7 @@ def _write_sales_report(order_workbook: OrderWorkbook, shift_input: dict[str, An
 def _return_oil_and_cash_values(order_workbook: OrderWorkbook, shift_input: dict[str, Any], summary: Any) -> tuple[Any, Any]:
     """Resolve return-oil and cash values, preferring explicit corrections over system exports."""
     supplement = shift_input.get("return_oil_supplement") or {}
-    liters_by_oil: dict[str, float] = {}
-    for row in supplement.get("rows") or []:
-        oil = str(row.get("oil") or "").strip()
-        if not oil or row.get("liters") in (None, ""):
-            continue
-        key = normalize_oil_name(oil)
-        liters_by_oil[key] = round(liters_by_oil.get(key, 0.0) + _num(row.get("liters")), 2)
-    if not liters_by_oil:
-        # 无按油品补录时回退旧的按枪回罐录入
-        for row in shift_input.get("gun_rows", []) or []:
-            if row.get("returned_liters") in (None, ""):
-                continue
-            key = normalize_oil_name(row.get("oil", ""))
-            liters_by_oil[key] = round(liters_by_oil.get(key, 0.0) + _num(row.get("returned_liters")), 2)
-
+    liters_by_oil, returns_resolved, _ = _resolved_returns(shift_input)
     price_by_oil: dict[str, float] = {}
     shift_report = _shift_report_data(shift_input)
     for row in (shift_report or {}).get("oils") or []:
@@ -1242,6 +1296,12 @@ def _return_oil_and_cash_values(order_workbook: OrderWorkbook, shift_input: dict
     return_oil_amount: Any = 0.0 if shift_input.get("system_shift_report_basis") else "待录入"
     if liters_by_oil and all(oil in price_by_oil for oil in liters_by_oil):
         return_oil_amount = round(sum(liters * price_by_oil[oil] for oil, liters in liters_by_oil.items()), 2)
+
+    classified, _, confirmed = _classified_customer_rows(shift_input)
+    if confirmed:
+        return_oil_amount = round(sum(round(row["returned"] * row["unit_price"], 2) for row in classified), 2)
+    elif returns_resolved and not liters_by_oil:
+        return_oil_amount = 0.0
 
     cash_actual = supplement.get("cash_actual")
     if cash_actual in (None, ""):
@@ -1356,6 +1416,8 @@ def _write_payment_report(order_workbook: OrderWorkbook, shift_input: dict[str, 
         lines = max(1, -(-display_width // 72))
         ws.row_dimensions[row].height = max(32, lines * 18 + 10)
 
+    for text in model.get("notes", []):
+        ws.append([text])
     _set_widths(ws, {"A": 20, "B": 14, "C": 13, "D": 12, "E": 13, "F": 13, "G": 12, "H": 13, "I": 13, "J": 24, "K": 11, "L": 12, "M": 13, "N": 11})
     _finish_sheet(ws)
     return _save(wb, output_dir / _report_filename("收款明细", order_workbook, shift_input))
@@ -1450,13 +1512,17 @@ def _write_shift_report(order_workbook: OrderWorkbook, shift_input: dict[str, An
             else:
                 for col_offset in (2, 3, 4):
                     ws.cell(row, start_col + col_offset).number_format = VOLUME_FORMAT
-    cursor = gun_last_row + 2
+    original_total = _num(((shift_report or {}).get("gun_total") or {}).get("volume"))
+    revised_total = round(sum(_num(row.get("walk_liters")) for row in gun_rows), 2)
+    ws.cell(gun_last_row + 1, 1, f"原始班报毛走字 {original_total:.2f} L；修订后油枪合计 {revised_total:.2f} L；修订差异 {revised_total - original_total:+.2f} L（不改写原始订单）")
+    cursor = gun_last_row + 3
 
     suggested_classified_rows, classified_warnings, suggested_classified_totals = _classified_payment_rows(order_workbook, shift_input)
     customer_classified_rows, customer_classified_totals, classified_confirmed = _classified_customer_rows(
         shift_input, meter_volume=suggested_classified_totals["meter_volume"],
     )
-    if classified_confirmed:
+    classified_draft = bool(customer_classified_rows) and not classified_confirmed
+    if classified_confirmed or classified_draft:
         classified_rows = customer_classified_rows
         classified_totals = customer_classified_totals
     else:
@@ -1473,6 +1539,7 @@ def _write_shift_report(order_workbook: OrderWorkbook, shift_input: dict[str, An
     classified_section_title = (
         "分类收款明细（客户口径已人工确认；金额=渠道升数×单价）"
         if classified_confirmed
+        else "分类收款明细（人工草稿未确认；金额=渠道升数×单价）" if classified_draft
         else "分类收款明细（订单推导预填待核对；金额按订单实付）"
     )
     _section(ws, cursor, classified_section_title, 1, table_width)
@@ -1571,7 +1638,7 @@ def _write_shift_report(order_workbook: OrderWorkbook, shift_input: dict[str, An
 
     _section(ws, cursor, "异常提示", 1, table_width)
     warning_row = cursor + 1
-    warnings = gun_warnings + classified_warnings + tank_warnings
+    warnings = gun_warnings + classified_warnings + tank_warnings + classified_balance_warnings(customer_classified_rows) + report_business_notes(shift_input)
     warning_text = "；".join(warnings) if warnings else "暂无阻断异常。"
     ws.merge_cells(start_row=warning_row, start_column=1, end_row=warning_row, end_column=table_width)
     ws.cell(warning_row, 1, warning_text).fill = NOTE_FILL

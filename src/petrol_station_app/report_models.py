@@ -60,13 +60,15 @@ def build_payment_model(
     num,
 ) -> dict[str, Any]:
     """Build the payment-detail model from the same helpers as the xlsx writer."""
+    from .reports import recharge_totals, report_business_notes
+    recharge = recharge_totals(order_workbook)
     summary = build_dashboard_summary(order_workbook)
     system_columns = payment_columns_from_orders(order_workbook, shift_input.get("payment_mapping"))
     payment_columns, payment_review_meta = payment_columns_with_review(
         order_workbook, shift_input.get("payment_mapping"), shift_input.get("payment_review_supplement"),
     )
     non_oil_supplement = shift_input.get("non_oil_supplement") or {}
-    has_non_oil_supplement = "cash_amount" in non_oil_supplement
+    has_non_oil_supplement = bool(non_oil_supplement)
     channel_amounts = non_oil_supplement.get("amounts") or {}
     if has_non_oil_supplement and channel_amounts:
         non_oil_amount = round(sum(num(value) for value in channel_amounts.values()), 2)
@@ -75,6 +77,8 @@ def build_payment_model(
     else:
         non_oil_amount = summary.store_amount
     if has_non_oil_supplement:
+        # Manual amounts are a full-day replacement, never an addition to order facts.
+        payment_columns["非油品销售"] = {channel: 0.0 for channel in PAYMENT_CHANNELS}
         channel_map = {
             "现金": "现金", "富友": "富友收款", "易宝": "易宝收款", "会员卡": "本站会员卡消费",
             "会员": "本站会员卡消费", "储值": "本站会员卡消费", "电汇": "电汇", "对公": "电汇",
@@ -102,7 +106,7 @@ def build_payment_model(
     store_quantity = round(sum(item["quantity"] for item in store_items), 2)
     store_status = (
         ("人工分项补录" if channel_amounts else "人工/POS补录") if has_non_oil_supplement
-        else "积分/免单记录已列明" if store_items and summary.store_amount == 0 else "订单明细已统计"
+        else "零元记录不代表无销售；需确认无销售或分项补录" if store_items and summary.store_amount == 0 else "订单明细已统计"
     )
     return_oil_amount, shift_cash_actual = return_oil_and_cash_values(order_workbook, shift_input, summary)
     def split_total(label: str) -> float:
@@ -152,7 +156,7 @@ def build_payment_model(
 
     summary_rows = [
         summary_row("油品销售", order_volume, summary.fuel_receivable_amount, fuel_split_total, fuel_status, return_oil_amount, cash_sales_value, shift_cash_actual, meter_cell, volume_delta, True),
-        summary_row("会员充值", 0, summary.recharge_amount, recharge_split_total, "充值退款按正数录入并从实收中扣减"),
+        summary_row("会员充值", 0, summary.recharge_amount, recharge_split_total, "到账口径=充值本金+返利−退款；返利非客户现金收入"),
         summary_row("非油品销售", store_quantity, non_oil_amount, non_oil_amount, store_status),
     ]
     total_row = [
@@ -218,7 +222,8 @@ def build_payment_model(
         "split_block": _block("支付方式拆分", PAYMENT_CHANNEL_HEADERS, split_rows, split_total),
         "store_block": _block("非油品/便利店明细", STORE_HEADERS, store_rows),
         "pending_block": _block("待补录数据", ["项目", "来源", "影响"], pending_rows),
-        "meta": {"payment_reviewed": payment_review_meta["reviewed"], "confirmed_without_changes": payment_review_meta["confirmed_without_changes"],
+        "notes": report_business_notes(shift_input),
+        "meta": {"recharge_principal": recharge["principal"], "recharge_rebate": recharge["rebate"], "recharge_credited": recharge["credited"], "payment_reviewed": payment_review_meta["reviewed"], "confirmed_without_changes": payment_review_meta["confirmed_without_changes"],
                  "fuel_amount_delta": fuel_amount_delta, "handover_status": handover_status, "total_status": total_status},
     }
 
@@ -228,6 +233,8 @@ def build_sales_model(order_workbook: OrderWorkbook, shift_input: dict[str, Any]
                       shift_price_detail_rows, auto_price_tier_rows, shift_report_data, num,
                       classified_price_detail_rows=None) -> dict[str, Any]:
     """Build the sales daily summary, caliber comparison and editable price-detail model."""
+    from .reports import recharge_totals, price_detail_freshness, report_business_notes
+    freshness = price_detail_freshness(order_workbook, shift_input)
     summary = build_dashboard_summary(order_workbook)
     density = shift_input.get("density") or {"92#": 0.75, "95#": 0.75, "0#": 0.835}
     # 销售日报主表固定使用订单口径，不能因交接班是否提交而在不同业务日自动切换含义。
@@ -324,12 +331,14 @@ def build_sales_model(order_workbook: OrderWorkbook, shift_input: dict[str, Any]
         ])
     return {
         "summary_cards": [{"label": "订单销量", "value": total_volume, "format": "volume"}, {"label": "油品销售额", "value": summary.fuel_paid_amount, "format": "money"},
-                          {"label": "油充值金额", "value": summary.recharge_amount, "format": "money"}, {"label": "有效订单", "value": summary.total_fuel_orders, "format": "count"}],
+                          {"label": "充值本金", "value": recharge_totals(order_workbook)["principal"], "format": "money"}, {"label": "有效订单", "value": summary.total_fuel_orders, "format": "count"}],
         "volume_caliber": volume_caliber,
         "summary_block": _block("订单口径销售明细", ["品名", "订单销量/L", "订单口径吨数/T", "前日订单销量/L", "订单销量较前日/L", "有效订单数", "订单口径累计吨数/T", "口径说明"], summary_rows, total_row),
         "comparison_block": _block("销量口径对照", ["油品", "泵码毛走字/L", "回罐修订/L", "泵码净销量/L", "订单销量/L", "差异(毛-订单)/L", "差异(净-订单)/L", "口径说明"], comparison_rows),
         "price_block": _block("快报单价明细", ["项目", "单价", "今日销量/L", "吨数/T", "前日销量/L", "较前日增减", "车流量", "累计吨数/T"], price_detail_rows),
-        "meta": {"volume_source": source, "price_detail_manual": dirty},
+        "notes": report_business_notes(shift_input),
+        "warnings": freshness["warnings"] + report_business_notes(shift_input),
+        "meta": {"volume_source": source, "price_detail_manual": dirty, **freshness},
     }
 
 
@@ -369,7 +378,8 @@ def build_handover_model(order_workbook: OrderWorkbook, shift_input: dict[str, A
         shift_input, meter_volume=suggested_totals["meter_volume"],
     )
     channels = ("现金", "IC卡", "银行卡", "第三方", "其他/待核对")
-    if classified_confirmed:
+    classified_draft = bool(customer_rows) and not classified_confirmed
+    if classified_confirmed or classified_draft:
         classified = customer_rows
         totals = customer_totals
     else:
@@ -389,31 +399,31 @@ def build_handover_model(order_workbook: OrderWorkbook, shift_input: dict[str, A
     def classified_cells(items, *, editable: bool, prefix: str):
         model = []
         field_names = ("cash", "ic_card", "bank_card", "third_party", "other")
-        source = "客户人工确认" if classified_confirmed and editable else "订单明细推导（待核对修订）"
+        source = "客户人工确认" if classified_confirmed and editable else "人工草稿（未确认）" if classified_draft else "订单明细推导（待核对修订）"
         for index, item in enumerate(items):
             unit_price = item["unit_price"] if item["unit_price"] is not None else ""
             row = [
                 _cell(item["oil"], key=f"{prefix}.{index}.oil" if editable else None,
-                      editable=editable, source=source, dirty=classified_confirmed and editable),
+                      editable=editable, source=source, dirty=(classified_confirmed or classified_draft) and editable),
                 _cell(unit_price, key=f"{prefix}.{index}.unit_price" if editable else None,
-                      editable=editable, format="price", source=source, dirty=classified_confirmed and editable),
+                      editable=editable, format="price", source=source, dirty=(classified_confirmed or classified_draft) and editable),
                 _cell(item["walk_volume"], format="volume", source="回罐+净销量"),
                 _cell(item["returned"], key=f"{prefix}.{index}.returned" if editable else None,
-                      editable=editable, format="volume", source=source, dirty=classified_confirmed and editable),
+                      editable=editable, format="volume", source=source, dirty=(classified_confirmed or classified_draft) and editable),
                 _cell(item["net_volume"], key=f"{prefix}.{index}.net_volume" if editable else None,
-                      editable=editable, format="volume", source=source, dirty=classified_confirmed and editable),
+                      editable=editable, format="volume", source=source, dirty=(classified_confirmed or classified_draft) and editable),
             ]
             for channel, field in zip(channels, field_names):
                 row.append(_cell(
                     item["channels"][channel]["volume"], key=f"{prefix}.{index}.{field}" if editable else None,
-                    editable=editable, format="volume", source=source, dirty=classified_confirmed and editable,
+                    editable=editable, format="volume", source=source, dirty=(classified_confirmed or classified_draft) and editable,
                 ))
             for channel in channels:
                 amount = (
                     round(item["channels"][channel]["volume"] * (item["unit_price"] or 0), 2)
-                    if editable else item["channels"][channel]["amount"]
+                    if classified_confirmed or classified_draft else item["channels"][channel]["amount"]
                 )
-                row.append(_cell(amount, format="money", source="渠道升数×单价" if editable else "订单实付金额"))
+                row.append(_cell(amount, format="money", source="渠道升数×单价" if classified_confirmed or classified_draft else "订单实付金额"))
             model.append(row)
         return model
 
@@ -426,16 +436,16 @@ def build_handover_model(order_workbook: OrderWorkbook, shift_input: dict[str, A
         ]
         row.extend(_cell(round(sum(item["channels"][name]["volume"] for item in items), 2), format="volume") for name in channels)
         row.extend(_cell(round(sum(
-            item["channels"][name]["volume"] * (item["unit_price"] or 0) if derive_amounts else item["channels"][name]["amount"]
+            round(item["channels"][name]["volume"] * (item["unit_price"] or 0), 2) if derive_amounts else item["channels"][name]["amount"]
             for item in items
         ), 2), format="money") for name in channels)
         for cell in row:
             cell["fill"] = "total"
         return row
 
-    classified_total_row = classified_total(classified, totals, derive_amounts=True)
-    classified_status = "confirmed" if classified_confirmed else "pending"
-    classified_title = "分类收款明细（已确认）" if classified_confirmed else "分类收款明细（订单推导待核对）"
+    classified_total_row = classified_total(classified, totals, derive_amounts=classified_confirmed or classified_draft)
+    classified_status = "confirmed" if classified_confirmed else "draft" if classified_draft else "pending"
+    classified_title = "分类收款明细（已确认）" if classified_confirmed else "分类收款明细（人工草稿未确认；金额按升数×单价）" if classified_draft else "分类收款明细（订单推导待核对；金额按订单实付）"
     classified_headers = [
         "品种", "单价", "总走字数/L", "回罐/L", "净销量/L",
         "现金/L", "IC卡/L", "银行卡/L", "第三方/L", "其他/L",
@@ -473,18 +483,30 @@ def build_handover_model(order_workbook: OrderWorkbook, shift_input: dict[str, A
         tank_model.append(row)
         tank_row_index += 1
 
-    warnings = list((shift_report or {}).get("warnings") or []) + classified_warnings + tank_warnings
+    from .reports import classified_balance_warnings, report_business_notes
+    notes = report_business_notes(shift_input)
+    balance_warnings = classified_balance_warnings(customer_rows)
+    warnings = list((shift_report or {}).get("warnings") or []) + classified_warnings + tank_warnings + balance_warnings + notes
+    original_total = num(((shift_report or {}).get("gun_total") or {}).get("volume"))
+    revised_total = round(sum(num(row[5]["value"]) for row in guns), 2)
+    gun_totals = {"original_volume": original_total, "revised_volume": revised_total, "revision_delta": round(revised_total - original_total, 2)}
     return {
         "summary_cards": [{"label": "油枪毛走字", "value": totals["meter_volume"] or totals["walk_volume"], "format": "volume"},
                           {"label": "分类明细净销量", "value": totals["net_volume"] if classified_confirmed else "待确认", "format": "volume"},
                           {"label": "回罐修订", "value": totals["returned"], "format": "volume"},
                           {"label": "库存异常", "value": len(tank_warnings), "format": "count"}],
-        "gun_block": _block("油枪走字", ["品种", "枪号", "油价", "接班字码", "交班字码", "走字数", "漏传油量"], guns),
+        "gun_totals": gun_totals,
+        "notes": notes,
+        "gun_block": _block("油枪走字", ["品种", "枪号", "油价", "接班字码", "交班字码", "走字数", "漏传油量"], guns, [_cell("修订后合计"), _cell(""), _cell(""), _cell(""), _cell(""), _cell(revised_total, format="volume"), _cell("")]),
         "classified_block": _block(classified_title, classified_headers, classified_model, classified_total_row),
         "tank_block": _block("现场实体油罐库存", ["罐号", "品种", "接班油水总高", "接班水高", "接班净油升数", "原发进油升数", "库存调整/移库", "交班油水总高", "交班净油升数", "预计交班合计", "差异"], tank_model),
         "warnings": warnings,
         "classified_caliber": {
             "status": classified_status,
+            "amount_source": "渠道升数×单价" if classified_confirmed or classified_draft else "订单实付金额",
+            "channel_volume_delta": round(sum(sum(value["volume"] for value in row["channels"].values()) - row["net_volume"] for row in classified), 2),
+            "row_channel_deltas": [round(sum(value["volume"] for value in row["channels"].values()) - row["net_volume"], 2) for row in classified],
+            "balance_warnings": balance_warnings,
             "source": "客户人工确认" if classified_confirmed else "已按订单推导预填，请逐行核对修订后再确认",
             "input_required": not classified_confirmed,
             "suggested_row_count": len(suggested_rows),

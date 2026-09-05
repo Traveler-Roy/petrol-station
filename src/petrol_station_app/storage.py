@@ -92,8 +92,14 @@ def backup_database() -> Path | None:
     source = database_path()
     if not source.exists():
         return None
-    target = backups_dir() / f"petrol_station_{datetime.now().strftime('%Y%m%d_%H%M%S')}.db"
-    shutil.copy2(source, target)
+    target = backups_dir() / f"petrol_station_{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}_{uuid4().hex}.db"
+    source_connection = sqlite3.connect(source)
+    destination = sqlite3.connect(target)
+    try:
+        source_connection.backup(destination)
+    finally:
+        destination.close()
+        source_connection.close()
     return target
 
 
@@ -384,6 +390,7 @@ def init_database() -> None:
             connection.execute("ALTER TABLE report_batches ADD COLUMN needs_regeneration INTEGER NOT NULL DEFAULT 0")
         _scope_order_record_uniqueness_to_business_day(connection)
         _repair_reference_business_day_links(connection)
+        _install_lifecycle_triggers(connection)
     # sqlite3 的 with 只负责提交/回滚，不会关闭连接。Windows 不允许替换被占用
     # 句柄的文件（os.replace → WinError 5），迁移前必须显式关闭。
     connection.close()
@@ -391,6 +398,54 @@ def init_database() -> None:
     from .migrations import ensure_schema_current
 
     ensure_schema_current(database_path(), backups_dir())
+
+
+def _install_lifecycle_triggers(connection: sqlite3.Connection) -> None:
+    """Invalidate derived artifacts atomically, including writes outside the HTTP API."""
+    connection.execute("CREATE TABLE IF NOT EXISTS lifecycle_revision (id INTEGER PRIMARY KEY CHECK(id = 1), revision INTEGER NOT NULL)")
+    connection.execute("INSERT OR IGNORE INTO lifecycle_revision VALUES (1, 0)")
+    tables = {
+        "order_records": ("{ref}.business_day_id", ">="),
+        "business_days": ("{ref}.id", "="),
+        "shift_report_imports": ("{ref}.business_day_id", "="),
+        "manual_supplements": ("{ref}.business_day_id", "="),
+        "customer_references": ("{ref}.business_day_id", "="),
+        "shift_sessions": ("{ref}.business_day_id", "="),
+        "shift_gun_readings": ("(SELECT business_day_id FROM shift_sessions WHERE id = {ref}.session_id)", "="),
+        "shift_tank_readings": ("(SELECT business_day_id FROM shift_sessions WHERE id = {ref}.session_id)", "="),
+    }
+    for table, (day_expression, comparison) in tables.items():
+        for event in ("INSERT", "UPDATE", "DELETE"):
+            refs = ("OLD", "NEW") if event == "UPDATE" else (("OLD",) if event == "DELETE" else ("NEW",))
+            statements = ["UPDATE lifecycle_revision SET revision = revision + 1 WHERE id = 1;"]
+            for ref in refs:
+                if table == "business_days":
+                    station = f"{ref}.station_name"
+                    day = f"{ref}.business_date"
+                    # Only moving historical orders between station/date scopes
+                    # changes later pricing. Confirmation/status edits are local.
+                    operator = ">=" if event == "DELETE" else comparison
+                else:
+                    expression = day_expression.format(ref=ref)
+                    station = f"(SELECT station_name FROM business_days WHERE id = {expression})"
+                    day = f"(SELECT business_date FROM business_days WHERE id = {expression})"
+                    operator = comparison
+                date_predicate = f'business_date {operator} {day}'
+                if table == 'business_days' and event == 'UPDATE':
+                    date_predicate = f'(business_date = {day} OR (business_date >= {day} AND (OLD.station_name IS NOT NEW.station_name OR OLD.business_date IS NOT NEW.business_date)))'
+                statements.append(f"UPDATE report_batches SET needs_regeneration = 1 WHERE station_name = {station} AND {date_predicate} AND needs_regeneration = 0;")
+            trigger_name = f"lifecycle_{table}_{event.lower()}"
+            condition = ''
+            if event == 'UPDATE':
+                columns = [row['name'] for row in connection.execute(f'PRAGMA table_info({table})') if row['name'] not in {'created_at', 'updated_at', 'imported_at'}]
+                condition = ' WHEN ' + ' OR '.join(f'OLD.{column} IS NOT NEW.{column}' for column in columns)
+            definition = f"CREATE TRIGGER {trigger_name} AFTER {event} ON {table}{condition} BEGIN {' '.join(statements)} END"
+            existing = connection.execute("SELECT sql FROM sqlite_master WHERE type='trigger' AND name=?", (trigger_name,)).fetchone()
+            if existing and existing['sql'].strip() != definition:
+                connection.execute(f'DROP TRIGGER {trigger_name}')
+                existing = None
+            if not existing:
+                connection.execute(definition)
 
 
 def _scope_order_record_uniqueness_to_business_day(connection: sqlite3.Connection) -> None:
@@ -537,6 +592,18 @@ def save_station_settings(payload: dict[str, Any]) -> dict[str, Any]:
     normalized = _validate_station_settings(payload)
     current = now_text()
     with connect() as connection:
+        # Settings are global generation inputs; changing the active station or
+        # station list alone is navigation/administration, not a report revision.
+        connection.execute('BEGIN IMMEDIATE')
+        row = connection.execute('SELECT payload_json FROM station_settings WHERE id=1').fetchone()
+        try:
+            previous = _validate_station_settings(json.loads(row['payload_json'])) if row else _merged_settings()
+        except (json.JSONDecodeError, TypeError, ValueError):
+            previous = _merged_settings()
+        generation_keys = ('business_day_boundary', 'density', 'gun_map', 'tank_map', 'payment_mapping', 'thresholds')
+        if any(previous.get(key) != normalized.get(key) for key in generation_keys):
+            connection.execute('UPDATE report_batches SET needs_regeneration=1 WHERE needs_regeneration=0')
+            connection.execute('UPDATE lifecycle_revision SET revision=revision+1 WHERE id=1')
         connection.execute(
             """
             INSERT INTO station_settings(id, payload_json, updated_at)
@@ -1103,13 +1170,13 @@ def record_order_import(
             (station_name, file_hash),
         ).fetchone()
         if existing:
-            for business_date, workbook in sorted(business_workbooks.items()):
-                duplicate_count = sum(
-                    1
-                    for _, frame in (("fuel", workbook.fuel), ("recharge", workbook.recharge), ("store", workbook.store))
-                    for payload in _json_records(frame)
-                    if str(payload.get("订单号", "")).strip()
-                )
+            persisted = connection.execute(
+                "SELECT d.business_date, COUNT(*) AS count FROM order_records r JOIN business_days d ON d.id=r.business_day_id WHERE r.import_batch_id=? AND d.station_name=? GROUP BY d.business_date ORDER BY d.business_date",
+                (str(existing['id']), station_name),
+            ).fetchall()
+            for persisted_day in persisted:
+                business_date = str(persisted_day['business_date'])
+                duplicate_count = int(persisted_day['count'])
                 results.append(
                     {
                         "business_date": business_date,
@@ -1142,8 +1209,7 @@ def record_order_import(
                         json.dumps(payload, ensure_ascii=False),
                         created_at,
                     ))
-            before_changes = connection.total_changes
-            connection.executemany(
+            insert_cursor = connection.executemany(
                 """
                 INSERT OR IGNORE INTO order_records(
                     business_day_id, import_batch_id, order_type, order_no, payment_time, payload_json, created_at
@@ -1151,7 +1217,7 @@ def record_order_import(
                 """,
                 records,
             )
-            inserted = connection.total_changes - before_changes
+            inserted = insert_cursor.rowcount
             duplicates = len(records) - inserted
             results.append(
                 {
@@ -1170,6 +1236,9 @@ def record_order_import(
 def existing_import_hashes(file_hashes: set[str], station_name: str = "盈曦建北加油站") -> set[str]:
     """Return duplicate hashes with one connection and one query per source table."""
     hashes = {str(value) for value in file_hashes if str(value)}
+    if len(hashes) > 400:
+        ordered = sorted(hashes)
+        return set().union(*(existing_import_hashes(set(ordered[start:start + 400]), station_name) for start in range(0, len(ordered), 400)))
     if not hashes:
         return set()
     ensure_runtime_dirs()
@@ -1374,13 +1443,22 @@ def purge_business_day_reports(station_name: str, business_dates: list[str]) -> 
             (station_name, *dates),
         )
     root = reports_dir().resolve()
-    batch_dirs = sorted({(project_root() / str(row["file_path"])).resolve().parent for row in file_rows})
-    dirs_removed = 0
-    for directory in batch_dirs:
-        if directory != root and root not in directory.parents:
-            continue  # 防御：只清理 reports 目录内的内容
+    batch_dirs: set[Path] = set()
+    for row in file_rows:
+        path = (project_root() / str(row['file_path'])).resolve()
+        if root not in path.parents:
+            continue
         try:
-            shutil.rmtree(directory)
+            path.unlink(missing_ok=True)
+            batch_dirs.add(path.parent)
+        except OSError:
+            pass
+    dirs_removed = 0
+    for directory in sorted(batch_dirs):
+        if directory == root:
+            continue
+        try:
+            directory.rmdir()  # Never recursively remove unregistered/shared files.
             dirs_removed += 1
         except OSError:
             continue
@@ -1630,6 +1708,19 @@ def shift_report_for_business_day(business_date: str, station_name: str = "盈�
     return _shift_report_from_row(row, str(row["business_date"])) if row else None
 
 
+def shift_reports_for_business_days(business_dates: list[str], station_name: str = "盈曦建北加油站") -> dict[str, dict[str, Any]]:
+    dates = sorted({business_date_text(day) for day in business_dates})
+    if len(dates) > 400:
+        return {day: value for start in range(0, len(dates), 400) for day, value in shift_reports_for_business_days(dates[start:start + 400], station_name).items()}
+    if not dates:
+        return {}
+    ensure_runtime_dirs()
+    placeholders = ','.join('?' for _ in dates)
+    with connect() as connection:
+        rows = connection.execute(f"SELECT r.*, d.business_date FROM shift_report_imports r JOIN business_days d ON d.id=r.business_day_id WHERE d.station_name=? AND r.station_name=? AND d.business_date IN ({placeholders})", (station_name, station_name, *dates)).fetchall()
+    return {row['business_date']: _shift_report_from_row(row, row['business_date']) for row in rows}
+
+
 def list_shift_report_imports(station_name: str = "盈曦建北加油站") -> list[dict[str, Any]]:
     ensure_runtime_dirs()
     with connect() as connection:
@@ -1725,6 +1816,9 @@ def confirm_shift_report(business_date: str, confirmed_by: str = "", station_nam
 def business_day_data_flags(business_dates: list[str], station_name: str = "盈曦建北加油站") -> dict[str, dict[str, bool]]:
     """Flag whether each business day has shift sessions or archived report batches."""
     flags = {business_date_text(day): {"has_shift": False, "has_reports": False} for day in business_dates}
+    if len(flags) > 400:
+        dates = sorted(flags)
+        return {day: value for start in range(0, len(dates), 400) for day, value in business_day_data_flags(dates[start:start + 400], station_name).items()}
     if not flags:
         return flags
     placeholders = ",".join("?" for _ in flags)
@@ -2571,24 +2665,124 @@ def report_history(station_name: str = "盈曦建北加油站") -> list[dict[str
     ]
 
 
-def latest_report_file(upload_id: str, filename: str) -> Path | None:
+def registered_report_file(filename: str, station_name: str, batch_id: str | int | None = None, upload_id: str | None = None) -> Path | None:
+    """Resolve registered report downloads; a stale match is an explicit conflict.
+
+    batch_id is the output folder basename used by existing download URLs (or
+    the numeric database batch id). No filesystem glob or cross-station fallback.
+    """
+    ensure_runtime_dirs()
+    clauses = ['b.station_name = ?', 'f.filename = ?']
+    params: list[Any] = [station_name, filename]
+    if upload_id is not None:
+        clauses.append('b.upload_id = ?')
+        params.append(upload_id)
+    with connect() as connection:
+        rows = connection.execute(f"SELECT b.id, b.business_date, b.needs_regeneration, f.file_path FROM report_batches b JOIN report_files f ON f.batch_id=b.id WHERE {' AND '.join(clauses)} ORDER BY b.id DESC, f.id DESC", params).fetchall()
+        if batch_id is not None:
+            rows = [row for row in rows if (row['id'] == batch_id if isinstance(batch_id, int) else Path(row['file_path']).parent.name == str(batch_id))]
+        if not rows:
+            return None
+        row = rows[0]  # Never filter stale rows before selecting the latest match.
+        latest = connection.execute('SELECT MAX(id) FROM report_batches WHERE station_name=? AND business_date=?', (station_name, row['business_date'])).fetchone()[0]
+    if row['needs_regeneration'] or row['id'] != latest:
+        raise ValueError('报表来源已变更或已有新版本，请重新生成后下载。')
+    return resolve_registered_file(str(row['file_path']), station_name)
+
+
+def latest_report_file(upload_id: str, filename: str, station_name: str = "盈曦建北加油站") -> Path | None:
+    return registered_report_file(filename, station_name, upload_id=upload_id)
+
+
+def latest_reports_for_business_days(business_dates: list[str], station_name: str = "盈曦建北加油站") -> dict[str, dict[str, Any]]:
+    """Fetch the latest batch per exact station/day without the history display cap."""
+    dates = sorted({business_date_text(day) for day in business_dates})
+    if len(dates) > 400:
+        return {day: value for start in range(0, len(dates), 400) for day, value in latest_reports_for_business_days(dates[start:start + 400], station_name).items()}
+    if not dates:
+        return {}
+    ensure_runtime_dirs()
+    placeholders = ','.join('?' for _ in dates)
+    with connect() as connection:
+        rows = connection.execute(f"SELECT * FROM report_batches WHERE id IN (SELECT MAX(id) FROM report_batches WHERE station_name = ? AND business_date IN ({placeholders}) GROUP BY business_date)", (station_name, *dates)).fetchall()
+        files = connection.execute(f"SELECT f.* FROM report_files f JOIN report_batches b ON b.id=f.batch_id WHERE b.id IN (SELECT MAX(id) FROM report_batches WHERE station_name = ? AND business_date IN ({placeholders}) GROUP BY business_date)", (station_name, *dates)).fetchall()
+    grouped: dict[int, list] = {}
+    for item in files:
+        grouped.setdefault(item['batch_id'], []).append(item)
+    result = {}
+    for row in rows:
+        batch_files = grouped.get(row['id'], [])
+        paths = {item['report_type']: item['file_path'] for item in batch_files}
+        result[row['business_date']] = {
+            'upload_id': row['upload_id'], 'filename': row['filename'], 'business_date': row['business_date'],
+            'report_basis': row['report_basis'], 'needs_regeneration': bool(row['needs_regeneration']),
+            'time': row['created_at'], 'reports': {item['report_type']: item['filename'] for item in batch_files},
+            'report_paths': paths, 'folder': str((project_root() / next(iter(paths.values()))).parent) if paths else '',
+        }
+    return result
+
+
+def latest_report_for_business_day(business_date: str, station_name: str = "盈曦建北加油站") -> dict[str, Any] | None:
+    return latest_reports_for_business_days([business_date], station_name).get(business_date_text(business_date))
+
+
+def station_has_data(station_name: str) -> bool:
+    """Guard persisted data, not empty business-day shells left by deletion."""
     ensure_runtime_dirs()
     with connect() as connection:
-        row = connection.execute(
-            """
-            SELECT rf.file_path
-            FROM report_files rf
-            JOIN report_batches rb ON rb.id = rf.batch_id
-            WHERE rb.upload_id = ? AND rf.filename = ?
-            ORDER BY rf.id DESC
-            LIMIT 1
-            """,
-            (upload_id, filename),
-        ).fetchone()
-    if not row:
+        for table in ('order_import_batches', 'shift_report_imports', 'report_batches'):
+            if connection.execute(f"SELECT 1 FROM {table} WHERE station_name = ? LIMIT 1", (station_name,)).fetchone():
+                return True
+        for table in ('order_records', 'shift_sessions', 'customer_references', 'manual_supplements'):
+            if connection.execute(f"SELECT 1 FROM {table} r JOIN business_days d ON d.id=r.business_day_id WHERE d.station_name=? LIMIT 1", (station_name,)).fetchone():
+                return True
+    return False
+
+
+def existing_import_metadata(file_hashes: set[str], station_name: str = "盈曦建北加油站") -> dict[str, dict[str, Any]]:
+    """Return effective persisted dates, never re-infer dates from a duplicate file."""
+    if len(file_hashes) > 400:
+        hashes = sorted(file_hashes)
+        return {key: value for start in range(0, len(hashes), 400) for key, value in existing_import_metadata(set(hashes[start:start + 400]), station_name).items()}
+    if not file_hashes:
+        return {}
+    ensure_runtime_dirs()
+    result: dict[str, dict[str, Any]] = {}
+    placeholders = ','.join('?' for _ in file_hashes)
+    params = (station_name, *sorted(file_hashes))
+    queries = {
+        'order': f"SELECT b.file_hash, d.business_date FROM order_import_batches b LEFT JOIN order_records r ON r.import_batch_id=b.id LEFT JOIN business_days d ON d.id=r.business_day_id AND d.station_name=b.station_name WHERE b.station_name=? AND b.file_hash IN ({placeholders})",
+        'shift_report': f"SELECT r.file_hash, d.business_date FROM shift_report_imports r JOIN business_days d ON d.id=r.business_day_id WHERE d.station_name=? AND r.file_hash IN ({placeholders})",
+        'reference': f"SELECT r.file_hash, d.business_date FROM customer_references r JOIN business_days d ON d.id=r.business_day_id WHERE d.station_name=? AND r.file_hash IN ({placeholders})",
+    }
+    with connect() as connection:
+        for kind, query in queries.items():
+            for row in connection.execute(query, params):
+                item = result.setdefault(row['file_hash'], {'kind': kind, 'business_dates': []})
+                if row['business_date'] and row['business_date'] not in item['business_dates']:
+                    item['business_dates'].append(row['business_date'])
+    for item in result.values():
+        item['business_dates'].sort()
+    return result
+
+
+def resolve_registered_file(file_path: str | Path, station_name: str = "盈曦建北加油站") -> Path | None:
+    """Only registered station sources and current, non-stale report files are public."""
+    ensure_runtime_dirs()
+    candidate = (project_root() / file_path).resolve()
+    roots = (uploads_dir().resolve(), reports_dir().resolve())
+    if not any(root in candidate.parents for root in roots) or not candidate.is_file():
         return None
-    path = project_root() / str(row["file_path"])
-    return path if path.exists() else None
+    with connect() as connection:
+        rows = connection.execute("""
+            SELECT stored_path AS path FROM order_import_batches WHERE station_name = ?
+            UNION SELECT r.stored_path FROM shift_report_imports r JOIN business_days d ON d.id=r.business_day_id WHERE d.station_name = ?
+            UNION SELECT r.stored_path FROM customer_references r JOIN business_days d ON d.id=r.business_day_id WHERE d.station_name = ?
+            UNION SELECT f.file_path FROM report_files f JOIN report_batches b ON b.id=f.batch_id
+              WHERE b.station_name = ? AND b.needs_regeneration=0
+                AND b.id=(SELECT MAX(b2.id) FROM report_batches b2 WHERE b2.station_name=b.station_name AND b2.business_date=b.business_date)
+        """, (station_name,) * 4).fetchall()
+    return candidate if any((project_root() / row['path']).resolve() == candidate for row in rows) else None
 
 
 def operation_history() -> list[dict[str, Any]]:

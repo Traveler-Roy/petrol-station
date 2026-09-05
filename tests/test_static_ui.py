@@ -266,11 +266,12 @@ def test_report_preview_keeps_errors_visible_and_price_traffic_merge_bound_to_sa
     source = (Path(__file__).resolve().parents[1] / "frontend" / "report-preview.js").read_text(encoding="utf-8")
 
     assert 'v-if="error && activeReportModel"' in source
-    assert "block === activeReportModel.value?.price_block" in source
-    assert "activeReportModel.value?.sales?.price_block" not in source
+    assert "function priceGroupMetadata(block)" in source
+    assert "block !== activeReportModel.value?.price_block" in source
     assert '["车流量", "累计吨数/T"]' in source
-    assert "trafficMergeRanges(cells, block.headers)" in source
-    assert "mergeColumns.forEach" in source
+    assert "activeReportModel.value?.sales?.price_block" not in source
+    assert "metadata.set(`${rowIndex}:${col}`" in source
+    assert "affectedRows = group?.role === \"first\" ? group.rowIndexes" in source
     assert '["classified.structure", "tank.structure"].includes(key)' in source
 
 
@@ -1161,7 +1162,8 @@ def test_business_day_select_lives_in_topbar_and_reports_switch_errors():
     assert ".top-day-switcher" in css
     assert ".top-day-switcher select" in css
 
-    assert "loadDashboardDay(event.target.value)" in js
+    assert "selectPreviewBusinessDate(event.target.value)" in js
+    assert "await guardPreviewNavigation()" in js
     assert "petrol:business-day-changed" in js
     assert "业务日切换失败：" in js
 
@@ -1265,16 +1267,16 @@ def test_settings_view_manages_stations_with_counts_and_delete_protection():
 
 def test_static_assets_bump_cache_buster_for_report_preview():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
-    assert html.count("v=20260825-grid-row-align1") == 7
+    assert html.count("v=20260905-audit-remediation1") == 6
 
 
 def test_report_preview_table_ref_does_not_dereference_stale_active_block():
     preview_js = (STATIC.parents[2] / "frontend" / "report-preview.js").read_text(encoding="utf-8")
 
-    assert ':ref="setActiveHotContainer"' in preview_js
-    assert ':ref="(node) => setHotContainer(activeBlock.title, node)"' not in preview_js
+    assert ':ref="setActiveGridContainer"' in preview_js
+    assert ':ref="(node) => setGridContainer(activeBlock.title, node)"' not in preview_js
     assert "if (!node)" in preview_js
-    assert "hotContainers.clear()" in preview_js
+    assert "gridContainers.clear()" in preview_js
 
 
 def test_report_preview_hides_sections_missing_from_older_backend_models():
@@ -1293,9 +1295,13 @@ def test_report_preview_workbench_shell_and_local_assets():
     assert 'data-target-view="report-preview"' in html
     assert 'data-view="report-preview"' in html
     assert 'id="report-preview-app"' in html
-    assert "/vendor/handsontable.full.min.js" in html
-    assert "/vendor/handsontable.full.min.css" in html
+    assert "/report-preview.css" in html
+    assert "/vendor/handsontable" not in html
     assert "/report-preview.js" in html
+    assert ".tabulator-row" in (STATIC / "report-preview.css").read_text(encoding="utf-8")
+    license_text = (STATIC / "THIRD_PARTY_LICENSES.txt").read_text(encoding="utf-8")
+    assert "Tabulator 6.3.1" in license_text
+    assert "Copyright (c) 2015-2025 Oli Folkerd" in license_text
     assert "workflow-open-report-preview" in js
     assert 'window.PetrolAppBridge' in js
     assert "/report-preview`" in preview_js
@@ -1373,22 +1379,22 @@ def test_classified_entry_derives_walk_volume_and_has_direct_row_insert():
     assert "removeButton.disabled = block.rows.length <= 1" in preview_js
 
 
-def test_preview_editable_cells_single_click_and_defer_render():
+def test_preview_editable_cells_use_tabulator_single_click_and_block_invalid_values():
     preview_js = (STATIC.parents[2] / "frontend" / "report-preview.js").read_text(encoding="utf-8")
     css = (STATIC / "styles.css").read_text(encoding="utf-8")
 
-    assert "afterOnCellMouseUp(event, coords)" in preview_js
-    assert "editor.beginEditing(currentValue)" in preview_js
-    assert "editor.setValue(String(currentValue))" in preview_js
-    assert "editor?.TEXTAREA?.select?.()" in preview_js
-    assert "beforeChange(changeList, source)" in preview_js
-    assert "change[3] = oldValue" in preview_js
+    assert 'import { TabulatorFull as Tabulator } from "tabulator-tables"' in preview_js
+    assert 'editTriggerEvent: "click"' in preview_js
+    assert 'validationMode: "blocking"' in preview_js
+    assert 'editor: hasOilEditor ? "list" : "input"' in preview_js
+    assert "selectContents: true" in preview_js
+    assert 'inputmode: "decimal"' in preview_js
+    assert "cell.getOldValue() === cell.getValue()" in preview_js
     assert "只能输入大于等于 0 的数字" in preview_js
+    assert "不能为空，只能输入数字" in preview_js
     assert 'class="preview-input-error" role="alert"' in preview_js
-    assert "window.setTimeout(() =>" in preview_js
-    assert "不在 afterChange 调用栈中同步强制重绘" in preview_js
-    assert "requestAnimationFrame(() =>" in preview_js
-    assert ".preview-hot .handsontableInput" in css
+    assert ".preview-grid .tabulator-cell.tabulator-editing input" in css
+    assert "Handsontable" not in preview_js
 
 
 def test_payment_split_includes_recharge_refund_and_persists_it():
@@ -1433,13 +1439,11 @@ def test_report_preview_oil_dropdown_shows_all_options_without_dragging_scrollba
     preview_js = (STATIC.parents[2] / "frontend" / "report-preview.js").read_text(encoding="utf-8")
     css = (STATIC / "styles.css").read_text(encoding="utf-8")
 
-    assert '? "dropdown"' in preview_js
+    assert 'editor: hasOilEditor ? "list" : "input"' in preview_js
     assert '["92#", "95#", "0#"]' in preview_js
-    assert "visibleRows: 3" in preview_js
-    assert "trimDropdown" not in preview_js
-    assert ".handsontableEditor.autocompleteEditor" in css
-    assert "height: 164px !important" in css
-    assert "min-width: 180px !important" in css
+    assert "clearable: false" in preview_js
+    assert ".tabulator-edit-list" in css
+    assert "min-width: 180px" in css
 
 
 def test_report_preview_action_errors_keep_workspace_visible():
@@ -1458,23 +1462,23 @@ def test_report_preview_action_errors_keep_workspace_visible():
 
 
 def test_report_preview_wide_tables_stay_readable_and_scroll_sanely():
-    """宽表（>8 列）紧凑排版、预留横向滚动条高度，渲染后校准尺寸避免表头/表体错位。"""
+    """宽表使用紧凑布局，Tabulator 负责表头/表体尺寸和内部滚动。"""
     preview_js = (STATIC.parents[2] / "frontend" / "report-preview.js").read_text(encoding="utf-8")
     css = (STATIC / "styles.css").read_text(encoding="utf-8")
 
-    assert 'container.classList.toggle("preview-hot-wide", isWideBlock)' in preview_js
-    assert "rowHeights: isClassifiedBlock ? tableRowHeight : undefined" in preview_js
-    assert "+ 18)" in preview_js  # 横向滚动条余量，避免多余的纵向滚动条
-    assert "hot.refreshDimensions()" in preview_js
-    assert "hot.updateSettings({ width: container.clientWidth })" in preview_js
+    assert 'container.classList.toggle("preview-grid-wide", isWideBlock)' in preview_js
+    assert "rowHeight: tableRowHeight" in preview_js
+    assert 'layout: "fitColumns"' in preview_js
+    assert "maxHeight: 720" in preview_js
+    assert "instance.redraw(true)" in preview_js
     assert "reportSections.some((definition) => definition.key === activeSection.value)" in preview_js
-    assert ".preview-hot-wide .handsontable td" in css
-    assert ".preview-hot-wide .ht_clone_left tbody th.preview-insert-row-header" in css
-    assert "height: 54px !important" in css
+    assert ".preview-grid-wide .tabulator-row .tabulator-cell" in css
+    assert ".preview-grid .tabulator-row-header.preview-insert-row-header" in css
+    assert "--preview-grid-row-height" in css
     assert ".preview-inline-savebar" in css
     # 顶栏窄屏允许换行，状态徽标不再被裁出窗口
-    topbar = css.split(".preview-topbar {\n  min-height: 58px", 1)[1].split("}", 1)[0]
-    assert "flex-wrap: wrap" in topbar
+    topbars = re.findall(r"\.preview-topbar\s*\{([^}]+)\}", css)
+    assert any("flex-wrap: wrap" in rule for rule in topbars)
 
 
 def test_report_preview_narrow_action_drawer_has_bounded_scroll_height():

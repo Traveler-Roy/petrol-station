@@ -15,7 +15,7 @@ from .business_days import AmbiguousBusinessDateError, infer_order_workbook_busi
 from .parser import inspect_order_workbook
 from .references import parse_customer_reference
 from .shift_report_parser import load_shift_report, validate_shift_report
-from .storage import safe_filename, uploads_dir
+from .storage import existing_import_metadata, safe_filename, uploads_dir
 
 _ID = re.compile(r"^[0-9a-f]{32}$")
 _FILE_ID = re.compile(r"^[0-9a-f]{32}$")
@@ -128,6 +128,7 @@ def create_preview(
     files_dir.mkdir(parents=True, exist_ok=False)
     items: list[dict[str, Any]] = []
     batch_hashes: set[str] = set()
+    persisted_duplicates = existing_import_metadata(duplicate_hashes, station)
     for original_name, content in files:
         suffix = Path(original_name or "").suffix.lower() or ".xlsx"
         name = safe_filename(original_name, f"upload{suffix}")
@@ -144,7 +145,7 @@ def create_preview(
             # read-only classification so the UI can return the user to the
             # already-imported business day instead of leaving the workflow
             # at its upload step.
-            classified = classify_file(staged, boundary)
+            classified = persisted_duplicates.get(file_hash) or classify_file(staged, boundary)
             original_kind = str(classified.get("kind") or "unknown")
             item.update({
                 "kind": "duplicate",

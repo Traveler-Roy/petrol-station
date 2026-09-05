@@ -71,7 +71,7 @@ def test_reports_use_designed_layout_without_fake_blanks(tmp_path):
     assert payment_sheet["A14"].value == "支付方式拆分"
     assert payment_sheet["A22"].value == "非油品/便利店明细"
     assert payment_sheet["B11"].value == 6
-    assert payment_sheet["K11"].value == "积分/免单记录已列明"
+    assert payment_sheet["K11"].value == "零元记录不代表无销售；需确认无销售或分项补录"
     assert payment_sheet["B24"].value == "八连包纸抽"
     assert payment_sheet["D24"].value == "400积分"
     assert payment_sheet["B25"].value == "藏龙水"
@@ -524,7 +524,7 @@ def test_sales_report_net_volume_deducts_returned_supplement(tmp_path):
     assert sales["B21"].value == 10761.97
     assert sales["C21"].value == 10
     assert sales["D21"].value == 10751.97
-    assert sales["H21"].value == "净销量=毛走字-人工回罐修订"
+    assert sales["H21"].value == "净销量=原始班报毛走字-回罐修订；来源：按枪回罐补录"
     assert sales["B23"].value == 17124.09
     assert sales["C23"].value == 10
     assert sales["D23"].value == 17114.09

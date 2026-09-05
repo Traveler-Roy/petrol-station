@@ -128,7 +128,7 @@ def build_supplement_requirements(
     classified_supplement = supplements.get("classified_sales")
     classified_data = (classified_supplement or {}).get("data") or {}
     classified_rows = classified_data.get("rows") or []
-    classified_saved = bool(classified_rows)
+    classified_saved = bool(classified_rows) and classified_data.get("confirmed", True) is not False
     if classified_saved:
         classified_status, classified_source = "saved", "客户人工确认"
         classified_summary = f"已确认 {len(classified_rows)} 个油品价档"
@@ -181,11 +181,11 @@ def build_supplement_requirements(
         else:
             amount = supplement_data.get("cash_amount")
             non_oil_summary = f"{float(amount or 0):,.2f} 元"
-    elif has_store_source:
+    elif has_store_source and float(summary_value.get("store_amount") or 0) != 0:
         non_oil_status, non_oil_source = "auto", "订单明细·便利店记录"
         non_oil_summary = f"{float(summary_value.get('store_amount') or 0):,.2f} 元"
     else:
-        non_oil_status, non_oil_source, non_oil_summary = "missing", "文件未提供", "金额尚未确认"
+        non_oil_status, non_oil_source, non_oil_summary = "missing", "文件未提供", "零元记录不能确认无销售；请确认无销售或分项补录"
 
     price_supplement = supplements.get("price_detail")
     oil_rows = [

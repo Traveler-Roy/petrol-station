@@ -833,7 +833,7 @@ def test_return_oil_supplement_deducts_net_volume_in_generated_report():
         assert sales["B23"].value == 17124.09
         assert sales["C23"].value == 15
         assert sales["D23"].value == 17109.09
-        assert sales["H21"].value == "净销量=毛走字-人工回罐修订"
+        assert sales["H21"].value == "净销量=原始班报毛走字-回罐修订；来源：按油品回罐补录"
     finally:
         storage.save_station_settings(original)
 
@@ -961,8 +961,10 @@ def test_non_oil_supplement_canonicalizes_channel_amounts_and_total():
     # 负数 → 拒绝
     with pytest.raises(ValueError):
         _canonicalize_non_oil_data({"amounts": {"现金": -10.0}})
-    # 显式全 0 分项用于确认当日无非油品销售
-    zero = _canonicalize_non_oil_data({"amounts": {"现金": 0}, "cash_amount": 0})
+    # 全 0 分项仍需显式确认，不能把未填写误当作无销售。
+    with pytest.raises(ValueError, match="明确确认"):
+        _canonicalize_non_oil_data({"amounts": {"现金": 0}, "cash_amount": 0})
+    zero = _canonicalize_non_oil_data({"amounts": {"现金": 0}, "cash_amount": 0, "manual_confirmed": True})
     assert zero["cash_amount"] == 0
     assert zero["amounts"] == {}
     # 旧单金额路径保留

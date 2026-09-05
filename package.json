@@ -5,6 +5,7 @@
     "build:preview": "esbuild frontend/report-preview.js --bundle --format=iife --global-name=PetrolReportPreviewBundle --target=es2017 --alias:vue=vue/dist/vue.esm-bundler.js --define:__VUE_OPTIONS_API__=true --define:__VUE_PROD_DEVTOOLS__=false --define:__VUE_PROD_HYDRATION_MISMATCH_DETAILS__=false --outfile=src/petrol_station_app/static/report-preview.js"
   },
   "dependencies": {
+    "tabulator-tables": "6.3.1",
     "vue": "3.5.21"
   },
   "devDependencies": {
