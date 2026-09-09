@@ -7337,16 +7337,29 @@ button[disabled] {
   cursor: text;
 }
 
-/* Tabulator 已为编辑中的单元格绘制焦点边框；内部 input 不再重复绘制。 */
+/* 编辑时只保留单元格焦点边框，避免范围选择层与内部 input 形成框套框。 */
+.preview-grid .tabulator-cell.preview-editable-cell.tabulator-editing {
+  border: 2px solid #1d6fc4 !important;
+  background: #ffffff !important;
+  padding: 0;
+}
+
+.preview-grid.preview-grid-editing .tabulator-range-overlay {
+  display: none;
+}
+
 .preview-grid .tabulator-cell.tabulator-editing input,
 .preview-grid .tabulator-cell.tabulator-editing select {
   width: 100%;
   height: 100%;
   padding: 0 10px;
-  border: 0;
-  outline: none;
+  border: 0 !important;
+  border-radius: 0 !important;
+  outline: none !important;
+  box-shadow: none !important;
+  appearance: none;
   color: var(--gray-900);
-  background: #ffffff;
+  background: transparent;
   font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", Arial, sans-serif;
   font-size: 15px;
 }

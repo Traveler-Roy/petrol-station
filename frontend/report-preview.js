@@ -1371,7 +1371,11 @@ const PreviewWorkbench = {
         }
         return valid;
       };
+      const setGridEditing = (editing) => {
+        container.classList.toggle("preview-grid-editing", editing);
+      };
       const cellEdited = (cell) => {
+        setGridEditing(false);
         const { descriptor, row, col, record } = descriptorFor(cell);
         if (!descriptor.editable || cell.getOldValue() === cell.getValue()) return;
         const wasPending = Boolean(descriptor.pending);
@@ -1530,6 +1534,8 @@ const PreviewWorkbench = {
         columnHeaderVertAlign: "middle",
         editTriggerEvent: "click",
         validationMode: "blocking",
+        cellEditing: () => setGridEditing(true),
+        cellEditCancelled: () => setGridEditing(false),
         clipboard: true,
         clipboardCopyRowRange: "all",
         clipboardPasteAction: () => {},
