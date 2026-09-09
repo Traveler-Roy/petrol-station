@@ -34,7 +34,9 @@ def _seed_synthetic(station: str, total_orders: int, day_count: int) -> None:
     batch_id = f"perf-batch-{station}"
     created = "2026-01-01 00:00:00"
     start = date(2026, 1, 1)
-    per_day = max(1, total_orders // day_count)
+    if total_orders < day_count or day_count < 1:
+        raise ValueError("Performance fixture needs at least one order per business day")
+    per_day, remainder = divmod(total_orders, day_count)
     customer_count = max(10, total_orders // 10)
     with storage.connect() as connection:
         connection.execute(
@@ -56,7 +58,7 @@ def _seed_synthetic(station: str, total_orders: int, day_count: int) -> None:
                 "SELECT id FROM business_days WHERE station_name = ? AND business_date = ?",
                 (station, day),
             ).fetchone()["id"])
-            for order_index in range(per_day):
+            for order_index in range(per_day + (1 if day_index < remainder else 0)):
                 sequence += 1
                 amount = 50 + sequence % 400
                 payload = {
@@ -150,6 +152,14 @@ def test_overview_first_build_then_cache_hits(default_perf_station):
     # 缓存命中必须显著快于首次全量构建。
     assert timings["cached_overview_hit"] < timings["first_overview_build"] * 0.5
     assert timings["cached_customers_page1"] < timings["first_overview_build"] * 0.5
+
+
+def test_synthetic_fixture_keeps_remainder_orders(monkeypatch, tmp_path):
+    monkeypatch.setenv("PETROL_STATION_HOME", str(tmp_path))
+    _seed_synthetic("remainder", 17, 5)
+    with storage.connect() as connection:
+        assert connection.execute("SELECT COUNT(*) FROM order_records").fetchone()[0] == 17
+        assert connection.execute("SELECT COUNT(*) FROM business_days").fetchone()[0] == 5
 
 
 @pytest.mark.large_scale

@@ -6,6 +6,7 @@ import pandas as pd
 from openpyxl import load_workbook
 
 from petrol_station_app.analytics import build_dashboard_summary
+from petrol_station_app import report_service
 from petrol_station_app.models import OrderWorkbook
 from petrol_station_app.parser import load_order_workbook
 from petrol_station_app.reports import _payment_columns_from_orders, _payment_columns_with_review, generate_reports
@@ -236,7 +237,7 @@ def test_formal_report_includes_local_sales_history(monkeypatch, tmp_path):
         "previous_cumulative_tons_by_oil": {"92#": 100.0, "95#": 50.0, "0#": 2.0},
         "source": "本地订单业务日（累计自本地最早业务日起算）",
     }
-    monkeypatch.setattr(app_module, "_preview_sales_history", lambda business_date, station_name=None: history)
+    monkeypatch.setattr(report_service, "sales_history", lambda business_date, station_name: history)
 
     xlsx_mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
     try:
@@ -289,7 +290,7 @@ def test_preview_sales_history_previous_requires_adjacent_day(tmp_path):
             station,
         )
     # 03-15 后缺 03-16：更早的 03-10/03-15 不得冒充“前日”
-    history = app_module._preview_sales_history("2030-03-17", station)
+    history = report_service.sales_history("2030-03-17", station)
     assert history["previous_by_oil"] == {}
     assert history["previous_cumulative_tons_by_oil"]  # 累计口径不受影响
 
@@ -301,7 +302,7 @@ def test_preview_sales_history_previous_requires_adjacent_day(tmp_path):
         {"2030-03-20": load_order_workbook(FIXTURES / "order_details.xlsx")},
         station,
     )
-    history = app_module._preview_sales_history("2030-03-21", station)
+    history = report_service.sales_history("2030-03-21", station)
     summary = build_dashboard_summary(load_order_workbook(FIXTURES / "order_details.xlsx"))
     expected = {str(item["name"]): float(item["volume"]) for item in summary.oil_breakdown}
     assert history["previous_by_oil"] == expected

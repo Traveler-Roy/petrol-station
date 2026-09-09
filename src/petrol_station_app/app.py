@@ -2,7 +2,7 @@ from __future__ import annotations
 
 from contextlib import asynccontextmanager
 from dataclasses import asdict
-from datetime import date, datetime, timedelta
+from datetime import date, datetime
 from hashlib import sha256
 import json
 import math
@@ -30,27 +30,15 @@ from .parser import inspect_order_workbook, load_order_workbook, validate_order_
 from .paths import bundled_resource_dir
 from .references import parse_customer_reference
 from .reconciliation import build_reconciliation
-from .report_models import build_handover_model, build_payment_model, build_sales_model
-from .reports import (
-    _auto_price_tier_rows,
-    _classified_customer_rows,
-    _classified_payment_rows,
-    _classified_price_detail_rows,
-    _num,
-    _payment_columns_from_orders,
-    _payment_columns_with_review,
-    _pending_supplement_rows,
-    _report_date,
-    _return_oil_and_cash_values,
-    _sales_by_oil,
-    _sales_history_values,
-    _shift_price_detail_rows,
-    _shift_report_data,
-    _shift_volume_comparison,
-    _store_item_rows,
-    generate_reports,
-    price_detail_basis_signature,
+from .report_service import (
+    assemble_report_input,
+    handover_preview_model,
+    order_payment_reference,
+    payment_preview_model,
+    report_business_date,
+    sales_preview_model,
 )
+from .reports import generate_reports, price_detail_basis_signature
 from .shift import default_shift_input
 from .shift_report_parser import load_shift_report, validate_shift_report
 from .smart_import import PreviewExpiredError, create_preview, load_preview, remove_preview, staged_path
@@ -271,7 +259,7 @@ async def validate_order_upload(file: UploadFile = File(...)) -> dict:
         raise HTTPException(status_code=400, detail=validation.errors)
 
     workbook = load_order_workbook(tmp_path)
-    business_date = _report_date(workbook).date().isoformat()
+    business_date = report_business_date(workbook)
     archive_dir = order_upload_dir(business_date)
     archive_dir.mkdir(parents=True, exist_ok=True)
     archived_path = archive_dir / f"{upload_id}_{safe_filename(file.filename, f'order_details{suffix}')}"
@@ -566,13 +554,13 @@ def _payment_preview(
     """Assemble the 现金·富友对账 preview: system reference split + dual-volume.
 
     The by_payment_method values are the *system reference* — 现金/富友 follow
-    the order-source guess and must be confirmed against the 富友 statement
-    before a formal report. volume_dual exposes both 销量口径 so the UI can
+    the order-source guess; unreviewed values remain explicitly marked in
+    formal reports. volume_dual exposes both 销量口径 so the UI can
     show 订单明细 and 班报泵码 side by side.
     """
     summary_value = summary if isinstance(summary, dict) else summary.__dict__
     preview: dict[str, Any] = {
-        "by_payment_method": _payment_columns_from_orders(workbook),
+        "by_payment_method": order_payment_reference(workbook),
         "payment_review": (supplements.get("payment_review") or {}).get("data") or {},
         "volume_dual": None,
     }
@@ -585,45 +573,6 @@ def _payment_preview(
             "delta": round(meter_liters - order_liters, 2),
         }
     return preview
-
-
-def _preview_sales_history(business_date: str, station_name: str | None = None) -> dict:
-    """Build report-only comparison fields from earlier locally archived order days.
-
-    前日销量只取紧邻前一自然业务日；该日未导入时不冒充前日（返回空 previous_by_oil）。
-    累计吨数仍统计全部更早历史 + 当日，口径自本地最早业务日起算。
-    """
-    station = station_name or _active_station()
-    density = station_settings()["density"]
-    prev_date = (datetime.strptime(business_date, "%Y-%m-%d") - timedelta(days=1)).strftime("%Y-%m-%d")
-    earlier_days = sorted(
-        str(item["business_date"])
-        for item in analytics_business_days(station, cutoff=business_date)
-        if str(item["business_date"]) < business_date
-    )
-    if not earlier_days:
-        return {}
-
-    cumulative_tons: dict[str, float] = {}
-    previous_by_oil: dict[str, float] = {}
-    for day in earlier_days:
-        workbook = load_business_day_workbook(day, station)
-        if workbook is None:
-            continue
-        summary = build_dashboard_summary(workbook)
-        day_by_oil = {str(item["name"]): float(item["volume"]) for item in summary.oil_breakdown}
-        if day == prev_date:
-            previous_by_oil = day_by_oil
-        for oil, volume in day_by_oil.items():
-            cumulative_tons[oil] = round(cumulative_tons.get(oil, 0.0) + volume * density.get(oil, 0.75) / 1000, 4)
-
-    if not previous_by_oil and not cumulative_tons:
-        return {}
-    return {
-        "previous_by_oil": previous_by_oil,
-        "previous_cumulative_tons_by_oil": cumulative_tons,
-        "source": "本地订单业务日（累计自本地最早业务日起算）",
-    }
 
 
 @app.post("/api/orders/import")
@@ -1151,7 +1100,7 @@ def put_manual_supplement(business_date: str, category: str, request: Supplement
         saved_shift = shift_for_business_day(business_date, station)
         shift_report = shift_report_for_business_day(business_date, station)
         supplements = manual_supplements_for_business_day(business_date, station)
-        shift_input = _assemble_shift_input(
+        shift_input = assemble_report_input(
             business_date, station, "preview", workbook, saved_shift, shift_report, supplements, [],
         )
         data = {**data, "basis_signature": price_detail_basis_signature(workbook, shift_input)}
@@ -1282,153 +1231,6 @@ def dashboard_day(business_date: str) -> dict:
     return _dashboard_payload(upload)
 
 
-def _assemble_shift_input(
-    business_date: str,
-    station: str,
-    mode: str,
-    workbook: Any,
-    saved_shift: dict[str, Any] | None,
-    shift_report: dict[str, Any] | None,
-    supplements: dict[str, dict[str, Any]],
-    requirements: list[dict[str, Any]],
-    extra_shift_input: dict[str, Any] | None = None,
-) -> dict[str, Any]:
-    """Build the shared report input used by preview models and xlsx exports."""
-    shift_input = default_shift_input(station_settings())
-    shift_input["station_name"] = station
-    if mode == "formal" and saved_shift:
-        shift_input.update(saved_shift)
-    else:
-        shift_input.update(extra_shift_input or {})
-    classified_data = (supplements.get("classified_sales") or {}).get("data") or {}
-    # Legacy persisted records omitted confirmed; explicit drafts never become report facts.
-    classified_confirmed = classified_data.get("confirmed", classified_data.get("status", "confirmed") == "confirmed") is True
-    shift_input["classified_sales_supplement"] = classified_data if classified_confirmed else {}
-    classified_rows = shift_input["classified_sales_supplement"].get("rows") or []
-    return_oil_record = supplements.get("return_oil") or {}
-    shift_input["return_oil_supplement"] = dict(return_oil_record.get("data") or {})
-    if classified_rows:
-        classified_returns: dict[str, float] = {}
-        for row in classified_rows:
-            oil = str(row.get("oil") or "").strip()
-            classified_returns[oil] = round(classified_returns.get(oil, 0.0) + _num(row.get("returned")), 2)
-        shift_input["return_oil_supplement"]["rows"] = [
-            {"oil": oil, "liters": liters} for oil, liters in classified_returns.items()
-        ]
-    if shift_report:
-        shift_input["shift_report"] = shift_report
-        # Resolve confirmed classified returns before constructing gun and sales models.
-        returned_by_oil = {
-            str(item.get("oil") or "").strip(): item.get("liters")
-            for item in (shift_input["return_oil_supplement"].get("rows") or [])
-            if str(item.get("oil") or "").strip() and item.get("liters") not in (None, "")
-        }
-        returned_by_gun = {
-            int(row["gun_no"]): row.get("returned_liters")
-            for row in (saved_shift or {}).get("gun_rows", [])
-            if row.get("gun_no") is not None and row.get("returned_liters") not in (None, "")
-        }
-        imported_guns = {
-            int(row["gun_no"]): {
-                "gun_no": int(row["gun_no"]),
-                "oil": row.get("oil"),
-                "start_meter": row.get("start_volume"),
-                "end_meter": row.get("end_volume"),
-                "returned_liters": None,
-            }
-            for row in shift_report.get("guns", [])
-            if row.get("gun_no") is not None
-        }
-        saved_guns = {
-            int(row["gun_no"]): row
-            for row in (saved_shift or {}).get("gun_rows", [])
-            if row.get("gun_no") is not None
-        }
-        shift_input["saved_gun_rows"] = list(saved_guns.values())
-        shift_input["gun_rows"] = [
-            {**row, **saved_guns.get(gun_no, {})}
-            for gun_no, row in sorted(imported_guns.items())
-        ]
-        oil_written: set[str] = set()
-        for row in shift_input.get("gun_rows", []):
-            gun_no = row.get("gun_no")
-            oil = str(row.get("oil") or "").strip()
-            if oil in returned_by_oil:
-                # 按油品补录映射到该油品第一把枪，其余枪清空避免重复计入
-                row["returned_liters"] = None if oil in oil_written else returned_by_oil[oil]
-                oil_written.add(oil)
-            elif gun_no is not None and int(gun_no) in returned_by_gun:
-                row["returned_liters"] = returned_by_gun[int(gun_no)]
-        # 综合班报“罐号”是按油品汇总的系统槽位，不是现场实体罐号。
-        # 实体罐始终以站点 tank_map 为骨架，仅叠加同一 (罐号, 品种) 的人工读数。
-        configured_tanks = default_shift_input(station_settings())["tank_rows"]
-        saved_tanks = list((saved_shift or {}).get("tank_rows") or [])
-        shift_input["tank_rows"] = saved_tanks or configured_tanks
-        shift_input["shift_report_tank_reference"] = list(shift_report.get("tanks") or [])
-    # 前日销量/增减/累计：预览和正式报表都注入本地历史（累计自本地最早业务日起算）
-    shift_input["sales_history"] = _preview_sales_history(business_date, station)
-    shift_input["non_oil_supplement"] = (supplements.get("non_oil") or {}).get("data") or {}
-    shift_input["payment_review_supplement"] = (supplements.get("payment_review") or {}).get("data") or {}
-    shift_input["system_shift_report_basis"] = bool(shift_report and not return_oil_record and not classified_rows)
-    # 今日工作中的人员字段进入交接班表签字区；完整交接班保存值仍具有更高优先级。
-    return_oil_data = shift_input["return_oil_supplement"]
-    if not shift_input.get("handover_leader") and return_oil_data.get("handover_person"):
-        shift_input["handover_leader"] = str(return_oil_data["handover_person"]).strip()
-    if not shift_input.get("bookkeeper") and return_oil_record.get("recorded_by"):
-        shift_input["bookkeeper"] = str(return_oil_record["recorded_by"]).strip()
-    # 交班表现金只能来自人工补录或已保存交接班，不能用班报现金销售合计代替。
-    if shift_input.get("cash_actual") in (None, "") and saved_shift and saved_shift.get("cash_actual") is not None:
-        shift_input["cash_actual"] = saved_shift["cash_actual"]
-    shift_input["shift_report_cash_sales_amount"] = shift_report_cash_sales_amount(shift_report)
-    price_detail_data = (supplements.get("price_detail") or {}).get("data") or {}
-    shift_input["price_detail_rows"] = price_detail_data.get("rows") or []
-    shift_input["price_detail_basis_signature"] = price_detail_data.get("basis_signature")
-    shift_input["supplement_requirements"] = requirements
-    shift_input["business_date"] = business_date
-    shift_input["report_mode"] = mode
-    return shift_input
-
-
-def _payment_preview_model(workbook: Any, shift_input: dict[str, Any]) -> dict[str, Any]:
-    return build_payment_model(
-        workbook,
-        shift_input,
-        payment_columns_with_review=_payment_columns_with_review,
-        payment_columns_from_orders=_payment_columns_from_orders,
-        shift_report_data=_shift_report_data,
-        return_oil_and_cash_values=_return_oil_and_cash_values,
-        store_item_rows=_store_item_rows,
-        pending_supplement_rows=_pending_supplement_rows,
-        num=_num,
-    )
-
-
-def _sales_preview_model(workbook: Any, shift_input: dict[str, Any]) -> dict[str, Any]:
-    return build_sales_model(
-        workbook,
-        shift_input,
-        sales_history_values=_sales_history_values,
-        shift_volume_comparison=_shift_volume_comparison,
-        shift_price_detail_rows=_shift_price_detail_rows,
-        auto_price_tier_rows=_auto_price_tier_rows,
-        shift_report_data=_shift_report_data,
-        num=_num,
-        classified_price_detail_rows=_classified_price_detail_rows,
-    )
-
-
-def _handover_preview_model(workbook: Any, shift_input: dict[str, Any]) -> dict[str, Any]:
-    return build_handover_model(
-        workbook,
-        shift_input,
-        shift_report_data=_shift_report_data,
-        classified_payment_rows=_classified_payment_rows,
-        classified_customer_rows=_classified_customer_rows,
-        sales_by_oil=_sales_by_oil,
-        num=_num,
-    )
-
-
 @app.get("/api/business-days/{business_date}/report-preview")
 def get_report_preview(business_date: str) -> dict:
     station = _active_station()
@@ -1441,7 +1243,7 @@ def get_report_preview(business_date: str) -> dict:
     requirements = build_supplement_requirements(
         workbook, build_dashboard_summary(workbook), shift_report, supplements, saved_shift,
     )
-    shift_input = _assemble_shift_input(
+    shift_input = assemble_report_input(
         business_date,
         station,
         "preview",
@@ -1461,9 +1263,9 @@ def get_report_preview(business_date: str) -> dict:
         "supplements": supplements,
         "supplement_requirements": requirements,
         "tank_rows": shift_input.get("tank_rows") or [],
-        "payment": _payment_preview_model(workbook, shift_input),
-        "sales": _sales_preview_model(workbook, shift_input),
-        "handover": _handover_preview_model(workbook, shift_input),
+        "payment": payment_preview_model(workbook, shift_input),
+        "sales": sales_preview_model(workbook, shift_input),
+        "handover": handover_preview_model(workbook, shift_input),
     }
 
 
@@ -1502,7 +1304,7 @@ def generate_report_files(request: ReportRequest) -> dict:
                 "油品销售/会员充值的现金·富友尚未人工对账，本次按系统参考值生成；"
                 "非油品销售的人工补录已照常采用。"
             )
-        shift_input = _assemble_shift_input(
+        shift_input = assemble_report_input(
             request.business_date,
             station,
             mode,

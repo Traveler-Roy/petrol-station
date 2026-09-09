@@ -5,7 +5,7 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from petrol_station_app import storage
+from petrol_station_app import report_service, storage
 
 api = import_module("petrol_station_app.app")
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -53,12 +53,12 @@ def test_non_oil_zero_needs_explicit_confirmation(client, data):
 
 @pytest.mark.parametrize("state,expected", [({"confirmed": False}, 5), ({"status": "draft"}, 5), ({}, 1007.53), ({"confirmed": True}, 1007.53)])
 def test_classified_returns_resolved_before_guns(client, monkeypatch, state, expected):
-    monkeypatch.setattr(api, "_preview_sales_history", lambda *_: {})
+    monkeypatch.setattr(report_service, "sales_history", lambda *_: {})
     supplements = {
         "classified_sales": {"data": classified(**state)},
         "return_oil": {"data": {"rows": [{"oil": "92#", "liters": 5}]}},
     }
-    result = api._assemble_shift_input(
+    result = report_service.assemble_report_input(
         "2026-06-25", api._active_station(), "preview", None, None,
         {"guns": [{"gun_no": 1, "oil": "92#", "start_volume": 0, "end_volume": 17124.09},
                   {"gun_no": 2, "oil": "92#", "start_volume": 0, "end_volume": 0}]},
@@ -84,10 +84,10 @@ def test_cumulative_history_reads_beyond_list_limit(client, monkeypatch):
 
     dates = [(date(2025, 1, 1) + timedelta(days=i)).isoformat() for i in range(130)]
     monkeypatch.setattr(api, "business_days", lambda *_: [])
-    monkeypatch.setattr(api, "analytics_business_days", lambda *_, **__: [{"business_date": day} for day in dates])
-    monkeypatch.setattr(api, "load_business_day_workbook", lambda *_: object())
-    monkeypatch.setattr(api, "build_dashboard_summary", lambda *_: SimpleNamespace(oil_breakdown=[{"name": "92#", "volume": 1000}]))
-    result = api._preview_sales_history("2025-05-11", api._active_station())
+    monkeypatch.setattr(report_service, "analytics_business_days", lambda *_, **__: [{"business_date": day} for day in dates])
+    monkeypatch.setattr(report_service, "load_business_day_workbook", lambda *_: object())
+    monkeypatch.setattr(report_service, "build_dashboard_summary", lambda *_: SimpleNamespace(oil_breakdown=[{"name": "92#", "volume": 1000}]))
+    result = report_service.sales_history("2025-05-11", api._active_station())
     assert result["previous_by_oil"] == {"92#": 1000}
     assert result["previous_cumulative_tons_by_oil"]["92#"] == pytest.approx(130 * api.station_settings()["density"]["92#"])
 

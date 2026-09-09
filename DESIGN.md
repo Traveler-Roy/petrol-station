@@ -1,5 +1,7 @@
 # Design System
 
+> Status (2026-09-09): historical visual foundation, not the current business contract. See [current rules](docs/现行规则与验收基线.md). The implemented shell uses a collapsed floating navigation drawer, not the permanent 224px sidebar below. The report workbench uses Vue 3 + Tabulator and local esbuild assets. Generation gates, draft persistence and privacy follow the current rules, not old mockups. Existing production styles are preserved in this documentation update.
+
 ## Product Character
 可靠、清晰、克制。界面服务于每日任务，不使用装饰制造专业感。
 
