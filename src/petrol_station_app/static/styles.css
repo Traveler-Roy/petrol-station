@@ -7337,15 +7337,14 @@ button[disabled] {
   cursor: text;
 }
 
-/* 编辑器使用真实 input；单击直接编辑并全选原值，不需要额外的焦点补丁。 */
+/* Tabulator 已为编辑中的单元格绘制焦点边框；内部 input 不再重复绘制。 */
 .preview-grid .tabulator-cell.tabulator-editing input,
 .preview-grid .tabulator-cell.tabulator-editing select {
   width: 100%;
   height: 100%;
   padding: 0 10px;
   border: 0;
-  outline: 3px solid #1d6fc4;
-  outline-offset: -3px;
+  outline: none;
   color: var(--gray-900);
   background: #ffffff;
   font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", Arial, sans-serif;
