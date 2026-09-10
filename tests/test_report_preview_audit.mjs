@@ -110,11 +110,15 @@ test('Tabulator false sentinel and direct CellComponent normalize safely', async
   assert.equal(committed, true);
   await api.switchReport('handover'); assert.equal(api.activeReport.value, 'handover');
 });
-test('grouped price fields expand the editor to the whole oil group', () => {
-  assert.match(source, /const setGridEditing = \(editing, cell = null\) =>/);
-  assert.match(source, /element\.classList\.add\("preview-group-editing"\)/);
-  assert.match(source, /--preview-group-edit-height", `\$\{group\.span \* tableRowHeight\}px`/);
-  assert.match(source, /cellEditing: \(cell\) => setGridEditing\(true, cell\)/);
+test('grouped price fields edit inside their merged overlay instead of a Tabulator row cell', () => {
+  assert.match(source, /const openGroupedEditor = async/);
+  assert.match(source, /output\.classList\.add\("preview-group-span-editing"\)/);
+  assert.match(source, /input\.className = "preview-group-input"/);
+  assert.match(source, /return Boolean\(descriptor\.editable && !record\.__groups\?\.\[`c\$\{col\}`\]\)/);
+  assert.match(source, /host\.classList\.add\("preview-group-host-editing"\)/);
+  assert.match(source, /descriptor\.value === parsed && Boolean\(descriptor\.pending\) === isEmpty/);
+  assert.match(source, /groupedEditor\?\.cancel\(\);/);
+  assert.match(source, /Boolean\(groupedEditor\) \|\|/);
 });
 test('late bridge registration on preview activation is idempotent', async () => {
   const { api, context } = harness(fixture());

@@ -14,6 +14,8 @@ test('preview editor relies on Tabulator cell focus border without nested input 
   assert.doesNotMatch(rule[0], /outline:\s*3px/);
   assert.match(styles, /\.preview-grid\.preview-grid-editing \.tabulator-range-overlay[\s\S]*?display: none;/);
   assert.match(styles, /\.preview-grid \.tabulator-cell\.preview-editable-cell\.tabulator-editing[\s\S]*?border: 2px solid #1d6fc4 !important;/);
-  assert.match(styles, /\.preview-grid \.tabulator-cell\.preview-group-editing\.tabulator-editing input,[\s\S]*?height: var\(--preview-group-edit-height\) !important;/);
-  assert.match(styles, /\.preview-grid \.tabulator-cell\.preview-group-editing\.tabulator-editing::after[\s\S]*?height: var\(--preview-group-edit-height\);/);
+  assert.match(styles, /\.preview-group-span\.preview-group-span-editing[\s\S]*?border: 2px solid #1d6fc4;/);
+  assert.match(styles, /\.preview-group-input[\s\S]*?height: 100%;/);
+  assert.match(styles, /\.preview-group-input[\s\S]*?text-align: right;/);
+  assert.match(styles, /\.preview-grid \.tabulator-cell\.preview-group-host-editing[\s\S]*?z-index: 20;/);
 });

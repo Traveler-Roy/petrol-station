@@ -41073,6 +41073,7 @@ ${codeFrame}` : message);
       const gridContainers = /* @__PURE__ */ new Map();
       const gridInstances = /* @__PURE__ */ new Map();
       const baselineValues = /* @__PURE__ */ new Map();
+      let groupedEditor = null;
       let previewRequestId = 0;
       let baselinePayload = null;
       let loadedDate = "";
@@ -41105,6 +41106,7 @@ ${codeFrame}` : message);
         return [(_a = payload.value) == null ? void 0 : _a.payment, (_b = payload.value) == null ? void 0 : _b.sales, (_c = payload.value) == null ? void 0 : _c.handover].flatMap((report) => Object.entries(report || {}).filter(([key]) => key.endsWith("_block")).map(([, block]) => block)).filter(Boolean);
       }
       function stopGrids() {
+        groupedEditor == null ? void 0 : groupedEditor.cancel();
         gridInstances.forEach((instance) => instance.destroy());
         gridInstances.clear();
       }
@@ -41116,6 +41118,10 @@ ${codeFrame}` : message);
         return component && typeof component.getElement === "function" ? component : null;
       }
       async function commitActiveEditor() {
+        if (groupedEditor && !groupedEditor.commit()) {
+          cellInputError.value || (cellInputError.value = "\u8BF7\u5148\u5B8C\u6210\u5F53\u524D\u5355\u5143\u683C\u8F93\u5165\uFF0C\u6216\u6309 Esc \u53D6\u6D88\u3002");
+          return false;
+        }
         for (const table of gridInstances.values()) {
           const cell = activeEditorCell(table);
           if (!cell) continue;
@@ -42361,6 +42367,19 @@ ${codeFrame}` : message);
           if ((group == null ? void 0 : group.role) === "first") {
             output.style.height = `${group.span * tableRowHeight}px`;
             output.classList.toggle("preview-group-span-editable", Boolean(descriptor.editable));
+            if (descriptor.editable) {
+              output.tabIndex = 0;
+              output.setAttribute("role", "button");
+              output.setAttribute("aria-label", `${descriptorLabel(block, row, col)}\uFF0C\u6309 Enter \u7F16\u8F91`);
+              const open = (event) => openGroupedEditor(event, cell, output, descriptor, row, col, record);
+              output.addEventListener("pointerdown", (event) => event.stopPropagation());
+              output.addEventListener("click", open);
+              output.addEventListener("keydown", (event) => {
+                if (event.key !== "Enter" && event.key !== " ") return;
+                event.preventDefault();
+                open(event);
+              });
+            }
           }
           output.textContent = (group == null ? void 0 : group.role) === "continuation" ? "" : value;
           return output;
@@ -42385,34 +42404,24 @@ ${codeFrame}` : message);
           }
           return valid;
         };
-        const setGridEditing = (editing, cell = null) => {
-          var _a2, _b2;
+        const setGridEditing = (editing) => {
           container.classList.toggle("preview-grid-editing", editing);
-          if (!editing) {
-            (_a2 = container.querySelectorAll) == null ? void 0 : _a2.call(container, ".preview-group-editing").forEach((element2) => {
-              element2.classList.remove("preview-group-editing");
-              element2.style.removeProperty("--preview-group-edit-height");
-            });
-            return;
-          }
-          const { col, record } = descriptorFor(cell);
-          const group = (_b2 = record.__groups) == null ? void 0 : _b2[`c${col}`];
-          if ((group == null ? void 0 : group.role) !== "first") return;
-          const element = cell.getElement();
-          element.classList.add("preview-group-editing");
-          element.style.setProperty("--preview-group-edit-height", `${group.span * tableRowHeight}px`);
         };
-        const cellEdited = (cell) => {
+        const applyEditedValue = (descriptor, row, col, record, value) => {
           var _a2, _b2, _c, _d, _e, _f, _g, _h;
-          setGridEditing(false);
-          const { descriptor, row, col, record } = descriptorFor(cell);
-          if (!descriptor.editable || cell.getOldValue() === cell.getValue()) return;
-          const wasPending = Boolean(descriptor.pending);
           const isText2 = descriptor.format === "text";
-          const value = cell.getValue();
           const isEmpty = value === "" || value === null || value === void 0;
           const parsed = isText2 ? String(value != null ? value : "").trim() : isEmpty ? "" : parseAmount(value, descriptor.allow_negative);
-          if (!isText2 && parsed === null || isText2 && !parsed) return;
+          if (!isText2 && parsed === null || isText2 && !parsed || isEmpty && !descriptor.pending) {
+            if (!cellInputError.value) {
+              cellInputError.value = descriptorLabel(block, row, col) + (isText2 ? "\u4E0D\u80FD\u4E3A\u7A7A\u3002" : "\u53EA\u80FD\u8F93\u5165\u6570\u5B57\u3002");
+            }
+            return false;
+          }
+          if (descriptor.value === parsed && Boolean(descriptor.pending) === isEmpty) {
+            cellInputError.value = "";
+            return true;
+          }
           const group = (_a2 = record.__groups) == null ? void 0 : _a2[`c${col}`];
           const affectedRows = (group == null ? void 0 : group.role) === "first" ? group.rowIndexes : [row];
           affectedRows.forEach((rowIndex) => {
@@ -42423,10 +42432,6 @@ ${codeFrame}` : message);
             affected.value = parsed;
             affected.pending = isEmpty;
             updateChange(affected, descriptorLabel(block, rowIndex, col), parsed, affectedWasPending);
-            const renderedRow = table.getRows().find((item) => {
-              var _a4;
-              return ((_a4 = item.getData()) == null ? void 0 : _a4.__rowIndex) === rowIndex;
-            });
           });
           updateGridCells(block.title, affectedRows.map((rowIndex) => [rowIndex, col, parsed]));
           cellInputError.value = "";
@@ -42441,6 +42446,72 @@ ${codeFrame}` : message);
             }
           }
           recomputeDerived();
+          return true;
+        };
+        const openGroupedEditor = async (event, cell, output, descriptor, row, col, record) => {
+          var _a2;
+          event.preventDefault();
+          event.stopPropagation();
+          if ((groupedEditor == null ? void 0 : groupedEditor.output) === output) return;
+          if (groupedEditor && !groupedEditor.commit()) return;
+          if (!await commitActiveEditor()) return;
+          const input2 = document.createElement("input");
+          input2.type = "text";
+          input2.inputMode = "decimal";
+          input2.autocomplete = "off";
+          input2.spellcheck = false;
+          input2.className = "preview-group-input";
+          input2.value = descriptor.pending ? "" : String((_a2 = cell.getValue()) != null ? _a2 : "");
+          input2.setAttribute("aria-label", `${descriptorLabel(block, row, col)}\uFF0C\u8F93\u5165\u6570\u503C`);
+          const displayValue = output.textContent;
+          const host = cell.getElement();
+          const cancel = () => {
+            if ((groupedEditor == null ? void 0 : groupedEditor.output) !== output) return;
+            groupedEditor = null;
+            setGridEditing(false);
+            host.classList.remove("preview-group-host-editing");
+            output.classList.remove("preview-group-span-editing");
+            output.replaceChildren();
+            output.textContent = displayValue;
+          };
+          const commit = () => {
+            if ((groupedEditor == null ? void 0 : groupedEditor.output) !== output) return true;
+            if (!applyEditedValue(descriptor, row, col, record, input2.value)) {
+              setTimeout(() => input2.focus(), 0);
+              return false;
+            }
+            groupedEditor = null;
+            setGridEditing(false);
+            host.classList.remove("preview-group-host-editing");
+            return true;
+          };
+          groupedEditor = { output, commit, cancel };
+          setGridEditing(true);
+          host.classList.add("preview-group-host-editing");
+          output.classList.add("preview-group-span-editing");
+          output.replaceChildren(input2);
+          input2.addEventListener("pointerdown", (inputEvent) => inputEvent.stopPropagation());
+          input2.addEventListener("click", (inputEvent) => inputEvent.stopPropagation());
+          input2.addEventListener("keydown", (inputEvent) => {
+            if (inputEvent.key === "Enter") {
+              inputEvent.preventDefault();
+              commit();
+            } else if (inputEvent.key === "Escape") {
+              inputEvent.preventDefault();
+              cancel();
+            }
+          });
+          input2.addEventListener("blur", () => commit());
+          requestAnimationFrame(() => {
+            input2.focus();
+            input2.select();
+          });
+        };
+        const cellEdited = (cell) => {
+          setGridEditing(false);
+          const { descriptor, row, col, record } = descriptorFor(cell);
+          if (!descriptor.editable || cell.getOldValue() === cell.getValue()) return;
+          applyEditedValue(descriptor, row, col, record, cell.getValue());
         };
         const makeRowHeader = (cell) => {
           const record = cell.getRow().getData();
@@ -42534,9 +42605,9 @@ ${codeFrame}` : message);
             variableHeight: hasTextCells && !hasGroupedRows,
             formatter,
             editable: (cell) => {
-              var _a2, _b2;
+              var _a2;
               const { descriptor, record } = descriptorFor(cell);
-              return Boolean(descriptor.editable && ((_b2 = (_a2 = record.__groups) == null ? void 0 : _a2[`c${col}`]) == null ? void 0 : _b2.role) !== "continuation");
+              return Boolean(descriptor.editable && !((_a2 = record.__groups) == null ? void 0 : _a2[`c${col}`]));
             },
             // 数值列使用 Tabulator 的 input editor，而不是浏览器 number 控件；
             // 这样没有突兀的上下步进箭头，合法性仍由 blocking validator 保证。
@@ -42563,7 +42634,7 @@ ${codeFrame}` : message);
           columnHeaderVertAlign: "middle",
           editTriggerEvent: "click",
           validationMode: "blocking",
-          cellEditing: (cell) => setGridEditing(true, cell),
+          cellEditing: () => setGridEditing(true),
           cellEditCancelled: () => setGridEditing(false),
           clipboard: true,
           clipboardCopyRowRange: "all",
@@ -42780,11 +42851,12 @@ ${codeFrame}` : message);
       window.addEventListener("resize", resizeGridInstances);
       window.addEventListener("keydown", (event) => {
         if (event.key !== "Escape") return;
+        groupedEditor == null ? void 0 : groupedEditor.cancel();
         actionsOpen.value = false;
         cellInputError.value = "";
       });
       window.addEventListener("beforeunload", (event) => {
-        const editing = [...gridInstances.values()].some((table) => {
+        const editing = Boolean(groupedEditor) || [...gridInstances.values()].some((table) => {
           var _a;
           return Boolean((_a = table.modules.edit) == null ? void 0 : _a.currentCell);
         });

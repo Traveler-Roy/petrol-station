@@ -7344,27 +7344,6 @@ button[disabled] {
   padding: 0;
 }
 
-/* 快报价档的车流量、累计吨数是伪合并格。编辑器也要覆盖整组高度，
-   否则 Tabulator 只会在首行绘制输入框，视觉上会贴在分组顶部。 */
-.preview-grid .tabulator-cell.preview-group-editing.tabulator-editing {
-  border: 0 !important;
-  background: transparent !important;
-  overflow: visible;
-  z-index: 20;
-}
-
-.preview-grid .tabulator-cell.preview-group-editing.tabulator-editing::after {
-  content: "";
-  position: absolute;
-  inset: 0 auto auto 0;
-  width: 100%;
-  height: var(--preview-group-edit-height);
-  box-sizing: border-box;
-  border: 2px solid #1d6fc4;
-  pointer-events: none;
-  z-index: 2;
-}
-
 .preview-grid.preview-grid-editing .tabulator-range-overlay {
   display: none;
 }
@@ -7383,16 +7362,6 @@ button[disabled] {
   background: transparent;
   font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", Arial, sans-serif;
   font-size: 15px;
-}
-
-.preview-grid .tabulator-cell.preview-group-editing.tabulator-editing input,
-.preview-grid .tabulator-cell.preview-group-editing.tabulator-editing select {
-  position: absolute;
-  top: 0;
-  left: 0;
-  z-index: 1;
-  height: var(--preview-group-edit-height) !important;
-  text-align: right;
 }
 
 .preview-grid .tabulator-cell.preview-dirty-cell::before {
@@ -7424,6 +7393,10 @@ button[disabled] {
   padding: 0;
 }
 
+.preview-grid .tabulator-cell.preview-group-host-editing {
+  z-index: 20;
+}
+
 .preview-grid .tabulator-cell.preview-group-continuation {
   color: transparent;
   border-top-color: transparent;
@@ -7453,6 +7426,33 @@ button[disabled] {
   border: 1px dashed #e8b23c;
   background: #fff5dd;
   cursor: text;
+}
+
+/* 伪合并格由这个跨行元素直接编辑，不再使用 Tabulator 首行编辑器。 */
+.preview-group-span.preview-group-span-editing {
+  z-index: 20;
+  padding: 0;
+  border: 2px solid #1d6fc4;
+  background: #ffffff;
+}
+
+.preview-group-input {
+  width: 100%;
+  height: 100%;
+  padding: 0 13px;
+  border: 0 !important;
+  border-radius: 0 !important;
+  outline: none !important;
+  box-shadow: none !important;
+  color: var(--gray-900);
+  background: transparent;
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.preview-grid-wide .preview-group-input {
+  padding: 0 6px;
 }
 
 .preview-actions-rail {
