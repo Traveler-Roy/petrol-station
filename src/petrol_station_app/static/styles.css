@@ -7344,6 +7344,27 @@ button[disabled] {
   padding: 0;
 }
 
+/* 快报价档的车流量、累计吨数是伪合并格。编辑器也要覆盖整组高度，
+   否则 Tabulator 只会在首行绘制输入框，视觉上会贴在分组顶部。 */
+.preview-grid .tabulator-cell.preview-group-editing.tabulator-editing {
+  border: 0 !important;
+  background: transparent !important;
+  overflow: visible;
+  z-index: 20;
+}
+
+.preview-grid .tabulator-cell.preview-group-editing.tabulator-editing::after {
+  content: "";
+  position: absolute;
+  inset: 0 auto auto 0;
+  width: 100%;
+  height: var(--preview-group-edit-height);
+  box-sizing: border-box;
+  border: 2px solid #1d6fc4;
+  pointer-events: none;
+  z-index: 2;
+}
+
 .preview-grid.preview-grid-editing .tabulator-range-overlay {
   display: none;
 }
@@ -7362,6 +7383,16 @@ button[disabled] {
   background: transparent;
   font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", Arial, sans-serif;
   font-size: 15px;
+}
+
+.preview-grid .tabulator-cell.preview-group-editing.tabulator-editing input,
+.preview-grid .tabulator-cell.preview-group-editing.tabulator-editing select {
+  position: absolute;
+  top: 0;
+  left: 0;
+  z-index: 1;
+  height: var(--preview-group-edit-height) !important;
+  text-align: right;
 }
 
 .preview-grid .tabulator-cell.preview-dirty-cell::before {

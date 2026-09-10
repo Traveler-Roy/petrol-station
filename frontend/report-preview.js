@@ -1371,8 +1371,21 @@ const PreviewWorkbench = {
         }
         return valid;
       };
-      const setGridEditing = (editing) => {
+      const setGridEditing = (editing, cell = null) => {
         container.classList.toggle("preview-grid-editing", editing);
+        if (!editing) {
+          container.querySelectorAll?.(".preview-group-editing").forEach((element) => {
+            element.classList.remove("preview-group-editing");
+            element.style.removeProperty("--preview-group-edit-height");
+          });
+          return;
+        }
+        const { col, record } = descriptorFor(cell);
+        const group = record.__groups?.[`c${col}`];
+        if (group?.role !== "first") return;
+        const element = cell.getElement();
+        element.classList.add("preview-group-editing");
+        element.style.setProperty("--preview-group-edit-height", `${group.span * tableRowHeight}px`);
       };
       const cellEdited = (cell) => {
         setGridEditing(false);
@@ -1534,7 +1547,7 @@ const PreviewWorkbench = {
         columnHeaderVertAlign: "middle",
         editTriggerEvent: "click",
         validationMode: "blocking",
-        cellEditing: () => setGridEditing(true),
+        cellEditing: (cell) => setGridEditing(true, cell),
         cellEditCancelled: () => setGridEditing(false),
         clipboard: true,
         clipboardCopyRowRange: "all",

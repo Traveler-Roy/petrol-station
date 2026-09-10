@@ -110,6 +110,12 @@ test('Tabulator false sentinel and direct CellComponent normalize safely', async
   assert.equal(committed, true);
   await api.switchReport('handover'); assert.equal(api.activeReport.value, 'handover');
 });
+test('grouped price fields expand the editor to the whole oil group', () => {
+  assert.match(source, /const setGridEditing = \(editing, cell = null\) =>/);
+  assert.match(source, /element\.classList\.add\("preview-group-editing"\)/);
+  assert.match(source, /--preview-group-edit-height", `\$\{group\.span \* tableRowHeight\}px`/);
+  assert.match(source, /cellEditing: \(cell\) => setGridEditing\(true, cell\)/);
+});
 test('late bridge registration on preview activation is idempotent', async () => {
   const { api, context } = harness(fixture());
   let registrations = 0; let guard;

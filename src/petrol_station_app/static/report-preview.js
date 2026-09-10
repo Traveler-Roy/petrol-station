@@ -42385,8 +42385,22 @@ ${codeFrame}` : message);
           }
           return valid;
         };
-        const setGridEditing = (editing) => {
+        const setGridEditing = (editing, cell = null) => {
+          var _a2, _b2;
           container.classList.toggle("preview-grid-editing", editing);
+          if (!editing) {
+            (_a2 = container.querySelectorAll) == null ? void 0 : _a2.call(container, ".preview-group-editing").forEach((element2) => {
+              element2.classList.remove("preview-group-editing");
+              element2.style.removeProperty("--preview-group-edit-height");
+            });
+            return;
+          }
+          const { col, record } = descriptorFor(cell);
+          const group = (_b2 = record.__groups) == null ? void 0 : _b2[`c${col}`];
+          if ((group == null ? void 0 : group.role) !== "first") return;
+          const element = cell.getElement();
+          element.classList.add("preview-group-editing");
+          element.style.setProperty("--preview-group-edit-height", `${group.span * tableRowHeight}px`);
         };
         const cellEdited = (cell) => {
           var _a2, _b2, _c, _d, _e, _f, _g, _h;
@@ -42549,7 +42563,7 @@ ${codeFrame}` : message);
           columnHeaderVertAlign: "middle",
           editTriggerEvent: "click",
           validationMode: "blocking",
-          cellEditing: () => setGridEditing(true),
+          cellEditing: (cell) => setGridEditing(true, cell),
           cellEditCancelled: () => setGridEditing(false),
           clipboard: true,
           clipboardCopyRowRange: "all",
