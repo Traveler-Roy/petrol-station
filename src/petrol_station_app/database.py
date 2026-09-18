@@ -1,0 +1,217 @@
+"""SQLite 连接与数据库启动：目录准备、基础结构、迁移协调、升级锁、启动恢复。
+
+本模块是数据库基础设施入口，不包含任何业务 API。业务代码应依赖各领域的
+Service / Query Service / Repository。
+"""
+from __future__ import annotations
+
+import contextlib
+from datetime import datetime
+import os
+import shutil
+import sqlite3
+import time
+from pathlib import Path
+from typing import Iterator
+from uuid import uuid4
+
+from . import database_schema, paths
+from .file_identity import file_signature
+
+
+def now_text() -> str:
+    return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+
+def begin_immediate(connection: sqlite3.Connection) -> None:
+    """以写锁开启跨表事务，直到调用方 with 块提交或回滚。"""
+    connection.execute("BEGIN IMMEDIATE")
+
+
+def connect() -> sqlite3.Connection:
+    """Return a ready connection, initializing schema and migrations on first use."""
+    ensure_runtime_dirs()
+    connection = sqlite3.connect(paths.database_path())
+    connection.row_factory = sqlite3.Row
+    return connection
+
+
+def ensure_runtime_dirs() -> None:
+    for path in (paths.data_dir(), paths.uploads_dir(), paths.reports_dir(), paths.backups_dir()):
+        path.mkdir(parents=True, exist_ok=True)
+    init_database()
+
+
+def backup_database() -> Path | None:
+    ensure_runtime_dirs()
+    source = paths.database_path()
+    if not source.exists():
+        return None
+    target = paths.backups_dir() / f"petrol_station_{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}_{uuid4().hex}.db"
+    source_connection = sqlite3.connect(source)
+    destination = sqlite3.connect(target)
+    try:
+        source_connection.backup(destination)
+    finally:
+        destination.close()
+        source_connection.close()
+    return target
+
+
+def _acquire_file_lock(handle) -> None:
+    if os.name == "nt":
+        import msvcrt
+
+        handle.seek(0)
+        deadline = time.monotonic() + 60
+        while True:
+            try:
+                msvcrt.locking(handle.fileno(), msvcrt.LK_NBLCK, 1)
+                return
+            except OSError:
+                if time.monotonic() >= deadline:
+                    raise
+                time.sleep(0.05)
+    else:
+        import fcntl
+
+        fcntl.flock(handle.fileno(), fcntl.LOCK_EX)
+
+
+def _release_file_lock(handle) -> None:
+    if os.name == "nt":
+        import msvcrt
+
+        handle.seek(0)
+        msvcrt.locking(handle.fileno(), msvcrt.LK_UNLCK, 1)
+    else:
+        import fcntl
+
+        fcntl.flock(handle.fileno(), fcntl.LOCK_UN)
+
+
+@contextlib.contextmanager
+def _upgrade_lock(lock_path: Path) -> Iterator[None]:
+    """跨进程互斥：同一时刻只允许一个进程初始化/迁移同一个数据库。
+
+    POSIX 用 fcntl.flock，Windows 用 msvcrt.locking（Win7 x86/Python 3.8 可用）。
+    """
+    lock_path.parent.mkdir(parents=True, exist_ok=True)
+    handle = open(lock_path, "a+b")
+    try:
+        _acquire_file_lock(handle)
+        yield
+    finally:
+        try:
+            _release_file_lock(handle)
+        finally:
+            handle.close()
+
+
+_initialized_signatures: dict[str, tuple[int, int, int]] = {}
+_report_recovery_checked_paths: set[str] = set()
+
+
+def init_database() -> None:
+    """初始化数据库；高版本库在任何写入前只读拒绝。
+
+    快速路径：进程内已对同一文件签名成功初始化过则直接返回，避免每个请求
+    重跑建表/触发器核对与迁移探测。跨进程用锁文件串行化初始化与迁移。
+    """
+    from .migrations import (
+        CURRENT_SCHEMA_VERSION,
+        MigrationError,
+        backup_before_upgrade,
+        ensure_schema_current,
+    )
+
+    path = paths.database_path()
+    key = str(path)
+    signature = file_signature(path)
+    if signature is not None and _initialized_signatures.get(key) == signature:
+        return
+
+    with _upgrade_lock(paths.runtime_dir() / "schema-upgrade.lock"):
+        # 锁内重读，避免与其他进程竞态。
+        signature = file_signature(path)
+        if signature is not None and _initialized_signatures.get(key) == signature:
+            return
+        from_version = database_schema.read_schema_version_readonly(path)
+        if from_version > CURRENT_SCHEMA_VERSION:
+            raise MigrationError(
+                f"数据库版本 v{from_version} 高于本程序支持的 v{CURRENT_SCHEMA_VERSION}，"
+                "请使用更新版本的程序打开，已保持原库不变。"
+            )
+        if path.exists() and from_version < CURRENT_SCHEMA_VERSION:
+            # 备份后所有基础结构修复与版本化迁移都只作用于工作副本。
+            # 任一后续步骤失败时只删除副本，原库字节不变；全部校验通过后
+            # 才在同一目录原子替换，兼容 Windows 的文件替换约束。
+            backup_before_upgrade(path, from_version, paths.backups_dir())
+            work_path = path.with_name(f".{path.stem}.initialize_{uuid4().hex}.db")
+            try:
+                shutil.copy2(path, work_path)
+                database_schema.apply_base_schema(work_path)
+                ensure_schema_current(work_path, paths.backups_dir(), skip_backup=True)
+                verification = sqlite3.connect(work_path)
+                try:
+                    integrity = verification.execute("PRAGMA integrity_check").fetchone()
+                    if not integrity or str(integrity[0]).lower() != "ok":
+                        raise MigrationError(
+                            f"升级工作副本完整性校验失败：{integrity[0] if integrity else '无结果'}"
+                        )
+                finally:
+                    verification.close()
+                os.replace(work_path, path)
+            except MigrationError:
+                raise
+            except Exception as exc:
+                raise MigrationError(f"数据库升级失败，原库保持不变：{exc}") from exc
+            finally:
+                if work_path.exists():
+                    work_path.unlink()
+        else:
+            database_schema.apply_base_schema(path)
+            ensure_schema_current(path, paths.backups_dir())
+        # Only the first initialization of this database in the current process is
+        # a startup boundary. Ordinary writes change the file signature and may
+        # re-enter init_database; they must not "recover" a live generation.
+        if key not in _report_recovery_checked_paths:
+            _recover_interrupted_report_batches(path)
+            _report_recovery_checked_paths.add(key)
+        _initialized_signatures[key] = file_signature(path)
+
+
+def _recover_interrupted_report_batches(path: Path) -> None:
+    """Mark process-interrupted generations failed and remove their private staging dirs."""
+    connection = sqlite3.connect(path)
+    connection.row_factory = sqlite3.Row
+    try:
+        columns = {row["name"] for row in connection.execute("PRAGMA table_info(report_batches)")}
+        if not {"status", "output_dir", "failure_reason", "completed_at"} <= columns:
+            return
+        rows = connection.execute(
+            "SELECT id, output_dir FROM report_batches WHERE status = 'generating'"
+        ).fetchall()
+        if rows:
+            current = now_text()
+            connection.execute(
+                """
+                UPDATE report_batches
+                SET status = 'failed', failure_reason = ?, completed_at = ?
+                WHERE status = 'generating'
+                """,
+                ("程序在生成完成前退出，已在启动时标记失败。", current),
+            )
+            connection.commit()
+    finally:
+        connection.close()
+    reports_root = paths.reports_dir().resolve()
+    for row in rows:
+        candidate = (paths.application_root() / str(row["output_dir"] or "")).resolve()
+        if (
+            reports_root in candidate.parents
+            and candidate.name.startswith(".")
+            and ".generating_" in candidate.name
+            and candidate.is_dir()
+        ):
+            shutil.rmtree(candidate)

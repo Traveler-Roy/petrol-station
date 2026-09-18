@@ -1,12 +1,23 @@
 from pathlib import Path
+import sqlite3
 from uuid import uuid4
 
 import pytest
 from fastapi.testclient import TestClient
 
 from petrol_station_app.app import app
-from petrol_station_app import storage
+from petrol_station_app import database, file_utils, paths
+from petrol_station_app.business_day_query_service import BusinessDayQueryService
+from petrol_station_app.manual_supplement_query_service import ManualSupplementWriteService
+from petrol_station_app.operation_log_repository import OperationLogService
+from petrol_station_app.report_batch_workflow_service import ReportBatchWorkflowService
+from petrol_station_app.revision_service import RevisionService
+from petrol_station_app.shift_report_import_service import ShiftReportImportService
+from petrol_station_app.shift_report_query_service import ShiftReportQueryService
+from petrol_station_app.station_settings_service import StationSettingsService
 from petrol_station_app.shift_report_parser import load_shift_report
+
+from station_client import StationAwareTestClient
 
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -14,19 +25,22 @@ REPORT_0625 = FIXTURES / "shift_report_2026-06-25.xlsx"
 REPORT_0629 = FIXTURES / "shift_report_2026-06-29.xlsx"
 ORDER_DETAILS = FIXTURES / "order_details.xlsx"
 
-client = TestClient(app)
+DEFAULT_STATION = "盈曦建北加油站"
+
+# F01：写入接口要求显式站点；测试客户端按当前活动站点模拟前端附加 X-Station。
+client = StationAwareTestClient(app)
 XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 
 def _isolated_runtime(monkeypatch, tmp_path):
-    monkeypatch.setattr(storage, "runtime_dir", lambda: Path(tmp_path) / "runtime")
+    monkeypatch.setattr(paths, "runtime_dir", lambda: Path(tmp_path) / "runtime")
 
 
 def test_record_and_fetch_shift_report_by_shift_date(monkeypatch, tmp_path):
     _isolated_runtime(monkeypatch, tmp_path)
     report = load_shift_report(REPORT_0625)
 
-    result = storage.record_shift_report_import("2026.6.25.xlsx", "hash-0625", REPORT_0625, report)
+    result = ShiftReportImportService().record("2026.6.25.xlsx", "hash-0625", REPORT_0625, report, None, DEFAULT_STATION)
 
     assert result["business_date"] == "2026-06-25"
     assert result["shift_date"] == "2026-06-25"
@@ -35,7 +49,7 @@ def test_record_and_fetch_shift_report_by_shift_date(monkeypatch, tmp_path):
     assert result["replaced"] is False
     assert result["import_id"].startswith("shiftreport_")
 
-    saved = storage.shift_report_for_business_day("2026-06-25")
+    saved = ShiftReportQueryService().for_business_day("2026-06-25", DEFAULT_STATION)
     assert saved is not None
     assert saved["filename"] == "2026.6.25.xlsx"
     assert saved["report_station_name"] == "高源加油站"
@@ -46,7 +60,7 @@ def test_record_and_fetch_shift_report_by_shift_date(monkeypatch, tmp_path):
     assert len(saved["tanks"]) == 4
     assert saved["finance"][0]["支付类型"] == "现金"
 
-    listed = storage.list_shift_report_imports()
+    listed = ShiftReportQueryService().list_imports(DEFAULT_STATION)
     assert [item["filename"] for item in listed] == ["2026.6.25.xlsx"]
     assert listed[0]["business_date"] == "2026-06-25"
     assert listed[0]["gun_count"] == 22
@@ -56,32 +70,36 @@ def test_manual_business_date_overrides_shift_date(monkeypatch, tmp_path):
     _isolated_runtime(monkeypatch, tmp_path)
     report = load_shift_report(REPORT_0625)
 
-    result = storage.record_shift_report_import("2026.6.25.xlsx", "hash-0625", REPORT_0625, report, business_date="2026-06-20")
+    result = ShiftReportImportService().record(
+        "2026.6.25.xlsx", "hash-0625", REPORT_0625, report, business_date="2026-06-20", station_name=DEFAULT_STATION
+    )
 
     assert result["business_date"] == "2026-06-20"
     assert result["shift_date"] == "2026-06-25"
-    assert storage.shift_report_for_business_day("2026-06-20") is not None
-    assert storage.shift_report_for_business_day("2026-06-25") is None
+    assert ShiftReportQueryService().for_business_day("2026-06-20", DEFAULT_STATION) is not None
+    assert ShiftReportQueryService().for_business_day("2026-06-25", DEFAULT_STATION) is None
 
 
 def test_same_day_reimport_replaces_and_logs(monkeypatch, tmp_path):
     _isolated_runtime(monkeypatch, tmp_path)
-    first = storage.record_shift_report_import("2026.6.25.xlsx", "hash-0625", REPORT_0625, load_shift_report(REPORT_0625))
+    first = ShiftReportImportService().record(
+        "2026.6.25.xlsx", "hash-0625", REPORT_0625, load_shift_report(REPORT_0625), None, DEFAULT_STATION
+    )
 
-    second = storage.record_shift_report_import(
-        "2026.6.29.xlsx", "hash-0629", REPORT_0629, load_shift_report(REPORT_0629), business_date="2026-06-25"
+    second = ShiftReportImportService().record(
+        "2026.6.29.xlsx", "hash-0629", REPORT_0629, load_shift_report(REPORT_0629), "2026-06-25", DEFAULT_STATION
     )
 
     assert second["replaced"] is True
     assert second["import_id"] != first["import_id"]
-    listed = storage.list_shift_report_imports()
+    listed = ShiftReportQueryService().list_imports(DEFAULT_STATION)
     assert [item["filename"] for item in listed] == ["2026.6.29.xlsx"]
-    saved = storage.shift_report_for_business_day("2026-06-25")
+    saved = ShiftReportQueryService().for_business_day("2026-06-25", DEFAULT_STATION)
     assert saved is not None
     assert saved["shift_date"] == "2026-06-29"
     assert saved["gun_total"]["volume"] == pytest.approx(15198.03)
-    assert storage.delete_shift_report_import(first["import_id"]) is None
-    replacement = next(item for item in storage.operation_history() if item["action"] == "shift_report_import_replaced")
+    assert ShiftReportImportService().delete(first["import_id"], DEFAULT_STATION) is None
+    replacement = next(item for item in OperationLogService().recent() if item["action"] == "shift_report_import_replaced")
     assert replacement["level"] == "warning"
     assert "2026.6.29.xlsx" in replacement["detail"]
 
@@ -89,19 +107,19 @@ def test_same_day_reimport_replaces_and_logs(monkeypatch, tmp_path):
 def test_replacing_shift_report_invalidates_reports_built_from_previous_shift(monkeypatch, tmp_path):
     _isolated_runtime(monkeypatch, tmp_path)
     station = "班报替换失效站"
-    storage.record_shift_report_import(
-        "旧班报.xlsx", "old-shift", REPORT_0625, load_shift_report(REPORT_0625), station_name=station
+    ShiftReportImportService().record(
+        "旧班报.xlsx", "old-shift", REPORT_0625, load_shift_report(REPORT_0625), None, station
     )
-    report_batch = storage.record_business_day_report_batch(
+    report_batch = ReportBatchWorkflowService().record(
         "2026-06-25", {"sales_daily": tmp_path / "old.xlsx"}, station, "orders_and_shift"
     )
 
-    storage.record_shift_report_import(
+    ShiftReportImportService().record(
         "新班报.xlsx", "new-shift", REPORT_0629, load_shift_report(REPORT_0629),
         business_date="2026-06-25", station_name=station,
     )
 
-    with storage.connect() as connection:
+    with database.connect() as connection:
         row = connection.execute(
             "SELECT needs_regeneration FROM report_batches WHERE id = ?", (report_batch,)
         ).fetchone()
@@ -111,44 +129,46 @@ def test_replacing_shift_report_invalidates_reports_built_from_previous_shift(mo
 def test_file_hash_dedup_is_scoped_per_station(monkeypatch, tmp_path):
     _isolated_runtime(monkeypatch, tmp_path)
     report = load_shift_report(REPORT_0625)
-    storage.record_shift_report_import("a.xlsx", "same-hash", REPORT_0625, report, station_name="站点甲")
+    ShiftReportImportService().record("a.xlsx", "same-hash", REPORT_0625, report, None, "站点甲")
 
-    repeat = storage.record_shift_report_import("a.xlsx", "same-hash", REPORT_0625, report, station_name="站点甲")
-    other = storage.record_shift_report_import("a.xlsx", "same-hash", REPORT_0625, report, station_name="站点乙")
+    repeat = ShiftReportImportService().record("a.xlsx", "same-hash", REPORT_0625, report, None, "站点甲")
+    other = ShiftReportImportService().record("a.xlsx", "same-hash", REPORT_0625, report, None, "站点乙")
 
     assert repeat["file_duplicate"] is True
     assert other["file_duplicate"] is False
-    assert len(storage.list_shift_report_imports("站点甲")) == 1
-    assert len(storage.list_shift_report_imports("站点乙")) == 1
+    assert len(ShiftReportQueryService().list_imports("站点甲")) == 1
+    assert len(ShiftReportQueryService().list_imports("站点乙")) == 1
 
 
 def test_delete_shift_report_import(monkeypatch, tmp_path):
     _isolated_runtime(monkeypatch, tmp_path)
-    result = storage.record_shift_report_import("2026.6.25.xlsx", "hash-0625", REPORT_0625, load_shift_report(REPORT_0625))
+    result = ShiftReportImportService().record(
+        "2026.6.25.xlsx", "hash-0625", REPORT_0625, load_shift_report(REPORT_0625), None, DEFAULT_STATION
+    )
 
-    deleted = storage.delete_shift_report_import(result["import_id"])
+    deleted = ShiftReportImportService().delete(result["import_id"], DEFAULT_STATION)
 
     assert deleted is not None
     assert deleted["filename"] == "2026.6.25.xlsx"
     assert deleted["business_date"] == "2026-06-25"
     assert deleted["reports_invalidated"] == 0
-    assert storage.shift_report_for_business_day("2026-06-25") is None
-    assert storage.list_shift_report_imports() == []
-    assert storage.delete_shift_report_import(result["import_id"]) is None
-    deletion = next(item for item in storage.operation_history() if item["action"] == "shift_report_import_deleted")
+    assert ShiftReportQueryService().for_business_day("2026-06-25", DEFAULT_STATION) is None
+    assert ShiftReportQueryService().list_imports(DEFAULT_STATION) == []
+    assert ShiftReportImportService().delete(result["import_id"], DEFAULT_STATION) is None
+    deletion = next(item for item in OperationLogService().recent() if item["action"] == "shift_report_import_deleted")
     assert deletion["level"] == "warning"
 
 
 def test_shift_report_station_isolation(monkeypatch, tmp_path):
     _isolated_runtime(monkeypatch, tmp_path)
-    storage.record_shift_report_import("a.xlsx", "hash-a", REPORT_0625, load_shift_report(REPORT_0625), station_name="站点甲")
+    ShiftReportImportService().record("a.xlsx", "hash-a", REPORT_0625, load_shift_report(REPORT_0625), None, "站点甲")
 
-    assert storage.shift_report_for_business_day("2026-06-25", "站点甲") is not None
-    assert storage.shift_report_for_business_day("2026-06-25", "站点乙") is None
-    assert storage.shift_report_for_business_day("2026-06-25") is None
-    assert storage.list_shift_report_imports("站点乙") == []
-    assert storage.delete_shift_report_import(
-        storage.list_shift_report_imports("站点甲")[0]["id"], "站点乙"
+    assert ShiftReportQueryService().for_business_day("2026-06-25", "站点甲") is not None
+    assert ShiftReportQueryService().for_business_day("2026-06-25", "站点乙") is None
+    assert ShiftReportQueryService().for_business_day("2026-06-25", DEFAULT_STATION) is None
+    assert ShiftReportQueryService().list_imports("站点乙") == []
+    assert ShiftReportImportService().delete(
+        ShiftReportQueryService().list_imports("站点甲")[0]["id"], "站点乙"
     ) is None
 
 
@@ -156,54 +176,107 @@ def test_shift_report_station_isolation(monkeypatch, tmp_path):
 def test_delete_shift_report_invalidates_only_new_current_station_reports(monkeypatch, tmp_path):
     _isolated_runtime(monkeypatch, tmp_path)
     report = load_shift_report(REPORT_0625)
-    imported = storage.record_shift_report_import("a.xlsx", "hash-a", REPORT_0625, report, station_name="站点甲")
-    storage.record_shift_report_import("b.xlsx", "hash-b", REPORT_0625, report, station_name="站点乙")
+    imported = ShiftReportImportService().record("a.xlsx", "hash-a", REPORT_0625, report, None, "站点甲")
+    ShiftReportImportService().record("b.xlsx", "hash-b", REPORT_0625, report, None, "站点乙")
     reports = {"sales_daily": Path(tmp_path) / "report.xlsx"}
-    old_batch = storage.record_business_day_report_batch("2026-06-25", reports, "站点甲")
-    new_batch = storage.record_business_day_report_batch("2026-06-25", reports, "站点甲")
-    other_station_batch = storage.record_business_day_report_batch("2026-06-25", reports, "站点乙")
-    with storage.connect() as connection:
+    old_batch = ReportBatchWorkflowService().record("2026-06-25", reports, "站点甲", "orders_and_shift")
+    new_batch = ReportBatchWorkflowService().record("2026-06-25", reports, "站点甲", "orders_and_shift")
+    other_station_batch = ReportBatchWorkflowService().record("2026-06-25", reports, "站点乙", "orders_and_shift")
+    with database.connect() as connection:
         connection.execute("UPDATE report_batches SET needs_regeneration = 1 WHERE id = ?", (old_batch,))
 
-    deleted = storage.delete_shift_report_import(imported["import_id"], "站点甲")
+    deleted = ShiftReportImportService().delete(imported["import_id"], "站点甲")
 
     assert deleted is not None
     assert deleted["reports_invalidated"] == 2
-    assert storage.business_day_state("2026-06-25", "站点甲") == {"status": "open", "shift_report_mode": "pending"}
-    with storage.connect() as connection:
+    assert BusinessDayQueryService().state("站点甲", "2026-06-25") == {"status": "open", "shift_report_mode": "pending"}
+    with database.connect() as connection:
         rows = connection.execute(
-            "SELECT id, needs_regeneration FROM report_batches WHERE id IN (?, ?, ?) ORDER BY id",
+            "SELECT id, needs_regeneration, status FROM report_batches WHERE id IN (?, ?, ?) ORDER BY id",
             (old_batch, new_batch, other_station_batch),
         ).fetchall()
-    # 本站已生成报表随删除一并清理；其他站点的报表批次保留且不受影响
-    assert [(int(row["id"]), int(row["needs_regeneration"])) for row in rows] == [(other_station_batch, 0)]
+    # 本站报表保留审计链但逻辑失效；其他站点批次保留且不受影响。
+    assert [(int(row["id"]), int(row["needs_regeneration"]), row["status"]) for row in rows] == [
+        (old_batch, 1, "invalidated"),
+        (new_batch, 1, "invalidated"),
+        (other_station_batch, 0, "valid"),
+    ]
 
 
 def test_confirm_shift_report_marks_business_day_confirmed(monkeypatch, tmp_path):
     _isolated_runtime(monkeypatch, tmp_path)
-    storage.record_shift_report_import("2026.6.25.xlsx", "hash-0625", REPORT_0625, load_shift_report(REPORT_0625))
+    ShiftReportImportService().record(
+        "2026.6.25.xlsx", "hash-0625", REPORT_0625, load_shift_report(REPORT_0625), None, DEFAULT_STATION
+    )
 
-    confirmed = storage.confirm_shift_report("2026-06-25", confirmed_by="张三")
+    confirmed = ShiftReportImportService().confirm("2026-06-25", confirmed_by="张三", station_name=DEFAULT_STATION)
 
     assert confirmed["business_day_status"] == "confirmed"
     assert confirmed["confirmed_by"] == "张三"
     assert confirmed["shift_report"]["gun_total"]["volume"] == pytest.approx(17124.09)
-    with storage.connect() as connection:
+    with database.connect() as connection:
         row = connection.execute(
             "SELECT status FROM business_days WHERE station_name = ? AND business_date = ?",
-            ("盈曦建北加油站", "2026-06-25"),
+            (DEFAULT_STATION, "2026-06-25"),
         ).fetchone()
     assert row["status"] == "confirmed"
-    log = next(item for item in storage.operation_history() if item["action"] == "shift_report_confirmed")
+    log = next(item for item in OperationLogService().recent() if item["action"] == "shift_report_confirmed")
     assert "张三" in log["detail"]
 
     with pytest.raises(ValueError):
-        storage.confirm_shift_report("2026-06-26")
+        ShiftReportImportService().confirm("2026-06-26", "", DEFAULT_STATION)
+
+
+def test_supplement_revision_history_preserves_each_value_and_deletion(monkeypatch, tmp_path):
+    _isolated_runtime(monkeypatch, tmp_path)
+    station = "修订历史站"
+    first = ManualSupplementWriteService().save(
+        "2026-06-25", "non_oil", {"cash_amount": 10}, station_name=station,
+        recorded_by="财务甲", reason="初录", expected_revision=0,
+    )
+    ManualSupplementWriteService().save(
+        "2026-06-25", "non_oil", {"cash_amount": 20}, station_name=station,
+        recorded_by="财务乙", reason="更正小票", expected_revision=first["revision"],
+    )
+    assert ManualSupplementWriteService().delete("2026-06-25", "non_oil", station)
+
+    history = RevisionService().fact_history(station, "2026-06-25")
+
+    assert [(item["action"], item["revision"]) for item in history] == [
+        ("deleted", 3), ("updated", 2), ("created", 1),
+    ]
+    assert [item["data"]["data"]["cash_amount"] for item in history] == [20, 20, 10]
+    assert history[1]["actor"] == "财务乙"
+    assert history[1]["reason"] == "更正小票"
+
+
+def test_shift_report_confirmation_binds_source_and_replacement_keeps_chain(monkeypatch, tmp_path):
+    _isolated_runtime(monkeypatch, tmp_path)
+    station = "班报版本站"
+    first = ShiftReportImportService().record(
+        "旧班报.xlsx", "old-hash", REPORT_0625, load_shift_report(REPORT_0625), None, station,
+    )
+    ShiftReportImportService().confirm("2026-06-25", "站长甲", station)
+    second = ShiftReportImportService().record(
+        "新班报.xlsx", "new-hash", REPORT_0629, load_shift_report(REPORT_0629),
+        business_date="2026-06-25", station_name=station,
+    )
+
+    history = list(reversed(RevisionService().fact_history(station, "2026-06-25")))
+
+    assert [item["action"] for item in history] == [
+        "imported", "confirmed", "superseded", "replacement_imported",
+    ]
+    assert history[1]["source_id"] == first["import_id"]
+    assert history[1]["data"]["source_hash"] == "old-hash"
+    assert history[1]["actor"] == "站长甲"
+    assert history[-1]["source_id"] == second["import_id"]
+    assert history[2]["data"]["file_hash"] == "old-hash"
 
 
 def _activate_station(station: str) -> dict:
-    original = storage.station_settings()
-    settings = storage.station_settings()
+    original = StationSettingsService().get()
+    settings = StationSettingsService().get()
     settings["stations"] = [*settings["stations"], station]
     settings["active_station"] = station
     assert client.put("/api/settings/station", json={"settings": settings}).status_code == 200
@@ -263,7 +336,8 @@ def test_payment_review_requires_valid_amounts_or_explicit_no_change():
         assert confirmed.status_code == 200
         assert confirmed.json()["supplement"]["data"]["confirmed_without_changes"] is True
     finally:
-        storage.save_station_settings(original)
+        StationSettingsService().save(original)
+        OperationLogService().add("station_settings_saved", "站点配置已保存")
 
 
 def test_shift_report_api_import_list_confirm_and_delete():
@@ -330,9 +404,10 @@ def test_shift_report_api_import_list_confirm_and_delete():
         assert deleted.json()["kind"] == "shift_report"
         remaining = client.get("/api/imports").json()["batches"]
         assert imported["import_id"] not in {batch["id"] for batch in remaining}
-        assert storage.shift_report_for_business_day("2026-06-25", station) is None
+        assert ShiftReportQueryService().for_business_day("2026-06-25", station) is None
     finally:
-        storage.save_station_settings(original)
+        StationSettingsService().save(original)
+        OperationLogService().add("station_settings_saved", "站点配置已保存")
 
 
 def test_order_deletion_keeps_shift_only_day_manageable_until_shift_is_deleted():
@@ -389,7 +464,8 @@ def test_order_deletion_keeps_shift_only_day_manageable_until_shift_is_deleted()
         assert reimported.status_code == 200
         assert reimported.json()["files"][0]["import"]["file_duplicate"] is False
     finally:
-        storage.save_station_settings(original)
+        StationSettingsService().save(original)
+        OperationLogService().add("station_settings_saved", "站点配置已保存")
 
 
 def test_shift_report_import_rejects_order_details_file():
@@ -411,7 +487,8 @@ def test_confirm_shift_report_without_report_returns_409():
         response = client.post("/api/business-days/2026-06-25/confirm-shift-report", json={})
         assert response.status_code == 409
     finally:
-        storage.save_station_settings(original)
+        StationSettingsService().save(original)
+        OperationLogService().add("station_settings_saved", "站点配置已保存")
 
 
 def test_formal_report_generation_after_shift_report_confirm():
@@ -492,16 +569,18 @@ def test_formal_report_generation_after_shift_report_confirm():
         assert after_delete["shift_report"] is None
         assert after_delete["business_day_status"] == "open"
         assert after_delete["shift_report_mode"] == "pending"
-        # 已生成报表随删除一并清理（数据库登记与磁盘文件），可重新导入后重新生成
+        # F14：来源删除后旧报表逻辑失效，登记与文件保留作审计，不再开放下载。
         assert after_delete["latest_report"]["generated"] is False
-        assert after_delete["latest_report"]["needs_regeneration"] is False
+        assert after_delete["latest_report"]["needs_regeneration"] is True
+        assert after_delete["latest_report"]["status"] == "invalidated"
         assert after_delete["latest_report"]["files"] == {}
         for path in files.values():
-            assert not Path(path).exists()
+            assert Path(path).exists()
         # workflow-state.js maps an order day with no shift report back to step 2.
         assert after_delete["summary"]
     finally:
-        storage.save_station_settings(original)
+        StationSettingsService().save(original)
+        OperationLogService().add("station_settings_saved", "站点配置已保存")
 
 
 def test_order_only_report_requires_explicit_skip_and_is_invalidated_by_later_shift_import():
@@ -557,7 +636,8 @@ def test_order_only_report_requires_explicit_skip_and_is_invalidated_by_later_sh
         assert after_shift["latest_report"]["generated"] is False
         assert after_shift["latest_report"]["files"] == {}
     finally:
-        storage.save_station_settings(original)
+        StationSettingsService().save(original)
+        OperationLogService().add("station_settings_saved", "站点配置已保存")
 
 
 def test_system_shift_report_satisfies_handover_requirements_and_report_values():
@@ -625,7 +705,8 @@ def test_system_shift_report_satisfies_handover_requirements_and_report_values()
         assert "现金·富友对账" not in pending_labels
         assert "油罐库存" in pending_labels
     finally:
-        storage.save_station_settings(original)
+        StationSettingsService().save(original)
+        OperationLogService().add("station_settings_saved", "站点配置已保存")
 
 
 def test_report_preview_sales_and_handover_models_match_generated_reports():
@@ -711,7 +792,8 @@ def test_report_preview_sales_and_handover_models_match_generated_reports():
             assert row[4]["value"] == handover_sheet.cell(excel_row, 5).value  # 接班净油升数
             assert row[8]["value"] == handover_sheet.cell(excel_row, 9).value  # 交班净油升数
     finally:
-        storage.save_station_settings(original)
+        StationSettingsService().save(original)
+        OperationLogService().add("station_settings_saved", "站点配置已保存")
 
 
 def test_report_preview_model_matches_generated_payment_report():
@@ -771,7 +853,8 @@ def test_report_preview_model_matches_generated_payment_report():
             sum(row[1]["value"] for row in payment_model["split_block"]["rows"]), 2
         )
     finally:
-        storage.save_station_settings(original)
+        StationSettingsService().save(original)
+        OperationLogService().add("station_settings_saved", "站点配置已保存")
 
 
 def test_return_oil_supplement_deducts_net_volume_in_generated_report():
@@ -835,7 +918,8 @@ def test_return_oil_supplement_deducts_net_volume_in_generated_report():
         assert sales["D23"].value == 17109.09
         assert sales["H21"].value == "净销量=原始班报毛走字-回罐修订；来源：按油品回罐补录"
     finally:
-        storage.save_station_settings(original)
+        StationSettingsService().save(original)
+        OperationLogService().add("station_settings_saved", "站点配置已保存")
 
 
 def test_customer_classified_caliber_drives_preview_and_excel():
@@ -900,30 +984,64 @@ def test_customer_classified_caliber_drives_preview_and_excel():
         assert "订单推导分类（只读参考，不等于客户手工表）" not in section_titles
         assert not any(str(title or "").startswith("班报库存参考") for title in section_titles)
     finally:
-        storage.save_station_settings(original)
+        StationSettingsService().save(original)
+        OperationLogService().add("station_settings_saved", "站点配置已保存")
 
 
-def test_purge_business_day_reports_removes_rows_and_files_but_keeps_uploads(monkeypatch, tmp_path):
+def test_purge_business_day_reports_invalidates_but_preserves_audit_evidence(monkeypatch, tmp_path):
     _isolated_runtime(monkeypatch, tmp_path)
     station = "站点甲"
-    batch_dir = storage.report_output_dir("2026-06-25", station)
+    batch_dir = file_utils.report_output_dir("2026-06-25", station)
     batch_dir.mkdir(parents=True, exist_ok=True)
     report_file = batch_dir / "销售日报_站点甲_2026-06-25.xlsx"
     report_file.write_bytes(b"placeholder")
-    storage.record_business_day_report_batch("2026-06-25", {"sales_daily": report_file}, station)
-    upload_file = storage.uploads_dir() / "original.xlsx"
+    ReportBatchWorkflowService().record("2026-06-25", {"sales_daily": report_file}, station, "orders_and_shift")
+    upload_file = paths.uploads_dir() / "original.xlsx"
     upload_file.parent.mkdir(parents=True, exist_ok=True)
     upload_file.write_bytes(b"original")
 
-    purged = storage.purge_business_day_reports(station, ["2026-06-25"])
+    purged = ReportBatchWorkflowService().invalidate_for_business_days(station, ["2026-06-25"])
 
     assert purged["batches"] == 1
-    assert purged["files"] == 1
-    assert not batch_dir.exists()
+    assert purged["files"] == 0
+    assert purged["preserved_files"] == 1
+    assert batch_dir.exists()
+    assert report_file.exists()
     assert upload_file.exists()  # 原始上传文件必须保留，用于恢复
-    with storage.connect() as connection:
-        assert connection.execute("SELECT COUNT(*) AS c FROM report_batches").fetchone()["c"] == 0
-        assert connection.execute("SELECT COUNT(*) AS c FROM report_files").fetchone()["c"] == 0
+    with database.connect() as connection:
+        batch = connection.execute("SELECT status, needs_regeneration, failure_reason FROM report_batches").fetchone()
+        assert (batch["status"], batch["needs_regeneration"]) == ("invalidated", 1)
+        assert "来源已删除" in batch["failure_reason"]
+        assert connection.execute("SELECT COUNT(*) AS c FROM report_files").fetchone()["c"] == 1
+
+
+def test_purge_business_day_reports_rolls_back_when_audit_log_fails(monkeypatch, tmp_path):
+    _isolated_runtime(monkeypatch, tmp_path)
+    station = "报表失效事务站"
+    batch_dir = file_utils.report_output_dir("2026-06-25", station)
+    batch_dir.mkdir(parents=True, exist_ok=True)
+    report_file = batch_dir / "销售日报.xlsx"
+    report_file.write_bytes(b"placeholder")
+    ReportBatchWorkflowService().record("2026-06-25", {"sales_daily": report_file}, station, "orders_and_shift")
+    with database.connect() as connection:
+        connection.execute(
+            """
+            CREATE TRIGGER reject_report_invalidation_log BEFORE INSERT ON operation_logs
+            WHEN NEW.action = 'business_day_reports_invalidated'
+            BEGIN
+                SELECT RAISE(ABORT, 'injected operation-log failure');
+            END
+            """
+        )
+
+    with pytest.raises(sqlite3.IntegrityError, match="injected operation-log failure"):
+        ReportBatchWorkflowService().invalidate_for_business_days(station, ["2026-06-25"])
+
+    with database.connect() as connection:
+        batch = connection.execute(
+            "SELECT status, needs_regeneration FROM report_batches"
+        ).fetchone()
+    assert (batch["status"], batch["needs_regeneration"]) == ("valid", 0)
 
 
 def test_purge_business_day_reports_never_touches_paths_outside_reports_dir(monkeypatch, tmp_path):
@@ -933,9 +1051,9 @@ def test_purge_business_day_reports_never_touches_paths_outside_reports_dir(monk
     outside.mkdir()
     stray = outside / "report.xlsx"
     stray.write_bytes(b"keep me")
-    storage.record_business_day_report_batch("2026-06-25", {"sales_daily": stray}, station)
+    ReportBatchWorkflowService().record("2026-06-25", {"sales_daily": stray}, station, "orders_and_shift")
 
-    purged = storage.purge_business_day_reports(station, ["2026-06-25"])
+    purged = ReportBatchWorkflowService().invalidate_for_business_days(station, ["2026-06-25"])
 
     assert purged["batches"] == 1
     assert purged["dirs_removed"] == 0
@@ -995,4 +1113,5 @@ def test_non_oil_supplement_canonicalizes_channel_amounts_and_total():
         assert ok.status_code == 200
         assert ok.json()["supplement"]["data"]["cash_amount"] == 833.9
     finally:
-        storage.save_station_settings(original)
+        StationSettingsService().save(original)
+        OperationLogService().add("station_settings_saved", "站点配置已保存")

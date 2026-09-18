@@ -16,7 +16,7 @@ from collections import OrderedDict
 from datetime import date
 from typing import Any, Callable
 
-from . import storage
+from . import database
 
 # 分析规则（build_analytics_v2 的口径、分层阈值、窗口等）变更时递增，
 # 旧规则下构建的缓存条目自动失效。
@@ -45,8 +45,8 @@ def revision_signature(station: str) -> tuple:
       导入/重传/删除（确认动作还会改 business_days.updated_at，双重覆盖）；
     - manual_supplements（按站点）：行数 + MAX(updated_at) —— 手动补录。
     """
-    storage.ensure_runtime_dirs()
-    with storage.connect() as connection:
+    database.ensure_runtime_dirs()
+    with database.connect() as connection:
         business = connection.execute(
             """
             SELECT COUNT(*), COALESCE(MAX(updated_at), ''), COALESCE(GROUP_CONCAT(sig, '|'), '')

@@ -7,9 +7,11 @@ from uuid import uuid4
 import pandas as pd
 from fastapi.testclient import TestClient
 
+from petrol_station_app import database
 from petrol_station_app.app import app
 from petrol_station_app.models import OrderWorkbook
-from petrol_station_app import storage
+from petrol_station_app.order_import_workflow_service import OrderImportWorkflowService
+from petrol_station_app.station_settings_service import StationSettingsService
 
 
 client = TestClient(app)
@@ -39,11 +41,11 @@ def workbook(day: str, rows: list[dict]) -> OrderWorkbook:
 
 def seed_station(tmp_path, station: str, day_rows: list[tuple[str, list[dict], str]]) -> None:
     for index, (day, rows, status) in enumerate(day_rows):
-        storage.record_order_import(
+        OrderImportWorkflowService().record(
             f"v2-{index}.xlsx", f"v2-{station}-{index}-{uuid4().hex}", tmp_path / f"{index}.xlsx",
             {day: workbook(day, rows)}, station,
         )
-        with storage.connect() as connection:
+        with database.connect() as connection:
             connection.execute(
                 "UPDATE business_days SET status = ? WHERE station_name = ? AND business_date = ?",
                 (status, station, day),
@@ -51,8 +53,8 @@ def seed_station(tmp_path, station: str, day_rows: list[tuple[str, list[dict], s
 
 
 def activate(station: str) -> dict:
-    original = storage.station_settings()
-    storage.save_station_settings({
+    original = StationSettingsService().get()
+    StationSettingsService().save({
         **original,
         "stations": list(dict.fromkeys([*original["stations"], station])),
         "active_station": station,
@@ -116,7 +118,7 @@ def test_analytics_v2_overview_cutoff_station_isolation_and_all_order_days(tmp_p
         assert late["data_quality"]["cutoff"] == "2026-07-04"
         assert client.get("/api/analytics/overview?cutoff=not-a-date").status_code == 422
     finally:
-        storage.save_station_settings(original)
+        StationSettingsService().save(original)
 
 
 def test_analytics_v2_customer_list_paginates_filters_sorts_and_shows_local_raw_contact(tmp_path):
@@ -147,7 +149,7 @@ def test_analytics_v2_customer_list_paginates_filters_sorts_and_shows_local_raw_
         filtered = client.get("/api/analytics/customers?search=%E5%AE%A2%E6%88%B7%2FA").json()
         assert filtered["total"] == 1
     finally:
-        storage.save_station_settings(original)
+        StationSettingsService().save(original)
 
 
 def test_customer_action_and_search_endpoints_return_small_targeted_lists(tmp_path):
@@ -172,7 +174,7 @@ def test_customer_action_and_search_endpoints_return_small_targeted_lists(tmp_pa
         assert found["items"][0]["customer_id"] == "维护客户"
         assert found["limit"] == 20
     finally:
-        storage.save_station_settings(original)
+        StationSettingsService().save(original)
 
 
 def test_analytics_v2_customer_detail_uses_raw_encoded_business_id_and_returns_explanations(tmp_path):
@@ -201,10 +203,23 @@ def test_analytics_v2_customer_detail_uses_raw_encoded_business_id_and_returns_e
         assert "customer_intelligence" in payload
         assert "recent_change" in payload and "data_completeness" in payload
         assert "possible_identity_links" in payload
+        assert payload["consumption_series"]
+        assert payload["followups"] == []
         assert_internal_fields_absent(payload)
+        created = client.post(
+            f"/api/analytics/customers/{quote(customer_id, safe='')}/followups",
+            headers={"X-Station": quote(station, safe="")},
+            json={"action_type": "followup", "note": "电话联系，客户表示下周到站。"},
+        )
+        assert created.status_code == 200
+        assert created.json()["item"]["action_type"] == "followup"
+        refreshed = client.get(f"/api/analytics/customers/{quote(customer_id, safe='')}").json()
+        assert refreshed["followups"][0]["note"] == "电话联系，客户表示下周到站。"
+        filtered = client.get("/api/analytics/customers?followup_state=followup").json()
+        assert customer_id in {item["customer_id"] for item in filtered["items"]}
         assert client.get("/api/analytics/customers/missing-customer").status_code == 404
     finally:
-        storage.save_station_settings(original)
+        StationSettingsService().save(original)
 
 
 def test_analytics_v2_detail_only_accepts_raw_customer_id(tmp_path):
@@ -225,4 +240,4 @@ def test_analytics_v2_detail_only_accepts_raw_customer_id(tmp_path):
 
         assert client.get("/api/analytics/customers/C-0000000000").status_code == 404
     finally:
-        storage.save_station_settings(original)
+        StationSettingsService().save(original)

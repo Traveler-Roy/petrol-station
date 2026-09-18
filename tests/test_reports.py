@@ -3,6 +3,8 @@ from pathlib import Path
 from openpyxl import load_workbook
 
 from petrol_station_app.analytics import build_dashboard_summary
+from petrol_station_app.business_day_query_service import BusinessDayQueryService
+from petrol_station_app.order_import_workflow_service import OrderImportWorkflowService
 from petrol_station_app.parser import load_order_workbook
 from petrol_station_app.reports import generate_reports
 from petrol_station_app.shift import default_shift_input
@@ -568,10 +570,10 @@ def test_payment_report_coerces_numeric_order_numbers_without_scientific_notatio
 
 
 def test_nearby_price_groups_use_full_span_instead_of_chaining():
-    from petrol_station_app.reports import _nearby_price_groups
+    from petrol_station_app.report_calculations import nearby_price_groups
 
-    assert _nearby_price_groups([6.48, 6.49, 6.50, 6.53]) == [[6.48, 6.49, 6.50], [6.53]]
-    assert _nearby_price_groups([6.48, 6.50, 6.52]) == [[6.48, 6.50], [6.52]]
+    assert nearby_price_groups([6.48, 6.49, 6.50, 6.53]) == [[6.48, 6.49, 6.50], [6.53]]
+    assert nearby_price_groups([6.48, 6.50, 6.52]) == [[6.48, 6.50], [6.52]]
 
 
 def test_quick_detail_auto_price_tiers_from_order_workbook(tmp_path):
@@ -607,7 +609,6 @@ def test_quick_detail_auto_price_tiers_from_order_workbook(tmp_path):
 def test_quick_detail_previous_only_tier_stays_without_rolling_forward(tmp_path):
     """今日为 0、前日有量的档位要保留；前前日独有档位不能滚入前日对比（防历史污染）。"""
     from petrol_station_app.models import OrderWorkbook
-    from petrol_station_app.storage import record_order_import
 
     station = "测试档位站-防污染"
 
@@ -621,13 +622,13 @@ def test_quick_detail_previous_only_tier_stays_without_rolling_forward(tmp_path)
         fuel["订单号"] = [f"ORD-{date}-{price}-{index}" for index in range(len(fuel))]
         return OrderWorkbook(path=f"{date}.xlsx", fuel=fuel, recharge=base.recharge.iloc[0:0], store=base.store.iloc[0:0], sheet_names=["油品订单"])
 
-    record_order_import("d1.xlsx", "anti-pollution-d1", tmp_path / "d1.xlsx", {"2031-03-01": tier_workbook("2031-03-01", 6.66, 50.0)}, station)
-    record_order_import("d2.xlsx", "anti-pollution-d2", tmp_path / "d2.xlsx", {"2031-03-02": tier_workbook("2031-03-02", 6.77, 60.0)}, station)
+    OrderImportWorkflowService().record("d1.xlsx", "anti-pollution-d1", tmp_path / "d1.xlsx", {"2031-03-01": tier_workbook("2031-03-01", 6.66, 50.0)}, station)
+    OrderImportWorkflowService().record("d2.xlsx", "anti-pollution-d2", tmp_path / "d2.xlsx", {"2031-03-02": tier_workbook("2031-03-02", 6.77, 60.0)}, station)
 
     today = tier_workbook("2031-03-03", 6.88, 70.0)
     result = generate_reports(
         today,
-        {**default_shift_input(), "station_name": station, "business_date": "2031-03-03"},
+        {**default_shift_input(), "station_name": station, "business_date": "2031-03-03", "price_tier_history": BusinessDayQueryService().fuel_price_tier_history(station)},
         tmp_path,
     )
     detail = load_workbook(result["sales_daily"])["快报明细"]
@@ -647,7 +648,7 @@ def test_quick_detail_previous_only_tier_stays_without_rolling_forward(tmp_path)
     # 把 day2 当作当天：前日应是 day1，6.66 显示为今日 0 档
     result = generate_reports(
         tier_workbook("2031-03-02", 6.77, 60.0),
-        {**default_shift_input(), "station_name": station, "business_date": "2031-03-02"},
+        {**default_shift_input(), "station_name": station, "business_date": "2031-03-02", "price_tier_history": BusinessDayQueryService().fuel_price_tier_history(station)},
         tmp_path,
     )
     detail = load_workbook(result["sales_daily"])["快报明细"]
@@ -658,17 +659,14 @@ def test_quick_detail_previous_only_tier_stays_without_rolling_forward(tmp_path)
     assert abs(detail.cell(prev_row, 5).value - 50.0) < 0.01
     assert abs(detail.cell(prev_row, 6).value - -50.0) < 0.01
 
-
-    from petrol_station_app.storage import record_order_import
-
     station = "测试档位站-历史"
     previous_workbook = load_order_workbook(FIXTURES / "order_details.xlsx")
-    record_order_import("prev.xlsx", "tier-history-prev-1", tmp_path / "prev.xlsx", {"2030-02-09": previous_workbook}, station)
+    OrderImportWorkflowService().record("prev.xlsx", "tier-history-prev-1", tmp_path / "prev.xlsx", {"2030-02-09": previous_workbook}, station)
 
     today_workbook = load_order_workbook(FIXTURES / "order_details.xlsx")
     result = generate_reports(
         today_workbook,
-        {**default_shift_input(), "station_name": station, "business_date": "2030-02-10"},
+        {**default_shift_input(), "station_name": station, "business_date": "2030-02-10", "price_tier_history": BusinessDayQueryService().fuel_price_tier_history(station)},
         tmp_path,
     )
 
@@ -698,7 +696,6 @@ def test_quick_detail_previous_only_tier_stays_without_rolling_forward(tmp_path)
 def test_quick_detail_previous_volume_requires_adjacent_previous_day(tmp_path):
     """紧邻前一日未导入时，前日销量/增减为“待导入历史”，更早档位不渗入；累计吨数口径不变。"""
     from petrol_station_app.models import OrderWorkbook
-    from petrol_station_app.storage import record_order_import
 
     station = "测试档位站-隔日"
 
@@ -712,13 +709,13 @@ def test_quick_detail_previous_volume_requires_adjacent_previous_day(tmp_path):
         fuel["订单号"] = [f"ORD-{date}-{price}-{index}" for index in range(len(fuel))]
         return OrderWorkbook(path=f"{date}.xlsx", fuel=fuel, recharge=base.recharge.iloc[0:0], store=base.store.iloc[0:0], sheet_names=["油品订单"])
 
-    record_order_import("g1.xlsx", "gap-history-1", tmp_path / "g1.xlsx", {"2031-04-01": tier_workbook("2031-04-01", 6.66, 50.0)}, station)
-    record_order_import("g2.xlsx", "gap-history-2", tmp_path / "g2.xlsx", {"2031-04-05": tier_workbook("2031-04-05", 6.77, 60.0)}, station)
+    OrderImportWorkflowService().record("g1.xlsx", "gap-history-1", tmp_path / "g1.xlsx", {"2031-04-01": tier_workbook("2031-04-01", 6.66, 50.0)}, station)
+    OrderImportWorkflowService().record("g2.xlsx", "gap-history-2", tmp_path / "g2.xlsx", {"2031-04-05": tier_workbook("2031-04-05", 6.77, 60.0)}, station)
 
     # 当天 04-07，紧邻前一日 04-06 未导入 → 更早的 04-05 不得冒充前日
     result = generate_reports(
         tier_workbook("2031-04-07", 6.88, 70.0),
-        {**default_shift_input(), "station_name": station, "business_date": "2031-04-07"},
+        {**default_shift_input(), "station_name": station, "business_date": "2031-04-07", "price_tier_history": BusinessDayQueryService().fuel_price_tier_history(station)},
         tmp_path,
     )
     detail = load_workbook(result["sales_daily"])["快报明细"]

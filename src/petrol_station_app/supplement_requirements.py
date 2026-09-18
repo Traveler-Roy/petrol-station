@@ -3,7 +3,8 @@ from __future__ import annotations
 from typing import Any
 
 from .models import DashboardSummary, OrderWorkbook
-from .storage import station_settings
+from .order_status import effective_fuel_frame
+from .station_settings_service import StationSettingsService
 
 
 def _present(value: Any) -> bool:
@@ -17,9 +18,7 @@ def _fuel_cash_fuyou_reference(workbook: OrderWorkbook) -> tuple[float, float]:
     guess 富友 from the order source (双屏机). The clerk confirms against the
     富友 statement; this is just the reference value shown for comparison.
     """
-    fuel = workbook.fuel
-    if {"订单状态", "消单状态"}.issubset(fuel.columns):
-        fuel = fuel[(fuel["订单状态"] == "已支付") & (fuel["消单状态"] == "已消单")]
+    fuel = effective_fuel_frame(workbook.fuel)
     cash = 0.0
     fuyou = 0.0
     for _, row in fuel.iterrows():
@@ -201,7 +200,7 @@ def build_supplement_requirements(
     else:
         price_status, price_source, price_summary = "missing", "文件未提供", "单价明细尚未取得"
 
-    configured_tanks = station_settings().get("tank_map") or []
+    configured_tanks = StationSettingsService().get().get("tank_map") or []
     saved_tanks = {
         (str(row.get("tank_no")), str(row.get("oil"))): row
         for row in (saved_shift or {}).get("tank_rows") or []

@@ -35,7 +35,7 @@ def test_legacy_database_migrates_to_current_version_with_backup(tmp_path):
 
     assert applied == list(range(1, migrations.CURRENT_SCHEMA_VERSION + 1))
     names = table_names(db_path)
-    assert {"schema_migrations", "customer_daily_metrics", "customer_intelligence_state"} <= names
+    assert {"schema_migrations", "customer_daily_metrics", "customer_intelligence_state", "customer_followups"} <= names
     assert "station_pin_credentials" not in names
     assert "security_audit_events" not in names
     connection = sqlite3.connect(db_path)
@@ -175,3 +175,32 @@ def test_backup_name_carries_version_and_microsecond_timestamp(tmp_path):
     assert prefix == "petrol_station"
     assert len(timestamp) == len("20260731_120000_123456")
     assert timestamp.replace("_", "").isdigit()
+
+
+def test_v5_upgrades_existing_report_tables_when_called_directly(tmp_path):
+    db_path = tmp_path / "data" / "petrol_station.db"
+    backups_dir = tmp_path / "backups"
+    db_path.parent.mkdir(parents=True)
+    connection = sqlite3.connect(db_path)
+    connection.execute(
+        "CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, description TEXT NOT NULL, applied_at TEXT NOT NULL)"
+    )
+    connection.executemany(
+        "INSERT INTO schema_migrations VALUES (?, 'old', '2026-01-01')",
+        [(version,) for version in range(1, 5)],
+    )
+    connection.execute("CREATE TABLE report_batches (id INTEGER PRIMARY KEY)")
+    connection.execute("CREATE TABLE report_files (id INTEGER PRIMARY KEY)")
+    connection.commit()
+    connection.close()
+
+    assert migrations.ensure_schema_current(db_path, backups_dir) == list(range(5, migrations.CURRENT_SCHEMA_VERSION + 1))
+
+    connection = sqlite3.connect(db_path)
+    try:
+        batch_columns = {row[1] for row in connection.execute("PRAGMA table_info(report_batches)")}
+        file_columns = {row[1] for row in connection.execute("PRAGMA table_info(report_files)")}
+    finally:
+        connection.close()
+    assert {"status", "source_revision", "output_dir", "failure_reason", "completed_at"} <= batch_columns
+    assert {"file_size", "file_sha256"} <= file_columns

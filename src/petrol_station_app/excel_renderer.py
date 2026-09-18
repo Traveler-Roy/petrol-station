@@ -1,0 +1,127 @@
+"""Small, shared OpenPyXL presentation and file-output helpers.
+
+This module deliberately contains no report facts or calculations.  Report
+writers own their sheet layout while using these primitives for the repeated
+visual and workbook-safety concerns.
+"""
+from __future__ import annotations
+
+from pathlib import Path
+from typing import Any
+
+from openpyxl import Workbook
+from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+
+GREEN = "FF0F6B3D"
+DARK_GREEN = "FF0B3F2D"
+LIGHT_GREEN = "FFEAF6EF"
+PALE_GREEN = "FFF7FBF9"
+PALE_YELLOW = "FFFFF5DD"
+PEACH = "FFF7C7A8"
+WHITE = "FFFFFFFF"
+MUTED = "FF66736E"
+
+TITLE_FILL = PatternFill("solid", fgColor=GREEN)
+SECTION_FILL = PatternFill("solid", fgColor=DARK_GREEN)
+HEADER_FILL = PatternFill("solid", fgColor=LIGHT_GREEN)
+CARD_FILL = PatternFill("solid", fgColor=PALE_GREEN)
+INPUT_FILL = PatternFill("solid", fgColor=PALE_YELLOW)
+TOTAL_FILL = PatternFill("solid", fgColor=PEACH)
+NOTE_FILL = PatternFill("solid", fgColor="FFFFF9EB")
+
+TITLE_FONT = Font(name="Microsoft YaHei", color=WHITE, bold=True, size=16)
+SECTION_FONT = Font(name="Microsoft YaHei", color=WHITE, bold=True, size=12)
+HEADER_FONT = Font(name="Microsoft YaHei", bold=True, size=12)
+BODY_FONT = Font(name="Microsoft YaHei", size=12)
+SMALL_FONT = Font(name="Microsoft YaHei", color=MUTED, size=11)
+
+MONEY_FORMAT = '#,##0.00'
+VOLUME_FORMAT = '#,##0.00'
+COUNT_FORMAT = '#,##0'
+PERCENT_FORMAT = '0.00%'
+TEXT_FORMAT = '@'
+
+_BORDER_SIDE = Side(style="thin", color="C9D7D0")
+BORDER = Border(left=_BORDER_SIDE, right=_BORDER_SIDE, top=_BORDER_SIDE, bottom=_BORDER_SIDE)
+
+
+def title(ws, text: str, width: int) -> None:
+    ws.merge_cells(start_row=1, start_column=1, end_row=1, end_column=width)
+    cell = ws.cell(1, 1, text)
+    cell.fill, cell.font = TITLE_FILL, TITLE_FONT
+    cell.alignment = Alignment(horizontal="center", vertical="center")
+    ws.row_dimensions[1].height = 36
+
+
+def section(ws, row: int, text: str, start_col: int, end_col: int) -> None:
+    ws.merge_cells(start_row=row, start_column=start_col, end_row=row, end_column=end_col)
+    cell = ws.cell(row, start_col, text)
+    cell.fill, cell.font = SECTION_FILL, SECTION_FONT
+    cell.alignment = Alignment(horizontal="left", vertical="center")
+    ws.row_dimensions[row].height = 28
+
+
+def header_row(ws, row: int, values: list[str], start_col: int = 1) -> None:
+    for offset, value in enumerate(values):
+        cell = ws.cell(row, start_col + offset, value)
+        cell.fill, cell.font, cell.border = HEADER_FILL, HEADER_FONT, BORDER
+        cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+    ws.row_dimensions[row].height = 32
+
+
+def style_table(ws, min_row: int, max_row: int, min_col: int, max_col: int) -> None:
+    for row in ws.iter_rows(min_row=min_row, max_row=max_row, min_col=min_col, max_col=max_col):
+        for cell in row:
+            cell.font, cell.border = BODY_FONT, BORDER
+            cell.alignment = Alignment(horizontal="center", vertical="center", wrap_text=True)
+            if isinstance(cell.value, (int, float)):
+                cell.number_format = MONEY_FORMAT
+    for row_index in range(min_row, max_row + 1):
+        ws.row_dimensions[row_index].height = 34
+
+
+def set_widths(ws, widths: dict[str, float]) -> None:
+    for column, width in widths.items():
+        ws.column_dimensions[column].width = width
+
+
+def summary_card(ws, row: int, start_col: int, width: int, label: str, value: Any, number_format: str = MONEY_FORMAT) -> None:
+    end_col = start_col + width - 1
+    ws.merge_cells(start_row=row, start_column=start_col, end_row=row, end_column=end_col)
+    ws.merge_cells(start_row=row + 1, start_column=start_col, end_row=row + 2, end_column=end_col)
+    label_cell, value_cell = ws.cell(row, start_col, label), ws.cell(row + 1, start_col, value)
+    label_cell.fill, label_cell.font = HEADER_FILL, HEADER_FONT
+    value_cell.fill = CARD_FILL
+    value_cell.font = Font(name="Microsoft YaHei", bold=True, size=18, color=DARK_GREEN)
+    value_cell.number_format = number_format
+    for row_index in range(row, row + 3):
+        ws.row_dimensions[row_index].height = 28 if row_index == row else 34
+        for column in range(start_col, end_col + 1):
+            ws.cell(row_index, column).border = BORDER
+            ws.cell(row_index, column).alignment = Alignment(horizontal="center", vertical="center")
+
+
+def finish_sheet(ws, landscape: bool = True) -> None:
+    ws.sheet_view.showGridLines = False
+    ws.page_margins.left, ws.page_margins.right = 0.25, 0.25
+    ws.page_margins.top, ws.page_margins.bottom = 0.45, 0.45
+    ws.page_setup.orientation = "landscape" if landscape else "portrait"
+    ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = 1, 0
+
+
+def save_workbook(workbook: Workbook, path: Path) -> Path:
+    """Save a printable workbook without inherited hidden/filter state."""
+    path.parent.mkdir(parents=True, exist_ok=True)
+    for ws in workbook.worksheets:
+        ws.freeze_panes = None
+        ws.auto_filter.ref = None
+        for dimension in ws.row_dimensions.values():
+            dimension.hidden = False
+            dimension.outlineLevel = 0
+            dimension.collapsed = False
+        for dimension in ws.column_dimensions.values():
+            dimension.hidden = False
+            dimension.outlineLevel = 0
+            dimension.collapsed = False
+    workbook.save(path)
+    return path

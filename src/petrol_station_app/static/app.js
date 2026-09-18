@@ -1,5 +1,15 @@
 let uploadId = null;
 let activeBusinessDate = null;
+// F12：对象级修订号，随保存请求携带做 CAS，避免过期编辑静默覆盖。
+const supplementRevisions = {};
+let currentShiftRevision = 0;
+function rememberSupplementRevision(supplement) {
+  if (supplement && supplement.category) supplementRevisions[supplement.category] = supplement.revision;
+}
+function supplementRevision(category) {
+  // 首次创建也必须参与 CAS：读取时不存在即修订号 0。
+  return Object.prototype.hasOwnProperty.call(supplementRevisions, category) ? supplementRevisions[category] : 0;
+}
 let latestSummary = null;
 let latestBusinessDayPayload = null;
 let activeChartDetail = "oil";
@@ -17,6 +27,12 @@ let smartImportCommitting = false;
 let smartImportMode = "order";
 let stationSettingsDirty = false;
 let stationSettingsSaving = false;
+// 切站代次：每次发起站点切换自增，切站期间返回的旧站点响应一律作废，
+// 避免旧请求晚到后覆盖新站点界面（慢请求/连续切站场景）。
+let stationSwitchEpoch = 0;
+// 切换互斥：进行中拒绝并发切换，防止两个 PUT 乱序提交与渲染。
+let stationSwitchInFlight = false;
+let stationSwitchTarget = "";
 let rebuildBusinessDaysLastFocus = null;
 let rebuildBusinessDaysBusy = false;
 let rebuildBusinessDaysCompleted = false;
@@ -47,6 +63,31 @@ let tankRecords = defaultTankRows.map((row) => ({
 
 function el(id) {
   return document.getElementById(id);
+}
+
+// ===== 全局导航外壳（frontend/global-navigation.js 渲染）=====
+// 外壳已挂载时，顶部栏/侧边导航 DOM 由 Vue 管理，原生代码只能通过
+// setState 更新状态、读取 getState()，不得直接改写外壳节点；
+// 外壳未挂载（无 Vue）时回退为直接操作 index.html 原生标记。
+function globalNav() {
+  return (typeof window !== "undefined" && window.PetrolGlobalNavigation) || null;
+}
+
+function globalNavMounted() {
+  const shell = globalNav();
+  return Boolean(shell && shell.mounted);
+}
+
+function updateGlobalNav(patch) {
+  const shell = globalNav();
+  if (!shell || !shell.mounted) return false;
+  shell.setState(patch);
+  return true;
+}
+
+function globalNavState() {
+  const shell = globalNav();
+  return shell && shell.mounted ? shell.getState() : null;
 }
 
 // ===== 统一 toast 反馈（Nielsen 1/9/10）：右上角浮层，成功绿/错误红/警告黄，3.5s 自动消失，最多堆叠 3 条 =====
@@ -112,6 +153,7 @@ function nullableNumber(value) {
 }
 
 function openGlobalNav() {
+  if (updateGlobalNav({ drawerOpen: true })) return;
   const drawer = el("global-nav-drawer");
   const backdrop = el("global-nav-backdrop");
   if (drawer) drawer.hidden = false;
@@ -119,6 +161,7 @@ function openGlobalNav() {
 }
 
 function closeGlobalNav() {
+  if (updateGlobalNav({ drawerOpen: false })) return;
   const drawer = el("global-nav-drawer");
   const backdrop = el("global-nav-backdrop");
   if (drawer) drawer.hidden = true;
@@ -127,6 +170,13 @@ function closeGlobalNav() {
 
 const previewDraftGuards = new Set();
 let draftNavigationPending = false;
+const todayHandoverExitGuards = new Set();
+let todayHandoverExitPending = false;
+const todayHandoverSkipAcknowledgements = new Set();
+function todayHandoverScopeKey(businessDate, stationName) {
+  const station = stationName || stationSettings?.active_station || "";
+  return `${station}\u0000${businessDate || ""}`;
+}
 async function guardPreviewNavigation() {
   if (draftNavigationPending) return false;
   draftNavigationPending = true;
@@ -134,6 +184,58 @@ async function guardPreviewNavigation() {
     for (const guard of previewDraftGuards) if (!(await guard())) return false;
     return true;
   } finally { draftNavigationPending = false; }
+}
+async function askTodayHandoverSkip(businessDate) {
+  return new Promise((resolve) => {
+    // 用户确认仅对打开弹窗时的站点/业务日有效，切站后不得复用。
+    const acknowledgementKey = todayHandoverScopeKey(businessDate);
+    const dialog = document.createElement("dialog");
+    dialog.className = "workflow-handover-skip-dialog";
+    const title = document.createElement("h2");
+    const text = document.createElement("p");
+    const note = document.createElement("p");
+    title.textContent = "油交接班表尚未填写";
+    text.textContent = `${businessDate || "当前业务日"} 的快报单价明细尚未保存。该数据来自人工油交接班记录，并会影响销售日报的快报明细。`;
+    note.className = "workflow-handover-skip-note";
+    note.textContent = "确认跳过不会把缺失数据当作零值；本业务日仍会保留“待补录”提醒。";
+    const finish = (choice) => {
+      if (choice === "skip" && businessDate) todayHandoverSkipAcknowledgements.add(acknowledgementKey);
+      dialog.close(); dialog.remove(); resolve(choice);
+    };
+    const actions = document.createElement("div");
+    actions.className = "workflow-handover-skip-actions";
+    dialog.append(title, text, note);
+    [["return", "返回填写"], ["skip", "确认跳过"]].forEach(([choice, label]) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.textContent = label;
+      button.className = choice === "skip" ? "secondary-button" : "primary-button";
+      button.addEventListener("click", () => finish(choice));
+      actions.append(button);
+    });
+    dialog.append(actions);
+    dialog.addEventListener("cancel", (event) => { event.preventDefault(); finish("return"); });
+    document.body.append(dialog);
+    dialog.showModal();
+    dialog.querySelector("button")?.focus();
+  });
+}
+async function guardTodayHandoverExit() {
+  if (todayHandoverExitPending) return false;
+  todayHandoverExitPending = true;
+  try {
+    if (todayHandoverExitGuards.size) {
+      for (const guard of todayHandoverExitGuards) if (!(await guard())) return false;
+      return true;
+    }
+    const date = latestBusinessDayPayload?.business_date || activeBusinessDate;
+    const savedRows = latestBusinessDayPayload?.supplements?.price_detail?.data?.rows;
+    if (latestBusinessDayPayload && date && !(Array.isArray(savedRows) && savedRows.length)
+        && !todayHandoverSkipAcknowledgements.has(todayHandoverScopeKey(date))) {
+      return (await askTodayHandoverSkip(date)) === "skip";
+    }
+    return true;
+  } finally { todayHandoverExitPending = false; }
 }
 function askUnsavedPreview() {
   return new Promise((resolve) => {
@@ -160,25 +262,58 @@ function askUnsavedPreview() {
 }
 async function selectPreviewBusinessDate(businessDate) {
   if (!businessDate) return false;
+  const restoreDaySelector = () => {
+    if (!updateGlobalNav({ activeBusinessDate: activeBusinessDate || "" })) {
+      if (el("business-day-select")) el("business-day-select").value = activeBusinessDate || "";
+    }
+  };
   if (!(await guardPreviewNavigation())) {
-    if (el("business-day-select")) el("business-day-select").value = activeBusinessDate || "";
+    restoreDaySelector();
     return false;
   }
   try {
-    await loadDashboardDay(businessDate);
+    const loaded = await loadDashboardDay(businessDate);
+    if (!loaded) {
+      // 切站期间旧响应被作废：切换未发生，恢复下拉显示。
+      restoreDaySelector();
+      return false;
+    }
     window.dispatchEvent(new CustomEvent("petrol:business-day-changed", { detail: { businessDate } }));
     return true;
-  } catch (error) { toastError("业务日切换失败：", error); return false; }
+  } catch (error) {
+    // 渲染在提交业务日之前抛错：旧业务日仍未提交、保持有效，先恢复下拉。
+    restoreDaySelector();
+    // 渲染可能已部分执行（内存状态与 DOM 已被改写）：重新加载旧业务日，
+    // 完整恢复界面内容与内存状态；持久故障时尽力而为，保留失败提示。
+    try {
+      if (activeBusinessDate) await loadDashboardDay(activeBusinessDate);
+      else renderDashboardPayload(null);
+    } catch (ignored) {
+      // 恢复也失败：不再追加提示，避免连续弹错。
+    }
+    toastError("业务日切换失败：", error);
+    return false;
+  }
 }
 async function showView(view, updateUrl) {
   if (!(await guardPreviewNavigation())) return false;
   var targetView = validViews.has(view) ? view : "today";
+  var currentView = document.querySelector(".view-panel.active")?.dataset.view;
+  if (currentView === "today" && targetView !== "today" && !(await guardTodayHandoverExit())) return false;
   document.querySelectorAll(".view-panel").forEach(function toggle(panel) {
     panel.classList.toggle("active", panel.dataset.view === targetView);
   });
-  document.querySelectorAll("[data-target-view]").forEach(function toggle(button) {
-    button.classList.toggle("active", button.dataset.targetView === targetView);
-  });
+  if (!updateGlobalNav({ activeView: targetView })) {
+    // 外壳未挂载：原生标记里的抽屉按钮与今日视图按钮都归这里管。
+    document.querySelectorAll("[data-target-view]").forEach(function toggle(button) {
+      button.classList.toggle("active", button.dataset.targetView === targetView);
+    });
+  } else {
+    // 外壳已挂载：抽屉链接由 Vue 状态渲染，只维护今日视图里的原生按钮。
+    document.querySelectorAll('[data-view="today"] [data-target-view]').forEach(function toggle(button) {
+      button.classList.toggle("active", button.dataset.targetView === targetView);
+    });
+  }
   document.querySelector(".app-shell")?.classList.toggle("report-preview-mode", targetView === "report-preview");
   if (updateUrl !== false) history.replaceState(null, "", "#" + targetView);
   if (targetView === "history" && typeof loadBusinessDayHistory === "function") loadBusinessDayHistory();
@@ -196,13 +331,38 @@ async function showView(view, updateUrl) {
 
 window.PetrolAppBridge = {
   getBusinessDate: () => activeBusinessDate,
-  getStationName: () => stationSettings?.active_station || el("station-select")?.value || el("topbar-station-name")?.textContent || "",
+  // 初始化完成前不从静态 DOM 猜站点；省略请求头后由服务端当前配置安全读取。
+  getStationName: () => stationSettings?.active_station || "",
   openNav: openGlobalNav,
   registerDraftGuard: (guard) => { previewDraftGuards.add(guard); return () => previewDraftGuards.delete(guard); },
+  registerTodayHandoverExitGuard: (guard) => { todayHandoverExitGuards.add(guard); return () => todayHandoverExitGuards.delete(guard); },
+  askTodayHandoverSkip,
+  isTodayHandoverSkipAcknowledged: (businessDate) => todayHandoverSkipAcknowledgements.has(todayHandoverScopeKey(businessDate)),
+  requestTodayHandoverExit: guardTodayHandoverExit,
   askUnsaved: askUnsavedPreview,
   selectBusinessDate: selectPreviewBusinessDate,
   showView,
+  openTodayPriceDetail: async () => {
+    var currentView = document.querySelector(".view-panel.active")?.dataset.view;
+    if (currentView !== "today" && (await showView("today")) === false) return false;
+    var businessDate = activeBusinessDate || el("business-day-select")?.value || "";
+    if (!businessDate) return false;
+    var shiftDetail = el("workflow-shift-detail");
+    if (shiftDetail) shiftDetail.hidden = false;
+    window.dispatchEvent(new CustomEvent("petrol:today-handover-activate", {
+      detail: { businessDate, section: "price" },
+    }));
+    return true;
+  },
+  closeTodayHandover: async () => {
+    if (!(await guardPreviewNavigation()) || !(await guardTodayHandoverExit())) return false;
+    var shiftDetail = el("workflow-shift-detail");
+    if (shiftDetail) shiftDetail.hidden = true;
+    requestAnimationFrame(() => el("workflow-current-task")?.scrollIntoView({ block: "start", behavior: "smooth" }));
+    return true;
+  },
 };
+window.dispatchEvent(new CustomEvent("petrol:app-bridge-ready"));
 
 // 数据中心枢纽卡数量徽标：进入时拉取渲染，拉取失败则不显示数字、不报错。
 function updateHubBadge(key, count) {
@@ -227,13 +387,13 @@ function operationLogRows(payload) {
 async function refreshHubBadges() {
   if (!document.querySelector("[data-hub-count]")) return;
   try {
-    const history = await fetchJson("/api/reports/history");
+    const history = await fetchJson("/api/reports/history", { timeout: QUICK_PROBE_TIMEOUT_MS });
     updateHubBadge("report-management", reportHistoryRows(history).length);
   } catch {
     // 徽标拉取失败保持隐藏
   }
   try {
-    const imports = await fetchJson("/api/imports");
+    const imports = await fetchJson("/api/imports", { timeout: QUICK_PROBE_TIMEOUT_MS });
     updateHubBadge("imports", (imports.batches || []).length);
   } catch {
     // 徽标拉取失败保持隐藏
@@ -261,6 +421,10 @@ function operationLogNode(title, detail) {
 function logOperation(title, detail) {
   const target = el("operation-log");
   if (!target) return;
+  if (typeof window !== "undefined" && window.PetrolOperationLog) {
+    window.PetrolOperationLog.prepend({ title: String(title || "操作"), detail: String(detail || "") });
+    return;
+  }
   if (target.classList.contains("empty-state")) {
     target.className = "simple-table";
     target.textContent = "";
@@ -273,29 +437,23 @@ function updateClock() {
   if (target) target.textContent = new Date().toLocaleString("zh-CN", { hour12: false });
 }
 
+// 统一 API 访问层（frontend/api.js → /api.js）：站点头、超时/取消、
+// 错误详情与下载都收口到 PetrolStationAPI，这里保持原函数名与契约。
 async function fetchJson(url, options) {
-  const response = await fetch(url, options);
-  if (!response.ok) {
-    let message = `${response.status} ${response.statusText}`;
-    try {
-      const payload = await response.json();
-      message = payload.detail || message;
-    } catch {
-      // keep HTTP message
-    }
-    const error = new Error(message);
-    error.status = response.status;
-    throw error;
-  }
-  return response.json();
+  return PetrolStationAPI.request(url, options);
 }
+
+// 有界快速探测的显式超时（健康检查、徽标）：这些接口工作量小、失败只影响提示，
+// 卡住时按失败处理而不是让界面长时间悬置。正式出报、完整备份等大工作量
+// 操作刻意不设超时——目标机性能门槛（DEC-05）未签认前，不能用臆测时限中止合法长操作。
+const QUICK_PROBE_TIMEOUT_MS = 15000;
 
 async function checkHealth() {
   try {
-    await fetchJson("/api/health");
-    if (el("health-text")) el("health-text").textContent = "本地数据 · 正常";
+    await fetchJson("/api/health", { timeout: QUICK_PROBE_TIMEOUT_MS });
+    if (!updateGlobalNav({ healthText: "本地数据 · 正常" }) && el("health-text")) el("health-text").textContent = "本地数据 · 正常";
   } catch {
-    if (el("health-text")) el("health-text").textContent = "本地数据 · 未连接";
+    if (!updateGlobalNav({ healthText: "本地数据 · 未连接" }) && el("health-text")) el("health-text").textContent = "本地数据 · 未连接";
   }
 }
 
@@ -391,7 +549,7 @@ async function cancelSmartImportPreview() {
   setSmartImportDialogOpen(false);
   if (previewId) {
     try {
-      await fetch(`/api/smart-import/previews/${encodeURIComponent(previewId)}`, { method: "DELETE", keepalive: true });
+      await PetrolStationAPI.request(`/api/smart-import/previews/${encodeURIComponent(previewId)}`, { method: "DELETE", keepalive: true });
     } catch {
       // 取消清理由服务端的两小时回收兜底；不能阻止用户关闭对话框。
     }
@@ -437,6 +595,16 @@ function updateSmartImportConfirmState() {
     const selector = row.querySelector(".smart-import-order-date");
     return selector && !selector.value;
   });
+  const missingRowExclusionConfirmation = selectedSmartImportRows().some((row) => {
+    const confirmation = row.querySelector(".smart-import-row-exclusion-confirm");
+    return confirmation && !confirmation.checked;
+  });
+  const replacementReason = el("smart-import-replacement-reason");
+  const replacementImpact = el("smart-import-replacement-impact");
+  const replacementIncomplete = Boolean(
+    replacementReason && replacementImpact
+    && (!replacementReason.value.trim() || !replacementImpact.checked)
+  );
   const mismatchReason = smartImportSelectionMismatchReason();
   const requiresAcknowledgement = Boolean(mismatchReason);
   mismatch.hidden = !requiresAcknowledgement;
@@ -448,7 +616,12 @@ function updateSmartImportConfirmState() {
     validation.textContent = "请选择整张订单表归属的业务日。";
     validation.hidden = false;
   }
-  confirm.disabled = !hasSelection || missingOrderDate || (requiresAcknowledgement && !acknowledgement.checked);
+  if (validation && missingRowExclusionConfirmation) {
+    validation.textContent = "请确认排除已列出的异常订单行。";
+    validation.hidden = false;
+  }
+  confirm.disabled = !hasSelection || missingOrderDate || missingRowExclusionConfirmation || replacementIncomplete
+    || (requiresAcknowledgement && !acknowledgement.checked);
 }
 
 function duplicateSmartImportRecoveryDates(payload, mode) {
@@ -460,14 +633,53 @@ function duplicateSmartImportRecoveryDates(payload, mode) {
   return [...new Set(dates)].sort();
 }
 
+function clearSmartImportResults() {
+  const target = el("smart-import-result");
+  if (!target) return;
+  if (typeof window !== "undefined" && window.PetrolSmartImportResults
+    && typeof window.PetrolSmartImportResults.clear === "function"
+    && window.PetrolSmartImportResults.clear()) return;
+  target.textContent = "";
+}
+
 function renderSmartImportPreview(payload) {
   const target = el("smart-import-preview-list");
   const status = el("smart-import-status");
   const result = el("smart-import-result");
   if (!target || !status || !result) return;
-  target.textContent = "";
-  result.textContent = "";
+  clearSmartImportResults();
   status.textContent = `已识别 ${payload.files.length} 个文件，请确认后导入。系统先按当前业务日边界 ${payload.boundary || "08:00"} 生成候选日期，再将整张订单表归入订单数最多的业务日；不使用文件名。`;
+  const kindNames = { order: "订单明细", shift_report: "综合班报", duplicate: "重复文件", unknown: "无法识别" };
+  const previewItems = (payload.files || []).map((item) => {
+    const effectiveKind = item.kind === "duplicate" ? item.original_kind : item.kind;
+    const isCurrentMode = effectiveKind === smartImportMode;
+    const wrongEntry = !isCurrentMode && (effectiveKind === "order" || effectiveKind === "shift_report");
+    return {
+      id: item.id, kind: item.kind || "unknown", originalKind: item.original_kind || item.kind || "unknown",
+      dates: (item.business_dates || []).join(","), expectedDate: item.expected_business_date || "",
+      businessDateMismatch: Boolean(item.business_date_mismatch), filename: item.filename || "未命名文件",
+      kindLabel: kindNames[item.kind] || "不支持的文件", dateLabel: (item.business_dates || []).join("、") || "未识别业务日",
+      messages: item.messages || [], status: item.status || "", hiddenReference: item.kind === "reference",
+      checked: Boolean(isCurrentMode && (item.status === "ready" || (item.kind === "order" && (item.status === "needs_business_date" || item.status === "needs_row_exclusion")))),
+      disabled: item.status === "skipped" || !isCurrentMode, requiresRowExclusion: Boolean(isCurrentMode && item.kind === "order" && item.requires_row_exclusion),
+      invalidRows: (item.invalid_rows || []).map((issue, index) => ({ key: `${issue.sheet}-${issue.excel_row}-${index}`, text: `${issue.sheet} 第 ${issue.excel_row} 行：${(issue.errors || []).join("；")}` })),
+      needsBusinessDate: Boolean(isCurrentMode && item.kind === "order" && item.status === "needs_business_date"),
+      dateOptions: (item.business_dates || []).map((date) => ({ value: date, label: !item.business_date_counts || item.business_date_counts[date] == null ? date : `${date}（${item.business_date_counts[date]} 条候选记录）` })),
+      needsAttention: Boolean(isCurrentMode && item.kind === "order" && (item.requires_row_exclusion || item.status === "needs_business_date")),
+      wrongEntryMessage: wrongEntry ? (effectiveKind === "order" ? "该文件是订单明细，请使用“上传订单明细”入口。" : "该文件是综合班报，请使用“上传综合班报”入口。") : "",
+      initialState: item.status === "skipped" || !isCurrentMode ? "将跳过" : (item.requires_row_exclusion ? "待确认排除" : "待导入"),
+    };
+  });
+  if (typeof window !== "undefined" && window.PetrolSmartImportPreviewList && window.PetrolSmartImportPreviewList.render(previewItems)) {
+    target.querySelectorAll(".smart-import-order-date").forEach((dateSelect) => dateSelect.addEventListener("change", () => {
+      const row = dateSelect.closest("[data-smart-import-file-id]");
+      if (row) row.dataset.smartImportDates = dateSelect.value;
+      updateSmartImportConfirmState();
+    }));
+    updateSmartImportConfirmState();
+    return;
+  }
+  target.textContent = "";
   (payload.files || []).forEach((item) => {
     const row = document.createElement("article");
     row.className = `smart-import-file-row ${item.status || ""}`;
@@ -484,7 +696,10 @@ function renderSmartImportPreview(payload) {
     const isCurrentMode = effectiveKind === smartImportMode;
     const wrongEntry = !isCurrentMode && (effectiveKind === "order" || effectiveKind === "shift_report");
     const hiddenReference = item.kind === "reference";
-    pick.checked = Boolean(isCurrentMode && (item.status === "ready" || (item.kind === "order" && item.status === "needs_business_date")));
+    pick.checked = Boolean(isCurrentMode && (
+      item.status === "ready"
+      || (item.kind === "order" && (item.status === "needs_business_date" || item.status === "needs_row_exclusion"))
+    ));
     pick.disabled = item.status === "skipped" || !isCurrentMode;
     pick.setAttribute("aria-label", `选择 ${item.filename || "文件"}`);
     row.appendChild(pick);
@@ -494,6 +709,30 @@ function renderSmartImportPreview(payload) {
     const kindNames = { order: "订单明细", shift_report: "综合班报", duplicate: "重复文件", unknown: "无法识别" };
     appendSmartImportText(content, "span", `${kindNames[item.kind] || "不支持的文件"} · ${(item.business_dates || []).join("、") || "未识别业务日"}`, "smart-import-file-meta");
     (item.messages || []).forEach((message) => appendSmartImportText(content, "small", message, "smart-import-file-message"));
+    if (isCurrentMode && item.kind === "order" && item.requires_row_exclusion) {
+      const details = document.createElement("details");
+      details.className = "smart-import-row-errors";
+      const summary = document.createElement("summary");
+      summary.textContent = `查看 ${item.invalid_rows.length} 行异常明细`;
+      const list = document.createElement("ul");
+      item.invalid_rows.forEach((issue) => {
+        const entry = document.createElement("li");
+        entry.textContent = `${issue.sheet} 第 ${issue.excel_row} 行：${(issue.errors || []).join("；")}`;
+        list.appendChild(entry);
+      });
+      details.append(summary, list);
+      const confirmationLabel = document.createElement("label");
+      confirmationLabel.className = "smart-import-row-exclusion";
+      const confirmation = document.createElement("input");
+      confirmation.type = "checkbox";
+      confirmation.className = "smart-import-row-exclusion-confirm";
+      confirmation.addEventListener("change", updateSmartImportConfirmState);
+      const confirmationText = document.createElement("span");
+      confirmationText.textContent = "我已核对上述行，确认仅排除这些异常记录后导入其余订单。";
+      confirmationLabel.append(confirmation, confirmationText);
+      content.append(details, confirmationLabel);
+      row.classList.add("needs-attention");
+    }
     if (isCurrentMode && item.kind === "order" && item.status === "needs_business_date") {
       const dateField = document.createElement("label");
       dateField.className = "smart-import-reference-date";
@@ -527,7 +766,10 @@ function renderSmartImportPreview(payload) {
     }
     if (hiddenReference) appendSmartImportText(content, "small", "该文件不属于日常导入内容，已跳过。", "smart-import-file-message");
     row.appendChild(content);
-    const state = appendSmartImportText(row, "span", item.status === "skipped" || !isCurrentMode ? "将跳过" : "待导入", `smart-import-state ${item.status || ""}`);
+    const initialState = item.status === "skipped" || !isCurrentMode
+      ? "将跳过"
+      : (item.requires_row_exclusion ? "待确认排除" : "待导入");
+    const state = appendSmartImportText(row, "span", initialState, `smart-import-state ${item.status || ""}`);
     state.setAttribute("aria-label", state.textContent);
     target.appendChild(row);
   });
@@ -542,15 +784,24 @@ async function previewSmartImportFiles(files, mode) {
   if (smartImportPreview) await cancelSmartImportPreview();
   const form = new FormData();
   list.forEach((file) => form.append("files", file));
-  const stationSelect = el("station-select");
-  const station = stationSelect ? stationSelect.value : "";
+  const navState = globalNavState();
+  const fallbackStationSelect = el("station-select");
+  // 站点以已保存的配置为准（与请求头 X-Station 同源）；站点下拉在切换获批前只是暂选值，
+  // 不能据此写入导入表单，否则守卫未批准时导入会指向未获批的新站点。
+  const savedStation = stationSettings && stationSettings.active_station ? stationSettings.active_station : "";
+  const station = savedStation || (navState && navState.activeStation) || (fallbackStationSelect ? fallbackStationSelect.value : "");
   if (station) form.append("station", station);
   if (smartImportMode === "shift_report" && activeBusinessDate) form.append("expected_business_date", activeBusinessDate);
   setMessage("loading", "正在上传并识别所选 Excel 文件...");
   const status = el("smart-import-status");
   const previewList = el("smart-import-preview-list");
   if (status) status.textContent = `正在上传并识别 ${list.length} 个文件，请稍候…`;
-  if (previewList) previewList.textContent = "";
+  if (previewList) {
+    if (typeof window !== "undefined" && window.PetrolSmartImportPreviewList
+      && typeof window.PetrolSmartImportPreviewList.clear === "function"
+      && window.PetrolSmartImportPreviewList.clear()) { /* Vue island cleared itself. */ }
+    else previewList.textContent = "";
+  }
   setSmartImportDialogOpen(true);
   const payload = await fetchJson("/api/smart-import/preview", { method: "POST", body: form });
   smartImportPreview = payload;
@@ -581,25 +832,33 @@ function smartImportSelections() {
       file_id: fileId,
       selected: Boolean(checkbox && checkbox.checked),
       order_business_date: orderDate ? orderDate.value : null,
+      confirm_exclude_invalid_rows: Boolean(
+        row.querySelector(".smart-import-row-exclusion-confirm")
+        && row.querySelector(".smart-import-row-exclusion-confirm").checked
+      ),
     };
   });
 }
 
 function updateSmartImportPreviewResults(payload) {
+  if (typeof window !== "undefined" && window.PetrolSmartImportPreviewList
+    && typeof window.PetrolSmartImportPreviewList.applyResults === "function"
+    && window.PetrolSmartImportPreviewList.applyResults(payload.files || [])) return;
   (payload.files || []).forEach((item) => {
     const row = document.querySelector(`[data-smart-import-file-id="${item.id}"]`);
     if (!row) return;
     const state = row.querySelector(".smart-import-state");
     const checkbox = row.querySelector(".smart-import-selection");
+    const replacementAllowed = !(item.impact && item.impact.replacement_allowed === false);
     row.classList.remove("ready", "needs_business_date", "needs-attention");
-    row.classList.add(item.status === "imported" ? "imported" : "skipped");
+    row.classList.add(item.status === "imported" ? "imported" : (item.status === "conflict" ? "conflict" : "skipped"));
     if (checkbox) {
-      checkbox.checked = item.status === "imported";
-      checkbox.disabled = true;
+      checkbox.checked = item.status === "imported" || (item.status === "conflict" && replacementAllowed);
+      checkbox.disabled = item.status !== "conflict" || !replacementAllowed;
     }
     if (state) {
-      state.textContent = item.status === "imported" ? "已导入" : "已跳过";
-      state.className = `smart-import-state ${item.status === "imported" ? "imported" : "skipped"}`;
+      state.textContent = item.status === "imported" ? "已导入" : (item.status === "conflict" ? (replacementAllowed ? "待确认替换" : "源文件需修正") : "已跳过");
+      state.className = `smart-import-state ${item.status === "imported" ? "imported" : (item.status === "conflict" ? "conflict" : "skipped")}`;
       state.setAttribute("aria-label", state.textContent);
     }
     const content = row.querySelector(".smart-import-file-content");
@@ -612,14 +871,120 @@ function updateSmartImportPreviewResults(payload) {
 function renderSmartImportResults(payload) {
   const target = el("smart-import-result");
   if (!target) return;
+  const conflictItems = (payload.files || []).filter((item) => item.status === "conflict");
+  const impact = conflictItems.length ? (conflictItems[0].impact || {}) : {};
+  const replacementBlocked = conflictItems.some((item) => item.impact && item.impact.replacement_allowed === false);
+  const resultModel = {
+    items: (payload.files || []).map((item, index) => {
+      const message = (item.messages || []).join("；");
+      const statusText = item.status === "imported" ? "已导入" : (item.status === "conflict" ? "发现订单冲突，尚未替换" : "已跳过");
+      return { key: `${item.id || item.filename || "file"}-${index}`, className: item.status === "imported" ? "smart-import-result-success" : "smart-import-result-skip", text: `${item.filename || "文件"}：${statusText}${message ? `（${message}）` : ""}` };
+    }),
+    conflict: conflictItems.length ? {
+      title: replacementBlocked ? "源文件内部订单冲突" : "受控替换确认",
+      summary: replacementBlocked ? "同一源文件内存在相同订单号但内容不同的记录，不能通过受控替换选择其中一条；请修正源文件后重新上传。" : `将替换 ${impact.replacement_orders || conflictItems.reduce((count, item) => count + (item.conflicts || []).length, 0)} 条订单；影响业务日：${(impact.business_dates || []).join("、") || "见上方冲突"}；将使 ${impact.report_batches_to_invalidate || 0} 个现有报表批次失效并需重新生成。`,
+      blocked: replacementBlocked,
+      count: conflictItems.reduce((count, item) => count + (item.conflicts || []).length, 0),
+      entries: conflictItems.reduce((entries, file) => entries.concat((file.conflicts || []).map((conflict, index) => ({
+        key: `${file.id || file.filename || "file"}-${index}`,
+        title: `${conflict.business_date || "未知业务日"} · ${conflict.order_type || "订单"} · 订单号 ${conflict.order_no || "（空）"}`,
+        differences: (conflict.differences || []).map((difference) => `${difference.field || "字段"}：已保存 ${difference.existing == null || difference.existing === "" ? "（空）" : String(difference.existing)} → 本次 ${difference.incoming == null || difference.incoming === "" ? "（空）" : String(difference.incoming)}`),
+      }))), []),
+    } : null,
+    waitingText: payload.waiting_for_order ? `班报已保存，等待同日订单后自动对账：${(payload.waiting_for_order_dates || []).join("、")}。` : "",
+  };
+  if (typeof window !== "undefined" && window.PetrolSmartImportResults && window.PetrolSmartImportResults.render(resultModel)) {
+    const reason = el("smart-import-replacement-reason");
+    const confirmation = el("smart-import-replacement-impact");
+    if (reason) reason.addEventListener("input", updateSmartImportConfirmState);
+    if (confirmation) confirmation.addEventListener("change", updateSmartImportConfirmState);
+    if (resultModel.conflict) {
+      const commit = el("smart-import-confirm");
+      if (commit) commit.textContent = "确认受控替换";
+    }
+    updateSmartImportConfirmState();
+    return;
+  }
   target.textContent = "";
   (payload.files || []).forEach((item) => {
     const row = document.createElement("p");
     row.className = item.status === "imported" ? "smart-import-result-success" : "smart-import-result-skip";
     const message = (item.messages || []).join("；");
-    row.textContent = `${item.filename || "文件"}：${item.status === "imported" ? "已导入" : "已跳过"}${message ? `（${message}）` : ""}`;
+    const statusText = item.status === "imported" ? "已导入" : (item.status === "conflict" ? "发现订单冲突，尚未替换" : "已跳过");
+    row.textContent = `${item.filename || "文件"}：${statusText}${message ? `（${message}）` : ""}`;
     target.appendChild(row);
   });
+  const conflicts = (payload.files || []).filter((item) => item.status === "conflict");
+  if (conflicts.length) {
+    const impact = conflicts[0].impact || {};
+    const replacementBlocked = conflicts.some((item) => item.impact && item.impact.replacement_allowed === false);
+    const panel = document.createElement("section");
+    panel.className = "smart-import-replacement-panel";
+    const title = document.createElement("strong");
+    title.textContent = replacementBlocked ? "源文件内部订单冲突" : "受控替换确认";
+    const summary = document.createElement("p");
+    summary.textContent = replacementBlocked
+      ? "同一源文件内存在相同订单号但内容不同的记录，不能通过受控替换选择其中一条；请修正源文件后重新上传。"
+      : `将替换 ${impact.replacement_orders || conflicts.reduce((count, item) => count + (item.conflicts || []).length, 0)} 条订单；影响业务日：${(impact.business_dates || []).join("、") || "见上方冲突"}；将使 ${impact.report_batches_to_invalidate || 0} 个现有报表批次失效并需重新生成。`;
+    panel.append(title, summary);
+    const conflictDetails = document.createElement("details");
+    conflictDetails.className = "smart-import-conflict-details";
+    const conflictSummary = document.createElement("summary");
+    const conflictCount = conflicts.reduce((count, item) => count + (item.conflicts || []).length, 0);
+    conflictSummary.textContent = `查看 ${conflictCount} 条订单的逐字段差异`;
+    const conflictList = document.createElement("div");
+    conflictList.className = "smart-import-conflict-list";
+    conflicts.forEach((file) => {
+      (file.conflicts || []).forEach((conflict) => {
+        const entry = document.createElement("section");
+        entry.className = "smart-import-conflict-entry";
+        appendSmartImportText(
+          entry,
+          "strong",
+          `${conflict.business_date || "未知业务日"} · ${conflict.order_type || "订单"} · 订单号 ${conflict.order_no || "（空）"}`,
+        );
+        const differences = document.createElement("ul");
+        (conflict.differences || []).forEach((difference) => {
+          const row = document.createElement("li");
+          const existing = difference.existing == null || difference.existing === "" ? "（空）" : String(difference.existing);
+          const incoming = difference.incoming == null || difference.incoming === "" ? "（空）" : String(difference.incoming);
+          row.textContent = `${difference.field || "字段"}：已保存 ${existing} → 本次 ${incoming}`;
+          differences.appendChild(row);
+        });
+        entry.appendChild(differences);
+        conflictList.appendChild(entry);
+      });
+    });
+    conflictDetails.append(conflictSummary, conflictList);
+    panel.appendChild(conflictDetails);
+    if (replacementBlocked) {
+      target.appendChild(panel);
+      updateSmartImportConfirmState();
+      return;
+    }
+    const reasonLabel = document.createElement("label");
+    reasonLabel.textContent = "替换原因";
+    const reason = document.createElement("input");
+    reason.id = "smart-import-replacement-reason";
+    reason.type = "text";
+    reason.maxLength = 200;
+    reason.placeholder = "必填，将写入修订记录";
+    reason.addEventListener("input", updateSmartImportConfirmState);
+    reasonLabel.appendChild(reason);
+    const confirmLabel = document.createElement("label");
+    confirmLabel.className = "smart-import-mismatch";
+    const confirmation = document.createElement("input");
+    confirmation.id = "smart-import-replacement-impact";
+    confirmation.type = "checkbox";
+    confirmation.addEventListener("change", updateSmartImportConfirmState);
+    const confirmationText = document.createElement("span");
+    confirmationText.textContent = "我已核对差异并确认旧订单失效、相关报表需重新生成。";
+    confirmLabel.append(confirmation, confirmationText);
+    panel.append(reasonLabel, confirmLabel);
+    target.appendChild(panel);
+    const commit = el("smart-import-confirm");
+    if (commit) commit.textContent = "确认受控替换";
+  }
   if (payload.waiting_for_order) appendSmartImportText(target, "p", `班报已保存，等待同日订单后自动对账：${(payload.waiting_for_order_dates || []).join("、")}。`, "smart-import-result-waiting");
 }
 
@@ -666,22 +1031,29 @@ async function commitSmartImportPreview() {
         selections: smartImportSelections(),
         confirm_date_mismatch: Boolean(el("smart-import-mismatch") && el("smart-import-mismatch").checked),
         confirm_expected_date_mismatch: Boolean(el("smart-import-mismatch") && el("smart-import-mismatch").checked),
+        replace_order_conflicts: Boolean(el("smart-import-replacement-reason")),
+        confirm_replacement_impact: Boolean(el("smart-import-replacement-impact") && el("smart-import-replacement-impact").checked),
+        replacement_reason: el("smart-import-replacement-reason") ? el("smart-import-replacement-reason").value.trim() : "",
       }),
     }));
     updateSmartImportPreviewResults(payload);
     renderSmartImportResults(payload);
-    smartImportCommitted = true;
-    smartImportPreview = null;
+    smartImportCommitted = !payload.replacement_required;
+    if (!payload.replacement_required) smartImportPreview = null;
     forcedWorkflowStep = null;
     const orderDates = payload.order_business_dates || [];
     smartImportCommittedSuccessfully = Number(payload.imported_count || 0) > 0;
+    if (payload.replacement_required) smartImportCommittedSuccessfully = false;
     const refreshed = await refreshSmartImportAfterCommit(payload.business_dates || orderDates);
-    const completedMessage = payload.waiting_for_order ? "班报已保存，等待同日订单后自动对账。" : `已导入 ${payload.imported_count || 0} 个文件，跳过 ${payload.skipped_count || 0} 个文件。`;
+    const completedMessage = payload.replacement_required
+      ? "发现同号不同内容订单，尚未覆盖；请核对影响、填写原因后再次确认。"
+      : (payload.waiting_for_order ? "班报已保存，等待同日订单后自动对账。" : `已导入 ${payload.imported_count || 0} 个文件，跳过 ${payload.skipped_count || 0} 个文件。`);
     const message = refreshed ? completedMessage : "数据已导入，页面刷新失败，请手动刷新。";
-    const messageType = refreshed && payload.imported_count ? "success" : "warning";
+    const messageType = refreshed && payload.imported_count && !payload.replacement_required ? "success" : "warning";
     setMessage(messageType, message);
     showToast(messageType, message);
     logOperation("智能导入", message);
+    if (payload.replacement_required) updateSmartImportConfirmState();
   } finally {
     smartImportCommitting = false;
     setSmartImportCommittingState(false);
@@ -695,27 +1067,41 @@ async function uploadShiftReportFiles(files) { return previewSmartImportFiles(fi
 
 async function loadDashboardDays() {
   const select = el("business-day-select");
-  if (!select) return [];
+  if (!select && !globalNavMounted()) return [];
+  const epoch = stationSwitchEpoch;
   const payload = await fetchJson("/api/business-days");
+  // 切站后到达的旧响应：作废，不覆盖新站点界面（返回 null 由调用方静默放弃）。
+  if (epoch !== stationSwitchEpoch) return null;
   const days = payload.days || [];
-  select.innerHTML = days.length
-    ? days.map((item) => `<option value="${item.business_date}">${item.business_date}</option>`).join("")
-    : `<option value="">暂无历史</option>`;
   // 重建选项后让下拉显示与当前数据保持一致，否则浏览器默认选中第一项，
   // 会出现“下拉显示 A 日、页面数据还是 B 日”的脱节。
   const stillExists = days.some((item) => item.business_date === activeBusinessDate);
-  select.value = stillExists ? activeBusinessDate : (days[0]?.business_date ?? "");
+  const nextActive = stillExists ? activeBusinessDate : (days[0]?.business_date ?? "");
+  if (!updateGlobalNav({ businessDays: days.map((item) => item.business_date), activeBusinessDate: nextActive })) {
+    if (!select) return days;
+    select.innerHTML = days.length
+      ? days.map((item) => `<option value="${item.business_date}">${item.business_date}</option>`).join("")
+      : `<option value="">暂无历史</option>`;
+    select.value = stillExists ? activeBusinessDate : (days[0]?.business_date ?? "");
+  }
   return days;
 }
 
 async function loadCurrentDashboard() {
+  const epoch = stationSwitchEpoch;
   try {
     const days = await loadDashboardDays();
-    const current = el("business-day-select")?.value;
+    if (days === null) return null; // 切站在途：旧响应已作废，由新一次的加载接管界面
+    const navState = globalNavState();
+    const current = navState ? navState.activeBusinessDate : el("business-day-select")?.value;
     if (days.length) await loadDashboardDay(current || days[0].business_date);
     else renderDashboardPayload(null);
+    return true;
   } catch {
+    // 旧请求失败不得清空新站点界面。
+    if (epoch !== stationSwitchEpoch) return null;
     renderDashboardPayload(null);
+    return false;
   }
 }
 
@@ -725,6 +1111,7 @@ function renderFirstUseImportCard(hasOrderDays) {
 }
 
 function setStationSwitchStatus(type, text) {
+  if (updateGlobalNav({ switchStatusType: type || "", switchStatusText: text || "" })) return;
   const target = el("station-switch-status");
   if (!target) return;
   target.className = `top-station-status ${type || ""}`;
@@ -735,6 +1122,7 @@ function renderStationSwitcher(settings) {
   if (!settings) return;
   const stations = settings.stations || [];
   const active = settings.active_station || stations[0] || "";
+  if (updateGlobalNav({ stations, activeStation: active, stationName: active })) return;
   const select = el("station-select");
   if (select) {
     select.innerHTML = stations.length
@@ -748,69 +1136,127 @@ function renderStationSwitcher(settings) {
 async function switchActiveStation(name) {
   const select = el("station-select");
   const previous = stationSettings && stationSettings.active_station ? stationSettings.active_station : "";
+  const revertStationSelect = () => {
+    if (!updateGlobalNav({ activeStation: previous })) {
+      if (select) select.value = previous;
+    }
+  };
   if (stationSettingsSaving) {
-    if (select) select.value = previous;
+    revertStationSelect();
     setStationSwitchStatus("warning", "站点配置保存中，请等待完成后再切换站点。");
     showToast("warning", "站点配置保存中，请等待完成后再切换站点。");
     return;
   }
   if (stationSettingsDirty) {
-    if (select) select.value = previous;
+    revertStationSelect();
     setStationSwitchStatus("warning", "请先保存或放弃站点配置，再切换站点。");
     showToast("warning", "请先保存或放弃站点配置，再切换站点。");
     return;
   }
-  if (!name || name === previous) return;
-  if (!(await guardPreviewNavigation())) { if (select) select.value = previous; return; }
+  if (!name || name === previous) {
+    if (stationSwitchInFlight) {
+      // 切换进行中又选回旧站点：同样归位到在途目标，避免显示停在旧站点。
+      if (!updateGlobalNav({ activeStation: stationSwitchTarget })) {
+        if (select) select.value = stationSwitchTarget;
+      }
+      setStationSwitchStatus("warning", "站点切换进行中，请稍候再切换。");
+    }
+    return;
+  }
+  if (!(await guardPreviewNavigation())) { revertStationSelect(); return; }
+  if (stationSwitchInFlight) {
+    // 切换互斥：并发选择以最近发起的目标为准，避免两个 PUT 乱序提交/渲染。
+    if (!updateGlobalNav({ activeStation: stationSwitchTarget })) {
+      if (select) select.value = stationSwitchTarget;
+    }
+    setStationSwitchStatus("warning", "站点切换进行中，请稍候再切换。");
+    return;
+  }
+  // 自增切站代次：此后到达的站点 A 在途响应一律作废，不能覆盖站点 B 的界面。
+  stationSwitchInFlight = true;
+  stationSwitchTarget = name;
+  if (!updateGlobalNav({ stationSwitcherDisabled: true }) && select) select.disabled = true;
+  stationSwitchEpoch += 1;
   try {
     setStationSwitchStatus("loading", `正在切换到 ${name} ...`);
-    const payload = await fetchJson("/api/settings/station");
-    const settings = { ...payload.settings, active_station: name };
-    const response = await fetchJson("/api/settings/station", {
-      method: "PUT",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ settings }),
-    });
-    renderStationSettings(response.settings);
-    setStationSwitchStatus("success", `已切换到站点 ${name}`);
+    let response;
+    try {
+      const payload = await fetchJson("/api/settings/station");
+      const settings = { ...payload.settings, active_station: name };
+      response = await fetchJson("/api/settings/station", {
+        method: "PUT",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ settings }),
+      });
+    } catch (error) {
+      // 只有切换请求本身失败才回退下拉：此时服务端仍是原站点。
+      revertStationSelect();
+      setStationSwitchStatus("error", `站点切换失败：${error.message}`);
+      return;
+    }
+    // 服务端已是新站点；此后的渲染或数据刷新失败都不再回退站点归属，只提示手动刷新。
+    try {
+      renderStationSettings(response.settings);
+      renderStationSwitcher(response.settings);
+      setStationSwitchStatus("success", `已切换到站点 ${name}`);
+    } catch (error) {
+      try { updateGlobalNav({ activeStation: name, stationName: name }); } catch (ignored) { /* 外壳未挂载时保持现状 */ }
+      setStationSwitchStatus("warning", `已切换到站点 ${name}，但界面刷新失败，请手动刷新页面。`);
+    }
     resetAnalyticsForStationSwitch();
-    await loadCurrentDashboard();
-    await loadImportBatches();
-    await loadReportHistory();
+    const results = [await loadCurrentDashboard(), await loadImportBatches(), await loadReportHistory()];
+    // null 表示被更新的切换作废（连续切站）；仅统计仍属本次切换的结果。
+    const settled = results.filter((result) => result !== null);
+    if (settled.length && !settled.every(Boolean)) setStationSwitchStatus("warning", `已切换到站点 ${name}，但相关数据刷新失败，请手动刷新页面。`);
     if (analyticsActiveView() === "analytics") loadAnalyticsDashboard();
     if (analyticsActiveView() === "customer-analysis") loadCustomerAnalysisView();
-  } catch (error) {
-    if (select) select.value = previous;
-    setStationSwitchStatus("error", `站点切换失败：${error.message}`);
+  } finally {
+    stationSwitchInFlight = false;
+    stationSwitchTarget = "";
+    if (!updateGlobalNav({ stationSwitcherDisabled: false }) && select) select.disabled = false;
   }
 }
 
 async function loadDashboardDay(value) {
-  if (!value) return;
+  if (!value) return false;
+  const epoch = stationSwitchEpoch;
   const payload = await fetchJson(`/api/business-days/${encodeURIComponent(value)}?include_analytics=false`);
+  // 切站后到达的旧站点响应：作废，保持新站点界面不被覆盖。
+  if (epoch !== stationSwitchEpoch) return false;
   renderDashboardPayload(payload);
-  await loadShiftForBusinessDay(value);
-  await loadManualSupplements(value);
+  const shiftLoaded = await loadShiftForBusinessDay(value);
+  const supplementsLoaded = await loadManualSupplements(value);
+  if (shiftLoaded === false || supplementsLoaded === false) {
+    // 主数据已渲染（新业务日生效）；交接班/补录刷新失败按部分刷新提示。
+    showToast("warning", `业务日 ${value} 已切换，但交接班或补录数据刷新失败，请重新选择该业务日。`);
+  }
+  return true;
 }
 
 function renderDashboardPayload(payload) {
   if (!payload || !payload.business_date) {
+    renderShiftReportPanel();
+    renderTodayWorkspace(null);
+    setMessage("muted", "暂无历史订单，请上传订单明细。");
+    // 渲染成功后才提交状态：渲染抛错时旧业务日保持有效，调用方可完整回退。
     uploadId = null;
     activeBusinessDate = null;
     latestSummary = null;
     latestBusinessDayPayload = null;
-    renderShiftReportPanel();
-    setMessage("muted", "暂无历史订单，请上传订单明细。");
-    renderTodayWorkspace(null);
+    updateGlobalNav({ activeBusinessDate: "" });
     return;
   }
-  uploadId = payload.upload_id || null;
-  activeBusinessDate = payload.business_date;
+  const nextUploadId = payload.upload_id || null;
   latestBusinessDayPayload = payload;
-  if (el("supplement-business-date")) el("supplement-business-date").value = payload.business_date;
   latestSummary = payload.summary;
   renderShiftReportPanel();
   renderTodayWorkspace(payload);
+  // 渲染成功后才提交业务日：上述任一步抛错时 activeBusinessDate 仍是旧值，
+  // selectPreviewBusinessDate 的 catch 才能正确恢复下拉与状态。
+  uploadId = nextUploadId;
+  activeBusinessDate = payload.business_date;
+  updateGlobalNav({ activeBusinessDate: payload.business_date });
+  if (el("supplement-business-date")) el("supplement-business-date").value = payload.business_date;
 }
 
 function formatNumber(value) {
@@ -849,12 +1295,18 @@ function renderWorkflowStepOne(target) {
 }
 
 function renderWorkflowStepTwo(target, payload) {
+  var hasShiftReport = Boolean(payload?.shift_report);
   target.replaceChildren();
   target.append(
     headingBlock(
-      "上传班报（可选）",
-      "有班报时可继续核对；当天没有班报，也可明确使用订单数据出报。",
+      hasShiftReport ? "综合班报已上传" : "上传班报（可选）",
+      hasShiftReport
+        ? "已载入当天综合班报。可以查看油交接班数据，或返回上一步重新处理订单。"
+        : "有班报时可继续核对；当天没有班报，也可明确使用订单数据出报。",
     ),
+  );
+  if (hasShiftReport) target.append(workflowButton("workflow-show-full-shift", "查看油交接班数据", "secondary-button"));
+  else target.append(
     workflowButton("workflow-shift-upload", "选择综合班报"),
     workflowButton("workflow-skip-shift-report", "暂不上传，使用订单数据继续", "secondary-button"),
   );
@@ -882,7 +1334,7 @@ function renderWorkflowStepThree(target, payload) {
   var result = document.createElement("div");
   var title = document.createElement("strong");
   var values = document.createElement("p");
-  var detailButton = workflowButton("workflow-show-full-shift", "打开油交接班表", "secondary-button");
+  var detailButton = workflowButton("workflow-show-full-shift", "核对完整油交接班表", "secondary-button");
   result.className = issue ? "workflow-review warning" : "workflow-review success";
   title.textContent = issue ? "发现 1 项需要确认" : "核对通过";
   values.textContent = shiftCheck && shiftCheck.system_value != null
@@ -892,12 +1344,14 @@ function renderWorkflowStepThree(target, payload) {
     : "系统已完成订单与班报核对。";
   result.append(title, values, detailButton);
   target.replaceChildren(
-    headingBlock("修订油交接班表并核对差异", "依次核对油枪走字、分类收款明细和现存实体油罐库存；系统已带入正确的油枪数据，只需复核，必要时可修改。"),
+    headingBlock("填写快报单价明细", "根据当天油交接班记录逐条填写油品、单价档、销量和累计吨数；订单数据会自动带入车流量并提示销量差异。"),
+    workflowButton("workflow-open-today-price-detail", "填写快报单价明细"),
     result,
   );
   target.append(workflowButton(
     issue ? "workflow-acknowledge-difference" : "workflow-review-complete",
     issue ? "我已核对差异，继续确认" : "继续确认结果",
+    "secondary-button",
   ));
 }
 
@@ -931,32 +1385,144 @@ function renderWorkflowStepFour(target, payload) {
 
 function renderWorkflowStepFive(target, payload) {
   var orderOnly = payload && payload.shift_report_mode === "skipped";
-  var missing = todaySupplementMissingCount(payload);
+  var missingRequirements = (payload?.supplement_requirements || []).filter(function filterMissing(item) {
+    return item.status === "missing";
+  });
+  var missing = missingRequirements.length;
+  var quickDetailMissing = missingRequirements.some(function isQuickDetail(item) {
+    return item.key === "price_detail";
+  });
   target.replaceChildren(
     headingBlock(
       orderOnly ? "生成仅订单数据报表" : "生成今天的经营报表",
       orderOnly
         ? "本次报表仅基于订单数据；以后补传班报后，需要重新核对并生成报表。"
-        : (missing ? `仍有 ${missing} 项补充信息未完成；可在报表预览中直接补录，也可以先生成，报表会明确标为待录入。` : "补充信息已完整，系统将生成销售日报、支付汇总和班报核对表。"),
+        : (missing ? `仍有 ${missing} 项补充信息未完成；可先补齐后再出报，或先生成并保留待录入提醒。` : "补充信息已完整，系统将生成销售日报、支付汇总和班报核对表。"),
     ),
   );
-  if (missing) target.append(workflowButton("workflow-open-supplements", "去报表预览补录", "secondary-button"));
+  if (quickDetailMissing) target.append(workflowButton("workflow-open-today-price-detail", "先填写快报单价明细", "secondary-button"));
+  if (missing && !quickDetailMissing) target.append(workflowButton("workflow-open-supplements", "去报表预览补录", "secondary-button"));
   if (orderOnly) target.append(workflowButton("workflow-upload-shift-report", "补传班报", "secondary-button"));
   target.append(workflowButton("workflow-open-report-preview", "预览并生成报表"));
   if (payload && payload.latest_report && payload.latest_report.generated && !payload.latest_report.needs_regeneration) {
   }
 }
 
+function todayWorkflowAction(id, label, className) {
+  return { id: id, label: label, className: className || "primary-button" };
+}
+
+function buildTodayWorkflowTask(step, payload) {
+  var hasShiftReport = Boolean(payload?.shift_report);
+  if (step === 1) return {
+    title: "上传今天的订单明细",
+    description: "系统按表内支付时间识别业务日，不会按文件名或下载时间判断。",
+    actions: [todayWorkflowAction("workflow-order-upload", "选择订单明细")],
+  };
+  if (step === 2) return {
+    title: hasShiftReport ? "综合班报已上传" : "上传班报（可选）",
+    description: hasShiftReport
+      ? "已载入当天综合班报。可以查看油交接班数据，或返回上一步重新处理订单。"
+      : "有班报时可继续核对；当天没有班报，也可明确使用订单数据出报。",
+    actions: hasShiftReport
+      ? [todayWorkflowAction("workflow-show-full-shift", "查看油交接班数据", "secondary-button")]
+      : [todayWorkflowAction("workflow-shift-upload", "选择综合班报"), todayWorkflowAction("workflow-skip-shift-report", "暂不上传，使用订单数据继续", "secondary-button")],
+  };
+  if (step === 3) {
+    var shiftCheck = (payload?.reconciliation || []).find(function findShift(row) { return row.key === "shift_net_volume"; });
+    var issue = shiftCheck && shiftCheck.status === "difference";
+    var reviewText = shiftCheck && shiftCheck.system_value != null
+      ? "订单口径 " + formatNumber(shiftCheck.system_value) + " 升；班报口径 " + formatNumber(shiftCheck.reference_value) + " 升；差异 " + formatNumber(shiftCheck.difference) + " 升。"
+      : "系统已完成订单与班报核对。";
+    return {
+      title: "填写快报单价明细",
+      description: "根据当天油交接班记录逐条填写油品、单价档、销量和累计吨数；订单数据会自动带入车流量并提示销量差异。",
+      actions: [todayWorkflowAction("workflow-open-today-price-detail", "填写快报单价明细")],
+      review: {
+        kind: issue ? "warning" : "success",
+        title: issue ? "发现 1 项需要确认" : "核对通过",
+        text: reviewText,
+        button: todayWorkflowAction("workflow-show-full-shift", "核对完整油交接班表", "secondary-button"),
+      },
+      afterActions: [todayWorkflowAction(issue ? "workflow-acknowledge-difference" : "workflow-review-complete", issue ? "我已核对差异，继续确认" : "继续确认结果", "secondary-button")],
+    };
+  }
+  if (step === 4) {
+    var summary = payload?.summary || {};
+    var report = payload?.shift_report || {};
+    var comparison = report.comparison || {};
+    return {
+      title: "确认班报与订单核对结果",
+      description: "确认前仍可重新打开油交接班表修改；确认后即可进入最终报表预览。",
+      recap: [["订单业务日", payload?.business_date || "—"], ["班报业务日", report.business_date || payload?.business_date || "—"], ["订单口径总销量", formatNumber(summary.total_volume_liters) + " 升"], ["班报口径总销量", formatNumber(comparison.meter_gross_volume) + " 升"]].map(function toRecap(row) { return { label: row[0], value: row[1] }; }),
+      actions: [todayWorkflowAction("workflow-show-full-shift", "重新打开油交接班表", "secondary-button"), todayWorkflowAction("workflow-confirm-result", "确认班报核对结果")],
+    };
+  }
+  var orderOnly = payload?.shift_report_mode === "skipped";
+  var missingRequirements = (payload?.supplement_requirements || []).filter(function filterMissing(item) { return item.status === "missing"; });
+  var quickDetailMissing = missingRequirements.some(function isQuickDetail(item) { return item.key === "price_detail"; });
+  var actions = [];
+  if (quickDetailMissing) actions.push(todayWorkflowAction("workflow-open-today-price-detail", "先填写快报单价明细", "secondary-button"));
+  if (missingRequirements.length && !quickDetailMissing) actions.push(todayWorkflowAction("workflow-open-supplements", "去报表预览补录", "secondary-button"));
+  if (orderOnly) actions.push(todayWorkflowAction("workflow-upload-shift-report", "补传班报", "secondary-button"));
+  actions.push(todayWorkflowAction("workflow-open-report-preview", "预览并生成报表"));
+  return {
+    title: orderOnly ? "生成仅订单数据报表" : "生成今天的经营报表",
+    description: orderOnly
+      ? "本次报表仅基于订单数据；以后补传班报后，需要重新核对并生成报表。"
+      : (missingRequirements.length ? `仍有 ${missingRequirements.length} 项补充信息未完成；可先补齐后再出报，或先生成并保留待录入提醒。` : "补充信息已完整，系统将生成销售日报、支付汇总和班报核对表。"),
+    actions: actions,
+  };
+}
+
 function renderCurrentWorkflowTask(step, payload) {
   var target = el("workflow-current-task");
+  var taskModel = buildTodayWorkflowTask(step, payload);
+  if (step > 1 && payload?.shift_report_mode !== "skipped") {
+    taskModel.backAction = todayWorkflowAction("workflow-return-previous-step", "返回上一步", "secondary-button workflow-back-button");
+  }
+  if (typeof window !== "undefined" && window.PetrolTodayWorkflowTask && window.PetrolTodayWorkflowTask.render(taskModel)) {
+    if (step === 2) renderWorkflowOrderContext(payload);
+    return;
+  }
   if (step === 1) renderWorkflowStepOne(target);
   else if (step === 2) renderWorkflowStepTwo(target, payload);
   else if (step === 3) renderWorkflowStepThree(target, payload);
   else if (step === 4) renderWorkflowStepFour(target, payload);
   else renderWorkflowStepFive(target, payload);
+  if (step > 1 && payload?.shift_report_mode !== "skipped") {
+    target.append(workflowButton("workflow-return-previous-step", "返回上一步", "secondary-button workflow-back-button"));
+  }
+}
+
+function returnToPreviousWorkflowStep() {
+  var derived = PetrolWorkflow.derive(latestBusinessDayPayload);
+  var currentStep = forcedWorkflowStep ?? derived.currentStep;
+  if (currentStep <= 1) return;
+  forcedWorkflowStep = currentStep - 1;
+  var shiftDetail = el("workflow-shift-detail");
+  if (shiftDetail) shiftDetail.hidden = true;
+  renderTodayWorkspace(latestBusinessDayPayload);
+  requestAnimationFrame(() => el("workflow-current-task")?.scrollIntoView({ block: "start", behavior: "smooth" }));
 }
 
 function renderWorkflowProgress(state) {
+  const labels = ["上传订单", "上传班报", "填写快报明细", "确认班报", "生成报表"];
+  const items = labels.map(function createWorkflowProgressItem(label, index) {
+    var stepNumber = index + 1;
+    var skipped = Boolean(state.orderOnly) && stepNumber >= 2 && stepNumber <= 4;
+    var complete = !skipped && (stepNumber < state.currentStep || state.complete);
+    var current = stepNumber === state.currentStep && !state.complete;
+    return {
+      step: stepNumber,
+      label: label,
+      skipped: skipped,
+      complete: complete,
+      current: current,
+      status: skipped ? "已跳过" : (complete ? "已完成" : (current ? "当前步骤" : "等待")),
+    };
+  });
+  if (typeof window !== "undefined" && window.PetrolTodayWorkflowProgress && window.PetrolTodayWorkflowProgress.render(items)) return;
   document.querySelectorAll("[data-workflow-step]").forEach(function update(step) {
     var stepNumber = Number(step.dataset.workflowStep);
     // 仅订单出报时，班报相关步骤是“已跳过”而非“已完成”，避免误导
@@ -976,10 +1542,12 @@ function renderWorkflowProgress(state) {
 }
 
 function updateTodayNavigationStatus(state) {
-  var status = el("today-nav-status");
   var completion = el("today-completion-status");
   var text = state.complete ? "今日已完成" : "进行到第 " + state.currentStep + " 步";
-  if (status) status.textContent = text;
+  if (!updateGlobalNav({ todayStatus: text })) {
+    var status = el("today-nav-status");
+    if (status) status.textContent = text;
+  }
   if (completion) completion.textContent = text;
 }
 
@@ -1005,22 +1573,14 @@ function renderCompletedKpis(summary, targetId) {
 }
 
 function renderCompletedReportBand(report) {
-  var list = el("completed-report-list");
   var names = {
     sales_daily: "销售日报",
     payment_detail: "支付汇总",
     shift_handover: "班报核对表",
   };
-  list.replaceChildren();
-  Object.keys(report.files || {}).forEach(function add(type) {
-    var row = document.createElement("div");
-    var name = document.createElement("strong");
-    var filename = document.createElement("span");
-    name.textContent = names[type] || type;
-    filename.textContent = report.files[type].filename;
-    row.append(name, filename);
-    list.append(row);
-  });
+  if (window.PetrolCompletedReportList) window.PetrolCompletedReportList.render(Object.keys(report.files || {}).map(function completedReportModel(type) {
+    return { type: type, label: names[type] || type, filename: report.files[type].filename };
+  }));
 }
 
 function renderCompletedDonut(targetId, rows, valueKey) {
@@ -1049,13 +1609,12 @@ function renderCompletedDonut(targetId, rows, valueKey) {
 
 function renderCompletedDashboard(payload) {
   var orderOnly = payload && payload.shift_report_mode === "skipped";
-  var completionMark = el("completed-completion-mark");
-  var confirmationStatus = el("completed-confirmation-status");
-  var uploadShift = el("completed-upload-shift-report");
-  el("completed-date").textContent = payload.business_date || "";
-  if (completionMark) completionMark.textContent = orderOnly ? "订单版报表已生成" : "报表已生成";
-  if (confirmationStatus) confirmationStatus.textContent = orderOnly ? "班报未上传 · 可随时补传" : "班报核对已确认";
-  if (uploadShift) uploadShift.hidden = !orderOnly;
+  if (window.PetrolCompletedSummary) window.PetrolCompletedSummary.render({
+    date: payload.business_date || "",
+    completion: orderOnly ? "订单版报表已生成" : "报表已生成",
+    confirmation: orderOnly ? "班报未上传 · 可随时补传" : "班报核对已确认",
+    orderOnly: orderOnly,
+  });
   renderCompletedReportBand(payload.latest_report || { files: {} });
 }
 
@@ -1065,16 +1624,10 @@ function renderTodayDashboardEntry(payload, visible) {
   panel.hidden = !visible || !(payload && payload.summary);
 }
 
-function triggerDownload(url, filename) {
-  var link = document.createElement("a");
-  link.href = url;
-  // 强制按下载处理，避免浏览器把当前标签导航到文件接口地址
-  link.download = filename || "";
-  link.rel = "noopener";
-  link.hidden = true;
-  document.body.append(link);
-  link.click();
-  link.remove();
+async function triggerDownload(url, filename) {
+  // 普通 <a href> 无法携带 X-Station；统一模块先带站点头取回 Blob，
+  // 再下载本地 object URL，确保历史与当日报表不串站。
+  return PetrolStationAPI.download(url, { filename: filename });
 }
 
 function todaySupplementMissingCount(payload) {
@@ -1155,55 +1708,27 @@ function historyStatusLabel(payload) {
 }
 
 function renderBusinessDayHistory(rows) {
-  var list = el("business-day-history-list");
-  if (!list) return;
-  list.innerHTML = "";
-  if (!rows.length) {
-    renderEmptyState(list, "还没有历史业务日", "完成当天五步工作后，结果会按业务日保存在这里。");
-    return;
-  }
-  rows.forEach(function appendHistoryRow(payload) {
+  if (!window.PetrolHistoryPage) return;
+  window.PetrolHistoryPage.render(rows.map(function historyRowModel(payload) {
     var summary = payload.summary || {};
-    var article = document.createElement("article");
-    article.className = "business-day-row";
-
-    var main = document.createElement("div");
-    main.className = "business-day-row-main";
-    var title = document.createElement("strong");
-    title.textContent = payload.business_date || "--";
-    var status = document.createElement("span");
-    status.className = "status-pill";
-    status.textContent = historyStatusLabel(payload);
-    main.appendChild(title);
-    main.appendChild(status);
-
-    var metrics = document.createElement("div");
-    metrics.className = "business-day-row-metrics";
-    metrics.textContent = payload.order_count
+    return {
+      businessDate: payload.business_date || "--",
+      status: historyStatusLabel(payload),
+      metrics: payload.order_count
       ? "销售额 ¥" + money.format(Number(summary.paid_amount || 0)) +
         " · 销量 " + money.format(Number(summary.total_volume_liters || 0)) + " L" +
         " · 订单记录 " + String(payload.order_count) + " 条" +
         " · 数据来源 " + String(payload.source_count || 0) + " 个"
-      : "订单明细已删除 · 保留班报来源 " + String(payload.source_count || 0) + " 个";
-
-    var openButton = document.createElement("button");
-    openButton.type = "button";
-    openButton.className = "secondary-button";
-    openButton.dataset.historyDate = payload.business_date || "";
-    openButton.textContent = "查看";
-
-    article.appendChild(main);
-    article.appendChild(metrics);
-    article.appendChild(openButton);
-    list.appendChild(article);
-  });
+      : "订单明细已删除 · 保留班报来源 " + String(payload.source_count || 0) + " 个",
+    };
+  }));
 }
 
 async function loadBusinessDayHistory() {
   var list = el("business-day-history-list");
   if (list) {
     list.hidden = false;
-    renderEmptyState(list, "正在加载历史业务日", "请稍候，正在汇总已保存的业务日。");
+    if (window.PetrolHistoryPage) window.PetrolHistoryPage.setLoading();
   }
   try {
     var result = await fetchJson("/api/business-day-history");
@@ -1216,7 +1741,7 @@ async function loadBusinessDayHistory() {
     renderBusinessDayHistory(days);
     return days;
   } catch (error) {
-    renderEmptyState(list, "历史业务日加载失败", friendlyErrorMessage(error));
+    if (window.PetrolHistoryPage) window.PetrolHistoryPage.setError(friendlyErrorMessage(error));
     return [];
   }
 }
@@ -1234,13 +1759,35 @@ function appendHistoryMetric(target, labelText, valueText) {
 function renderHistorySection(section, payload) {
   var target = el("history-detail-content");
   var corrections = el("history-correction-tools");
+  var results = el("history-results-app");
+  var reportsApp = el("history-reports-app");
+  var sourcesApp = el("history-sources-app");
+  var attentionApp = el("history-attention-app");
   document.querySelectorAll("[data-history-section]").forEach(function update(button) {
     button.classList.toggle("active", button.dataset.historySection === section);
   });
   if (corrections) corrections.hidden = section !== "corrections";
+  if (results) results.hidden = section !== "results";
+  if (reportsApp) reportsApp.hidden = section !== "reports";
+  if (sourcesApp) sourcesApp.hidden = section !== "sources";
+  if (attentionApp) attentionApp.hidden = section !== "attention";
+  if (target) target.hidden = section === "results" || section === "reports" || section === "sources" || section === "attention";
   target.replaceChildren();
 
   if (section === "results") {
+    if (window.PetrolHistoryResults) {
+      var summary = payload.summary || null;
+      window.PetrolHistoryResults.render(summary ? {
+        businessDate: payload.business_date,
+        items: [
+          ["实收金额", formatNumber(summary.paid_amount) + " 元"],
+          ["总销量", formatNumber(summary.total_volume_liters) + " 升"],
+          ["油品订单", formatNumber(summary.total_fuel_orders) + " 单"],
+          ["充值金额", formatNumber(summary.recharge_amount) + " 元"],
+        ].map(function historyResultItem(item) { return { label: item[0], value: item[1] }; }),
+      } : { empty: { title: "订单明细已删除", note: "该业务日仍保留综合班报。请在“数据来源”中继续删除或重新导入订单明细。" } });
+      return;
+    }
     if (!payload.summary) {
       renderEmptyState(target, "订单明细已删除", "该业务日仍保留综合班报。请在“数据来源”中继续删除或重新导入订单明细。");
       return;
@@ -1257,9 +1804,30 @@ function renderHistorySection(section, payload) {
   }
 
   if (section === "reports") {
+    if (window.PetrolHistoryReports) {
+      var vueReport = payload.latest_report || { files: {} };
+      var vueFiles = Object.keys(vueReport.files || {}).map(function reportFileModel(type) {
+        var file = vueReport.files[type] || {};
+        return { type: type, label: { sales_daily: "销售日报", payment_detail: "支付汇总", shift_handover: "班报核对表" }[type] || type, filename: file.filename, url: file.download_url };
+      });
+      var reportEmpty = !vueFiles.length && {
+        title: vueReport.status === "generating" ? "报表正在生成" : (vueReport.status === "failed" ? "报表生成失败" : (vueReport.needs_regeneration ? "数据来源已变化，旧报表已失效" : "该业务日还没有报表")),
+        note: vueReport.status === "generating" ? "生成完成并通过来源一致性校验后，文件才会开放下载。" : (vueReport.status === "failed" ? (vueReport.failure_reason || "本次未发布任何报表文件，请核对后重新生成。") : (vueReport.needs_regeneration ? "请重新核对并生成报表，新的三张表会包含当前班报数据。" : "确认结果后，可回到今日工作生成正式报表。")),
+      };
+      window.PetrolHistoryReports.render({ files: vueFiles, empty: reportEmpty });
+      return;
+    }
     var report = payload.latest_report || { files: {} };
     var files = Object.keys(report.files || {});
     if (!files.length) {
+      if (report.status === "generating") {
+        renderEmptyState(target, "报表正在生成", "生成完成并通过来源一致性校验后，文件才会开放下载。");
+        return;
+      }
+      if (report.status === "failed") {
+        renderEmptyState(target, "报表生成失败", report.failure_reason || "本次未发布任何报表文件，请核对后重新生成。");
+        return;
+      }
       renderEmptyState(
         target,
         report.needs_regeneration ? "数据来源已变化，旧报表已失效" : "该业务日还没有报表",
@@ -1287,6 +1855,14 @@ function renderHistorySection(section, payload) {
   }
 
   if (section === "sources") {
+    if (window.PetrolHistorySources) {
+      var sourceItems = (payload.source_batches || []).map(function sourceModel(source) {
+        var shift = source.kind === "shift_report";
+        return { id: source.id, shift: shift, name: source.filename || "来源文件", meta: "导入时间 " + (source.created_at || "--") + (shift ? " · 综合班报 · " + (source.gun_count || 0) + " 枪" : "") };
+      });
+      window.PetrolHistorySources.render({ items: sourceItems, empty: !sourceItems.length });
+      return;
+    }
     var sources = payload.source_batches || [];
     if (!sources.length) {
       renderEmptyState(target, "没有来源文件记录", "该业务日尚未保存可追溯的导入批次。");
@@ -1318,6 +1894,13 @@ function renderHistorySection(section, payload) {
   }
 
   if (section === "attention") {
+    if (window.PetrolHistoryAttention) {
+      var issueItems = (payload.reconciliation || []).filter(function isIssue(row) { return row.status !== "matched"; }).map(function issueModel(issue) {
+        return { title: issue.label || "待核对事项", detail: issue.message || (issue.difference != null ? "差异 " + formatNumber(issue.difference) : "需要人工核对") };
+      });
+      window.PetrolHistoryAttention.render({ items: issueItems, empty: !issueItems.length });
+      return;
+    }
     var issues = (payload.reconciliation || []).filter(function isIssue(row) {
       return row.status !== "matched";
     });
@@ -1407,10 +1990,23 @@ function renderSourceBatches(batches) {
   sourceBatches = Array.isArray(batches) ? batches : [];
   if (!sourceBatches.length) {
     panel.hidden = true;
+    if (typeof window !== "undefined" && window.PetrolSourceBatches && window.PetrolSourceBatches.render([])) return;
     target.innerHTML = "";
     return;
   }
   panel.hidden = false;
+  const items = sourceBatches.map((batch) => ({
+    id: batch.id,
+    filename: batch.filename,
+    createdAt: batch.created_at || "--",
+    counts: {
+      fuel: Number((batch.order_counts || {}).fuel || 0),
+      recharge: Number((batch.order_counts || {}).recharge || 0),
+      store: Number((batch.order_counts || {}).store || 0),
+      total: Number((batch.order_counts || {}).total || 0),
+    },
+  }));
+  if (typeof window !== "undefined" && window.PetrolSourceBatches && window.PetrolSourceBatches.render(items)) return;
   target.innerHTML = sourceBatches.map((batch) => {
     const counts = batch.order_counts || {};
     return `<article class="import-row source-batch-row">
@@ -1430,6 +2026,7 @@ function renderSourceBatches(batches) {
 }
 
 function renderManualSupplement(supplement) {
+  rememberSupplementRevision(supplement);
   const data = supplement?.data || {};
   if (el("non-oil-cash-amount")) el("non-oil-cash-amount").value = data.cash_amount ?? "";
   if (el("non-oil-payment-method")) el("non-oil-payment-method").value = data.payment_method || "现金";
@@ -1449,6 +2046,7 @@ function escapeAttribute(value) {
 function settingsMapRows(kind, rows) {
   const target = el(kind === "gun" ? "settings-gun-map" : "settings-tank-map");
   if (!target) return;
+  if (typeof window !== "undefined" && window.PetrolSettingsMapRows && window.PetrolSettingsMapRows.render(kind, rows)) return;
   const idField = kind === "gun" ? "gun_no" : "tank_no";
   const oils = kind === "gun" ? ["92#", "95#", "0#"] : ["柴油", "92#", "95#", "0#"];
   target.innerHTML = rows.map((row, index) => `<div class="settings-map-row">
@@ -1528,6 +2126,12 @@ function renderStationManagement(rows) {
   const target = el("station-manage-list");
   if (!target) return;
   const list = Array.isArray(rows) ? rows : [];
+  const items = list.map((row) => ({
+    name: row.station_name,
+    active: Boolean(row.active),
+    businessDayCount: Number(row.business_day_count || 0),
+  }));
+  if (typeof window !== "undefined" && window.PetrolStationManagementList && window.PetrolStationManagementList.render(items)) return;
   if (!list.length) {
     target.innerHTML = "";
     return;
@@ -1602,12 +2206,26 @@ async function openDataDir() {
   logOperation("打开数据目录", result.path);
 }
 
+async function createFullBackup() {
+  const button = el("create-full-backup");
+  const status = el("data-dir-status");
+  if (button) button.disabled = true;
+  if (status) status.textContent = "正在创建并校验完整恢复点…";
+  try {
+    const result = await fetchJson("/api/system/create-full-backup", { method: "POST" });
+    if (status) status.textContent = `完整恢复点已创建：${result.path}（${result.file_count} 个文件）`;
+    showToast("success", "完整恢复点已创建并通过校验。");
+  } finally {
+    if (button) button.disabled = false;
+  }
+}
+
 async function saveStationSettings() {
   if (!stationSettings) await loadStationSettings();
   if (!stationSettings) throw new Error("站点配置尚未加载完成。");
   stationSettingsSaving = true;
   const stationSelect = el("station-select");
-  if (stationSelect) stationSelect.disabled = true;
+  if (!updateGlobalNav({ stationSwitcherDisabled: true }) && stationSelect) stationSelect.disabled = true;
   try {
     const boundaryInput = el("business-day-boundary");
     const density92Input = el("density-92");
@@ -1637,7 +2255,7 @@ async function saveStationSettings() {
     showToast("success", "站点配置已保存。");
   } finally {
     stationSettingsSaving = false;
-    if (stationSelect) stationSelect.disabled = false;
+    if (!updateGlobalNav({ stationSwitcherDisabled: false }) && stationSelect) stationSelect.disabled = false;
   }
 }
 
@@ -1775,6 +2393,7 @@ function emptyPriceDetailRow() {
 }
 
 function renderPriceDetailSupplement(supplement) {
+  rememberSupplementRevision(supplement);
   const rows = supplement?.data?.rows;
   priceDetailRows = Array.isArray(rows) ? rows.map((row) => ({ ...emptyPriceDetailRow(), ...row })) : [];
   if (el("price-detail-recorded-by")) el("price-detail-recorded-by").value = supplement?.recorded_by || "";
@@ -1791,6 +2410,7 @@ function renderPriceDetailSupplement(supplement) {
 function renderPriceDetailRows() {
   const target = el("price-detail-rows");
   if (!target) return;
+  if (typeof window !== "undefined" && window.PetrolPriceDetailRows && window.PetrolPriceDetailRows.render(priceDetailRows)) return;
   if (!priceDetailRows.length) {
     target.innerHTML = `<p class="field-hint">尚无明细行。请依据客户快报或经核对的单价明细新增。</p>`;
     return;
@@ -1824,6 +2444,7 @@ async function savePriceDetailSupplement() {
       data: { rows },
       recorded_by: el("price-detail-recorded-by")?.value.trim() || "",
       reason: el("price-detail-reason")?.value.trim() || "",
+      expected_revision: supplementRevision("price_detail"),
     }),
   });
   renderPriceDetailSupplement(payload.supplement);
@@ -1832,14 +2453,23 @@ async function savePriceDetailSupplement() {
 }
 
 async function loadManualSupplements(businessDate) {
-  if (!businessDate) return;
+  if (!businessDate) return true;
+  const epoch = stationSwitchEpoch;
+  // 切换业务日/站点后旧修订号不再有效，清空后按服务端返回值重建。
+  Object.keys(supplementRevisions).forEach((key) => delete supplementRevisions[key]);
   try {
     const payload = await fetchJson(`/api/business-days/${encodeURIComponent(businessDate)}/supplements`);
+    // 切站在途：作废，不写入新站点界面。
+    if (epoch !== stationSwitchEpoch) return null;
+    Object.values(payload.supplements || {}).forEach((item) => rememberSupplementRevision(item));
     renderManualSupplement(payload.supplements?.non_oil);
     renderPriceDetailSupplement(payload.supplements?.price_detail);
+    return true;
   } catch {
+    if (epoch !== stationSwitchEpoch) return null;
     renderManualSupplement(null);
     renderPriceDetailSupplement(null);
+    return false;
   }
 }
 
@@ -1855,6 +2485,7 @@ async function saveNonOilSupplement() {
       data: { cash_amount: Number(amount), payment_method: el("non-oil-payment-method")?.value || "现金" },
       recorded_by: el("non-oil-recorded-by")?.value.trim() || "",
       reason: el("non-oil-reason")?.value.trim() || "",
+      expected_revision: supplementRevision("non_oil"),
     }),
   });
   renderManualSupplement(payload.supplement);
@@ -1865,6 +2496,7 @@ async function saveNonOilSupplement() {
 
 function applyShiftPayload(payload) {
   if (!payload) return;
+  if (payload.revision !== undefined) currentShiftRevision = Number(payload.revision) || 0;
   const tanks = payload.tank_rows?.length ? payload.tank_rows : defaultTankRows;
   tankRecords = tanks.map((row) => ({
     opening_total_height: "",
@@ -1879,12 +2511,19 @@ function applyShiftPayload(payload) {
 }
 
 async function loadShiftForBusinessDay(businessDate) {
-  if (!businessDate) return;
+  if (!businessDate) return true;
+  const epoch = stationSwitchEpoch;
   try {
-    applyShiftPayload(await fetchJson(`/api/shifts/${encodeURIComponent(businessDate)}`));
+    const payload = await fetchJson(`/api/shifts/${encodeURIComponent(businessDate)}`);
+    // 切站在途：作废，避免旧站点班报数据写入新站点界面。
+    if (epoch !== stationSwitchEpoch) return null;
+    applyShiftPayload(payload);
     renderShiftReportPanel();
-  } catch {
-    // The dashboard remains available when a shift has not been created yet.
+    return true;
+  } catch (error) {
+    if (epoch !== stationSwitchEpoch) return null;
+    // 业务日尚无班报（404）是正常状态，不算刷新失败；其余失败交由调用方提示。
+    return Boolean(error && error.status === 404);
   }
 }
 
@@ -1931,7 +2570,8 @@ function renderHero(payload) {
   if (!hero) return;
   const summary = payload?.summary || null;
   const previous = payload?.previous_summary || null;
-  const stationName = stationSettings?.active_station || el("station-select")?.value || "";
+  const navState = globalNavState();
+  const stationName = stationSettings?.active_station || (navState && navState.activeStation) || el("station-select")?.value || "";
   const setValue = (id, value) => {
     const node = el(id);
     if (node) node.textContent = value;
@@ -2315,6 +2955,12 @@ function renderAlerts(summary) {
 function renderReconciliation(checks, targetId = "reconciliation-list") {
   const target = el(targetId);
   if (!target) return;
+  const items = Array.isArray(checks) ? checks.map((check, index) => {
+    if (check.status === "matched") return { key: `${index}-${check.label}`, label: check.label, status: "matched", message: "已对平" };
+    if (check.status === "difference") return { key: `${index}-${check.label}`, label: check.label, status: "difference", message: `差异 ${money.format(check.difference)}` };
+    return { key: `${index}-${check.label}`, label: check.label, status: "pending", message: check.message || "待补录或待确认" };
+  }) : [];
+  if (typeof window !== "undefined" && window.PetrolReconciliationList?.render?.(targetId, items)) return;
   if (!checks?.length) {
     target.className = "reconciliation-list empty-state";
     target.innerHTML = "<strong>等待业务日数据</strong><span>上传订单明细、综合班报和手工补录后展示差异来源。</span>";
@@ -2395,6 +3041,34 @@ function renderAnalyticsTrend(target, series, key) {
   if (!target) return;
   const rows = Array.isArray(series) ? series : [];
   const meta = ANALYTICS_TREND_METRICS[key] || ANALYTICS_TREND_METRICS.paid_amount;
+  const values = rows.map((row) => Number(row[key] || 0));
+  const maximum = Math.max(...values, 1);
+  const minimum = Math.min(...values);
+  const average = values.reduce((total, value) => total + value, 0) / Math.max(values.length, 1);
+  const trendModel = {
+    empty: !rows.length,
+    unit: meta.unit,
+    average: money.format(average),
+    averageBottom: Math.max(4, Math.min(96, (average / maximum) * 100)),
+    ticks: [maximum, maximum * 0.75, maximum * 0.5, maximum * 0.25, 0].map((value) => money.format(value)),
+    ariaLabel: rows.length ? `${meta.label}最近业务日柱状图，单位${meta.unit}` : "暂无趋势",
+    items: rows.map((row) => {
+      const value = Number(row[key] || 0);
+      const marker = value === maximum ? "最高" : (value === minimum ? "最低" : "");
+      const shortDate = analyticsShortDate(row.business_date);
+      return {
+        businessDate: row.business_date,
+        selected: row.business_date === analyticsSelectedTrendDate,
+        height: Math.max(value > 0 ? 10 : 2, Math.round((value / maximum) * 100)),
+        value: money.format(value),
+        shortDate,
+        marker,
+        markerClass: value === maximum ? "high" : "low",
+        title: `${shortDate}：${money.format(value)} ${meta.unit}，点击查看当日统计`,
+      };
+    }),
+  };
+  if (typeof window !== "undefined" && window.PetrolAnalyticsTrendChart?.render?.(trendModel)) return;
   target.textContent = "";
   if (!rows.length) {
     analyticsSetState(target, "analytics-trend-chart", "empty-state", "暂无趋势", "导入订单明细后显示");
@@ -2404,10 +3078,6 @@ function renderAnalyticsTrend(target, series, key) {
   target.setAttribute("role", "img");
   target.setAttribute("aria-label", `${meta.label}最近业务日柱状图，单位${meta.unit}`);
   target.dataset.metric = key;
-  const values = rows.map((row) => Number(row[key] || 0));
-  const maximum = Math.max(...values, 1);
-  const minimum = Math.min(...values);
-  const average = values.reduce((total, value) => total + value, 0) / values.length;
   const unit = analyticsNode("span", "analytics-chart-unit", `单位：${meta.unit}`);
   const averageLabel = analyticsNode("span", "analytics-chart-average-label", `日均 ${money.format(average)} ${meta.unit}`);
   const plot = analyticsNode("div", "analytics-trend-plot");
@@ -2451,6 +3121,16 @@ function renderAnalyticsTrendSelection(businessDate) {
     ? analyticsOverviewPayload.daily_series
     : [];
   const row = rows.find((item) => item.business_date === businessDate);
+  const model = row ? {
+    empty: false,
+    title: row.business_date,
+    items: [
+      `实收 ${analyticsFactText(row.paid_amount, "元", false)}`,
+      `销量 ${analyticsFactText(row.volume_liters, "升", false)}`,
+      `订单 ${analyticsFactText(row.fuel_order_count, "笔", false)}`,
+    ],
+  } : { empty: true, emptyText: "点击柱状图查看该业务日统计", title: "", items: [] };
+  if (typeof window !== "undefined" && window.PetrolAnalyticsSelectionSummary?.render?.("analytics-trend-selection", model)) return;
   target.textContent = "";
   if (!row) {
     target.textContent = "点击柱状图查看该业务日统计";
@@ -2483,6 +3163,41 @@ function renderAnalyticsDonut(target, rows, valueKey, unit, secondaryKey, second
   if (!target) return;
   const source = Array.isArray(rows) ? rows : [];
   const total = source.reduce((sum, row) => sum + Number(row[valueKey] || 0), 0);
+  const radius = 78;
+  const circumference = 2 * Math.PI * radius;
+  let offset = 0;
+  const slices = source.map((row, index) => {
+    const value = Number(row[valueKey] || 0);
+    const length = total ? value / total * circumference : 0;
+    const slice = {
+      key: `${index}-${row.name || "未标记"}`,
+      color: palette[index % palette.length],
+      dasharray: `${Math.max(0, length - 1)} ${circumference}`,
+      dashoffset: String(-offset),
+    };
+    offset += length;
+    return slice;
+  });
+  const model = {
+    empty: !source.length || total <= 0,
+    emptyNote: "当前业务日没有可展示的记录",
+    unit,
+    total: money.format(total),
+    ariaLabel: `总计 ${money.format(total)} ${unit} 的构成环形图`,
+    slices,
+    items: source.map((row, index) => {
+      const value = Number(row[valueKey] || 0);
+      const secondaryText = secondaryKey ? ` · ${money.format(Number(row[secondaryKey] || 0))} ${secondaryUnit}` : "";
+      return {
+        key: `${index}-${row.name || "未标记"}`,
+        color: palette[index % palette.length],
+        name: row.name || "未标记",
+        detail: `${money.format(value)} ${unit}${secondaryText} · ${Number(row.orders || 0)} 单`,
+        percent: `${(value / total * 100).toFixed(1)}%`,
+      };
+    }),
+  };
+  if (typeof window !== "undefined" && window.PetrolAnalyticsDonut?.render?.(target.id, model)) return;
   target.textContent = "";
   if (!source.length || total <= 0) {
     analyticsSetState(target, "analytics-large-donut", "empty-state", "暂无数据", "当前业务日没有可展示的记录");
@@ -2494,9 +3209,7 @@ function renderAnalyticsDonut(target, rows, valueKey, unit, secondaryKey, second
   svg.setAttribute("viewBox", "0 0 200 200");
   svg.setAttribute("role", "img");
   svg.setAttribute("aria-label", `总计 ${money.format(total)} ${unit} 的构成环形图`);
-  const radius = 78;
-  const circumference = 2 * Math.PI * radius;
-  let offset = 0;
+  offset = 0;
   source.forEach((row, index) => {
     const value = Number(row[valueKey] || 0);
     const circle = document.createElementNS("http://www.w3.org/2000/svg", "circle");
@@ -2597,19 +3310,9 @@ function renderAnalyticsRevenueMix(summary) {
 }
 
 function renderAnalyticsToday(payload) {
-  const quality = payload.data_quality || {};
-  const summary = payload.current_day_summary || {};
-  const currentDate = payload.current_business_date || quality.cutoff || "—";
-  if (el("analytics-current-date")) el("analytics-current-date").textContent = currentDate;
-  const values = {
-    "analytics-today-revenue-value": analyticsFactText(summary.paid_amount, "元", true),
-    "analytics-today-volume-value": analyticsFactText(summary.volume_liters, "升", false),
-    "analytics-today-orders-value": analyticsFactText(summary.fuel_order_count, "笔", false),
-    "analytics-today-recharge-value": analyticsFactText(summary.recharge_amount, "元", true),
-  };
-  Object.keys(values).forEach((id) => { if (el(id)) el(id).textContent = values[id]; });
-  renderAnalyticsEfficiency(el("analytics-today-efficiency"), summary, payload.current_business_date ? 1 : 0);
-  renderAnalyticsRevenueMix(summary);
+  // Vue owns the read-only current-day summary. The native page still owns the
+  // overview request, business rules, and all chart interactions below.
+  if (window.PetrolAnalyticsToday) window.PetrolAnalyticsToday.render(payload);
   const breakdowns = payload.fact_breakdowns || {};
   const oilTotal = (breakdowns.oil || []).reduce((sum, row) => sum + Number(row.volume_liters || 0), 0);
   const paymentTotal = (breakdowns.payment || []).reduce((sum, row) => sum + Number(row.paid_amount || 0), 0);
@@ -2620,33 +3323,9 @@ function renderAnalyticsToday(payload) {
 }
 
 function renderAnalyticsRollingOverview(payload) {
-  const target = el("analytics-rolling-kpis");
-  if (!target) return;
-  const summary = payload.rolling_30_summary || {};
-  const comparison = payload.rolling_30_comparison || {};
-  const dates = Array.isArray(payload.rolling_30_business_dates) ? payload.rolling_30_business_dates : [];
-  if (el("analytics-rolling-note")) el("analytics-rolling-note").textContent = `${dates.length} 个有订单业务日`;
-  target.textContent = "";
-  if (!dates.length) {
-    analyticsSetState(target, "analytics-rolling-kpi-grid", "empty-state", "最近 30 日暂无数据", "有订单的业务日会显示在这里");
-    renderAnalyticsEfficiency(el("analytics-rolling-efficiency"), null, 0);
-    return;
-  }
-  target.className = "analytics-rolling-kpi-grid";
-  [
-    ["实收金额", "paid_amount", "元", true],
-    ["油品销量", "volume_liters", "升", false],
-    ["油品订单", "fuel_order_count", "笔", false],
-  ].forEach(([label, key, unit, compact]) => {
-    const card = analyticsNode("article", "analytics-rolling-kpi");
-    const change = analyticsNode("small", "analytics-rolling-change", analyticsChangeText(comparison[key]));
-    const relative = comparison[key] && comparison[key].relative_change;
-    if (Number(relative) > 0) change.classList.add("up");
-    if (Number(relative) < 0) change.classList.add("down");
-    card.append(analyticsNode("span", "", label), analyticsNode("strong", "", analyticsFactText(summary[key], unit, compact)), change);
-    target.appendChild(card);
-  });
-  renderAnalyticsEfficiency(el("analytics-rolling-efficiency"), summary, dates.length);
+  // Vue owns this read-only rollup; the native page still owns the overview
+  // request and the selectable 7-day / monthly charts that follow it.
+  if (window.PetrolAnalyticsRolling) window.PetrolAnalyticsRolling.render(payload);
 }
 
 function analyticsMonthLabel(value) {
@@ -2659,6 +3338,17 @@ function renderAnalyticsMonthlySelection(month) {
   const rows = analyticsOverviewPayload && Array.isArray(analyticsOverviewPayload.monthly_series) ? analyticsOverviewPayload.monthly_series : [];
   const row = rows.find((item) => item.month === month && item.has_data);
   if (!target) return;
+  const model = row ? {
+    empty: false,
+    title: row.month,
+    items: [
+      `实收 ${analyticsFactText(row.paid_amount, "元", true)}`,
+      `销量 ${analyticsFactText(row.volume_liters, "升", false)}`,
+      `订单 ${analyticsFactText(row.fuel_order_count, "笔", false)}`,
+      `${Number(row.business_day_count || 0)} 个业务日`,
+    ],
+  } : { empty: true, emptyText: "点击月份查看该月统计；断点表示该月没有业务数据", title: "", items: [] };
+  if (typeof window !== "undefined" && window.PetrolAnalyticsSelectionSummary?.render?.("analytics-monthly-selection", model)) return;
   target.textContent = "";
   if (!row) {
     target.textContent = "点击月份查看该月统计；断点表示该月没有业务数据";
@@ -2679,21 +3369,7 @@ function renderAnalyticsMonthlyTrend(payload) {
   const rows = Array.isArray(payload.monthly_series) ? payload.monthly_series : [];
   const valid = rows.filter((row) => row.has_data && Number.isFinite(Number(row[analyticsMonthlyMetric])));
   const meta = ANALYTICS_TREND_METRICS[analyticsMonthlyMetric] || ANALYTICS_TREND_METRICS.paid_amount;
-  target.textContent = "";
-  if (!valid.length) {
-    analyticsSetState(target, "analytics-monthly-chart", "empty-state", "暂无月度趋势", "有订单月份会显示在这里");
-    renderAnalyticsMonthlySelection("");
-    return;
-  }
-  target.className = "analytics-monthly-chart";
-  target.dataset.metric = analyticsMonthlyMetric;
   const maximum = Math.max(...valid.map((row) => Number(row[analyticsMonthlyMetric])), 1);
-  const chart = analyticsNode("div", "analytics-monthly-plot");
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  svg.setAttribute("viewBox", "0 0 1100 270");
-  svg.setAttribute("preserveAspectRatio", "none");
-  svg.setAttribute("role", "img");
-  svg.setAttribute("aria-label", `最近 12 个月${meta.label}趋势，单位${meta.unit}`);
   const points = rows.map((row, index) => ({
     row,
     x: 35 + index * (1030 / Math.max(rows.length - 1, 1)),
@@ -2706,6 +3382,39 @@ function renderAnalyticsMonthlyTrend(payload) {
     path += `${drawing ? " L" : " M"} ${point.x.toFixed(1)} ${point.y.toFixed(1)}`;
     drawing = true;
   });
+  const monthlyModel = {
+    empty: !valid.length,
+    unit: meta.unit,
+    ariaLabel: `最近 12 个月${meta.label}趋势，单位${meta.unit}`,
+    path: path.trim(),
+    points: points.map((point) => ({ month: point.row.month, x: point.x.toFixed(1), y: point.y === null ? "" : point.y.toFixed(1), hasData: point.y !== null, selected: point.row.month === analyticsSelectedMonth })),
+    labels: points.map((point) => ({
+      month: point.row.month,
+      label: analyticsMonthLabel(point.row.month),
+      hasData: Boolean(point.row.has_data),
+      selected: point.row.month === analyticsSelectedMonth,
+      title: point.row.has_data ? `${point.row.month}：${money.format(Number(point.row[analyticsMonthlyMetric]))} ${meta.unit}` : "",
+    })),
+  };
+  if (typeof window !== "undefined" && window.PetrolAnalyticsMonthlyChart?.render?.(monthlyModel)) {
+    renderAnalyticsMonthlySelection(analyticsSelectedMonth);
+    return;
+  }
+  target.textContent = "";
+  if (!valid.length) {
+    analyticsSetState(target, "analytics-monthly-chart", "empty-state", "暂无月度趋势", "有订单月份会显示在这里");
+    renderAnalyticsMonthlySelection("");
+    return;
+  }
+  target.className = "analytics-monthly-chart";
+  target.dataset.metric = analyticsMonthlyMetric;
+
+  const chart = analyticsNode("div", "analytics-monthly-plot");
+  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  svg.setAttribute("viewBox", "0 0 1100 270");
+  svg.setAttribute("preserveAspectRatio", "none");
+  svg.setAttribute("role", "img");
+  svg.setAttribute("aria-label", `最近 12 个月${meta.label}趋势，单位${meta.unit}`);
   const line = document.createElementNS("http://www.w3.org/2000/svg", "path");
   line.setAttribute("d", path.trim());
   line.setAttribute("class", "analytics-monthly-line");
@@ -2785,6 +3494,16 @@ function analyticsIsAbort(error) {
 
 function analyticsSetState(target, baseClass, stateClass, title, note) {
   if (!target) return;
+  // These roots are owned by Vue after their first render.  Clearing them here
+  // removes Vue's anchors, so a later component update/unmount can no longer
+  // reconcile the tree.  Keep the native renderer as the compatibility
+  // fallback, but ask the island to transition its own state when available.
+  if (typeof window !== "undefined") {
+    if (target.id === "analytics-trend-chart" && window.PetrolAnalyticsTrendChart?.setState?.(title, note)) return;
+    if (target.id === "analytics-monthly-chart" && window.PetrolAnalyticsMonthlyChart?.setState?.(title, note)) return;
+    if ((target.id === "analytics-oil-breakdown" || target.id === "analytics-payment-chart")
+      && window.PetrolAnalyticsDonut?.setState?.(target.id, title, note)) return;
+  }
   target.className = `${baseClass} ${stateClass || ""}`.trim();
   target.textContent = "";
   target.append(analyticsNode("strong", "", title), analyticsNode("span", "", note));
@@ -2798,48 +3517,40 @@ function analyticsRetryButton(scope) {
 }
 
 function renderAnalyticsLoading() {
-  if (el("analytics-quality-status")) el("analytics-quality-status").textContent = "正在加载…";
+  if (window.PetrolAnalyticsToday) window.PetrolAnalyticsToday.setLoading();
+  if (window.PetrolAnalyticsRolling) window.PetrolAnalyticsRolling.setLoading();
+  if (window.PetrolAnalyticsTrendDetails) window.PetrolAnalyticsTrendDetails.setLoading();
+  if (window.PetrolAnalyticsQualityPanel) window.PetrolAnalyticsQualityPanel.setLoading();
   if (el("analytics-scope-text")) el("analytics-scope-text").textContent = "分析范围：正在读取";
   if (el("analytics-scope-status")) el("analytics-scope-status").textContent = "正在加载";
-  ["analytics-today-revenue-value", "analytics-today-volume-value", "analytics-today-orders-value", "analytics-today-recharge-value", "analytics-revenue-total", "analytics-oil-total", "analytics-payment-total"].forEach((id) => {
+  ["analytics-oil-total", "analytics-payment-total"].forEach((id) => {
     if (el(id)) el(id).textContent = "—";
   });
-  analyticsSetState(el("analytics-today-efficiency"), "analytics-efficiency-grid", "empty-state", "正在加载", "");
-  analyticsSetState(el("analytics-revenue-mix"), "analytics-revenue-mix", "empty-state", "正在加载", "");
-  analyticsSetState(el("analytics-rolling-kpis"), "analytics-rolling-kpi-grid", "empty-state", "正在加载", "");
-  analyticsSetState(el("analytics-rolling-efficiency"), "analytics-efficiency-grid", "empty-state", "正在加载", "");
   analyticsSetState(el("analytics-trend-chart"), "analytics-trend-chart", "empty-state", "正在加载", "");
   analyticsSetState(el("analytics-monthly-chart"), "analytics-monthly-chart", "empty-state", "正在加载", "");
   analyticsSetState(el("analytics-oil-breakdown"), "analytics-large-donut", "empty-state", "正在加载", "");
   analyticsSetState(el("analytics-payment-chart"), "analytics-large-donut", "empty-state", "正在加载", "");
-  analyticsSetState(el("analytics-quality-bar"), "analytics-quality-bar", "empty-state", "正在加载", "");
-  analyticsSetState(el("analytics-summary-grid"), "analytics-summary-grid", "empty-state", "正在加载", "");
-  analyticsSetState(el("analytics-comparison"), "analytics-comparison-grid", "empty-state", "正在加载", "");
-  if (el("analytics-attention-facts")) el("analytics-attention-facts").textContent = "";
   if (el("analytics-customer-metrics")) el("analytics-customer-metrics").textContent = "";
-  if (el("analytics-trend-selection")) el("analytics-trend-selection").textContent = "点击柱状图查看该业务日统计";
-  if (el("analytics-monthly-selection")) el("analytics-monthly-selection").textContent = "点击月份查看该月统计";
+  renderAnalyticsTrendSelection("");
+  renderAnalyticsMonthlySelection("");
   renderCustomerActionTabs(null);
 }
 
 function renderAnalyticsOverviewError(error) {
-  if (el("analytics-quality-status")) el("analytics-quality-status").textContent = "加载失败";
+  if (window.PetrolAnalyticsToday) window.PetrolAnalyticsToday.setError(friendlyErrorMessage(error));
+  if (window.PetrolAnalyticsRolling) window.PetrolAnalyticsRolling.setError(friendlyErrorMessage(error));
+  if (window.PetrolAnalyticsTrendDetails) window.PetrolAnalyticsTrendDetails.setError(friendlyErrorMessage(error));
+  if (window.PetrolAnalyticsQualityPanel) window.PetrolAnalyticsQualityPanel.setError(friendlyErrorMessage(error));
   if (el("analytics-scope-status")) el("analytics-scope-status").textContent = "加载失败";
   analyticsSetState(el("analytics-trend-chart"), "analytics-trend-chart", "empty-state", "加载失败", "请点击重试");
   analyticsSetState(el("analytics-monthly-chart"), "analytics-monthly-chart", "empty-state", "加载失败", "请点击重试");
   analyticsSetState(el("analytics-rolling-kpis"), "analytics-rolling-kpi-grid", "empty-state", "加载失败", "请点击重试");
   analyticsSetState(el("analytics-oil-breakdown"), "analytics-large-donut", "empty-state", "加载失败", "请点击重试");
   analyticsSetState(el("analytics-payment-chart"), "analytics-large-donut", "empty-state", "加载失败", "请点击重试");
-  const bar = el("analytics-quality-bar");
-  if (bar) {
-    analyticsSetState(bar, "analytics-quality-bar", "empty-state", "经营分析加载失败", friendlyErrorMessage(error));
-    bar.appendChild(analyticsRetryButton("overview"));
-  }
 }
 
 function renderAnalyticsQuality(payload) {
   const quality = payload.data_quality || {};
-  const bar = el("analytics-quality-bar");
   const recentDates = Array.isArray(quality.recent_dates) ? quality.recent_dates : [];
   if (el("analytics-scope-text")) {
     el("analytics-scope-text").textContent = `分析范围：最近 ${recentDates.length} 个有订单业务日 · 截至 ${quality.cutoff || "—"}`;
@@ -2852,17 +3563,12 @@ function renderAnalyticsQuality(payload) {
     el("analytics-scope-status").classList.toggle("warning", recentMissing > 0);
   }
   if (!quality.confirmed_day_count) {
-    if (bar) analyticsSetState(bar, "analytics-quality-bar", "empty-state", "暂无订单业务日", "导入订单明细后生成经营分析。");
+    if (window.PetrolAnalyticsToday) window.PetrolAnalyticsToday.render(payload);
+    if (window.PetrolAnalyticsRolling) window.PetrolAnalyticsRolling.render(payload);
+    if (window.PetrolAnalyticsQualityPanel) window.PetrolAnalyticsQualityPanel.render({ hasData: false, attentionItems: [] });
     return;
   }
-  if (el("analytics-quality-status")) {
-    el("analytics-quality-status").textContent = "订单数据";
-  }
-  if (bar) {
-    bar.className = "analytics-quality-bar";
-    bar.textContent = "";
-  }
-  const items = [
+  const qualityItems = [
     ["截止业务日", quality.cutoff || "—"],
     ["纳入统计业务日", `${quality.confirmed_day_count} 天`],
     ["统计口径", "有订单即纳入"],
@@ -2870,57 +3576,35 @@ function renderAnalyticsQuality(payload) {
     ["近期缺失业务日", `${Number(quality.recent_missing_count || 0)} 天`],
     ["客户识别覆盖率", quality.identified_coverage_rate == null ? "—" : `${(Number(quality.identified_coverage_rate) * 100).toFixed(2)}%`],
   ];
-  if (bar) {
-    items.forEach(([label, value]) => {
-      const chip = analyticsNode("div", "analytics-quality-item");
-      chip.append(analyticsNode("span", "analytics-quality-label", label), analyticsNode("strong", "", value));
-      bar.appendChild(chip);
-    });
-    const missing = Array.isArray(quality.recent_missing_dates) ? quality.recent_missing_dates : [];
-    if (missing.length) bar.appendChild(analyticsNode("p", "analytics-quality-missing", `近期缺失日期：${missing.join("、")}`));
-    if (!quality.sample_sufficient) {
-      bar.appendChild(analyticsNode("p", "analytics-sample-warning", "少于 14 个有订单业务日，暂不计算区间环比和流失客户。"));
-    }
-  }
-  const attention = el("analytics-attention-facts");
-  if (attention) {
-    attention.textContent = "";
-    [
+  const attentionItems = [
       ["统计范围", "有订单即纳入", ""],
       ["近期缺失业务日", Number(quality.recent_missing_count || 0), "天"],
       ["区间对比", quality.sample_sufficient ? "可用" : "数据不足", ""],
-    ].forEach(([label, value, unit]) => {
-      const row = analyticsNode("div", "analytics-attention-row");
-      row.append(analyticsNode("span", "", label), analyticsNode("strong", "", `${value}${unit}`));
-      if ((typeof value === "number" && value > 0) || value === "数据不足") row.classList.add("warning");
-      attention.appendChild(row);
-    });
-  }
+    ].map(([label, value, unit]) => ({ label, value: `${value}${unit}`, warning: (typeof value === "number" && value > 0) || value === "数据不足" }));
+  if (window.PetrolAnalyticsQualityPanel) window.PetrolAnalyticsQualityPanel.render({
+    hasData: true,
+    qualityItems: qualityItems.map(([label, value]) => ({ label, value })),
+    attentionItems,
+    missingDates: (quality.recent_missing_dates || []).join("、"),
+    sampleWarning: !quality.sample_sufficient,
+  });
 }
 
 function renderAnalyticsSummary(payload) {
-  const grid = el("analytics-summary-grid");
   const quality = payload.data_quality || {};
   if (!quality.confirmed_day_count) {
-    if (grid) analyticsSetState(grid, "analytics-summary-grid", "empty-state", "暂无数据", "请先导入订单明细");
+    renderAnalyticsTrendDetails(payload);
     analyticsSetState(el("analytics-trend-chart"), "analytics-trend-chart", "empty-state", "暂无数据", "请先导入订单明细");
     analyticsSetState(el("analytics-oil-breakdown"), "analytics-large-donut", "empty-state", "暂无数据", "请先导入订单明细");
     analyticsSetState(el("analytics-payment-chart"), "analytics-large-donut", "empty-state", "暂无数据", "请先导入订单明细");
     analyticsSetState(el("analytics-monthly-chart"), "analytics-monthly-chart", "empty-state", "暂无数据", "请先导入订单明细");
-    analyticsSetState(el("analytics-rolling-kpis"), "analytics-rolling-kpi-grid", "empty-state", "暂无数据", "请先导入订单明细");
-    if (el("analytics-current-date")) el("analytics-current-date").textContent = quality.cutoff || "—";
     return;
   }
   renderAnalyticsToday(payload);
   renderAnalyticsRollingOverview(payload);
   renderAnalyticsMonthlyTrend(payload);
-  const recentDates = quality.recent_dates || [];
-  if (el("analytics-summary-note")) {
-    el("analytics-summary-note").textContent = `最近 ${recentDates.length} 个有订单业务日${quality.sample_sufficient ? "" : " · 样本不足，仅供观察"}`;
-  }
   const summary = payload.recent_summary || {};
   const currentDate = payload.current_business_date || quality.cutoff || "—";
-  if (el("analytics-current-date")) el("analytics-current-date").textContent = currentDate;
   if (el("analytics-structure-date")) el("analytics-structure-date").textContent = `${currentDate} 数据`;
   if (el("analytics-revenue-value")) el("analytics-revenue-value").textContent = analyticsFactText(summary.paid_amount, "元", true);
   if (el("analytics-volume-value")) el("analytics-volume-value").textContent = analyticsFactText(summary.volume_liters, "升", false);
@@ -2930,17 +3614,7 @@ function renderAnalyticsSummary(payload) {
   renderAnalyticsTrend(el("analytics-trend-chart"), payload.daily_series, analyticsActiveMetric);
   renderAnalyticsTrendSelection(analyticsSelectedTrendDate);
 
-  if (grid) {
-    const keys = ["paid_amount", "fuel_paid_amount", "recharge_amount", "store_amount", "discount_amount", "average_ticket"];
-    grid.className = "analytics-summary-grid";
-    grid.textContent = "";
-    keys.forEach((key) => {
-      const meta = ANALYTICS_METRIC_LABELS[key];
-      const card = analyticsNode("div", "analytics-summary-item");
-      card.append(analyticsNode("span", "analytics-summary-label", meta.label), analyticsNode("strong", "", analyticsMetricText(key, summary[key])));
-      grid.appendChild(card);
-    });
-  }
+  renderAnalyticsTrendDetails(payload);
 
   const breakdowns = payload.fact_breakdowns || {};
   const oilTotal = (breakdowns.oil || []).reduce((sum, row) => sum + Number(row.volume_liters || 0), 0);
@@ -2957,43 +3631,55 @@ function renderAnalyticsSummary(payload) {
 }
 
 function renderAnalyticsComparison(payload) {
-  const target = el("analytics-comparison");
-  if (!target) return;
+  renderAnalyticsTrendDetails(payload);
+}
+
+function analyticsTrendSummaryItems(summary) {
+  return ["paid_amount", "fuel_paid_amount", "recharge_amount", "store_amount", "discount_amount", "average_ticket"].map((key) => ({
+    label: ANALYTICS_METRIC_LABELS[key].label,
+    value: analyticsMetricText(key, summary[key]),
+  }));
+}
+
+function renderAnalyticsTrendDetails(payload) {
+  if (!window.PetrolAnalyticsTrendDetails) return;
   const quality = payload.data_quality || {};
   const comparison = payload.comparison || {};
-  if (el("analytics-comparison-note")) {
-    el("analytics-comparison-note").textContent = `最近 ${(quality.recent_dates || []).length} 个 vs 此前 ${(quality.previous_dates || []).length} 个有订单业务日`;
-  }
+  const summaryItems = quality.confirmed_day_count ? analyticsTrendSummaryItems(payload.recent_summary || {}) : [];
+  const comparisonNote = `最近 ${(quality.recent_dates || []).length} 个 vs 此前 ${(quality.previous_dates || []).length} 个有订单业务日`;
   if (!quality.sample_sufficient) {
-    analyticsSetState(target, "analytics-comparison-grid", "empty-state", "暂不计算区间对比", "至少需要 14 个有订单业务日。");
+    window.PetrolAnalyticsTrendDetails.render({
+      summaryItems,
+      summaryNote: quality.confirmed_day_count ? "当前数据不足以判断区间变化" : "请先导入订单明细",
+      comparisonTitle: "暂不计算区间对比",
+      comparisonNote: "至少需要 14 个有订单业务日。",
+      comparisonItems: [],
+    });
     return;
   }
   const keys = Object.keys(ANALYTICS_METRIC_LABELS).filter((key) => comparison[key]);
   if (!keys.length) {
-    analyticsSetState(target, "analytics-comparison-grid", "empty-state", "暂无可对比数据", "需要至少一个有订单业务日。");
+    window.PetrolAnalyticsTrendDetails.render({ summaryItems, comparisonTitle: "暂无可对比数据", comparisonNote: "需要至少一个有订单业务日。", comparisonItems: [] });
     return;
   }
-  target.className = "analytics-comparison-grid";
-  target.textContent = "";
-  keys.forEach((key) => {
+  const comparisonItems = keys.map((key) => {
     const meta = ANALYTICS_METRIC_LABELS[key];
     const change = comparison[key] || {};
-    const row = analyticsNode("div", "analytics-comparison-row");
-    row.appendChild(analyticsNode("strong", "analytics-comparison-label", meta.label));
-    row.appendChild(analyticsNode("span", "", `本期 ${analyticsMetricText(key, change.recent)}`));
-    row.appendChild(analyticsNode("span", "", `前期 ${analyticsMetricText(key, change.previous)}`));
     let changeText = "—";
     if (change.absolute_change !== null && change.absolute_change !== undefined) {
       const absolute = key === "discount_rate" ? `${(Number(change.absolute_change) * 100).toFixed(2)} 个百分点` : `${money.format(Number(change.absolute_change))} ${meta.unit}`.trim();
       const relative = change.relative_change === null || change.relative_change === undefined ? "" : `（${(Number(change.relative_change) * 100).toFixed(2)}%）`;
       changeText = `${Number(change.absolute_change) > 0 ? "+" : ""}${absolute}${relative}`;
     }
-    const changeNode = analyticsNode("span", "analytics-comparison-change", changeText);
-    if (Number(change.absolute_change) > 0) changeNode.classList.add("up");
-    if (Number(change.absolute_change) < 0) changeNode.classList.add("down");
-    row.appendChild(changeNode);
-    target.appendChild(row);
+    return {
+      label: meta.label,
+      recent: analyticsMetricText(key, change.recent),
+      previous: analyticsMetricText(key, change.previous),
+      change: changeText,
+      changeClass: Number(change.absolute_change) > 0 ? "up" : (Number(change.absolute_change) < 0 ? "down" : ""),
+    };
   });
+  window.PetrolAnalyticsTrendDetails.render({ summaryItems, comparisonNote, comparisonItems });
 }
 
 function renderAnalyticsInsights(payload) {
@@ -3016,8 +3702,20 @@ function renderAnalyticsInsights(payload) {
 function renderCustomerActionTabs(summary) {
   const target = el("customer-action-tabs");
   if (!target) return;
-  target.textContent = "";
-  PetrolAnalyticsUI.ACTIONS.forEach((definition) => {
+  const tabItems = PetrolAnalyticsUI.ACTIONS.map((definition) => {
+    const info = (summary || {})[definition.key] || {};
+    const active = analyticsV2.actionType === definition.key;
+    return {
+      key: definition.key,
+      label: definition.label,
+      active,
+      unavailable: info.available === false,
+      count: info.available === false ? "暂不可判断" : `${Number(info.recommended_count || 0)} 位`,
+    };
+  });
+  if (!window.PetrolCustomerWorkbench || !window.PetrolCustomerWorkbench.renderTabs(tabItems)) {
+    target.textContent = "";
+    PetrolAnalyticsUI.ACTIONS.forEach((definition) => {
     const info = (summary || {})[definition.key] || {};
     const active = analyticsV2.actionType === definition.key;
     const button = analyticsNode("button", `customer-action-tab${active ? " active" : ""}${info.available === false ? " unavailable" : ""}`);
@@ -3025,45 +3723,36 @@ function renderCustomerActionTabs(summary) {
     button.dataset.customerAction = definition.key;
     button.setAttribute("role", "tab");
     button.setAttribute("aria-selected", active ? "true" : "false");
-    button.append(analyticsNode("strong", "", definition.label), analyticsNode("span", "", info.available === false ? "暂不可判断" : `${Number(info.recommended_count || 0)} 位`));
+    const count = info.available === false ? "暂不可判断" : `${Number(info.recommended_count || 0)} 位`;
+    button.append(analyticsNode("strong", "", definition.label), analyticsNode("span", "", count));
     target.appendChild(button);
-  });
+    });
+  }
   const selected = (summary || {})[analyticsV2.actionType] || {};
   const intro = el("customer-action-intro");
   if (intro) {
     intro.textContent = "";
-    intro.append(analyticsNode("strong", "", selected.goal || ""), analyticsNode("span", "", selected.available === false ? selected.message : `从 ${Number(selected.candidate_count || 0)} 位候选中，优先推荐 ${Number(selected.recommended_count || 0)} 位。`));
+    intro.append(analyticsNode("strong", "", selected.goal || "当前分组暂无行动说明"), analyticsNode("span", "", selected.available === false ? selected.message : `候选 ${Number(selected.candidate_count || 0)} 位，当前推荐 ${Number(selected.recommended_count || 0)} 位。`));
   }
-  if (el("customer-action-rule")) el("customer-action-rule").textContent = selected.rule || "";
+  if (el("customer-action-rule")) el("customer-action-rule").textContent = selected.rule || "当前数据不足，暂不能判断该分组。";
 }
 
 function renderAnalyticsTemporary(payload) {
-  const target = el("analytics-temporary");
-  const card = el("analytics-temporary-card");
-  if (!target) return;
+  if (!window.PetrolAnalyticsTemporaryObservation) return;
   const observation = payload.temporary_observations || {};
   const dates = Array.isArray(observation.dates) ? observation.dates : [];
   if (!dates.length) {
-    if (card) card.hidden = true;
+    window.PetrolAnalyticsTemporaryObservation.render(null);
     return;
   }
-  if (card) card.hidden = false;
-  target.className = "analytics-temporary";
-  target.textContent = "";
-  target.appendChild(analyticsNode("p", "analytics-temporary-message", observation.message || ""));
-  const metrics = analyticsNode("div", "analytics-temporary-metrics");
-  [
+  const items = [
     ["业务日", dates.join("、")],
     ["油品实收", analyticsMetricText("fuel_paid_amount", observation.fuel_paid_amount)],
     ["油品订单数", analyticsMetricText("fuel_order_count", observation.fuel_order_count)],
     ["加油量", analyticsMetricText("volume_liters", observation.volume_liters)],
     ["充值金额", analyticsMetricText("recharge_amount", observation.recharge_amount)],
-  ].forEach(([label, value]) => {
-    const item = analyticsNode("div", "analytics-temporary-item");
-    item.append(analyticsNode("span", "", label), analyticsNode("strong", "", value));
-    metrics.appendChild(item);
-  });
-  target.appendChild(metrics);
+  ].map(([label, value]) => ({ label, value }));
+  window.PetrolAnalyticsTemporaryObservation.render({ message: observation.message || "", items });
 }
 
 function renderAnalyticsOverview(payload) {
@@ -3083,16 +3772,8 @@ function renderAnalyticsOverview(payload) {
   }
   const intelligence = payload.customer_intelligence || {};
   const model = intelligence.model || {};
-  const summary = intelligence.action_summary || {};
+  const summary = { ...(intelligence.action_summary || {}), __total: Number(model.personal_customer_count || 0) };
   renderCustomerActionTabs(summary);
-  const followUpCount = Object.values(summary).reduce((total, item) => total + (item.available === false ? 0 : Number(item.recommended_count || 0)), 0);
-  const facts = el("customer-overview-facts");
-  if (facts) {
-    facts.textContent = "";
-    [["观察窗口", `${Number(model.action_window_business_days || 0)} 个业务日`], ["本周建议跟进", `${followUpCount} 位`], ["可促进复购", `${Number(summary.repurchase?.recommended_count || 0)} 位`], ["重点维护", `${Number(summary.maintain?.recommended_count || 0)} 位`], ["流失判断", summary.churn?.available === false ? "暂不可判断" : `${Number(summary.churn?.recommended_count || 0)} 位`]].forEach(([label, value]) => {
-      const item = analyticsNode("div", "customer-overview-fact"); item.append(analyticsNode("span", "", label), analyticsNode("strong", "", value)); facts.appendChild(item);
-    });
-  }
   if (el("customer-sample-note")) el("customer-sample-note").textContent = `最近 ${Number(model.action_window_business_days || 0)} 个有订单业务日：${model.action_window_from || "—"} 至 ${model.action_window_to || "—"}。${model.sample_message || ""}`;
   const platformEntry = el("customer-platform-entry");
   if (platformEntry) { const count = platformEntry.querySelector("strong"); if (count) count.textContent = String(Number(intelligence.platform_account_count || 0)); }
@@ -3101,23 +3782,26 @@ function renderAnalyticsOverview(payload) {
 function renderAnalyticsCustomerListMessage(title, note) {
   const list = el("analytics-customer-list");
   if (!list) return;
+  if (typeof window !== "undefined" && window.PetrolCustomerWorkbench && window.PetrolCustomerWorkbench.renderList({ items: [], emptyTitle: title, emptyNote: note || "" })) return true;
   list.textContent = "";
   const card = analyticsNode("div", "analytics-customer-empty empty-state");
   card.append(analyticsNode("strong", "", title), analyticsNode("span", "", note || ""));
   list.appendChild(card);
+  return false;
 }
 
 function renderAnalyticsCustomersLoading() {
   if (el("analytics-customers-status")) el("analytics-customers-status").textContent = "正在加载客户名单…";
   renderAnalyticsCustomerListMessage("正在加载", "客户名单读取中。");
   const detail = el("customer-detail-content");
-  if (detail) { detail.textContent = ""; detail.append(analyticsNode("div", "analytics-customer-empty empty-state", "正在读取客户详情…")); }
+  if (detail) { disposeCustomerDetailVue(); detail.textContent = ""; detail.append(analyticsNode("div", "analytics-customer-empty empty-state", "正在读取客户详情…")); }
 }
 
 function renderAnalyticsCustomersError(error) {
   if (el("analytics-customers-status")) el("analytics-customers-status").textContent = "客户名单加载失败";
   const list = el("analytics-customer-list");
   if (list) {
+    if (typeof window !== "undefined" && window.PetrolCustomerWorkbench && window.PetrolCustomerWorkbench.renderList({ items: [], emptyTitle: "客户名单加载失败", emptyNote: friendlyErrorMessage(error), retryAction: "customers" })) return;
     renderAnalyticsCustomerListMessage("客户名单加载失败", friendlyErrorMessage(error));
     const card = list.firstElementChild;
     if (card) card.appendChild(analyticsRetryButton("customers"));
@@ -3130,11 +3814,23 @@ function customerSummaryMetric(label, value) {
   return item;
 }
 
+// Customer detail is assembled from several small Vue islands.  The legacy
+// renderer still replaces the detail body between customers, so explicitly
+// unmount the islands while their DOM anchors are present before that happens.
+function disposeCustomerDetailVue() {
+  if (typeof window === "undefined") return;
+  [
+    "PetrolCustomerProfile",
+    "PetrolCustomerRecommendation",
+    "PetrolCustomerRfm",
+    "PetrolCustomerFollowupSummary",
+    "PetrolCustomerDetailData",
+    "PetrolCustomerTrend",
+    "PetrolCustomerFollowupHistory",
+  ].forEach((name) => window[name]?.dispose?.());
+}
+
 function updateCustomerDetailNavigation(items) {
-  const index = items.findIndex((item) => String(item.customer_id) === String(analyticsV2.selectedCustomerId));
-  if (el("customer-detail-position")) el("customer-detail-position").textContent = index >= 0 ? `${index + 1} / ${items.length}` : `— / ${items.length || "—"}`;
-  if (el("customer-previous")) el("customer-previous").disabled = index <= 0;
-  if (el("customer-next")) el("customer-next").disabled = index < 0 || index >= items.length - 1;
   const workspace = el("customer-master-detail");
   if (workspace) workspace.classList.toggle("mobile-detail-open", analyticsV2.mobileDetailOpen);
 }
@@ -3143,27 +3839,46 @@ function renderAnalyticsCustomers(payload) {
   const list = el("analytics-customer-list");
   if (!list) return;
   const items = Array.isArray(payload.items) ? payload.items : [];
-  const total = payload.total == null ? items.length : Number(payload.total || 0);
+  const summary = payload.summary || {};
+  const total = Number(summary.candidate_count == null ? items.length : summary.candidate_count || 0);
   analyticsCustomersPayload = payload;
-  const viewLabel = payload.summary?.label || PetrolAnalyticsUI.actionLabel(analyticsV2.actionType);
-  if (el("analytics-customers-status")) el("analytics-customers-status").textContent = payload.summary?.available === false ? "暂不可判断" : `${viewLabel} ${total} 位`;
+  const viewLabel = PetrolAnalyticsUI.actionLabel(analyticsV2.actionType) || "推荐名单";
+  if (el("analytics-customers-status")) el("analytics-customers-status").textContent = summary.available === false ? `${viewLabel} · 暂不可判断` : `${viewLabel} · 推荐 ${items.length} 位${total > items.length ? `（候选 ${total} 位）` : ""}`;
+  const listModel = {
+    items: items.map((item) => ({
+      customerId: item.customer_id,
+      selected: analyticsV2.selectedCustomerId === item.customer_id,
+      identity: item.customer_id || "未命名客户",
+      plate: item.plate || "车牌未记录",
+      tags: (item.fact_tag_labels || []).slice(0, 2).join(" · ") || item.rfm_segment_label || "分群待判断",
+      lastVisit: `最近到站 ${item.last_business_date || "—"}`,
+      total: `累计 ${Number(item.orders || 0)} 次 · ${money.format(Number(item.fuel_paid_amount || 0))} 元`,
+    })),
+    emptyTitle: summary.available === false ? "当前暂不可判断" : "当前分组暂无推荐",
+    emptyNote: summary.message || "可切换其他推荐分组查看。查询指定客户请使用手机号查询。",
+  };
+  if (window.PetrolCustomerWorkbench && window.PetrolCustomerWorkbench.renderList(listModel)) {
+    updateCustomerDetailNavigation(items);
+    return;
+  }
   list.textContent = "";
-  if (payload.summary?.available === false) {
-    renderAnalyticsCustomerListMessage("当前还不能可靠判断", payload.summary.message || "历史数据不足。");
-  } else if (!items.length) {
-    renderAnalyticsCustomerListMessage("本周暂无建议跟进客户", "随着业务日数据增加，名单会自动更新。");
+  if (!items.length) {
+    renderAnalyticsCustomerListMessage(summary.available === false ? "当前暂不可判断" : "当前分组暂无推荐", summary.message || "可切换其他推荐分组查看。查询指定客户请使用手机号查询。" );
   } else {
-    items.forEach((item, index) => {
+    items.forEach((item) => {
       const selected = analyticsV2.selectedCustomerId === item.customer_id;
       const button = analyticsNode("button", `customer-nav-item${selected ? " selected" : ""}`);
       button.type = "button"; button.dataset.analyticsCustomerId = item.customer_id;
       button.setAttribute("role", "option"); button.setAttribute("aria-selected", selected ? "true" : "false");
       const top = analyticsNode("span", "customer-nav-top");
-      top.append(analyticsNode("b", "", `${index + 1}. ${item.customer_id}`), analyticsNode("small", "", analyticsV2.viewedCustomerIds[item.customer_id] ? "✓ 已查看" : `${index + 1} / ${items.length}`));
+      const identity = item.customer_id || "未命名客户";
+      top.append(analyticsNode("b", "", identity));
       button.appendChild(top);
-      if (item.action_type === "repurchase") button.appendChild(analyticsNode("span", "customer-nav-fact", `首次 ${item.first_business_date || "—"} · ${money.format(Number(item.max_order_amount || 0))} 元`));
-      else if (item.action_type === "churn") button.appendChild(analyticsNode("span", "customer-nav-fact", `已 ${Number(item.recency_days || 0)} 天未到站 · 历史 ${money.format(Number(item.fuel_paid_amount || 0))} 元`));
-      else button.appendChild(analyticsNode("span", "customer-nav-fact", `${Number(item.active_days || 0)} 个活跃日 · ${money.format(Number(item.fuel_paid_amount || 0))} 元`));
+      const meta = analyticsNode("span", "customer-nav-meta");
+      meta.append(analyticsNode("span", "", item.plate || "车牌未记录"), analyticsNode("span", "", (item.fact_tag_labels || []).slice(0, 2).join(" · ") || item.rfm_segment_label || "分群待判断"));
+      const fact = analyticsNode("span", "customer-nav-fact");
+      fact.append(analyticsNode("span", "", `最近到站 ${item.last_business_date || "—"}`), analyticsNode("span", "", `累计 ${Number(item.orders || 0)} 次 · ${money.format(Number(item.fuel_paid_amount || 0))} 元`));
+      button.append(meta, fact);
       list.appendChild(button);
     });
   }
@@ -3173,10 +3888,25 @@ function renderAnalyticsCustomers(payload) {
 function loadAnalyticsCustomers() {
   renderAnalyticsCustomersLoading();
   const scope = analyticsBeginScope("customers");
+  if (!analyticsV2.actionType) {
+    renderAnalyticsCustomerListMessage("暂无推荐分组", "当前没有可用的推荐名单。");
+    return;
+  }
   fetchJson(`/api/analytics/customer-actions?${PetrolAnalyticsUI.buildActionQuery(analyticsV2)}`, scope.options)
     .then((payload) => {
       if (!PetrolAnalyticsUI.isCurrentRequest(analyticsV2, "customers", scope.token)) return;
       const items = Array.isArray(payload.items) ? payload.items : [];
+      if (!items.length) {
+        analyticsV2.selectedCustomerId = "";
+        const detail = el("customer-detail-content");
+        if (detail) {
+          disposeCustomerDetailVue();
+          detail.textContent = "";
+          const empty = analyticsNode("div", "analytics-customer-empty empty-state");
+          empty.append(analyticsNode("strong", "", "当前分组暂无推荐"), analyticsNode("span", "", "可切换其他推荐分组，或使用手机号查询指定客户。"));
+          detail.appendChild(empty);
+        }
+      }
       if (items.length && !items.some((item) => String(item.customer_id) === String(analyticsV2.selectedCustomerId))) {
         PetrolAnalyticsUI.selectCustomer(analyticsV2, items[0].customer_id);
         analyticsV2.mobileDetailOpen = false;
@@ -3192,35 +3922,85 @@ function loadAnalyticsCustomers() {
 }
 
 function renderCustomerLookupRows(target, items, emptyMessage) {
+  const model = {
+    emptyMessage,
+    items: (Array.isArray(items) ? items : []).map((item, index) => ({
+      key: `${item.customer_id || item.phone || "customer"}-${index}`,
+      identity: item.customer_id || maskCustomerPhone(item.phone) || "未命名客户",
+      contact: `${maskCustomerPhone(item.phone) || "手机号未记录"}${item.plate ? ` · ${item.plate}` : ""}`,
+      facts: `最近到站 ${item.last_business_date || "—"} · 累计 ${Number(item.orders || 0)} 次 · ${money.format(Number(item.fuel_paid_amount || 0))} 元`,
+    })),
+  };
+  if (typeof window !== "undefined" && window.PetrolCustomerLookupResults?.render?.(target.id, model)) return;
   target.textContent = "";
   if (!items.length) {
     const empty = analyticsNode("div", "analytics-customer-empty empty-state");
     empty.append(analyticsNode("strong", "", emptyMessage)); target.appendChild(empty); return;
   }
   items.forEach((item) => {
-    const row = analyticsNode("article", "analytics-customer-row");
-    const summary = analyticsNode("div", "analytics-customer-row-summary");
-    const identity = analyticsNode("div", "analytics-customer-identity");
-    identity.append(analyticsNode("strong", "", item.customer_id), analyticsNode("span", "", item.phone || "手机号未记录"));
-    const reason = analyticsNode("div", "analytics-action-reason", item.reason || item.rfm_reason || "定向查询结果");
-    const metrics = analyticsNode("div", "analytics-customer-row-metrics");
-    metrics.append(customerSummaryMetric("订单", `${Number(item.orders || 0)} 笔`), customerSummaryMetric("累计实收", `${money.format(Number(item.fuel_paid_amount || 0))} 元`), customerSummaryMetric("最近消费", item.last_business_date || "—"));
-    const button = analyticsNode("button", "analytics-customer-detail-toggle", "查看详情"); button.type = "button"; button.dataset.analyticsCustomerId = item.customer_id;
-    summary.append(identity, reason, metrics, button);
-    const detail = analyticsNode("div", "analytics-customer-inline-detail"); detail.dataset.analyticsCustomerDetail = item.customer_id; detail.hidden = true;
-    row.append(summary, detail); target.appendChild(row);
+    const row = analyticsNode("article", "customer-lookup-result");
+    const identity = analyticsNode("div", "customer-lookup-identity");
+    identity.append(analyticsNode("strong", "", item.customer_id || maskCustomerPhone(item.phone) || "未命名客户"), analyticsNode("span", "", `${maskCustomerPhone(item.phone) || "手机号未记录"}${item.plate ? ` · ${item.plate}` : ""}`));
+    const facts = analyticsNode("p", "", `最近到站 ${item.last_business_date || "—"} · 累计 ${Number(item.orders || 0)} 次 · ${money.format(Number(item.fuel_paid_amount || 0))} 元`);
+    row.append(identity, facts);
+    target.appendChild(row);
   });
+}
+
+function clearCustomerLookupRows() {
+  const target = el("customer-lookup-results");
+  if (!target) return;
+  if (typeof window !== "undefined" && window.PetrolCustomerLookupResults?.clear?.(target.id)) return;
+  target.textContent = "";
+}
+
+function setCustomerLookupError(message) {
+  const error = el("customer-lookup-error");
+  if (!error) return;
+  error.textContent = message || "";
+  error.hidden = !message;
+}
+
+function openCustomerLookup() {
+  if (el("customer-lookup-panel")) el("customer-lookup-panel").hidden = false;
+  if (el("customer-lookup-backdrop")) el("customer-lookup-backdrop").hidden = false;
+  setCustomerLookupError("");
+  if (el("customer-lookup-status")) el("customer-lookup-status").textContent = "输入完整手机号后查询。";
+  clearCustomerLookupRows();
+  if (el("customer-lookup-input")) { el("customer-lookup-input").value = ""; el("customer-lookup-input").focus(); }
+}
+
+function closeCustomerLookup() {
+  if (el("customer-lookup-panel")) el("customer-lookup-panel").hidden = true;
+  if (el("customer-lookup-backdrop")) el("customer-lookup-backdrop").hidden = true;
+  if (el("customer-phone-lookup-open")) el("customer-phone-lookup-open").focus();
 }
 
 function loadCustomerLookup() {
   const target = el("customer-lookup-results");
-  if (!target || !analyticsV2.searchQuery) { if (el("customer-lookup-status")) el("customer-lookup-status").textContent = "请输入查询内容。"; return; }
+  const phone = String(el("customer-lookup-input")?.value || "").replace(/\s+/g, "");
+  setCustomerLookupError("");
+  if (!/^1\d{10}$/.test(phone)) {
+    setCustomerLookupError("请输入以 1 开头的 11 位手机号。");
+    if (el("customer-lookup-status")) el("customer-lookup-status").textContent = "尚未查询。";
+    return;
+  }
+  if (!target) return;
+  clearCustomerLookupRows();
+  if (el("customer-lookup-status")) el("customer-lookup-status").textContent = "正在查询手机号…";
   const token = PetrolAnalyticsUI.beginRequest(analyticsV2, "search");
-  fetchJson(`/api/analytics/customer-search?${PetrolAnalyticsUI.buildSearchQuery(analyticsV2)}`).then((payload) => {
+  const queryState = { ...analyticsV2, searchQuery: phone };
+  fetchJson(`/api/analytics/customer-search?${PetrolAnalyticsUI.buildSearchQuery(queryState)}`).then((payload) => {
     if (!PetrolAnalyticsUI.isCurrentRequest(analyticsV2, "search", token)) return;
-    if (el("customer-lookup-status")) el("customer-lookup-status").textContent = `找到 ${Number(payload.total || 0)} 位，最多显示 20 位`;
-    renderCustomerLookupRows(target, payload.items || [], "没有找到匹配客户");
-  }).catch((error) => { if (el("customer-lookup-status")) el("customer-lookup-status").textContent = friendlyErrorMessage(error); });
+    const exact = (payload.items || []).filter((item) => String(item.phone || "").replace(/\D/g, "") === phone);
+    if (el("customer-lookup-status")) el("customer-lookup-status").textContent = exact.length ? `找到 ${exact.length} 位手机号匹配客户` : "没有找到该手机号对应的客户";
+    renderCustomerLookupRows(target, exact, "没有找到该手机号对应的客户");
+  }).catch((error) => {
+    if (!PetrolAnalyticsUI.isCurrentRequest(analyticsV2, "search", token)) return;
+    if (el("customer-lookup-status")) el("customer-lookup-status").textContent = "手机号查询失败";
+    setCustomerLookupError(friendlyErrorMessage(error));
+    renderCustomerLookupRows(target, [], "查询未完成，请稍后重试");
+  });
 }
 
 function closeCustomerPlatformAccounts() {
@@ -3275,7 +4055,7 @@ function loadCustomerAnalysisView() {
   if (!document.querySelector('[data-view="customer-analysis"]')) return;
   ensureAnalyticsControls();
   loadAnalyticsOverview((payload) => {
-    const summary = payload.customer_intelligence?.action_summary || {};
+    const summary = { ...(payload.customer_intelligence?.action_summary || {}), __total: Number(payload.customer_intelligence?.model?.personal_customer_count || 0) };
     analyticsV2.actionType = PetrolAnalyticsUI.selectDefaultAction(summary);
     renderCustomerActionTabs(summary);
     loadAnalyticsCustomers();
@@ -3344,16 +4124,22 @@ function ensureAnalyticsControls() {
   const lookupForm = el("customer-lookup-form");
   if (lookupForm) lookupForm.addEventListener("submit", (event) => {
     event.preventDefault();
-    PetrolAnalyticsUI.setSearch(analyticsV2, el("customer-lookup-input").value);
     loadCustomerLookup();
+  });
+  if (el("customer-phone-lookup-open")) el("customer-phone-lookup-open").addEventListener("click", openCustomerLookup);
+  ["customer-lookup-close", "customer-lookup-backdrop"].forEach((id) => {
+    if (el(id)) el(id).addEventListener("click", closeCustomerLookup);
+  });
+  if (el("customer-lookup-input")) el("customer-lookup-input").addEventListener("input", (event) => {
+    const digits = String(event.target.value || "").replace(/\D/g, "").slice(0, 11);
+    if (event.target.value !== digits) event.target.value = digits;
+    setCustomerLookupError("");
   });
   const moveCustomer = (direction) => {
     const items = analyticsCustomersPayload?.items || [];
     const next = PetrolAnalyticsUI.adjacentCustomerId(items, analyticsV2.selectedCustomerId, direction);
     if (next && next !== analyticsV2.selectedCustomerId) selectAnalyticsCustomer(next);
   };
-  if (el("customer-previous")) el("customer-previous").addEventListener("click", () => moveCustomer(-1));
-  if (el("customer-next")) el("customer-next").addEventListener("click", () => moveCustomer(1));
   if (el("customer-mobile-back")) el("customer-mobile-back").addEventListener("click", () => {
     analyticsV2.mobileDetailOpen = false;
     updateCustomerDetailNavigation(analyticsCustomersPayload?.items || []);
@@ -3363,6 +4149,57 @@ function ensureAnalyticsControls() {
     if (event.key !== "ArrowUp" && event.key !== "ArrowDown") return;
     event.preventDefault(); moveCustomer(event.key === "ArrowUp" ? -1 : 1);
   });
+  ["customer-operation-close", "customer-operation-cancel", "customer-operation-backdrop"].forEach((id) => {
+    if (el(id)) el(id).addEventListener("click", closeCustomerOperationDialog);
+  });
+  if (el("customer-operation-form")) el("customer-operation-form").addEventListener("submit", saveCustomerOperation);
+}
+
+function closeCustomerOperationDialog() {
+  if (el("customer-operation-dialog")) el("customer-operation-dialog").hidden = true;
+  if (el("customer-operation-backdrop")) el("customer-operation-backdrop").hidden = true;
+}
+
+function openCustomerOperationDialog(action) {
+  if (!analyticsV2.selectedCustomerId) {
+    showToast("warning", "请先选择一位客户。");
+    return;
+  }
+  const labels = { followup: "记录跟进", reminder: "设置提醒", postpone: "暂缓跟进" };
+  const title = labels[action];
+  if (!title) return;
+  const dialog = el("customer-operation-dialog");
+  dialog.dataset.action = action;
+  el("customer-operation-title").textContent = title;
+  el("customer-operation-customer").textContent = `客户：${analyticsV2.selectedCustomerId}`;
+  el("customer-operation-note").value = "";
+  el("customer-operation-reminder").value = "";
+  el("customer-operation-note-label").firstChild.textContent = action === "postpone" ? "暂缓原因" : (action === "reminder" ? "提醒备注（可选）" : "跟进内容");
+  el("customer-operation-reminder-label").hidden = action !== "reminder";
+  el("customer-operation-submit").textContent = title;
+  dialog.hidden = false;
+  el("customer-operation-backdrop").hidden = false;
+  (action === "reminder" ? el("customer-operation-reminder") : el("customer-operation-note")).focus();
+}
+
+async function saveCustomerOperation(event) {
+  event.preventDefault();
+  const dialog = el("customer-operation-dialog");
+  const action = dialog.dataset.action || "";
+  const button = el("customer-operation-submit");
+  try {
+    await withButtonLoading(button, () => fetchJson(`/api/analytics/customers/${encodeURIComponent(analyticsV2.selectedCustomerId)}/followups`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ action_type: action, note: el("customer-operation-note").value, reminder_at: el("customer-operation-reminder").value }),
+    }));
+    closeCustomerOperationDialog();
+    showToast("success", `${{ followup: "跟进记录", reminder: "提醒", postpone: "暂缓状态" }[action]}已保存。`);
+    await loadAnalyticsCustomerDetail(analyticsV2.selectedCustomerId);
+    loadAnalyticsCustomers();
+  } catch (error) {
+    toastError("保存失败：", error);
+  }
 }
 
 // ----- 客户卡片内联详情 -----
@@ -3376,6 +4213,7 @@ function renderAnalyticsDetailLoading(customerId) {
   const body = analyticsDetailTarget(customerId);
   if (!body) return;
   body.hidden = false;
+  disposeCustomerDetailVue();
   body.textContent = "";
   body.append(analyticsNode("strong", "", "正在加载客户详情"), analyticsNode("p", "field-hint", "读取该客户的消费、偏好与标签依据。"));
 }
@@ -3386,111 +4224,236 @@ function analyticsDetailRow(label, value) {
   return row;
 }
 
+function maskCustomerPhone(value) {
+  const text = String(value || "").trim();
+  return /^\d{11}$/.test(text) ? `${text.slice(0, 3)}****${text.slice(-4)}` : text;
+}
+
+function customerActionButton(label, action, className) {
+  const button = analyticsNode("button", className || "secondary-button", label);
+  button.type = "button";
+  button.dataset.customerOperation = action;
+  return button;
+}
+
+function renderCustomerTrend(series) {
+  const section = analyticsNode("section", "customer-detail-card customer-trend-card");
+  const heading = analyticsNode("div", "customer-card-heading");
+  heading.append(analyticsNode("h3", "", "消费趋势"), analyticsNode("span", "", "金额与到站次数拆分显示"));
+  section.appendChild(heading);
+  if (!series.length) {
+    section.append(analyticsNode("p", "customer-compact-empty", "暂无逐日消费数据。"));
+    return section;
+  }
+  if (series.length === 1) {
+    const item = series[0];
+    section.append(analyticsNode("p", "customer-single-consumption", `${item.business_date || "最近一次"} 到站 ${Number(item.order_count || 0)} 次，消费 ${money.format(Number(item.paid_amount || 0))} 元。当前仅有一次消费记录，不绘制趋势。`));
+    return section;
+  }
+  const maxAmount = Math.max(...series.map((item) => Number(item.paid_amount || 0)), 1);
+  const chart = analyticsNode("div", "customer-trend-chart");
+  series.forEach((item) => {
+    const column = analyticsNode("div", "customer-trend-column");
+    const amount = analyticsNode("span", "customer-trend-amount", `${money.format(Number(item.paid_amount || 0))}元`);
+    const bar = analyticsNode("span", "customer-trend-bar");
+    bar.style.height = `${Math.max(6, Number(item.paid_amount || 0) / maxAmount * 74)}px`;
+    const date = analyticsNode("span", "customer-trend-date", String(item.business_date || "").slice(5));
+    column.append(amount, bar, date);
+    chart.appendChild(column);
+  });
+  const visits = analyticsNode("div", "customer-visit-strip");
+  visits.appendChild(analyticsNode("strong", "", "到站次数"));
+  series.forEach((item) => visits.appendChild(analyticsNode("span", "", `${String(item.business_date || "").slice(5)} ${Number(item.order_count || 0)}次`)));
+  section.append(chart, visits);
+  return section;
+}
+
+function renderCustomerTrendVue(parent, series) {
+  if (!window.PetrolCustomerTrend) return false;
+  const items = Array.isArray(series) ? series : [];
+  const maxAmount = Math.max(...items.map((item) => Number(item.paid_amount || 0)), 1);
+  const model = {
+    items: items.map((item) => ({
+      date: String(item.business_date || "").slice(5),
+      visits: Number(item.order_count || 0),
+      amountText: money.format(Number(item.paid_amount || 0)),
+      height: Math.max(6, Number(item.paid_amount || 0) / maxAmount * 74),
+    })),
+    singleSummary: "",
+  };
+  if (items.length === 1) {
+    const item = items[0];
+    model.singleSummary = `${item.business_date || "最近一次"} 到站 ${Number(item.order_count || 0)} 次，消费 ${money.format(Number(item.paid_amount || 0))} 元。当前仅有一次消费记录，不绘制趋势。`;
+  }
+  window.PetrolCustomerTrend.render(parent, model);
+  return true;
+}
+
+function renderCustomerFollowups(items) {
+  const section = analyticsNode("section", "customer-detail-card customer-followup-card");
+  const heading = analyticsNode("div", "customer-card-heading");
+  heading.append(analyticsNode("h3", "", "历史跟进"));
+  section.appendChild(heading);
+  const labels = { followup: "电话/到店跟进", reminder: "设置提醒", postpone: "暂缓跟进" };
+  if (!items.length) {
+    section.appendChild(analyticsNode("p", "customer-compact-empty", "暂无历史跟进记录。"));
+    return section;
+  }
+  const timeline = analyticsNode("div", "customer-followup-timeline");
+  items.forEach((item) => {
+    const row = analyticsNode("article", "customer-followup-row");
+    const meta = analyticsNode("div", "");
+    meta.append(analyticsNode("strong", "", labels[item.action_type] || "跟进记录"), analyticsNode("time", "", item.created_at || "—"));
+    const note = item.note || (item.reminder_at ? `提醒时间：${item.reminder_at.replace("T", " ")}` : "未填写补充说明");
+    row.append(meta, analyticsNode("p", "", note));
+    timeline.appendChild(row);
+  });
+  section.appendChild(timeline);
+  return section;
+}
+
+function renderCustomerFollowupsVue(parent, items) {
+  if (!window.PetrolCustomerFollowupHistory) return false;
+  const labels = { followup: "电话/到店跟进", reminder: "设置提醒", postpone: "暂缓跟进" };
+  const model = (Array.isArray(items) ? items : []).map((item, index) => ({
+    key: `${item.created_at || ""}-${index}`,
+    label: labels[item.action_type] || "跟进记录",
+    createdAt: item.created_at || "—",
+    note: item.note || (item.reminder_at ? `提醒时间：${String(item.reminder_at).replace("T", " ")}` : "未填写补充说明"),
+  }));
+  window.PetrolCustomerFollowupHistory.render(parent, model);
+  return true;
+}
+
+function customerRecommendationReasons(detail) {
+  const source = String(detail.action_reason || detail.rfm_reason || "").trim();
+  if (!source) return ["当前数据不足，暂不能形成可靠推荐原因。"];
+  return source.split(/[；;。\n]+/).map((item) => item.trim()).filter(Boolean).slice(0, 3);
+}
+
+function renderCustomerFollowupSummary(items) {
+  const section = analyticsNode("section", "customer-followup-summary");
+  section.appendChild(analyticsNode("strong", "", "最近跟进"));
+  if (!items.length) {
+    section.appendChild(analyticsNode("span", "", "暂无跟进记录，可使用上方操作开始记录。"));
+    return section;
+  }
+  const latest = items[0];
+  const labels = { followup: "跟进", reminder: "提醒", postpone: "暂缓" };
+  const text = latest.note || (latest.reminder_at ? `提醒时间 ${String(latest.reminder_at).replace("T", " ")}` : "未填写补充说明");
+  section.append(analyticsNode("span", "", `${labels[latest.action_type] || "跟进"} · ${latest.created_at || "时间未记录"}`), analyticsNode("p", "", text));
+  return section;
+}
+
 function renderAnalyticsCustomerDetail(detail) {
   const body = analyticsDetailTarget(detail.customer_id);
   if (!body) return;
   body.hidden = false;
+  disposeCustomerDetailVue();
   body.textContent = "";
 
-  const conclusion = analyticsNode("section", "analytics-detail-conclusion");
-  conclusion.append(
-    analyticsNode("i", "analytics-segment-chip", detail.account_type === "platform" ? "疑似平台账户" : (detail.action_label || detail.rfm_segment_label || "客户详情")),
-    analyticsNode("strong", "", detail.suggested_action || detail.rfm?.code || "平台账户不参与 RFM"),
-    analyticsNode("p", "", detail.account_type === "platform" ? (detail.platform_signals || []).join("；") : (detail.action_reason || detail.rfm_reason || "暂无分析依据")),
+  if (window.PetrolCustomerProfile) window.PetrolCustomerProfile.render(detail);
+  else {
+  const profile = analyticsNode("header", "customer-profile-header");
+  const identity = analyticsNode("div", "customer-profile-identity");
+  const titleRow = analyticsNode("div", "customer-profile-title");
+  titleRow.append(analyticsNode("h2", "", detail.customer_id || "未命名客户"), analyticsNode("span", "analytics-segment-chip", detail.rfm_segment_label || "分群待判断"));
+  const identityMeta = analyticsNode("p", "");
+  identityMeta.append(
+    analyticsNode("span", "", maskCustomerPhone(detail.phone) || "手机号未记录"),
+    analyticsNode("span", "", detail.plate || "车牌未记录"),
+    analyticsNode("span", "", detail.favorite_oil ? `常购 ${detail.favorite_oil}` : "油品偏好待判断"),
   );
+  identity.append(titleRow, identityMeta, analyticsNode("small", "", `最近到站：${detail.last_business_date || "—"}`));
+  const actions = analyticsNode("div", "customer-profile-actions");
+  actions.append(customerActionButton("记录跟进", "followup", "primary-button"), customerActionButton("设置提醒", "reminder"), customerActionButton("暂缓跟进", "postpone"));
+  profile.append(identity, actions);
+  body.appendChild(profile);
+  }
+
+  if (window.PetrolCustomerRecommendation) window.PetrolCustomerRecommendation.render(detail);
+  else {
+  const conclusion = analyticsNode("section", "customer-recommendation-card");
+  const result = analyticsNode("div", "customer-recommendation-result");
+  result.append(analyticsNode("strong", "", "推荐结论"), analyticsNode("p", "customer-recommendation-sentence", detail.suggested_action || detail.action_label || "当前数据没有生成明确的行动建议。"));
+  const reason = analyticsNode("div", "customer-recommendation-reason");
+  const reasons = analyticsNode("ul", "customer-recommendation-list");
+  customerRecommendationReasons(detail).forEach((item) => reasons.appendChild(analyticsNode("li", "", item)));
+  reason.append(analyticsNode("strong", "", "推荐原因"), reasons);
+  conclusion.append(result, reason);
   body.appendChild(conclusion);
+  }
 
   const rfm = detail.rfm;
+  if (window.PetrolCustomerRfm) {
+    const intelligence = detail.customer_intelligence || {};
+    window.PetrolCustomerRfm.render(rfm && rfm.code ? { available: true, items: [
+      { key: "R", score: Number(rfm.r || 0), label: "最近消费", fact: `${Number(intelligence.recency_days || 0)} 天前` },
+      { key: "F", score: Number(rfm.f || 0), label: "消费频率", fact: `${Number(detail.orders || 0)} 笔` },
+      { key: "M", score: Number(rfm.m || 0), label: "消费金额", fact: `${money.format(Number(detail.fuel_paid_amount || 0))} 元` },
+    ] } : { available: false });
+  } else {
   if (rfm && rfm.code) {
-    const rfmSection = analyticsNode("section", "analytics-detail-rfm-grid");
+    const rfmWrap = analyticsNode("section", "customer-detail-card customer-rfm-section");
+    const rfmHeading = analyticsNode("div", "customer-card-heading");
+    rfmHeading.append(analyticsNode("h3", "", "RFM 指标"), analyticsNode("span", "", "本站客户相对五档评分"));
+    const rfmSection = analyticsNode("div", "analytics-detail-rfm-grid");
     [["R", rfm.r, "最近消费", `${Number((detail.customer_intelligence || {}).recency_days || 0)} 天前`], ["F", rfm.f, "消费频率", `${Number(detail.orders || 0)} 笔`], ["M", rfm.m, "消费金额", `${money.format(Number(detail.fuel_paid_amount || 0))} 元`]].forEach(([key, score, label, fact]) => {
       const card = analyticsNode("div", "analytics-detail-rfm-card");
-      card.append(analyticsNode("strong", "", `${key}${score}`), analyticsNode("span", "", label), analyticsNode("small", "", fact));
+      const scale = analyticsNode("span", "customer-rfm-scale");
+      for (let point = 1; point <= 5; point += 1) scale.appendChild(analyticsNode("i", point <= Number(score || 0) ? "active" : ""));
+      card.append(analyticsNode("strong", "", `${key}${score}`), analyticsNode("span", "", label), analyticsNode("b", "", `${score}/5`), scale, analyticsNode("small", "", fact));
       rfmSection.appendChild(card);
     });
-    body.appendChild(rfmSection);
-  }
-
-  const identitySection = analyticsNode("details", "analytics-detail-section");
-  identitySection.appendChild(analyticsNode("summary", "", "联系与车辆"));
-  identitySection.append(
-    analyticsDetailRow("客户编号", detail.customer_id || "—"),
-    analyticsDetailRow("手机号", detail.phone || "—"),
-    analyticsDetailRow("加油卡号", detail.card || "—"),
-    analyticsDetailRow("车牌号", detail.plate || "—"),
-  );
-  body.appendChild(identitySection);
-
-  const statsSection = analyticsNode("section", "analytics-detail-section");
-  statsSection.appendChild(analyticsNode("h3", "", "消费统计"));
-  statsSection.append(
-    analyticsDetailRow("最近消费业务日", detail.last_business_date || "—"),
-    analyticsDetailRow("首次消费业务日", detail.first_business_date || "—"),
-    analyticsDetailRow("活跃业务日数", `${Number(detail.active_days || 0)} 天`),
-    analyticsDetailRow("订单数", `${Number(detail.orders || 0)} 单`),
-    analyticsDetailRow("累计油品实收", analyticsMetricText("fuel_paid_amount", detail.fuel_paid_amount)),
-    analyticsDetailRow("累计升数", analyticsMetricText("volume_liters", detail.volume_liters)),
-    analyticsDetailRow("平均客单", analyticsMetricText("average_ticket", detail.average_ticket)),
-    analyticsDetailRow("平均每单升数", analyticsMetricText("average_volume_per_order", detail.average_volume_per_order)),
-  );
-  body.appendChild(statsSection);
-
-  const preferenceSection = analyticsNode("details", "analytics-detail-section");
-  preferenceSection.appendChild(analyticsNode("summary", "", "偏好与优惠"));
-  preferenceSection.append(
-    analyticsDetailRow("常购油品", detail.favorite_oil || "—"),
-    analyticsDetailRow("常用支付方式", detail.favorite_payment || "—"),
-    analyticsDetailRow("常见消费时段", detail.common_time_range || "—"),
-  );
-  body.appendChild(preferenceSection);
-
-  const discountSection = analyticsNode("section", "analytics-detail-section");
-  discountSection.appendChild(analyticsNode("h3", "", "优惠与充值"));
-  discountSection.append(
-    analyticsDetailRow("优惠金额", analyticsMetricText("discount_amount", detail.discount_amount)),
-    analyticsDetailRow("优惠率", analyticsMetricText("discount_rate", detail.discount_rate)),
-  );
-  const recharge = detail.recharge_signal || {};
-  discountSection.appendChild(analyticsDetailRow("充值行为", recharge.has_recharge ? `累计充值 ${analyticsMetricText("recharge_amount", recharge.recharge_amount)}` : "无充值记录"));
-  body.appendChild(discountSection);
-
-  const changeSection = analyticsNode("section", "analytics-detail-section");
-  changeSection.appendChild(analyticsNode("h3", "", "最近窗口变化"));
-  const change = detail.recent_change || {};
-  ["fuel_paid_amount", "orders"].forEach((key) => {
-    const entry = change[key] || {};
-    const meta = ANALYTICS_METRIC_LABELS[key];
-    changeSection.appendChild(analyticsDetailRow(
-      meta.label,
-      `本期 ${analyticsMetricText(key, entry.recent)} · 前期 ${analyticsMetricText(key, entry.previous)}`,
-    ));
-  });
-  body.appendChild(changeSection);
-
-  const qualitySection = analyticsNode("details", "analytics-detail-section");
-  qualitySection.appendChild(analyticsNode("summary", "", "数据完整性与疑似关联"));
-  const completeness = detail.data_completeness || {};
-  qualitySection.append(
-    analyticsDetailRow("手机号记录", completeness.has_phone ? "有" : "无"),
-    analyticsDetailRow("加油卡记录", completeness.has_card ? "有" : "无"),
-    analyticsDetailRow("车牌记录", completeness.has_plate ? "有" : "无"),
-    analyticsDetailRow("分析截止业务日", completeness.cutoff || "—"),
-    analyticsDetailRow("客户识别覆盖率", completeness.identified_coverage_rate == null ? "—" : `${(Number(completeness.identified_coverage_rate) * 100).toFixed(2)}%`),
-  );
-  body.appendChild(qualitySection);
-
-  const linksSection = analyticsNode("section", "analytics-detail-section");
-  linksSection.appendChild(analyticsNode("h3", "", "疑似身份关联（仅提示，不合并统计）"));
-  const links = Array.isArray(detail.possible_identity_links) ? detail.possible_identity_links : [];
-  if (!links.length) {
-    linksSection.appendChild(analyticsNode("p", "field-hint", "无疑似关联。"));
+    rfmWrap.append(rfmHeading, rfmSection);
+    body.appendChild(rfmWrap);
   } else {
-    links.forEach((link) => {
-      const signals = (link.signals || []).map((signal) => ({ phone: "手机号相同", card: "加油卡相同", plate: "车牌相同" }[signal] || signal)).join("、");
-      linksSection.appendChild(analyticsNode("p", "analytics-detail-reason", `${link.customer_id}：${signals}`));
-    });
+    const unavailable = analyticsNode("section", "customer-detail-card analytics-customer-empty empty-state");
+    unavailable.append(analyticsNode("strong", "", "RFM 暂不可判断"), analyticsNode("span", "", "当前客户缺少足够的有效业务日数据。"));
+    body.appendChild(unavailable);
   }
-  body.appendChild(linksSection);
+  }
+
+  const followups = Array.isArray(detail.followups) ? detail.followups : [];
+  if (window.PetrolCustomerFollowupSummary) window.PetrolCustomerFollowupSummary.render(followups);
+  else body.appendChild(renderCustomerFollowupSummary(followups));
+
+  const expanded = analyticsNode("details", "customer-expanded-details");
+  expanded.appendChild(analyticsNode("summary", "", "查看完整消费与跟进详情"));
+  const expandedBody = analyticsNode("div", "customer-expanded-content");
+  const contactRows = [["手机号", detail.phone || "—"], ["加油卡号", detail.card || "—"], ["车牌号", detail.plate || "—"]].map(([label, value]) => ({ label, value }));
+  const statsRows = [["首次消费", detail.first_business_date || "—"], ["最近消费", detail.last_business_date || "—"], ["累计订单", `${Number(detail.orders || 0)} 单`], ["累计实收", analyticsMetricText("fuel_paid_amount", detail.fuel_paid_amount)], ["累计升数", analyticsMetricText("volume_liters", detail.volume_liters)], ["平均客单", analyticsMetricText("average_ticket", detail.average_ticket)], ["常用支付", detail.favorite_payment || "—"]].map(([label, value]) => ({ label, value }));
+  if (window.PetrolCustomerDetailData) window.PetrolCustomerDetailData.renderContacts(expandedBody, contactRows);
+  else {
+    const contacts = analyticsNode("section", "customer-detail-card customer-contact-card");
+    const contactHeading = analyticsNode("div", "customer-card-heading");
+    contactHeading.appendChild(analyticsNode("h3", "", "完整身份信息"));
+    contacts.append(
+      contactHeading,
+      analyticsDetailRow("手机号", detail.phone || "—"),
+      analyticsDetailRow("加油卡号", detail.card || "—"),
+      analyticsDetailRow("车牌号", detail.plate || "—"),
+    );
+    expandedBody.appendChild(contacts);
+  }
+  const consumptionSeries = Array.isArray(detail.consumption_series) ? detail.consumption_series : [];
+  if (!renderCustomerTrendVue(expandedBody, consumptionSeries)) expandedBody.appendChild(renderCustomerTrend(consumptionSeries));
+  if (window.PetrolCustomerDetailData) window.PetrolCustomerDetailData.renderStats(expandedBody, statsRows, detail.rfm_reason || "R、F、M 为本站客户范围内的相对五档评分。");
+  else {
+    const statsSection = analyticsNode("section", "customer-detail-card customer-key-data");
+    const statsHeading = analyticsNode("div", "customer-card-heading");
+    statsHeading.appendChild(analyticsNode("h3", "", "关键数据"));
+    const stats = analyticsNode("div", "customer-key-grid");
+    statsRows.forEach((row) => stats.appendChild(analyticsDetailRow(row.label, row.value)));
+    statsSection.append(statsHeading, stats);
+    const scoreNote = analyticsNode("section", "customer-detail-card customer-score-note");
+    scoreNote.append(analyticsNode("div", "customer-card-heading", ""), analyticsNode("p", "", detail.rfm_reason || "R、F、M 为本站客户范围内的相对五档评分。"));
+    scoreNote.firstElementChild.appendChild(analyticsNode("h3", "", "评分说明"));
+    expandedBody.append(statsSection, scoreNote);
+  }
+  if (!renderCustomerFollowupsVue(expandedBody, followups)) expandedBody.appendChild(renderCustomerFollowups(followups));
+  expanded.appendChild(expandedBody);
+  body.appendChild(expanded);
 }
 
 function loadAnalyticsCustomerDetail(customerId) {
@@ -3500,7 +4463,7 @@ function loadAnalyticsCustomerDetail(customerId) {
   if (detailPane) detailPane.scrollTop = 0;
   const scope = analyticsBeginScope("detail");
   const query = analyticsV2.cutoff ? `?cutoff=${encodeURIComponent(analyticsV2.cutoff)}` : "";
-  fetchJson(`/api/analytics/customers/${encodeURIComponent(customerId)}${query}`, scope.options)
+  return fetchJson(`/api/analytics/customers/${encodeURIComponent(customerId)}${query}`, scope.options)
     .then((payload) => {
       if (!PetrolAnalyticsUI.isCurrentRequest(analyticsV2, "detail", scope.token)) return;
       if (payload.customer_id !== analyticsV2.selectedCustomerId) return;
@@ -3513,6 +4476,7 @@ function loadAnalyticsCustomerDetail(customerId) {
       if (!PetrolAnalyticsUI.isCurrentRequest(analyticsV2, "detail", scope.token)) return;
       const body = analyticsDetailTarget(customerId);
       if (body) {
+        disposeCustomerDetailVue();
         body.textContent = "";
         body.append(analyticsNode("strong", "", "客户详情加载失败"), analyticsNode("p", "field-hint", friendlyErrorMessage(error)));
       }
@@ -3535,7 +4499,9 @@ function resetAnalyticsForStationSwitch() {
   analyticsCustomersPayload = null;
   const search = el("customer-lookup-input");
   if (search) search.value = "";
-  if (el("customer-lookup-results")) el("customer-lookup-results").textContent = "";
+  clearCustomerLookupRows();
+  if (el("customer-lookup-panel")) el("customer-lookup-panel").hidden = true;
+  if (el("customer-lookup-backdrop")) el("customer-lookup-backdrop").hidden = true;
   if (el("customer-platform-panel")) el("customer-platform-panel").hidden = true;
   analyticsOverviewPayload = null;
   renderAnalyticsLoading();
@@ -3545,10 +4511,17 @@ function resetAnalyticsForStationSwitch() {
 
 
 async function loadReportHistory() {
+  const epoch = stationSwitchEpoch;
   try {
-    renderReportHistory(await fetchJson("/api/reports/history"));
+    const payload = await fetchJson("/api/reports/history");
+    // 切站后到达的旧响应：作废，由新站点自己的加载渲染。
+    if (epoch !== stationSwitchEpoch) return null;
+    renderReportHistory(payload);
+    return true;
   } catch {
+    if (epoch !== stationSwitchEpoch) return null;
     renderReportHistory({ reports: [] });
+    return false;
   }
 }
 
@@ -3556,6 +4529,26 @@ function renderReportHistory(payload) {
   const target = el("report-history");
   if (!target) return;
   const batches = reportHistoryRows(payload);
+  const model = {
+    items: batches.map((row, index) => {
+      const lifecycleText = row.status === "generating"
+        ? "生成中"
+        : (row.status === "failed" ? `生成失败${row.failure_reason ? `：${row.failure_reason}` : ""}` : "已生成");
+      const files = Object.entries(row.status === "valid" ? (row.reports || {}) : {}).map(([reportType, filename]) => ({
+        reportType,
+        filename,
+        downloadUrl: `/api/reports/download/${encodeURIComponent(row.upload_id)}/${encodeURIComponent(filename)}`,
+      }));
+      return {
+        key: `${row.upload_id || "report"}-${index}`,
+        filename: row.filename || row.upload_id || "订单明细",
+        meta: `${row.time || ""} · ${lifecycleText}`,
+        folder: row.folder || "",
+        files,
+      };
+    }),
+  };
+  if (typeof window !== "undefined" && window.PetrolReportHistoryList?.render?.(model)) return;
   target.textContent = "";
   if (!batches.length) {
     target.className = "history-list empty-state";
@@ -3569,17 +4562,22 @@ function renderReportHistory(payload) {
   batches.forEach((row) => {
     const article = analyticsNode("article", "history-row");
     const meta = document.createElement("div");
+    const lifecycleText = row.status === "generating"
+      ? "生成中"
+      : (row.status === "failed" ? `生成失败${row.failure_reason ? `：${row.failure_reason}` : ""}` : "已生成");
     meta.append(
       analyticsNode("strong", "", row.filename || row.upload_id || "订单明细"),
-      analyticsNode("span", "", row.time || ""),
+      analyticsNode("span", "", `${row.time || ""} · ${lifecycleText}`),
       analyticsNode("small", "", row.folder || ""),
     );
     const links = document.createElement("div");
-    Object.entries(row.reports || {}).forEach(([reportType, filename]) => {
-      const link = analyticsNode("a", "download-pill", filename);
-      link.href = `/api/reports/download/${encodeURIComponent(row.upload_id)}/${encodeURIComponent(filename)}`;
-      link.dataset.reportType = reportType;
-      links.appendChild(link);
+    Object.entries(row.status === "valid" ? (row.reports || {}) : {}).forEach(([reportType, filename]) => {
+      const download = analyticsNode("button", "download-pill", filename);
+      download.type = "button";
+      download.dataset.reportHistoryDownload = `/api/reports/download/${encodeURIComponent(row.upload_id)}/${encodeURIComponent(filename)}`;
+      download.dataset.reportFilename = filename;
+      download.dataset.reportType = reportType;
+      links.appendChild(download);
     });
     article.append(meta, links);
     target.appendChild(article);
@@ -3592,6 +4590,10 @@ async function loadOperationLogs() {
     const target = el("operation-log");
     if (!target) return;
     const logs = operationLogRows(payload);
+    if (typeof window !== "undefined" && window.PetrolOperationLog) {
+      window.PetrolOperationLog.render(logs.map((row, index) => ({ key: `${row.time || ""}-${index}`, title: row.action || row.title || "操作", detail: row.detail || row.time || "" })));
+      return;
+    }
     target.textContent = "";
     if (!logs.length) {
       target.className = "simple-table empty-state";
@@ -3622,13 +4624,19 @@ function setImportsMessage(type, text) {
 }
 
 async function loadImportBatches() {
-  if (!el("imports-list")) return;
+  if (!el("imports-list")) return true;
+  const epoch = stationSwitchEpoch;
   try {
     const payload = await fetchJson("/api/imports");
+    // 切站后到达的旧响应：作废，避免旧站点批次列表覆盖新站点界面。
+    if (epoch !== stationSwitchEpoch) return null;
     importBatches = payload.batches || [];
     renderImportBatches(importBatches);
+    return true;
   } catch (error) {
+    if (epoch !== stationSwitchEpoch) return null; // 旧请求失败：错误信息不写到新站点页面
     setImportsMessage("error", `导入记录加载失败：${error.message}`);
+    return false;
   }
 }
 
@@ -3817,6 +4825,15 @@ function renderShiftReportPanel() {
   const payload = latestBusinessDayPayload;
   const report = payload?.shift_report;
   if (!payload || !report) {
+    if (typeof window !== "undefined" && window.PetrolShiftReportPanel?.render?.({ empty: true })) {
+      return;
+    }
+    // The Vue shift panel normally disposes its nested reconciliation island.
+    // Keep the native fallback safe too, in case only that smaller island is
+    // available while the parent panel is not.
+    if (typeof window !== "undefined" && window.PetrolReconciliationList?.dispose) {
+      window.PetrolReconciliationList.dispose("shift-reconciliation-list");
+    }
     root.innerHTML = `<section class="module-card empty-state shift-report-empty"><strong>待上传综合班报表</strong><span>请使用“上传综合班报”选择班报文件；导入后这里展示逐枪泵码、双口径汇总与自动对账。</span><button id="shift-upload-trigger" class="secondary-button" type="button">上传综合班报</button></section>`;
     return;
   }
@@ -3833,6 +4850,34 @@ function renderShiftReportPanel() {
   const caliberNote = hasReturned ? "净销量=毛走字−人工回罐修订" : "系统班报口径，无额外回罐修订";
   const warnings = (report.warnings || []).map((text) => `<li>${escapeAttribute(text)}</li>`).join("");
   const caliberCard = (label, value, note = "") => `<div class="caliber-metric"><span>${label}</span><strong>${value}</strong>${note ? `<small>${note}</small>` : ""}</div>`;
+  const shiftPanelModel = {
+    empty: false,
+    shiftLabel: report.shift_label || report.shift_date || "--",
+    shiftTime: `${report.shift_start || "--"} ~ ${report.shift_end || "--"}`,
+    filename: report.filename || "--",
+    stationName: report.report_station_name || "--",
+    confirmed,
+    confirmedBy,
+    warnings: report.warnings || [],
+    gunTable: renderShiftGunTable(report),
+    caliberNote,
+    cards: [
+      { label: "油机毛走字合计", value: `${money.format(gross)} 升` },
+      { label: "回罐修订", value: hasReturned ? `${money.format(returnedTotal)} 升` : "系统口径 0.00 升" },
+      { label: "净销量", value: `${money.format(net)} 升` },
+      { label: "订单口径油量", value: `${money.format(orderVolume)} 升` },
+      { label: "差异（毛−订单）", value: `${money.format(round2(gross - orderVolume))} 升` },
+      { label: "差异（净−订单）", value: `${money.format(round2(net - orderVolume))} 升` },
+    ],
+    oilTable: renderShiftOilTable(report),
+  };
+  if (typeof window !== "undefined" && window.PetrolShiftReportPanel?.render?.(shiftPanelModel)) {
+    renderReconciliation(payload.reconciliation || [], "shift-reconciliation-list");
+    return;
+  }
+  if (typeof window !== "undefined" && window.PetrolReconciliationList?.dispose) {
+    window.PetrolReconciliationList.dispose("shift-reconciliation-list");
+  }
   root.innerHTML = `
     <div id="shift-feedback" class="shift-feedback" role="status" aria-live="polite"></div>
     <section class="module-card shift-hero">
@@ -3913,7 +4958,7 @@ async function saveReturnOilSupplement() {
     showFeedback("回罐升数存在非法数值，请检查后再保存。", "error");
     return;
   }
-  await fetchJson(`/api/business-days/${encodeURIComponent(activeBusinessDate)}/supplements/return_oil`, {
+  const payload = await fetchJson(`/api/business-days/${encodeURIComponent(activeBusinessDate)}/supplements/return_oil`, {
     method: "PUT",
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({
@@ -3925,8 +4970,10 @@ async function saveReturnOilSupplement() {
       },
       recorded_by: el("return-oil-recorded-by")?.value.trim() || "",
       reason: "回罐与交接补录",
+      expected_revision: supplementRevision("return_oil"),
     }),
   });
+  rememberSupplementRevision(payload.supplement);
   showFeedback("已保存", "success");
   showToast("success", "回罐与交接补录已保存。");
   logOperation("保存回罐补录", `${activeBusinessDate} 分油品回罐 ${rows.length} 条`);
@@ -3941,11 +4988,12 @@ async function persistShiftDraft() {
   ].some((field) => row[field] !== "" && row[field] !== null && row[field] !== undefined));
   if (!tankRows.length) return true;
   try {
-    await fetchJson(`/api/shifts/${encodeURIComponent(activeBusinessDate)}/draft`, {
+    const payload = await fetchJson(`/api/shifts/${encodeURIComponent(activeBusinessDate)}/draft`, {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ payload: { tank_rows: tankRows } }),
+      body: JSON.stringify({ payload: { tank_rows: tankRows }, expected_revision: currentShiftRevision }),
     });
+    if (payload?.revision !== undefined) currentShiftRevision = Number(payload.revision) || 0;
     return true;
   } catch (error) {
     setShiftFeedback(`草稿保存失败：${error.message}`, "warning");
@@ -3994,13 +5042,15 @@ function scheduleShiftDraftSave() {
 function renderTankEntryRows(targetId = "tank-entry-rows") {
   const target = el(targetId);
   if (!target) return;
+  if (typeof window !== "undefined" && window.PetrolTankEntryRows && window.PetrolTankEntryRows.render(targetId, tankRecords)) return;
   const fields = ["opening_total_height", "opening_water_height", "opening_liters", "incoming_liters", "transfer_liters", "closing_total_height", "closing_liters"];
   const optionalMeasurements = new Set(["opening_total_height", "opening_water_height", "closing_total_height"]);
   target.innerHTML = `<div class="selected-gun-table-head"><span>罐号</span><span>品种</span><span>接班油水总高</span><span>接班水高</span><span>接班净油升数</span><span>原发进油升数</span><span>库存调整/移库</span><span>交班油水总高</span><span>交班净油升数</span></div>${tankRecords.map((row) => `<div class="selected-gun-row tank-row"><strong>${escapeAttribute(row.tank_no)}号罐<small>${escapeAttribute(row.oil)}</small></strong>${fields.map((field) => { const optional = optionalMeasurements.has(field); return `<input data-tank-no="${escapeAttribute(row.tank_no)}" data-tank-oil="${escapeAttribute(row.oil)}" data-tank-field="${field}" value="${escapeAttribute(row[field] ?? "")}" inputmode="decimal" placeholder="${optional ? "现场实测（可选）" : "自动取得，可修订"}" title="${optional ? "综合班报不提供此高度；仅完整现场交接时选填" : "来自综合班报；仅在数据有误时修订"}" />`; }).join("")}</div>`).join("")}`;
 }
 
 function bindEvents() {
-  document.querySelectorAll("[data-target-view]").forEach((button) => {
+  // 今日视图里的看板入口按钮始终是原生节点，两种模式都归这里绑定。
+  document.querySelectorAll('[data-view="today"] [data-target-view]').forEach((button) => {
     button.addEventListener("click", (event) => {
       const target = event.currentTarget?.dataset?.targetView;
       if (target === "analytics" && event.currentTarget.closest('[data-view="today"]')) analyticsDashboardTab = "today";
@@ -4010,9 +5060,36 @@ function bindEvents() {
       }
     });
   });
-  el("global-nav-toggle")?.addEventListener("click", openGlobalNav);
-  el("global-nav-close")?.addEventListener("click", closeGlobalNav);
-  el("global-nav-backdrop")?.addEventListener("click", closeGlobalNav);
+  const shell = globalNav();
+  if (shell && shell.mounted) {
+    // Vue 外壳负责抽屉与顶栏的渲染和事件；这里只注册业务回调。
+    shell.onNavigate((view) => {
+      closeGlobalNav();
+      showView(view);
+    });
+    shell.onBusinessDayChange((value) => {
+      selectPreviewBusinessDate(value);
+    });
+    shell.onStationChange((name) => switchActiveStation(name));
+  } else {
+    // 原生回退：直接绑定 index.html 静态标记。
+    document.querySelectorAll("#global-nav-drawer [data-target-view]").forEach((button) => {
+      button.addEventListener("click", (event) => {
+        const target = event.currentTarget?.dataset?.targetView;
+        if (target) {
+          closeGlobalNav();
+          showView(target);
+        }
+      });
+    });
+    el("global-nav-toggle")?.addEventListener("click", openGlobalNav);
+    el("global-nav-close")?.addEventListener("click", closeGlobalNav);
+    el("global-nav-backdrop")?.addEventListener("click", closeGlobalNav);
+    el("business-day-select")?.addEventListener("change", (event) => {
+      selectPreviewBusinessDate(event.target.value);
+    });
+    el("station-select")?.addEventListener("change", (event) => switchActiveStation(event.target.value));
+  }
   document.addEventListener("click", async (event) => {
     // 注意：[data-target-view] 的导航点击由 bindEvents 顶部的逐按钮监听器处理（含关抽屉），
     // 这里不再重复处理，避免 showView 触发两次导致预览页重复加载。
@@ -4036,14 +5113,16 @@ function bindEvents() {
     if (event.target.closest("#workflow-open-supplements")) {
       showView("report-preview");
     }
+    if (event.target.closest("#workflow-open-today-price-detail")) {
+      await window.PetrolAppBridge.openTodayPriceDetail();
+    }
     if (event.target.closest("#workflow-show-full-shift")) {
       var shiftDetail = el("workflow-shift-detail");
       if (shiftDetail) shiftDetail.hidden = false;
-      window.dispatchEvent(new CustomEvent("petrol:today-handover-activate", { detail: { businessDate: activeBusinessDate } }));
+      window.dispatchEvent(new CustomEvent("petrol:today-handover-activate", { detail: { businessDate: activeBusinessDate, section: "guns" } }));
     }
     if (event.target.closest("#workflow-hide-full-shift")) {
-      var shiftDetailPanel = el("workflow-shift-detail");
-      if (shiftDetailPanel) shiftDetailPanel.hidden = true;
+      await window.PetrolAppBridge.closeTodayHandover();
     }
     if (event.target.closest("#workflow-confirm-result")) {
       confirmShiftReport().catch(function handle(error) {
@@ -4051,12 +5130,22 @@ function bindEvents() {
       });
     }
     if (event.target.closest("#workflow-acknowledge-difference") || event.target.closest("#workflow-review-complete")) {
+      if (!(await window.PetrolAppBridge.requestTodayHandoverExit())) return;
       forcedWorkflowStep = 4;
       renderTodayWorkspace(latestBusinessDayPayload);
     }
+    if (event.target.closest("#workflow-return-previous-step")) returnToPreviousWorkflowStep();
     if (event.target.closest("#workflow-open-report-preview")) showView("report-preview");
     const completedReportDownload = event.target.closest("[data-report-download]");
-    if (completedReportDownload) triggerDownload(completedReportDownload.dataset.reportDownload, completedReportDownload.dataset.reportFilename);
+    if (completedReportDownload) {
+      triggerDownload(completedReportDownload.dataset.reportDownload, completedReportDownload.dataset.reportFilename)
+        .catch((error) => toastError("报表下载失败：", error));
+    }
+    const historyReportDownload = event.target.closest("[data-report-history-download]");
+    if (historyReportDownload) {
+      triggerDownload(historyReportDownload.dataset.reportHistoryDownload, historyReportDownload.dataset.reportFilename)
+        .catch((error) => toastError("历史报表下载失败：", error));
+    }
     if (event.target.closest("#completed-regenerate")) {
       showView("report-preview");
     }
@@ -4135,6 +5224,13 @@ function bindEvents() {
         toastError("打开数据目录失败：", error);
       });
     }
+    if (event.target.closest("#create-full-backup")) {
+      createFullBackup().catch((error) => {
+        const status = el("data-dir-status");
+        if (status) status.textContent = `创建完整恢复点失败：${friendlyErrorMessage(error)}`;
+        toastError("创建完整恢复点失败：", error);
+      });
+    }
     if (event.target.closest("#add-settings-gun") && stationSettings) {
       stationSettings.gun_map = [...(stationSettings.gun_map || []), { gun_no: "", oil: "92#" }];
       settingsMapRows("gun", stationSettings.gun_map);
@@ -4198,9 +5294,12 @@ function bindEvents() {
     const customerActionTab = event.target.closest("[data-customer-action]");
     if (customerActionTab) {
       PetrolAnalyticsUI.setAction(analyticsV2, customerActionTab.dataset.customerAction);
-      renderCustomerActionTabs(analyticsOverviewPayload?.customer_intelligence?.action_summary || {});
+      const intelligence = analyticsOverviewPayload?.customer_intelligence || {};
+      renderCustomerActionTabs({ ...(intelligence.action_summary || {}), __total: Number(intelligence.model?.personal_customer_count || 0) });
       loadAnalyticsCustomers();
     }
+    const customerOperation = event.target.closest("[data-customer-operation]");
+    if (customerOperation) openCustomerOperationDialog(customerOperation.dataset.customerOperation);
     const analyticsCustomer = event.target.closest("[data-analytics-customer-id]");
     if (analyticsCustomer) selectAnalyticsCustomer(analyticsCustomer.dataset.analyticsCustomerId);
     const analyticsRetry = event.target.closest("[data-analytics-retry]");
@@ -4297,6 +5396,12 @@ function bindEvents() {
     if (el("customer-platform-panel") && !el("customer-platform-panel").hidden && event.key === "Escape") {
       event.preventDefault(); closeCustomerPlatformAccounts(); return;
     }
+    if (el("customer-lookup-panel") && !el("customer-lookup-panel").hidden && event.key === "Escape") {
+      event.preventDefault(); closeCustomerLookup(); return;
+    }
+    if (el("customer-operation-dialog") && !el("customer-operation-dialog").hidden && event.key === "Escape") {
+      event.preventDefault(); closeCustomerOperationDialog(); return;
+    }
     if (event.key === "Enter" || event.key === " ") {
       const chart = event.target.closest("[data-chart-detail]");
       if (chart && event.target === chart) {
@@ -4308,11 +5413,8 @@ function bindEvents() {
   window.addEventListener("pagehide", () => {
     if (smartImportPreview && !smartImportCommitted && !smartImportCommitting) cancelSmartImportPreview();
   });
-  el("business-day-select")?.addEventListener("change", (event) => {
-    selectPreviewBusinessDate(event.target.value);
-  });
-  el("station-select")?.addEventListener("change", (event) => switchActiveStation(event.target.value));
-  el("supplement-business-date")?.addEventListener("change", (event) => loadManualSupplements(event.target.value));
+  const supplementBusinessDate = el("supplement-business-date");
+  if (supplementBusinessDate) supplementBusinessDate.addEventListener("change", (event) => loadManualSupplements(event.target.value));
   document.addEventListener("change", (event) => {
     if (event.target.matches("#business-day-boundary, #density-92, #density-95, #density-0, #tank-difference-threshold, #settings-payment-mapping, [data-settings-map]")) markStationSettingsDirty();
   });

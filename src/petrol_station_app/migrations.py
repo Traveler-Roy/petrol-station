@@ -20,7 +20,7 @@ from uuid import uuid4
 from .paths import application_root
 
 
-CURRENT_SCHEMA_VERSION = 3
+CURRENT_SCHEMA_VERSION = 7
 
 _MIGRATION_1_SECURITY_TABLES = """
 CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -85,12 +85,95 @@ DROP TABLE IF EXISTS station_pin_credentials;
 DROP TABLE IF EXISTS security_audit_events;
 """
 
+_MIGRATION_4_OBJECT_REVISIONS = """
+CREATE TABLE IF NOT EXISTS object_revisions (
+    station_name TEXT NOT NULL,
+    business_date TEXT NOT NULL,
+    object_key TEXT NOT NULL,
+    revision INTEGER NOT NULL DEFAULT 0,
+    updated_at TEXT NOT NULL,
+    PRIMARY KEY (station_name, business_date, object_key)
+);
+"""
+
+_MIGRATION_5_REPORT_GENERATION_LIFECYCLE = """
+SELECT 1;
+"""
+
+_MIGRATION_6_CUSTOMER_FOLLOWUPS = """
+CREATE TABLE IF NOT EXISTS customer_followups (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    station_name TEXT NOT NULL,
+    customer_id TEXT NOT NULL,
+    action_type TEXT NOT NULL,
+    note TEXT NOT NULL DEFAULT '',
+    reminder_at TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_customer_followups_station_customer
+    ON customer_followups(station_name, customer_id, id DESC);
+"""
+
+_MIGRATION_7_BUSINESS_FACT_REVISIONS = """
+CREATE TABLE IF NOT EXISTS business_fact_revisions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    station_name TEXT NOT NULL,
+    business_date TEXT NOT NULL,
+    object_type TEXT NOT NULL,
+    object_key TEXT NOT NULL,
+    revision INTEGER NOT NULL,
+    action TEXT NOT NULL,
+    source_id TEXT NOT NULL DEFAULT '',
+    payload_json TEXT NOT NULL DEFAULT '{}',
+    actor TEXT NOT NULL DEFAULT '',
+    reason TEXT NOT NULL DEFAULT '',
+    created_at TEXT NOT NULL
+);
+CREATE UNIQUE INDEX IF NOT EXISTS idx_business_fact_revision_identity
+    ON business_fact_revisions(station_name, business_date, object_type, object_key, revision);
+CREATE INDEX IF NOT EXISTS idx_business_fact_revision_history
+    ON business_fact_revisions(station_name, business_date, id DESC);
+"""
+
 # (目标版本, 描述, 在工作副本上执行的 SQL)
 MIGRATIONS: list[tuple[int, str, str]] = [
     (1, "安全能力：站长 PIN 凭据、安全审计事件、迁移版本表", _MIGRATION_1_SECURITY_TABLES),
     (2, "客户经营模型：按日增量客户聚合与同步状态", _MIGRATION_2_CUSTOMER_INTELLIGENCE),
     (3, "本地可信模式：移除站长 PIN 凭据与安全审计", _MIGRATION_3_REMOVE_LOCAL_PIN),
+    (4, "并发编辑：对象级修订号（多标签丢失更新保护）", _MIGRATION_4_OBJECT_REVISIONS),
+    (5, "报表生成：来源修订栅栏、生成状态、中断恢复与文件身份", _MIGRATION_5_REPORT_GENERATION_LIFECYCLE),
+    (6, "客户运营：跟进、提醒与暂缓记录", _MIGRATION_6_CUSTOMER_FOLLOWUPS),
+    (7, "业务追溯：人工补录与班报确认追加式修订链", _MIGRATION_7_BUSINESS_FACT_REVISIONS),
 ]
+
+
+def _apply_version_specific_schema(connection: sqlite3.Connection, version: int) -> None:
+    """Apply idempotent ALTERs that SQLite cannot express with IF EXISTS."""
+    if version != 5:
+        return
+    tables = {
+        row[0]
+        for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'").fetchall()
+    }
+    if "report_batches" in tables:
+        columns = {row[1] for row in connection.execute("PRAGMA table_info(report_batches)")}
+        additions = {
+            "status": "TEXT NOT NULL DEFAULT 'valid'",
+            "source_revision": "INTEGER NOT NULL DEFAULT 0",
+            "output_dir": "TEXT NOT NULL DEFAULT ''",
+            "failure_reason": "TEXT NOT NULL DEFAULT ''",
+            "completed_at": "TEXT NOT NULL DEFAULT ''",
+        }
+        for column, definition in additions.items():
+            if column not in columns:
+                connection.execute(f"ALTER TABLE report_batches ADD COLUMN {column} {definition}")
+        connection.execute("CREATE INDEX IF NOT EXISTS idx_report_batches_status ON report_batches(status)")
+    if "report_files" in tables:
+        columns = {row[1] for row in connection.execute("PRAGMA table_info(report_files)")}
+        if "file_size" not in columns:
+            connection.execute("ALTER TABLE report_files ADD COLUMN file_size INTEGER NOT NULL DEFAULT -1")
+        if "file_sha256" not in columns:
+            connection.execute("ALTER TABLE report_files ADD COLUMN file_sha256 TEXT NOT NULL DEFAULT ''")
 
 
 class MigrationError(RuntimeError):
@@ -133,6 +216,17 @@ def _backup_database(source_path: Path, from_version: int, backups_dir: Path) ->
     return target
 
 
+def backup_before_upgrade(db_path: Path, from_version: int, backups_dir: Path) -> Path:
+    """在应用任何基础结构写入之前，对现有库做一致备份。
+
+    供 `database.init_database` 在真实启动入口调用：版本化迁移与基础结构
+    修复共用同一份升级前快照，避免“备份晚于结构写入”。
+    """
+    if not Path(db_path).exists():
+        raise MigrationError("数据库文件不存在，无法创建升级前备份。")
+    return _backup_database(Path(db_path), from_version, Path(backups_dir))
+
+
 def _foreign_key_violations(connection: sqlite3.Connection) -> set:
     return {
         tuple(str(value) for value in row)
@@ -156,8 +250,17 @@ def _check_work_copy(connection: sqlite3.Connection, baseline_violations: set) -
         raise MigrationError(f"迁移引入了 {len(new_violations)} 条新的外键违规，已中止")
 
 
-def ensure_schema_current(db_path: Path | None = None, backups_dir: Path | None = None) -> list[int]:
-    """把数据库升级到 CURRENT_SCHEMA_VERSION，返回本次应用的版本列表（已最新时为 []）。"""
+def ensure_schema_current(
+    db_path: Path | None = None,
+    backups_dir: Path | None = None,
+    *,
+    skip_backup: bool = False,
+) -> list[int]:
+    """把数据库升级到 CURRENT_SCHEMA_VERSION，返回本次应用的版本列表（已最新时为 []）。
+
+    `skip_backup=True` 供调用方已持有升级前一致备份时使用（见
+    `backup_before_upgrade`），避免在基础结构写入之后重复生成“过晚”的备份。
+    """
     db_path = Path(db_path) if db_path is not None else _default_database_path()
     backups_dir = Path(backups_dir) if backups_dir is not None else _default_backups_dir()
     if not db_path.exists():
@@ -178,7 +281,8 @@ def ensure_schema_current(db_path: Path | None = None, backups_dir: Path | None 
     if not pending:
         return []
 
-    _backup_database(db_path, from_version, backups_dir)
+    if not skip_backup:
+        _backup_database(db_path, from_version, backups_dir)
 
     work_path = db_path.with_name(f".{db_path.stem}.migrate_{uuid4().hex}.db")
     try:
@@ -188,6 +292,7 @@ def ensure_schema_current(db_path: Path | None = None, backups_dir: Path | None 
         try:
             for version, description, script in sorted(pending, key=lambda step: step[0]):
                 connection.executescript(script)
+                _apply_version_specific_schema(connection, version)
                 connection.execute(
                     "INSERT INTO schema_migrations(version, description, applied_at) VALUES (?, ?, ?)",
                     (version, description, datetime.now().isoformat(timespec="microseconds")),

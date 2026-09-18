@@ -8,13 +8,23 @@ from openpyxl import load_workbook
 from petrol_station_app.analytics import build_dashboard_summary
 from petrol_station_app import report_service
 from petrol_station_app.models import OrderWorkbook
+from petrol_station_app.operation_log_repository import OperationLogService
+from petrol_station_app.order_import_workflow_service import OrderImportWorkflowService
 from petrol_station_app.parser import load_order_workbook
-from petrol_station_app.reports import _payment_columns_from_orders, _payment_columns_with_review, generate_reports
+from petrol_station_app.report_calculations import classified_payment_rows, payment_columns_from_orders, payment_columns_with_review
+from petrol_station_app.reports import generate_reports
 from petrol_station_app.shift import default_shift_input
 from petrol_station_app.shift_report_parser import load_shift_report
+from petrol_station_app.station_settings_service import StationSettingsService
 
 
 FIXTURES = Path(__file__).parent / "fixtures"
+
+
+def _save_station_settings(payload):
+    normalized = StationSettingsService().save(payload)
+    OperationLogService().add("station_settings_saved", "站点配置已保存")
+    return normalized
 
 
 def _workbook(fuel_rows=None, recharge_rows=None, store_rows=None) -> OrderWorkbook:
@@ -70,7 +80,7 @@ def test_payment_split_only_maps_cash_with_dual_screen_source_to_fuyou():
         "北国": "北国",
     }
 
-    columns = _payment_columns_from_orders(workbook, mapping)["油品销售"]
+    columns = payment_columns_from_orders(workbook, mapping)["油品销售"]
 
     assert columns["富友收款"] == 100.0  # 仅现金+双屏机
     assert columns["现金"] == 50.0
@@ -219,15 +229,15 @@ def test_formal_report_includes_local_sales_history(monkeypatch, tmp_path):
     """正式报表同样注入前日销量/增减/累计（此前只有 preview 模式注入）。"""
     from uuid import uuid4
 
-    from fastapi.testclient import TestClient
+    from station_client import StationAwareTestClient
 
     import petrol_station_app.app as app_module
-    from petrol_station_app import storage
 
-    client = TestClient(app_module.app)
+    # F01：写入接口要求显式站点；测试客户端按当前活动站点模拟前端附加 X-Station。
+    client = StationAwareTestClient(app_module.app)
     station = f"正式历史-{uuid4().hex[:8]}"
-    original = storage.station_settings()
-    settings = storage.station_settings()
+    original = StationSettingsService().get()
+    settings = StationSettingsService().get()
     settings["stations"] = [*settings["stations"], station]
     settings["active_station"] = station
     assert client.put("/api/settings/station", json={"settings": settings}).status_code == 200
@@ -270,7 +280,7 @@ def test_formal_report_includes_local_sales_history(monkeypatch, tmp_path):
         assert sales.cell(oil_rows["92#"], 6).value != "待导入历史"
         assert "累计吨数自本地最早业务日起算" in sales["A16"].value
     finally:
-        storage.save_station_settings(original)
+        _save_station_settings(original)
 
 
 def test_preview_sales_history_previous_requires_adjacent_day(tmp_path):
@@ -278,11 +288,10 @@ def test_preview_sales_history_previous_requires_adjacent_day(tmp_path):
     from uuid import uuid4
 
     import petrol_station_app.app as app_module
-    from petrol_station_app import storage
 
     station = f"前日口径站-{uuid4().hex[:8]}"
     for index, business_date in enumerate(["2030-03-10", "2030-03-15"]):
-        storage.record_order_import(
+        OrderImportWorkflowService().record(
             f"adjacent-{index}.xlsx",
             f"adjacent-hash-{uuid4().hex}",
             tmp_path / f"adjacent-{index}.xlsx",
@@ -295,7 +304,7 @@ def test_preview_sales_history_previous_requires_adjacent_day(tmp_path):
     assert history["previous_cumulative_tons_by_oil"]  # 累计口径不受影响
 
     # 补上紧邻前一日 03-20 后，前日销量取 03-20 而非更早日期
-    storage.record_order_import(
+    OrderImportWorkflowService().record(
         "adjacent-2.xlsx",
         f"adjacent-hash-{uuid4().hex}",
         tmp_path / "adjacent-2.xlsx",
@@ -315,7 +324,6 @@ def test_preview_sales_history_previous_requires_adjacent_day(tmp_path):
 def test_classified_payment_rows_merge_nearby_prices_and_preserve_actual_amounts():
     import pandas as pd
     from petrol_station_app.models import OrderWorkbook
-    from petrol_station_app.reports import _classified_payment_rows
     from petrol_station_app.shift import default_shift_input
 
     fuel = pd.DataFrame([
@@ -329,7 +337,7 @@ def test_classified_payment_rows_merge_nearby_prices_and_preserve_actual_amounts
     shift_input["return_oil_supplement"] = {"rows": [{"oil": "92#", "liters": 2}]}
     shift_input["shift_report"] = {"guns": [{"gun_no": 1}], "gun_total": {"volume": 51}, "oils": [{"oil": "92#", "machine_price": 6.49}]}
 
-    rows, warnings, totals = _classified_payment_rows(workbook, shift_input)
+    rows, warnings, totals = classified_payment_rows(workbook, shift_input)
 
     assert len(rows) == 2
     merged = rows[0]
@@ -369,7 +377,7 @@ def _split_workbook():
 def test_payment_review_overrides_cash_and_fuyou_cells():
     workbook = _split_workbook()
 
-    columns, meta = _payment_columns_with_review(workbook, None, {"fuel_cash": 1097.0, "fuel_fuyou": 640.37, "recharge_cash": 2200.0})
+    columns, meta = payment_columns_with_review(workbook, None, {"fuel_cash": 1097.0, "fuel_fuyou": 640.37, "recharge_cash": 2200.0})
 
     assert columns["油品销售"]["现金"] == 1097.0
     assert columns["油品销售"]["富友收款"] == 640.37
@@ -383,7 +391,7 @@ def test_payment_review_overrides_cash_and_fuyou_cells():
 def test_payment_review_applies_recharge_refund_as_positive_deduction():
     workbook = _split_workbook()
 
-    columns, meta = _payment_columns_with_review(workbook, None, {"recharge_refund": 300.0})
+    columns, meta = payment_columns_with_review(workbook, None, {"recharge_refund": 300.0})
 
     assert columns["会员充值"]["充值退款"] == 300.0
     assert "会员充值·充值退款" in meta["overridden_fields"]
@@ -392,7 +400,7 @@ def test_payment_review_applies_recharge_refund_as_positive_deduction():
 def test_payment_review_empty_fields_keep_system_reference():
     workbook = _split_workbook()
 
-    columns, meta = _payment_columns_with_review(workbook, None, {"confirmed_without_changes": True})
+    columns, meta = payment_columns_with_review(workbook, None, {"confirmed_without_changes": True})
 
     assert columns["油品销售"]["现金"] == 1736.68  # 系统参考：现金总额保留，人工差额列入“差额”
     assert columns["油品销售"]["富友收款"] == 0.0  # 银行卡实际进富友，不重复占列

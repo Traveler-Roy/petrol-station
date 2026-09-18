@@ -10,8 +10,11 @@ function currentBusinessDate() {
 }
 
 function currentStationName() {
-  return window.PetrolAppBridge?.getStationName?.() || document.getElementById("station-select")?.value || "";
+  return window.PetrolAppBridge?.getStationName?.() || "";
 }
+
+// F01：请求统一走 PetrolStationAPI（/api.js，先于本 bundle 加载）：每个标签页在本地
+// 状态持有自己的站点，请求显式携带 X-Station，避免多标签切站后按全局活动站点串站。
 
 function formatValue(value, format) {
   if (value === null || value === undefined || value === "") return "—";
@@ -25,24 +28,23 @@ const PreviewWorkbench = {
   template: `
     <div class="preview-shell" :class="{ 'actions-open': actionsOpen, 'today-handover-shell': todayMode }">
       <template v-if="todayMode">
-        <header class="today-handover-heading"><span class="analytics-eyebrow">今日工作 · 第 3 步</span><h2>油交接班表预览与修订</h2><p>客户手工油交接班表由油枪走字、分类收款明细、现存实体油罐库存三部分组成。油枪数据已由综合班报带入，先核对，必要时再编辑。</p></header>
+        <header class="today-handover-heading"><span class="analytics-eyebrow">今日工作 · 第 3 步</span><h2>填写班结信息</h2><p>先按油交接班记录填写快报单价明细；订单自动提供车流量。需要时再核对油枪走字、分类收款明细和实体油罐库存。</p></header>
       </template>
-      <header v-if="!todayMode" class="preview-topbar">
-        <button class="preview-menu-button" type="button" aria-label="打开主导航" @click="openGlobalNav">☰</button>
-        <h1>报表预览</h1>
-        <label>业务日
-          <select v-model="selectedDate" @change="changeBusinessDate">
-            <option v-if="!businessDays.length" value="">暂无业务日</option>
-            <option v-for="day in businessDays" :key="day.business_date" :value="day.business_date">{{ day.business_date }}</option>
-          </select>
-        </label>
-        <span class="preview-station">站点 <strong>{{ stationName || '—' }}</strong></span>
-        <span class="preview-data-status" :class="{ warning: error }">● {{ reportStateLabel }}</span>
-      </header>
-
-      <div class="preview-body" @click.self="actionsOpen = false">
-        <main class="preview-workspace" @click="actionsOpen = false">
-          <nav v-if="!todayMode" class="preview-tabs" role="tablist" aria-label="报表类型">
+      <div v-if="!todayMode" class="preview-sticky-header">
+        <header class="preview-topbar">
+          <button class="preview-menu-button" type="button" aria-label="打开主导航" @click="openGlobalNav">☰</button>
+          <h1>报表预览</h1>
+          <label>业务日
+            <select v-model="selectedDate" @change="changeBusinessDate">
+              <option v-if="!businessDays.length" value="">暂无业务日</option>
+              <option v-for="day in businessDays" :key="day.business_date" :value="day.business_date">{{ day.business_date }}</option>
+            </select>
+          </label>
+          <span class="preview-station">站点 <strong>{{ stationName || '—' }}</strong></span>
+          <span class="preview-data-status" :class="{ warning: error }">● {{ reportStateLabel }}</span>
+        </header>
+        <div class="preview-navigation">
+          <nav class="preview-tabs" role="tablist" aria-label="报表类型">
             <button v-for="report in reportTabs" :key="report.key" type="button" role="tab"
               :class="{ active: activeReport === report.key }" :aria-selected="activeReport === report.key"
               @click="switchReport(report.key)">{{ report.title }}</button>
@@ -53,6 +55,19 @@ const PreviewWorkbench = {
               :class="{ active: activeSection === section.key }" :aria-selected="activeSection === section.key"
               @click="switchSection(section.key)">
               {{ section.title }}<span v-if="sectionChangeCount(section.key)" class="preview-section-badge">{{ sectionChangeCount(section.key) }}</span>
+            </button>
+          </nav>
+        </div>
+      </div>
+
+      <div class="preview-body" @click.self="actionsOpen = false">
+        <main class="preview-workspace" @click="actionsOpen = false">
+          <nav v-if="todayMode && activeReportModel" class="today-work-tabs" role="tablist" aria-label="班结录入项目">
+            <button v-for="tab in todayWorkflowTabs" :key="tab.key" type="button" role="tab"
+              :class="{ active: activeReport === tab.report && activeSection === tab.section }"
+              :aria-selected="activeReport === tab.report && activeSection === tab.section"
+              @click="switchTodayWorkTab(tab)">
+              {{ tab.title }}<span v-if="sectionChangeCount(tab.section, tab.report)" class="preview-section-badge">{{ sectionChangeCount(tab.section, tab.report) }}</span>
             </button>
           </nav>
 
@@ -67,6 +82,72 @@ const PreviewWorkbench = {
           <template v-else>
             <section v-if="activeSection === 'summary'" class="preview-summary-cards" aria-label="报表摘要">
               <article v-for="card in activeReportModel.summary_cards" :key="card.label"><span>{{ card.label }}</span><strong>{{ display(card.value, card.format) }}</strong></article>
+            </section>
+            <section v-if="showTodayPriceDetailEditor" class="today-price-detail-editor" aria-label="快报单价明细录入">
+              <header class="today-price-detail-heading">
+                <div>
+                  <span :class="['preview-caliber-status', priceDetailRequirement?.status === 'missing' ? 'missing' : 'confirmed']">{{ priceDetailRequirement?.status === 'missing' ? '待录入' : '已保存' }}</span>
+                  <strong>快报单价明细</strong>
+                  <p>按油交接班记录逐条填写单价档和销量。吨数、增减和车流量由系统计算；这里是当天的正式录入入口。</p>
+                </div>
+                <button type="button" :disabled="busy" @click="addPriceDetailRow">新增价档</button>
+              </header>
+              <div v-if="priceRows.length" class="today-price-entry-table">
+                <div class="today-price-entry-head"><span>油品</span><span>单价</span><span>今日销量/L</span><span>前日销量/L</span><span>累计吨数/T</span><span>车流量</span><span>吨数/T</span><span></span></div>
+                <div v-for="(row, index) in priceRows" :key="'today-price-' + index" class="today-price-entry-row">
+                  <label><span class="sr-only">油品</span><select v-model="row.oil"><option value="92#">92#</option><option value="95#">95#</option><option value="0#">0#</option></select></label>
+                  <label><span class="sr-only">单价</span><input v-model="row.unit_price" type="number" min="0" step="0.01" inputmode="decimal" placeholder="单价" /></label>
+                  <label><span class="sr-only">今日销量</span><input v-model="row.today_volume" type="number" min="0" step="0.01" inputmode="decimal" placeholder="今日销量" /></label>
+                  <label><span class="sr-only">前日销量</span><input v-model="row.previous_volume" type="number" min="0" step="0.01" inputmode="decimal" placeholder="前日销量" /></label>
+                  <label><span class="sr-only">累计吨数</span><input v-model="row.cumulative_tons" type="number" min="0" step="0.001" inputmode="decimal" placeholder="累计吨数" /></label>
+                  <output>{{ display(orderTrafficForOil(row.oil), 'count') }}</output>
+                  <output>{{ display(priceRowTons(row), 'tons') }}</output>
+                  <button type="button" class="today-price-remove" :aria-label="'删除第 ' + (index + 1) + ' 条价档'" @click="removePriceDetailRow(index)">删除</button>
+                </div>
+              </div>
+              <div v-else class="today-price-entry-empty"><strong>尚未录入价档</strong><span>请依据当天油交接班记录新增首条价档。</span></div>
+              <div class="today-price-detail-meta">
+                <label>录入人<input v-model="priceDetailRecordedBy" type="text" placeholder="姓名或工号（选填）" /></label>
+                <label>录入依据<input v-model="priceDetailReason" type="text" placeholder="油交接班记录、班结说明（选填）" /></label>
+              </div>
+              <section class="today-price-check" aria-label="快报明细销量核对">
+                <header><strong>按油品核对</strong><span>差异只提示，不会自动改写人工班结数据。</span></header>
+                <div class="today-price-check-head"><span>油品</span><span>价档汇总/L</span><span>订单销量/L</span><span>差异/L</span><span>订单车流量</span></div>
+                <div v-for="item in priceDetailChecks" :key="item.oil" class="today-price-check-row" :class="{ warning: Math.abs(item.delta) > 0.01 }"><strong>{{ item.oil }}</strong><span>{{ display(item.detailVolume, 'volume') }}</span><span>{{ display(item.orderVolume, 'volume') }}</span><span>{{ item.delta > 0 ? '+' : '' }}{{ display(item.delta, 'volume') }}</span><span>{{ display(item.trafficCount, 'count') }}</span></div>
+              </section>
+              <footer class="today-price-detail-actions">
+                <span>{{ priceRows.length ? '已填写 ' + priceRows.length + ' 条价档；保存后销售日报会立即使用此口径。' : '新增价档后即可保存。' }}</span>
+                <button type="button" class="primary" :disabled="busy || !priceRows.length" @click="saveTodayPriceDetail">{{ busy ? '正在保存…' : '保存快报明细' }}</button>
+              </footer>
+            </section>
+            <section v-if="!todayMode && activeReport === 'sales' && activeSection === 'price'" class="preview-price-source" :class="{ 'is-missing': priceDetailRequirement?.status === 'missing' }" aria-label="快报明细来源说明">
+              <div><strong>{{ priceDetailRequirement?.status === 'missing' ? '快报明细尚未录入' : '快报明细来自今日工作班结录入' }}</strong><p>{{ priceDetailRequirement?.status === 'missing' ? '订单价档仅作参考，不能替代油交接班记录中的人工分档。请先在今日工作完成录入。' : '可在下表黄底格做少量修订；保存后会更新同一份班结录入并保留留痕。' }}</p></div>
+              <button type="button" @click="openTodayPriceDetail">{{ priceDetailRequirement?.status === 'missing' ? '去今日工作填写' : '回今日工作调整' }}</button>
+            </section>
+            <section v-if="showNonOilSummaryEditor" class="preview-non-oil-editor" :class="{ 'is-missing': nonOilRequirement?.status === 'missing' }" aria-label="非油品收款补录">
+              <header>
+                <div>
+                  <span :class="['preview-caliber-status', nonOilRequirement?.status === 'missing' ? 'missing' : 'confirmed']">{{ nonOilRequirement?.status === 'missing' ? '待补录' : '已人工补录' }}</span>
+                  <strong>非油品收款</strong>
+                  <p>{{ nonOilRequirement?.status === 'missing' ? '订单未提供实际非油品收款，请按实际收款渠道补录；不要将缺失数据当作零元销售。' : '本日已保存人工非油品收款；可在此按实际渠道调整。' }}</p>
+                </div>
+                <button v-if="!nonOilFormOpen" type="button" :disabled="busy" @click="openNonOilEditor">{{ nonOilRequirement?.status === 'missing' ? '补录非油品收款' : '调整非油品收款' }}</button>
+              </header>
+              <div v-if="nonOilFormOpen" class="preview-non-oil-form">
+                <div class="preview-non-oil-inputs">
+                  <label v-for="channel in nonOilChannels" :key="channel.key">{{ channel.label }}/元
+                    <input type="number" min="0" step="0.01" inputmode="decimal" v-model="nonOilAmounts[channel.key]" />
+                  </label>
+                </div>
+                <div class="preview-non-oil-actions">
+                  <p>合计 <strong>{{ display(nonOilTotal, 'money') }}</strong> 元。保存后会同步更新支付方式拆分与正式收款明细。</p>
+                  <div>
+                    <button type="button" @click="cancelNonOilEditor">取消</button>
+                    <button type="button" :disabled="busy || !hasNonOilDraft" class="primary" @click="saveNonOilFromSummary">{{ busy ? '正在保存…' : '保存非油品收款' }}</button>
+                    <button type="button" :disabled="busy" @click="confirmNoNonOil">确认本日无非油品销售</button>
+                  </div>
+                </div>
+              </div>
             </section>
             <section v-if="activeReport === 'sales' && activeSection === 'summary' && volumeCaliber" class="preview-volume-caliber" aria-label="销售销量口径说明">
               <div class="preview-caliber-intro">
@@ -114,14 +195,14 @@ const PreviewWorkbench = {
                 <button v-if="classifiedCaliber.status === 'confirmed'" type="button" :disabled="busy" @click="clearClassifiedCaliber">清除已保存明细，恢复订单推导</button>
               </div>
             </section>
-            <section v-if="activeBlock" :key="activeBlock.title" class="preview-sheet-block">
+            <section v-if="activeBlock && !showTodayPriceDetailEditor" :key="activeBlock.title" class="preview-sheet-block">
               <header>{{ activeBlock.title }}</header>
               <div v-if="activeSection === 'split'" class="preview-cell-legend"><b>黄底虚线格 = 可直接修改</b>；白底格为系统派生值；修改后合计与差额即时联动。</div>
               <div v-if="activeReport === 'handover' && activeSection === 'guns'" class="preview-cell-legend"><b>综合班报共 {{ activeReportModel.meta?.gun_count || activeBlock.rows.length }} 把枪</b>；数据已自动带入，黄底品种、接班/交班字码可编辑，走字数自动计算；油枪行数不与下方客户分类价档行数相等。</div>
               <div v-if="activeReport === 'handover' && activeSection === 'guns' && activeReportModel.gun_totals" class="preview-cell-legend"><b>班报原始 {{ display(activeReportModel.gun_totals.original_volume, 'volume') }} L</b> · 修订后 {{ display(activeReportModel.gun_totals.revised_volume, 'volume') }} L · 差异 {{ display(activeReportModel.gun_totals.revision_delta, 'volume') }} L</div>
               <div v-if="activeReport === 'handover' && activeSection === 'classified'" class="preview-cell-legend"><b>油品、单价、回罐、净销量与各渠道升数可编辑</b>；总走字数=回罐+净销量，白底只读并自动计算；未确认时为订单推导预填，逐行核对修正即可。</div>
               <div v-if="activeReport === 'handover' && activeSection === 'tanks'" class="preview-classified-actions"><span>罐号、品种和库存读数均可修订；品种从 92#、95#、0# 中选择。</span><button type="button" @click="addTankRow">新增实体罐</button><button type="button" :disabled="tankSelectedRow < 0" @click="removeTankRow">删除选中罐</button></div>
-              <div v-if="activeReport === 'payment' && activeSection === 'split'" class="preview-cell-legend"><button type="button" :disabled="busy" @click="confirmNoNonOil">确认本日无非油品销售</button><span>零金额记录不代表人工确认；有销售请填写各收款分项。</span></div>
+              <div v-if="activeReport === 'payment' && activeSection === 'split'" class="preview-cell-legend"><button type="button" :disabled="busy" @click="jumpToNonOilSummary">在订单收款汇总补录非油品收款</button><button type="button" :disabled="busy" @click="confirmNoNonOil">确认本日无非油品销售</button><span>零金额记录不代表人工确认；有销售可在订单收款汇总就地补录，保存后会同步本表。</span></div>
               <div v-if="cellInputError" class="preview-input-error" role="alert">{{ cellInputError }}</div>
               <div class="preview-grid-scroll"><div :data-block-title="activeBlock.title" :ref="setActiveGridContainer" class="preview-grid"></div></div>
               <div v-if="!todayMode && activeReport === 'payment' && activeSection === 'split'" class="preview-inline-savebar" :class="{ 'has-changes': changes.length }">
@@ -158,7 +239,8 @@ const PreviewWorkbench = {
               <header><strong>{{ requirementLabel(req) }}</strong><small>{{ req.value_summary }}</small></header>
               <p v-if="requirementImpact(req)" class="preview-req-impact">{{ requirementImpact(req) }}</p>
               <template v-if="['payment_review', 'non_oil'].includes(req.key)">
-                <button type="button" class="preview-req-jump" @click="jumpToSplit">去拆分表黄底格直接修改</button>
+                <button v-if="req.key === 'non_oil'" type="button" class="preview-req-jump" @click="jumpToNonOilSummary">在订单收款汇总补录</button>
+                <button v-else type="button" class="preview-req-jump" @click="jumpToSplit">去拆分表黄底格直接修改</button>
                 <button v-if="req.key === 'payment_review'" type="button" class="preview-req-jump" :disabled="busy" @click="confirmPaymentReview">我已核对，系统参考值正确</button>
               </template>
               <template v-else-if="req.key === 'classified_sales'">
@@ -228,7 +310,7 @@ const PreviewWorkbench = {
     const businessDays = ref([]);
     const payload = ref(null);
     const model = ref(null);
-    const activeReport = ref(todayMode ? "handover" : "payment");
+    const activeReport = ref(todayMode ? "sales" : "payment");
     const notice = ref("");
     const successNotice = ref("");
     const generationState = ref("loaded");
@@ -244,9 +326,15 @@ const PreviewWorkbench = {
     const classifiedRevisionReason = ref("");
     const tankRows = ref([]);
     const priceRows = ref([]);
+    const priceDetailRecordedBy = ref("");
+    const priceDetailReason = ref("");
+    const nonOilFormOpen = ref(false);
+    const nonOilAmounts = ref({});
+    const nonOilFormBaseline = ref("");
     const classifiedSelectedRow = ref(-1);
     const tankSelectedRow = ref(-1);
-    const activeSection = ref(todayMode ? "guns" : "summary");
+    const shiftRevision = ref(0);
+    const activeSection = ref(todayMode ? "price" : "summary");
     const gridContainers = new Map();
     const gridInstances = new Map();
     const baselineValues = new Map();
@@ -258,7 +346,17 @@ const PreviewWorkbench = {
     let baselineForms = "";
     function formSnapshot() { return JSON.stringify({ returnOil: returnOilRows.value, cash: shiftCashInput.value, person: handoverPerson.value, price: priceRows.value, classifiedImbalanceNote: classifiedImbalanceNote.value, classifiedNote: classifiedNote.value, classifiedRevisionReason: classifiedRevisionReason.value }); }
     function hasFormDraft() { return Boolean(baselineForms && baselineForms !== formSnapshot()); }
-    const hasUnsaved = computed(() => changes.value.length > 0 || hasFormDraft());
+    const nonOilChannels = [
+      { key: "现金", label: "现金", splitKey: "split.非油品销售.现金" },
+      { key: "富友", label: "富友", splitKey: "split.非油品销售.富友收款" },
+      { key: "易宝", label: "易宝", splitKey: "split.非油品销售.易宝收款" },
+      { key: "会员卡", label: "会员卡", splitKey: "split.非油品销售.本站会员卡消费" },
+      { key: "电汇", label: "电汇", splitKey: "split.非油品销售.电汇" },
+    ];
+    function nonOilSnapshot() { return JSON.stringify(nonOilAmounts.value); }
+    const hasNonOilDraft = computed(() => Boolean(nonOilFormBaseline.value && nonOilFormBaseline.value !== nonOilSnapshot()));
+    const nonOilTotal = computed(() => Math.round(nonOilChannels.reduce((sum, channel) => sum + (parseAmount(nonOilAmounts.value[channel.key]) ?? 0), 0) * 100) / 100);
+    const hasUnsaved = computed(() => changes.value.length > 0 || hasFormDraft() || hasNonOilDraft.value);
     const reportStateLabel = computed(() => error.value ? "数据读取失败" : loading.value ? "正在读取" : hasUnsaved.value ? "有未保存修改" : generationState.value === "generated" ? "已生成最新报表" : generationState.value === "stale" ? "已保存，需重新生成" : "已载入保存数据");
     const reportWarnings = computed(() => [...new Set([...(activeReportModel.value?.warnings || []), ...(activeReportModel.value?.meta?.warnings || [])])]);
     const reportNotes = computed(() => [...new Set(activeReportModel.value?.notes || [])].filter((note) => !reportWarnings.value.includes(note)));
@@ -333,7 +431,7 @@ const PreviewWorkbench = {
       { key: "handover", title: "油交接班表" },
     ];
     const reportTabs = REPORT_DEFS;
-    const reportModel = computed(() => payload.value?.[todayMode ? "handover" : activeReport.value] || null);
+    const reportModel = computed(() => payload.value?.[activeReport.value] || null);
     const activeReportModel = computed(() => reportModel.value);
     const volumeCaliber = computed(() => payload.value?.sales?.volume_caliber || null);
     const classifiedCaliber = computed(() => payload.value?.handover?.classified_caliber || null);
@@ -347,10 +445,21 @@ const PreviewWorkbench = {
       { key: "classified", blockKey: "classified_block", title: "分类收款明细" },
       { key: "tanks", blockKey: "tank_block", title: "现存实体油罐库存" },
     ];
+    const TODAY_PRICE_SECTIONS = [{ key: "price", blockKey: "price_block", title: "快报单价明细" }];
+    const TODAY_WORK_TABS = [
+      { key: "price", report: "sales", section: "price", title: "快报单价明细" },
+      { key: "guns", report: "handover", section: "guns", title: "油枪走字" },
+      { key: "classified", report: "handover", section: "classified", title: "分类收款明细" },
+      { key: "tanks", report: "handover", section: "tanks", title: "现存实体油罐库存" },
+    ];
+    function todaySectionsForReport(reportKey = activeReport.value) {
+      return reportKey === "sales" ? TODAY_PRICE_SECTIONS : TODAY_HANDOVER_SECTIONS;
+    }
+    const todayWorkflowTabs = computed(() => TODAY_WORK_TABS.filter((tab) => Boolean(payload.value?.[tab.report]?.[tab.section === "price" ? "price_block" : tab.section === "guns" ? "gun_block" : tab.section === "classified" ? "classified_block" : "tank_block"])));
     const sections = computed(() => {
       const report = activeReportModel.value;
       if (!report) return [];
-      if (todayMode) return TODAY_HANDOVER_SECTIONS.filter((def) => Boolean(report[def.blockKey]));
+      if (todayMode) return todaySectionsForReport().filter((def) => Boolean(report[def.blockKey]));
       // 新前端连接尚未重启的旧后端时，后端可能没有新增区块。
       // 只展示真实存在的 block，避免把 classified_reference 这类内部键
       // 当成页签标题，并避免用户点进没有表格的空白页。
@@ -362,13 +471,13 @@ const PreviewWorkbench = {
       const def = sections.value.find((item) => item.key === activeSection.value);
       return def && activeReportModel.value ? activeReportModel.value[def.blockKey] : null;
     });
-    function sectionChangeCount(sectionKey) {
+    function sectionChangeCount(sectionKey, reportKey = activeReport.value) {
       return changes.value.filter((change) => {
-        if (activeReport.value === "payment" && sectionKey === "summary") return change.key === "shift_cash";
-        if (activeReport.value === "payment" && sectionKey === "split") return change.key.startsWith("split.");
-        if (activeReport.value === "sales" && sectionKey === "price") return change.key.startsWith("price.");
-        if (activeReport.value === "handover" && sectionKey === "classified") return change.key.startsWith("classified.");
-        if (activeReport.value === "handover" && sectionKey === "tanks") return change.key.startsWith("tank.");
+        if (reportKey === "payment" && sectionKey === "summary") return change.key === "shift_cash";
+        if (reportKey === "payment" && sectionKey === "split") return change.key.startsWith("split.");
+        if (reportKey === "sales" && sectionKey === "price") return change.key.startsWith("price.");
+        if (reportKey === "handover" && sectionKey === "classified") return change.key.startsWith("classified.");
+        if (reportKey === "handover" && sectionKey === "tanks") return change.key.startsWith("tank.");
         return false;
       }).length;
     }
@@ -387,13 +496,73 @@ const PreviewWorkbench = {
       if (!(await commitActiveEditor())) return;
       cellInputError.value = "";
       activeReport.value = reportKey;
-      activeSection.value = (todayMode ? TODAY_HANDOVER_SECTIONS : REPORT_SECTIONS[reportKey])?.[0]?.key || "summary";
+      activeSection.value = (todayMode ? todaySectionsForReport(reportKey) : REPORT_SECTIONS[reportKey])?.[0]?.key || "summary";
+      await nextTick();
+      renderBlocks();
+    }
+    async function switchTodayWorkTab(tab) {
+      if (!(await commitActiveEditor())) return;
+      cellInputError.value = "";
+      activeReport.value = tab.report;
+      activeSection.value = tab.section;
       await nextTick();
       renderBlocks();
     }
     const canGenerateFormal = computed(() => Boolean(selectedDate.value));
     const missingRequirements = computed(() =>
       (payload.value?.supplement_requirements || []).filter((item) => item.status === "missing"));
+    const nonOilRequirement = computed(() =>
+      (payload.value?.supplement_requirements || []).find((item) => item.key === "non_oil") || null);
+    const priceDetailRequirement = computed(() =>
+      (payload.value?.supplement_requirements || []).find((item) => item.key === "price_detail") || null);
+    function hasSavedTodayPriceDetail() {
+      return Array.isArray(payload.value?.supplements?.price_detail?.data?.rows)
+        && payload.value.supplements.price_detail.data.rows.length > 0;
+    }
+    let registeredTodayHandoverBridge = null;
+    let unregisterTodayHandoverExitGuard = null;
+    function ensureTodayHandoverExitGuardRegistered() {
+      const bridge = window.PetrolAppBridge;
+      if (!todayMode || !bridge?.registerTodayHandoverExitGuard || bridge === registeredTodayHandoverBridge) return;
+      unregisterTodayHandoverExitGuard?.();
+      unregisterTodayHandoverExitGuard = bridge.registerTodayHandoverExitGuard(async () => {
+        // 是否需要提醒取决于人工快报是否已保存，不取决于是否存在综合班报/枪明细。
+        if (!payload.value || hasSavedTodayPriceDetail() || bridge.isTodayHandoverSkipAcknowledged?.(selectedDate.value)) return true;
+        return (await bridge.askTodayHandoverSkip?.(selectedDate.value)) === "skip";
+      });
+      registeredTodayHandoverBridge = bridge;
+    }
+    ensureTodayHandoverExitGuardRegistered();
+    const showTodayPriceDetailEditor = computed(() => todayMode && activeReport.value === "sales" && activeSection.value === "price");
+    function orderSummaryForOil(oil) {
+      const row = (payload.value?.sales?.summary_block?.rows || []).find((item) => item?.[0]?.value === oil);
+      return {
+        volume: Number(row?.[1]?.value) || 0,
+        traffic: Number(row?.[5]?.value) || 0,
+        tons: Number(row?.[2]?.value) || 0,
+      };
+    }
+    function orderTrafficForOil(oil) {
+      return orderSummaryForOil(oil).traffic;
+    }
+    function priceRowTons(row) {
+      const volume = parseAmount(row?.today_volume);
+      if (volume === null) return 0;
+      const order = orderSummaryForOil(row?.oil);
+      const density = order.volume > 0 ? order.tons * 1000 / order.volume : (row?.oil === "0#" ? 0.835 : 0.75);
+      return Math.round(volume * density / 10) / 100;
+    }
+    const priceDetailChecks = computed(() => ["92#", "95#", "0#"].map((oil) => {
+      const detailVolume = Math.round(priceRows.value
+        .filter((row) => row.oil === oil)
+        .reduce((sum, row) => sum + (parseAmount(row.today_volume) ?? 0), 0) * 100) / 100;
+      const order = orderSummaryForOil(oil);
+      return { oil, detailVolume, orderVolume: order.volume, delta: Math.round((detailVolume - order.volume) * 100) / 100, trafficCount: order.traffic };
+    }));
+    const showNonOilSummaryEditor = computed(() => !todayMode
+      && activeReport.value === "payment"
+      && activeSection.value === "summary"
+      && Boolean(nonOilRequirement.value?.status === "missing" || payload.value?.supplements?.non_oil?.data));
     function requirementLabel(requirement) {
       if (requirement?.key === "payment_review") return "油品销售/会员充值：现金·富友对账";
       if (requirement?.key === "non_oil") return "非油品销售：收款分项";
@@ -401,7 +570,7 @@ const PreviewWorkbench = {
     }
     function requirementImpact(requirement) {
       if (requirement?.key === "payment_review") return "仅核对油品销售与会员充值里的现金、富友金额；与非油品销售的富友收款无关。未核对时仍可生成，报表会使用系统参考值并保留提醒。";
-      if (requirement?.key === "non_oil") return "在支付方式拆分的“非油品销售”行填写并保存后，此项待补录会自动完成。";
+      if (requirement?.key === "non_oil") return "在订单收款汇总中按现金、富友、易宝、会员卡、电汇补录并保存后，会自动同步支付方式拆分。";
       return requirement?.impact || "";
     }
     // 已保存的人工修改：基准线是原始订单+班报算出的系统初始值（system_value），
@@ -456,6 +625,53 @@ const PreviewWorkbench = {
       if (activeReport.value !== "payment") activeReport.value = "payment";
       await switchSection("split");
     }
+    async function jumpToNonOilSummary() {
+      actionsOpen.value = false;
+      await nextTick();
+      if (activeReport.value !== "payment") activeReport.value = "payment";
+      await switchSection("summary");
+      await nextTick();
+      await openNonOilEditor();
+    }
+    function nonOilAmountsPayload() {
+      const amounts = {};
+      nonOilChannels.forEach((channel) => {
+        const raw = nonOilAmounts.value[channel.key];
+        const parsed = raw === "" || raw === null || raw === undefined ? 0 : parseAmount(raw);
+        if (parsed === null) throw new Error(`${channel.label}收款需为非负数字。`);
+        amounts[channel.key] = parsed;
+      });
+      return amounts;
+    }
+    async function openNonOilEditor() {
+      if (!(await commitActiveEditor())) return;
+      const saved = payload.value?.supplements?.non_oil?.data?.amounts || {};
+      const split = editableValues(["split.非油品销售."]);
+      nonOilAmounts.value = Object.fromEntries(nonOilChannels.map((channel) => [
+        channel.key,
+        saved[channel.key] ?? split[channel.splitKey] ?? 0,
+      ]));
+      nonOilFormBaseline.value = nonOilSnapshot();
+      nonOilFormOpen.value = true;
+      error.value = "";
+    }
+    function cancelNonOilEditor() {
+      if (nonOilFormBaseline.value) nonOilAmounts.value = JSON.parse(nonOilFormBaseline.value);
+      nonOilFormOpen.value = false;
+      error.value = "";
+    }
+    async function saveNonOilFromSummary() {
+      if (!(await commitActiveEditor()) || !selectedDate.value) return;
+      try {
+        const amounts = nonOilAmountsPayload();
+        const total = Object.values(amounts).reduce((sum, value) => sum + value, 0);
+        if (total <= 0) throw new Error("非油品收款合计为 0.00 元。若确认本日确无非油品销售，请使用“确认本日无非油品销售”。");
+        await persistChanges({ nonOilAmounts: amounts });
+        nonOilFormOpen.value = false;
+      } catch (caught) {
+        error.value = caught?.message || "非油品收款保存失败。";
+      }
+    }
     async function confirmPaymentReview() {
       if (!selectedDate.value) return;
       if (!window.confirm("确认已对照富友对账单核查油品销售/会员充值，且系统参考值正确？")) return;
@@ -476,6 +692,9 @@ const PreviewWorkbench = {
       await nextTick();
       activeReport.value = "handover";
       await switchSection("classified");
+    }
+    function openTodayPriceDetail() {
+      window.PetrolAppBridge?.openTodayPriceDetail?.();
     }
     async function saveHandoverRequirement(kind) {
       if (!(await commitActiveEditor())) return;
@@ -568,15 +787,13 @@ const PreviewWorkbench = {
       if (invalid) { error.value = "油罐读数存在非法数值。"; return; }
       busy.value = true;
       try {
-        const response = await fetch(`/api/shifts/${encodeURIComponent(selectedDate.value)}/draft`, {
+        const okBody = await window.PetrolStationAPI.request(`/api/shifts/${encodeURIComponent(selectedDate.value)}/draft`, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ payload: { tank_rows: rows } }),
+          body: JSON.stringify({ payload: { tank_rows: rows }, expected_revision: shiftRevision.value }),
+          fallback: "油罐库存保存失败。",
         });
-        if (!response.ok) {
-          const body = await response.json().catch(() => ({}));
-          throw new Error(body.detail || "油罐库存保存失败。");
-        }
+        if (okBody?.revision !== undefined) shiftRevision.value = okBody.revision;
         await loadPreview(selectedDate.value);
       } catch (caught) {
         error.value = caught?.message || "油罐库存保存失败。";
@@ -584,22 +801,65 @@ const PreviewWorkbench = {
         busy.value = false;
       }
     }
+    function emptyPriceDetailRow(oil = "92#") {
+      return { oil, unit_price: "", today_volume: "", previous_volume: "", traffic_count: "", cumulative_tons: "" };
+    }
+    function addPriceDetailRow() {
+      const previous = priceRows.value[priceRows.value.length - 1];
+      priceRows.value.push(emptyPriceDetailRow(previous?.oil || "92#"));
+    }
+    function removePriceDetailRow(index) {
+      priceRows.value.splice(index, 1);
+    }
+    function normalizedPriceDetailRows() {
+      const required = ["unit_price", "today_volume", "previous_volume", "cumulative_tons"];
+      const incomplete = priceRows.value.find((row) => !row.oil || required.some((field) => parseAmount(row[field]) === null));
+      if (incomplete) throw new Error("请完整填写每条快报明细的单价、今日销量、前日销量和累计吨数。");
+      const firstRowByOil = new Set();
+      return priceRows.value.map((row) => {
+        const oil = row.oil;
+        const traffic = firstRowByOil.has(oil) ? "" : orderTrafficForOil(oil);
+        firstRowByOil.add(oil);
+        return {
+          oil,
+          unit_price: parseAmount(row.unit_price),
+          today_volume: parseAmount(row.today_volume),
+          previous_volume: parseAmount(row.previous_volume),
+          traffic_count: traffic,
+          cumulative_tons: parseAmount(row.cumulative_tons),
+        };
+      });
+    }
+    async function saveTodayPriceDetail() {
+      if (!(await commitActiveEditor())) return;
+      if (!selectedDate.value || !priceRows.value.length) return;
+      busy.value = true;
+      try {
+        const rows = normalizedPriceDetailRows();
+        await window.PetrolStationAPI.request(`/api/business-days/${encodeURIComponent(selectedDate.value)}/supplements/price_detail`, {
+          method: "PUT",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            data: { rows },
+            recorded_by: priceDetailRecordedBy.value.trim() || "今日工作",
+            reason: priceDetailReason.value.trim() || "油交接班快报明细录入",
+          }),
+          fallback: "快报明细保存失败。",
+        });
+        await loadPreview(selectedDate.value);
+        successNotice.value = "快报明细已保存；销售日报已改用今日班结录入口径。";
+      } catch (caught) {
+        error.value = caught?.message || "快报明细保存失败。";
+      } finally {
+        busy.value = false;
+      }
+    }
     async function savePriceDetail() {
       if (!(await commitActiveEditor())) return;
       if (!selectedDate.value || !priceRows.value.length) return;
-      const required = ["unit_price", "today_volume", "previous_volume", "traffic_count", "cumulative_tons"];
-      const incomplete = priceRows.value.find((row) => required.some((field) => row[field] === "" || row[field] == null));
-      if (incomplete) { error.value = "请完整填写每条快报明细。"; return; }
       busy.value = true;
       try {
-        const rows = priceRows.value.map((row) => ({
-          oil: row.oil,
-          unit_price: Number(row.unit_price),
-          today_volume: Number(row.today_volume),
-          previous_volume: Number(row.previous_volume),
-          traffic_count: Number(row.traffic_count),
-          cumulative_tons: Number(row.cumulative_tons),
-        }));
+        const rows = normalizedPriceDetailRows();
         if (hasUnsaved.value) await persistChanges();
         await putJson(`/api/business-days/${encodeURIComponent(selectedDate.value)}/supplements/price_detail`, { rows });
         await loadPreview(selectedDate.value);
@@ -730,11 +990,17 @@ const PreviewWorkbench = {
       if (!(await commitActiveEditor())) return;
       const values = editableValues(["split.非油品销售."]);
       if (Object.values(values).some((value) => value !== 0)) { error.value = "非油品收款分项存在非零金额，不能确认无销售。"; return; }
+      let summaryAmounts;
+      try { summaryAmounts = nonOilFormOpen.value ? nonOilAmountsPayload() : null; }
+      catch (caught) { error.value = caught?.message || "非油品收款存在无效金额。"; return; }
+      if (summaryAmounts && Object.values(summaryAmounts).some((value) => value !== 0)) { error.value = "非油品收款分项存在非零金额，不能确认无销售。"; return; }
       if (!window.confirm("确认该业务日确实没有非油品销售？零元便利店记录不会自动代替人工确认。")) return;
       try {
-        if (hasUnsaved.value) await persistChanges({ confirmNonOil: true });
-        await putJson(`/api/business-days/${encodeURIComponent(selectedDate.value)}/supplements/non_oil`, { amounts: { 现金: 0, 富友: 0, 易宝: 0, 会员卡: 0, 电汇: 0 }, cash_amount: 0, payment_method: "分项", manual_confirmed: true });
+        const zeroAmounts = { 现金: 0, 富友: 0, 易宝: 0, 会员卡: 0, 电汇: 0 };
+        if (hasUnsaved.value) await persistChanges({ confirmNonOil: true, nonOilAmounts: zeroAmounts });
+        else await putJson(`/api/business-days/${encodeURIComponent(selectedDate.value)}/supplements/non_oil`, { amounts: zeroAmounts, cash_amount: 0, payment_method: "分项", manual_confirmed: true });
         await loadPreview(selectedDate.value);
+        nonOilFormOpen.value = false;
         successNotice.value = "已人工确认本日无非油品销售。";
       } catch (caught) { error.value = caught?.message || "确认失败。"; }
     }
@@ -745,11 +1011,7 @@ const PreviewWorkbench = {
       busy.value = true;
       error.value = "";
       try {
-        const response = await fetch(`/api/business-days/${encodeURIComponent(selectedDate.value)}/supplements/classified_sales`, { method: "DELETE" });
-        if (!response.ok) {
-          const body = await response.json().catch(() => ({}));
-          throw new Error(body.detail || "清除分类收款明细失败。");
-        }
+        await window.PetrolStationAPI.request(`/api/business-days/${encodeURIComponent(selectedDate.value)}/supplements/classified_sales`, { method: "DELETE", fallback: "清除分类收款明细失败。" });
         generationState.value = "stale";
         await loadPreview(selectedDate.value);
         successNotice.value = "已清除保存的分类收款明细，本表已恢复为订单推导预填。";
@@ -837,6 +1099,7 @@ const PreviewWorkbench = {
         handoverPerson.value = forms.person; priceRows.value = forms.price;
         classifiedImbalanceNote.value = forms.classifiedImbalanceNote; classifiedNote.value = forms.classifiedNote; classifiedRevisionReason.value = forms.classifiedRevisionReason;
       }
+      if (hasNonOilDraft.value && nonOilFormBaseline.value) nonOilAmounts.value = JSON.parse(nonOilFormBaseline.value);
       if (changes.value.some((change) => ["classified.structure", "tank.structure"].includes(change.key))) {
         stopGrids(); payload.value = JSON.parse(JSON.stringify(baselinePayload)); model.value = payload.value.payment; changes.value = []; recomputeDerived(); nextTick(renderBlocks); return;
       }
@@ -855,14 +1118,21 @@ const PreviewWorkbench = {
       return values;
     }
     async function putJson(url, data) {
-      const response = await fetch(url, {
+      // F12：携带读取时修订号做对象级 CAS；过期保存返回 409，不静默覆盖。
+      const category = String(url).split("/").filter(Boolean).pop();
+      const body = { data, recorded_by: "报表预览", reason: "报表预览工作台" };
+      const knownRevision = payload.value?.supplements?.[category]?.revision;
+      // 首次创建的读取修订号为 0，不得因记录尚不存在而绕过 CAS。
+      body.expected_revision = Number(knownRevision ?? 0);
+      const okBody = await window.PetrolStationAPI.request(url, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ data, recorded_by: "报表预览", reason: "报表预览工作台" }),
+        body: JSON.stringify(body),
+        fallback: "保存补录失败。",
       });
-      if (!response.ok) {
-        const body = await response.json().catch(() => ({}));
-        throw new Error(body.detail || "保存补录失败。");
+      if (okBody?.supplement?.revision !== undefined) {
+        payload.value.supplements ||= {};
+        payload.value.supplements[category] = okBody.supplement;
       }
       generationState.value = "stale";
     }
@@ -888,14 +1158,14 @@ const PreviewWorkbench = {
             await putJson(`/api/business-days/${date}/supplements/return_oil`, data);
           }
           if (JSON.stringify(baseline.price) !== JSON.stringify(priceRows.value)) {
-            const rows = priceRows.value.map((row) => ({ ...row }));
-            if (!rows.length || rows.some((row) => ["unit_price", "today_volume", "previous_volume", "traffic_count", "cumulative_tons"].some((key) => parseAmount(row[key]) === null))) throw new Error("请完整填写每条快报明细。");
+            const rows = normalizedPriceDetailRows();
+            if (!rows.length) throw new Error("请至少填写一条快报明细。");
             await putJson(`/api/business-days/${date}/supplements/price_detail`, { rows });
           }
         }
         const changedKeys = new Set(changes.value.map((item) => item.key));
         const reviewChanged = ["split.油品销售.现金", "split.油品销售.富友收款", "split.会员充值.现金", "split.会员充值.富友收款", "split.会员充值.充值退款"].some((key) => changedKeys.has(key));
-        const nonOilChanged = [...changedKeys].some((key) => key.startsWith("split.非油品销售."));
+        const nonOilChanged = [...changedKeys].some((key) => key.startsWith("split.非油品销售.")) || Boolean(options.nonOilAmounts);
         if (reviewChanged) {
           const split = editableValues(["split."]);
           await putJson(`/api/business-days/${date}/supplements/payment_review`, {
@@ -908,11 +1178,14 @@ const PreviewWorkbench = {
           });
         }
         if (nonOilChanged) {
-          const split = editableValues(["split."]);
-          const amounts = {};
-          [["现金", "split.非油品销售.现金"], ["富友", "split.非油品销售.富友收款"], ["易宝", "split.非油品销售.易宝收款"], ["会员卡", "split.非油品销售.本站会员卡消费"], ["电汇", "split.非油品销售.电汇"]].forEach(([name, key]) => {
-            if (split[key] !== undefined && split[key] !== "" && Number.isFinite(Number(split[key]))) amounts[name] = Number(split[key]);
-          });
+          let amounts = options.nonOilAmounts;
+          if (!amounts) {
+            const split = editableValues(["split."]);
+            amounts = {};
+            nonOilChannels.forEach((channel) => {
+              if (split[channel.splitKey] !== undefined && split[channel.splitKey] !== "" && Number.isFinite(Number(split[channel.splitKey]))) amounts[channel.key] = Number(split[channel.splitKey]);
+            });
+          }
           await putJson(`/api/business-days/${date}/supplements/non_oil`, { amounts, cash_amount: Object.values(amounts).reduce((sum, value) => sum + value, 0), payment_method: "分项", manual_confirmed: options.confirmNonOil === true || Object.values(amounts).some((value) => value !== 0) });
         }
         if (changes.value.some((item) => item.key === "shift_cash")) {
@@ -930,11 +1203,12 @@ const PreviewWorkbench = {
             start_meter: Number(row[3]?.value),
             end_meter: Number(row[4]?.value),
           })).filter((row) => row.gun_no != null && Number.isFinite(row.start_meter) && Number.isFinite(row.end_meter));
-          const response = await fetch(`/api/shifts/${date}/draft`, {
+          const okBody = await window.PetrolStationAPI.request(`/api/shifts/${date}/draft`, {
             method: "PUT", headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ payload: { gun_rows: gunRows, tank_rows: tankRows.value } }),
+            body: JSON.stringify({ payload: { gun_rows: gunRows, tank_rows: tankRows.value }, expected_revision: shiftRevision.value }),
+            fallback: "油交接班表保存失败。",
           });
-          if (!response.ok) throw new Error("油交接班表保存失败。");
+          if (okBody?.revision !== undefined) shiftRevision.value = okBody.revision;
           generationState.value = "stale";
         }
         if (changes.value.some((item) => item.key.startsWith("price."))) {
@@ -977,25 +1251,17 @@ const PreviewWorkbench = {
         // persistChanges 已把错误写入 error 提示区
       }
     }
-    function triggerDownload(href, filename) {
-      const link = document.createElement("a");
-      link.href = href;
-      link.download = filename || "";
-      document.body.appendChild(link);
-      link.click();
-      link.remove();
+    async function triggerDownload(href, filename) {
+      // 下载也必须经过统一 API 层，普通链接不会携带 X-Station。
+      return window.PetrolStationAPI.download(href, { filename });
     }
     async function postReport(mode) {
-      const response = await fetch("/api/reports/generate", {
+      const body = await window.PetrolStationAPI.request("/api/reports/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ business_date: selectedDate.value, mode }),
+        fallback: mode === "formal" ? "正式报表生成失败。" : "预览报表生成失败。",
       });
-      if (!response.ok) {
-        const body = await response.json().catch(() => ({}));
-        throw new Error(body.detail || (mode === "formal" ? "正式报表生成失败。" : "预览报表生成失败。"));
-      }
-      const body = await response.json();
       if (mode === "formal") generationState.value = "generated";
       return body;
     }
@@ -1008,7 +1274,7 @@ const PreviewWorkbench = {
         const body = await postReport("preview");
         const paymentFile = (body.files || []).find((item) => item.type === "payment_detail") || (body.files || [])[0];
         if (!paymentFile?.download_url) throw new Error("预览报表没有可下载文件。");
-        triggerDownload(paymentFile.download_url, paymentFile.filename);
+        await triggerDownload(paymentFile.download_url, paymentFile.filename);
       } catch (caught) {
         error.value = caught?.message || "下载预览版失败。";
       } finally {
@@ -1018,7 +1284,7 @@ const PreviewWorkbench = {
     async function generateFormal() {
       if (!(await commitActiveEditor())) return;
       if (!selectedDate.value || !canGenerateFormal.value) return;
-      const unsaved = changes.value.length + (hasFormDraft() ? 1 : 0);
+      const unsaved = changes.value.length + (hasFormDraft() ? 1 : 0) + (hasNonOilDraft.value ? 1 : 0);
       const reviewMissing = missingRequirements.value.some((item) => item.key === "payment_review");
       const otherMissing = missingRequirements.value.filter((item) => item.key !== "payment_review").length;
       const lines = ["请确认所有修改已核对完毕，即将生成正式报表。"];
@@ -1036,7 +1302,10 @@ const PreviewWorkbench = {
         if (unsaved) await persistChanges();
         const body = await postReport("formal");
         (body.files || []).forEach((file, index) => {
-          window.setTimeout(() => triggerDownload(file.download_url, file.filename), index * 400);
+          window.setTimeout(() => {
+            triggerDownload(file.download_url, file.filename)
+              .catch((caught) => { error.value = caught?.message || "报表下载失败。"; });
+          }, index * 400);
         });
         await loadPreview(selectedDate.value);
         generationState.value = "generated";
@@ -1354,7 +1623,13 @@ const PreviewWorkbench = {
             output.setAttribute("role", "button");
             output.setAttribute("aria-label", `${descriptorLabel(block, row, col)}，按 Enter 编辑`);
             const open = (event) => openGroupedEditor(event, cell, output, descriptor, row, col, record);
-            output.addEventListener("pointerdown", (event) => event.stopPropagation());
+            // Tabulator starts range selection on mousedown. The grouped span
+            // is an independent editor, so keep this pointer out of that flow.
+            const blockRangeSelection = (event) => {
+              event.stopPropagation();
+            };
+            output.addEventListener("pointerdown", blockRangeSelection);
+            output.addEventListener("mousedown", blockRangeSelection);
             output.addEventListener("click", open);
             output.addEventListener("keydown", (event) => {
               if (event.key !== "Enter" && event.key !== " ") return;
@@ -1392,6 +1667,48 @@ const PreviewWorkbench = {
       };
       const setGridEditing = (editing) => {
         container.classList.toggle("preview-grid-editing", editing);
+      };
+      let editScrollState = null;
+      const captureEditScroll = () => {
+        const holder = container.querySelector(".tabulator-tableholder");
+        return {
+          holder,
+          holderLeft: holder?.scrollLeft || 0,
+          holderTop: holder?.scrollTop || 0,
+          pageLeft: Number(window.scrollX ?? window.pageXOffset ?? 0),
+          pageTop: Number(window.scrollY ?? window.pageYOffset ?? 0),
+        };
+      };
+      const restoreEditScroll = (state) => {
+        if (!state) return;
+        if (state.holder?.isConnected) {
+          state.holder.scrollLeft = state.holderLeft;
+          state.holder.scrollTop = state.holderTop;
+        }
+        // Tabulator's built-in input editor calls focus(), which can scroll the
+        // browser viewport even when the clicked cell is already visible.
+        window.scrollTo?.(state.pageLeft, state.pageTop);
+      };
+      const settleEditScroll = () => {
+        const state = editScrollState;
+        editScrollState = null;
+        if (!state) return;
+        // updateData/recomputeDerived may finish in the next frame, so restore
+        // twice without changing the row selection or intended table position.
+        requestAnimationFrame(() => {
+          restoreEditScroll(state);
+          requestAnimationFrame(() => restoreEditScroll(state));
+        });
+      };
+      const setGroupedRangeOverlayHidden = (hidden) => {
+        // Tabulator always keeps one active range for keyboard navigation.
+        // While the custom merged editor is open, hide that unrelated marker
+        // directly so its blue outline and resize handle cannot leak through.
+        const overlay = container.querySelector(".tabulator-range-overlay");
+        if (!overlay) return;
+        overlay.hidden = hidden;
+        if (hidden) overlay.setAttribute("aria-hidden", "true");
+        else overlay.removeAttribute("aria-hidden");
       };
       const applyEditedValue = (descriptor, row, col, record, value) => {
         const isText = descriptor.format === "text";
@@ -1452,10 +1769,12 @@ const PreviewWorkbench = {
           if (groupedEditor?.output !== output) return;
           groupedEditor = null;
           setGridEditing(false);
+          setGroupedRangeOverlayHidden(false);
           host.classList.remove("preview-group-host-editing");
           output.classList.remove("preview-group-span-editing");
           output.replaceChildren();
           output.textContent = displayValue;
+          settleEditScroll();
         };
         const commit = () => {
           if (groupedEditor?.output !== output) return true;
@@ -1465,15 +1784,19 @@ const PreviewWorkbench = {
           }
           groupedEditor = null;
           setGridEditing(false);
+          setGroupedRangeOverlayHidden(false);
           host.classList.remove("preview-group-host-editing");
+          settleEditScroll();
           return true;
         };
         groupedEditor = { output, commit, cancel };
         setGridEditing(true);
+        setGroupedRangeOverlayHidden(true);
         host.classList.add("preview-group-host-editing");
         output.classList.add("preview-group-span-editing");
         output.replaceChildren(input);
         input.addEventListener("pointerdown", (inputEvent) => inputEvent.stopPropagation());
+        input.addEventListener("mousedown", (inputEvent) => inputEvent.stopPropagation());
         input.addEventListener("click", (inputEvent) => inputEvent.stopPropagation());
         input.addEventListener("keydown", (inputEvent) => {
           if (inputEvent.key === "Enter") {
@@ -1485,13 +1808,22 @@ const PreviewWorkbench = {
           }
         });
         input.addEventListener("blur", () => commit());
-        requestAnimationFrame(() => { input.focus(); input.select(); });
+        requestAnimationFrame(() => {
+          try { input.focus({ preventScroll: true }); }
+          catch { input.focus(); }
+          input.select();
+          restoreEditScroll(editScrollState);
+        });
       };
       const cellEdited = (cell) => {
         setGridEditing(false);
         const { descriptor, row, col, record } = descriptorFor(cell);
-        if (!descriptor.editable || cell.getOldValue() === cell.getValue()) return;
+        if (!descriptor.editable || cell.getOldValue() === cell.getValue()) {
+          settleEditScroll();
+          return;
+        }
         applyEditedValue(descriptor, row, col, record, cell.getValue());
+        settleEditScroll();
       };
       const makeRowHeader = (cell) => {
         const record = cell.getRow().getData();
@@ -1610,15 +1942,21 @@ const PreviewWorkbench = {
         columns,
         index: "id",
         layout: "fitColumns",
-        maxHeight: 720,
         ...(hasGroupedRows ? { rowHeight: tableRowHeight } : {}),
         renderVertical: "basic",
         renderHorizontal: "basic",
         columnHeaderVertAlign: "middle",
         editTriggerEvent: "click",
         validationMode: "blocking",
-        cellEditing: () => setGridEditing(true),
-        cellEditCancelled: () => setGridEditing(false),
+        cellEditing: () => {
+          const state = editScrollState ||= captureEditScroll();
+          setGridEditing(true);
+          requestAnimationFrame(() => restoreEditScroll(state));
+        },
+        cellEditCancelled: () => {
+          setGridEditing(false);
+          settleEditScroll();
+        },
         clipboard: true,
         clipboardCopyRowRange: "all",
         clipboardPasteAction: () => {},
@@ -1655,6 +1993,7 @@ const PreviewWorkbench = {
       // Editable cells may consume click while opening their editor. Select
       // the row before Tabulator handles the pointer, without cancelling edits.
       container.addEventListener("pointerdown", (event) => {
+        if (event.target?.closest?.(".tabulator-cell.preview-editable-cell")) editScrollState = captureEditScroll();
         const element = event.target?.closest?.(".tabulator-row");
         if (!element) return;
         const component = table.getRows().find((item) => item.getElement() === element);
@@ -1720,6 +2059,7 @@ const PreviewWorkbench = {
     }
     async function loadPreview(date = currentBusinessDate()) {
       ensureDraftGuardRegistered();
+      ensureTodayHandoverExitGuardRegistered();
       const requestId = ++previewRequestId;
       selectedDate.value = date || "";
       stationName.value = currentStationName();
@@ -1727,25 +2067,22 @@ const PreviewWorkbench = {
       if (!selectedDate.value) { model.value = null; return; }
       loading.value = true;
       try {
-        const response = await fetch(`/api/business-days/${encodeURIComponent(selectedDate.value)}/report-preview`);
-        if (!response.ok) {
-          const body = await response.json().catch(() => ({}));
-          throw new Error(body.detail || "无法读取该业务日的预览数据。");
-        }
-        const nextPayload = await response.json();
+        const nextPayload = await window.PetrolStationAPI.request(
+          `/api/business-days/${encodeURIComponent(selectedDate.value)}/report-preview`,
+          { fallback: "无法读取该业务日的预览数据。" },
+        );
         if (requestId !== previewRequestId) return;
         if (loadedDate !== selectedDate.value || loadedStation !== currentStationName()) generationState.value = "loaded";
         if (nextPayload.latest_report) generationState.value = nextPayload.latest_report.generated ? "generated" : "stale";
         payload.value = nextPayload;
+        shiftRevision.value = Number(nextPayload.shift_revision || 0);
         model.value = nextPayload.payment;
-        activeReport.value = todayMode ? "handover" : (activeReport.value || "payment");
-        const reportSections = (todayMode ? TODAY_HANDOVER_SECTIONS : (REPORT_SECTIONS[activeReport.value] || []))
+        activeReport.value = todayMode ? (activeReport.value || "sales") : (activeReport.value || "payment");
+        const reportSections = (todayMode ? todaySectionsForReport(activeReport.value) : (REPORT_SECTIONS[activeReport.value] || []))
           .filter((definition) => Boolean(nextPayload?.[activeReport.value]?.[definition.blockKey]));
-        activeSection.value = todayMode
-          ? "guns"
-          : (reportSections.some((definition) => definition.key === activeSection.value)
-            ? activeSection.value
-            : (reportSections[0]?.key || "summary"));
+        activeSection.value = reportSections.some((definition) => definition.key === activeSection.value)
+          ? activeSection.value
+          : (reportSections[0]?.key || "summary");
         baselineValues.clear();
         baselinePayload = JSON.parse(JSON.stringify(nextPayload));
         loadedDate = selectedDate.value;
@@ -1769,10 +2106,15 @@ const PreviewWorkbench = {
         handoverPerson.value = returnOil.handover_person || "";
         returnOilRows.value = ["92#", "95#", "0#"].map((oil) => ({ oil, liters: (returnOil.rows || []).find((row) => row.oil === oil)?.liters ?? "" }));
         priceRows.value = (nextPayload.supplements?.price_detail?.data?.rows || []).map((row) => ({ ...row }));
+        priceDetailRecordedBy.value = nextPayload.supplements?.price_detail?.recorded_by || "";
+        priceDetailReason.value = nextPayload.supplements?.price_detail?.reason || "";
         const classifiedData = nextPayload.supplements?.classified_sales?.data || {};
         classifiedImbalanceNote.value = classifiedData.imbalance_note || "";
         classifiedNote.value = classifiedData.note || "";
         classifiedRevisionReason.value = classifiedData.revision_reason || "";
+        nonOilFormOpen.value = false;
+        nonOilAmounts.value = {};
+        nonOilFormBaseline.value = "";
         baselineForms = formSnapshot();
         // 先结束 loading 再渲染表格：v-if="loading" 为真时表格容器不在 DOM 中，
         // 直接 renderBlocks 会找不到容器静默跳过（经导航两次激活时才"碰巧"渲染成功）
@@ -1789,22 +2131,30 @@ const PreviewWorkbench = {
     }
     async function loadDays() {
       try {
-        const response = await fetch("/api/business-days");
-        if (!response.ok) throw new Error();
-        const body = await response.json();
+        const body = await window.PetrolStationAPI.request("/api/business-days");
         businessDays.value = body.days || [];
       } catch {
         businessDays.value = [];
       }
     }
-    async function activate() {
+    async function activate(event) {
       ensureDraftGuardRegistered();
+      ensureTodayHandoverExitGuardRegistered();
+      const requestedSection = event?.detail?.section;
+      if (todayMode && requestedSection) {
+        const tab = TODAY_WORK_TABS.find((item) => item.key === requestedSection);
+        if (tab) {
+          activeReport.value = tab.report;
+          activeSection.value = tab.section;
+        }
+      }
       await loadDays();
       if (loadedDate === currentBusinessDate() && loadedStation === currentStationName() && hasUnsaved.value) return;
       await loadPreview();
     }
     if (todayMode) {
       window.addEventListener("petrol:today-handover-activate", activate);
+      window.addEventListener("petrol:app-bridge-ready", ensureTodayHandoverExitGuardRegistered);
     } else {
       window.addEventListener("petrol:report-preview-activate", activate);
     }
@@ -1829,11 +2179,11 @@ const PreviewWorkbench = {
       event.returnValue = "";
     });
     return {
-      reportStateLabel, reportWarnings, reportNotes, classifiedImbalanceNote, classifiedNote, classifiedRevisionReason, saveClassifiedDraft, confirmNoNonOil, hasUnsaved, todayMode, actionsOpen, activeBlock, activeReport, activeReportModel, activeSection, addClassifiedRow, addTankRow, blocks, businessDays, busy, canGenerateFormal, cellInputError, changeBusinessDate, changes,
+      reportStateLabel, reportWarnings, reportNotes, classifiedImbalanceNote, classifiedNote, classifiedRevisionReason, saveClassifiedDraft, cancelNonOilEditor, confirmNoNonOil, hasNonOilDraft, hasUnsaved, todayMode, actionsOpen, activeBlock, activeReport, activeReportModel, activeSection, addClassifiedRow, addPriceDetailRow, addTankRow, blocks, businessDays, busy, canGenerateFormal, cellInputError, changeBusinessDate, changes,
       classifiedCaliber, classifiedSelectedRow, clearClassifiedCaliber, display, downloadPreview, error, formalBlockedText, generateFormal, goTo, handoverPerson, jumpToClassified, jumpToSplit, loadPreview, loading, missingCount,
-      missingRequirements, model, notice, openGlobalNav, priceRows, returnOilRows, saveChanges, savedChanges, saveHandoverRequirement, savePriceDetail,
-      removeClassifiedRow, removeTankRow, requirementImpact, requirementLabel, saveClassifiedCaliber, saveTankReadings, sectionChangeCount, sections, selectedDate, setActiveGridContainer, shiftCashInput, stationName, successNotice,
-      reportTabs, switchReport, switchSection, tankRows, tankSelectedRow, undoAll, undoChange, volumeCaliber,
+      missingRequirements, model, nonOilAmounts, nonOilChannels, nonOilFormOpen, nonOilRequirement, nonOilTotal, notice, openGlobalNav, openNonOilEditor, openTodayPriceDetail, orderTrafficForOil, priceDetailChecks, priceDetailRecordedBy, priceDetailReason, priceDetailRequirement, priceRowTons, priceRows, removePriceDetailRow, returnOilRows, saveChanges, saveNonOilFromSummary, saveTodayPriceDetail, savedChanges, saveHandoverRequirement, savePriceDetail,
+      removeClassifiedRow, removeTankRow, requirementImpact, requirementLabel, saveClassifiedCaliber, saveTankReadings, sectionChangeCount, sections, selectedDate, setActiveGridContainer, shiftCashInput, showTodayPriceDetailEditor, stationName, successNotice,
+      reportTabs, showNonOilSummaryEditor, switchReport, switchSection, switchTodayWorkTab, tankRows, tankSelectedRow, todayWorkflowTabs, undoAll, undoChange, volumeCaliber, jumpToNonOilSummary,
     };
   },
 };

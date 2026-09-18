@@ -12,16 +12,8 @@ from openpyxl import load_workbook
 
 from petrol_station_app.parser import load_order_workbook
 from petrol_station_app.report_models import build_payment_model
-from petrol_station_app.reports import (
-    _payment_columns_from_orders,
-    _payment_columns_with_review,
-    _pending_supplement_rows,
-    _return_oil_and_cash_values,
-    _shift_report_data,
-    _store_item_rows,
-    _num,
-    generate_reports,
-)
+from petrol_station_app.report_calculations import payment_columns_from_orders
+from petrol_station_app.reports import generate_reports
 from petrol_station_app.shift import default_shift_input
 from petrol_station_app.shift_report_parser import load_shift_report
 
@@ -30,17 +22,7 @@ FIXTURES = Path(__file__).parent / "fixtures"
 
 def _model(shift_input):
     workbook = load_order_workbook(FIXTURES / "order_details.xlsx")
-    return build_payment_model(
-        workbook,
-        shift_input,
-        payment_columns_with_review=_payment_columns_with_review,
-        payment_columns_from_orders=_payment_columns_from_orders,
-        shift_report_data=_shift_report_data,
-        return_oil_and_cash_values=_return_oil_and_cash_values,
-        store_item_rows=_store_item_rows,
-        pending_supplement_rows=_pending_supplement_rows,
-        num=_num,
-    )
+    return build_payment_model(workbook, shift_input)
 
 
 def _full_shift_input():
@@ -96,7 +78,7 @@ def test_recharge_refund_is_editable_and_deducted_from_received_amount():
 def test_model_preserves_system_baseline_for_saved_manual_changes():
     shift_input = _full_shift_input()
     workbook = load_order_workbook(FIXTURES / "order_details.xlsx")
-    system_columns = _payment_columns_from_orders(workbook, shift_input.get("payment_mapping"))
+    system_columns = payment_columns_from_orders(workbook, shift_input.get("payment_mapping"))
     model = _model(shift_input)
 
     rows = {row[0]["value"]: row for row in model["split_block"]["rows"]}
@@ -124,7 +106,7 @@ def test_confirmed_without_changes_uses_merged_system_cash_as_baseline():
     shift_input = default_shift_input()
     shift_input["payment_review_supplement"] = {"confirmed_without_changes": True}
     workbook = load_order_workbook(FIXTURES / "order_details.xlsx")
-    system_columns = _payment_columns_from_orders(workbook, shift_input.get("payment_mapping"))
+    system_columns = payment_columns_from_orders(workbook, shift_input.get("payment_mapping"))
     model = _model(shift_input)
 
     fuel = {

@@ -8,6 +8,7 @@ from typing import Any
 import pandas as pd
 
 from .models import DashboardSummary, OrderWorkbook
+from .order_status import effective_fuel_frame
 
 
 def _number(series: pd.Series) -> pd.Series:
@@ -109,9 +110,8 @@ def effective_recharge(frame: pd.DataFrame) -> pd.DataFrame:
 
 def build_dashboard_summary(order_workbook: OrderWorkbook) -> DashboardSummary:
     raw_fuel = order_workbook.fuel.copy()
-    fuel = raw_fuel.copy()
-    if {"订单状态", "消单状态"}.issubset(fuel.columns):
-        fuel = fuel[(fuel["订单状态"] == "已支付") & (fuel["消单状态"] == "已消单")].copy()
+    # F03：按订单状态独立过滤，缺消单列不再放行已取消/已退款订单。
+    fuel = effective_fuel_frame(raw_fuel)
     recharge = effective_recharge(order_workbook.recharge)
     store = order_workbook.store.copy()
     warnings: list[str] = []
@@ -283,8 +283,7 @@ def _rfm_analysis(
     business_day_count: int | None = None,
 ) -> tuple[dict[str, Any], list[dict[str, Any]]]:
     fuel = _rfm_source_frame(order_workbooks)
-    if {"订单状态", "消单状态"}.issubset(fuel.columns):
-        fuel = fuel[(fuel["订单状态"] == "已支付") & (fuel["消单状态"] == "已消单")].copy()
+    fuel = effective_fuel_frame(fuel)
     if fuel.empty:
         empty = {"status": "no_orders", "message": "本地历史中没有有效油品订单。", "member_count": 0, "basis_days": 0, "segments": []}
         return empty, []
@@ -476,10 +475,8 @@ def _v2_clean_token(value: Any) -> str | None:
 
 
 def _v2_day_orders(workbook: OrderWorkbook) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """提取一个业务日的有效油品订单（已支付+已消单）和有效充值记录。"""
-    fuel = workbook.fuel.copy()
-    if {"订单状态", "消单状态"}.issubset(fuel.columns):
-        fuel = fuel[(fuel["订单状态"] == "已支付") & (fuel["消单状态"] == "已消单")]
+    """提取一个业务日的有效油品订单（已支付；有消单列时已消单）和有效充值记录。"""
+    fuel = effective_fuel_frame(workbook.fuel)
     orders: list[dict[str, Any]] = []
     for row in fuel.to_dict("records"):
         paid = _v2_num(row.get("实付金额"))

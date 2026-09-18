@@ -31,6 +31,23 @@ def test_calculates_gun_walk_and_warns_for_negative_values():
     assert any("2号油枪" in warning for warning in warnings)
 
 
+def test_gun_missing_meter_or_return_stays_pending_instead_of_using_zero():
+    rows, warnings = calculate_gun_rows(
+        [
+            {"oil": "92#", "gun_no": 1, "start_meter": None, "end_meter": 100, "returned_liters": None},
+            {"oil": "95#", "gun_no": 2, "start_meter": 100, "end_meter": 120, "returned_liters": None},
+        ]
+    )
+
+    assert rows[0]["walk_liters"] is None
+    assert rows[0]["sold_liters"] is None
+    assert rows[0]["pending"] is True
+    assert rows[1]["walk_liters"] == 20
+    assert rows[1]["sold_liters"] is None
+    assert rows[1]["sold_pending"] is True
+    assert warnings == []
+
+
 def test_calculates_tank_inventory_difference():
     rows, warnings = calculate_tank_rows(
         [
@@ -110,6 +127,25 @@ def test_tank_without_site_readings_stays_pending_instead_of_using_zero():
         {"92#": 250},
     )
 
+    assert rows[0]["difference_liters"] is None
+    assert rows[0]["pending"] is True
+    assert warnings == []
+
+
+def test_tank_missing_incoming_or_transfer_stays_pending_instead_of_using_zero():
+    rows, warnings = calculate_tank_rows(
+        [{
+            "tank_no": 1,
+            "oil": "92#",
+            "opening_liters": 100,
+            "incoming_liters": None,
+            "transfer_liters": None,
+            "closing_liters": 90,
+        }],
+        {"92#": 10},
+    )
+
+    assert rows[0]["expected_closing_liters"] is None
     assert rows[0]["difference_liters"] is None
     assert rows[0]["pending"] is True
     assert warnings == []

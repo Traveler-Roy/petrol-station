@@ -26,6 +26,10 @@ def _round(value: float) -> float:
     return round(float(value), 2)
 
 
+def _missing(value: Any) -> bool:
+    return value in (None, "")
+
+
 def default_shift_input(settings: dict[str, Any] | None = None) -> dict[str, Any]:
     config = settings or {}
     gun_defaults = config.get("gun_map") or [
@@ -77,16 +81,23 @@ def calculate_gun_rows(rows: list[dict[str, Any]]) -> tuple[list[dict[str, Any]]
     warnings: list[str] = []
     calculated: list[dict[str, Any]] = []
     for row in rows:
-        start = _num(row.get("start_meter"))
-        end = _num(row.get("end_meter"))
-        returned = _num(row.get("returned_liters"))
-        walk = _round(end - start)
-        sold = _round(walk - returned)
-        item = {**row, "walk_liters": walk, "sold_liters": sold}
+        start_missing = _missing(row.get("start_meter"))
+        end_missing = _missing(row.get("end_meter"))
+        returned_missing = _missing(row.get("returned_liters"))
+        walk = None if start_missing or end_missing else _round(_num(row.get("end_meter")) - _num(row.get("start_meter")))
+        sold = None if walk is None or returned_missing else _round(walk - _num(row.get("returned_liters")))
+        item = {
+            **row,
+            "walk_liters": walk,
+            "sold_liters": sold,
+            "walk_pending": walk is None,
+            "sold_pending": sold is None,
+            "pending": sold is None,
+        }
         calculated.append(item)
-        if walk < 0:
+        if walk is not None and walk < 0:
             warnings.append(f"{row.get('gun_no')}号油枪交班字码小于接班字码，请复核。")
-        if sold < 0:
+        if sold is not None and sold < 0:
             warnings.append(f"{row.get('gun_no')}号油枪扣除回罐后销量为负，请复核。")
     return calculated, warnings
 
@@ -109,12 +120,10 @@ def calculate_tank_rows(
 
     for sales_key in order:
         oil_rows = grouped[sales_key]
-        complete = all(
-            row.get("opening_liters") not in (None, "") and row.get("closing_liters") not in (None, "")
-            for row in oil_rows
-        )
+        required_inventory_fields = ("opening_liters", "incoming_liters", "transfer_liters", "closing_liters")
+        complete = all(not _missing(row.get(field)) for row in oil_rows for field in required_inventory_fields)
         for row in oil_rows:
-            pending = row.get("opening_liters") in (None, "") or row.get("closing_liters") in (None, "")
+            pending = any(_missing(row.get(field)) for field in required_inventory_fields)
             calculated.append({**row, "expected_closing_liters": None, "difference_liters": None, "pending": pending})
             if not pending and (_num(row.get("opening_liters")) < 0 or _num(row.get("closing_liters")) < 0):
                 warnings.append(f"{row.get('tank_no')}号罐库存为负，请核对油罐库存初始化或液位仪数据。")

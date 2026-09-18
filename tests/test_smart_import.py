@@ -12,7 +12,9 @@ import pandas as pd
 from fastapi.testclient import TestClient
 
 from petrol_station_app.app import app
-from petrol_station_app.storage import business_days, load_business_day_workbook
+from petrol_station_app.business_day_query_service import BusinessDayQueryService
+from petrol_station_app.order_record_query_service import OrderRecordQueryService
+from petrol_station_app.revision_service import RevisionService
 from petrol_station_app.analytics import build_dashboard_summary
 from petrol_station_app.smart_import import cleanup_previews, load_preview, previews_dir
 
@@ -21,8 +23,8 @@ FIXTURES = Path(__file__).parent / "fixtures"
 client = TestClient(app)
 
 
-def _order_bytes(day: str = "2026-07-24", include_store: bool = False) -> bytes:
-    fuel = pd.DataFrame([{"订单号": f"F-{day}", "支付时间": f"{day} 10:00:00", "支付方式": "微信", "应付金额": 10, "实付金额": 10, "订单状态": "已支付", "枪号": 1, "油号": "92#", "油量(升)": 2}])
+def _order_bytes(day: str = "2026-07-24", include_store: bool = False, paid_amount: int = 10) -> bytes:
+    fuel = pd.DataFrame([{"订单号": f"F-{day}", "支付时间": f"{day} 10:00:00", "支付方式": "微信", "应付金额": 10, "实付金额": paid_amount, "订单状态": "已支付", "枪号": 1, "油号": "92#", "油量(升)": 2}])
     recharge = pd.DataFrame([{"订单号": f"R-{day}", "支付时间": f"{day} 11:00:00", "支付方式": "现金", "应付金额": 5, "实付金额": 5}])
     out = io.BytesIO()
     with pd.ExcelWriter(out, engine="openpyxl") as writer:
@@ -52,6 +54,20 @@ def _order_bytes_with_times(times: list[str]) -> bytes:
     return out.getvalue()
 
 
+def _order_bytes_with_invalid_row(day: str) -> bytes:
+    fuel = pd.DataFrame([
+        {"订单号": "F-valid", "支付时间": f"{day} 10:00:00", "支付方式": "微信", "应付金额": 10, "实付金额": 10, "订单状态": "已支付", "枪号": 1, "油号": "92#", "油量(升)": 2},
+        {"订单号": "F-invalid", "支付时间": f"{day} 11:00:00", "支付方式": "微信", "应付金额": 10, "实付金额": 10, "订单状态": "已支付", "枪号": 1, "油号": "92#", "油量(升)": "wrong"},
+    ])
+    out = io.BytesIO()
+    with pd.ExcelWriter(out, engine="openpyxl") as writer:
+        fuel.to_excel(writer, sheet_name="油品", index=False)
+        pd.DataFrame(columns=["订单号", "支付时间", "支付方式", "应付金额", "实付金额"]).to_excel(
+            writer, sheet_name="加油卡充值", index=False,
+        )
+    return out.getvalue()
+
+
 def test_smart_import_preview_recognizes_order_without_store_and_keeps_data_uncommitted():
     station = f"智能导入预览-{uuid4().hex}"
     with (FIXTURES / "order_details.xlsx").open("rb") as source:
@@ -65,7 +81,7 @@ def test_smart_import_preview_recognizes_order_without_store_and_keeps_data_unco
     payload = response.json()
     assert payload["files"][0]["kind"] == "order"
     assert payload["files"][0]["status"] == "ready"
-    assert business_days(station) == []
+    assert BusinessDayQueryService().days_with_orders(station, 120) == []
 
 
 def test_smart_import_commits_order_without_store_and_ignores_flash_sheet():
@@ -82,9 +98,95 @@ def test_smart_import_commits_order_without_store_and_ignores_flash_sheet():
     response = client.post("/api/smart-import/commit", json={"preview_id": preview["preview_id"], "selections": [{"file_id": item["id"], "selected": True}]})
     assert response.status_code == 200
     assert response.json()["imported_count"] == 1
-    day = load_business_day_workbook("2026-07-24", station)
+    day = OrderRecordQueryService().load_business_day_workbook(station, "2026-07-24")
     assert day is not None
     assert build_dashboard_summary(day).store_orders == 0
+
+
+def test_smart_import_discloses_invalid_rows_and_requires_exclusion_confirmation():
+    station = f"异常行确认-{uuid4().hex}"
+    preview = client.post(
+        "/api/smart-import/preview", data={"station": station},
+        files=[("files", ("部分异常.xlsx", _order_bytes_with_invalid_row("2026-07-21"), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))],
+    ).json()
+    item = preview["files"][0]
+    assert item["kind"] == "order"
+    assert item["status"] == "needs_row_exclusion"
+    assert item["requires_row_exclusion"] is True
+    assert item["invalid_rows"][0]["sheet"] == "油品"
+    assert item["invalid_rows"][0]["excel_row"] == 3
+    selection = [{"file_id": item["id"], "selected": True}]
+
+    blocked = client.post(
+        "/api/smart-import/commit",
+        json={"preview_id": preview["preview_id"], "selections": selection},
+    )
+    assert blocked.status_code == 422
+    assert OrderRecordQueryService().load_business_day_workbook(station, "2026-07-21") is None
+
+    committed = client.post(
+        "/api/smart-import/commit",
+        json={"preview_id": preview["preview_id"], "selections": [
+            {**selection[0], "confirm_exclude_invalid_rows": True},
+        ]},
+    )
+    assert committed.status_code == 200
+    saved = OrderRecordQueryService().load_business_day_workbook(station, "2026-07-21")
+    assert saved is not None
+    assert saved.fuel["订单号"].tolist() == ["F-valid"]
+    imported = committed.json()["files"][0]["imports"][0]
+    assert imported["excluded_rows"] == 1
+    exclusion = next(
+        item for item in RevisionService().fact_history(station, "2026-07-21")
+        if item["action"] == "rows_excluded"
+    )
+    assert exclusion["source_id"] == imported["import_batch_id"]
+    assert exclusion["data"]["rows"][0]["excel_row"] == 3
+    assert exclusion["reason"] == "用户确认排除已展示的异常订单行"
+
+
+def test_smart_import_conflict_requires_second_reasoned_confirmation_and_retains_preview():
+    station = f"受控替换-{uuid4().hex}"
+    original = client.post(
+        "/api/smart-import/preview", data={"station": station},
+        files=[("files", ("原订单.xlsx", _order_bytes("2026-07-23"), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))],
+    ).json()
+    assert client.post(
+        "/api/smart-import/commit",
+        json={"preview_id": original["preview_id"], "selections": [{"file_id": original["files"][0]["id"]}]},
+    ).status_code == 200
+
+    changed = client.post(
+        "/api/smart-import/preview", data={"station": station},
+        files=[("files", ("更正订单.xlsx", _order_bytes("2026-07-23", paid_amount=12), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))],
+    ).json()
+    selection = [{"file_id": changed["files"][0]["id"]}]
+    first = client.post(
+        "/api/smart-import/commit",
+        json={"preview_id": changed["preview_id"], "selections": selection},
+    )
+    assert first.status_code == 200
+    assert first.json()["replacement_required"] is True
+    assert first.json()["files"][0]["status"] == "conflict"
+    assert (previews_dir() / changed["preview_id"]).exists()
+
+    missing_confirmation = client.post(
+        "/api/smart-import/commit",
+        json={"preview_id": changed["preview_id"], "selections": selection,
+              "replace_order_conflicts": True, "replacement_reason": "已核对原流水"},
+    )
+    assert missing_confirmation.status_code == 422
+    replaced = client.post(
+        "/api/smart-import/commit",
+        json={"preview_id": changed["preview_id"], "selections": selection,
+              "replace_order_conflicts": True, "confirm_replacement_impact": True,
+              "replacement_reason": "已核对原流水"},
+    )
+    assert replaced.status_code == 200
+    assert replaced.json()["replacement_required"] is False
+    assert replaced.json()["files"][0]["imports"][0]["replaced_orders"] == 1
+    assert not (previews_dir() / changed["preview_id"]).exists()
+    assert build_dashboard_summary(OrderRecordQueryService().load_business_day_workbook(station, "2026-07-23")).paid_amount == 17
 
 
 def test_smart_import_assigns_boundary_outlier_to_majority_day():
@@ -118,8 +220,8 @@ def test_smart_import_assigns_boundary_outlier_to_majority_day():
     )
 
     assert response.status_code == 200
-    assert load_business_day_workbook("2026-07-27", station) is None
-    workbook = load_business_day_workbook("2026-07-28", station)
+    assert OrderRecordQueryService().load_business_day_workbook(station, "2026-07-27") is None
+    workbook = OrderRecordQueryService().load_business_day_workbook(station, "2026-07-28")
     assert workbook is not None
     assert len(workbook.fuel) == 3
 
@@ -150,8 +252,8 @@ def test_smart_import_tie_requires_and_accepts_explicit_order_business_date():
         },
     )
     assert accepted.status_code == 200
-    assert load_business_day_workbook("2026-07-27", station) is None
-    assert len(load_business_day_workbook("2026-07-28", station).fuel) == 2
+    assert OrderRecordQueryService().load_business_day_workbook(station, "2026-07-27") is None
+    assert len(OrderRecordQueryService().load_business_day_workbook(station, "2026-07-28").fuel) == 2
 
 
 def test_successful_commit_survives_locked_preview_cleanup(monkeypatch):
@@ -188,7 +290,7 @@ def test_successful_commit_survives_locked_preview_cleanup(monkeypatch):
 
     assert response.status_code == 200
     assert response.json()["imported_count"] == 1
-    assert load_business_day_workbook("2026-07-30", station) is not None
+    assert OrderRecordQueryService().load_business_day_workbook(station, "2026-07-30") is not None
 
 
 def test_smart_import_preview_skips_unknown_and_batch_duplicate_without_blocking_order():
@@ -326,8 +428,8 @@ def test_smart_import_partial_historical_overlap_skips_duplicate_and_imports_new
     assert result["imported_count"] == 1
     assert result["skipped_count"] == 1
     assert result["business_dates"] == ["2026-08-02"]
-    assert load_business_day_workbook("2026-08-01", station) is not None
-    assert load_business_day_workbook("2026-08-02", station) is not None
+    assert OrderRecordQueryService().load_business_day_workbook(station, "2026-08-01") is not None
+    assert OrderRecordQueryService().load_business_day_workbook(station, "2026-08-02") is not None
 
 
 def test_smart_import_all_duplicates_returns_normal_skip_result():
@@ -451,7 +553,7 @@ def test_smart_import_commit_rejects_expired_preview_and_removes_its_directory()
     assert response.status_code == 410
     assert "过期" in str(response.json()["detail"])
     assert not manifest_path.parent.exists()
-    assert load_business_day_workbook("2026-07-20", station) is None
+    assert OrderRecordQueryService().load_business_day_workbook(station, "2026-07-20") is None
 
 
 def test_smart_import_commits_valid_order_when_selected_reference_has_no_date():
@@ -468,7 +570,7 @@ def test_smart_import_commits_valid_order_when_selected_reference_has_no_date():
     assert response.status_code == 200
     assert response.json()["imported_count"] == 1
     assert any(item["kind"] == "reference" and item["status"] == "skipped" for item in response.json()["files"])
-    assert load_business_day_workbook("2026-07-19", station) is not None
+    assert OrderRecordQueryService().load_business_day_workbook(station, "2026-07-19") is not None
 
 
 def test_smart_import_rejects_batch_with_only_reference_without_date_before_writing():
@@ -478,7 +580,7 @@ def test_smart_import_rejects_batch_with_only_reference_without_date_before_writ
     response = client.post("/api/smart-import/commit", json={"preview_id": preview["preview_id"], "selections": [{"file_id": preview["files"][0]["id"]}]})
     assert response.status_code == 422
     assert "请选择" in str(response.json()["detail"])
-    assert business_days(station) == []
+    assert BusinessDayQueryService().days_with_orders(station, 120) == []
 
 
 def test_smart_import_cancel_preview_removes_only_the_selected_preview_directory():

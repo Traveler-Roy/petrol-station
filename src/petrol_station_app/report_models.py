@@ -11,6 +11,15 @@ from .analytics import build_dashboard_summary, normalize_oil_name
 from .models import OrderWorkbook
 from .shift import calculate_tank_rows
 from .supplement_requirements import shift_report_cash_sales_amount
+from .report_calculations import (
+    auto_price_tier_rows, classified_balance_warnings, classified_customer_rows,
+    classified_payment_rows, classified_price_detail_rows, number,
+    payment_columns_from_orders, payment_columns_with_review,
+    pending_supplement_rows, price_detail_freshness, recharge_totals,
+    report_business_notes, resolved_returns, return_oil_and_cash_values,
+    sales_by_oil, sales_history_values, shift_price_detail_rows,
+    shift_report_data, shift_volume_comparison, store_item_rows,
+)
 
 PAYMENT_CHANNELS = ["现金", "本站会员卡消费", "富友收款", "易宝收款", "电汇", "滴滴", "团油", "抖音", "交行", "北国", "充值返利", "充值退款", "其他"]
 PAYMENT_CHANNEL_HEADERS = ["类别", "现金", "会员卡", "富友", "易宝", "电汇", "滴滴", "团油", "抖音", "交行", "北国", "充值返利", "充值退款", "其他"]
@@ -47,20 +56,8 @@ def _block(title: str, headers: list[str], rows: list[list[dict[str, Any]]], tot
     return {"title": title, "headers": headers, "rows": rows, **({"total_row": total_row} if total_row else {})}
 
 
-def build_payment_model(
-    order_workbook: OrderWorkbook,
-    shift_input: dict[str, Any],
-    *,
-    payment_columns_with_review,
-    payment_columns_from_orders,
-    shift_report_data,
-    return_oil_and_cash_values,
-    store_item_rows,
-    pending_supplement_rows,
-    num,
-) -> dict[str, Any]:
+def build_payment_model(order_workbook: OrderWorkbook, shift_input: dict[str, Any]) -> dict[str, Any]:
     """Build the payment-detail model from the same helpers as the xlsx writer."""
-    from .reports import recharge_totals, report_business_notes
     recharge = recharge_totals(order_workbook)
     summary = build_dashboard_summary(order_workbook)
     system_columns = payment_columns_from_orders(order_workbook, shift_input.get("payment_mapping"))
@@ -71,9 +68,9 @@ def build_payment_model(
     has_non_oil_supplement = bool(non_oil_supplement)
     channel_amounts = non_oil_supplement.get("amounts") or {}
     if has_non_oil_supplement and channel_amounts:
-        non_oil_amount = round(sum(num(value) for value in channel_amounts.values()), 2)
+        non_oil_amount = round(sum(number(value) for value in channel_amounts.values()), 2)
     elif has_non_oil_supplement:
-        non_oil_amount = num(non_oil_supplement.get("cash_amount"))
+        non_oil_amount = number(non_oil_supplement.get("cash_amount"))
     else:
         non_oil_amount = summary.store_amount
     if has_non_oil_supplement:
@@ -86,7 +83,7 @@ def build_payment_model(
         applied_channels = False
         for channel, raw in channel_amounts.items():
             column = channel_map.get(str(channel).strip())
-            value = num(raw)
+            value = number(raw)
             if column and value > 0:
                 payment_columns["非油品销售"][column] = round(payment_columns["非油品销售"][column] + value, 2)
                 applied_channels = True
@@ -129,9 +126,9 @@ def build_payment_model(
     )
     handover_status = "需补录交接班" if handover_missing else "交班数据已人工录入"
     total_status = "存在待补录数据" if (missing_keys or (not requirements_supplied and handover_missing)) else "数据已完整"
-    meter_volume = round(num(((shift_report or {}).get("gun_total") or {}).get("volume")), 2)
+    meter_volume = round(number(((shift_report or {}).get("gun_total") or {}).get("volume")), 2)
     has_meter = bool(shift_report) and meter_volume > 0
-    order_volume = round(num(summary.total_volume_liters), 2)
+    order_volume = round(number(summary.total_volume_liters), 2)
     meter_cell: Any = meter_volume if has_meter else "无班报"
     volume_delta: Any = round(meter_volume - order_volume, 2) if has_meter else "—"
     fuel_status = handover_status
@@ -161,9 +158,9 @@ def build_payment_model(
     ]
     total_row = [
         _cell("合计"), _cell(order_volume, format="volume"), _cell(meter_cell, format="volume"), _cell(volume_delta, format="volume"),
-        _cell(round(sum(num(r[4]["value"]) for r in summary_rows), 2), format="money"),
-        _cell(round(sum(num(r[5]["value"]) for r in summary_rows), 2), format="money"),
-        _cell(round(sum(num(r[6]["value"]) for r in summary_rows), 2), format="money", allow_negative=True),
+        _cell(round(sum(number(r[4]["value"]) for r in summary_rows), 2), format="money"),
+        _cell(round(sum(number(r[5]["value"]) for r in summary_rows), 2), format="money"),
+        _cell(round(sum(number(r[6]["value"]) for r in summary_rows), 2), format="money", allow_negative=True),
         _cell(return_oil_amount, format="money", fill="input"), _cell(cash_sales_value, format="money"),
         _cell(shift_cash_actual, format="money", fill="input"), _cell(total_status),
     ]
@@ -197,7 +194,7 @@ def build_payment_model(
     split_total = [_cell("合计")]
     for col_index in range(1, len(PAYMENT_CHANNEL_HEADERS)):
         split_total.append(_cell(
-            round(sum(num(row[col_index]["value"]) for row in split_rows), 2),
+            round(sum(number(row[col_index]["value"]) for row in split_rows), 2),
             format="money", source="各渠道合计",
         ))
     for cell in split_total:
@@ -228,12 +225,8 @@ def build_payment_model(
     }
 
 
-def build_sales_model(order_workbook: OrderWorkbook, shift_input: dict[str, Any], *,
-                      sales_history_values, shift_volume_comparison,
-                      shift_price_detail_rows, auto_price_tier_rows, shift_report_data, num,
-                      classified_price_detail_rows=None) -> dict[str, Any]:
+def build_sales_model(order_workbook: OrderWorkbook, shift_input: dict[str, Any]) -> dict[str, Any]:
     """Build the sales daily summary, caliber comparison and editable price-detail model."""
-    from .reports import recharge_totals, price_detail_freshness, report_business_notes
     freshness = price_detail_freshness(order_workbook, shift_input)
     summary = build_dashboard_summary(order_workbook)
     density = shift_input.get("density") or {"92#": 0.75, "95#": 0.75, "0#": 0.835}
@@ -248,7 +241,7 @@ def build_sales_model(order_workbook: OrderWorkbook, shift_input: dict[str, Any]
     histories: list[tuple[Any, Any, Any]] = []
     for item in oil_breakdown:
         oil = item["name"]
-        volume = num(item.get("volume"))
+        volume = number(item.get("volume"))
         tons = round(volume * density.get(oil, 0.75) / 1000, 4)
         previous, change, cumulative = sales_history_values(shift_input, oil, volume, tons)
         histories.append((previous, change, cumulative))
@@ -258,10 +251,10 @@ def build_sales_model(order_workbook: OrderWorkbook, shift_input: dict[str, Any]
                              _cell(cumulative, format="tons", source="本地历史累计"), _cell(source)])
     history_complete = histories and all(value != "待导入历史" for triple in histories for value in triple)
     total_row = [_cell("合计"), _cell(total_volume, format="volume"),
-                 _cell(round(sum(num(item.get("volume")) * density.get(item["name"], 0.75) / 1000 for item in oil_breakdown), 4), format="tons"),
-                 _cell(round(sum(num(v[0]) for v in histories), 2) if history_complete else "待导入历史", format="volume"),
-                 _cell(round(sum(num(v[1]) for v in histories), 2) if history_complete else "待导入历史", format="volume", allow_negative=True),
-                 _cell(summary.total_fuel_orders, format="count"), _cell(round(sum(num(v[2]) for v in histories), 4) if history_complete else "待导入历史", format="tons"), _cell(source)]
+                 _cell(round(sum(number(item.get("volume")) * density.get(item["name"], 0.75) / 1000 for item in oil_breakdown), 4), format="tons"),
+                 _cell(round(sum(number(v[0]) for v in histories), 2) if history_complete else "待导入历史", format="volume"),
+                 _cell(round(sum(number(v[1]) for v in histories), 2) if history_complete else "待导入历史", format="volume", allow_negative=True),
+                 _cell(summary.total_fuel_orders, format="count"), _cell(round(sum(number(v[2]) for v in histories), 4) if history_complete else "待导入历史", format="tons"), _cell(source)]
     for cell in total_row: cell["fill"] = "total"
 
     comparison_rows = []
@@ -287,11 +280,11 @@ def build_sales_model(order_workbook: OrderWorkbook, shift_input: dict[str, Any]
     if comparison_values:
         total_comparison = comparison_values[-1]
         returned_resolved = total_comparison[2] != "未补录"
-        net_delta = num(total_comparison[6]) if returned_resolved else None
+        net_delta = number(total_comparison[6]) if returned_resolved else None
         volume_caliber.update({
-            "meter_gross": num(total_comparison[1]),
-            "returned": num(total_comparison[2]) if returned_resolved else None,
-            "meter_net": num(total_comparison[3]) if returned_resolved else None,
+            "meter_gross": number(total_comparison[1]),
+            "returned": number(total_comparison[2]) if returned_resolved else None,
+            "meter_net": number(total_comparison[3]) if returned_resolved else None,
             "net_delta": net_delta,
             "status": "需核对" if net_delta is not None and abs(net_delta) > 0.004 else "口径一致" if net_delta is not None else "待补录回罐",
             "note": "差异仅用于核对，不改写订单销量、销售额、单价档和历史趋势。",
@@ -342,9 +335,7 @@ def build_sales_model(order_workbook: OrderWorkbook, shift_input: dict[str, Any]
     }
 
 
-def build_handover_model(order_workbook: OrderWorkbook, shift_input: dict[str, Any], *,
-                         shift_report_data, classified_payment_rows, classified_customer_rows,
-                         sales_by_oil, num) -> dict[str, Any]:
+def build_handover_model(order_workbook: OrderWorkbook, shift_input: dict[str, Any]) -> dict[str, Any]:
     """Build oil-gun, classified-sales, entity-tank and reference inventory blocks."""
     shift_report = shift_report_data(shift_input)
     guns = []
@@ -358,7 +349,7 @@ def build_handover_model(order_workbook: OrderWorkbook, shift_input: dict[str, A
             oil = effective.get("oil") or raw.get("oil")
             start = effective.get("start_meter") if effective.get("start_meter") not in (None, "") else raw.get("start_volume")
             end = effective.get("end_meter") if effective.get("end_meter") not in (None, "") else raw.get("end_volume")
-            walk = round(num(end) - num(start), 2) if start not in (None, "") and end not in (None, "") else raw.get("volume")
+            walk = round(number(end) - number(start), 2) if start not in (None, "") and end not in (None, "") else raw.get("volume")
             source = "客户修订" if saved else "综合班报·油枪泵码表"
             guns.append([_cell(oil, key=f"gun.{gun_no}.oil", editable=True, source=source, dirty=source == "客户修订"), _cell(gun_no, format="count"), _cell(raw.get("price"), format="price"),
                          _cell(start, key=f"gun.{gun_no}.start_meter", editable=True, format="volume", source=source, dirty=source == "客户修订"),
@@ -368,7 +359,7 @@ def build_handover_model(order_workbook: OrderWorkbook, shift_input: dict[str, A
     else:
         for raw in shift_input.get("gun_rows", []):
             start, end = raw.get("start_meter"), raw.get("end_meter")
-            walk = round(num(end) - num(start), 2) if start not in (None, "") and end not in (None, "") else "待录入"
+            walk = round(number(end) - number(start), 2) if start not in (None, "") and end not in (None, "") else "待录入"
             guns.append([_cell(raw.get("oil")), _cell(raw.get("gun_no"), format="count"), _cell("—", format="price"),
                          _cell(start if start not in (None, "") else "待录入", format="volume"),
                          _cell(end if end not in (None, "") else "待录入", format="volume"), _cell(walk, format="volume"), _cell("—", format="volume")])
@@ -452,7 +443,7 @@ def build_handover_model(order_workbook: OrderWorkbook, shift_input: dict[str, A
         "现金/元", "IC卡/元", "银行卡/元", "第三方/元", "其他/元",
     ]
 
-    tank_rows, tank_warnings = calculate_tank_rows(shift_input.get("tank_rows", []), sales_by_oil(order_workbook), num(shift_input.get("tank_difference_threshold")) or 100)
+    tank_rows, tank_warnings = calculate_tank_rows(shift_input.get("tank_rows", []), sales_by_oil(order_workbook), number(shift_input.get("tank_difference_threshold")) or 100)
     tank_model = []
     tank_row_index = 0
     tank_fields = ["opening_total_height", "opening_water_height", "opening_liters", "incoming_liters", "transfer_liters", "closing_total_height", "closing_liters"]
@@ -483,12 +474,11 @@ def build_handover_model(order_workbook: OrderWorkbook, shift_input: dict[str, A
         tank_model.append(row)
         tank_row_index += 1
 
-    from .reports import classified_balance_warnings, report_business_notes
     notes = report_business_notes(shift_input)
     balance_warnings = classified_balance_warnings(customer_rows)
     warnings = list((shift_report or {}).get("warnings") or []) + classified_warnings + tank_warnings + balance_warnings + notes
-    original_total = num(((shift_report or {}).get("gun_total") or {}).get("volume"))
-    revised_total = round(sum(num(row[5]["value"]) for row in guns), 2)
+    original_total = number(((shift_report or {}).get("gun_total") or {}).get("volume"))
+    revised_total = round(sum(number(row[5]["value"]) for row in guns), 2)
     gun_totals = {"original_volume": original_total, "revised_volume": revised_total, "revision_delta": round(revised_total - original_total, 2)}
     return {
         "summary_cards": [{"label": "油枪毛走字", "value": totals["meter_volume"] or totals["walk_volume"], "format": "volume"},
@@ -520,7 +510,7 @@ def build_handover_model(order_workbook: OrderWorkbook, shift_input: dict[str, A
             "order_delta": round(totals["net_volume"] - suggested_totals["net_volume"], 2),
         },
         "meta": {
-            "tank_difference_threshold": num(shift_input.get("tank_difference_threshold")) or 100,
+            "tank_difference_threshold": number(shift_input.get("tank_difference_threshold")) or 100,
             "gun_count": len(guns),
             "classified_row_count": len(classified),
             "classified_reference_row_count": len(suggested_rows),

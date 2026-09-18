@@ -6,9 +6,12 @@ import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
-from petrol_station_app import analytics_cache, storage
+from petrol_station_app import analytics_cache, database
 from petrol_station_app.app import app
+from petrol_station_app.manual_supplement_query_service import ManualSupplementWriteService
 from petrol_station_app.models import OrderWorkbook
+from petrol_station_app.order_import_workflow_service import OrderImportWorkflowService
+from petrol_station_app.station_settings_service import StationSettingsService
 
 
 client = TestClient(app)
@@ -46,12 +49,12 @@ def workbook(day: str, rows: list[dict]) -> OrderWorkbook:
 def seed(tmp_path, station: str, day_rows: list[tuple[str, list[dict], str]]) -> list[str]:
     batch_ids = []
     for index, (day, rows, status) in enumerate(day_rows):
-        results = storage.record_order_import(
+        results = OrderImportWorkflowService().record(
             f"cache-{index}.xlsx", f"cache-{station}-{index}-{uuid4().hex}", tmp_path / f"{index}.xlsx",
             {day: workbook(day, rows)}, station,
         )
         batch_ids.append(results[0]["import_batch_id"])
-        with storage.connect() as connection:
+        with database.connect() as connection:
             connection.execute(
                 "UPDATE business_days SET status = ? WHERE station_name = ? AND business_date = ?",
                 (status, station, day),
@@ -60,8 +63,8 @@ def seed(tmp_path, station: str, day_rows: list[tuple[str, list[dict], str]]) ->
 
 
 def activate(station: str) -> dict:
-    original = storage.station_settings()
-    storage.save_station_settings({
+    original = StationSettingsService().get()
+    StationSettingsService().save({
         **original,
         "stations": list(dict.fromkeys([*original["stations"], station])),
         "active_station": station,
@@ -102,7 +105,7 @@ def test_repeated_requests_hit_cache_and_build_once(monkeypatch, tmp_path):
             assert client.get(path).status_code == 200
         assert len(calls) == 1
     finally:
-        storage.save_station_settings(original)
+        StationSettingsService().save(original)
 
 
 def test_signature_changes_and_rebuilds_after_order_import_and_delete(monkeypatch, tmp_path):
@@ -124,12 +127,12 @@ def test_signature_changes_and_rebuilds_after_order_import_and_delete(monkeypatc
         assert overview.json()["recent_summary"]["fuel_paid_amount"] == 400
 
         # 删除导入批次：签名再次变化并重建，数据回退。
-        storage.delete_import_batch(batch_ids[0], station)
+        OrderImportWorkflowService().delete(batch_ids[0], station)
         overview = client.get("/api/analytics/overview")
         assert len(calls) == 3
         assert overview.json()["recent_summary"]["fuel_paid_amount"] == 100
     finally:
-        storage.save_station_settings(original)
+        StationSettingsService().save(original)
 
 
 def test_signature_changes_on_business_day_status_flip(monkeypatch, tmp_path):
@@ -147,7 +150,7 @@ def test_signature_changes_on_business_day_status_flip(monkeypatch, tmp_path):
         assert len(calls) == 1
 
         # open → confirmed（直接 SQL，绕过 updated_at）：签名仍必须变化并触发重建。
-        with storage.connect() as connection:
+        with database.connect() as connection:
             connection.execute(
                 "UPDATE business_days SET status = 'confirmed' WHERE station_name = ? AND business_date = ?",
                 (station, "2026-07-02"),
@@ -158,14 +161,17 @@ def test_signature_changes_on_business_day_status_flip(monkeypatch, tmp_path):
         assert overview.json()["recent_summary"]["fuel_paid_amount"] == 9100
         assert overview.json()["temporary_observations"]["unconfirmed_day_count"] == 0
     finally:
-        storage.save_station_settings(original)
+        StationSettingsService().save(original)
 
 
 def test_signature_changes_on_manual_supplement(tmp_path):
     station = f"缓存补录-{uuid4().hex}"
     seed(tmp_path, station, [("2026-07-01", [{"customer_id": "A", "amount": 100}], "confirmed")])
     before = analytics_cache.revision_signature(station)
-    storage.save_manual_supplement("2026-07-01", "其他收入", {"金额": 50}, recorded_by="测试员", station_name=station)
+    ManualSupplementWriteService().save(
+        "2026-07-01", "其他收入", {"金额": 50},
+        recorded_by="测试员", reason="", station_name=station, expected_revision=None,
+    )
     assert analytics_cache.revision_signature(station) != before
 
 
@@ -179,9 +185,9 @@ def test_station_and_cutoff_do_not_share_cache(monkeypatch, tmp_path):
             ("2026-07-02", [{"customer_id": "A", "amount": 200}], "confirmed"),
         ])
         seed(tmp_path, station_b, [("2026-07-01", [{"customer_id": "B", "amount": 80000}], "confirmed")])
-        storage.save_station_settings({
-            **storage.station_settings(),
-            "stations": list(dict.fromkeys([*storage.station_settings()["stations"], station_b])),
+        StationSettingsService().save({
+            **StationSettingsService().get(),
+            "stations": list(dict.fromkeys([*StationSettingsService().get()["stations"], station_b])),
         })
         calls = count_builds(monkeypatch)
 
@@ -202,4 +208,4 @@ def test_station_and_cutoff_do_not_share_cache(monkeypatch, tmp_path):
         assert client.get("/api/analytics/overview?cutoff=2026-07-01").json()["recent_summary"]["fuel_paid_amount"] == 100
         assert len(calls) == 3
     finally:
-        storage.save_station_settings(original)
+        StationSettingsService().save(original)

@@ -9,36 +9,21 @@ from datetime import datetime, timedelta
 from typing import Any
 
 from .analytics import build_dashboard_summary
+from .business_day_query_service import BusinessDayQueryService
+from .order_record_query_service import OrderRecordQueryService
 from .shift import default_shift_input
-from .storage import analytics_business_days, load_business_day_workbook, station_settings
+from .station_settings_service import StationSettingsService
 from .supplement_requirements import shift_report_cash_sales_amount
 from .report_models import build_handover_model, build_payment_model, build_sales_model
-from .reports import (
-    _auto_price_tier_rows,
-    _classified_customer_rows,
-    _classified_payment_rows,
-    _classified_price_detail_rows,
-    _num,
-    _payment_columns_from_orders,
-    _payment_columns_with_review,
-    _pending_supplement_rows,
-    _report_date,
-    _return_oil_and_cash_values,
-    _sales_by_oil,
-    _sales_history_values,
-    _shift_price_detail_rows,
-    _shift_report_data,
-    _shift_volume_comparison,
-    _store_item_rows,
-)
+from .report_calculations import number, payment_columns_from_orders, report_date
 
 
 def order_payment_reference(workbook: Any) -> dict:
-    return _payment_columns_from_orders(workbook)
+    return payment_columns_from_orders(workbook)
 
 
 def report_business_date(workbook: Any) -> str:
-    return _report_date(workbook).date().isoformat()
+    return report_date(workbook, StationSettingsService().get()["business_day_boundary"]).date().isoformat()
 
 
 def sales_history(business_date: str, station_name: str) -> dict:
@@ -48,11 +33,11 @@ def sales_history(business_date: str, station_name: str) -> dict:
     累计吨数仍统计全部更早历史 + 当日，口径自本地最早业务日起算。
     """
     station = station_name
-    density = station_settings()["density"]
+    density = StationSettingsService().get()["density"]
     prev_date = (datetime.strptime(business_date, "%Y-%m-%d") - timedelta(days=1)).strftime("%Y-%m-%d")
     earlier_days = sorted(
         str(item["business_date"])
-        for item in analytics_business_days(station, cutoff=business_date)
+        for item in BusinessDayQueryService().analytics_days(station, cutoff=business_date)
         if str(item["business_date"]) < business_date
     )
     if not earlier_days:
@@ -61,7 +46,7 @@ def sales_history(business_date: str, station_name: str) -> dict:
     cumulative_tons: dict[str, float] = {}
     previous_by_oil: dict[str, float] = {}
     for day in earlier_days:
-        workbook = load_business_day_workbook(day, station)
+        workbook = OrderRecordQueryService().load_business_day_workbook(station, day)
         if workbook is None:
             continue
         summary = build_dashboard_summary(workbook)
@@ -92,7 +77,7 @@ def assemble_report_input(
     extra_shift_input: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Build the shared report input used by preview models and xlsx exports."""
-    shift_input = default_shift_input(station_settings())
+    shift_input = default_shift_input(StationSettingsService().get())
     shift_input["station_name"] = station
     if mode == "formal" and saved_shift:
         shift_input.update(saved_shift)
@@ -109,7 +94,7 @@ def assemble_report_input(
         classified_returns: dict[str, float] = {}
         for row in classified_rows:
             oil = str(row.get("oil") or "").strip()
-            classified_returns[oil] = round(classified_returns.get(oil, 0.0) + _num(row.get("returned")), 2)
+            classified_returns[oil] = round(classified_returns.get(oil, 0.0) + number(row.get("returned")), 2)
         shift_input["return_oil_supplement"]["rows"] = [
             {"oil": oil, "liters": liters} for oil, liters in classified_returns.items()
         ]
@@ -159,12 +144,13 @@ def assemble_report_input(
                 row["returned_liters"] = returned_by_gun[int(gun_no)]
         # 综合班报“罐号”是按油品汇总的系统槽位，不是现场实体罐号。
         # 实体罐始终以站点 tank_map 为骨架，仅叠加同一 (罐号, 品种) 的人工读数。
-        configured_tanks = default_shift_input(station_settings())["tank_rows"]
+        configured_tanks = default_shift_input(StationSettingsService().get())["tank_rows"]
         saved_tanks = list((saved_shift or {}).get("tank_rows") or [])
         shift_input["tank_rows"] = saved_tanks or configured_tanks
         shift_input["shift_report_tank_reference"] = list(shift_report.get("tanks") or [])
     # 前日销量/增减/累计：预览和正式报表都注入本地历史（累计自本地最早业务日起算）
     shift_input["sales_history"] = sales_history(business_date, station)
+    shift_input["business_day_boundary"] = StationSettingsService().get()["business_day_boundary"]
     shift_input["non_oil_supplement"] = (supplements.get("non_oil") or {}).get("data") or {}
     shift_input["payment_review_supplement"] = (supplements.get("payment_review") or {}).get("data") or {}
     shift_input["system_shift_report_basis"] = bool(shift_report and not return_oil_record and not classified_rows)
@@ -181,6 +167,9 @@ def assemble_report_input(
     price_detail_data = (supplements.get("price_detail") or {}).get("data") or {}
     shift_input["price_detail_rows"] = price_detail_data.get("rows") or []
     shift_input["price_detail_basis_signature"] = price_detail_data.get("basis_signature")
+    # 分类明细的前日/累计字段和人工明细的依据签名都依赖同一历史价档事实。
+    # 装配必须始终加载：缺历史会让前日/累计失真，也会让未变化的依据被误判为需复核。
+    shift_input["price_tier_history"] = BusinessDayQueryService().fuel_price_tier_history(station)
     shift_input["supplement_requirements"] = requirements
     shift_input["business_date"] = business_date
     shift_input["report_mode"] = mode
@@ -188,40 +177,12 @@ def assemble_report_input(
 
 
 def payment_preview_model(workbook: Any, shift_input: dict[str, Any]) -> dict[str, Any]:
-    return build_payment_model(
-        workbook,
-        shift_input,
-        payment_columns_with_review=_payment_columns_with_review,
-        payment_columns_from_orders=_payment_columns_from_orders,
-        shift_report_data=_shift_report_data,
-        return_oil_and_cash_values=_return_oil_and_cash_values,
-        store_item_rows=_store_item_rows,
-        pending_supplement_rows=_pending_supplement_rows,
-        num=_num,
-    )
+    return build_payment_model(workbook, shift_input)
 
 
 def sales_preview_model(workbook: Any, shift_input: dict[str, Any]) -> dict[str, Any]:
-    return build_sales_model(
-        workbook,
-        shift_input,
-        sales_history_values=_sales_history_values,
-        shift_volume_comparison=_shift_volume_comparison,
-        shift_price_detail_rows=_shift_price_detail_rows,
-        auto_price_tier_rows=_auto_price_tier_rows,
-        shift_report_data=_shift_report_data,
-        num=_num,
-        classified_price_detail_rows=_classified_price_detail_rows,
-    )
+    return build_sales_model(workbook, shift_input)
 
 
 def handover_preview_model(workbook: Any, shift_input: dict[str, Any]) -> dict[str, Any]:
-    return build_handover_model(
-        workbook,
-        shift_input,
-        shift_report_data=_shift_report_data,
-        classified_payment_rows=_classified_payment_rows,
-        classified_customer_rows=_classified_customer_rows,
-        sales_by_oil=_sales_by_oil,
-        num=_num,
-    )
+    return build_handover_model(workbook, shift_input)

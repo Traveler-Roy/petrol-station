@@ -1,15 +1,16 @@
 // 经营分析前端纯状态模块：不触碰 DOM，便于 Node 单测。
 (function attachAnalyticsUI(root) {
   var ACTIONS = [
-    { key: "repurchase", label: "可促进复购" },
-    { key: "maintain", label: "值得重点维护" },
-    { key: "churn", label: "可能正在流失" },
+    { key: "repurchase", label: "促进复购" },
+    { key: "maintain", label: "重点维护" },
+    { key: "churn", label: "流失预警" },
   ];
   var DASHBOARD_TABS = ["today", "trends"];
 
   function createState() {
     return {
-      cutoff: "", actionType: "repurchase", searchQuery: "", searchMode: false,
+      cutoff: "", actionType: "", searchQuery: "", searchMode: false,
+      followupState: "", sortBy: "rfm_score", sortOrder: "desc",
       requestTokens: { overview: 0, customers: 0, detail: 0, search: 0, platform: 0 },
       selectedCustomerId: "", viewedCustomerIds: {}, mobileDetailOpen: false,
     };
@@ -31,6 +32,14 @@
     if (state.cutoff) params.push("cutoff=" + encodeURIComponent(state.cutoff));
     return params.join("&");
   }
+  function buildCustomerQuery(state) {
+    var params = ["page_size=10", "sort_by=" + encodeURIComponent(state.sortBy || "rfm_score"), "sort_order=" + encodeURIComponent(state.sortOrder || "desc")];
+    if (state.actionType) params.push("action=" + encodeURIComponent(state.actionType));
+    if (state.searchQuery) params.push("search=" + encodeURIComponent(String(state.searchQuery).trim()));
+    if (state.followupState) params.push("followup_state=" + encodeURIComponent(state.followupState));
+    if (state.cutoff) params.push("cutoff=" + encodeURIComponent(state.cutoff));
+    return params.join("&");
+  }
   function buildSearchQuery(state) {
     var params = ["q=" + encodeURIComponent(String(state.searchQuery || "").trim())];
     if (state.cutoff) params.push("cutoff=" + encodeURIComponent(state.cutoff));
@@ -48,7 +57,7 @@
     return "repurchase";
   }
   function setAction(state, actionType) {
-    if (ACTIONS.some(function has(item) { return item.key === actionType; })) state.actionType = actionType;
+    if (!actionType || ACTIONS.some(function has(item) { return item.key === actionType; })) state.actionType = actionType || "";
     state.searchMode = false; state.selectedCustomerId = ""; state.mobileDetailOpen = false; beginRequest(state, "detail"); return state;
   }
   function setSearch(state, query) {
@@ -56,7 +65,8 @@
     state.selectedCustomerId = ""; state.mobileDetailOpen = false; beginRequest(state, "detail"); return state;
   }
   function applyStationSwitch(state) {
-    state.cutoff = ""; state.actionType = "repurchase"; state.searchQuery = ""; state.searchMode = false;
+    state.cutoff = ""; state.actionType = ""; state.searchQuery = ""; state.searchMode = false;
+    state.followupState = ""; state.sortBy = "rfm_score"; state.sortOrder = "desc";
     state.selectedCustomerId = ""; state.viewedCustomerIds = {}; state.mobileDetailOpen = false; invalidateRequests(state); return state;
   }
   function normalizeDashboardTab(value) { return DASHBOARD_TABS.indexOf(value) >= 0 ? value : "today"; }
@@ -86,7 +96,7 @@
   root.PetrolAnalyticsUI = {
     ACTIONS: ACTIONS, DASHBOARD_TABS: DASHBOARD_TABS, createState: createState, actionLabel: actionLabel,
     beginRequest: beginRequest, isCurrentRequest: isCurrentRequest, invalidateRequests: invalidateRequests,
-    buildOverviewQuery: buildOverviewQuery, buildActionQuery: buildActionQuery, buildSearchQuery: buildSearchQuery,
+    buildOverviewQuery: buildOverviewQuery, buildActionQuery: buildActionQuery, buildCustomerQuery: buildCustomerQuery, buildSearchQuery: buildSearchQuery,
     selectDefaultAction: selectDefaultAction, setAction: setAction, setSearch: setSearch,
     applyStationSwitch: applyStationSwitch, normalizeDashboardTab: normalizeDashboardTab,
     dashboardTabIndex: dashboardTabIndex, nextDashboardTab: nextDashboardTab,

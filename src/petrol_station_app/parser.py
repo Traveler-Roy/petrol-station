@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import math
 from pathlib import Path
 
 import pandas as pd
@@ -13,6 +14,36 @@ FUEL_REQUIRED_COLUMNS = {"订单号", "支付时间", "支付方式", "应付金
 RECHARGE_REQUIRED_COLUMNS = {"订单号", "支付时间", "支付方式", "应付金额", "实付金额"}
 STORE_REQUIRED_COLUMNS = {"订单号", "支付时间", "支付方式", "商品名称", "数量"}
 EMPTY_STORE_COLUMNS = ["订单号", "支付时间", "支付方式", "商品名称", "数量", "实付金额"]
+
+REQUIRED_TEXT_COLUMNS = {
+    "油品": ("订单号", "支付时间", "支付方式", "订单状态", "枪号", "油号"),
+    "加油卡充值": ("订单号", "支付时间", "支付方式"),
+    "便利店": ("订单号", "支付时间", "支付方式", "商品名称"),
+}
+REQUIRED_NUMERIC_COLUMNS = {
+    "油品": ("应付金额", "实付金额", "油量(升)"),
+    "加油卡充值": ("应付金额", "实付金额"),
+    "便利店": ("数量",),
+}
+OPTIONAL_NUMERIC_COLUMNS = (
+    "优惠金额", "本金支付", "赠金支付", "本次优惠价", "挂牌价", "单价/积分", "实付金额",
+)
+
+# F04：本系统已知的文本标识列。这些列强制按原始单元格类型读取，避免 pandas
+# 列级数值推断把文本 "001" 变成 1、把 "013800000001" 变成浮点数而丢失前导零。
+IDENTITY_COLUMNS = (
+    "订单号",
+    "客户子编号",
+    "客户编号",
+    "手机号",
+    "卡号",
+    "会员卡号",
+    "油卡号",
+    "充值卡号",
+    "车牌号",
+    "证件号",
+    "身份证号",
+)
 
 
 def _excel_sheet_names(path: Path) -> list[str]:
@@ -38,13 +69,13 @@ def _normalized_sheet_name_map(sheet_names: list[str]) -> dict[str, str]:
 
 
 def _read_sheet(path: Path, sheet_name: str, label: str | None = None) -> pd.DataFrame:
-    frame = pd.read_excel(path, sheet_name=sheet_name).fillna("")
-    normalized_columns = [str(column).strip() for column in frame.columns]
-    duplicate_columns = sorted({column for column in normalized_columns if normalized_columns.count(column) > 1})
-    if duplicate_columns:
-        raise ValueError(f"{label or str(sheet_name).strip()} sheet 存在重复字段：{'、'.join(duplicate_columns)}")
-    frame.columns = normalized_columns
-    return frame
+    # header=None 先取 Excel 原始表头；否则 pandas 会把重复列自动改成
+    # “实付金额.1”，使结构校验被绕过。
+    raw_header = pd.read_excel(path, sheet_name=sheet_name, header=None, nrows=1)
+    columns = _validated_header_columns(raw_header, label or str(sheet_name).strip())
+    frame = pd.read_excel(path, sheet_name=sheet_name, dtype=_identity_dtypes(columns) or None)
+    frame.columns = columns
+    return _normalize_id_columns(frame).fillna("")
 
 
 def _missing_columns(frame: pd.DataFrame, required: set[str]) -> list[str]:
@@ -53,27 +84,122 @@ def _missing_columns(frame: pd.DataFrame, required: set[str]) -> list[str]:
 
 
 def _id_text(value) -> str:
-    """订单号等标识列统一转文本，避免长数字被 Excel/浮点显示为科学计数法。"""
+    """订单号等标识列统一转文本，避免长数字被 Excel/浮点显示为科学计数法。
+
+    已由 Excel 自身存成数字的单元格按数值转文本（不承诺恢复前导零）；真正的
+    文本单元格原样保留其前导零。
+    """
     if value is None:
         return ""
     if isinstance(value, float):
+        if math.isnan(value):
+            return ""
         if value.is_integer():
             return str(int(value))
         return str(value).strip()
     return str(value).strip()
 
 
+def _identity_dtypes(columns) -> dict[str, object]:
+    """对存在的标识列强制 object 读取，保留文本/前导零。"""
+    # dtype 映射必须使用 Excel 中的实际表头；同时用 strip 识别
+    # 可兼容的表头外围空格。
+    return {
+        column: object
+        for column in columns
+        if str(column).strip() in IDENTITY_COLUMNS
+    }
+
+
+def _validated_header_columns(raw_header: pd.DataFrame, label: str) -> list[str]:
+    if raw_header.empty:
+        return []
+    columns = ["" if _is_blank(value) else str(value).strip() for value in raw_header.iloc[0].tolist()]
+    duplicate_columns = sorted({column for column in columns if column and columns.count(column) > 1})
+    if duplicate_columns:
+        raise ValueError(f"{label} sheet 存在重复字段：{'、'.join(duplicate_columns)}")
+    return columns
+
+
 def _normalize_id_columns(frame: pd.DataFrame) -> pd.DataFrame:
-    if "订单号" in frame.columns:
-        frame = frame.copy()
-        frame["订单号"] = frame["订单号"].map(_id_text)
+    """标识列统一转文本：保留原始文本，纯数值单元格去掉无意义的小数尾。"""
+    identity_present = [name for name in IDENTITY_COLUMNS if name in frame.columns]
+    if not identity_present:
+        return frame
+    frame = frame.copy()
+    for name in identity_present:
+        frame[name] = frame[name].map(_id_text)
     return frame
+
+
+def _is_blank(value) -> bool:
+    if value is None:
+        return True
+    try:
+        if pd.isna(value):
+            return True
+    except (TypeError, ValueError):
+        pass
+    return not str(value).strip()
+
+
+def _finite_number(value) -> bool:
+    if _is_blank(value) or isinstance(value, bool):
+        return False
+    try:
+        return math.isfinite(float(value))
+    except (TypeError, ValueError):
+        return False
+
+
+def _row_content_errors(label: str, frame: pd.DataFrame) -> tuple[list[str], list[dict]]:
+    """在导入前拒绝会被后续 coerce 成 0 或被持久化静默跳过的行。
+
+    当前产品尚无“用户确认排除异常行”的交互，所以先整文件拒绝并给出
+    Excel 行号，不自行丢弃业务记录。
+    """
+    errors: list[str] = []
+    row_errors: list[dict] = []
+    for index, row in frame.iterrows():
+        excel_row = int(index) + 2 if isinstance(index, int) else str(index)
+        current: list[str] = []
+
+        def add(message: str) -> None:
+            errors.append(message)
+            current.append(message)
+
+        for column in REQUIRED_TEXT_COLUMNS.get(label, ()):
+            if column in frame.columns and _is_blank(row[column]):
+                add(f"{label} sheet 第 {excel_row} 行的{column}为空")
+        for column in REQUIRED_NUMERIC_COLUMNS.get(label, ()):
+            if column in frame.columns and not _finite_number(row[column]):
+                add(f"{label} sheet 第 {excel_row} 行的{column}不是有限数值：{row[column]!r}")
+        for column in OPTIONAL_NUMERIC_COLUMNS:
+            if column in frame.columns and column not in REQUIRED_NUMERIC_COLUMNS.get(label, ()):
+                value = row[column]
+                # 客户原表用 "-" 表示可选拆分项未提供，其语义与空值一致，
+                # 不得转为 0，也不应当作非法数值拒绝整个现行样本。
+                optional_missing = _is_blank(value) or str(value).strip() == "-"
+                if not optional_missing and not _finite_number(value):
+                    add(f"{label} sheet 第 {excel_row} 行的{column}不是有限数值：{value!r}")
+        if "支付时间" in frame.columns and not _is_blank(row["支付时间"]):
+            if pd.isna(pd.to_datetime(row["支付时间"], errors="coerce")):
+                add(f"{label} sheet 第 {excel_row} 行的支付时间无法解析：{row['支付时间']!r}")
+        if label == "油品" and "油量(升)" in frame.columns and _finite_number(row["油量(升)"]):
+            if float(row["油量(升)"]) < 0:
+                add(f"{label} sheet 第 {excel_row} 行的油量(升)不能为负数：{row['油量(升)']!r}")
+        if current:
+            row_errors.append({
+                "sheet": label, "excel_row": excel_row, "row_index": int(index), "errors": current,
+            })
+    return errors, row_errors
 
 
 def inspect_order_workbook(path: str | Path) -> tuple[ValidationResult, OrderWorkbook | None]:
     """Validate and parse an order workbook in one Excel open/read pass."""
     workbook_path = Path(path)
     errors: list[str] = []
+    row_errors: list[dict] = []
     warnings: list[str] = []
 
     try:
@@ -107,27 +233,44 @@ def inspect_order_workbook(path: str | Path) -> tuple[ValidationResult, OrderWor
                 if label not in sheet_set:
                     continue
                 try:
-                    frame = excel_file.parse(sheet_name=sheet_name_map[label]).fillna("")
-                    columns = [str(column).strip() for column in frame.columns]
-                    duplicates = sorted({column for column in columns if columns.count(column) > 1})
-                    if duplicates:
-                        raise ValueError(f"{label} sheet 存在重复字段：{'、'.join(duplicates)}")
+                    # F04：先按表头确定标识列，再以 object 读取这些列，阻止
+                    # pandas 列级数值推断把文本 "001"/"0138..." 变成数字。
+                    raw_header = excel_file.parse(
+                        sheet_name=sheet_name_map[label], header=None, nrows=1,
+                    )
+                    columns = _validated_header_columns(raw_header, label)
+                    identity_dtypes = _identity_dtypes(columns)
+                    frame = excel_file.parse(
+                        sheet_name=sheet_name_map[label],
+                        dtype=identity_dtypes or None,
+                    )
                     frame.columns = columns
-                    frames[label] = _normalize_id_columns(frame)
+                    # 先规范化标识列（object → 文本，空值 → ""），再填充其余列，
+                    # 避免在 object 列上 fillna 触发 pandas 的降型 FutureWarning。
+                    frame = _normalize_id_columns(frame).fillna("")
+                    frames[label] = frame
                 except Exception as exc:
                     errors.append(f"无法读取{label} sheet：{exc}")
                     continue
                 missing = _missing_columns(frame, required_by_sheet[label])
                 if missing:
                     errors.append(f"{label} sheet 缺少字段：{'、'.join(missing)}")
+                else:
+                    content_errors, content_rows = _row_content_errors(label, frame)
+                    errors.extend(content_errors)
+                    row_errors.extend(content_rows)
 
             if "便利店" not in sheet_set:
                 warnings.append("未发现便利店 sheet，便利店订单将按 0 统计。")
             for name in sorted(sheet_set - ORDER_SHEETS):
                 warnings.append(f"发现未纳入统计的附加表：{name}。")
 
-            validation = ValidationResult(ok=not errors, errors=errors, warnings=warnings, sheet_names=sheet_names)
-            if not validation.ok:
+            validation = ValidationResult(
+                ok=not errors, errors=errors, warnings=warnings,
+                sheet_names=sheet_names, row_errors=row_errors,
+            )
+            structural_error_count = len(errors) - sum(len(item["errors"]) for item in row_errors)
+            if structural_error_count:
                 return validation, None
             return validation, OrderWorkbook(
                 path=str(workbook_path),
@@ -138,6 +281,24 @@ def inspect_order_workbook(path: str | Path) -> tuple[ValidationResult, OrderWor
             )
     except Exception as exc:
         return ValidationResult(ok=False, errors=[f"无法读取 Excel 文件：{exc}"], sheet_names=[]), None
+
+
+def exclude_invalid_order_rows(workbook: OrderWorkbook, row_errors: list[dict]) -> OrderWorkbook:
+    """Return a copy excluding exactly the rows disclosed by validation."""
+    by_sheet: dict[str, set[int]] = {}
+    for issue in row_errors:
+        by_sheet.setdefault(str(issue["sheet"]), set()).add(int(issue["row_index"]))
+
+    def cleaned(frame: pd.DataFrame, sheet: str) -> pd.DataFrame:
+        return frame.drop(index=list(by_sheet.get(sheet, set())), errors="ignore").reset_index(drop=True).copy()
+
+    return OrderWorkbook(
+        path=workbook.path,
+        fuel=cleaned(workbook.fuel, "油品"),
+        recharge=cleaned(workbook.recharge, "加油卡充值"),
+        store=cleaned(workbook.store, "便利店"),
+        sheet_names=list(workbook.sheet_names),
+    )
 
 
 def validate_order_workbook(path: str | Path) -> ValidationResult:

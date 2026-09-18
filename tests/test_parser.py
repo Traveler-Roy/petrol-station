@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import pandas as pd
+import pytest
 
 from petrol_station_app.business_days import split_order_workbook
 from petrol_station_app.parser import load_order_workbook, validate_order_workbook
@@ -177,6 +178,26 @@ def test_rejects_duplicate_headers_after_whitespace_normalization(tmp_path):
     assert result.errors == ["无法读取油品 sheet：油品 sheet 存在重复字段：订单号"]
 
 
+def test_rejects_exact_duplicate_headers_before_pandas_renames_them(tmp_path):
+    workbook_path = tmp_path / "exact-duplicate-headers.xlsx"
+    fuel = pd.DataFrame(
+        [["F-1", "2026-07-24 09:00:00", "现金", 100, 100, 100, "已支付", "1", "92#", 10]],
+        columns=["订单号", "支付时间", "支付方式", "应付金额", "实付金额", "实付金额", "订单状态", "枪号", "油号", "油量(升)"],
+    )
+    recharge = pd.DataFrame(
+        [["R-1", "2026-07-24 09:00:00", "微信", 50, 50]],
+        columns=["订单号", "支付时间", "支付方式", "应付金额", "实付金额"],
+    )
+    with pd.ExcelWriter(workbook_path) as writer:
+        fuel.to_excel(writer, sheet_name="油品", index=False)
+        recharge.to_excel(writer, sheet_name="加油卡充值", index=False)
+
+    result = validate_order_workbook(workbook_path)
+
+    assert result.ok is False
+    assert result.errors == ["无法读取油品 sheet：油品 sheet 存在重复字段：实付金额"]
+
+
 def test_loads_whitespace_padded_sheet_names_before_business_day_split(tmp_path):
     workbook_path = tmp_path / "whitespace-sheet-names.xlsx"
     fuel = pd.DataFrame(
@@ -243,3 +264,49 @@ def test_order_numbers_are_normalized_to_text_without_scientific_notation(tmp_pa
     assert fuel_no.isdigit()
     assert len(fuel_no) >= 15
     assert workbook.recharge["订单号"].tolist() == ["R-文本-1"]
+
+
+def test_rejects_invalid_numeric_and_empty_order_number_with_excel_rows(tmp_path):
+    workbook_path = tmp_path / "invalid-content.xlsx"
+    fuel = pd.DataFrame(
+        [
+            ["F-1", "2026-07-24 09:00:00", "现金", 100, 100, "已支付", "1", "92#", "wrong"],
+            ["", "2026-07-24 10:00:00", "现金", 50, 50, "已支付", "2", "95#", 5],
+        ],
+        columns=["订单号", "支付时间", "支付方式", "应付金额", "实付金额", "订单状态", "枪号", "油号", "油量(升)"],
+    )
+    recharge = pd.DataFrame(
+        [["R-1", "not-a-date", "微信", 50, 50]],
+        columns=["订单号", "支付时间", "支付方式", "应付金额", "实付金额"],
+    )
+    with pd.ExcelWriter(workbook_path) as writer:
+        fuel.to_excel(writer, sheet_name="油品", index=False)
+        recharge.to_excel(writer, sheet_name="加油卡充值", index=False)
+
+    result = validate_order_workbook(workbook_path)
+
+    assert result.ok is False
+    assert any("油品 sheet 第 2 行的油量(升)不是有限数值" in error for error in result.errors)
+    assert any("油品 sheet 第 3 行的订单号为空" in error for error in result.errors)
+    assert any("加油卡充值 sheet 第 2 行的支付时间无法解析" in error for error in result.errors)
+    with pytest.raises(ValueError, match="油量"):
+        load_order_workbook(workbook_path)
+
+
+def test_rejects_negative_fuel_volume_instead_of_counting_it(tmp_path):
+    workbook_path = tmp_path / "negative-volume.xlsx"
+    fuel = pd.DataFrame(
+        [["F-1", "2026-07-24 09:00:00", "现金", 100, 100, "已支付", "1", "92#", -1]],
+        columns=["订单号", "支付时间", "支付方式", "应付金额", "实付金额", "订单状态", "枪号", "油号", "油量(升)"],
+    )
+    recharge = pd.DataFrame(
+        [["R-1", "2026-07-24 09:00:00", "微信", 50, 50]],
+        columns=["订单号", "支付时间", "支付方式", "应付金额", "实付金额"],
+    )
+    with pd.ExcelWriter(workbook_path) as writer:
+        fuel.to_excel(writer, sheet_name="油品", index=False)
+        recharge.to_excel(writer, sheet_name="加油卡充值", index=False)
+
+    result = validate_order_workbook(workbook_path)
+    assert result.ok is False
+    assert any("油量(升)不能为负数" in error for error in result.errors)

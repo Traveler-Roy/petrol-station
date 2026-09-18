@@ -18,8 +18,9 @@ from uuid import uuid4
 import pytest
 from fastapi.testclient import TestClient
 
-from petrol_station_app import analytics_cache, storage
+from petrol_station_app import analytics_cache, database
 from petrol_station_app.app import app
+from petrol_station_app.station_settings_service import StationSettingsService
 
 
 def _scale(prefix: str, default_orders: int, default_days: int) -> tuple[int, int]:
@@ -30,7 +31,7 @@ def _scale(prefix: str, default_orders: int, default_days: int) -> tuple[int, in
 
 def _seed_synthetic(station: str, total_orders: int, day_count: int) -> None:
     """直接 SQL 批量写入合成订单，全量 confirmed，避免走 Excel 导入路径。"""
-    storage.ensure_runtime_dirs()
+    database.ensure_runtime_dirs()
     batch_id = f"perf-batch-{station}"
     created = "2026-01-01 00:00:00"
     start = date(2026, 1, 1)
@@ -38,7 +39,7 @@ def _seed_synthetic(station: str, total_orders: int, day_count: int) -> None:
         raise ValueError("Performance fixture needs at least one order per business day")
     per_day, remainder = divmod(total_orders, day_count)
     customer_count = max(10, total_orders // 10)
-    with storage.connect() as connection:
+    with database.connect() as connection:
         connection.execute(
             "INSERT INTO order_import_batches(id, filename, file_hash, station_name, stored_path, created_at)"
             " VALUES (?, ?, ?, ?, ?, ?)",
@@ -87,8 +88,8 @@ def _seed_synthetic(station: str, total_orders: int, day_count: int) -> None:
 
 
 def _activate(station: str) -> dict:
-    original = storage.station_settings()
-    storage.save_station_settings({
+    original = StationSettingsService().get()
+    StationSettingsService().save({
         **original,
         "stations": list(dict.fromkeys([*original["stations"], station])),
         "active_station": station,
@@ -119,7 +120,7 @@ def _measure(station: str, total_orders: int, day_count: int) -> dict:
         assert len(page.json()["items"]) == 20
         assert page.json()["total"] > 0
     finally:
-        storage.save_station_settings(original)
+        StationSettingsService().save(original)
         analytics_cache.clear_cache()
     timings = {
         "first_overview_build": first_build,
@@ -157,7 +158,7 @@ def test_overview_first_build_then_cache_hits(default_perf_station):
 def test_synthetic_fixture_keeps_remainder_orders(monkeypatch, tmp_path):
     monkeypatch.setenv("PETROL_STATION_HOME", str(tmp_path))
     _seed_synthetic("remainder", 17, 5)
-    with storage.connect() as connection:
+    with database.connect() as connection:
         assert connection.execute("SELECT COUNT(*) FROM order_records").fetchone()[0] == 17
         assert connection.execute("SELECT COUNT(*) FROM business_days").fetchone()[0] == 5
 

@@ -48,7 +48,7 @@ def worker(args):
     identity = source_identity()
     sys.path.insert(0, str(ROOT / "src"))
     from fastapi.testclient import TestClient
-    from petrol_station_app import analytics_cache, storage
+    from petrol_station_app import analytics_cache, database
     from petrol_station_app.app import app
 
     # Reuse the regression fixture without importing conftest or its shared HOME.
@@ -58,7 +58,7 @@ def worker(args):
     fixture["_seed_synthetic"](station, args.orders, args.days)
     seed_seconds = time.perf_counter() - started
     fixture["_activate"](station)
-    with storage.connect() as connection:
+    with database.connect() as connection:
         actual_orders = connection.execute("SELECT COUNT(*) FROM order_records").fetchone()[0]
         actual_days = connection.execute("SELECT COUNT(*) FROM business_days").fetchone()[0]
     assert actual_orders == args.orders and actual_days == args.days

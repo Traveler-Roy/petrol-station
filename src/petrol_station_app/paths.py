@@ -27,3 +27,27 @@ def bundled_resource_dir(*parts: str) -> Path:
     if hasattr(sys, "_MEIPASS"):
         return Path(sys._MEIPASS) / "petrol_station_app" / Path(*parts)
     return Path(__file__).resolve().parent / Path(*parts)
+
+
+def runtime_dir() -> Path:
+    return application_root() / "runtime"
+
+
+def data_dir() -> Path:
+    return runtime_dir() / "data"
+
+
+def database_path() -> Path:
+    return data_dir() / "petrol_station.db"
+
+
+def uploads_dir() -> Path:
+    return runtime_dir() / "uploads"
+
+
+def reports_dir() -> Path:
+    return runtime_dir() / "reports"
+
+
+def backups_dir() -> Path:
+    return runtime_dir() / "backups"

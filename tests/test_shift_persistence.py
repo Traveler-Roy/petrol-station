@@ -2,13 +2,17 @@ from pathlib import Path
 
 import pytest
 
-from petrol_station_app import storage
+from petrol_station_app import paths
+from petrol_station_app.shift_query_service import ShiftQueryService
+from petrol_station_app.shift_workflow_service import SHIFT_OBJECT_KEY, ShiftWorkflowService
+
+DEFAULT_STATION = "盈曦建北加油站"
 
 
 def test_shift_handover_and_takeover_are_persisted(monkeypatch, tmp_path):
-    monkeypatch.setattr(storage, "runtime_dir", lambda: Path(tmp_path) / "runtime")
+    monkeypatch.setattr(paths, "runtime_dir", lambda: Path(tmp_path) / "runtime")
 
-    saved = storage.save_shift_handover(
+    saved = ShiftWorkflowService().save_handover(
         "2026-06-25",
         {
             "shift_start": "2026-06-25T08:00",
@@ -17,28 +21,34 @@ def test_shift_handover_and_takeover_are_persisted(monkeypatch, tmp_path):
             "handover_employee_id": "E-1",
             "gun_rows": [{"oil": "92#", "gun_no": 1, "start_meter": 100, "end_meter": 150, "returned_liters": 2}],
         },
+        DEFAULT_STATION,
+        None,
     )
 
     assert saved["status"] == "handover_pending_takeover"
-    reviewed = storage.confirm_shift_takeover(
+    reviewed = ShiftWorkflowService().confirm_takeover(
         "2026-06-25",
         {"takeover_leader": "接班人", "takeover_employee_id": "E-2", "gun_numbers": [1]},
+        DEFAULT_STATION,
+        None,
     )
 
     assert reviewed["status"] == "confirmed"
     assert reviewed["business_day_status"] == "confirmed"
-    restored = storage.shift_for_business_day("2026-06-25")
+    restored = ShiftQueryService().for_business_day("2026-06-25", DEFAULT_STATION, SHIFT_OBJECT_KEY)
     assert restored["gun_rows"][0]["handover_status"] == "submitted"
     assert restored["gun_rows"][0]["takeover_status"] == "confirmed"
     assert restored["takeover_leader"] == "接班人"
 
 
 def test_empty_shift_cannot_be_confirmed_by_takeover_request(monkeypatch, tmp_path):
-    monkeypatch.setattr(storage, "runtime_dir", lambda: Path(tmp_path) / "runtime")
+    monkeypatch.setattr(paths, "runtime_dir", lambda: Path(tmp_path) / "runtime")
 
-    reviewed = storage.confirm_shift_takeover(
+    reviewed = ShiftWorkflowService().confirm_takeover(
         "2026-06-25",
         {"takeover_leader": "接班人", "takeover_employee_id": "E-2", "gun_numbers": []},
+        DEFAULT_STATION,
+        None,
     )
 
     assert reviewed["status"] == "draft"
@@ -46,41 +56,49 @@ def test_empty_shift_cannot_be_confirmed_by_takeover_request(monkeypatch, tmp_pa
 
 
 def test_takeover_requires_receiver_name_and_employee_id(monkeypatch, tmp_path):
-    monkeypatch.setattr(storage, "runtime_dir", lambda: Path(tmp_path) / "runtime")
-    storage.save_shift_handover(
+    monkeypatch.setattr(paths, "runtime_dir", lambda: Path(tmp_path) / "runtime")
+    ShiftWorkflowService().save_handover(
         "2026-06-25",
         {
             "handover_leader": "交班人",
             "handover_employee_id": "E-1",
             "gun_rows": [{"oil": "92#", "gun_no": 1, "start_meter": 100, "end_meter": 150}],
         },
+        DEFAULT_STATION,
+        None,
     )
 
     with pytest.raises(ValueError, match="接班人和工号"):
-        storage.confirm_shift_takeover(
+        ShiftWorkflowService().confirm_takeover(
             "2026-06-25",
             {"takeover_leader": "", "takeover_employee_id": "", "gun_numbers": [1]},
+            DEFAULT_STATION,
+            None,
         )
 
 
 def test_takeover_only_confirms_submitted_pending_guns(monkeypatch, tmp_path):
-    monkeypatch.setattr(storage, "runtime_dir", lambda: Path(tmp_path) / "runtime")
-    storage.save_shift_draft(
+    monkeypatch.setattr(paths, "runtime_dir", lambda: Path(tmp_path) / "runtime")
+    ShiftWorkflowService().save_draft(
         "2026-06-25",
         {"gun_rows": [{"oil": "92#", "gun_no": 1, "start_meter": 100, "end_meter": 150}]},
+        DEFAULT_STATION,
+        None,
     )
 
     with pytest.raises(ValueError, match="尚未提交交班"):
-        storage.confirm_shift_takeover(
+        ShiftWorkflowService().confirm_takeover(
             "2026-06-25",
             {"takeover_leader": "接班人", "takeover_employee_id": "E-2", "gun_numbers": [1]},
+            DEFAULT_STATION,
+            None,
         )
 
 
 def test_takeover_can_return_one_gun_to_handover_draft_with_a_reason(monkeypatch, tmp_path):
-    monkeypatch.setattr(storage, "runtime_dir", lambda: Path(tmp_path) / "runtime")
+    monkeypatch.setattr(paths, "runtime_dir", lambda: Path(tmp_path) / "runtime")
 
-    storage.save_shift_handover(
+    ShiftWorkflowService().save_handover(
         "2026-06-25",
         {
             "handover_leader": "交班人",
@@ -90,13 +108,17 @@ def test_takeover_can_return_one_gun_to_handover_draft_with_a_reason(monkeypatch
                 {"oil": "92#", "gun_no": 2, "start_meter": 200, "end_meter": 260},
             ],
         },
+        DEFAULT_STATION,
+        None,
     )
-    storage.confirm_shift_takeover(
+    ShiftWorkflowService().confirm_takeover(
         "2026-06-25",
         {"takeover_leader": "接班人", "takeover_employee_id": "E-2", "gun_numbers": [1]},
+        DEFAULT_STATION,
+        None,
     )
 
-    returned = storage.return_shift_handover(
+    returned = ShiftWorkflowService().return_handover(
         "2026-06-25",
         {
             "takeover_leader": "接班人",
@@ -104,6 +126,8 @@ def test_takeover_can_return_one_gun_to_handover_draft_with_a_reason(monkeypatch
             "gun_numbers": [1],
             "return_reason": "油机读数与交班字码不一致",
         },
+        DEFAULT_STATION,
+        None,
     )
 
     guns = {row["gun_no"]: row for row in returned["gun_rows"]}
@@ -118,9 +142,9 @@ def test_takeover_can_return_one_gun_to_handover_draft_with_a_reason(monkeypatch
 
 
 def test_shift_draft_persists_per_gun_and_survives_reload(monkeypatch, tmp_path):
-    monkeypatch.setattr(storage, "runtime_dir", lambda: Path(tmp_path) / "runtime")
+    monkeypatch.setattr(paths, "runtime_dir", lambda: Path(tmp_path) / "runtime")
 
-    saved = storage.save_shift_draft(
+    saved = ShiftWorkflowService().save_draft(
         "2026-06-25",
         {
             "shift_start": "2026-06-25T08:00",
@@ -131,11 +155,13 @@ def test_shift_draft_persists_per_gun_and_survives_reload(monkeypatch, tmp_path)
             ],
             "tank_rows": [{"tank_no": 1, "oil": "92#", "opening_liters": 16461, "closing_liters": None}],
         },
+        DEFAULT_STATION,
+        None,
     )
 
     assert saved["status"] == "draft"
     assert saved["business_day_status"] == "open"
-    restored = storage.shift_for_business_day("2026-06-25")
+    restored = ShiftQueryService().for_business_day("2026-06-25", DEFAULT_STATION, SHIFT_OBJECT_KEY)
     guns = {row["gun_no"]: row for row in restored["gun_rows"]}
     assert guns[1]["start_meter"] == 191707.65
     assert guns[1]["end_meter"] is None

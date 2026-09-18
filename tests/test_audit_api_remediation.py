@@ -5,10 +5,25 @@ from pathlib import Path
 import pytest
 from fastapi.testclient import TestClient
 
-from petrol_station_app import report_service, storage
+from petrol_station_app import paths, report_service
+from petrol_station_app import file_utils
+from petrol_station_app.business_day_query_service import BusinessDayQueryService
+from petrol_station_app.manual_supplement_query_service import ManualSupplementQueryService, ManualSupplementWriteService
+from petrol_station_app.operation_log_repository import OperationLogService
+from petrol_station_app.order_import_workflow_service import OrderImportWorkflowService
+from petrol_station_app.order_record_query_service import OrderRecordQueryService
+from petrol_station_app.report_batch_query_service import ReportBatchQueryService
+from petrol_station_app.report_batch_workflow_service import ReportBatchWorkflowService
+from petrol_station_app.station_settings_service import StationSettingsService
 
 api = import_module("petrol_station_app.app")
 FIXTURES = Path(__file__).parent / "fixtures"
+
+
+def _save_station_settings(payload):
+    normalized = StationSettingsService().save(payload)
+    OperationLogService().add("station_settings_saved", "站点配置已保存")
+    return normalized
 
 
 @pytest.fixture
@@ -38,7 +53,7 @@ def test_classified_draft_and_explicit_imbalance_confirmation(client):
     rejected = client.put(url, json={"data": classified(confirmed=True)})
     assert rejected.status_code == 400
     assert "差异原因" in rejected.json()["detail"]
-    assert storage.manual_supplements_for_business_day("2026-06-25")["classified_sales"]["data"]["status"] == "draft"
+    assert ManualSupplementQueryService().supplements_for_business_day("盈曦建北加油站", "2026-06-25")["classified_sales"]["data"]["status"] == "draft"
     accepted = client.put(url, json={"data": classified(confirmed=True, imbalance_note="跨班结算")})
     assert accepted.status_code == 200
     assert accepted.json()["supplement"]["data"]["imbalance_note"] == "跨班结算"
@@ -72,8 +87,8 @@ def test_classified_returns_resolved_before_guns(client, monkeypatch, state, exp
 
 def test_formal_gate_uses_exact_date_not_capped_list(client, monkeypatch):
     import_orders(client)
-    monkeypatch.setattr(api, "business_days", lambda *_: [])
-    monkeypatch.setattr(api, "business_day_state", lambda *_: {"status": "confirmed", "shift_report_mode": "uploaded"})
+    monkeypatch.setattr(BusinessDayQueryService, "days_with_orders", lambda *_: [])
+    monkeypatch.setattr(BusinessDayQueryService, "state", lambda *_, **__: {"status": "confirmed", "shift_report_mode": "uploaded"})
     response = client.post("/api/reports/generate", json={"business_date": "2026-06-25", "mode": "formal"})
     assert response.status_code == 200, response.text
 
@@ -83,38 +98,38 @@ def test_cumulative_history_reads_beyond_list_limit(client, monkeypatch):
     from types import SimpleNamespace
 
     dates = [(date(2025, 1, 1) + timedelta(days=i)).isoformat() for i in range(130)]
-    monkeypatch.setattr(api, "business_days", lambda *_: [])
-    monkeypatch.setattr(report_service, "analytics_business_days", lambda *_, **__: [{"business_date": day} for day in dates])
-    monkeypatch.setattr(report_service, "load_business_day_workbook", lambda *_: object())
+    monkeypatch.setattr(BusinessDayQueryService, "days_with_orders", lambda *_: [])
+    monkeypatch.setattr(BusinessDayQueryService, "analytics_days", lambda *_, **__: [{"business_date": day} for day in dates])
+    monkeypatch.setattr(OrderRecordQueryService, "load_business_day_workbook", lambda *_: object())
     monkeypatch.setattr(report_service, "build_dashboard_summary", lambda *_: SimpleNamespace(oil_breakdown=[{"name": "92#", "volume": 1000}]))
     result = report_service.sales_history("2025-05-11", api._active_station())
     assert result["previous_by_oil"] == {"92#": 1000}
-    assert result["previous_cumulative_tons_by_oil"]["92#"] == pytest.approx(130 * api.station_settings()["density"]["92#"])
+    assert result["previous_cumulative_tons_by_oil"]["92#"] == pytest.approx(130 * StationSettingsService().get()["density"]["92#"])
 
 
 def test_report_lookup_beyond_history_cap(client):
     station = api._active_station()
-    old = storage.report_output_dir("2025-01-01", station) / "old.xlsx"
+    old = file_utils.report_output_dir("2025-01-01", station) / "old.xlsx"
     old.parent.mkdir(parents=True, exist_ok=True)
     old.write_bytes(b"registered")
-    storage.record_business_day_report_batch("2025-01-01", {"sales_daily": old}, station)
+    ReportBatchWorkflowService().record("2025-01-01", {"sales_daily": old}, station, "orders_and_shift")
     from datetime import date, timedelta
     for index in range(101):
         day = (date(2025, 1, 2) + timedelta(days=index)).isoformat()
-        storage.record_business_day_report_batch(day, {"sales_daily": old}, station)
-    assert all(row["business_date"] != "2025-01-01" for row in storage.report_history(station))
+        ReportBatchWorkflowService().record(day, {"sales_daily": old}, station, "orders_and_shift")
+    assert all(row["business_date"] != "2025-01-01" for row in ReportBatchQueryService().history(station))
     result = api._latest_business_day_report("2025-01-01", station)
     assert result["generated"] is True
     assert result["files"]["sales_daily"]["filename"] == "old.xlsx"
 
 
 def test_station_manual_data_blocks_delete_but_empty_shell_does_not(client):
-    original = storage.station_settings()
+    original = StationSettingsService().get()
     target = "待删除测试站"
-    storage.save_station_settings({**original, "stations": [*original["stations"], target]})
-    storage.save_manual_supplement("2026-06-25", "non_oil", {"cash_amount": 10}, station_name=target)
+    _save_station_settings({**original, "stations": [*original["stations"], target]})
+    ManualSupplementWriteService().save("2026-06-25", "non_oil", {"cash_amount": 10}, recorded_by="", reason="", station_name=target, expected_revision=None)
     assert client.delete(f"/api/settings/stations/{target}").status_code == 409
-    storage.delete_manual_supplement("2026-06-25", "non_oil", target)
+    ManualSupplementWriteService().delete("2026-06-25", "non_oil", target)
     response = client.delete(f"/api/settings/stations/{target}")
     assert response.status_code == 200, response.text
 
@@ -133,11 +148,11 @@ def test_duplicate_import_preview_restores_persisted_date(client):
                        "油号": "92#", "油量(升)": 10}]).to_excel(writer, sheet_name="油品", index=False)
         pd.DataFrame(columns=["订单号", "支付时间", "支付方式", "应付金额", "实付金额"]).to_excel(writer, sheet_name="加油卡充值", index=False)
     content = buffer.getvalue()
-    source = storage.uploads_dir() / "override.xlsx"
+    source = paths.uploads_dir() / "override.xlsx"
     source.write_bytes(content)
     workbook = load_order_workbook(source)
     days = split_order_workbook(workbook, "08:00", business_date_override="2026-06-24")
-    storage.record_order_import(source.name, sha256(content).hexdigest(), source, days, api._active_station())
+    OrderImportWorkflowService().record(source.name, sha256(content).hexdigest(), source, days, api._active_station())
     response = client.post("/api/smart-import/preview", files={"files": (source.name, content)})
     assert response.status_code == 200, response.text
     duplicate = response.json()["files"][0]
@@ -151,30 +166,28 @@ def test_registered_download_scope_and_stale_conflict(client):
     assert response.status_code == 200, response.text
     url = response.json()["files"][0]["download_url"]
     assert client.get(url).status_code == 200
-    original = storage.station_settings()
+    original = StationSettingsService().get()
     other = "其他下载测试站"
-    storage.save_station_settings({**original, "stations": [*original["stations"], other], "active_station": other})
+    _save_station_settings({**original, "stations": [*original["stations"], other], "active_station": other})
     assert client.get(url).status_code == 404
-    storage.save_station_settings(original)
-    storage.save_manual_supplement("2026-06-25", "non_oil", {"cash_amount": 10}, station_name=api._active_station())
+    _save_station_settings(original)
+    ManualSupplementWriteService().save("2026-06-25", "non_oil", {"cash_amount": 10}, recorded_by="", reason="", station_name=api._active_station(), expected_revision=None)
     stale = client.get(url)
     assert stale.status_code == 409
     assert "重新生成" in stale.json()["detail"]
 
 
-def test_legacy_upload_download_remains_scoped_and_reports_stale(client):
+def test_legacy_upload_report_entry_is_retired(client):
+    """F02：旧 upload_id 出报入口退役，返回 410，不再登记报表。
+
+    规则变化：该入口无法证明站点归属，会绕过站点/日期/正式条件门槛。
+    """
     with (FIXTURES / "order_details.xlsx").open("rb") as stream:
         uploaded = client.post("/api/orders/validate", files={"file": ("legacy.xlsx", stream)})
     assert uploaded.status_code == 200
     generated = client.post("/api/reports/generate", json={"upload_id": uploaded.json()["upload_id"]})
-    assert generated.status_code == 200, generated.text
-    url = next(iter(generated.json()["reports"].values()))
-    assert client.get(url).status_code == 200
-    with storage.connect() as connection:
-        connection.execute("UPDATE report_batches SET needs_regeneration=1 WHERE upload_id=?", (uploaded.json()["upload_id"],))
-    response = client.get(url)
-    assert response.status_code == 409
-    assert "重新生成" in response.json()["detail"]
+    assert generated.status_code == 410, generated.text
+    assert "停用" in generated.json()["detail"]
 
 
 def test_price_detail_save_is_current_and_dependency_change_requires_review(client):
@@ -199,7 +212,7 @@ def test_price_detail_save_is_current_and_dependency_change_requires_review(clie
 
 
 def test_unregistered_filename_cannot_download(client):
-    rogue = storage.reports_dir() / "rogue" / "secret.xlsx"
+    rogue = paths.reports_dir() / "rogue" / "secret.xlsx"
     rogue.parent.mkdir(parents=True, exist_ok=True)
     rogue.write_bytes(b"not registered")
     assert client.get("/api/reports/file/rogue/secret.xlsx").status_code == 404

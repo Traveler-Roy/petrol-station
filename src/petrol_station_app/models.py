@@ -12,6 +12,7 @@ class ValidationResult:
     errors: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
     sheet_names: list[str] = field(default_factory=list)
+    row_errors: list[dict[str, Any]] = field(default_factory=list)
 
 
 @dataclass

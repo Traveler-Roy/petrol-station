@@ -9,13 +9,24 @@ import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
+from petrol_station_app import database, paths
 from petrol_station_app.app import app
+from petrol_station_app.business_day_query_service import BusinessDayQueryService
 from petrol_station_app.models import OrderWorkbook
-from petrol_station_app import storage
+from petrol_station_app.operation_log_repository import OperationLogService
+from petrol_station_app.order_import_query_service import OrderImportQueryService
+from petrol_station_app.order_import_workflow_service import OrderConflictError, OrderImportWorkflowService
+from petrol_station_app.order_record_query_service import OrderRecordQueryService
+from petrol_station_app.shift_report_import_service import ShiftReportImportService
+from petrol_station_app.station_data_query_service import StationDataQueryService
+from petrol_station_app.station_settings_service import StationSettingsService
+
+from station_client import StationAwareTestClient
 
 
 FIXTURES = Path(__file__).parent / "fixtures"
-client = TestClient(app)
+# F01：写入接口要求显式站点；测试客户端按当前活动站点模拟前端附加 X-Station。
+client = StationAwareTestClient(app)
 
 DEFAULT_STATION = "盈曦建北加油站"
 XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
@@ -43,26 +54,26 @@ def _unique_order_file_bytes(tag: str) -> tuple[str, bytes]:
 
 
 def test_file_hash_dedup_is_scoped_per_station(monkeypatch, tmp_path):
-    monkeypatch.setattr(storage, "runtime_dir", lambda: Path(tmp_path) / "runtime")
-    first = storage.record_order_import("orders.xlsx", "same-hash", tmp_path / "orders.xlsx", {"2026-06-25": _workbook()}, "站点甲")
-    second = storage.record_order_import("orders.xlsx", "same-hash", tmp_path / "orders.xlsx", {"2026-06-25": _workbook()}, "站点乙")
-    repeat = storage.record_order_import("orders.xlsx", "same-hash", tmp_path / "orders.xlsx", {"2026-06-25": _workbook()}, "站点甲")
+    monkeypatch.setattr(paths, "runtime_dir", lambda: Path(tmp_path) / "runtime")
+    first = OrderImportWorkflowService().record("orders.xlsx", "same-hash", tmp_path / "orders.xlsx", {"2026-06-25": _workbook()}, "站点甲")
+    second = OrderImportWorkflowService().record("orders.xlsx", "same-hash", tmp_path / "orders.xlsx", {"2026-06-25": _workbook()}, "站点乙")
+    repeat = OrderImportWorkflowService().record("orders.xlsx", "same-hash", tmp_path / "orders.xlsx", {"2026-06-25": _workbook()}, "站点甲")
 
     assert first[0]["inserted_orders"] == 3
     assert second[0]["file_duplicate"] is False
     assert second[0]["inserted_orders"] == 3
     assert repeat[0]["file_duplicate"] is True
     assert repeat[0]["inserted_orders"] == 0
-    assert [row["business_date"] for row in storage.business_days("站点甲")] == ["2026-06-25"]
-    assert [row["business_date"] for row in storage.business_days("站点乙")] == ["2026-06-25"]
-    assert len(storage.list_import_batches("站点甲")) == 1
-    assert len(storage.list_import_batches("站点乙")) == 1
+    assert [row["business_date"] for row in BusinessDayQueryService().days_with_orders("站点甲", 120)] == ["2026-06-25"]
+    assert [row["business_date"] for row in BusinessDayQueryService().days_with_orders("站点乙", 120)] == ["2026-06-25"]
+    assert len(OrderImportQueryService().list_batches("站点甲")) == 1
+    assert len(OrderImportQueryService().list_batches("站点乙")) == 1
 
 
 def test_two_stations_same_business_day_are_isolated(monkeypatch, tmp_path):
-    monkeypatch.setattr(storage, "runtime_dir", lambda: Path(tmp_path) / "runtime")
-    storage.record_order_import("a.xlsx", "hash-a", tmp_path / "a.xlsx", {"2026-06-25": _workbook()}, "站点甲")
-    storage.record_order_import(
+    monkeypatch.setattr(paths, "runtime_dir", lambda: Path(tmp_path) / "runtime")
+    OrderImportWorkflowService().record("a.xlsx", "hash-a", tmp_path / "a.xlsx", {"2026-06-25": _workbook()}, "站点甲")
+    OrderImportWorkflowService().record(
         "b.xlsx",
         "hash-b",
         tmp_path / "b.xlsx",
@@ -70,26 +81,27 @@ def test_two_stations_same_business_day_are_isolated(monkeypatch, tmp_path):
         "站点乙",
     )
 
-    workbook_a = storage.load_business_day_workbook("2026-06-25", "站点甲")
-    workbook_b = storage.load_business_day_workbook("2026-06-25", "站点乙")
+    workbook_a = OrderRecordQueryService().load_business_day_workbook("站点甲", "2026-06-25")
+    workbook_b = OrderRecordQueryService().load_business_day_workbook("站点乙", "2026-06-25")
     assert workbook_a is not None and workbook_a.fuel["订单号"].tolist() == ["F-1"]
     assert workbook_b is not None and workbook_b.fuel["订单号"].tolist() == ["F-9"]
-    assert storage.load_business_day_workbook("2026-06-25") is None
-    assert [batch["filename"] for batch in storage.list_import_batches("站点甲")] == ["a.xlsx"]
-    assert [batch["filename"] for batch in storage.list_import_batches("站点乙")] == ["b.xlsx"]
+    assert OrderRecordQueryService().load_business_day_workbook(DEFAULT_STATION, "2026-06-25") is None
+    assert [batch["filename"] for batch in OrderImportQueryService().list_batches("站点甲")] == ["a.xlsx"]
+    assert [batch["filename"] for batch in OrderImportQueryService().list_batches("站点乙")] == ["b.xlsx"]
 
 
 def test_source_batches_for_business_day_aggregates_per_batch(monkeypatch, tmp_path):
-    monkeypatch.setattr(storage, "runtime_dir", lambda: Path(tmp_path) / "runtime")
-    storage.record_order_import("a.xlsx", "hash-a", tmp_path / "a.xlsx", {"2026-06-25": _workbook()})
-    storage.record_order_import(
+    monkeypatch.setattr(paths, "runtime_dir", lambda: Path(tmp_path) / "runtime")
+    OrderImportWorkflowService().record("a.xlsx", "hash-a", tmp_path / "a.xlsx", {"2026-06-25": _workbook()}, DEFAULT_STATION)
+    OrderImportWorkflowService().record(
         "b.xlsx",
         "hash-b",
         tmp_path / "b.xlsx",
         {"2026-06-25": _workbook("F-2", "R-2", "S-2")},
+        DEFAULT_STATION,
     )
 
-    batches = storage.source_batches_for_business_day("2026-06-25")
+    batches = OrderImportQueryService().source_batches("2026-06-25", DEFAULT_STATION)
 
     assert [batch["filename"] for batch in batches] == ["a.xlsx", "b.xlsx"]
     for batch in batches:
@@ -97,19 +109,19 @@ def test_source_batches_for_business_day_aggregates_per_batch(monkeypatch, tmp_p
         assert batch["id"]
         assert batch["created_at"]
         assert batch["order_counts"] == {"fuel": 1, "recharge": 1, "store": 1, "total": 3}
-    assert storage.source_batches_for_business_day("2026-06-25", "站点乙") == []
-    assert storage.source_batches_for_business_day("2026-06-26") == []
+    assert OrderImportQueryService().source_batches("2026-06-25", "站点乙") == []
+    assert OrderImportQueryService().source_batches("2026-06-26", DEFAULT_STATION) == []
 
 
 def test_source_batches_include_shift_report_imports(monkeypatch, tmp_path):
     from petrol_station_app.shift_report_parser import load_shift_report
 
-    monkeypatch.setattr(storage, "runtime_dir", lambda: Path(tmp_path) / "runtime")
+    monkeypatch.setattr(paths, "runtime_dir", lambda: Path(tmp_path) / "runtime")
     report = load_shift_report(FIXTURES / "shift_report_2026-06-25.xlsx")
-    storage.record_order_import("a.xlsx", "hash-a", tmp_path / "a.xlsx", {"2026-06-25": _workbook()})
-    shift = storage.record_shift_report_import("2026.6.25.xlsx", "hash-shift", FIXTURES / "shift_report_2026-06-25.xlsx", report)
+    OrderImportWorkflowService().record("a.xlsx", "hash-a", tmp_path / "a.xlsx", {"2026-06-25": _workbook()}, DEFAULT_STATION)
+    shift = ShiftReportImportService().record("2026.6.25.xlsx", "hash-shift", FIXTURES / "shift_report_2026-06-25.xlsx", report, None, DEFAULT_STATION)
 
-    batches = storage.source_batches_for_business_day("2026-06-25")
+    batches = OrderImportQueryService().source_batches("2026-06-25", DEFAULT_STATION)
 
     by_kind = {batch["kind"]: batch for batch in batches}
     assert set(by_kind) == {"order", "shift_report"}
@@ -124,19 +136,19 @@ def test_source_batches_include_shift_report_imports(monkeypatch, tmp_path):
     assert shift_batch["gun_count"] == 22
     assert shift_batch["created_at"]
     # 站点隔离：其他站点同日没有来源记录
-    assert storage.source_batches_for_business_day("2026-06-25", "站点乙") == []
+    assert OrderImportQueryService().source_batches("2026-06-25", "站点乙") == []
 
 
 def test_source_batches_return_shift_report_without_orders(monkeypatch, tmp_path):
     from petrol_station_app.shift_report_parser import load_shift_report
 
-    monkeypatch.setattr(storage, "runtime_dir", lambda: Path(tmp_path) / "runtime")
+    monkeypatch.setattr(paths, "runtime_dir", lambda: Path(tmp_path) / "runtime")
     report = load_shift_report(FIXTURES / "shift_report_2026-06-25.xlsx")
-    shift = storage.record_shift_report_import(
-        "2026.6.25.xlsx", "hash-shift-only", FIXTURES / "shift_report_2026-06-25.xlsx", report
+    shift = ShiftReportImportService().record(
+        "2026.6.25.xlsx", "hash-shift-only", FIXTURES / "shift_report_2026-06-25.xlsx", report, None, DEFAULT_STATION
     )
 
-    batches = storage.source_batches_for_business_day("2026-06-25")
+    batches = OrderImportQueryService().source_batches("2026-06-25", DEFAULT_STATION)
 
     assert [batch["kind"] for batch in batches] == ["shift_report"]
     assert batches[0]["id"] == shift["import_id"]
@@ -144,22 +156,25 @@ def test_source_batches_return_shift_report_without_orders(monkeypatch, tmp_path
 
 
 def test_station_settings_validation_and_station_counts(monkeypatch, tmp_path):
-    monkeypatch.setattr(storage, "runtime_dir", lambda: Path(tmp_path) / "runtime")
-    saved = storage.save_station_settings(
-        {**storage.station_settings(), "stations": [DEFAULT_STATION, "站点甲", "站点甲", "  "], "active_station": "站点甲"}
+    monkeypatch.setattr(paths, "runtime_dir", lambda: Path(tmp_path) / "runtime")
+    saved = StationSettingsService().save(
+        {**StationSettingsService().get(), "stations": [DEFAULT_STATION, "站点甲", "站点甲", "  "], "active_station": "站点甲"}
     )
+    OperationLogService().add("station_settings_saved", "站点配置已保存")
     assert saved["stations"] == [DEFAULT_STATION, "站点甲"]
     assert saved["active_station"] == "站点甲"
 
     with pytest.raises(ValueError):
-        storage.save_station_settings({**storage.station_settings(), "stations": []})
+        StationSettingsService().save({**StationSettingsService().get(), "stations": []})
+        OperationLogService().add("station_settings_saved", "站点配置已保存")
     with pytest.raises(ValueError):
-        storage.save_station_settings(
-            {**storage.station_settings(), "stations": [DEFAULT_STATION], "active_station": "站点甲"}
+        StationSettingsService().save(
+            {**StationSettingsService().get(), "stations": [DEFAULT_STATION], "active_station": "站点甲"}
         )
+        OperationLogService().add("station_settings_saved", "站点配置已保存")
 
-    storage.record_order_import("a.xlsx", "hash-a", tmp_path / "a.xlsx", {"2026-06-25": _workbook()}, "站点甲")
-    counts = {item["station_name"]: item for item in storage.list_stations_with_counts()}
+    OrderImportWorkflowService().record("a.xlsx", "hash-a", tmp_path / "a.xlsx", {"2026-06-25": _workbook()}, "站点甲")
+    counts = {item["station_name"]: item for item in StationDataQueryService().stations_with_counts()}
     assert counts[DEFAULT_STATION]["business_day_count"] == 0
     assert counts[DEFAULT_STATION]["active"] is False
     assert counts["站点甲"]["business_day_count"] == 1
@@ -167,7 +182,7 @@ def test_station_settings_validation_and_station_counts(monkeypatch, tmp_path):
 
 
 def test_legacy_database_migration_adds_station_columns_and_rescopes_dedup(monkeypatch, tmp_path):
-    monkeypatch.setattr(storage, "runtime_dir", lambda: Path(tmp_path) / "runtime")
+    monkeypatch.setattr(paths, "runtime_dir", lambda: Path(tmp_path) / "runtime")
     data_dir = Path(tmp_path) / "runtime" / "data"
     data_dir.mkdir(parents=True)
     legacy = sqlite3.connect(data_dir / "petrol_station.db")
@@ -220,9 +235,9 @@ def test_legacy_database_migration_adds_station_columns_and_rescopes_dedup(monke
     legacy.commit()
     legacy.close()
 
-    storage.init_database()
+    database.init_database()
 
-    with storage.connect() as connection:
+    with database.connect() as connection:
         batch_columns = {row["name"] for row in connection.execute("PRAGMA table_info(order_import_batches)").fetchall()}
         report_columns = {row["name"] for row in connection.execute("PRAGMA table_info(report_batches)").fetchall()}
         assert "station_name" in batch_columns
@@ -238,21 +253,22 @@ def test_legacy_database_migration_adds_station_columns_and_rescopes_dedup(monke
         assert unique_columns == ["business_day_id", "order_type", "order_no"]
         assert connection.execute("SELECT COUNT(*) AS count FROM order_records").fetchone()["count"] == 1
 
-    restored = storage.load_business_day_workbook("2026-06-25")
+    restored = OrderRecordQueryService().load_business_day_workbook(DEFAULT_STATION, "2026-06-25")
     assert restored is not None
     assert restored.fuel["订单号"].tolist() == ["L-1"]
 
     # The legacy order number can now be imported into a second station.
-    other_station = storage.record_order_import(
+    other_station = OrderImportWorkflowService().record(
         "new.xlsx", "hash-new", tmp_path / "new.xlsx", {"2026-06-25": _workbook("L-1", "L-2", "L-3")}, "站点乙"
     )
     assert other_station[0]["inserted_orders"] == 3
-    # Within the original station the same order number still deduplicates.
-    same_station = storage.record_order_import(
-        "copy.xlsx", "hash-copy", tmp_path / "copy.xlsx", {"2026-06-25": _workbook("L-1", "L-2", "L-3")}
-    )
-    assert same_station[0]["inserted_orders"] == 2
-    assert same_station[0]["duplicate_orders"] == 1
+    # F05：极旧记录只有订单号，而新记录带时间/油量等不同内容；不能再把
+    # “无法证明相同”静默当作普通重复，原站导入应明确冲突且保持旧值。
+    with pytest.raises(OrderConflictError):
+        OrderImportWorkflowService().record(
+            "copy.xlsx", "hash-copy", tmp_path / "copy.xlsx", {"2026-06-25": _workbook("L-1", "L-2", "L-3")},
+            DEFAULT_STATION,
+        )
 
 
 def test_import_with_station_form_field_lands_on_that_station():
@@ -267,10 +283,10 @@ def test_import_with_station_form_field_lands_on_that_station():
 
     assert response.status_code == 200
     assert any(day["business_date"] == "2026-06-25" for day in response.json()["business_days"])
-    workbook = storage.load_business_day_workbook("2026-06-25", station)
+    workbook = OrderRecordQueryService().load_business_day_workbook(station, "2026-06-25")
     assert workbook is not None
     assert order_no in workbook.fuel["订单号"].tolist()
-    default_workbook = storage.load_business_day_workbook("2026-06-25", DEFAULT_STATION)
+    default_workbook = OrderRecordQueryService().load_business_day_workbook(DEFAULT_STATION, "2026-06-25")
     if default_workbook is not None:
         assert order_no not in default_workbook.fuel["订单号"].tolist()
 
@@ -309,7 +325,7 @@ def test_same_file_content_is_importable_into_a_second_station_via_api():
 
 
 def test_active_station_switch_isolates_business_days_and_imports():
-    original = storage.station_settings()
+    original = StationSettingsService().get()
     station = f"多站切换-{uuid4().hex[:8]}"
     _, content = _unique_order_file_bytes("switch")
     imported = client.post(
@@ -320,7 +336,7 @@ def test_active_station_switch_isolates_business_days_and_imports():
     assert imported.status_code == 200
     inserted = imported.json()["files"][0]["imports"][0]["inserted_orders"]
 
-    settings = storage.station_settings()
+    settings = StationSettingsService().get()
     settings["stations"] = [*settings["stations"], station]
     settings["active_station"] = station
     try:
@@ -341,14 +357,15 @@ def test_active_station_switch_isolates_business_days_and_imports():
         assert imports.status_code == 200
         assert {batch["filename"] for batch in imports.json()["batches"]} == {"switch-source.xlsx"}
     finally:
-        storage.save_station_settings(original)
+        StationSettingsService().save(original)
+        OperationLogService().add("station_settings_saved", "站点配置已保存")
 
     imports = client.get("/api/imports")
     assert "switch-source.xlsx" not in {batch["filename"] for batch in imports.json()["batches"]}
 
 
 def test_delete_station_guards_unknown_active_and_station_with_data():
-    original = storage.station_settings()
+    original = StationSettingsService().get()
     empty_station = f"空站-{uuid4().hex[:6]}"
     data_station = f"有数据站-{uuid4().hex[:6]}"
     _, content = _unique_order_file_bytes("guard")
@@ -359,7 +376,7 @@ def test_delete_station_guards_unknown_active_and_station_with_data():
     )
     assert imported.status_code == 200
 
-    settings = storage.station_settings()
+    settings = StationSettingsService().get()
     settings["stations"] = [*settings["stations"], empty_station, data_station]
     try:
         assert client.put("/api/settings/station", json={"settings": settings}).status_code == 200
@@ -376,11 +393,12 @@ def test_delete_station_guards_unknown_active_and_station_with_data():
         assert empty_station not in remaining
         assert data_station in remaining
     finally:
-        storage.save_station_settings(original)
+        StationSettingsService().save(original)
+        OperationLogService().add("station_settings_saved", "站点配置已保存")
 
 
 def test_active_station_cannot_delete_another_stations_import_batch():
-    original = storage.station_settings()
+    original = StationSettingsService().get()
     station_a = f"删除隔离甲-{uuid4().hex[:6]}"
     station_b = f"删除隔离乙-{uuid4().hex[:6]}"
     _, content = _unique_order_file_bytes("delete-isolation")
@@ -392,19 +410,19 @@ def test_active_station_cannot_delete_another_stations_import_batch():
     assert imported.status_code == 200
     batch_id = imported.json()["files"][0]["imports"][0]["import_batch_id"]
 
-    settings = storage.station_settings()
+    settings = StationSettingsService().get()
     settings["stations"] = list(dict.fromkeys([*settings["stations"], station_a, station_b]))
     settings["active_station"] = station_a
     try:
         assert client.put("/api/settings/station", json={"settings": settings}).status_code == 200
-        with storage.connect() as connection:
+        with database.connect() as connection:
             orders_before = connection.execute(
                 "SELECT COUNT(*) FROM order_records WHERE import_batch_id = ?", (batch_id,)
             ).fetchone()[0]
 
         assert client.delete(f"/api/imports/{batch_id}").status_code == 404
 
-        with storage.connect() as connection:
+        with database.connect() as connection:
             assert connection.execute(
                 "SELECT COUNT(*) FROM order_import_batches WHERE id = ? AND station_name = ?",
                 (batch_id, station_b),
@@ -417,11 +435,12 @@ def test_active_station_cannot_delete_another_stations_import_batch():
         assert client.put("/api/settings/station", json={"settings": settings}).status_code == 200
         assert client.delete(f"/api/imports/{batch_id}").status_code == 200
     finally:
-        storage.save_station_settings(original)
+        StationSettingsService().save(original)
+        OperationLogService().add("station_settings_saved", "站点配置已保存")
 
 
 def test_station_deletable_after_all_import_batches_removed():
-    original = storage.station_settings()
+    original = StationSettingsService().get()
     station = f"删空站-{uuid4().hex[:6]}"
     _, content = _unique_order_file_bytes("drain")
     imported = client.post(
@@ -432,7 +451,7 @@ def test_station_deletable_after_all_import_batches_removed():
     assert imported.status_code == 200
     batch_id = imported.json()["files"][0]["imports"][0]["import_batch_id"]
 
-    settings = storage.station_settings()
+    settings = StationSettingsService().get()
     settings["stations"] = [*settings["stations"], station]
     try:
         assert client.put("/api/settings/station", json={"settings": settings}).status_code == 200
@@ -454,4 +473,5 @@ def test_station_deletable_after_all_import_batches_removed():
         assert deleted.status_code == 200
         assert station not in deleted.json()["settings"]["stations"]
     finally:
-        storage.save_station_settings(original)
+        StationSettingsService().save(original)
+        OperationLogService().add("station_settings_saved", "站点配置已保存")

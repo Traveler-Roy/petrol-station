@@ -3,23 +3,29 @@ import json
 
 from fastapi.testclient import TestClient
 
+from petrol_station_app import paths
 from petrol_station_app.app import app
 from petrol_station_app.build_info import BUILD_ID
-from petrol_station_app.storage import (
-    database_path,
-    load_business_day_workbook,
-    manual_supplements_for_business_day,
-    reports_dir,
-    save_manual_supplement,
-    save_station_settings,
-    station_settings,
-    upload_record_for_date,
-    uploads_dir,
+from petrol_station_app.manual_supplement_query_service import (
+    ManualSupplementQueryService,
+    ManualSupplementWriteService,
 )
+from petrol_station_app.operation_log_repository import OperationLogService
+from petrol_station_app.order_import_workflow_service import OrderImportWorkflowService
+from petrol_station_app.order_record_query_service import OrderRecordQueryService
+from petrol_station_app.report_batch_query_service import ReportBatchQueryService
+from petrol_station_app.station_settings_service import StationSettingsService
+from petrol_station_app.upload_record_service import UploadRecordService
 
 
 FIXTURES = Path(__file__).parent / "fixtures"
 client = TestClient(app)
+
+
+def _save_station_settings(payload):
+    normalized = StationSettingsService().save(payload)
+    OperationLogService().add("station_settings_saved", "站点配置已保存")
+    return normalized
 
 
 def test_business_day_payload_exposes_latest_generated_report_batch():
@@ -57,7 +63,7 @@ def test_health_endpoint_reports_local_status():
 
 
 def test_station_settings_api_persists_business_day_boundary():
-    original = station_settings()
+    original = StationSettingsService().get()
     try:
         response = client.put(
             "/api/settings/station",
@@ -70,7 +76,7 @@ def test_station_settings_api_persists_business_day_boundary():
         assert fetched.status_code == 200
         assert fetched.json()["settings"]["business_day_boundary"] == "07:30"
     finally:
-        save_station_settings(original)
+        _save_station_settings(original)
 
 
 def test_order_import_boundary_change_only_affects_future_imports():
@@ -83,7 +89,7 @@ def test_order_import_boundary_change_only_affects_future_imports():
 
     import pandas as pd
 
-    original = station_settings()
+    original = StationSettingsService().get()
     station_name = f"业务日边界回归-{uuid4().hex}"
 
     def workbook_bytes(rows: list[dict]) -> bytes:
@@ -150,10 +156,10 @@ def test_order_import_boundary_change_only_affects_future_imports():
         assert [item["business_date"] for item in later.json()["business_days"]] == ["2026-07-03"]
 
         # Earlier records stay in the business days assigned at their import time.
-        assert load_business_day_workbook("2026-07-01", station_name) is None
-        assert load_business_day_workbook("2026-07-02", station_name) is not None
+        assert OrderRecordQueryService().load_business_day_workbook(station_name, "2026-07-01") is None
+        assert OrderRecordQueryService().load_business_day_workbook(station_name, "2026-07-02") is not None
     finally:
-        save_station_settings(original)
+        _save_station_settings(original)
 
 
 def test_rebuild_order_business_days_moves_only_orders_after_explicit_confirmation():
@@ -163,7 +169,7 @@ def test_rebuild_order_business_days_moves_only_orders_after_explicit_confirmati
 
     import pandas as pd
 
-    original = station_settings()
+    original = StationSettingsService().get()
     station_name = f"订单重算回归-{uuid4().hex}"
     fuel = pd.DataFrame([{
         "订单号": f"F-{uuid4().hex}",
@@ -212,7 +218,9 @@ def test_rebuild_order_business_days_moves_only_orders_after_explicit_confirmati
         )
         assert imported.status_code == 200
         assert [item["business_date"] for item in imported.json()["business_days"]] == ["2026-07-23"]
-        save_manual_supplement("2026-07-23", "non_oil", {"amount": 1}, station_name=station_name)
+        ManualSupplementWriteService().save(
+            "2026-07-23", "non_oil", {"amount": 1}, recorded_by="", reason="", station_name=station_name, expected_revision=None,
+        )
 
         rejected = client.post("/api/settings/rebuild-order-business-days", json={"confirm": False})
         assert rejected.status_code == 422
@@ -231,20 +239,22 @@ def test_rebuild_order_business_days_moves_only_orders_after_explicit_confirmati
         assert payload["non_order_data"]["manual_supplements"] == {"2026-07-23": 1}
         assert any("不会自动迁移" in warning for warning in payload["warnings"])
         assert [item["business_date"] for item in client.get("/api/business-days").json()["days"]] == ["2026-07-24"]
-        assert manual_supplements_for_business_day("2026-07-23", station_name)["non_oil"]["data"] == {"amount": 1}
+        assert ManualSupplementQueryService().supplements_for_business_day(station_name, "2026-07-23")["non_oil"]["data"] == {"amount": 1}
     finally:
-        save_station_settings(original)
+        _save_station_settings(original)
 
 
-def test_legacy_report_keeps_archived_business_date_after_boundary_changes():
-    """A legacy upload's report date is fixed when the order is archived."""
+def test_legacy_upload_report_entry_is_retired_but_archives_date():
+    """F02：旧 upload_id 出报入口已停用；归档日期仍由 /orders/validate 记录。
+
+    规则变化：该入口无法确定站点与业务日来源，会绕过正式条件门槛，故退役。
+    """
     import io
     from uuid import uuid4
 
     import pandas as pd
-    from openpyxl import load_workbook
 
-    original = station_settings()
+    original = StationSettingsService().get()
     order_no = uuid4().hex
     fuel = pd.DataFrame([{
         "订单号": f"F-{order_no}",
@@ -280,7 +290,7 @@ def test_legacy_report_keeps_archived_business_date_after_boundary_changes():
         )
         assert upload.status_code == 200
         assert upload.json()["upload_id"]
-        assert upload_record_for_date("2025-01-01")["upload_id"] == upload.json()["upload_id"]
+        assert UploadRecordService().for_business_date("2025-01-01")["upload_id"] == upload.json()["upload_id"]
 
         assert client.put(
             "/api/settings/station",
@@ -294,12 +304,10 @@ def test_legacy_report_keeps_archived_business_date_after_boundary_changes():
                 "shift_input": {"business_date": "2030-12-31"},
             },
         )
-        assert reports.status_code == 200
-        assert "2025-01-01" in reports.json()["reports"]["sales_daily"]
-        title = load_workbook(reports.json()["report_paths"]["sales_daily"])["销售快报"]["A1"].value
-        assert "2025年1月1日" in title
+        assert reports.status_code == 410
+        assert "停用" in reports.json()["detail"]
     finally:
-        save_station_settings(original)
+        _save_station_settings(original)
 
 
 def test_validate_order_upload_returns_dashboard():
@@ -439,7 +447,7 @@ def test_order_import_persists_when_diagnostic_environment_collection_fails(monk
         )
 
     assert response.status_code == 200
-    assert load_business_day_workbook("2026-06-25", station_name) is not None
+    assert OrderRecordQueryService().load_business_day_workbook(station_name, "2026-06-25") is not None
 
 
 def test_reports_generate_preview_for_a_business_day():
@@ -693,65 +701,67 @@ def test_validate_order_upload_rejects_sales_daily_template():
 
 
 def test_generate_reports_returns_download_links():
+    # F02 后：统一走业务日入口，不再用旧 upload_id 直接出报。
     with (FIXTURES / "order_details.xlsx").open("rb") as file:
-        upload = client.post(
-            "/api/orders/validate",
-            files={"file": ("order_details.xlsx", file, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
-        ).json()
-    station_name = f"测试站{upload['upload_id'][:6]}"
+        imported = client.post(
+            "/api/orders/import",
+            files=[("files", ("order_details.xlsx", file, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))],
+        )
+    assert imported.status_code == 200
 
     response = client.post(
         "/api/reports/generate",
-        json={"upload_id": upload["upload_id"], "shift_input": {"station_name": station_name}},
+        json={"business_date": "2026-06-25", "mode": "preview"},
     )
 
     assert response.status_code == 200
     payload = response.json()
-    reports = payload["reports"]
-    assert set(reports) == {"sales_daily", "payment_detail", "shift_handover"}
-    assert reports["sales_daily"].endswith(f"/销售日报_{station_name}_2026-06-25.xlsx")
-    archive_dir = payload["archive"]["relative_dir"].replace("\\", "/")
-    assert f"runtime/reports/{station_name}/2026-06-25/" in archive_dir
-    assert Path(archive_dir).name.startswith("20260625_")
+    files = {item["type"]: item for item in payload["files"]}
+    assert set(files) == {"sales_daily", "payment_detail", "shift_handover"}
+    assert files["sales_daily"]["filename"].endswith("_2026-06-25.xlsx")
+    assert "runtime/reports/" in payload["archive"]["relative_dir"].replace("\\", "/")
+    assert "/2026-06-25/" in payload["archive"]["relative_dir"].replace("\\", "/")
+    assert Path(payload["archive"]["relative_dir"]).name.startswith("20260625_")
     assert payload["archive"]["absolute_dir"]
 
 
 def test_report_history_and_operation_logs_are_persisted():
+    # F02 后：统一走业务日入口，报表批次以 batch_id 登记。
     with (FIXTURES / "order_details.xlsx").open("rb") as file:
-        upload = client.post(
-            "/api/orders/validate",
-            files={"file": ("order_details.xlsx", file, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet")},
-        ).json()
-    station_name = f"测试站{upload['upload_id'][:6]}"
+        imported = client.post(
+            "/api/orders/import",
+            files=[("files", ("order_details.xlsx", file, "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))],
+        )
+    assert imported.status_code == 200
+    station_name = StationSettingsService().get()["active_station"]
 
     generated = client.post(
         "/api/reports/generate",
-        json={"upload_id": upload["upload_id"], "shift_input": {"station_name": station_name}},
+        json={"business_date": "2026-06-25", "mode": "preview"},
     )
     generated_again = client.post(
         "/api/reports/generate",
-        json={"upload_id": upload["upload_id"], "shift_input": {"station_name": station_name}},
+        json={"business_date": "2026-06-25", "mode": "preview"},
     )
     assert generated.status_code == 200
     assert generated_again.status_code == 200
-    assert database_path().exists()
-    assert list((uploads_dir() / "orders").glob(f"**/{upload['upload_id']}_*"))
-    station_report_dir = reports_dir() / station_name / "2026-06-25"
+    assert paths.database_path().exists()
+    station_report_dir = paths.reports_dir() / station_name / "2026-06-25"
     assert len([path for path in station_report_dir.iterdir() if path.is_dir()]) >= 2
 
     history = client.get("/api/reports/history")
     assert history.status_code == 200
-    history_item = next(item for item in history.json()["reports"] if item["upload_id"] == upload["upload_id"])
+    history_item = next(item for item in history.json()["reports"] if item["business_date"] == "2026-06-25")
     assert history_item["folder"] == generated_again.json()["archive"]["absolute_dir"]
-    sales_filename = f"销售日报_{station_name}_2026-06-25.xlsx"
-    assert history_item["report_paths"]["sales_daily"].endswith(sales_filename)
-    download = client.get(f"/api/reports/download/{upload['upload_id']}/{sales_filename}")
+    sales = next(item for item in generated_again.json()["files"] if item["type"] == "sales_daily")
+    assert history_item["report_paths"]["sales_daily"].endswith(sales["filename"])
+    download = client.get(sales["download_url"])
     assert download.status_code == 200
 
     logs = client.get("/api/logs")
     assert logs.status_code == 200
     actions = [item["action"] for item in logs.json()["operations"]]
-    assert "order_upload_validated" in actions
+    assert "orders_imported" in actions
     assert "reports_generated" in actions
 
 
@@ -786,7 +796,10 @@ def test_import_batches_api_lists_and_deletes_a_batch(tmp_path):
     from openpyxl import load_workbook
 
     workbook = load_workbook(FIXTURES / "order_details.xlsx")
-    workbook["油品"]["A2"] = f"API-IMPORTS-{uuid4().hex[:12]}"
+    token = uuid4().hex[:12]
+    for sheet in workbook.worksheets:
+        for row in range(2, sheet.max_row + 1):
+            sheet.cell(row, 1).value = f"API-IMPORTS-{sheet.title}-{token}-{row}"
     target = tmp_path / "imports-api.xlsx"
     workbook.save(target)
     with target.open("rb") as file:
@@ -832,8 +845,6 @@ def test_business_day_payload_exposes_previous_day_summary_for_delta_badges(tmp_
 
     import pandas as pd
 
-    from petrol_station_app.storage import save_station_settings, station_settings
-
     def order_file_bytes(tag: str, payment_time: str, fuel_paid: float, volume: float) -> bytes:
         fuel = pd.DataFrame([{
             "订单号": f"F-{tag}", "支付时间": payment_time, "支付方式": "微信",
@@ -868,7 +879,7 @@ def test_business_day_payload_exposes_previous_day_summary_for_delta_badges(tmp_
         )
         assert imported.status_code == 200
 
-    original = station_settings()
+    original = StationSettingsService().get()
     settings = {**original, "stations": [*original["stations"], station], "active_station": station}
     try:
         assert client.put("/api/settings/station", json={"settings": settings}).status_code == 200
@@ -884,7 +895,7 @@ def test_business_day_payload_exposes_previous_day_summary_for_delta_badges(tmp_
         assert payload["previous_summary"]["paid_amount"] == 310.0
         assert payload["previous_summary"]["total_volume_liters"] == 20.0
     finally:
-        save_station_settings(original)
+        _save_station_settings(original)
 
 
 def test_imports_api_includes_day_flags_for_delete_warnings(tmp_path):
@@ -893,7 +904,10 @@ def test_imports_api_includes_day_flags_for_delete_warnings(tmp_path):
     from openpyxl import load_workbook
 
     workbook = load_workbook(FIXTURES / "order_details.xlsx")
-    workbook["油品"]["A2"] = f"API-FLAGS-{uuid4().hex[:12]}"
+    token = uuid4().hex[:12]
+    for sheet in workbook.worksheets:
+        for row in range(2, sheet.max_row + 1):
+            sheet.cell(row, 1).value = f"API-FLAGS-{sheet.title}-{token}-{row}"
     target = tmp_path / "imports-flags.xlsx"
     workbook.save(target)
     with target.open("rb") as file:
@@ -939,49 +953,47 @@ def test_business_day_history_api_is_single_pass_and_skips_operational_analytics
     import importlib
     from uuid import uuid4
 
-    from petrol_station_app import storage
-
     app_module = importlib.import_module("petrol_station_app.app")
     station = f"历史接口站-{uuid4().hex}"
-    original = station_settings()
+    original = StationSettingsService().get()
     try:
         for index, business_date in enumerate(["2026-07-27", "2026-07-28"]):
             workbook = _history_test_workbook(
                 f"history-{index}-{uuid4().hex}", f"{business_date} 10:00:00", 100 + index * 50
             )
-            storage.record_order_import(
+            OrderImportWorkflowService().record(
                 f"history-{index}.xlsx",
                 f"history-hash-{uuid4().hex}",
                 tmp_path / f"history-{index}.xlsx",
                 {business_date: workbook},
                 station,
             )
-        save_station_settings({
+        _save_station_settings({
             **original,
             "stations": list(dict.fromkeys([*original["stations"], station])),
             "active_station": station,
             "business_day_boundary": "08:00",
         })
 
-        real_load = app_module.load_business_day_workbook
-        real_history = app_module.report_history
+        real_load = OrderRecordQueryService.load_business_day_workbook
+        real_history = ReportBatchQueryService.history
         load_counts = {}
         report_history_calls = 0
 
-        def counted_load(business_date, station_name):
+        def counted_load(service, station_name, business_date):
             load_counts[business_date] = load_counts.get(business_date, 0) + 1
-            return real_load(business_date, station_name)
+            return real_load(service, station_name, business_date)
 
-        def counted_report_history(station_name):
+        def counted_report_history(service, station_name):
             nonlocal report_history_calls
             report_history_calls += 1
-            return real_history(station_name)
+            return real_history(service, station_name)
 
         def forbidden_analytics(*args, **kwargs):
             raise AssertionError("history API must not build operational analytics")
 
-        monkeypatch.setattr(app_module, "load_business_day_workbook", counted_load)
-        monkeypatch.setattr(app_module, "report_history", counted_report_history)
+        monkeypatch.setattr(OrderRecordQueryService, "load_business_day_workbook", counted_load)
+        monkeypatch.setattr(ReportBatchQueryService, "history", counted_report_history)
         monkeypatch.setattr(app_module, "build_operational_analytics", forbidden_analytics)
 
         response = client.get("/api/business-day-history")
@@ -1001,21 +1013,19 @@ def test_business_day_history_api_is_single_pass_and_skips_operational_analytics
         assert load_counts == {"2026-07-28": 1, "2026-07-27": 1}
         assert report_history_calls == 1
     finally:
-        save_station_settings(original)
+        _save_station_settings(original)
 
 
 def test_business_day_detail_light_mode_preserves_fields_without_loading_history_analytics(monkeypatch, tmp_path):
     import importlib
     from uuid import uuid4
 
-    from petrol_station_app import storage
-
     app_module = importlib.import_module("petrol_station_app.app")
     station = f"轻量详情站-{uuid4().hex}"
-    original = station_settings()
+    original = StationSettingsService().get()
     try:
         for index, business_date in enumerate(["2026-07-27", "2026-07-28"]):
-            storage.record_order_import(
+            OrderImportWorkflowService().record(
                 f"detail-{index}.xlsx",
                 f"detail-hash-{uuid4().hex}",
                 tmp_path / f"detail-{index}.xlsx",
@@ -1024,23 +1034,23 @@ def test_business_day_detail_light_mode_preserves_fields_without_loading_history
                 )},
                 station,
             )
-        save_station_settings({
+        _save_station_settings({
             **original,
             "stations": list(dict.fromkeys([*original["stations"], station])),
             "active_station": station,
         })
 
-        real_load = app_module.load_business_day_workbook
+        real_load = OrderRecordQueryService.load_business_day_workbook
         load_counts = {}
 
-        def counted_load(business_date, station_name):
+        def counted_load(service, station_name, business_date):
             load_counts[business_date] = load_counts.get(business_date, 0) + 1
-            return real_load(business_date, station_name)
+            return real_load(service, station_name, business_date)
 
         def forbidden_analytics(*args, **kwargs):
             raise AssertionError("light detail must not build operational analytics")
 
-        monkeypatch.setattr(app_module, "load_business_day_workbook", counted_load)
+        monkeypatch.setattr(OrderRecordQueryService, "load_business_day_workbook", counted_load)
         monkeypatch.setattr(app_module, "build_operational_analytics", forbidden_analytics)
 
         light = client.get("/api/business-days/2026-07-28?include_analytics=false")
@@ -1073,4 +1083,4 @@ def test_business_day_detail_light_mode_preserves_fields_without_loading_history
         assert analytics_calls == 1
         assert load_counts == {"2026-07-28": 1, "2026-07-27": 1}
     finally:
-        save_station_settings(original)
+        _save_station_settings(original)

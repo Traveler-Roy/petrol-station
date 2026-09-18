@@ -7,9 +7,11 @@ import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
-from petrol_station_app import analytics_cache, storage
+from petrol_station_app import analytics_cache
 from petrol_station_app.app import app
 from petrol_station_app.models import OrderWorkbook
+from petrol_station_app.order_import_workflow_service import OrderImportWorkflowService
+from petrol_station_app.station_settings_service import StationSettingsService
 
 
 client = TestClient(app)
@@ -41,8 +43,8 @@ def workbook(day: str, rows: list[dict]) -> OrderWorkbook:
 @pytest.fixture()
 def local_customer_station(tmp_path):
     station = f"本地客户信息-{uuid4().hex}"
-    original = storage.station_settings()
-    storage.save_station_settings({
+    original = StationSettingsService().get()
+    StationSettingsService().save({
         **original,
         "stations": list(dict.fromkeys([*original["stations"], station])),
         "active_station": station,
@@ -55,7 +57,7 @@ def local_customer_station(tmp_path):
                 "card": "CARD-001", "plate": "渝A12345",
             }]),
         ]):
-            storage.record_order_import(
+            OrderImportWorkflowService().record(
                 f"customer-{index}.xlsx", f"customer-{index}-{uuid4().hex}", tmp_path / f"{index}.xlsx",
                 {day: workbook(day, rows)}, station,
             )
@@ -63,7 +65,7 @@ def local_customer_station(tmp_path):
         yield station
     finally:
         analytics_cache.clear_cache()
-        storage.save_station_settings(original)
+        StationSettingsService().save(original)
 
 
 def test_local_customer_list_returns_raw_id_and_latest_phone(local_customer_station):
@@ -88,14 +90,14 @@ def test_local_customer_detail_returns_raw_contact_identity(local_customer_stati
 
 def test_numeric_customer_and_phone_are_normalized_in_local_mode(tmp_path):
     station = f"数字客户-{uuid4().hex}"
-    original = storage.station_settings()
-    storage.save_station_settings({
+    original = StationSettingsService().get()
+    StationSettingsService().save({
         **original,
         "stations": list(dict.fromkeys([*original["stations"], station])),
         "active_station": station,
     })
     try:
-        storage.record_order_import(
+        OrderImportWorkflowService().record(
             "numeric.xlsx", f"numeric-{uuid4().hex}", tmp_path / "numeric.xlsx",
             {"2026-07-03": workbook("2026-07-03", [{
                 "customer_id": 76296603, "phone": 13785180791.0,
@@ -110,7 +112,7 @@ def test_numeric_customer_and_phone_are_normalized_in_local_mode(tmp_path):
         assert customer["phone"] == "13785180791"
     finally:
         analytics_cache.clear_cache()
-        storage.save_station_settings(original)
+        StationSettingsService().save(original)
 
 
 def test_removed_pin_and_reveal_routes_are_not_available(local_customer_station):
