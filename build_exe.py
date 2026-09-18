@@ -10,6 +10,8 @@ import sys
 ROOT = Path(__file__).resolve().parent
 DIST_DIR = ROOT / "deliverable"
 BUILD_DIR = ROOT / "build" / "pyinstaller"
+WINDOWS7_README_SOURCE = ROOT / "docs" / "delivery" / "Windows7使用说明.txt"
+WINDOWS7_README_FILENAME = "Windows7使用说明.txt"
 
 # 逻辑组件 -> 候选 DLL 名（兼容 conda 与 python-build-standalone 两种运行时）
 REQUIRED_DLLS = {
@@ -24,6 +26,15 @@ OPTIONAL_DLLS = {
     "expat": ["libexpat.dll", "libexpat-1.dll"],
     "zlib": ["zlib.dll", "zlib1.dll"],
 }
+
+
+def write_windows7_readme(deliverable_dir: Path = DIST_DIR) -> Path:
+    """Write the tracked Windows 7 instructions beside a delivery executable."""
+    target = deliverable_dir / WINDOWS7_README_FILENAME
+    text = WINDOWS7_README_SOURCE.read_text(encoding="utf-8")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(text, encoding="utf-8-sig")
+    return target
 
 
 def _library_dirs() -> list[Path]:
@@ -161,7 +172,9 @@ def main() -> None:
     command = pyinstaller_command()
     subprocess.run(command, check=True)
     executable = DIST_DIR / "PetrolStationApp.exe"
+    readme = write_windows7_readme(DIST_DIR)
     print(f"交付文件：{executable}")
+    print(f"交付说明：{readme}")
     print(f"运行数据目录：{DIST_DIR / 'runtime'}")
 
 

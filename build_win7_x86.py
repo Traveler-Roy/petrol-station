@@ -8,7 +8,7 @@ import struct
 import subprocess
 import sys
 
-from build_exe import DIST_DIR, ROOT, pe_machine, pyinstaller_command
+from build_exe import DIST_DIR, ROOT, pe_machine, pyinstaller_command, write_windows7_readme
 
 
 NAME = "PetrolStationApp-Win7-x86"
@@ -220,7 +220,9 @@ def main() -> None:
     )
     subprocess.run(command, check=True)
     validate_pe32(target)
+    readme = write_windows7_readme(DIST_DIR)
     print(f"交付文件：{target}")
+    print(f"交付说明：{readme}")
 
 
 if __name__ == "__main__":

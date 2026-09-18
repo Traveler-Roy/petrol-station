@@ -9,20 +9,23 @@ from packaging.utils import canonicalize_name
 import pytest
 
 
-def test_windows7_readme_names_supported_systems_and_log_path():
-    root = Path(__file__).resolve().parents[1]
-    path = root / "deliverable" / "Windows7使用说明.txt"
+def test_windows7_readme_is_generated_with_current_scope_and_log_path(tmp_path):
+    from build_exe import WINDOWS7_README_SOURCE, write_windows7_readme
+
+    path = write_windows7_readme(tmp_path)
     assert path.read_bytes().startswith(b"\xef\xbb\xbf")
+    text = path.read_text(encoding="utf-8-sig")
+    assert text == WINDOWS7_README_SOURCE.read_text(encoding="utf-8")
     lines = {
         line.strip()
-        for line in path.read_text(encoding="utf-8-sig").splitlines()
+        for line in text.splitlines()
         if line.strip()
     }
 
     required_lines = {
         "Windows7通用版使用说明",
-        "本版本是 Windows 7 SP1 兼容候选版，目标支持 32 位和 64 位系统。两个系统均使用同一个 32 位程序：PetrolStationApp-Win7-x86.exe；最终兼容性以随包测试记录中的验收结果为准。",
-        "该程序为 32 位版本，可用于 Windows 7 SP1 32 位和 64 位环境的验收测试；请以随包《Windows7兼容性测试记录-2026-07-23.md》的实际验收结果为准。",
+        "本程序是面向 Windows 7 SP1 的 32 位兼容候选版，供 32 位和 64 位 Windows 7 SP1 环境进行验收测试；两个环境均使用 PetrolStationApp-Win7-x86.exe。",
+        "本说明不构成兼容性通过声明。实际兼容性只能以当前 EXE 在目标环境中的验收记录为准；未执行的系统、浏览器或场景不得据此推断为已支持。",
         "通常无需管理员权限，也无需安装 Python。",
         "EXE 所在目录无需可写；数据目录必须可写。",
         "启动后请等待浏览器自动打开，不要连续重复双击。",
@@ -44,6 +47,33 @@ def test_windows7_readme_names_supported_systems_and_log_path():
 
     assert required_lines <= lines
     assert "重复双击不会重复启动后台" not in "\n".join(lines)
+    assert "win7-x86-20260905-audit-remediation1" not in text
+    assert "Windows7兼容性测试记录-2026-07-23.md" not in text
+
+
+def test_build_main_writes_windows7_readme_after_pyinstaller(monkeypatch, tmp_path):
+    import build_exe
+
+    dist_dir = tmp_path / "deliverable"
+    build_dir = tmp_path / "build"
+    calls = []
+    monkeypatch.setattr(build_exe, "DIST_DIR", dist_dir)
+    monkeypatch.setattr(build_exe, "BUILD_DIR", build_dir)
+    monkeypatch.setattr(build_exe, "pyinstaller_command", lambda: ["pyinstaller"])
+    monkeypatch.setattr(
+        build_exe.subprocess,
+        "run",
+        lambda command, check: calls.append(("run", command, check)),
+    )
+    monkeypatch.setattr(
+        build_exe,
+        "write_windows7_readme",
+        lambda directory: calls.append(("readme", directory)),
+    )
+
+    build_exe.main()
+
+    assert calls == [("run", ["pyinstaller"], True), ("readme", dist_dir)]
 
 
 def test_packaged_paths_keep_runtime_data_outside_the_bundle(monkeypatch, tmp_path):
@@ -632,6 +662,11 @@ def test_win7_main_cleans_only_its_build_dir_and_target(monkeypatch, tmp_path):
     monkeypatch.setattr(build_win7_x86, "pyinstaller_command", fake_command)
     monkeypatch.setattr(build_win7_x86.subprocess, "run", fake_run)
     monkeypatch.setattr(build_win7_x86, "validate_pe32", lambda path: calls.append(("pe", path)))
+    monkeypatch.setattr(
+        build_win7_x86,
+        "write_windows7_readme",
+        lambda directory: calls.append(("readme", directory)),
+    )
 
     build_win7_x86.main()
 
@@ -649,6 +684,7 @@ def test_win7_main_cleans_only_its_build_dir_and_target(monkeypatch, tmp_path):
         ),
         ("run", ["pyinstaller"], True, False),
         ("pe", target),
+        ("readme", dist_dir),
     ]
     assert not build_dir.exists()
     assert existing_x64.read_bytes() == b"keep me"
