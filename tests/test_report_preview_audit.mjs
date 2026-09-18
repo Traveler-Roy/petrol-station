@@ -4,25 +4,90 @@ import vm from 'node:vm';
 import test from 'node:test';
 
 const source = readFileSync(new URL('../frontend/report-preview.js', import.meta.url), 'utf8');
-function harness(data) {
+const apiSource = readFileSync(new URL('../frontend/api.js', import.meta.url), 'utf8');
+function harness(data, responder) {
   const listeners = new Map();
   const requests = [];
-  const context = {
-    console, Intl, Map, Set, WeakMap, AbortController, KeyboardEvent: class {},
+  const calls = [];
+  const revoked = [];
+  const clicked = [];
+  const baseFetch = async (url, options) => {
+    calls.push({ url, options, headers: options && options.headers });
+    if (options && options.body) requests.push({ url, body: JSON.parse(options.body) });
+    if (responder) {
+      const outcome = await responder(url, options);
+      if (outcome) return outcome;
+    }
+    return {
+      ok: true, status: 200, statusText: 'OK',
+      json: async () => structuredClone(data),
+      text: async () => JSON.stringify(data),
+      blob: async () => ({}),
+      headers: new Headers({ 'content-type': 'application/json' }),
+    };
+  };
+  const window = {
+    confirm: () => true,
+    addEventListener: (name, f) => listeners.set(name, f),
+    PetrolAppBridge: { getBusinessDate: () => '2026-06-25', getStationName: () => 'test', registerDraftGuard() {} },
+    Headers, AbortController,
+    setTimeout: (fn, ms) => setTimeout(fn, ms),
+    clearTimeout: (handle) => clearTimeout(handle),
+    fetch: baseFetch,
+    URL: {
+      createObjectURL: () => 'blob:fake/1',
+      revokeObjectURL: (url) => revoked.push(url),
+    },
+    document: {
+      getElementById: () => null,
+      createElement: () => {
+        const link = { click() { clicked.push(link); }, remove() {} };
+        return link;
+      },
+      body: { append() {} },
+    },
+  };
+  const context = vm.createContext({
+    console, Intl, Map, Set, WeakMap, AbortController, Headers, KeyboardEvent: class {},
     computed: (f) => ({ get value() { return f(); } }), ref: (value) => ({ value }), watch() {},
     nextTick: async (fn) => fn?.(), requestAnimationFrame() {},
     document: { getElementById: () => null },
-    window: { confirm: () => true, addEventListener: (name, f) => listeners.set(name, f), PetrolAppBridge: { getBusinessDate: () => '2026-06-25', getStationName: () => 'test', registerDraftGuard() {} } },
-    fetch: async (url, options) => { if (options) requests.push({ url, body: JSON.parse(options.body) }); return { ok: true, json: async () => structuredClone(data) }; },
-  };
-  let code = source.replace(/^import .*;\n/gm, '').replace('todayMode, actionsOpen, activeBlock,', 'findCell, editableValues, recomputeDerived, updateChange, baselineValues, gridInstances, commitActiveEditor, persistChanges, guardNavigation, todayMode, actionsOpen, activeBlock,');
+    window,
+    fetch: baseFetch,
+  });
+  vm.runInContext(apiSource, context);
+  let code = source.replace(/^import .*;\n/gm, '').replace('todayMode, actionsOpen, activeBlock,', 'findCell, editableValues, recomputeDerived, updateChange, baselineValues, gridInstances, commitActiveEditor, persistChanges, guardNavigation, nonOilAmounts, nonOilRequirement, nonOilTotal, openNonOilEditor, saveNonOilFromSummary, showNonOilSummaryEditor, todayMode, actionsOpen, activeBlock,');
   code += '\nglobalThis.api = PreviewWorkbench.setup({ todayMode: false });';
-  vm.runInNewContext(code, context);
-  return { api: context.api, requests, context };
+  vm.runInContext(code, context);
+  return { api: window.api ?? context.api, requests, calls, revoked, clicked, context, window };
 }
 const cell = (key, value, format = 'volume') => ({ key, value, editable: !!key, format, pending: false });
 function fixture() {
-  return { payment: { split_block: { title: 'split', headers: ['项目', '现金', '富友收款'], rows: [[cell(null, '油品销售'), cell('split.油品销售.现金', 12), cell('split.油品销售.富友收款', 34)]] } }, handover: { classified_block: { title: 'classified', headers: Array(15).fill('值'), rows: [0, 1, 2].map((i) => [cell(`classified.${i}.oil`, '92#', 'text'), ...Array.from({ length: 14 }, (_, c) => cell(`classified.${i}.${c}`, 10 * (i + 1) + c))]), total_row: Array.from({ length: 15 }, () => cell(null, 0)) } } };
+  const summaryRow = (label, receivable, paid) => [
+    cell(null, label, 'text'), cell(null, 0), cell(null, 0), cell(null, 0), cell(null, receivable),
+    cell(null, paid), cell(null, receivable - paid), cell(null, 0), cell(null, 0), cell(null, 0), cell(null, '完整', 'text'),
+  ];
+  return {
+    payment: {
+      summary_cards: [{ value: 46 }, { value: 46 }, { value: 0 }],
+      meta: {},
+      summary_block: {
+        title: 'summary', headers: ['类别', '订单销量', '泵码', '差异', '应收', '实收', '差额', '回罐', '现金销售', '交班现金', '状态'],
+        rows: [summaryRow('油品销售', 46, 46), summaryRow('非油品销售', 0, 0)],
+        total_row: summaryRow('合计', 46, 46),
+      },
+      split_block: {
+        title: 'split', headers: ['项目', '现金', '富友收款', '易宝收款', '本站会员卡消费', '电汇'],
+        rows: [
+          [cell(null, '油品销售', 'text'), cell('split.油品销售.现金', 12), cell('split.油品销售.富友收款', 34), cell(null, 0), cell(null, 0), cell(null, 0)],
+          [cell(null, '非油品销售', 'text'), cell('split.非油品销售.现金', 0), cell('split.非油品销售.富友收款', 0), cell('split.非油品销售.易宝收款', 0), cell('split.非油品销售.本站会员卡消费', 0), cell('split.非油品销售.电汇', 0)],
+        ],
+      },
+    },
+    supplements: {},
+    supplement_requirements: [{ key: 'non_oil', status: 'missing' }],
+    handover: { classified_block: { title: 'classified', headers: Array(15).fill('值'), rows: [0, 1, 2].map((i) => [cell(`classified.${i}.oil`, '92#', 'text'), ...Array.from({ length: 14 }, (_, c) => cell(`classified.${i}.${c}`, 10 * (i + 1) + c))]), total_row: Array.from({ length: 15 }, () => cell(null, 0)) } },
+  };
 }
 test('save extracts payment values while another report is active', async () => {
   const { api, requests } = harness(fixture()); await api.loadPreview('2026-06-25');
@@ -87,6 +152,38 @@ test('zero non-oil sales needs explicit manual confirmation', async () => {
   assert.equal(requests[0].body.data.manual_confirmed, true);
   assert.equal(requests[0].body.data.cash_amount, 0);
 });
+test('summary page saves non-oil channels through the shared supplement endpoint', async () => {
+  const { api, requests } = harness(fixture()); await api.loadPreview('2026-06-25');
+  assert.equal(api.showNonOilSummaryEditor.value, true);
+  await api.openNonOilEditor();
+  api.nonOilAmounts.value.现金 = '12.50';
+  api.nonOilAmounts.value.富友 = '3.20';
+  api.nonOilAmounts.value.易宝 = '4.30';
+  api.nonOilAmounts.value.会员卡 = '5';
+  api.nonOilAmounts.value.电汇 = '6';
+  assert.equal(api.nonOilTotal.value, 31);
+  await api.saveNonOilFromSummary();
+  assert.deepEqual(requests[0].body.data, {
+    amounts: { 现金: 12.5, 富友: 3.2, 易宝: 4.3, 会员卡: 5, 电汇: 6 },
+    cash_amount: 31,
+    payment_method: '分项',
+    manual_confirmed: true,
+  });
+  assert.equal(requests[0].body.expected_revision, 0);
+  assert.match(requests[0].url, /supplements\/non_oil$/);
+});
+test('summary non-oil editor rejects invalid and zero-valued supplements', async () => {
+  const { api, requests } = harness(fixture()); await api.loadPreview('2026-06-25');
+  await api.openNonOilEditor();
+  api.nonOilAmounts.value.现金 = '-1';
+  await api.saveNonOilFromSummary();
+  assert.match(api.error.value, /非负数字/);
+  assert.equal(requests.length, 0);
+  api.nonOilAmounts.value.现金 = 0;
+  await api.saveNonOilFromSummary();
+  assert.match(api.error.value, /合计为 0.00 元/);
+  assert.equal(requests.length, 0);
+});
 test('header uses authoritative freshness, not arbitrary success notices, and exposes report warnings', async () => {
   const data = fixture(); data.latest_report = { generated: true };
   data.sales = { meta: { price_detail_stale: true, warnings: ['人工快报需复核'] }, warnings: ['人工快报需复核'], notes: ['回罐备注'] };
@@ -116,9 +213,95 @@ test('grouped price fields edit inside their merged overlay instead of a Tabulat
   assert.match(source, /input\.className = "preview-group-input"/);
   assert.match(source, /return Boolean\(descriptor\.editable && !record\.__groups\?\.\[`c\$\{col\}`\]\)/);
   assert.match(source, /host\.classList\.add\("preview-group-host-editing"\)/);
+  assert.match(source, /output\.addEventListener\("mousedown", blockRangeSelection\)/);
+  assert.match(source, /const setGroupedRangeOverlayHidden = \(hidden\) =>/);
+  assert.match(source, /overlay\.hidden = hidden;/);
+  assert.match(source, /setGroupedRangeOverlayHidden\(true\)/);
+  assert.match(source, /setGroupedRangeOverlayHidden\(false\)/);
+  assert.match(source, /input\.addEventListener\("mousedown", \(inputEvent\) => inputEvent\.stopPropagation\(\)\)/);
   assert.match(source, /descriptor\.value === parsed && Boolean\(descriptor\.pending\) === isEmpty/);
   assert.match(source, /groupedEditor\?\.cancel\(\);/);
   assert.match(source, /Boolean\(groupedEditor\) \|\|/);
+});
+test('table editing restores the original page and table scroll positions', () => {
+  assert.match(source, /const captureEditScroll = \(\) =>/);
+  assert.match(source, /const restoreEditScroll = \(state\) =>/);
+  assert.match(source, /window\.scrollTo\?\.\(state\.pageLeft, state\.pageTop\)/);
+  assert.match(source, /input\.focus\(\{ preventScroll: true \}\)/);
+  assert.match(source, /const settleEditScroll = \(\) =>/);
+  assert.match(source, /editScrollState = captureEditScroll\(\)/);
+  assert.match(source, /settleEditScroll\(\);/);
+});
+test('report and section navigation live in the persistent preview header', () => {
+  assert.match(source, /class="preview-sticky-header"/);
+  assert.match(source, /class="preview-navigation"/);
+  assert.match(source, /<nav class="preview-tabs" role="tablist" aria-label="报表类型">/);
+  assert.match(source, /v-if="todayMode && activeReportModel" class="today-work-tabs"/);
+});
+test('today work makes manual quick-detail entry primary and preserves a return path from report preview', () => {
+  assert.match(source, /class="today-work-tabs"/);
+  assert.match(source, /class="today-price-detail-editor"/);
+  assert.match(source, /按油交接班记录逐条填写单价档和销量/);
+  assert.match(source, /async function saveTodayPriceDetail/);
+  assert.match(source, /function normalizedPriceDetailRows/);
+  assert.match(source, /function orderTrafficForOil/);
+  assert.match(source, /const priceDetailChecks = computed/);
+  assert.match(source, /class="preview-price-source"/);
+  assert.match(source, /去今日工作填写/);
+  assert.match(source, /function openTodayPriceDetail/);
+});
+test('today work blocks departure until the missing handover detail is explicitly skipped', () => {
+  assert.match(source, /function hasSavedTodayPriceDetail\(\)/);
+  assert.match(source, /registerTodayHandoverExitGuard/);
+  assert.match(source, /!payload\.value \|\| hasSavedTodayPriceDetail\(\)/);
+  assert.match(source, /askTodayHandoverSkip\?\.\(selectedDate\.value\)/);
+});
+test('non-oil summary editor makes the missing-data state and shared save path explicit', () => {
+  assert.match(source, /class="preview-non-oil-editor"/);
+  assert.match(source, /订单未提供实际非油品收款/);
+  assert.match(source, /保存后会同步更新支付方式拆分与正式收款明细/);
+  assert.match(source, /async function saveNonOilFromSummary/);
+  assert.match(source, /nonOilAmounts: amounts/);
+  assert.match(source, /确认本日无非油品销售/);
+  assert.match(source, /async function jumpToNonOilSummary/);
+});
+test('downloads fetch the file with station scope before creating a local blob link', async () => {
+  const generate = { files: [{ type: 'payment_detail', download_url: '/api/reports/download/b1/report.xlsx', filename: 'report.xlsx' }] };
+  const { api, calls, revoked, clicked, window } = harness(fixture(), async (url) => {
+    if (url === '/api/reports/generate') {
+      return { ok: true, status: 200, statusText: 'OK', json: async () => structuredClone(generate), text: async () => JSON.stringify(generate), blob: async () => ({}), headers: new Headers({ 'content-type': 'application/json' }) };
+    }
+    if (url.startsWith('/api/reports/download/')) {
+      return { ok: true, status: 200, statusText: 'OK', json: async () => { throw new Error('binary'); }, text: async () => '', blob: async () => ({ size: 1 }), headers: new Headers({ 'content-type': 'application/octet-stream', 'content-disposition': 'attachment; filename="report.xlsx"' }) };
+    }
+    return null;
+  });
+  assert.ok(window.PetrolStationAPI, '报表预览与主界面共用统一 API 模块');
+  await api.loadPreview('2026-06-25');
+  await api.downloadPreview();
+  const downloadCall = calls.find((item) => item.url.startsWith('/api/reports/download/'));
+  assert.ok(downloadCall, '下载必须经带站点头的请求通道，不允许普通 <a href> 绕过');
+  assert.equal(downloadCall.headers.get('X-Station'), encodeURIComponent('test'));
+  assert.equal(clicked.length, 1);
+  assert.equal(clicked[0].download, 'report.xlsx');
+  assert.equal(clicked[0].rel, 'noopener');
+  await new Promise((resolve) => setTimeout(resolve, 0));
+  assert.deepEqual(revoked, ['blob:fake/1'], 'Blob URL 下载后必须清理');
+});
+
+test('revision conflict surfaces the backend 409 detail instead of a generic failure', async () => {
+  const detail = { code: 'revision_conflict', message: '该记录已被其他会话修改。', current_revision: 3 };
+  const { api } = harness(fixture(), async (url, options) => {
+    if (options && options.method === 'PUT') {
+      return { ok: false, status: 409, statusText: 'Conflict', json: async () => ({ detail }), text: async () => '', blob: async () => ({}), headers: new Headers({ 'content-type': 'application/json' }) };
+    }
+    return null;
+  });
+  await api.loadPreview('2026-06-25');
+  api.findCell('split.油品销售.现金').cell.value = 99;
+  api.changes.value = [{ key: 'split.油品销售.现金' }];
+  await assert.rejects(api.persistChanges(), /该记录已被其他会话修改。/);
+  assert.match(api.error.value, /该记录已被其他会话修改。/);
 });
 test('late bridge registration on preview activation is idempotent', async () => {
   const { api, context } = harness(fixture());
