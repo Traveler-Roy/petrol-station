@@ -98,6 +98,108 @@ def test_real_init_upgrade_backup_precedes_base_schema(tmp_path, monkeypatch):
         connection.close()
 
 
+def test_verify_replaced_database_rejects_unchanged_version(tmp_path):
+    """真实升级参数（v0 → 期望 CURRENT）：替换后仍为 v0 必须失败。"""
+    db_path = tmp_path / "unchanged.db"
+    _create_legacy_db(db_path)
+
+    with pytest.raises(migrations.MigrationError, match="版本不符"):
+        migrations.verify_replaced_database(db_path, migrations.CURRENT_SCHEMA_VERSION)
+
+
+def test_real_init_failure_after_replace_does_not_claim_original_unchanged(tmp_path, monkeypatch):
+    """替换后新库无法重新打开：错误必须如实描述（不得声称“原库保持不变”）。"""
+    monkeypatch.setenv("PETROL_STATION_HOME", str(tmp_path))
+    db_path = tmp_path / "runtime" / "data" / "petrol_station.db"
+    _create_legacy_db(db_path)
+
+    replaced = {"done": False}
+    real_replace = os.replace
+
+    def tracking_replace(source, target):
+        real_replace(source, target)
+        if str(target) == str(db_path):
+            replaced["done"] = True
+
+    real_connect = sqlite3.connect
+
+    def failing_connect(target, *args, **kwargs):
+        if replaced["done"] and str(target) == str(db_path):
+            raise sqlite3.DatabaseError("injected post-replace open failure")
+        return real_connect(target, *args, **kwargs)
+
+    monkeypatch.setattr(database.os, "replace", tracking_replace)
+    monkeypatch.setattr(sqlite3, "connect", failing_connect)
+
+    with pytest.raises(migrations.MigrationError) as captured:
+        database.init_database()
+
+    message = str(captured.value)
+    assert "原库保持不变" not in message, "替换已发生，错误描述不得声称原库未动"
+    assert "升级前备份" in message, "错误必须给出可执行的恢复指引"
+
+
+def test_ensure_schema_current_fails_when_wal_cleanup_fails(tmp_path, monkeypatch):
+    """-wal/-shm 清理失败不得静默当作升级成功（注入清理失败）。"""
+    db_path = tmp_path / "cleanup-failure.db"
+    _create_legacy_db(db_path)
+
+    def blocked_cleanup(path):
+        return [str(path) + "-wal"]
+
+    monkeypatch.setattr(migrations, "remove_stale_wal_siblings", blocked_cleanup)
+
+    with pytest.raises(migrations.MigrationError, match="无法清理旧日志残留"):
+        migrations.ensure_schema_current(db_path, tmp_path / "backups")
+    backups = list((tmp_path / "backups").glob("cleanup-failure_pre_v0_*.db"))
+    assert len(backups) == 1, "清理失败时升级前备份必须已存在，便于恢复"
+
+
+def test_real_init_fails_when_wal_cleanup_fails(tmp_path, monkeypatch):
+    """真实启动入口同样不得报告成功（注入清理失败）。"""
+    monkeypatch.setenv("PETROL_STATION_HOME", str(tmp_path))
+    db_path = tmp_path / "runtime" / "data" / "petrol_station.db"
+    _create_legacy_db(db_path)
+
+    def blocked_cleanup(path):
+        return [str(path) + "-shm"]
+
+    monkeypatch.setattr(migrations, "remove_stale_wal_siblings", blocked_cleanup)
+
+    with pytest.raises(migrations.MigrationError, match="无法清理旧日志残留"):
+        database.init_database()
+
+
+def test_real_init_upgrade_includes_committed_wal_frames(tmp_path, monkeypatch):
+    """WAL 旧库：已提交但尚未 checkpoint 的写入必须进入升级工作副本。
+
+    打开 WAL 连接期间主文件可能不含最近提交；若用 shutil.copy2 复制主文件，
+    升级会“成功”但实际停留在旧快照。真实入口必须用一致快照建立工作副本。
+    """
+    monkeypatch.setenv("PETROL_STATION_HOME", str(tmp_path))
+    db_path = tmp_path / "runtime" / "data" / "petrol_station.db"
+    _create_legacy_db(db_path)
+
+    connection = sqlite3.connect(db_path)
+    assert connection.execute("PRAGMA journal_mode=WAL").fetchone()[0] == "wal"
+    connection.execute("INSERT INTO sample(name) VALUES ('WAL 中已提交')")
+    connection.commit()
+    try:
+        # 连接保持打开：已提交内容可能仍只存在于 -wal 文件。
+        database.init_database()
+    finally:
+        connection.close()
+
+    connection = sqlite3.connect(db_path)
+    try:
+        assert migrations.schema_version(connection) == migrations.CURRENT_SCHEMA_VERSION
+        names = {row[0] for row in connection.execute("SELECT name FROM sample")}
+        assert names == {"原始数据", "WAL 中已提交"}, "WAL 中已提交写入必须进入升级后的库"
+        assert "upload_batches" in _table_names(db_path)
+    finally:
+        connection.close()
+
+
 def test_real_init_later_upgrade_failure_does_not_modify_original(tmp_path, monkeypatch):
     """基础表已在工作副本上写入后，后续迁移失败仍不得触碰原库。"""
     monkeypatch.setenv("PETROL_STATION_HOME", str(tmp_path))

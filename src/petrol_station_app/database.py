@@ -122,7 +122,10 @@ def init_database() -> None:
         CURRENT_SCHEMA_VERSION,
         MigrationError,
         backup_before_upgrade,
+        cleanup_replaced_database,
+        consistent_snapshot,
         ensure_schema_current,
+        use_delete_journal_mode,
     )
 
     path = paths.database_path()
@@ -149,7 +152,8 @@ def init_database() -> None:
             backup_before_upgrade(path, from_version, paths.backups_dir())
             work_path = path.with_name(f".{path.stem}.initialize_{uuid4().hex}.db")
             try:
-                shutil.copy2(path, work_path)
+                consistent_snapshot(path, work_path)
+                use_delete_journal_mode(work_path)
                 database_schema.apply_base_schema(work_path)
                 ensure_schema_current(work_path, paths.backups_dir(), skip_backup=True)
                 verification = sqlite3.connect(work_path)
@@ -162,6 +166,7 @@ def init_database() -> None:
                 finally:
                     verification.close()
                 os.replace(work_path, path)
+                cleanup_replaced_database(path, CURRENT_SCHEMA_VERSION)
             except MigrationError:
                 raise
             except Exception as exc:

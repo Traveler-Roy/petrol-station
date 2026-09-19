@@ -13,7 +13,6 @@ from __future__ import annotations
 from datetime import datetime
 import os
 from pathlib import Path
-import shutil
 import sqlite3
 from uuid import uuid4
 
@@ -204,16 +203,101 @@ def _backup_database(source_path: Path, from_version: int, backups_dir: Path) ->
     backups_dir.mkdir(parents=True, exist_ok=True)
     timestamp = datetime.now().strftime("%Y%m%d_%H%M%S_%f")
     target = backups_dir / f"{source_path.stem}_pre_v{from_version}_{timestamp}.db"
+    consistent_snapshot(source_path, target)
+    return target
+
+
+def consistent_snapshot(source_path: Path, target_path: Path) -> None:
+    """用 SQLite 在线备份 API 建立一致快照，包含 -wal 中已提交的内容。
+
+    绝不能改用 shutil.copy2 复制主文件：WAL 模式下最近提交可能仍只在
+    -wal 文件里，复制主文件会静默丢失这些写入，导致升级后的库版本与
+    数据不一致（升级“成功”但内容停在旧快照）。
+    """
     source = sqlite3.connect(source_path)
     try:
-        destination = sqlite3.connect(target)
+        destination = sqlite3.connect(target_path)
         try:
             source.backup(destination)
         finally:
             destination.close()
     finally:
         source.close()
-    return target
+
+
+def use_delete_journal_mode(db_path: Path) -> None:
+    """把升级工作副本规范化为 delete 日志模式。
+
+    备份 API 会继承源库的 WAL 文件头；若直接原子替换，目录中旧代次残留的
+    -wal/-shm 会让后续打开新库时报“database disk image is malformed”。
+    delete 模式是本程序一直使用的配置，打开时不会读取 -wal/-shm 残留。
+    """
+    connection = sqlite3.connect(db_path)
+    try:
+        connection.execute("PRAGMA journal_mode=DELETE")
+    finally:
+        connection.close()
+
+
+def remove_stale_wal_siblings(db_path: Path) -> list[str]:
+    """原子替换数据库文件后，清理旧代次残留的 -wal/-shm。
+
+    被替换文件的旧连接可能仍持有这些目录项（POSIX 下删除目录项不影响已打开的
+    句柄）；本程序使用的 SQLite 版本打开新文件时探测到旧 -shm 会报
+    “database disk image is malformed”。返回清理失败的文件名列表，由调用方
+    决定是否中止升级，不得静默当作成功。
+    """
+    failures = []
+    for suffix in ("-wal", "-shm"):
+        name = str(db_path) + suffix
+        try:
+            Path(name).unlink(missing_ok=True)
+        except OSError:
+            failures.append(name)
+    return failures
+
+
+def verify_replaced_database(db_path: Path, expected_version: int) -> None:
+    """原子替换后重新打开新库做最终校验：能打开、结构完整、版本达标。
+
+    清理残留 -wal/-shm 失败会让下次打开新库报“database disk image is
+    malformed”，且此时原库已被替换；任何最终校验失败都必须升级为显式
+    MigrationError，并提示从升级前备份恢复——不得由外层包装成“原库保持
+    不变”（替换已发生，该描述失真）。
+    """
+    try:
+        connection = sqlite3.connect(db_path)
+        try:
+            integrity = connection.execute("PRAGMA integrity_check").fetchone()
+            if not integrity or str(integrity[0]).lower() != "ok":
+                raise MigrationError(
+                    f"升级后数据库已替换但完整性校验失败：{integrity[0] if integrity else '无结果'}；"
+                    "请勿直接重试启动，请从 backups 目录的升级前备份恢复。"
+                )
+            to_version = schema_version(connection)
+        finally:
+            connection.close()
+    except sqlite3.Error as exc:
+        raise MigrationError(
+            f"升级后数据库已替换但最终校验无法完成（{exc}）；"
+            "请勿直接重试启动，请从 backups 目录的升级前备份恢复。"
+        ) from exc
+    if to_version != expected_version:
+        raise MigrationError(
+            f"升级后数据库已替换但版本不符（期望 v{expected_version}，实际 v{to_version}）；"
+            "请勿直接重试启动，请从 backups 目录的升级前备份恢复。"
+        )
+
+
+def cleanup_replaced_database(db_path: Path, expected_version: int) -> None:
+    """替换后收尾：清理残留并最终校验，任一步失败都显式中止并报迁移错误。"""
+    failures = remove_stale_wal_siblings(db_path)
+    if failures:
+        raise MigrationError(
+            "升级后无法清理旧日志残留（" + "、".join(failures) + "），下次打开数据库可能失败；"
+            "升级前备份已保存在 backups 目录，请勿直接重试启动。"
+        )
+    verify_replaced_database(db_path, expected_version)
 
 
 def backup_before_upgrade(db_path: Path, from_version: int, backups_dir: Path) -> Path:
@@ -286,7 +370,8 @@ def ensure_schema_current(
 
     work_path = db_path.with_name(f".{db_path.stem}.migrate_{uuid4().hex}.db")
     try:
-        shutil.copy2(db_path, work_path)
+        consistent_snapshot(db_path, work_path)
+        use_delete_journal_mode(work_path)
         connection = sqlite3.connect(work_path)
         applied: list[int] = []
         try:
@@ -303,6 +388,7 @@ def ensure_schema_current(
         finally:
             connection.close()
         os.replace(work_path, db_path)
+        cleanup_replaced_database(db_path, CURRENT_SCHEMA_VERSION)
         return applied
     except MigrationError:
         raise
