@@ -1,0 +1,90 @@
+"""Application queries shared by the analytics and customer HTTP domains."""
+from __future__ import annotations
+
+from datetime import date, datetime
+import re
+from typing import Any
+
+from .analytics import build_analytics_v2
+from .analytics_cache import load_analytics_v2, warm_async
+from .business_day_query_service import BusinessDayQueryService
+from .customer_intelligence import build_customer_intelligence
+from .customer_metrics_service import CustomerMetricsService
+from .order_record_query_service import OrderRecordQueryService
+
+
+V2_SEGMENTS = {
+    "core",
+    "important_keep",
+    "important_develop",
+    "potential",
+    "dormant",
+    "low_frequency_low_value",
+    "general",
+}
+V2_SORT_KEYS = {
+    "rfm_score",
+    "r",
+    "f",
+    "m",
+    "amount",
+    "orders",
+    "active_days",
+    "last_business_date",
+    "average_ticket",
+}
+
+
+class AnalyticsQueryService:
+    """Expose cached analytics reads and cache warming outside HTTP routers."""
+
+    def normalize_cutoff(self, value: str | None) -> str | None:
+        if value is None:
+            return None
+        text = value.strip()
+        if not re.fullmatch(r"\d{4}-\d{2}-\d{2}", text):
+            raise ValueError("cutoff 必须是 YYYY-MM-DD 格式的有效日期。")
+        try:
+            return datetime.strptime(text, "%Y-%m-%d").date().isoformat()
+        except ValueError as exc:
+            raise ValueError("cutoff 必须是 YYYY-MM-DD 格式的有效日期。") from exc
+
+    def load_v2(self, station: str, requested_cutoff: str | None) -> dict:
+        return load_analytics_v2(station, requested_cutoff, self.build_v2)
+
+    def load_customer_intelligence(self, station: str, requested_cutoff: str | None) -> dict:
+        return load_analytics_v2(
+            station,
+            requested_cutoff,
+            self.build_customer_intelligence,
+            namespace="customer-intelligence-v5-actions",
+        )
+
+    def warm_v2(self, station: str) -> None:
+        """Warm the default-cutoff cache after a write changes source facts."""
+        warm_async(station, self.build_v2)
+
+    def build_customer_intelligence(self, station: str, requested_cutoff: str | None) -> dict:
+        return build_customer_intelligence(
+            CustomerMetricsService().daily_metrics(station, cutoff=requested_cutoff),
+            requested_cutoff,
+        )
+
+    def build_v2(self, station: str, requested_cutoff: str | None) -> dict:
+        """Build the V2 analytic model from structured order facts."""
+        days = BusinessDayQueryService().analytics_days(station, cutoff=requested_cutoff)
+        usable_meta = list(days)
+        if requested_cutoff is None:
+            latest = max((item["business_date"] for item in usable_meta), default=None)
+            requested_cutoff = latest or date.today().isoformat()
+        latest_available = max((item["business_date"] for item in usable_meta), default=None)
+        effective_cutoff = min(requested_cutoff, latest_available) if latest_available else requested_cutoff
+
+        order_days: list[tuple[str, Any]] = []
+        for item in usable_meta:
+            if item["business_date"] > requested_cutoff:
+                continue
+            workbook = OrderRecordQueryService().load_business_day_workbook(station, item["business_date"])
+            if workbook is not None:
+                order_days.append((item["business_date"], workbook))
+        return build_analytics_v2(order_days, [], effective_cutoff, requested_cutoff=requested_cutoff)

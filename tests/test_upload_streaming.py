@@ -4,7 +4,7 @@ import asyncio
 from hashlib import sha256
 from pathlib import Path
 
-from petrol_station_app import app as app_module
+from petrol_station_app.routers import imports as app_module
 
 
 class ChunkedUpload:

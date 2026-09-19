@@ -1,13 +1,17 @@
-"""Keep the first report-service extraction from drifting back into HTTP."""
+"""Architecture boundaries for the assembled FastAPI application and routers."""
 import ast
+import importlib
 from pathlib import Path
+import re
+
+from fastapi.routing import APIRoute
 
 ROOT = Path(__file__).resolve().parents[1]
 SRC = ROOT / "src" / "petrol_station_app"
 
 
 def _source_modules():
-    return sorted(path for path in SRC.glob("*.py"))
+    return sorted(path for path in SRC.rglob("*.py"))
 
 
 def _module_tree(path: Path):
@@ -26,16 +30,22 @@ def _imported_module_names(tree):
     return names
 
 
-def test_http_does_not_import_report_internals():
-    tree = ast.parse((ROOT / "src/petrol_station_app/app.py").read_text(encoding="utf-8"))
+def test_report_router_does_not_import_report_internals():
+    tree = ast.parse((ROOT / "src/petrol_station_app/routers/reports.py").read_text(encoding="utf-8"))
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom) and node.module in {"reports", "report_models"}:
             assert node.module != "report_models", "Model composition belongs in report_service"
             assert all(not name.name.startswith("_") for name in node.names)
 
 
-def test_app_imports_only_the_export_entrypoint_from_reports():
-    tree = ast.parse((ROOT / "src/petrol_station_app/app.py").read_text(encoding="utf-8"))
+def test_app_assembly_does_not_import_report_writers_directly():
+    app_tree = ast.parse((ROOT / "src/petrol_station_app/app.py").read_text(encoding="utf-8"))
+    assert not [
+        node for node in ast.walk(app_tree)
+        if isinstance(node, ast.ImportFrom) and node.module == "reports"
+    ]
+
+    tree = ast.parse((ROOT / "src/petrol_station_app/routers/reports.py").read_text(encoding="utf-8"))
     report_imports = [
         node for node in ast.walk(tree)
         if isinstance(node, ast.ImportFrom) and node.module == "reports"
@@ -480,3 +490,177 @@ def test_app_imports_services_not_repositories():
                 assert not alias.name.endswith("Repository"), (
                     f"app.py must import services, not repositories ({alias.name})"
                 )
+
+
+# Captured from the pre-router FastAPI application.  This is deliberately a
+# route-table baseline rather than a decorator/source-count assertion.
+_API_ROUTE_BASELINE = (
+    ("/api/health", "GET", "health"),
+    ("/api/system/open-data-dir", "POST", "open_data_dir"),
+    ("/api/system/create-full-backup", "POST", "create_full_backup_endpoint"),
+    ("/api/settings/station", "GET", "get_station_settings"),
+    ("/api/settings/station", "PUT", "put_station_settings"),
+    ("/api/settings/rebuild-order-business-days", "POST", "rebuild_order_business_days_endpoint"),
+    ("/api/settings/stations", "GET", "list_stations"),
+    ("/api/settings/stations/{name}", "DELETE", "delete_station"),
+    ("/api/orders/validate", "POST", "validate_order_upload"),
+    ("/api/orders/import", "POST", "import_order_files"),
+    ("/api/shift-reports/import", "POST", "import_shift_report_files"),
+    ("/api/references/import", "POST", "import_customer_references"),
+    ("/api/smart-import/preview", "POST", "smart_import_preview"),
+    ("/api/smart-import/commit", "POST", "smart_import_commit"),
+    ("/api/smart-import/previews/{preview_id}", "DELETE", "cancel_smart_import_preview"),
+    ("/api/business-days", "GET", "list_business_days"),
+    ("/api/business-day-history", "GET", "get_business_day_history"),
+    ("/api/imports", "GET", "list_imports"),
+    ("/api/imports/{batch_id}", "DELETE", "delete_import"),
+    ("/api/business-days/{business_date}", "GET", "get_business_day"),
+    ("/api/business-days/{business_date}/history-detail", "GET", "get_business_day_history_detail"),
+    ("/api/business-days/{business_date}/revisions", "GET", "get_business_day_revisions"),
+    ("/api/business-days/{business_date}/confirm-shift-report", "POST", "confirm_shift_report_endpoint"),
+    ("/api/business-days/{business_date}/skip-shift-report", "POST", "skip_shift_report_endpoint"),
+    ("/api/business-days/{business_date}/supplements", "GET", "get_manual_supplements"),
+    ("/api/business-days/{business_date}/supplements/{category}", "PUT", "put_manual_supplement"),
+    ("/api/business-days/{business_date}/supplements/{category}", "DELETE", "delete_manual_supplement_endpoint"),
+    ("/api/shifts/{business_date}", "GET", "get_shift"),
+    ("/api/shifts/{business_date}/draft", "PUT", "save_shift_draft_endpoint"),
+    ("/api/shifts/{business_date}/handover", "PUT", "submit_shift_handover"),
+    ("/api/shifts/{business_date}/takeover", "POST", "submit_shift_takeover"),
+    ("/api/shifts/{business_date}/return", "POST", "return_shift_handover_endpoint"),
+    ("/api/dashboard/current", "GET", "dashboard_current"),
+    ("/api/dashboard/days", "GET", "dashboard_days"),
+    ("/api/dashboard/day/{business_date}", "GET", "dashboard_day"),
+    ("/api/business-days/{business_date}/report-preview", "GET", "get_report_preview"),
+    ("/api/reports/generate", "POST", "generate_report_files"),
+    ("/api/reports/download/{upload_id}/{filename}", "GET", "download_report"),
+    ("/api/reports/file/{batch_id}/{filename}", "GET", "download_report_file"),
+    ("/api/reports/history", "GET", "list_report_history"),
+    ("/api/logs", "GET", "list_operation_logs"),
+    ("/api/analytics/overview", "GET", "analytics_v2_overview"),
+    ("/api/analytics/customer-actions", "GET", "analytics_customer_actions"),
+    ("/api/analytics/customer-search", "GET", "analytics_customer_search"),
+    ("/api/analytics/customers", "GET", "analytics_v2_customers"),
+    ("/api/analytics/customers/{customer_id:path}", "GET", "analytics_v2_customer_detail"),
+    ("/api/analytics/customers/{customer_id:path}/followups", "POST", "create_customer_followup"),
+)
+
+
+def _api_routes():
+    application = importlib.import_module("petrol_station_app.app").app
+    return [
+        (route.path, method, route.name, route)
+        for route in application.routes
+        if isinstance(route, APIRoute)
+        for method in route.methods
+    ]
+
+
+def test_app_is_assembly_only_and_uses_domain_routers():
+    tree = _module_tree(SRC / "app.py")
+    route_decorators = [
+        node for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr in {"get", "post", "put", "delete", "patch", "api_route"}
+    ]
+    assert not route_decorators, "app.py must not define business API routes"
+    includes = [
+        node for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "include_router"
+    ]
+    assert len(includes) == 9
+
+
+def test_router_modules_are_independently_importable_and_free_of_sql_or_repositories():
+    modules = ("system", "imports", "business_days", "reports", "analytics", "customers")
+    for module in modules:
+        importlib.import_module(f"petrol_station_app.routers.{module}")
+    for path in (SRC / "routers").glob("*.py"):
+        tree = _module_tree(path)
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom):
+                assert all(not alias.name.endswith("Repository") for alias in node.names), path.name
+            if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute):
+                assert node.func.attr not in _SQL_CALLS, path.name
+
+
+def test_domain_routers_do_not_import_private_symbols_from_peer_routers():
+    """Shared behavior must use a public application/service API, never router internals."""
+    domains = {"system", "imports", "business_days", "reports", "analytics", "customers"}
+    for domain in domains:
+        tree = _module_tree(SRC / "routers" / f"{domain}.py")
+        for node in ast.walk(tree):
+            if not isinstance(node, ast.ImportFrom):
+                continue
+            module = node.module or ""
+            peer = module.rsplit(".", 1)[-1]
+            is_peer_router = peer in domains and (
+                node.level == 1 or module.startswith("petrol_station_app.routers.")
+            )
+            if is_peer_router:
+                assert all(not alias.name.startswith("_") for alias in node.names), (
+                    f"{domain}.py imports a private symbol from peer router {module!r}"
+                )
+
+
+def test_domain_routers_own_their_endpoint_functions_without_a_central_handler_facade():
+    assert not (SRC / "http_handlers.py").exists(), "domain endpoints must not be centralized in http_handlers.py"
+    domains = {"system", "imports", "business_days", "reports", "analytics", "customers"}
+    decorated_by_module = {}
+    for domain in domains:
+        tree = _module_tree(SRC / "routers" / f"{domain}.py")
+        imported = _imported_module_names(tree)
+        assert "http_handlers" not in imported, f"{domain}.py imports the deleted central HTTP facade"
+        decorated_by_module[f"petrol_station_app.routers.{domain}"] = {
+            node.name
+            for node in ast.walk(tree)
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+            and any(
+                isinstance(decorator, ast.Call)
+                and isinstance(decorator.func, ast.Attribute)
+                and decorator.func.attr in {"get", "post", "put", "delete", "patch", "api_route"}
+                for decorator in node.decorator_list
+            )
+        }
+    for _, _, name, route in _api_routes():
+        assert route.endpoint.__module__ in decorated_by_module
+        assert route.endpoint.__name__ in decorated_by_module[route.endpoint.__module__]
+
+
+def test_fastapi_route_table_openapi_and_route_order_match_pre_router_baseline():
+    routes = _api_routes()
+    actual = [(path, method, name) for path, method, name, _ in routes]
+    assert actual == list(_API_ROUTE_BASELINE)
+    assert len({(path, method) for path, method, _ in actual}) == len(actual)
+    file_downloads = {"download_report", "download_report_file"}
+    assert all(route.status_code is None for *_, route in routes)
+    assert all(
+        route.response_model is (None if name in file_downloads else dict)
+        for _, _, name, route in routes
+    )
+
+    application = importlib.import_module("petrol_station_app.app").app
+    schema = application.openapi()
+    actual_openapi = {
+        (path, method.upper())
+        for path, operations in schema["paths"].items()
+        for method in operations
+        if method.upper() in {"GET", "POST", "PUT", "DELETE", "PATCH"}
+    }
+    expected_openapi = {
+        (re.sub(r":[^}]+(?=})", "", path), method)
+        for path, method, _ in _API_ROUTE_BASELINE
+    }
+    assert actual_openapi == expected_openapi
+
+
+def test_production_code_does_not_depend_on_deleted_app_private_implementations():
+    for path in _source_modules():
+        if path.name == "app.py":
+            continue
+        tree = _module_tree(path)
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom) and node.module in {"app", "petrol_station_app.app"}:
+                assert all(not alias.name.startswith("_") for alias in node.names), path.name

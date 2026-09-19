@@ -7,6 +7,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from petrol_station_app import analytics_cache, database
+from petrol_station_app.analytics_query_service import AnalyticsQueryService
 from petrol_station_app.app import app
 from petrol_station_app.manual_supplement_query_service import ManualSupplementWriteService
 from petrol_station_app.models import OrderWorkbook
@@ -73,16 +74,14 @@ def activate(station: str) -> dict:
 
 
 def count_builds(monkeypatch) -> list:
-    import petrol_station_app.app as app_module
-
-    real_build = app_module.build_analytics_v2
+    real_build = AnalyticsQueryService.build_v2
     calls = []
 
-    def counted(*args, **kwargs):
+    def counted(self, *args, **kwargs):
         calls.append(1)
-        return real_build(*args, **kwargs)
+        return real_build(self, *args, **kwargs)
 
-    monkeypatch.setattr(app_module, "build_analytics_v2", counted)
+    monkeypatch.setattr(AnalyticsQueryService, "build_v2", counted)
     return calls
 
 

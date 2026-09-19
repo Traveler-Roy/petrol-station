@@ -13,6 +13,7 @@ from pathlib import Path
 import pytest
 
 from petrol_station_app import database, report_service
+from petrol_station_app.analytics_query_service import AnalyticsQueryService
 from petrol_station_app.manual_supplement_query_service import (
     ManualSupplementQueryService,
     ManualSupplementWriteService,
@@ -35,7 +36,7 @@ STATION = "签名回归站"
 @pytest.fixture
 def client(monkeypatch, tmp_path):
     monkeypatch.setenv("PETROL_STATION_HOME", str(tmp_path))
-    monkeypatch.setattr(api, "_warm_v2_analytics", lambda *_: None)
+    monkeypatch.setattr(AnalyticsQueryService, "warm_v2", lambda *_: None)
     original = StationSettingsService().get()
     StationSettingsService().save(
         {

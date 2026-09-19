@@ -953,7 +953,7 @@ def test_business_day_history_api_is_single_pass_and_skips_operational_analytics
     import importlib
     from uuid import uuid4
 
-    app_module = importlib.import_module("petrol_station_app.app")
+    app_module = importlib.import_module("petrol_station_app.routers.business_days")
     station = f"历史接口站-{uuid4().hex}"
     original = StationSettingsService().get()
     try:
@@ -1020,7 +1020,7 @@ def test_business_day_detail_light_mode_preserves_fields_without_loading_history
     import importlib
     from uuid import uuid4
 
-    app_module = importlib.import_module("petrol_station_app.app")
+    app_module = importlib.import_module("petrol_station_app.routers.business_days")
     station = f"轻量详情站-{uuid4().hex}"
     original = StationSettingsService().get()
     try:

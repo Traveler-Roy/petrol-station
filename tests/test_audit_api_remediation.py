@@ -7,6 +7,7 @@ from fastapi.testclient import TestClient
 
 from petrol_station_app import paths, report_service
 from petrol_station_app import file_utils
+from petrol_station_app.analytics_query_service import AnalyticsQueryService
 from petrol_station_app.business_day_query_service import BusinessDayQueryService
 from petrol_station_app.manual_supplement_query_service import ManualSupplementQueryService, ManualSupplementWriteService
 from petrol_station_app.operation_log_repository import OperationLogService
@@ -15,8 +16,10 @@ from petrol_station_app.order_record_query_service import OrderRecordQueryServic
 from petrol_station_app.report_batch_query_service import ReportBatchQueryService
 from petrol_station_app.report_batch_workflow_service import ReportBatchWorkflowService
 from petrol_station_app.station_settings_service import StationSettingsService
+from petrol_station_app.routers.context import active_station
 
 api = import_module("petrol_station_app.app")
+business_days_router = import_module("petrol_station_app.routers.business_days")
 FIXTURES = Path(__file__).parent / "fixtures"
 
 
@@ -29,7 +32,7 @@ def _save_station_settings(payload):
 @pytest.fixture
 def client(monkeypatch, tmp_path):
     monkeypatch.setenv("PETROL_STATION_HOME", str(tmp_path))
-    monkeypatch.setattr(api, "_warm_v2_analytics", lambda *_: None)
+    monkeypatch.setattr(AnalyticsQueryService, "warm_v2", lambda *_: None)
     with TestClient(api.app) as value:
         yield value
 
@@ -74,7 +77,7 @@ def test_classified_returns_resolved_before_guns(client, monkeypatch, state, exp
         "return_oil": {"data": {"rows": [{"oil": "92#", "liters": 5}]}},
     }
     result = report_service.assemble_report_input(
-        "2026-06-25", api._active_station(), "preview", None, None,
+        "2026-06-25", active_station(), "preview", None, None,
         {"guns": [{"gun_no": 1, "oil": "92#", "start_volume": 0, "end_volume": 17124.09},
                   {"gun_no": 2, "oil": "92#", "start_volume": 0, "end_volume": 0}]},
         supplements, [],
@@ -102,13 +105,13 @@ def test_cumulative_history_reads_beyond_list_limit(client, monkeypatch):
     monkeypatch.setattr(BusinessDayQueryService, "analytics_days", lambda *_, **__: [{"business_date": day} for day in dates])
     monkeypatch.setattr(OrderRecordQueryService, "load_business_day_workbook", lambda *_: object())
     monkeypatch.setattr(report_service, "build_dashboard_summary", lambda *_: SimpleNamespace(oil_breakdown=[{"name": "92#", "volume": 1000}]))
-    result = report_service.sales_history("2025-05-11", api._active_station())
+    result = report_service.sales_history("2025-05-11", active_station())
     assert result["previous_by_oil"] == {"92#": 1000}
     assert result["previous_cumulative_tons_by_oil"]["92#"] == pytest.approx(130 * StationSettingsService().get()["density"]["92#"])
 
 
 def test_report_lookup_beyond_history_cap(client):
-    station = api._active_station()
+    station = active_station()
     old = file_utils.report_output_dir("2025-01-01", station) / "old.xlsx"
     old.parent.mkdir(parents=True, exist_ok=True)
     old.write_bytes(b"registered")
@@ -118,7 +121,7 @@ def test_report_lookup_beyond_history_cap(client):
         day = (date(2025, 1, 2) + timedelta(days=index)).isoformat()
         ReportBatchWorkflowService().record(day, {"sales_daily": old}, station, "orders_and_shift")
     assert all(row["business_date"] != "2025-01-01" for row in ReportBatchQueryService().history(station))
-    result = api._latest_business_day_report("2025-01-01", station)
+    result = business_days_router._latest_business_day_report("2025-01-01", station)
     assert result["generated"] is True
     assert result["files"]["sales_daily"]["filename"] == "old.xlsx"
 
@@ -152,7 +155,7 @@ def test_duplicate_import_preview_restores_persisted_date(client):
     source.write_bytes(content)
     workbook = load_order_workbook(source)
     days = split_order_workbook(workbook, "08:00", business_date_override="2026-06-24")
-    OrderImportWorkflowService().record(source.name, sha256(content).hexdigest(), source, days, api._active_station())
+    OrderImportWorkflowService().record(source.name, sha256(content).hexdigest(), source, days, active_station())
     response = client.post("/api/smart-import/preview", files={"files": (source.name, content)})
     assert response.status_code == 200, response.text
     duplicate = response.json()["files"][0]
@@ -171,7 +174,7 @@ def test_registered_download_scope_and_stale_conflict(client):
     _save_station_settings({**original, "stations": [*original["stations"], other], "active_station": other})
     assert client.get(url).status_code == 404
     _save_station_settings(original)
-    ManualSupplementWriteService().save("2026-06-25", "non_oil", {"cash_amount": 10}, recorded_by="", reason="", station_name=api._active_station(), expected_revision=None)
+    ManualSupplementWriteService().save("2026-06-25", "non_oil", {"cash_amount": 10}, recorded_by="", reason="", station_name=active_station(), expected_revision=None)
     stale = client.get(url)
     assert stale.status_code == 409
     assert "重新生成" in stale.json()["detail"]

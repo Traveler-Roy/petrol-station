@@ -259,7 +259,7 @@ def test_smart_import_tie_requires_and_accepts_explicit_order_business_date():
 def test_successful_commit_survives_locked_preview_cleanup(monkeypatch):
     import importlib
 
-    app_module = importlib.import_module("petrol_station_app.app")
+    app_module = importlib.import_module("petrol_station_app.routers.imports")
     station = f"清理锁-{uuid4().hex}"
     preview = client.post(
         "/api/smart-import/preview",

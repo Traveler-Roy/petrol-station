@@ -285,7 +285,7 @@ def _activate_station(station: str) -> dict:
 
 def test_payment_review_requires_valid_amounts_or_explicit_no_change():
     """payment_review 不能被空/非法记录绕过：保存校验 + 正式门槛校验。"""
-    from petrol_station_app.app import _valid_payment_review
+    from petrol_station_app.routers.business_days import _valid_payment_review
 
     # 单元层：成员资格不算数，必须是有效确认
     assert _valid_payment_review(None) is False
@@ -1062,7 +1062,7 @@ def test_purge_business_day_reports_never_touches_paths_outside_reports_dir(monk
 
 def test_non_oil_supplement_canonicalizes_channel_amounts_and_total():
     """非油品分项：服务端只认白名单渠道、合计由分项重算，伪造合计被拒绝。"""
-    from petrol_station_app.app import _canonicalize_non_oil_data
+    from petrol_station_app.routers.business_days import _canonicalize_non_oil_data
 
     # 分项合计由服务端重算，忽略/校正客户端 cash_amount
     normalized = _canonicalize_non_oil_data({"amounts": {"现金": 110.0, "富友": 723.9}, "cash_amount": 833.9})
