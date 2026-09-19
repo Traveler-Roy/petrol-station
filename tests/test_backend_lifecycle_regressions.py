@@ -187,7 +187,7 @@ def test_startup_recovers_interrupted_generation_and_removes_staging_dir():
 def test_generate_endpoint_rejects_source_mutation_during_render(monkeypatch):
     import importlib
 
-    app_module = importlib.import_module('petrol_station_app.routers.reports')
+    app_module = importlib.import_module('petrol_station_app.report_application_service')
     application = importlib.import_module('petrol_station_app.app').app
     day = '2026-08-01'
     station = StationSettingsService().get()['active_station']

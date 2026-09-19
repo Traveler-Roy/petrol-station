@@ -1,4 +1,5 @@
 """System health, local maintenance, station-settings, and operation-log APIs."""
+
 from __future__ import annotations
 
 import os
@@ -10,15 +11,18 @@ from pydantic import BaseModel
 
 from ..backup_service import BackupError, create_full_backup, validate_full_backup
 from ..build_info import BUILD_ID
-from ..business_day_workflow_service import BusinessDayWorkflowService
 from ..database import ensure_runtime_dirs
 from ..operation_log_repository import OperationLogService
 from ..paths import runtime_dir
-from ..station_data_query_service import StationDataQueryService
-from ..station_settings_service import StationSettingsService
+from ..station_application_service import (
+    StationApplicationError,
+    StationApplicationService,
+)
 
 router = APIRouter()
 logs_router = APIRouter()
+_stations = StationApplicationService()
+
 
 class StationSettingsRequest(BaseModel):
     settings: dict
@@ -68,7 +72,9 @@ def create_full_backup_endpoint() -> dict:
         validation = validate_full_backup(backup)
     except BackupError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
-    OperationLogService().add("full_backup_created", f"完整恢复点已创建并校验：{backup.name}")
+    OperationLogService().add(
+        "full_backup_created", f"完整恢复点已创建并校验：{backup.name}"
+    )
     return {
         "created": True,
         "path": str(backup.resolve()),
@@ -79,53 +85,38 @@ def create_full_backup_endpoint() -> dict:
 
 @router.get("/api/settings/station")
 def get_station_settings() -> dict:
-    return {"settings": StationSettingsService().get()}
+    return _stations.settings()
 
 
 @router.put("/api/settings/station")
 def put_station_settings(request: StationSettingsRequest) -> dict:
     try:
-        settings = StationSettingsService().save(request.settings)
-        OperationLogService().add("station_settings_saved", "站点配置已保存")
-        return {"settings": settings}
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
+        return _stations.save_settings(request.settings)
+    except StationApplicationError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
 
 @router.post("/api/settings/rebuild-order-business-days")
-def rebuild_order_business_days_endpoint(request: RebuildOrderBusinessDaysRequest) -> dict:
-    if not request.confirm:
-        raise HTTPException(status_code=422, detail="请确认后再重新分析已导入订单。")
-    settings = StationSettingsService().get()
+def rebuild_order_business_days_endpoint(
+    request: RebuildOrderBusinessDaysRequest,
+) -> dict:
     try:
-        return BusinessDayWorkflowService().rebuild_order_business_days(
-            str(settings["active_station"]),
-            str(settings["business_day_boundary"]),
-        )
-    except ValueError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return _stations.rebuild_order_business_days(request.confirm)
+    except StationApplicationError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
 
 @router.get("/api/settings/stations")
 def list_stations() -> dict:
-    return {"stations": StationDataQueryService().stations_with_counts()}
+    return _stations.stations()
 
 
 @router.delete("/api/settings/stations/{name}")
 def delete_station(name: str) -> dict:
-    settings = StationSettingsService().get()
-    if name not in settings["stations"]:
-        raise HTTPException(status_code=404, detail="站点不存在。")
-    if name == settings["active_station"]:
-        raise HTTPException(status_code=400, detail="当前站点不可删除，请先切换到其他站点。")
-    if len(settings["stations"]) <= 1:
-        raise HTTPException(status_code=400, detail="至少保留一个站点。")
-    if StationDataQueryService().has_data(name):
-        raise HTTPException(status_code=409, detail="该站点已有业务日数据，不能删除。")
-    settings["stations"] = [item for item in settings["stations"] if item != name]
-    settings = StationSettingsService().save(settings)
-    OperationLogService().add("station_settings_saved", "站点配置已保存")
-    return {"settings": settings}
+    try:
+        return _stations.delete_station(name)
+    except StationApplicationError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
 
 @logs_router.get("/api/logs")

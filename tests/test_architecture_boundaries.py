@@ -1,8 +1,8 @@
 """Architecture boundaries for the assembled FastAPI application and routers."""
 import ast
 import importlib
-from pathlib import Path
 import re
+from pathlib import Path
 
 from fastapi.routing import APIRoute
 
@@ -30,26 +30,24 @@ def _imported_module_names(tree):
     return names
 
 
-def test_report_router_does_not_import_report_internals():
+def test_report_router_only_adapts_http_and_does_not_import_report_internals():
     tree = ast.parse((ROOT / "src/petrol_station_app/routers/reports.py").read_text(encoding="utf-8"))
     for node in ast.walk(tree):
-        if isinstance(node, ast.ImportFrom) and node.module in {"reports", "report_models"}:
-            assert node.module != "report_models", "Model composition belongs in report_service"
-            assert all(not name.name.startswith("_") for name in node.names)
+        if isinstance(node, ast.ImportFrom):
+            assert node.module not in {"reports", "report_models", "report_batch_query_service"}
 
 
-def test_app_assembly_does_not_import_report_writers_directly():
+def test_app_assembly_and_report_router_do_not_import_report_writers_directly():
     app_tree = ast.parse((ROOT / "src/petrol_station_app/app.py").read_text(encoding="utf-8"))
     assert not [
         node for node in ast.walk(app_tree)
         if isinstance(node, ast.ImportFrom) and node.module == "reports"
     ]
 
-    tree = ast.parse((ROOT / "src/petrol_station_app/routers/reports.py").read_text(encoding="utf-8"))
-    report_imports = [
-        node for node in ast.walk(tree)
-        if isinstance(node, ast.ImportFrom) and node.module == "reports"
-    ]
+    router_tree = ast.parse((ROOT / "src/petrol_station_app/routers/reports.py").read_text(encoding="utf-8"))
+    assert not [node for node in ast.walk(router_tree) if isinstance(node, ast.ImportFrom) and node.module == "reports"]
+    application_tree = ast.parse((ROOT / "src/petrol_station_app/report_application_service.py").read_text(encoding="utf-8"))
+    report_imports = [node for node in ast.walk(application_tree) if isinstance(node, ast.ImportFrom) and node.module == "reports"]
     assert len(report_imports) == 1
     assert [name.name for name in report_imports[0].names] == ["generate_reports"]
 
@@ -664,3 +662,77 @@ def test_production_code_does_not_depend_on_deleted_app_private_implementations(
         for node in ast.walk(tree):
             if isinstance(node, ast.ImportFrom) and node.module in {"app", "petrol_station_app.app"}:
                 assert all(not alias.name.startswith("_") for alias in node.names), path.name
+
+
+# --- 第 5 项：Router -> Application Service 边界护栏 ---
+
+
+def test_application_and_workflow_services_have_no_http_dependency():
+    """Business orchestration must remain executable without FastAPI/Starlette."""
+    service_paths = [
+        path for path in _source_modules()
+        if path.name.endswith("_service.py") or path.name in {"smart_import.py", "manual_supplement_service.py"}
+    ]
+    forbidden = {"fastapi", "starlette"}
+    offenders = []
+    for path in service_paths:
+        tree = _module_tree(path)
+        for node in ast.walk(tree):
+            if isinstance(node, ast.ImportFrom) and node.module and node.module.split(".")[0] in forbidden:
+                offenders.append(path.name)
+            elif isinstance(node, ast.Import) and any(alias.name.split(".")[0] in forbidden for alias in node.names):
+                offenders.append(path.name)
+    assert not offenders, f"services must not import HTTP framework types: {sorted(set(offenders))}"
+
+
+def test_routers_delegate_business_composition_to_application_services():
+    """The previously router-owned workflows must not creep back into adapters."""
+    forbidden_by_router = {
+        "business_days.py": {
+            "build_dashboard_summary", "build_operational_analytics", "ManualSupplementWriteService",
+            "OrderRecordQueryService", "build_supplement_requirements", "assemble_report_input",
+        },
+        "imports.py": {
+            "OrderImportWorkflowService", "OrderImportQueryService", "ShiftReportImportService",
+            "ReferenceImportService", "create_preview", "load_preview", "parse_customer_reference",
+        },
+        "customers.py": {"AnalyticsQueryService", "CustomerMetricsService", "CustomerFollowupService"},
+        "analytics.py": {"AnalyticsQueryService"},
+        "reports.py": {"generate_reports", "ReportBatchWorkflowService", "ReportBatchQueryService"},
+        "system.py": {"BusinessDayWorkflowService", "StationDataQueryService", "StationSettingsService"},
+    }
+    for filename, forbidden in forbidden_by_router.items():
+        names = _imported_module_names(_module_tree(SRC / "routers" / filename))
+        source = (SRC / "routers" / filename).read_text(encoding="utf-8")
+        for symbol in forbidden:
+            assert symbol not in source, f"{filename} must delegate {symbol} to an application service"
+        assert "Repository" not in " ".join(names), filename
+
+
+def test_retired_router_business_helpers_are_absent():
+    """No compatibility forwards: canonicalization and payload assembly live in services."""
+    retired = {
+        "business_days.py": {
+            "_business_day_payload", "_business_day_report_payload", "_payment_preview",
+            "_canonicalize_non_oil_data", "_canonicalize_price_detail_data", "_dashboard_payload",
+            "get_shift_payload",
+        },
+        "imports.py": {"_business_day_summary", "_smart_import_public_item", "_copy_smart_import_source"},
+    }
+    for filename, symbols in retired.items():
+        definitions = {
+            node.name for node in _module_tree(SRC / "routers" / filename).body
+            if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        }
+        assert not definitions & symbols, f"{filename} retains retired business helpers: {definitions & symbols}"
+
+
+def test_no_central_application_service_facade_was_added():
+    forbidden = {"service.py", "http_handlers.py", "application_service.py"}
+    assert not [path for path in SRC.iterdir() if path.name in forbidden]
+    application_services = list(SRC.glob("*_application_service.py"))
+    assert {path.name for path in application_services} >= {
+        "business_day_application_service.py", "customer_application_service.py",
+        "order_import_application_service.py", "report_application_service.py",
+        "station_application_service.py",
+    }
