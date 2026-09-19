@@ -1,14 +1,28 @@
 let uploadId = null;
 let activeBusinessDate = null;
-// F12：对象级修订号，随保存请求携带做 CAS，避免过期编辑静默覆盖。
-const supplementRevisions = {};
 let currentShiftRevision = 0;
-function rememberSupplementRevision(supplement) {
-  if (supplement && supplement.category) supplementRevisions[supplement.category] = supplement.revision;
+// return_oil 修订状态独立于历史补录编辑器：绑定当前站点与主业务日，
+// 从主业务日 payload 更新，保存期间防重复提交，晚到响应不得污染新上下文。
+const returnOilRevision = { station: "", date: "", revision: 0, saving: false, generation: 0 };
+
+function activeStationName() {
+  return (window.PetrolAppBridge && typeof window.PetrolAppBridge.getStationName === "function" && window.PetrolAppBridge.getStationName()) || "";
 }
-function supplementRevision(category) {
-  // 首次创建也必须参与 CAS：读取时不存在即修订号 0。
-  return Object.prototype.hasOwnProperty.call(supplementRevisions, category) ? supplementRevisions[category] : 0;
+
+function syncReturnOilRevision(payload) {
+  const station = activeStationName();
+  const date = payload && payload.business_date ? payload.business_date : "";
+  if (returnOilRevision.station !== station || returnOilRevision.date !== date) {
+    returnOilRevision.generation += 1;
+    returnOilRevision.saving = false;
+    const button = document.getElementById("save-return-oil-supplement");
+    if (button) button.disabled = false;
+  }
+  returnOilRevision.station = station;
+  returnOilRevision.date = date;
+  if (!returnOilRevision.saving) {
+    returnOilRevision.revision = Number(payload && payload.supplements && payload.supplements.return_oil && payload.supplements.return_oil.revision) || 0;
+  }
 }
 let latestSummary = null;
 let latestBusinessDayPayload = null;
@@ -16,7 +30,6 @@ let activeChartDetail = "oil";
 let activeSegment = { type: null, index: null };
 let chartDetailTrigger = null;
 let activeTrendSeries = "volume";
-let priceDetailRows = [];
 let shiftDraftTimer = null;
 let stationSettings = null;
 let shiftConfirmedBy = {};
@@ -30,6 +43,15 @@ let stationSettingsSaving = false;
 // 切站代次：每次发起站点切换自增，切站期间返回的旧站点响应一律作废，
 // 避免旧请求晚到后覆盖新站点界面（慢请求/连续切站场景）。
 let stationSwitchEpoch = 0;
+// 业务日请求代次：每次发起业务日数据加载自增；同一站点内快速切换业务日时，
+// 上一次业务的在途主请求与子请求一律作废。
+let dayRequestEpoch = 0;
+
+function beginDayRequestEpoch() {
+  dayRequestEpoch += 1;
+  return dayRequestEpoch;
+}
+
 // 切换互斥：进行中拒绝并发切换，防止两个 PUT 乱序提交与渲染。
 let stationSwitchInFlight = false;
 let stationSwitchTarget = "";
@@ -271,9 +293,15 @@ async function selectPreviewBusinessDate(businessDate) {
     restoreDaySelector();
     return false;
   }
+  // 本次切日意图代次：守卫通过后即确立，便于识别已被更新选择取代的在途请求。
+  const epoch = stationSwitchEpoch;
+  const dayEpoch = beginDayRequestEpoch();
+  const attemptStale = () => epoch !== stationSwitchEpoch || dayEpoch !== dayRequestEpoch;
   try {
-    const loaded = await loadDashboardDay(businessDate);
+    const loaded = await loadDashboardDay(businessDate, dayEpoch);
     if (!loaded) {
+      // 过期成功/过期失败都会返回 false：已被更新的选择取代时静默退出，不恢复下拉。
+      if (attemptStale()) return false;
       // 切站期间旧响应被作废：切换未发生，恢复下拉显示。
       restoreDaySelector();
       return false;
@@ -281,6 +309,8 @@ async function selectPreviewBusinessDate(businessDate) {
     window.dispatchEvent(new CustomEvent("petrol:business-day-changed", { detail: { businessDate } }));
     return true;
   } catch (error) {
+    // 本请求已被更新的选择取代：过期错误静默退出，不得恢复下拉或重载旧日而干扰新加载。
+    if (attemptStale()) return false;
     // 渲染在提交业务日之前抛错：旧业务日仍未提交、保持有效，先恢复下拉。
     restoreDaySelector();
     // 渲染可能已部分执行（内存状态与 DOM 已被改写）：重新加载旧业务日，
@@ -1069,9 +1099,17 @@ async function loadDashboardDays() {
   const select = el("business-day-select");
   if (!select && !globalNavMounted()) return [];
   const epoch = stationSwitchEpoch;
-  const payload = await fetchJson("/api/business-days");
-  // 切站后到达的旧响应：作废，不覆盖新站点界面（返回 null 由调用方静默放弃）。
-  if (epoch !== stationSwitchEpoch) return null;
+  const dayEpoch = beginDayRequestEpoch();
+  let payload;
+  try {
+    payload = await fetchJson("/api/business-days");
+    // 切站或更新的业务日请求已发出：旧响应作废，不覆盖当前界面（返回 null 由调用方静默放弃）。
+    if (epoch !== stationSwitchEpoch || dayEpoch !== dayRequestEpoch) return null;
+  } catch (error) {
+    // 过期请求的失败同样静默退出，不得清空/污染当前界面或误报刷新失败。
+    if (epoch !== stationSwitchEpoch || dayEpoch !== dayRequestEpoch) return null;
+    throw error;
+  }
   const days = payload.days || [];
   // 重建选项后让下拉显示与当前数据保持一致，否则浏览器默认选中第一项，
   // 会出现“下拉显示 A 日、页面数据还是 B 日”的脱节。
@@ -1094,12 +1132,17 @@ async function loadCurrentDashboard() {
     if (days === null) return null; // 切站在途：旧响应已作废，由新一次的加载接管界面
     const navState = globalNavState();
     const current = navState ? navState.activeBusinessDate : el("business-day-select")?.value;
-    if (days.length) await loadDashboardDay(current || days[0].business_date);
-    else renderDashboardPayload(null);
+    if (days.length) return await loadDashboardDay(current || days[0].business_date);
+    if (activeBusinessDate && window.PetrolSupplementEditor?.guardNavigation
+        && !(await window.PetrolSupplementEditor.guardNavigation())) return false;
+    renderDashboardPayload(null);
     return true;
   } catch {
-    // 旧请求失败不得清空新站点界面。
+    // loadDashboardDays/loadDashboardDay 内部已把过期失败降级为静默；
+    // 能走到这里的只有“仍属当前站点”的新鲜失败，才允许清空并报告。
     if (epoch !== stationSwitchEpoch) return null;
+    if (window.PetrolSupplementEditor?.guardNavigation
+        && !(await window.PetrolSupplementEditor.guardNavigation())) return false;
     renderDashboardPayload(null);
     return false;
   }
@@ -1192,6 +1235,8 @@ async function switchActiveStation(name) {
       // 只有切换请求本身失败才回退下拉：此时服务端仍是原站点。
       revertStationSelect();
       setStationSwitchStatus("error", `站点切换失败：${error.message}`);
+      // 补录编辑器若因用户选择“放弃修改”刚清空，应重新加载原站点原日期，避免停在空白不可保存状态。
+      if (window.PetrolSupplementEditor && window.PetrolSupplementEditor.refreshCurrent) window.PetrolSupplementEditor.refreshCurrent();
       return;
     }
     // 服务端已是新站点；此后的渲染或数据刷新失败都不再回退站点归属，只提示手动刷新。
@@ -1202,6 +1247,18 @@ async function switchActiveStation(name) {
     } catch (error) {
       try { updateGlobalNav({ activeStation: name, stationName: name }); } catch (ignored) { /* 外壳未挂载时保持现状 */ }
       setStationSwitchStatus("warning", `已切换到站点 ${name}，但界面刷新失败，请手动刷新页面。`);
+    }
+    // 即使新旧站点使用同一个业务日，也必须作废旧站点的在途回罐保存。
+    returnOilRevision.generation += 1;
+    returnOilRevision.saving = false;
+    returnOilRevision.station = "";
+    returnOilRevision.date = "";
+    returnOilRevision.revision = 0;
+    const returnOilButton = el("save-return-oil-supplement");
+    if (returnOilButton) returnOilButton.disabled = false;
+    // 站点已切换：补录编辑器整体重置（同业务日也可能换了站点数据）。
+    if (window.PetrolSupplementEditor && typeof window.PetrolSupplementEditor.resetForStation === "function") {
+      window.PetrolSupplementEditor.resetForStation(name);
     }
     resetAnalyticsForStationSwitch();
     const results = [await loadCurrentDashboard(), await loadImportBatches(), await loadReportHistory()];
@@ -1217,18 +1274,37 @@ async function switchActiveStation(name) {
   }
 }
 
-async function loadDashboardDay(value) {
+async function loadDashboardDay(value, dayEpochArg) {
   if (!value) return false;
+  if (activeBusinessDate && value !== activeBusinessDate && window.PetrolSupplementEditor && window.PetrolSupplementEditor.guardNavigation
+      && !(await window.PetrolSupplementEditor.guardNavigation())) {
+    updateGlobalNav({ activeBusinessDate });
+    return false;
+  }
   const epoch = stationSwitchEpoch;
-  const payload = await fetchJson(`/api/business-days/${encodeURIComponent(value)}?include_analytics=false`);
-  // 切站后到达的旧站点响应：作废，保持新站点界面不被覆盖。
-  if (epoch !== stationSwitchEpoch) return false;
+  // 新一次业务日加载：作废上一次业务在途的主请求与子请求（同站点快速切日场景）。
+  // 调用方已自建代次时沿用之，避免同一意图被自身重复作废旧请求。
+  const dayEpoch = dayEpochArg === undefined ? beginDayRequestEpoch() : dayEpochArg;
+  const stale = () => epoch !== stationSwitchEpoch || dayEpoch !== dayRequestEpoch;
+  let payload;
+  try {
+    payload = await fetchJson(`/api/business-days/${encodeURIComponent(value)}?include_analytics=false`);
+    // 切站或业务日已切换：旧响应作废，保持当前界面不被覆盖。
+    if (stale()) return false;
+  } catch (error) {
+    // 过期请求的失败静默退出：不得恢复下拉、不得重载旧日，以免作废更新的选择。
+    if (stale()) return false;
+    throw error;
+  }
   renderDashboardPayload(payload);
-  const shiftLoaded = await loadShiftForBusinessDay(value);
-  const supplementsLoaded = await loadManualSupplements(value);
-  if (shiftLoaded === false || supplementsLoaded === false) {
-    // 主数据已渲染（新业务日生效）；交接班/补录刷新失败按部分刷新提示。
-    showToast("warning", `业务日 ${value} 已切换，但交接班或补录数据刷新失败，请重新选择该业务日。`);
+  // 每次 await 后复核主流程代次；子请求一律继承本次主请求的代次，
+  // 不得在子请求入口再读取届时的全局代次（否则旧日流程会“借用”新日代次）。
+  if (stale()) return false;
+  const shiftLoaded = await loadShiftForBusinessDay(value, epoch, dayEpoch);
+  if (stale()) return false;
+  if (shiftLoaded === false) {
+    // 主数据已渲染（新业务日生效）；交接班刷新失败按部分刷新提示（补录由编辑器自行管理）。
+    showToast("warning", `业务日 ${value} 已切换，但交接班数据刷新失败，请重新选择该业务日。`);
   }
   return true;
 }
@@ -1243,6 +1319,10 @@ function renderDashboardPayload(payload) {
     activeBusinessDate = null;
     latestSummary = null;
     latestBusinessDayPayload = null;
+    syncReturnOilRevision(null);
+    if (window.PetrolSupplementEditor && typeof window.PetrolSupplementEditor.setMainBusinessDate === "function") {
+      window.PetrolSupplementEditor.setMainBusinessDate(null, true);
+    }
     updateGlobalNav({ activeBusinessDate: "" });
     return;
   }
@@ -1254,9 +1334,14 @@ function renderDashboardPayload(payload) {
   // 渲染成功后才提交业务日：上述任一步抛错时 activeBusinessDate 仍是旧值，
   // selectPreviewBusinessDate 的 catch 才能正确恢复下拉与状态。
   uploadId = nextUploadId;
+  // 仅主业务日真正变化时通知补录编辑器重置；同日刷新保留用户正在查看的补录日期。
+  const dayChanged = payload.business_date !== activeBusinessDate;
   activeBusinessDate = payload.business_date;
+  syncReturnOilRevision(payload);
+  if (window.PetrolSupplementEditor && typeof window.PetrolSupplementEditor.setMainBusinessDate === "function") {
+    window.PetrolSupplementEditor.setMainBusinessDate(payload.business_date, dayChanged);
+  }
   updateGlobalNav({ activeBusinessDate: payload.business_date });
-  if (el("supplement-business-date")) el("supplement-business-date").value = payload.business_date;
 }
 
 function formatNumber(value) {
@@ -1921,12 +2006,15 @@ function renderHistorySection(section, payload) {
     return;
   }
 
-  target.appendChild(headingBlock("修正与补充数据", "请只在有明确凭据时补录，保存后需要重新核对并生成报表。"));
-  if (el("supplement-business-date")) el("supplement-business-date").value = payload.business_date;
-  loadManualSupplements(payload.business_date);
+  // 进入历史业务日的修正区 = 明确的用户导航意图：通知补录编辑器切换并加载该日期。
+  if (window.PetrolSupplementEditor && typeof window.PetrolSupplementEditor.selectDate === "function") {
+    window.PetrolSupplementEditor.selectDate(payload.business_date);
+  }
 }
 
 async function openHistoricalBusinessDay(date, section) {
+  if (window.PetrolSupplementEditor?.guardNavigation
+      && !(await window.PetrolSupplementEditor.guardNavigation())) return false;
   var requestToken = ++historyDetailRequestToken;
   var list = el("business-day-history-list");
   var detail = el("history-day-detail");
@@ -2025,20 +2113,6 @@ function renderSourceBatches(batches) {
   }).join("");
 }
 
-function renderManualSupplement(supplement) {
-  rememberSupplementRevision(supplement);
-  const data = supplement?.data || {};
-  if (el("non-oil-cash-amount")) el("non-oil-cash-amount").value = data.cash_amount ?? "";
-  if (el("non-oil-payment-method")) el("non-oil-payment-method").value = data.payment_method || "现金";
-  if (el("non-oil-recorded-by")) el("non-oil-recorded-by").value = supplement?.recorded_by || "";
-  if (el("non-oil-reason")) el("non-oil-reason").value = supplement?.reason || "";
-  const status = el("non-oil-supplement-status");
-  if (!status) return;
-  status.textContent = supplement
-    ? `已保存：${supplement.updated_at || ""}，补录人 ${supplement.recorded_by || "未填写"}。`
-    : "当前业务日尚未补录非油品现金/POS金额。";
-}
-
 function escapeAttribute(value) {
   return String(value ?? "").replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
 }
@@ -2109,11 +2183,16 @@ async function loadStationSettings() {
   try {
     const payload = await fetchJson("/api/settings/station");
     renderStationSettings(payload.settings);
+    if (window.PetrolSupplementEditor && window.PetrolSupplementEditor.syncInitialStation) {
+      window.PetrolSupplementEditor.syncInitialStation(stationSettings && stationSettings.active_station || "");
+    }
     renderStationSwitcher(payload.settings);
     await loadStationList();
+    return true;
   } catch (error) {
     const status = el("station-settings-status");
     if (status) status.textContent = `读取配置失败：${error.message}`;
+    return Boolean(stationSettings && stationSettings.active_station);
   }
 }
 
@@ -2388,112 +2467,6 @@ async function rebuildOrderBusinessDays() {
   }
 }
 
-function emptyPriceDetailRow() {
-  return { oil: "92#", unit_price: "", today_volume: "", previous_volume: "", traffic_count: "", cumulative_tons: "" };
-}
-
-function renderPriceDetailSupplement(supplement) {
-  rememberSupplementRevision(supplement);
-  const rows = supplement?.data?.rows;
-  priceDetailRows = Array.isArray(rows) ? rows.map((row) => ({ ...emptyPriceDetailRow(), ...row })) : [];
-  if (el("price-detail-recorded-by")) el("price-detail-recorded-by").value = supplement?.recorded_by || "";
-  if (el("price-detail-reason")) el("price-detail-reason").value = supplement?.reason || "";
-  const status = el("price-detail-supplement-status");
-  if (status) {
-    status.textContent = supplement
-      ? `已保存 ${priceDetailRows.length} 条明细：${supplement.updated_at || ""}，补录人 ${supplement.recorded_by || "未填写"}。`
-      : "未补录时，销售日报会明确标注“待录入”，不会伪造客户快报明细。";
-  }
-  renderPriceDetailRows();
-}
-
-function renderPriceDetailRows() {
-  const target = el("price-detail-rows");
-  if (!target) return;
-  if (typeof window !== "undefined" && window.PetrolPriceDetailRows && window.PetrolPriceDetailRows.render(priceDetailRows)) return;
-  if (!priceDetailRows.length) {
-    target.innerHTML = `<p class="field-hint">尚无明细行。请依据客户快报或经核对的单价明细新增。</p>`;
-    return;
-  }
-  target.innerHTML = `<div class="price-detail-head"><span>油品</span><span>单价</span><span>今日销量(L)</span><span>前日销量(L)</span><span>车流量</span><span>累计吨数</span><span></span></div>${priceDetailRows.map((row, index) => `<div class="price-detail-row">
-    <select data-price-detail-field="oil" data-price-detail-index="${index}"><option value="92#"${row.oil === "92#" ? " selected" : ""}>92#</option><option value="95#"${row.oil === "95#" ? " selected" : ""}>95#</option><option value="0#"${row.oil === "0#" ? " selected" : ""}>0#</option></select>
-    ${["unit_price", "today_volume", "previous_volume", "traffic_count", "cumulative_tons"].map((field) => `<input data-price-detail-field="${field}" data-price-detail-index="${index}" type="number" step="0.01" inputmode="decimal" value="${escapeAttribute(row[field])}" />`).join("")}
-    <button type="button" class="ghost-button" data-remove-price-detail-index="${index}">删除</button>
-  </div>`).join("")}`;
-}
-
-async function savePriceDetailSupplement() {
-  const businessDate = el("supplement-business-date")?.value || activeBusinessDate;
-  if (!businessDate) throw new Error("请先选择业务日。");
-  if (!priceDetailRows.length) throw new Error("请至少新增一条快报单价明细。");
-  const required = ["unit_price", "today_volume", "previous_volume", "traffic_count", "cumulative_tons"];
-  const incomplete = priceDetailRows.find((row) => required.some((field) => row[field] === "" || row[field] == null));
-  if (incomplete) throw new Error("请完整填写每条快报明细的单价、销量、车流量和累计吨数。");
-  const rows = priceDetailRows.map((row) => ({
-    oil: row.oil,
-    unit_price: Number(row.unit_price),
-    today_volume: Number(row.today_volume),
-    previous_volume: Number(row.previous_volume),
-    traffic_count: Number(row.traffic_count),
-    cumulative_tons: Number(row.cumulative_tons),
-  }));
-  const payload = await fetchJson(`/api/business-days/${encodeURIComponent(businessDate)}/supplements/price_detail`, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      data: { rows },
-      recorded_by: el("price-detail-recorded-by")?.value.trim() || "",
-      reason: el("price-detail-reason")?.value.trim() || "",
-      expected_revision: supplementRevision("price_detail"),
-    }),
-  });
-  renderPriceDetailSupplement(payload.supplement);
-  setMessage("success", `${businessDate} 的快报单价明细已保存，后续销售日报会使用该明细。`);
-  showToast("success", `${businessDate} 的快报单价明细已保存。`);
-}
-
-async function loadManualSupplements(businessDate) {
-  if (!businessDate) return true;
-  const epoch = stationSwitchEpoch;
-  // 切换业务日/站点后旧修订号不再有效，清空后按服务端返回值重建。
-  Object.keys(supplementRevisions).forEach((key) => delete supplementRevisions[key]);
-  try {
-    const payload = await fetchJson(`/api/business-days/${encodeURIComponent(businessDate)}/supplements`);
-    // 切站在途：作废，不写入新站点界面。
-    if (epoch !== stationSwitchEpoch) return null;
-    Object.values(payload.supplements || {}).forEach((item) => rememberSupplementRevision(item));
-    renderManualSupplement(payload.supplements?.non_oil);
-    renderPriceDetailSupplement(payload.supplements?.price_detail);
-    return true;
-  } catch {
-    if (epoch !== stationSwitchEpoch) return null;
-    renderManualSupplement(null);
-    renderPriceDetailSupplement(null);
-    return false;
-  }
-}
-
-async function saveNonOilSupplement() {
-  const businessDate = el("supplement-business-date")?.value || activeBusinessDate;
-  const amount = el("non-oil-cash-amount")?.value;
-  if (!businessDate) throw new Error("请先选择业务日。");
-  if (amount === "" || amount == null) throw new Error("请填写非油品现金/POS金额；未知金额请暂不保存。");
-  const payload = await fetchJson(`/api/business-days/${encodeURIComponent(businessDate)}/supplements/non_oil`, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      data: { cash_amount: Number(amount), payment_method: el("non-oil-payment-method")?.value || "现金" },
-      recorded_by: el("non-oil-recorded-by")?.value.trim() || "",
-      reason: el("non-oil-reason")?.value.trim() || "",
-      expected_revision: supplementRevision("non_oil"),
-    }),
-  });
-  renderManualSupplement(payload.supplement);
-  if (businessDate === activeBusinessDate) await loadDashboardDay(businessDate);
-  setMessage("success", `${businessDate} 的非油品补录已保存，后续生成报表会自动使用该口径。`);
-  showToast("success", `${businessDate} 的非油品补录已保存。`);
-}
-
 function applyShiftPayload(payload) {
   if (!payload) return;
   if (payload.revision !== undefined) currentShiftRevision = Number(payload.revision) || 0;
@@ -2510,18 +2483,21 @@ function applyShiftPayload(payload) {
   }));
 }
 
-async function loadShiftForBusinessDay(businessDate) {
+async function loadShiftForBusinessDay(businessDate, epochArg, dayEpochArg) {
   if (!businessDate) return true;
-  const epoch = stationSwitchEpoch;
+  // 继承所属主请求的代次；独立调用时才读取当前代次。
+  const epoch = epochArg === undefined ? stationSwitchEpoch : epochArg;
+  const dayEpoch = dayEpochArg === undefined ? dayRequestEpoch : dayEpochArg;
+  const stale = () => epoch !== stationSwitchEpoch || dayEpoch !== dayRequestEpoch;
   try {
     const payload = await fetchJson(`/api/shifts/${encodeURIComponent(businessDate)}`);
-    // 切站在途：作废，避免旧站点班报数据写入新站点界面。
-    if (epoch !== stationSwitchEpoch) return null;
+    // 切站或业务日已切换：作废，避免旧站点/旧业务日班报写入当前界面。
+    if (stale()) return null;
     applyShiftPayload(payload);
     renderShiftReportPanel();
     return true;
   } catch (error) {
-    if (epoch !== stationSwitchEpoch) return null;
+    if (stale()) return null;
     // 业务日尚无班报（404）是正常状态，不算刷新失败；其余失败交由调用方提示。
     return Boolean(error && error.status === 404);
   }
@@ -4509,7 +4485,6 @@ function resetAnalyticsForStationSwitch() {
   renderAnalyticsCustomerListMessage("站点已切换", "客户名单已清空，正在读取新站点数据。");
 }
 
-
 async function loadReportHistory() {
   const epoch = stationSwitchEpoch;
   try {
@@ -4951,6 +4926,13 @@ async function saveReturnOilSupplement() {
     showFeedback("请先选择业务日后再保存。", "error");
     return;
   }
+  // 修订号只绑定当前站点与主业务日；历史补录日期加载不会改动它。
+  const station = activeStationName();
+  if (returnOilRevision.date !== activeBusinessDate || returnOilRevision.station !== station) {
+    showFeedback("回罐补录上下文已变化，请刷新业务日后再保存。", "error");
+    return;
+  }
+  if (returnOilRevision.saving) return; // 保存期间避免重复提交
   const rows = [["92#", el("return-oil-92")?.value], ["95#", el("return-oil-95")?.value], ["0#", el("return-oil-0")?.value]]
     .filter(([, value]) => value !== "" && value != null)
     .map(([oil, value]) => ({ oil, liters: Number(value) }));
@@ -4958,26 +4940,45 @@ async function saveReturnOilSupplement() {
     showFeedback("回罐升数存在非法数值，请检查后再保存。", "error");
     return;
   }
-  const payload = await fetchJson(`/api/business-days/${encodeURIComponent(activeBusinessDate)}/supplements/return_oil`, {
-    method: "PUT",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({
-      data: {
-        rows,
-        cash_actual: nullableNumber(el("shift-cash-actual")?.value),
-        handover_person: el("shift-handover-person")?.value.trim() || "",
-        note: el("shift-handover-note")?.value.trim() || "",
-      },
-      recorded_by: el("return-oil-recorded-by")?.value.trim() || "",
-      reason: "回罐与交接补录",
-      expected_revision: supplementRevision("return_oil"),
-    }),
-  });
-  rememberSupplementRevision(payload.supplement);
-  showFeedback("已保存", "success");
-  showToast("success", "回罐与交接补录已保存。");
-  logOperation("保存回罐补录", `${activeBusinessDate} 分油品回罐 ${rows.length} 条`);
-  await loadDashboardDay(activeBusinessDate);
+  const saveDate = activeBusinessDate;
+  const saveGeneration = returnOilRevision.generation;
+  const expectedRevision = returnOilRevision.revision;
+  const saveCurrent = () => returnOilRevision.generation === saveGeneration
+    && returnOilRevision.date === saveDate && activeBusinessDate === saveDate
+    && returnOilRevision.station === station && activeStationName() === station;
+  returnOilRevision.saving = true;
+  const button = el("save-return-oil-supplement");
+  if (button) button.disabled = true;
+  try {
+    const payload = await window.PetrolStationAPI.request(`/api/business-days/${encodeURIComponent(saveDate)}/supplements/return_oil`, {
+      method: "PUT",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        data: {
+          rows,
+          cash_actual: nullableNumber(el("shift-cash-actual")?.value),
+          handover_person: el("shift-handover-person")?.value.trim() || "",
+          note: el("shift-handover-note")?.value.trim() || "",
+        },
+        recorded_by: el("return-oil-recorded-by")?.value.trim() || "",
+        reason: "回罐与交接补录",
+        expected_revision: expectedRevision,
+      }),
+    });
+    if (!saveCurrent()) return;
+    returnOilRevision.revision = Number(payload && payload.supplement && payload.supplement.revision) || 0;
+    showFeedback("已保存", "success");
+    showToast("success", "回罐与交接补录已保存。");
+    logOperation("保存回罐补录", `${saveDate} 分油品回罐 ${rows.length} 条`);
+    await loadDashboardDay(saveDate);
+  } catch (error) {
+    if (saveCurrent()) showFeedback(`补录保存失败：${error && error.message ? error.message : "请稍后重试。"}`, "error");
+  } finally {
+    if (saveCurrent()) {
+      returnOilRevision.saving = false;
+      if (button) button.disabled = false;
+    }
+  }
 }
 
 async function persistShiftDraft() {
@@ -5161,9 +5162,14 @@ function bindEvents() {
     }
     const historySection = event.target.closest("[data-history-section]");
     if (historySection && historicalBusinessDayPayload) {
+      if (historySection.dataset.historySection !== "corrections" && !el("history-correction-tools")?.hidden
+          && window.PetrolSupplementEditor?.guardNavigation
+          && !(await window.PetrolSupplementEditor.guardNavigation())) return;
       renderHistorySection(historySection.dataset.historySection, historicalBusinessDayPayload);
     }
     if (event.target.closest("#history-back")) {
+      if (window.PetrolSupplementEditor?.guardNavigation
+          && !(await window.PetrolSupplementEditor.guardNavigation())) return;
       historyDetailRequestToken += 1;
       historicalBusinessDayPayload = null;
       el("history-day-detail").hidden = true;
@@ -5196,10 +5202,7 @@ function bindEvents() {
     if (event.target.closest("#add-station")) addStation().catch((error) => setStationManageStatus(`新增站点失败：${error.message}`));
     const deleteStationButton = event.target.closest("[data-delete-station]");
     if (deleteStationButton) deleteStation(deleteStationButton.dataset.deleteStation);
-    if (event.target.closest("#save-non-oil-supplement")) saveNonOilSupplement().catch((error) => {
-      setMessage("error", error.message);
-      toastError("补录保存失败：", error);
-    });
+    // 补录保存按钮由 Vue 编辑器自身处理（含禁用与错误提示），app.js 不再介入。
     if (event.target.closest("#save-station-settings")) {
       withButtonLoading(el("save-station-settings"), saveStationSettings).catch((error) => {
         const status = el("station-settings-status");
@@ -5248,19 +5251,7 @@ function bindEvents() {
       settingsMapRows(removeSettingsMap.dataset.removeSettingsMap, stationSettings[key]);
       markStationSettingsDirty();
     }
-    if (event.target.closest("#add-price-detail-row")) {
-      priceDetailRows.push(emptyPriceDetailRow());
-      renderPriceDetailRows();
-    }
-    if (event.target.closest("#save-price-detail-supplement")) savePriceDetailSupplement().catch((error) => {
-      setMessage("error", error.message);
-      toastError("快报明细保存失败：", error);
-    });
-    const removePriceDetail = event.target.closest("[data-remove-price-detail-index]");
-    if (removePriceDetail) {
-      priceDetailRows.splice(Number(removePriceDetail.dataset.removePriceDetailIndex), 1);
-      renderPriceDetailRows();
-    }
+    // 快报明细行的增删改与保存全部由 Vue 补录编辑器管理。
     const segment = event.target.closest("[data-segment-index]");
     if (segment) {
       // 扇区/排行行点击：高亮该项并联动抽屉；再次点击同一项取消选中恢复全量
@@ -5319,10 +5310,7 @@ function bindEvents() {
         toastError("班报确认失败：", error);
       });
     }
-    if (event.target.closest("#save-return-oil-supplement")) saveReturnOilSupplement().catch((error) => {
-      setShiftFeedback(`补录保存失败：${error.message}`, "error");
-      toastError("补录保存失败：", error);
-    });
+    if (event.target.closest("#save-return-oil-supplement")) saveReturnOilSupplement();
     if (event.target.closest("#save-tank-entry")) saveTankEntry();
   });
   document.addEventListener("input", (event) => {
@@ -5331,10 +5319,7 @@ function bindEvents() {
       if (row) row[event.target.dataset.tankField] = event.target.value;
       scheduleShiftDraftSave();
     }
-    if (event.target.matches("[data-price-detail-field]")) {
-      const row = priceDetailRows[Number(event.target.dataset.priceDetailIndex)];
-      if (row) row[event.target.dataset.priceDetailField] = event.target.value;
-    }
+    // 快报明细行输入由 Vue 补录编辑器 v-model 管理。
     if (event.target.matches("[data-settings-map]") && stationSettings) {
       const key = event.target.dataset.settingsMap === "gun" ? "gun_map" : "tank_map";
       const row = stationSettings[key]?.[Number(event.target.dataset.settingsIndex)];
@@ -5413,8 +5398,7 @@ function bindEvents() {
   window.addEventListener("pagehide", () => {
     if (smartImportPreview && !smartImportCommitted && !smartImportCommitting) cancelSmartImportPreview();
   });
-  const supplementBusinessDate = el("supplement-business-date");
-  if (supplementBusinessDate) supplementBusinessDate.addEventListener("change", (event) => loadManualSupplements(event.target.value));
+  // 补录日期 change 与保存按钮均由 Vue 补录编辑器内部处理。
   document.addEventListener("change", (event) => {
     if (event.target.matches("#business-day-boundary, #density-92, #density-95, #density-0, #tank-difference-threshold, #settings-payment-mapping, [data-settings-map]")) markStationSettingsDirty();
   });
@@ -5422,11 +5406,23 @@ function bindEvents() {
 
 bindEvents();
 renderShiftReportPanel();
+// 补录编辑器保存成功后的联动：刷新主业务日（汇总/工作流步骤可能随补录变化）。
+if (window.PetrolSupplementEditor && typeof window.PetrolSupplementEditor.setOnSaved === "function") {
+  window.PetrolSupplementEditor.setOnSaved((date) => {
+    if (date && date === activeBusinessDate) return loadDashboardDay(date);
+    return Promise.resolve();
+  });
+}
 updateClock();
 setInterval(updateClock, 1000);
 checkHealth();
-loadCurrentDashboard();
-loadReportHistory();
-loadOperationLogs();
-refreshHubBadges();
-loadStationSettings();
+loadStationSettings().then((ready) => {
+  if (!ready) {
+    showToast("error", "站点配置读取失败，请刷新页面重试。业务数据尚未加载。");
+    return;
+  }
+  loadCurrentDashboard();
+  loadReportHistory();
+  loadOperationLogs();
+  refreshHubBadges();
+});

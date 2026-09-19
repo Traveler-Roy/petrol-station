@@ -206,27 +206,7 @@
             <div id="history-attention-app" hidden aria-live="polite"></div>
             <div id="history-detail-content"></div>
             <section id="history-correction-tools" class="module-card reference-import" aria-label="修正与补充数据" hidden>
-              <div class="panel-heading"><h2>修正与补充数据</h2><span>仅补齐订单无法推导的业务数据；所有修改都保留操作人和原因。</span></div>
-              <div class="reference-import-controls supplement-controls">
-                <label>业务日<input id="supplement-business-date" type="date" /></label>
-                <label>非油品现金/POS金额<input id="non-oil-cash-amount" type="number" min="0" step="0.01" inputmode="decimal" placeholder="如 891.70" /></label>
-                <label>收款方式<select id="non-oil-payment-method"><option value="现金">现金</option><option value="富友">富友</option><option value="易宝">易宝</option><option value="会员卡">会员卡</option><option value="电汇">电汇</option></select></label>
-                <label>补录人<input id="non-oil-recorded-by" type="text" placeholder="姓名或工号" /></label>
-                <label>补录依据<input id="non-oil-reason" type="text" placeholder="POS班结单号、核对说明" /></label>
-                <button id="save-non-oil-supplement" class="secondary-button" type="button">保存非油品补录</button>
-              </div>
-              <p id="non-oil-supplement-status" class="field-hint">选择业务日后读取已保存的补录记录。</p>
-              <div class="supplement-detail">
-                <div class="panel-heading"><h3>快报单价明细</h3><span>订单明细无法可靠复原时再填写。</span></div>
-                <div id="price-detail-rows" class="price-detail-rows"></div>
-                <div class="reference-import-controls supplement-controls">
-                  <button id="add-price-detail-row" class="secondary-button" type="button">新增明细行</button>
-                  <label>补录人<input id="price-detail-recorded-by" type="text" placeholder="姓名或工号" /></label>
-                  <label>补录依据<input id="price-detail-reason" type="text" placeholder="客户快报、核对说明" /></label>
-                  <button id="save-price-detail-supplement" class="secondary-button" type="button">保存快报明细补录</button>
-                </div>
-                <p id="price-detail-supplement-status" class="field-hint">未补录时，销售日报会明确标注“待录入”。</p>
-              </div>
+              <div id="supplement-editor-app"></div>
             </section>
           </section>
           <div class="legacy-history-targets" hidden>
@@ -328,11 +308,11 @@
     <script src="/api.js?v=20260918-api1"></script>
     <script src="/report-preview.js?v=20260910-handover-flow1"></script>
     <script src="/vue-runtime.js?v=20260916-vue-runtime1"></script>
+    <script src="/supplement-editor.js?v=20260919-vue-supplement2"></script>
     <script src="/global-navigation.js?v=20260916-vue-nav1"></script>
     <script src="/settings-basic-form.js?v=20260915-vue-settings3"></script>
     <script src="/station-management-list.js?v=20260915-vue-settings1"></script>
     <script src="/settings-map-rows.js?v=20260915-vue-settings2"></script>
-    <script src="/price-detail-rows.js?v=20260915-vue-today3"></script>
     <script src="/smart-import-preview-list.js?v=20260915-vue-import1"></script>
     <script src="/smart-import-results.js?v=20260915-vue-import2"></script>
     <script src="/help-page.js?v=20260914-vue-help1"></script>
@@ -370,6 +350,6 @@
     <script src="/operation-log.js?v=20260915-vue-settings4"></script>
     <script src="/customer-lookup-results.js?v=20260915-vue-customer10"></script>
     <script src="/report-history-list.js?v=20260915-vue-history6"></script>
-    <script src="/app.js?v=20260914-customer-ops2"></script>
+    <script src="/app.js?v=20260919-vue-supplement2"></script>
   </body>
 </html>

@@ -176,7 +176,7 @@ def test_smart_import_refresh_selects_latest_imported_day():
 def test_today_dashboard_explicitly_skips_legacy_analytics_payload():
     js = (STATIC / "app.js").read_text(encoding="utf-8")
 
-    load_day = js.split("async function loadDashboardDay(value)", 1)[1].split("function ", 1)[0]
+    load_day = js.split("async function loadDashboardDay(", 1)[1].split("function ", 1)[0]
     assert "?include_analytics=false" in load_day
 
 
@@ -647,12 +647,13 @@ def test_settings_view_includes_operation_log_section():
 
 def test_report_management_keeps_manual_non_oil_supplement_as_a_secondary_workflow():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
-    js = (STATIC / "app.js").read_text(encoding="utf-8")
+    editor = (STATIC.parents[2] / "frontend" / "supplement-editor.js").read_text(encoding="utf-8")
 
-    assert 'id="save-non-oil-supplement"' in html
-    assert 'id="supplement-business-date"' in html
-    assert "function saveNonOilSupplement" in js
-    assert "/supplements/non_oil" in js
+    assert 'id="supplement-editor-app"' in html
+    assert 'id="save-non-oil-supplement"' in editor
+    assert 'id="supplement-business-date"' in editor
+    assert 'saveSupplement("non_oil")' in editor
+    assert '/supplements/${category}' in editor
 
 
 def test_today_switches_from_workflow_to_completed_visual_results():
@@ -1344,18 +1345,139 @@ def test_station_switch_invalidates_in_flight_responses_via_epoch():
     bump_at = body.index("stationSwitchEpoch += 1;")
     refresh_at = body.index("await loadCurrentDashboard(),")
     assert bump_at < refresh_at
-    # 业务日列表/单日、班报、补录、导入记录、报表历史的成功与失败分支都要作废晚到的旧响应。
-    assert js.count("if (epoch !== stationSwitchEpoch) return null;") >= 6
+    # 独立业务日代次：业务日列表与单日加载都要自增，且先于各自请求发出。
+    days_body = js.split("async function loadDashboardDays", 1)[1].split("async function loadCurrentDashboard", 1)[0]
     day_body = js.split("async function loadDashboardDay", 1)[1].split("function renderDashboardPayload", 1)[0]
-    assert "if (epoch !== stationSwitchEpoch) return false;" in day_body
-    assert "if (days === null) return null;" in js, "stale day list must be propagated as null"
-    # 旧请求以失败结束时也不得清空/污染新站点界面。
+    assert days_body.index("beginDayRequestEpoch();") < days_body.index("await fetchJson(\"/api/business-days\")")
+    assert "beginDayRequestEpoch()" in day_body
+    assert "if (stale()) return false;" in day_body
+    # 主请求与班报子请求复核双代次；补录由 Vue 编辑器独立管理。
+    assert js.count("const stale = () =>") >= 2, "day and shift requests must define stale checks"
+    # 过期请求的失败同样静默退出：主请求失败分支也必须复核代次（含 catch）。
+    assert days_body.count("return null;") >= 2, "stale list response AND stale list failure must both exit quietly"
+    assert day_body.count("if (stale()) return false;") >= 2, "stale day response AND stale day failure must both exit quietly"
+    # 旧请求以失败结束时也不得清空/污染界面。
     dashboard_body = js.split("async function loadCurrentDashboard", 1)[1].split("function renderFirstUseImportCard", 1)[0]
     dashboard_catch = dashboard_body.split("} catch", 1)[1]
-    assert "epoch !== stationSwitchEpoch" in dashboard_catch, "stale failure must not wipe the new station UI"
+    assert "epoch !== stationSwitchEpoch" in dashboard_catch, "stale failure must not wipe the UI"
     imports_body = js.split("async function loadImportBatches", 1)[1].split("function renderImportBatches", 1)[0]
     imports_catch = imports_body.split("} catch", 1)[1]
     assert "epoch !== stationSwitchEpoch" in imports_catch, "stale failure must not write errors into the new station page"
+
+
+def test_supplement_editor_owns_history_correction_form():
+    html = (STATIC / "index.html").read_text(encoding="utf-8")
+    js = (STATIC / "app.js").read_text(encoding="utf-8")
+    editor = (STATIC.parents[2] / "frontend" / "supplement-editor.js").read_text(encoding="utf-8")
+
+    # 补录区域是明确的 Vue 挂载点，index.html 不再保留原生表单。
+    assert 'id="supplement-editor-app"' in html
+    assert 'src="/supplement-editor.js' in html
+    correction = html.split('id="history-correction-tools"', 1)[1].split("</section>", 1)[0]
+    assert 'id="supplement-editor-app"' in correction
+    assert 'id="save-non-oil-supplement"' not in correction, "native form must be removed from index.html"
+    # app.js 不再实现/调用补录加载、保存、渲染与修订号管理。
+    for legacy in (
+        "loadManualSupplements", "saveNonOilSupplement", "savePriceDetailSupplement",
+        "renderManualSupplement", "renderPriceDetailSupplement", "renderPriceDetailRows",
+        "supplementRevisions", "supplementContext", "supplementRequestEpoch",
+        "syncSupplementSaveState", "resetSupplementContext",
+    ):
+        assert legacy not in js, f"app.js must not keep legacy supplement implementation: {legacy}"
+    # app.js 只通过编辑器公共接口通知上下文事件。
+    assert "PetrolSupplementEditor.setMainBusinessDate" in js
+    assert "PetrolSupplementEditor.resetForStation" in js
+    assert "PetrolSupplementEditor.selectDate" in js
+    assert "PetrolSupplementEditor.setOnSaved" in js
+    assert "return loadDashboardDay(date);" in js, "saved-hook must return the refresh Promise"
+    boot = js.split("checkHealth();", 1)[1]
+    assert boot.index("loadStationSettings().then") < boot.index("loadCurrentDashboard();")
+    assert "PetrolSupplementEditor.syncInitialStation" in js
+    assert "PetrolSupplementEditor.guardNavigation" in js
+    assert "registerDraftGuard(guardNavigation)" in editor
+    assert 'addEventListener?.("beforeunload"' in editor
+    # 编辑器组件保存门槛：日期、数据、修订号同源且非加载/失败/保存中。
+    gate = editor.split("function canSave()", 1)[1].split("function clearData", 1)[0]
+    assert "state.selectedDate === state.loadedDate" in gate
+    assert "!state.loading" in gate
+    assert "!state.loadError" in gate
+    assert "!state.saving" in gate
+    # GET 竞态：AbortController 之外仍保留代次复核；被取代的旧响应不得修改组件。
+    assert "AbortController" in editor
+    assert "seq === requestSeq" in editor
+    assert "if (!isCurrent(mySeq, date, station)) {" in editor
+    assert "if (mySeq === requestSeq) syncInitialStation(currentStation());" in editor
+    # PUT 竞态：响应返回时复核站点、日期与代次。
+    assert "mySave !== saveSeq" in editor
+    assert "isCurrent(myRequest, date, station)" in editor
+
+
+def test_return_oil_revision_is_independent_of_history_supplement_editor():
+    js = (STATIC / "app.js").read_text(encoding="utf-8")
+    editor = (STATIC.parents[2] / "frontend" / "supplement-editor.js").read_text(encoding="utf-8")
+
+    # return_oil 修订状态独立：绑定站点与主业务日，从历史补录编辑器分离。
+    assert 'const returnOilRevision = { station: "", date: "", revision: 0, saving: false, generation: 0 };' in js
+    assert "syncReturnOilRevision(payload);" in js
+    body = js.split("async function saveReturnOilSupplement", 1)[1].split("\nasync function ", 1)[0]
+    assert "returnOilRevision.revision" in body
+    assert "expected_revision: expectedRevision" in body
+    assert "returnOilRevision.saving" in body
+    # 保存期间切日/切站的晚到响应不得修改当前界面。
+    assert "returnOilRevision.generation === saveGeneration" in body
+    assert "returnOilRevision.date === saveDate && activeBusinessDate === saveDate" in body
+    assert "returnOilRevision.station === station && activeStationName() === station" in body
+    # 历史补录编辑器完全不接触 return_oil。
+    assert "return_oil" not in editor
+
+
+def test_supplement_editor_load_failure_and_recovery_contract():
+    editor = (STATIC.parents[2] / "frontend" / "supplement-editor.js").read_text(encoding="utf-8")
+
+    # 加载失败：清除/隔离旧数据，保持保存不可用；成功后恢复。
+    assert "state.loadError = error?.message" in editor
+    assert "clearData();" in editor.split("catch (error) {", 1)[1]
+    # 同日刷新不重置用户选择；真正切换/站点变化才重置。
+    assert "if (state.selectedDate === date && !state.saving && !state.dirty) return loadSupplements(date);" in editor
+    assert "state.selectedDate = date || \"\";" in editor
+
+
+def test_partial_refresh_warning_reachable_on_subrequest_failure():
+    js = (STATIC / "app.js").read_text(encoding="utf-8")
+    day_body = js.split("async function loadDashboardDay", 1)[1].split("function renderDashboardPayload", 1)[0]
+
+    # 班报/补录加载以布尔返回：普通接口失败必须能触发“部分刷新失败”警告；404（无班报）不算失败。
+    assert "shiftLoaded === false" in day_body
+    assert "loadManualSupplements" not in day_body, "supplement loading moved to the Vue editor"
+    shift_body = js.split("async function loadShiftForBusinessDay", 1)[1].split("function renderSummary", 1)[0]
+    assert "error.status === 404" in shift_body
+
+
+def test_stale_day_errors_exit_without_restoring():
+    js = (STATIC / "app.js").read_text(encoding="utf-8")
+    body = js.split("async function selectPreviewBusinessDate", 1)[1].split("async function showView", 1)[0]
+    catch_body = body.split("} catch (error) {", 1)[1]
+
+    # 错误恢复前先检查本次切日是否仍是最新意图；过期错误静默退出。
+    assert "if (attemptStale()) return false;" in catch_body
+    assert catch_body.index("attemptStale()") < catch_body.index("restoreDaySelector();")
+    # 过期成功/过期失败返回 false 的分支同样先判过期，不得恢复下拉。
+    loaded_branch = body.split("if (!loaded)", 1)[1].split("window.dispatchEvent", 1)[0]
+    assert "if (attemptStale()) return false;" in loaded_branch
+
+
+def test_sub_requests_inherit_parent_day_epoch():
+    js = (STATIC / "app.js").read_text(encoding="utf-8")
+    day_body = js.split("async function loadDashboardDay", 1)[1].split("function renderDashboardPayload", 1)[0]
+
+    # 班报子请求继承主请求代次；补录加载由 Vue 编辑器独立管理。
+    assert "loadShiftForBusinessDay(value, epoch, dayEpoch)" in day_body
+    assert "loadManualSupplements" not in day_body
+    # 每次 await 后复核主流程代次：主响应、渲染后、班报后。
+    assert day_body.count("if (stale()) return false;") >= 3
+    fn = js.split("async function loadShiftForBusinessDay", 1)[1].split("\nasync function ", 1)[0]
+    assert "epochArg === undefined ? stationSwitchEpoch : epochArg" in fn
+    assert "dayEpochArg === undefined ? dayRequestEpoch : dayEpochArg" in fn
 
 
 def test_station_switch_mutex_serializes_concurrent_switches():
@@ -1382,16 +1504,6 @@ def test_failed_day_switch_restores_previous_day_content():
     assert "await loadDashboardDay(activeBusinessDate);" in catch_body
     assert "restoreDaySelector();" in catch_body
     assert "toastError(\"业务日切换失败：\"" in catch_body
-
-
-def test_partial_refresh_warning_reachable_on_subrequest_failure():
-    js = (STATIC / "app.js").read_text(encoding="utf-8")
-    day_body = js.split("async function loadDashboardDay", 1)[1].split("function renderDashboardPayload", 1)[0]
-
-    # 班报/补录加载以布尔返回：普通接口失败必须能触发“部分刷新失败”警告；404（无班报）不算失败。
-    assert "shiftLoaded === false || supplementsLoaded === false" in day_body
-    shift_body = js.split("async function loadShiftForBusinessDay", 1)[1].split("function renderSummary", 1)[0]
-    assert "error.status === 404" in shift_body
 
 
 def test_dashboard_payload_commits_business_date_only_after_render():
@@ -1472,7 +1584,9 @@ def test_static_assets_bump_cache_buster_for_report_preview():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     assert html.count("v=20260905-audit-remediation1") == 1
     assert html.count("v=20260910-handover-flow1") == 2
-    assert html.count("v=20260914-customer-ops2") == 3
+    assert html.count("v=20260914-customer-ops2") == 2
+    assert 'src="/app.js?v=20260919-vue-supplement2"' in html
+    assert 'src="/supplement-editor.js?v=20260919-vue-supplement2"' in html
 
 
 def test_report_preview_table_ref_does_not_dereference_stale_active_block():
@@ -1890,16 +2004,18 @@ def test_unified_toast_feedback_and_button_loading_states():
     ]:
         assert text in js
 
-    # 关键操作均叠加 toast（原位提示保留）
+    # 关键操作均叠加 toast（原位提示保留）；补录成功提示由 Vue 编辑器负责。
     for text in [
         "showToast(messageType, message)",
         'showToast("success", message)',
-        'showToast("success", `${businessDate} 的非油品补录已保存。',
         'showToast("success", "站点配置已保存。")',
         'showToast("success", `${activeBusinessDate} 班报已确认。',
         "toastError(",
     ]:
         assert text in js
+    editor = (STATIC.parents[2] / "frontend" / "supplement-editor.js").read_text(encoding="utf-8")
+    assert '${date} 的非油品补录已保存。' in editor
+    assert 'showToast("success", isNonOil' in editor
 
     # 异步主按钮 loading 态
     for text in [
