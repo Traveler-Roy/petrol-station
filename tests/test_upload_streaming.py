@@ -33,6 +33,13 @@ class ChunkedUpload:
         return chunk
 
 
+class CancelledUpload(ChunkedUpload):
+    async def read(self, size: int) -> bytes:
+        assert size == app_module.UPLOAD_CHUNK_SIZE
+        self.read_sizes.append(size)
+        raise asyncio.CancelledError("simulated upload cancellation")
+
+
 def test_upload_spooling_reads_fixed_chunks_and_hashes_incrementally(
     tmp_path, monkeypatch
 ):
@@ -75,6 +82,20 @@ def test_batch_staging_removes_prior_files_when_the_second_read_fails(
     second = ChunkedUpload(b"second", fail_after=0, filename="second.xlsx")
 
     with pytest.raises(OSError, match="interruption"):
+        asyncio.run(app_module._stage_upload_batch([first, second]))
+
+    assert list((upload_root / "tmp").iterdir()) == []
+
+
+def test_batch_staging_removes_all_files_when_the_second_read_is_cancelled(
+    tmp_path, monkeypatch
+):
+    upload_root = Path(tmp_path) / "uploads"
+    monkeypatch.setattr(app_module, "uploads_dir", lambda: upload_root)
+    first = ChunkedUpload(b"first", filename="first.xlsx")
+    second = CancelledUpload(b"", filename="second.xlsx")
+
+    with pytest.raises(asyncio.CancelledError, match="cancellation"):
         asyncio.run(app_module._stage_upload_batch([first, second]))
 
     assert list((upload_root / "tmp").iterdir()) == []

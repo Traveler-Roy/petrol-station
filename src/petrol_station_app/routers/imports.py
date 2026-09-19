@@ -55,6 +55,7 @@ async def _spool_upload(file: UploadFile, suffix: str) -> tuple[Path, str, int]:
     target = tmp_dir / f"{uuid4().hex}{suffix}"
     digest = sha256()
     byte_count = 0
+    completed = False
     try:
         with target.open("wb") as stream:
             while True:
@@ -64,10 +65,11 @@ async def _spool_upload(file: UploadFile, suffix: str) -> tuple[Path, str, int]:
                 digest.update(chunk)
                 byte_count += len(chunk)
                 stream.write(chunk)
-    except Exception:
-        target.unlink(missing_ok=True)
-        raise
-    return target, digest.hexdigest(), byte_count
+        completed = True
+        return target, digest.hexdigest(), byte_count
+    finally:
+        if not completed:
+            target.unlink(missing_ok=True)
 
 
 async def _staged_upload(file: UploadFile) -> StagedUpload:
@@ -85,13 +87,15 @@ def _discard_staged_uploads(uploads: list[StagedUpload]) -> None:
 async def _stage_upload_batch(files: list[UploadFile]) -> list[StagedUpload]:
     """Stage a complete request or remove every temporary file on failure."""
     uploads: list[StagedUpload] = []
+    completed = False
     try:
         for file in files:
             uploads.append(await _staged_upload(file))
-    except Exception:
-        _discard_staged_uploads(uploads)
-        raise
-    return uploads
+        completed = True
+        return uploads
+    finally:
+        if not completed:
+            _discard_staged_uploads(uploads)
 
 
 def _raise_import_error(exc: ImportApplicationError) -> None:
