@@ -272,6 +272,29 @@ def test_order_import_application_service_keeps_per_file_results_and_conflict_se
     assert rejected.value.status_code == 400
 
 
+def test_order_import_service_discards_staged_files_when_request_is_rejected(tmp_path):
+    staged_path = tmp_path / "rejected-before-import.xlsx"
+    staged_path.write_bytes(b"temporary upload")
+    upload = StagedUpload(
+        staged_path.name,
+        staged_path,
+        sha256(staged_path.read_bytes()).hexdigest(),
+        staged_path.stat().st_size,
+    )
+
+    with pytest.raises(ImportApplicationError) as rejected:
+        OrderImportApplicationService().import_orders(
+            "测试站",
+            [upload],
+            replace_conflicts=True,
+            confirm_replacement_impact=False,
+            replacement_reason="",
+        )
+
+    assert rejected.value.status_code == 422
+    assert not staged_path.exists()
+
+
 def test_smart_import_service_requires_date_acknowledgement_before_writing(tmp_path):
     station = f"智能日期服务-{uuid4().hex}"
     order = _order_upload(tmp_path / "orders.xlsx", "2026-07-24")

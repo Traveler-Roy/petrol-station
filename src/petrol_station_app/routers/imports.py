@@ -76,6 +76,24 @@ async def _staged_upload(file: UploadFile) -> StagedUpload:
     return StagedUpload(file.filename, path, file_hash, byte_count)
 
 
+def _discard_staged_uploads(uploads: list[StagedUpload]) -> None:
+    """Remove request-owned temporary files that were not handed to a service."""
+    for upload in uploads:
+        upload.path.unlink(missing_ok=True)
+
+
+async def _stage_upload_batch(files: list[UploadFile]) -> list[StagedUpload]:
+    """Stage a complete request or remove every temporary file on failure."""
+    uploads: list[StagedUpload] = []
+    try:
+        for file in files:
+            uploads.append(await _staged_upload(file))
+    except Exception:
+        _discard_staged_uploads(uploads)
+        raise
+    return uploads
+
+
 def _raise_import_error(exc: ImportApplicationError) -> None:
     raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
@@ -100,9 +118,14 @@ async def import_order_files(
     confirm_replacement_impact: bool = Form(False),
     replacement_reason: str = Form(""),
 ) -> dict:
-    uploads = [await _staged_upload(file) for file in files]
-    station_name = (station or "").strip() or active_station(require_explicit=True)
     try:
+        station_name = (station or "").strip() or active_station(require_explicit=True)
+        _imports.validate_order_import_request(
+            replace_conflicts=replace_order_conflicts,
+            confirm_replacement_impact=confirm_replacement_impact,
+            replacement_reason=replacement_reason,
+        )
+        uploads = await _stage_upload_batch(files)
         return _imports.import_orders(
             station_name,
             uploads,
@@ -120,9 +143,9 @@ async def import_shift_report_files(
     station: Optional[str] = Form(None),
     business_date: Optional[str] = Form(None),
 ) -> dict:
-    uploads = [await _staged_upload(file) for file in files]
-    station_name = (station or "").strip() or active_station(require_explicit=True)
     try:
+        station_name = (station or "").strip() or active_station(require_explicit=True)
+        uploads = await _stage_upload_batch(files)
         return _imports.import_shift_reports(
             station_name, uploads, (business_date or "").strip() or None
         )
@@ -134,11 +157,10 @@ async def import_shift_report_files(
 async def import_customer_references(
     business_date: str = Form(...), files: list[UploadFile] = File(...)
 ) -> dict:
-    uploads = [await _staged_upload(file) for file in files]
     try:
-        return _imports.import_references(
-            active_station(require_explicit=True), business_date, uploads
-        )
+        station_name = active_station(require_explicit=True)
+        uploads = await _stage_upload_batch(files)
+        return _imports.import_references(station_name, business_date, uploads)
     except ImportApplicationError as exc:
         _raise_import_error(exc)
 
@@ -149,18 +171,20 @@ async def smart_import_preview(
     station: Optional[str] = Form(None),
     expected_business_date: Optional[str] = Form(None),
 ) -> dict:
-    uploads = [await _staged_upload(file) for file in files]
-    station_name = (station or "").strip() or active_station(require_explicit=True)
-    smart_uploads = [
-        SmartImportUpload(
-            item.filename or "upload.xlsx", item.path, item.file_hash, item.byte_count
-        )
-        for item in uploads
-    ]
     try:
-        return _smart_imports.preview(
-            station_name, expected_business_date, smart_uploads
-        )
+        station_name = (station or "").strip() or active_station(require_explicit=True)
+        expected_date = _smart_imports.validate_preview_request(expected_business_date)
+        uploads = await _stage_upload_batch(files)
+        smart_uploads = [
+            SmartImportUpload(
+                item.filename or "upload.xlsx",
+                item.path,
+                item.file_hash,
+                item.byte_count,
+            )
+            for item in uploads
+        ]
+        return _smart_imports.preview(station_name, expected_date, smart_uploads)
     except SmartImportWorkflowError as exc:
         _raise_smart_import_error(exc)
 

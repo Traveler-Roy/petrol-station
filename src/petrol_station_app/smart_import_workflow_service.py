@@ -86,21 +86,29 @@ class SmartImportWorkflowService:
             )
         }
 
+    @staticmethod
+    def validate_preview_request(expected_business_date: str | None) -> str | None:
+        expected = (expected_business_date or "").strip() or None
+        if expected and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", expected):
+            raise SmartImportWorkflowError("当前业务日格式无效。", 422)
+        return expected
+
+    @staticmethod
+    def _discard_staged_uploads(uploads: list[SmartImportUpload]) -> None:
+        for upload in uploads:
+            upload.path.unlink(missing_ok=True)
+
     def preview(
         self,
         station_name: str,
         expected_business_date: str | None,
         uploads: list[SmartImportUpload],
     ) -> dict:
-        ensure_runtime_dirs()
-        expected = (expected_business_date or "").strip() or None
-        if expected and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", expected):
-            for upload in uploads:
-                upload.path.unlink(missing_ok=True)
-            raise SmartImportWorkflowError("当前业务日格式无效。", 422)
-        boundary = str(StationSettingsService().get()["business_day_boundary"])
-        incoming = [(item.filename or "upload.xlsx", item.path) for item in uploads]
         try:
+            ensure_runtime_dirs()
+            expected = self.validate_preview_request(expected_business_date)
+            boundary = str(StationSettingsService().get()["business_day_boundary"])
+            incoming = [(item.filename or "upload.xlsx", item.path) for item in uploads]
             hashes = {item.file_hash for item in uploads}
             manifest = create_preview(
                 incoming,
@@ -110,8 +118,7 @@ class SmartImportWorkflowService:
                 expected_business_date=expected,
             )
         finally:
-            for _, path in incoming:
-                path.unlink(missing_ok=True)
+            self._discard_staged_uploads(uploads)
         files = manifest["files"]
         order_dates = sorted(
             {
