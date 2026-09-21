@@ -180,7 +180,7 @@ class BusinessDayApplicationService:
         )
         state = BusinessDayQueryService().state(station_name, business_date)
         requirements = build_supplement_requirements(
-            workbook, summary, shift_report, supplements, shift
+            workbook, summary, shift_report, supplements, shift, station_name=station_name
         )
         return {
             "business_date": business_date,
@@ -230,7 +230,7 @@ class BusinessDayApplicationService:
                 }
             )
         return {
-            "boundary": str(StationSettingsService().get()["business_day_boundary"]),
+            "boundary": str(StationSettingsService().runtime_settings_for_station(station_name)["business_day_boundary"]),
             "days": days,
         }
 
@@ -294,7 +294,7 @@ class BusinessDayApplicationService:
     def shift_payload(
         self, station_name: str, business_date: str, saved: dict | None = None
     ) -> dict:
-        template = default_shift_input(StationSettingsService().get())
+        template = default_shift_input(StationSettingsService().runtime_settings_for_station(station_name))
         saved = saved or ShiftQueryService().for_business_day(
             business_date, station_name, SHIFT_OBJECT_KEY
         )
@@ -463,6 +463,7 @@ class BusinessDayApplicationService:
             shift_report,
             supplements,
             saved,
+            station_name=station_name,
         )
         shift_input = assemble_report_input(
             business_date,

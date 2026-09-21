@@ -72,6 +72,16 @@ def test_station_settings_api_persists_business_day_boundary():
 
         assert response.status_code == 200
         assert response.json()["settings"]["business_day_boundary"] == "07:30"
+        assert {
+            "business_day_boundary",
+            "density",
+            "gun_map",
+            "tank_map",
+            "payment_mapping",
+            "thresholds",
+            "stations",
+            "active_station",
+        } <= response.json()["settings"].keys()
         fetched = client.get("/api/settings/station")
         assert fetched.status_code == 200
         assert fetched.json()["settings"]["business_day_boundary"] == "07:30"

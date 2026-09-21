@@ -33,7 +33,7 @@ def sales_history(business_date: str, station_name: str) -> dict:
     累计吨数仍统计全部更早历史 + 当日，口径自本地最早业务日起算。
     """
     station = station_name
-    density = StationSettingsService().get()["density"]
+    density = StationSettingsService().runtime_settings_for_station(station)["density"]
     prev_date = (datetime.strptime(business_date, "%Y-%m-%d") - timedelta(days=1)).strftime("%Y-%m-%d")
     earlier_days = sorted(
         str(item["business_date"])
@@ -77,7 +77,8 @@ def assemble_report_input(
     extra_shift_input: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Build the shared report input used by preview models and xlsx exports."""
-    shift_input = default_shift_input(StationSettingsService().get())
+    settings = StationSettingsService().runtime_settings_for_station(station)
+    shift_input = default_shift_input(settings)
     shift_input["station_name"] = station
     if mode == "formal" and saved_shift:
         shift_input.update(saved_shift)
@@ -144,13 +145,13 @@ def assemble_report_input(
                 row["returned_liters"] = returned_by_gun[int(gun_no)]
         # 综合班报“罐号”是按油品汇总的系统槽位，不是现场实体罐号。
         # 实体罐始终以站点 tank_map 为骨架，仅叠加同一 (罐号, 品种) 的人工读数。
-        configured_tanks = default_shift_input(StationSettingsService().get())["tank_rows"]
+        configured_tanks = default_shift_input(settings)["tank_rows"]
         saved_tanks = list((saved_shift or {}).get("tank_rows") or [])
         shift_input["tank_rows"] = saved_tanks or configured_tanks
         shift_input["shift_report_tank_reference"] = list(shift_report.get("tanks") or [])
     # 前日销量/增减/累计：预览和正式报表都注入本地历史（累计自本地最早业务日起算）
     shift_input["sales_history"] = sales_history(business_date, station)
-    shift_input["business_day_boundary"] = StationSettingsService().get()["business_day_boundary"]
+    shift_input["business_day_boundary"] = settings["business_day_boundary"]
     shift_input["non_oil_supplement"] = (supplements.get("non_oil") or {}).get("data") or {}
     shift_input["payment_review_supplement"] = (supplements.get("payment_review") or {}).get("data") or {}
     shift_input["system_shift_report_basis"] = bool(shift_report and not return_oil_record and not classified_rows)

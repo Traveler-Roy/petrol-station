@@ -368,6 +368,7 @@ class ManualSupplementService:
                 ShiftQueryService().for_business_day(
                     business_date, station_name, SHIFT_OBJECT_KEY
                 ),
+                station_name=station_name,
             )
             payment_preview = self.payment_preview(
                 workbook, summary, shift_report, supplements

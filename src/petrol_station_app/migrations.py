@@ -11,15 +11,17 @@
 from __future__ import annotations
 
 from datetime import datetime
+import json
 import os
 from pathlib import Path
 import sqlite3
 from uuid import uuid4
 
 from .paths import application_root
+from .station_configuration import validate_station_settings
 
 
-CURRENT_SCHEMA_VERSION = 7
+CURRENT_SCHEMA_VERSION = 8
 
 _MIGRATION_1_SECURITY_TABLES = """
 CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -134,6 +136,76 @@ CREATE INDEX IF NOT EXISTS idx_business_fact_revision_history
     ON business_fact_revisions(station_name, business_date, id DESC);
 """
 
+_MIGRATION_8_STATION_CONFIGURATION_NORMALIZATION = """
+CREATE TABLE IF NOT EXISTS stations (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    station_name TEXT NOT NULL UNIQUE CHECK (length(trim(station_name)) > 0),
+    display_order INTEGER NOT NULL DEFAULT 0 CHECK (display_order >= 0),
+    created_at TEXT NOT NULL
+);
+CREATE INDEX IF NOT EXISTS idx_stations_display_order ON stations(display_order, id);
+
+CREATE TABLE IF NOT EXISTS application_preferences (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    active_station_id INTEGER NOT NULL,
+    updated_at TEXT NOT NULL,
+    FOREIGN KEY(active_station_id) REFERENCES stations(id) ON DELETE RESTRICT
+);
+
+CREATE TABLE IF NOT EXISTS station_config_versions (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    station_id INTEGER NOT NULL,
+    version_no INTEGER NOT NULL CHECK (version_no > 0),
+    effective_at TEXT NOT NULL,
+    created_at TEXT NOT NULL,
+    status TEXT NOT NULL DEFAULT 'published' CHECK (status IN ('published', 'retired')),
+    UNIQUE(station_id, version_no),
+    UNIQUE(station_id, effective_at),
+    FOREIGN KEY(station_id) REFERENCES stations(id) ON DELETE CASCADE
+);
+CREATE INDEX IF NOT EXISTS idx_station_config_versions_effective
+    ON station_config_versions(station_id, effective_at DESC, version_no DESC);
+
+CREATE TABLE IF NOT EXISTS station_business_rules (
+    config_version_id INTEGER PRIMARY KEY,
+    business_day_boundary TEXT NOT NULL CHECK (length(business_day_boundary) = 5),
+    tank_difference_liters REAL NOT NULL CHECK (tank_difference_liters >= 0),
+    FOREIGN KEY(config_version_id) REFERENCES station_config_versions(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS station_fuel_parameters (
+    config_version_id INTEGER NOT NULL,
+    oil TEXT NOT NULL CHECK (length(trim(oil)) > 0),
+    density REAL NOT NULL CHECK (density > 0),
+    PRIMARY KEY(config_version_id, oil),
+    FOREIGN KEY(config_version_id) REFERENCES station_config_versions(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS station_gun_mappings (
+    config_version_id INTEGER NOT NULL,
+    gun_no INTEGER NOT NULL CHECK (gun_no > 0),
+    oil TEXT NOT NULL CHECK (length(trim(oil)) > 0),
+    PRIMARY KEY(config_version_id, gun_no),
+    FOREIGN KEY(config_version_id) REFERENCES station_config_versions(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS station_tank_mappings (
+    config_version_id INTEGER NOT NULL,
+    tank_no INTEGER NOT NULL CHECK (tank_no > 0),
+    oil TEXT NOT NULL CHECK (length(trim(oil)) > 0),
+    PRIMARY KEY(config_version_id, tank_no, oil),
+    FOREIGN KEY(config_version_id) REFERENCES station_config_versions(id) ON DELETE CASCADE
+);
+
+CREATE TABLE IF NOT EXISTS station_payment_mappings (
+    config_version_id INTEGER NOT NULL,
+    source_keyword TEXT NOT NULL CHECK (length(trim(source_keyword)) > 0),
+    payment_method TEXT NOT NULL CHECK (length(trim(payment_method)) > 0),
+    PRIMARY KEY(config_version_id, source_keyword),
+    FOREIGN KEY(config_version_id) REFERENCES station_config_versions(id) ON DELETE CASCADE
+);
+"""
+
 # (目标版本, 描述, 在工作副本上执行的 SQL)
 MIGRATIONS: list[tuple[int, str, str]] = [
     (1, "安全能力：站长 PIN 凭据、安全审计事件、迁移版本表", _MIGRATION_1_SECURITY_TABLES),
@@ -143,11 +215,15 @@ MIGRATIONS: list[tuple[int, str, str]] = [
     (5, "报表生成：来源修订栅栏、生成状态、中断恢复与文件身份", _MIGRATION_5_REPORT_GENERATION_LIFECYCLE),
     (6, "客户运营：跟进、提醒与暂缓记录", _MIGRATION_6_CUSTOMER_FOLLOWUPS),
     (7, "业务追溯：人工补录与班报确认追加式修订链", _MIGRATION_7_BUSINESS_FACT_REVISIONS),
+    (8, "站点配置：站点隔离、版本化业务规则与生效时间", _MIGRATION_8_STATION_CONFIGURATION_NORMALIZATION),
 ]
 
 
 def _apply_version_specific_schema(connection: sqlite3.Connection, version: int) -> None:
     """Apply idempotent ALTERs that SQLite cannot express with IF EXISTS."""
+    if version == 8:
+        _backfill_legacy_station_settings(connection)
+        return
     if version != 5:
         return
     tables = {
@@ -173,6 +249,110 @@ def _apply_version_specific_schema(connection: sqlite3.Connection, version: int)
             connection.execute("ALTER TABLE report_files ADD COLUMN file_size INTEGER NOT NULL DEFAULT -1")
         if "file_sha256" not in columns:
             connection.execute("ALTER TABLE report_files ADD COLUMN file_sha256 TEXT NOT NULL DEFAULT ''")
+
+
+def _legacy_created_at(value: object) -> str:
+    """Use an existing valid update timestamp for auditability, otherwise now."""
+    candidate = str(value or "").strip().replace("T", " ")
+    try:
+        return datetime.strptime(candidate, "%Y-%m-%d %H:%M:%S").strftime("%Y-%m-%d %H:%M:%S")
+    except ValueError:
+        return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
+
+
+def _backfill_legacy_station_settings(connection: sqlite3.Connection) -> None:
+    """Populate v8 tables from the single retained legacy JSON row.
+
+    The legacy JSON had no history. Its one value therefore becomes version 1
+    effective at the earliest representable application timestamp, preserving
+    the pre-upgrade result for every historical lookup. The old table is not
+    changed or removed, so this is safe to rerun and leaves a rollback record.
+    """
+    has_legacy_table = connection.execute(
+        "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'station_settings'"
+    ).fetchone()
+    if not has_legacy_table:
+        return
+    row = connection.execute(
+        "SELECT payload_json, updated_at FROM station_settings WHERE id = 1"
+    ).fetchone()
+    if row is None:
+        return
+    try:
+        settings = validate_station_settings(json.loads(str(row[0])))
+    except (json.JSONDecodeError, TypeError, ValueError):
+        settings = validate_station_settings({})
+    created_at = _legacy_created_at(row[1])
+    station_ids: dict[str, int] = {}
+    for index, station_name in enumerate(settings["stations"]):
+        connection.execute(
+            """
+            INSERT OR IGNORE INTO stations(station_name, display_order, created_at)
+            VALUES (?, ?, ?)
+            """,
+            (station_name, index, created_at),
+        )
+        station = connection.execute(
+            "SELECT id FROM stations WHERE station_name = ?", (station_name,)
+        ).fetchone()
+        if station is None:
+            raise MigrationError("站点配置回填后无法读取站点。")
+        station_id = int(station[0])
+        station_ids[station_name] = station_id
+        existing = connection.execute(
+            "SELECT id FROM station_config_versions WHERE station_id = ? AND version_no = 1",
+            (station_id,),
+        ).fetchone()
+        if existing is not None:
+            continue
+        cursor = connection.execute(
+            """
+            INSERT INTO station_config_versions(station_id, version_no, effective_at, created_at, status)
+            VALUES (?, 1, '0001-01-01 00:00:00', ?, 'published')
+            """,
+            (station_id, created_at),
+        )
+        version_id = int(cursor.lastrowid)
+        connection.execute(
+            """
+            INSERT INTO station_business_rules(config_version_id, business_day_boundary, tank_difference_liters)
+            VALUES (?, ?, ?)
+            """,
+            (
+                version_id,
+                settings["business_day_boundary"],
+                float(settings["thresholds"]["tank_difference_liters"]),
+            ),
+        )
+        connection.executemany(
+            "INSERT INTO station_fuel_parameters(config_version_id, oil, density) VALUES (?, ?, ?)",
+            [(version_id, oil, float(density)) for oil, density in settings["density"].items()],
+        )
+        connection.executemany(
+            "INSERT INTO station_gun_mappings(config_version_id, gun_no, oil) VALUES (?, ?, ?)",
+            [(version_id, int(item["gun_no"]), item["oil"]) for item in settings["gun_map"]],
+        )
+        connection.executemany(
+            "INSERT INTO station_tank_mappings(config_version_id, tank_no, oil) VALUES (?, ?, ?)",
+            [(version_id, int(item["tank_no"]), item["oil"]) for item in settings["tank_map"]],
+        )
+        connection.executemany(
+            """
+            INSERT INTO station_payment_mappings(config_version_id, source_keyword, payment_method)
+            VALUES (?, ?, ?)
+            """,
+            [(version_id, keyword, payment) for keyword, payment in settings["payment_mapping"].items()],
+        )
+    active_id = station_ids.get(settings["active_station"])
+    if active_id is None:
+        raise MigrationError("站点配置回填后缺少活动站点。")
+    connection.execute(
+        """
+        INSERT OR IGNORE INTO application_preferences(id, active_station_id, updated_at)
+        VALUES (1, ?, ?)
+        """,
+        (active_id, created_at),
+    )
 
 
 class MigrationError(RuntimeError):

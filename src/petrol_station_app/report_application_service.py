@@ -95,6 +95,7 @@ class ReportApplicationService:
             shift_report,
             supplements,
             saved_shift,
+            station_name=station_name,
         )
         warnings: list[str] = []
         if report_mode == "formal" and any(

@@ -584,6 +584,41 @@ def test_router_modules_are_independently_importable_and_free_of_sql_or_reposito
                 assert node.func.attr not in _SQL_CALLS, path.name
 
 
+def test_station_settings_router_stays_above_configuration_persistence():
+    """The legacy HTTP shape is an adapter, never a route-level SQL shortcut."""
+    tree = _module_tree(SRC / "routers" / "system.py")
+    imports = [
+        alias.name
+        for node in ast.walk(tree)
+        if isinstance(node, ast.ImportFrom)
+        for alias in node.names
+    ]
+    assert "StationSettingsRepository" not in imports
+    assert not [
+        node
+        for node in ast.walk(tree)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr in _SQL_CALLS
+    ]
+
+
+def test_legacy_station_settings_table_is_isolated_to_configuration_migration_boundary():
+    """No new business/infrastructure code may read the retained JSON table."""
+    allowed = {"database_schema.py", "migrations.py", "station_settings_service.py"}
+    offenders = [
+        path.name
+        for path in _source_modules()
+        if path.name not in allowed
+        and re.search(
+            r"\\b(?:FROM|INTO|UPDATE|TABLE)\\s+(?:IF\\s+(?:NOT\\s+)?EXISTS\\s+)?station_settings\\b",
+            path.read_text(encoding="utf-8"),
+            re.IGNORECASE,
+        )
+    ]
+    assert not offenders, f"Only configuration migration/compatibility code may reference station_settings: {offenders}"
+
+
 def test_domain_routers_do_not_import_private_symbols_from_peer_routers():
     """Shared behavior must use a public application/service API, never router internals."""
     domains = {"system", "imports", "business_days", "reports", "analytics", "customers"}

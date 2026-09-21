@@ -1,142 +1,25 @@
+"""Versioned, station-scoped configuration with a legacy HTTP compatibility view."""
 from __future__ import annotations
 
 import json
-import re
 import sqlite3
+from datetime import datetime
 from typing import Any, Callable
 
 from .database import begin_immediate, connect, now_text
-
-
-DEFAULT_STATION_SETTINGS: dict[str, Any] = {
-    "business_day_boundary": "08:00",
-    "density": {"92#": 0.75, "95#": 0.75, "0#": 0.835},
-    "gun_map": [
-        *[{"gun_no": gun_no, "oil": "92#"} for gun_no in range(1, 13)],
-        *[{"gun_no": gun_no, "oil": "95#"} for gun_no in range(13, 19)],
-        {"gun_no": 19, "oil": "92#"},
-        {"gun_no": 20, "oil": "92#"},
-        {"gun_no": 21, "oil": "0#"},
-        {"gun_no": 22, "oil": "0#"},
-    ],
-    "tank_map": [
-        {"tank_no": 1, "oil": "0#"},
-        {"tank_no": 2, "oil": "92#"},
-        {"tank_no": 3, "oil": "0#"},
-        {"tank_no": 4, "oil": "95#"},
-    ],
-    "payment_mapping": {
-        "现金": "现金",
-        "双屏机": "富友收款",
-        "富友": "富友收款",
-        "会员": "本站会员卡消费",
-        "储值": "本站会员卡消费",
-        "微信": "易宝收款",
-        "支付宝": "易宝收款",
-        "对公": "电汇",
-        "电汇": "电汇",
-        "滴滴": "滴滴",
-        "团油": "团油",
-        "抖音": "抖音",
-        "交行": "交行",
-        "北国": "北国",
-        "返利": "充值返利",
-    },
-    "thresholds": {"tank_difference_liters": 100.0},
-    "stations": ["盈曦建北加油站"],
-    "active_station": "盈曦建北加油站",
-}
-
-GENERATION_SETTING_KEYS = (
-    "business_day_boundary",
-    "density",
-    "gun_map",
-    "tank_map",
-    "payment_mapping",
-    "thresholds",
+from .station_configuration import (
+    BUSINESS_SETTING_KEYS,
+    DEFAULT_STATION_NAME,
+    DEFAULT_STATION_SETTINGS,
+    merged_station_settings,
+    validate_business_settings,
+    validate_station_settings,
 )
 
 
-def merged_station_settings(payload: dict[str, Any] | None = None) -> dict[str, Any]:
-    result = json.loads(json.dumps(DEFAULT_STATION_SETTINGS, ensure_ascii=False))
-    for key, value in (payload or {}).items():
-        if isinstance(value, dict) and isinstance(result.get(key), dict):
-            result[key].update(value)
-        else:
-            result[key] = value
-    density = result.get("density")
-    try:
-        legacy_default = isinstance(density, dict) and density.get("0#") is not None and float(density["0#"]) == 0.84
-    except (TypeError, ValueError):
-        legacy_default = False
-    if legacy_default:
-        density["0#"] = 0.835
-    return result
-
-
-def validate_station_settings(payload: dict[str, Any]) -> dict[str, Any]:
-    if not isinstance(payload, dict):
-        raise ValueError("站点配置必须是对象。")
-    result = merged_station_settings(payload)
-    boundary = str(result.get("business_day_boundary") or "").strip()
-    if not re.fullmatch(r"(?:[01]\d|2[0-3]):[0-5]\d", boundary):
-        raise ValueError("业务日边界必须是 HH:MM 格式。")
-    result["business_day_boundary"] = boundary
-
-    density: dict[str, float] = {}
-    for oil, value in dict(result.get("density") or {}).items():
-        numeric = float(value)
-        if numeric <= 0:
-            raise ValueError("油品密度必须大于 0。")
-        density[str(oil)] = numeric
-    result["density"] = density
-
-    guns: list[dict[str, Any]] = []
-    seen_guns: set[int] = set()
-    for item in list(result.get("gun_map") or []):
-        gun_no = int(item["gun_no"])
-        oil = str(item.get("oil") or "").strip()
-        if gun_no <= 0 or not oil or gun_no in seen_guns:
-            raise ValueError("油枪配置存在空油品、无效枪号或重复枪号。")
-        seen_guns.add(gun_no)
-        guns.append({"gun_no": gun_no, "oil": oil})
-    result["gun_map"] = sorted(guns, key=lambda item: item["gun_no"])
-
-    tanks: list[dict[str, Any]] = []
-    seen_tanks: set[tuple[int, str]] = set()
-    for item in list(result.get("tank_map") or []):
-        tank_no = int(item["tank_no"])
-        oil = str(item.get("oil") or "").strip()
-        identity = (tank_no, oil)
-        if tank_no <= 0 or not oil or identity in seen_tanks:
-            raise ValueError("油罐配置存在空油品、无效罐号或重复油罐。")
-        seen_tanks.add(identity)
-        tanks.append({"tank_no": tank_no, "oil": oil})
-    result["tank_map"] = sorted(tanks, key=lambda item: (item["tank_no"], item["oil"]))
-
-    mapping = {str(key).strip(): str(value).strip() for key, value in dict(result.get("payment_mapping") or {}).items()}
-    if any(not key or not value for key, value in mapping.items()):
-        raise ValueError("支付方式映射不能包含空键或空值。")
-    result["payment_mapping"] = mapping
-
-    thresholds = {str(key): float(value) for key, value in dict(result.get("thresholds") or {}).items()}
-    if any(value < 0 for value in thresholds.values()):
-        raise ValueError("异常阈值不能小于 0。")
-    result["thresholds"] = thresholds
-
-    stations: list[str] = []
-    for item in list(result.get("stations") or []):
-        name = str(item).strip()
-        if name and name not in stations:
-            stations.append(name)
-    if not stations:
-        raise ValueError("站点列表至少需要一个站点。")
-    result["stations"] = stations
-    active_station = str(result.get("active_station") or "").strip()
-    if active_station not in stations:
-        raise ValueError("当前站点必须在站点列表中。")
-    result["active_station"] = active_station
-    return result
+# Kept as a public compatibility name for callers that previously imported it.
+GENERATION_SETTING_KEYS = BUSINESS_SETTING_KEYS
+_EARLIEST_EFFECTIVE_AT = "0001-01-01 00:00:00"
 
 
 class StationSettingsRepository:
@@ -145,17 +28,25 @@ class StationSettingsRepository:
     def __init__(self, connection: sqlite3.Connection):
         self.connection = connection
 
+    def has_versioned_schema(self) -> bool:
+        required = {"stations", "application_preferences", "station_config_versions"}
+        rows = self.connection.execute(
+            "SELECT name FROM sqlite_master WHERE type = 'table'"
+        ).fetchall()
+        return required <= {str(row[0]) for row in rows}
+
+    def enable_foreign_keys(self) -> None:
+        """SQLite applies foreign-key enforcement per connection."""
+        self.connection.execute("PRAGMA foreign_keys = ON")
+
+    # Retained only as a read/fallback adapter for pre-v8 databases. New code
+    # never writes station_settings after the normalized schema is present.
     def payload_json(self) -> str | None:
         row = self.connection.execute("SELECT payload_json FROM station_settings WHERE id = 1").fetchone()
         return str(row["payload_json"]) if row else None
 
-    def mark_reports_for_regeneration(self) -> None:
-        self.connection.execute("UPDATE report_batches SET needs_regeneration = 1 WHERE needs_regeneration = 0")
-
-    def bump_lifecycle_revision(self) -> None:
-        self.connection.execute("UPDATE lifecycle_revision SET revision = revision + 1 WHERE id = 1")
-
     def save(self, payload: dict[str, Any], updated_at: str) -> None:
+        """Legacy-table writer used solely when a caller supplies an unmigrated DB."""
         self.connection.execute(
             """
             INSERT INTO station_settings(id, payload_json, updated_at)
@@ -164,6 +55,215 @@ class StationSettingsRepository:
             """,
             (json.dumps(payload, ensure_ascii=False), updated_at),
         )
+
+    def station_rows(self) -> list[sqlite3.Row]:
+        return self.connection.execute(
+            "SELECT id, station_name, display_order FROM stations ORDER BY display_order, id"
+        ).fetchall()
+
+    def station(self, station_name: str) -> sqlite3.Row | None:
+        return self.connection.execute(
+            "SELECT id, station_name, display_order FROM stations WHERE station_name = ?",
+            (station_name,),
+        ).fetchone()
+
+    def ensure_station(self, station_name: str, display_order: int, created_at: str) -> sqlite3.Row:
+        self.connection.execute(
+            """
+            INSERT OR IGNORE INTO stations(station_name, display_order, created_at)
+            VALUES (?, ?, ?)
+            """,
+            (station_name, display_order, created_at),
+        )
+        self.connection.execute(
+            "UPDATE stations SET display_order = ? WHERE station_name = ?",
+            (display_order, station_name),
+        )
+        row = self.station(station_name)
+        if row is None:
+            raise RuntimeError("站点目录写入后无法读取站点。")
+        return row
+
+    def delete_station(self, station_name: str) -> None:
+        self.connection.execute("DELETE FROM stations WHERE station_name = ?", (station_name,))
+
+    def active_station_name(self) -> str | None:
+        row = self.connection.execute(
+            """
+            SELECT s.station_name
+            FROM application_preferences p
+            JOIN stations s ON s.id = p.active_station_id
+            WHERE p.id = 1
+            """
+        ).fetchone()
+        return str(row["station_name"]) if row else None
+
+    def set_active_station(self, station_id: int, updated_at: str) -> None:
+        self.connection.execute(
+            """
+            INSERT INTO application_preferences(id, active_station_id, updated_at)
+            VALUES (1, ?, ?)
+            ON CONFLICT(id) DO UPDATE SET
+                active_station_id = excluded.active_station_id,
+                updated_at = excluded.updated_at
+            """,
+            (station_id, updated_at),
+        )
+
+    def next_version_number(self, station_id: int) -> int:
+        row = self.connection.execute(
+            "SELECT COALESCE(MAX(version_no), 0) + 1 AS next_version FROM station_config_versions WHERE station_id = ?",
+            (station_id,),
+        ).fetchone()
+        return int(row["next_version"])
+
+    def version_at(self, station_id: int, effective_at: str) -> sqlite3.Row | None:
+        return self.connection.execute(
+            """
+            SELECT id, station_id, version_no, effective_at, created_at, status
+            FROM station_config_versions
+            WHERE station_id = ? AND effective_at = ?
+            """,
+            (station_id, effective_at),
+        ).fetchone()
+
+    def effective_version(self, station_id: int, as_of: str) -> sqlite3.Row | None:
+        return self.connection.execute(
+            """
+            SELECT id, station_id, version_no, effective_at, created_at, status
+            FROM station_config_versions
+            WHERE station_id = ? AND status = 'published' AND effective_at <= ?
+            ORDER BY effective_at DESC, version_no DESC
+            LIMIT 1
+            """,
+            (station_id, as_of),
+        ).fetchone()
+
+    def version_history(self, station_id: int) -> list[sqlite3.Row]:
+        return self.connection.execute(
+            """
+            SELECT version_no, effective_at, created_at, status
+            FROM station_config_versions
+            WHERE station_id = ?
+            ORDER BY effective_at DESC, version_no DESC
+            """,
+            (station_id,),
+        ).fetchall()
+
+    def create_version(
+        self, station_id: int, version_no: int, effective_at: str, created_at: str
+    ) -> int:
+        cursor = self.connection.execute(
+            """
+            INSERT INTO station_config_versions(station_id, version_no, effective_at, created_at, status)
+            VALUES (?, ?, ?, ?, 'published')
+            """,
+            (station_id, version_no, effective_at, created_at),
+        )
+        return int(cursor.lastrowid)
+
+    def insert_business_rules(self, version_id: int, settings: dict[str, Any]) -> None:
+        self.connection.execute(
+            """
+            INSERT INTO station_business_rules(config_version_id, business_day_boundary, tank_difference_liters)
+            VALUES (?, ?, ?)
+            """,
+            (
+                version_id,
+                str(settings["business_day_boundary"]),
+                float(settings["thresholds"]["tank_difference_liters"]),
+            ),
+        )
+
+    def insert_fuel_parameters(self, version_id: int, density: dict[str, float]) -> None:
+        self.connection.executemany(
+            """
+            INSERT INTO station_fuel_parameters(config_version_id, oil, density)
+            VALUES (?, ?, ?)
+            """,
+            [(version_id, oil, float(value)) for oil, value in density.items()],
+        )
+
+    def insert_gun_mappings(self, version_id: int, mappings: list[dict[str, Any]]) -> None:
+        self.connection.executemany(
+            """
+            INSERT INTO station_gun_mappings(config_version_id, gun_no, oil)
+            VALUES (?, ?, ?)
+            """,
+            [(version_id, int(item["gun_no"]), str(item["oil"])) for item in mappings],
+        )
+
+    def insert_tank_mappings(self, version_id: int, mappings: list[dict[str, Any]]) -> None:
+        self.connection.executemany(
+            """
+            INSERT INTO station_tank_mappings(config_version_id, tank_no, oil)
+            VALUES (?, ?, ?)
+            """,
+            [(version_id, int(item["tank_no"]), str(item["oil"])) for item in mappings],
+        )
+
+    def insert_payment_mappings(self, version_id: int, mappings: dict[str, str]) -> None:
+        self.connection.executemany(
+            """
+            INSERT INTO station_payment_mappings(config_version_id, source_keyword, payment_method)
+            VALUES (?, ?, ?)
+            """,
+            [(version_id, keyword, value) for keyword, value in mappings.items()],
+        )
+
+    def business_rules(self, version_id: int) -> sqlite3.Row:
+        row = self.connection.execute(
+            """
+            SELECT business_day_boundary, tank_difference_liters
+            FROM station_business_rules WHERE config_version_id = ?
+            """,
+            (version_id,),
+        ).fetchone()
+        if row is None:
+            raise RuntimeError("配置版本缺少业务规则。")
+        return row
+
+    def fuel_parameters(self, version_id: int) -> list[sqlite3.Row]:
+        return self.connection.execute(
+            "SELECT oil, density FROM station_fuel_parameters WHERE config_version_id = ? ORDER BY oil",
+            (version_id,),
+        ).fetchall()
+
+    def gun_mappings(self, version_id: int) -> list[sqlite3.Row]:
+        return self.connection.execute(
+            "SELECT gun_no, oil FROM station_gun_mappings WHERE config_version_id = ? ORDER BY gun_no",
+            (version_id,),
+        ).fetchall()
+
+    def tank_mappings(self, version_id: int) -> list[sqlite3.Row]:
+        return self.connection.execute(
+            "SELECT tank_no, oil FROM station_tank_mappings WHERE config_version_id = ? ORDER BY tank_no, oil",
+            (version_id,),
+        ).fetchall()
+
+    def payment_mappings(self, version_id: int) -> list[sqlite3.Row]:
+        return self.connection.execute(
+            """
+            SELECT source_keyword, payment_method FROM station_payment_mappings
+            WHERE config_version_id = ? ORDER BY source_keyword
+            """,
+            (version_id,),
+        ).fetchall()
+
+    def mark_reports_for_regeneration(self, station_name: str | None = None) -> None:
+        if station_name is None:
+            self.connection.execute("UPDATE report_batches SET needs_regeneration = 1 WHERE needs_regeneration = 0")
+            return
+        self.connection.execute(
+            """
+            UPDATE report_batches SET needs_regeneration = 1
+            WHERE station_name = ? AND needs_regeneration = 0
+            """,
+            (station_name,),
+        )
+
+    def bump_lifecycle_revision(self) -> None:
+        self.connection.execute("UPDATE lifecycle_revision SET revision = revision + 1 WHERE id = 1")
 
 
 class StationSettingsService:
@@ -184,18 +284,303 @@ class StationSettingsService:
         except (json.JSONDecodeError, TypeError, ValueError):
             return merged_station_settings()
 
+    @staticmethod
+    def _normalise_effective_at(value: str) -> str:
+        candidate = str(value or "").strip().replace("T", " ")
+        try:
+            return datetime.strptime(candidate, "%Y-%m-%d %H:%M:%S").strftime("%Y-%m-%d %H:%M:%S")
+        except ValueError:
+            try:
+                return datetime.strptime(candidate, "%Y-%m-%d %H:%M:%S.%f").strftime("%Y-%m-%d %H:%M:%S.%f")
+            except ValueError as exc:
+                raise ValueError("生效时间必须是 YYYY-MM-DD HH:MM:SS。") from exc
+
+    def _now(self) -> str:
+        return self._normalise_effective_at(self.now())
+
+    def _lookup_now(self) -> str:
+        """Include automatic sub-second versions written during the current second."""
+        current = self._now()
+        return current if "." in current else f"{current}.999999"
+
+    @staticmethod
+    def _business_from_version(
+        repository: StationSettingsRepository, version: sqlite3.Row | None
+    ) -> dict[str, Any]:
+        if version is None:
+            return validate_business_settings({})
+        version_id = int(version["id"])
+        rules = repository.business_rules(version_id)
+        return validate_business_settings(
+            {
+                "business_day_boundary": str(rules["business_day_boundary"]),
+                "density": {str(row["oil"]): float(row["density"]) for row in repository.fuel_parameters(version_id)},
+                "gun_map": [
+                    {"gun_no": int(row["gun_no"]), "oil": str(row["oil"])}
+                    for row in repository.gun_mappings(version_id)
+                ],
+                "tank_map": [
+                    {"tank_no": int(row["tank_no"]), "oil": str(row["oil"])}
+                    for row in repository.tank_mappings(version_id)
+                ],
+                "payment_mapping": {
+                    str(row["source_keyword"]): str(row["payment_method"])
+                    for row in repository.payment_mappings(version_id)
+                },
+                "thresholds": {"tank_difference_liters": float(rules["tank_difference_liters"])},
+            }
+        )
+
+    def _business_for_station(
+        self, repository: StationSettingsRepository, station_name: str, as_of: str
+    ) -> dict[str, Any]:
+        station = repository.station(station_name)
+        if station is None:
+            raise ValueError(f"站点“{station_name}”不存在。")
+        return self._business_from_version(repository, repository.effective_version(int(station["id"]), as_of))
+
+    def _compatibility_settings(
+        self, repository: StationSettingsRepository, as_of: str
+    ) -> dict[str, Any]:
+        rows = repository.station_rows()
+        if not rows:
+            return merged_station_settings()
+        stations = [str(row["station_name"]) for row in rows]
+        active = repository.active_station_name() or stations[0]
+        business = self._business_for_station(repository, active, as_of)
+        return validate_station_settings({**business, "stations": stations, "active_station": active})
+
+    @staticmethod
+    def _write_business_version(
+        repository: StationSettingsRepository,
+        station_id: int,
+        settings: dict[str, Any],
+        effective_at: str,
+        created_at: str,
+        allow_same_second: bool = False,
+    ) -> int:
+        candidate_effective_at = effective_at
+        if repository.version_at(station_id, candidate_effective_at) is not None:
+            if not allow_same_second:
+                raise ValueError("同一站点在同一生效时间只能有一个配置版本。")
+            for microsecond in range(1, 1000000):
+                candidate_effective_at = f"{effective_at}.{microsecond:06d}"
+                if repository.version_at(station_id, candidate_effective_at) is None:
+                    break
+            else:
+                raise ValueError("同一秒内配置保存过于频繁，请指定稍后的生效时间。")
+        version_id = repository.create_version(
+            station_id, repository.next_version_number(station_id), candidate_effective_at, created_at
+        )
+        repository.insert_business_rules(version_id, settings)
+        repository.insert_fuel_parameters(version_id, settings["density"])
+        repository.insert_gun_mappings(version_id, settings["gun_map"])
+        repository.insert_tank_mappings(version_id, settings["tank_map"])
+        repository.insert_payment_mappings(version_id, settings["payment_mapping"])
+        return version_id
+
     def get(self) -> dict[str, Any]:
         with self.connection_factory() as connection:
-            return self._decode(StationSettingsRepository(connection).payload_json())
-
-    def save(self, payload: dict[str, Any]) -> dict[str, Any]:
-        normalized = validate_station_settings(payload)
-        with self.connection_factory() as connection:
-            begin_immediate(connection)
             repository = StationSettingsRepository(connection)
-            previous = self._decode(repository.payload_json())
-            if any(previous.get(key) != normalized.get(key) for key in GENERATION_SETTING_KEYS):
+            if not repository.has_versioned_schema():
+                return self._decode(repository.payload_json())
+            return self._compatibility_settings(repository, self._lookup_now())
+
+    def get_for_station(self, station_name: str, effective_at: str | None = None) -> dict[str, Any]:
+        """Resolve one station's business configuration at an explicit wall-clock time."""
+        as_of = self._normalise_effective_at(effective_at) if effective_at else self._lookup_now()
+        with self.connection_factory() as connection:
+            repository = StationSettingsRepository(connection)
+            if not repository.has_versioned_schema():
+                legacy = self._decode(repository.payload_json())
+                if station_name not in legacy["stations"]:
+                    raise ValueError(f"站点“{station_name}”不存在。")
+                return {key: legacy[key] for key in BUSINESS_SETTING_KEYS}
+            return self._business_for_station(repository, station_name, as_of)
+
+    def runtime_settings_for_station(self, station_name: str) -> dict[str, Any]:
+        """Return a provisioned station's current rules, or static defaults.
+
+        This is for pure calculation helpers that are also used in isolated unit
+        tests before a station has been provisioned. It never borrows another
+        station's saved configuration; request workflows provision their station
+        before invoking business operations.
+        """
+        try:
+            return self.get_for_station(station_name)
+        except ValueError:
+            return validate_business_settings({})
+
+    def legacy_compatible_settings_for_station(self, station_name: str) -> dict[str, Any]:
+        """Resolve a configured station, preserving old free-text import behavior.
+
+        Older import callers may send a station name before it has been added to
+        the configuration directory. That legacy case keeps the former active
+        configuration until the station is explicitly configured; configured
+        stations never fall back to another station's version.
+        """
+        try:
+            return self.get_for_station(station_name)
+        except ValueError:
+            settings = self.get()
+            return {key: settings[key] for key in BUSINESS_SETTING_KEYS}
+
+    def ensure_station(self, station_name: str) -> dict[str, Any]:
+        """Provision a legacy text-addressed station with its own initial version.
+
+        Historical callers can submit a station name before it was added through
+        the settings page. Preserve that entry point by snapshotting the current
+        active configuration once, rather than resolving later work through a
+        different station's configuration.
+        """
+        name = str(station_name or "").strip()
+        if not name:
+            raise ValueError("站点名称不能为空。")
+        current = self._now()
+        with self.connection_factory() as connection:
+            repository = StationSettingsRepository(connection)
+            repository.enable_foreign_keys()
+            if not repository.has_versioned_schema():
+                legacy = self._decode(repository.payload_json())
+                return {key: legacy[key] for key in BUSINESS_SETTING_KEYS}
+            existing = repository.station(name)
+            if existing is not None:
+                return self._business_from_version(
+                    repository, repository.effective_version(int(existing["id"]), self._lookup_now())
+                )
+            begin_immediate(connection)
+            rows = repository.station_rows()
+            active = repository.active_station_name()
+            baseline = (
+                self._business_for_station(repository, active, current)
+                if active is not None and repository.station(active) is not None
+                else validate_business_settings({})
+            )
+            station = repository.ensure_station(name, len(rows), current)
+            self._write_business_version(repository, int(station["id"]), baseline, current, current)
+            return baseline
+
+    def get_for_business_date(self, station_name: str, business_date: str) -> dict[str, Any]:
+        """Resolve the version in force at the end of an ISO business date."""
+        return self.get_for_station(station_name, f"{business_date} 23:59:59.999999")
+
+    def version_history(self, station_name: str) -> list[dict[str, Any]]:
+        with self.connection_factory() as connection:
+            repository = StationSettingsRepository(connection)
+            if not repository.has_versioned_schema():
+                return []
+            station = repository.station(station_name)
+            if station is None:
+                raise ValueError(f"站点“{station_name}”不存在。")
+            return [dict(row) for row in repository.version_history(int(station["id"]))]
+
+    def create_next_version(
+        self, station_name: str, payload: dict[str, Any], effective_at: str | None = None
+    ) -> dict[str, Any]:
+        """Append a business version without changing application preferences."""
+        business = validate_business_settings(payload)
+        current = self._now()
+        effect = self._normalise_effective_at(effective_at) if effective_at else current
+        with self.connection_factory() as connection:
+            repository = StationSettingsRepository(connection)
+            repository.enable_foreign_keys()
+            if not repository.has_versioned_schema():
+                raise RuntimeError("数据库尚未升级到站点配置版本化结构。")
+            begin_immediate(connection)
+            station = repository.station(station_name)
+            if station is None:
+                station = repository.ensure_station(station_name, len(repository.station_rows()), current)
+                if effect > current:
+                    self._write_business_version(
+                        repository, int(station["id"]), validate_business_settings({}), _EARLIEST_EFFECTIVE_AT, current
+                    )
+            previous = repository.effective_version(int(station["id"]), current)
+            previous_business = self._business_from_version(repository, previous)
+            self._write_business_version(
+                repository,
+                int(station["id"]),
+                business,
+                effect,
+                current,
+                allow_same_second=effective_at is None,
+            )
+            if effect <= current and previous_business != business:
+                repository.mark_reports_for_regeneration(station_name)
+                repository.bump_lifecycle_revision()
+        resolved_at = effect if effective_at is not None else f"{current}.999999"
+        return self.get_for_station(station_name, resolved_at)
+
+    save_for_station = create_next_version
+
+    def save(self, payload: dict[str, Any], effective_at: str | None = None) -> dict[str, Any]:
+        """Save the legacy full JSON shape without overwriting a config version."""
+        normalized = validate_station_settings(payload)
+        current = self._now()
+        effect = self._normalise_effective_at(effective_at) if effective_at else current
+        business = {key: normalized[key] for key in BUSINESS_SETTING_KEYS}
+        with self.connection_factory() as connection:
+            repository = StationSettingsRepository(connection)
+            repository.enable_foreign_keys()
+            if not repository.has_versioned_schema():
+                begin_immediate(connection)
+                previous = self._decode(repository.payload_json())
+                if any(previous.get(key) != normalized.get(key) for key in BUSINESS_SETTING_KEYS):
+                    repository.mark_reports_for_regeneration()
+                    repository.bump_lifecycle_revision()
+                repository.save(normalized, current)
+                return normalized
+
+            begin_immediate(connection)
+            existing_rows = repository.station_rows()
+            existing_names = {str(row["station_name"]) for row in existing_rows}
+            previous_active = repository.active_station_name()
+            previous_active_business = (
+                self._business_for_station(repository, previous_active, current)
+                if previous_active in existing_names
+                else validate_business_settings({})
+            )
+            target = normalized["active_station"]
+            for index, name in enumerate(normalized["stations"]):
+                station = repository.ensure_station(name, index, current)
+                if name not in existing_names and name != target:
+                    self._write_business_version(
+                        repository, int(station["id"]), previous_active_business, current, current
+                    )
+
+            target_row = repository.station(target)
+            if target_row is None:
+                raise RuntimeError("当前站点目录写入后无法读取。")
+            target_id = int(target_row["id"])
+            target_current_version = repository.effective_version(target_id, current)
+            target_current = self._business_from_version(repository, target_current_version)
+            selection_only = (
+                target != previous_active
+                and target_current_version is not None
+                and business == previous_active_business
+            )
+            business_changed = business != target_current
+            if target_current_version is None:
+                if effect > current:
+                    self._write_business_version(repository, target_id, previous_active_business, _EARLIEST_EFFECTIVE_AT, current)
+                self._write_business_version(
+                    repository, target_id, business, effect, current, allow_same_second=effective_at is None
+                )
+                business_changed = business != previous_active_business
+            elif not selection_only and business_changed:
+                self._write_business_version(
+                    repository, target_id, business, effect, current, allow_same_second=effective_at is None
+                )
+
+            repository.set_active_station(target_id, current)
+            wanted = set(normalized["stations"])
+            for name in existing_names - wanted:
+                repository.delete_station(name)
+
+            if business_changed and not selection_only and effect <= current:
+                # The legacy full-settings API historically invalidated all
+                # generated reports. Preserve that conservative compatibility
+                # behavior even though only one station receives a new version.
                 repository.mark_reports_for_regeneration()
                 repository.bump_lifecycle_revision()
-            repository.save(normalized, self.now())
-        return normalized
+
+            return self._compatibility_settings(repository, self._lookup_now())

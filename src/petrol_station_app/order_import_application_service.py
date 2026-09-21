@@ -177,7 +177,7 @@ class OrderImportApplicationService:
                         }
                     )
                     continue
-                boundary = StationSettingsService().get()["business_day_boundary"]
+                boundary = StationSettingsService().legacy_compatible_settings_for_station(station_name)["business_day_boundary"]
                 try:
                     split = split_order_workbook(workbook, boundary)
                 except AmbiguousBusinessDateError:

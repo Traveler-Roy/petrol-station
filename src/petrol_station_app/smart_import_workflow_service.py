@@ -107,7 +107,7 @@ class SmartImportWorkflowService:
         try:
             ensure_runtime_dirs()
             expected = self.validate_preview_request(expected_business_date)
-            boundary = str(StationSettingsService().get()["business_day_boundary"])
+            boundary = str(StationSettingsService().runtime_settings_for_station(station_name)["business_day_boundary"])
             incoming = [(item.filename or "upload.xlsx", item.path) for item in uploads]
             hashes = {item.file_hash for item in uploads}
             manifest = create_preview(
