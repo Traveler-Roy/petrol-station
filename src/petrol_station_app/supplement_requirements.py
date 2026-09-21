@@ -122,6 +122,7 @@ def build_supplement_requirements(
     supplements: dict[str, dict[str, Any]],
     saved_shift: dict[str, Any] | None,
     station_name: str | None = None,
+    station_settings: dict[str, Any] | None = None,
 ) -> list[dict[str, Any]]:
     """Describe only facts that files cannot reliably supply for report generation."""
     summary_value = summary if isinstance(summary, dict) else summary.__dict__
@@ -201,11 +202,13 @@ def build_supplement_requirements(
     else:
         price_status, price_source, price_summary = "missing", "文件未提供", "单价明细尚未取得"
 
-    settings = (
-        StationSettingsService().runtime_settings_for_station(station_name)
-        if station_name is not None
-        else StationSettingsService().get()
-    )
+    settings = station_settings
+    if settings is None:
+        settings = (
+            StationSettingsService().runtime_settings_for_station(station_name)
+            if station_name is not None
+            else StationSettingsService().get()
+        )
     configured_tanks = settings.get("tank_map") or []
     saved_tanks = {
         (str(row.get("tank_no")), str(row.get("oil"))): row

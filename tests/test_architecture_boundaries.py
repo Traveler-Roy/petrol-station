@@ -112,6 +112,38 @@ def test_station_settings_repository_does_not_own_transactions():
     assert "rollback" not in calls
 
 
+def test_report_generation_freezes_one_station_configuration_snapshot_before_batch_creation():
+    """A scheduled version may turn due while rendering, so `begin` cannot re-resolve it."""
+    application_tree = _module_tree(SRC / "report_application_service.py")
+    application_source = (SRC / "report_application_service.py").read_text(encoding="utf-8")
+    assert "runtime_configuration_snapshot_for_station" in application_source
+    begin_calls = [
+        node
+        for node in ast.walk(application_tree)
+        if isinstance(node, ast.Call)
+        and isinstance(node.func, ast.Attribute)
+        and node.func.attr == "begin"
+    ]
+    assert any(
+        any(keyword.arg == "station_config_version_id" for keyword in call.keywords)
+        for call in begin_calls
+    )
+
+    workflow_tree = _module_tree(SRC / "report_batch_workflow_service.py")
+    workflow = next(
+        node
+        for node in workflow_tree.body
+        if isinstance(node, ast.ClassDef) and node.name == "ReportBatchWorkflowService"
+    )
+    begin = next(node for node in workflow.body if isinstance(node, ast.FunctionDef) and node.name == "begin")
+    calls = {
+        node.func.attr
+        for node in ast.walk(begin)
+        if isinstance(node, ast.Call) and isinstance(node.func, ast.Attribute)
+    }
+    assert "effective_config_version_id" not in calls
+
+
 def test_customer_followup_repository_does_not_own_transactions():
     tree = ast.parse((ROOT / "src/petrol_station_app/customer_followup_service.py").read_text(encoding="utf-8"))
     repository = next(

@@ -402,6 +402,19 @@ class StationSettingsService:
 
     def get_for_station(self, station_name: str, effective_at: str | None = None) -> dict[str, Any]:
         """Resolve one station's business configuration at an explicit wall-clock time."""
+        return self.configuration_snapshot_for_station(station_name, effective_at)["settings"]
+
+    def configuration_snapshot_for_station(
+        self, station_name: str, effective_at: str | None = None
+    ) -> dict[str, Any]:
+        """Resolve one immutable configuration snapshot for a configured station.
+
+        Callers which consume more than one setting must retain both returned
+        values for the duration of their work.  In particular, report
+        generation stores ``version_id`` alongside output produced with
+        ``settings``; it must not resolve the two at different wall-clock
+        times around a scheduled configuration change.
+        """
         as_of = self._normalise_effective_at(effective_at) if effective_at else self._lookup_now()
         with self.connection_factory() as connection:
             repository = StationSettingsRepository(connection)
@@ -409,8 +422,30 @@ class StationSettingsService:
                 legacy = self._decode(repository.payload_json())
                 if station_name not in legacy["stations"]:
                     raise ValueError(f"站点“{station_name}”不存在。")
-                return {key: legacy[key] for key in BUSINESS_SETTING_KEYS}
-            return self._business_for_station(repository, station_name, as_of)
+                return {
+                    "version_id": None,
+                    "settings": {key: legacy[key] for key in BUSINESS_SETTING_KEYS},
+                }
+            station = repository.station(station_name)
+            if station is None:
+                raise ValueError(f"站点“{station_name}”不存在。")
+            version = repository.effective_version(int(station["id"]), as_of)
+            return {
+                "version_id": int(version["id"]) if version is not None else None,
+                "settings": self._business_from_version(repository, version),
+            }
+
+    def runtime_configuration_snapshot_for_station(self, station_name: str) -> dict[str, Any]:
+        """Return a current snapshot, retaining static-default compatibility.
+
+        Pure report helpers historically accept an unprovisioned text station.
+        That case has no normalized version to bind and deliberately receives
+        static defaults instead of another station's persisted configuration.
+        """
+        try:
+            return self.configuration_snapshot_for_station(station_name)
+        except ValueError:
+            return {"version_id": None, "settings": validate_business_settings({})}
 
     def runtime_settings_for_station(self, station_name: str) -> dict[str, Any]:
         """Return a provisioned station's current rules, or static defaults.
@@ -420,10 +455,7 @@ class StationSettingsService:
         station's saved configuration; request workflows provision their station
         before invoking business operations.
         """
-        try:
-            return self.get_for_station(station_name)
-        except ValueError:
-            return validate_business_settings({})
+        return self.runtime_configuration_snapshot_for_station(station_name)["settings"]
 
     def legacy_compatible_settings_for_station(self, station_name: str) -> dict[str, Any]:
         """Resolve a configured station, preserving old free-text import behavior.

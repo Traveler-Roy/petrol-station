@@ -216,6 +216,60 @@ def test_generate_endpoint_rejects_source_mutation_during_render(monkeypatch):
     assert not day_dir.exists() or list(day_dir.iterdir()) == []
 
 
+def test_generate_binds_the_snapshot_used_before_a_scheduled_version_turns_due(monkeypatch):
+    """A version becoming effective during assembly must stale, not validate, output."""
+    import importlib
+
+    app_module = importlib.import_module('petrol_station_app.report_application_service')
+    application = importlib.import_module('petrol_station_app.app').app
+    settings_module = importlib.import_module('petrol_station_app.station_settings_service')
+    clock = type('Clock', (), {'value': '2036-01-01 10:00:00'})()
+    monkeypatch.setattr(settings_module, 'now_text', lambda: clock.value)
+    day = '2026-08-01'
+    station = StationSettingsService().get()['active_station']
+    settings_service = StationSettingsService()
+    settings_service.ensure_station(station)
+    before = settings_service.configuration_snapshot_for_station(station)
+    settings_service.create_next_version(
+        station,
+        {**before['settings'], 'business_day_boundary': '06:00'},
+        '2036-01-01 10:00:01',
+    )
+    OrderImportWorkflowService().record(
+        'a.xlsx', 'configuration-boundary', paths.uploads_dir() / 'a.xlsx',
+        {day: orders(day)}, station,
+    )
+    real_assemble = app_module.assemble_report_input
+    assembled_settings = []
+
+    def cross_scheduled_boundary(*args, **kwargs):
+        assembled_settings.append(kwargs['station_settings'])
+        result = real_assemble(*args, **kwargs)
+        clock.value = '2036-01-01 10:00:01'
+        return result
+
+    monkeypatch.setattr(app_module, 'assemble_report_input', cross_scheduled_boundary)
+    response = TestClient(application).post(
+        '/api/reports/generate', json={'business_date': day, 'mode': 'preview'},
+    )
+
+    assert response.status_code == 200
+    assert assembled_settings == [before['settings']]
+    with database.connect() as connection:
+        bound_version = connection.execute(
+            "SELECT station_config_version_id FROM report_batches ORDER BY id DESC LIMIT 1"
+        ).fetchone()[0]
+    assert bound_version == before['version_id']
+    assert settings_service.configuration_snapshot_for_station(station)['version_id'] != bound_version
+
+    query = ReportBatchQueryService(now=lambda: clock.value)
+    history = query.history(station)
+    assert history[0]['configuration_stale'] is True
+    filename = response.json()['files'][0]['filename']
+    with pytest.raises(ValueError, match='配置版本已到期'):
+        query.registered_report_file(filename, station, batch_id=response.json()['batch_id'])
+
+
 def test_modified_report_is_rejected_and_failure_metadata_is_preserved():
     day = '2026-08-01'
     station = 'A'

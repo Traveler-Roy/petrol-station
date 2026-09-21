@@ -77,7 +77,14 @@ class ReportBatchWorkflowService:
         report_basis: str,
         staging_dir: Path,
         expected_source_revision: int,
+        station_config_version_id: int | None = None,
     ) -> int:
+        """Create a generating batch for the configuration snapshot supplied by caller.
+
+        The report application resolves settings before assembling report input.
+        Re-querying the effective version here could cross a scheduled
+        effective-time boundary and bind output to rules it did not use.
+        """
         business_date = business_date_text(business_date)
         created_at = self.now()
         with self.connection_factory() as connection:
@@ -86,9 +93,6 @@ class ReportBatchWorkflowService:
             current_revision = repository.lifecycle_revision()
             if current_revision != int(expected_source_revision):
                 raise ReportSourceChangedError("报表来源在读取期间已发生变化，请重新核对后生成。")
-            config_version_id = repository.effective_config_version_id(
-                station_name, self._configuration_lookup_time(created_at)
-            )
             return repository.create_batch(
                 (
                     f"business-day:{business_date}:{staging_dir.name}",
@@ -102,7 +106,7 @@ class ReportBatchWorkflowService:
                 ),
                 status="generating",
                 completed_at="",
-                station_config_version_id=config_version_id,
+                station_config_version_id=station_config_version_id,
             )
 
     def invalidate_for_business_days(self, station_name: str, business_dates: list[str]) -> dict[str, int]:

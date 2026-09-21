@@ -247,7 +247,7 @@ def test_formal_report_includes_local_sales_history(monkeypatch, tmp_path):
         "previous_cumulative_tons_by_oil": {"92#": 100.0, "95#": 50.0, "0#": 2.0},
         "source": "本地订单业务日（累计自本地最早业务日起算）",
     }
-    monkeypatch.setattr(report_service, "sales_history", lambda business_date, station_name: history)
+    monkeypatch.setattr(report_service, "sales_history", lambda business_date, station_name, station_settings=None: history)
 
     xlsx_mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
     try:

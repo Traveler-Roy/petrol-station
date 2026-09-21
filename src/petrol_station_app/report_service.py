@@ -37,14 +37,23 @@ def report_business_date(workbook: Any, station_name: str | None = None) -> str:
     return report_date(workbook, settings["business_day_boundary"]).date().isoformat()
 
 
-def sales_history(business_date: str, station_name: str) -> dict:
+def sales_history(
+    business_date: str,
+    station_name: str,
+    station_settings: dict[str, Any] | None = None,
+) -> dict:
     """Build report-only comparison fields from earlier locally archived order days.
 
     前日销量只取紧邻前一自然业务日；该日未导入时不冒充前日（返回空 previous_by_oil）。
     累计吨数仍统计全部更早历史 + 当日，口径自本地最早业务日起算。
     """
     station = station_name
-    density = StationSettingsService().runtime_settings_for_station(station)["density"]
+    settings = (
+        station_settings
+        if station_settings is not None
+        else StationSettingsService().runtime_settings_for_station(station)
+    )
+    density = settings["density"]
     prev_date = (datetime.strptime(business_date, "%Y-%m-%d") - timedelta(days=1)).strftime("%Y-%m-%d")
     earlier_days = sorted(
         str(item["business_date"])
@@ -86,9 +95,14 @@ def assemble_report_input(
     supplements: dict[str, dict[str, Any]],
     requirements: list[dict[str, Any]],
     extra_shift_input: dict[str, Any] | None = None,
+    station_settings: dict[str, Any] | None = None,
 ) -> dict[str, Any]:
     """Build the shared report input used by preview models and xlsx exports."""
-    settings = StationSettingsService().runtime_settings_for_station(station)
+    settings = (
+        station_settings
+        if station_settings is not None
+        else StationSettingsService().runtime_settings_for_station(station)
+    )
     shift_input = default_shift_input(settings)
     shift_input["station_name"] = station
     if mode == "formal" and saved_shift:
@@ -161,7 +175,7 @@ def assemble_report_input(
         shift_input["tank_rows"] = saved_tanks or configured_tanks
         shift_input["shift_report_tank_reference"] = list(shift_report.get("tanks") or [])
     # 前日销量/增减/累计：预览和正式报表都注入本地历史（累计自本地最早业务日起算）
-    shift_input["sales_history"] = sales_history(business_date, station)
+    shift_input["sales_history"] = sales_history(business_date, station, settings)
     shift_input["business_day_boundary"] = settings["business_day_boundary"]
     shift_input["non_oil_supplement"] = (supplements.get("non_oil") or {}).get("data") or {}
     shift_input["payment_review_supplement"] = (supplements.get("payment_review") or {}).get("data") or {}

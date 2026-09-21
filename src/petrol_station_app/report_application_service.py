@@ -26,6 +26,7 @@ from .reports import generate_reports
 from .shift_query_service import ShiftQueryService
 from .shift_report_query_service import ShiftReportQueryService
 from .shift_workflow_service import SHIFT_OBJECT_KEY
+from .station_settings_service import StationSettingsService
 from .supplement_requirements import build_supplement_requirements
 from .upload_record_service import UploadRecordService
 
@@ -58,6 +59,13 @@ class ReportApplicationService:
             )
         if not station_name:
             raise ReportApplicationError("当前请求缺少站点。", 422)
+        configuration_snapshot = (
+            StationSettingsService().runtime_configuration_snapshot_for_station(
+                station_name
+            )
+        )
+        station_settings = configuration_snapshot["settings"]
+        station_config_version_id = configuration_snapshot["version_id"]
         source_revision = ReportBatchQueryService().source_revision()
         workbook = OrderRecordQueryService().load_business_day_workbook(
             station_name, business_date
@@ -96,6 +104,7 @@ class ReportApplicationService:
             supplements,
             saved_shift,
             station_name=station_name,
+            station_settings=station_settings,
         )
         warnings: list[str] = []
         if report_mode == "formal" and any(
@@ -115,6 +124,7 @@ class ReportApplicationService:
             supplements,
             requirements,
             shift_input,
+            station_settings=station_settings,
         )
         output_dir = report_output_dir(business_date, station_name)
         staging_dir = output_dir.with_name(
@@ -123,7 +133,12 @@ class ReportApplicationService:
         batch_id: int | None = None
         try:
             batch_id = ReportBatchWorkflowService().begin(
-                business_date, station_name, report_basis, staging_dir, source_revision
+                business_date,
+                station_name,
+                report_basis,
+                staging_dir,
+                source_revision,
+                station_config_version_id=station_config_version_id,
             )
             database_backup = backup_database()
             generated = generate_reports(workbook, assembled, staging_dir)
@@ -133,6 +148,7 @@ class ReportApplicationService:
                 "mode": report_mode,
                 "report_basis": report_basis,
                 "source_revision": source_revision,
+                "station_config_version_id": station_config_version_id,
                 "shift_status": saved_shift.get("status")
                 if saved_shift
                 else "not_started",
