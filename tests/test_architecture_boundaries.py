@@ -603,6 +603,37 @@ def test_station_settings_router_stays_above_configuration_persistence():
     ]
 
 
+def test_compatibility_settings_save_cannot_reuse_station_delete_path():
+    """A full legacy JSON PUT must never become an unguarded station delete."""
+    tree = _module_tree(SRC / "station_settings_service.py")
+    service = next(
+        node for node in tree.body
+        if isinstance(node, ast.ClassDef) and node.name == "StationSettingsService"
+    )
+    save = next(
+        node for node in service.body
+        if isinstance(node, ast.FunctionDef) and node.name == "save"
+    )
+    calls = {
+        call.func.attr
+        for call in ast.walk(save)
+        if isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute)
+    }
+    assert "delete_station" not in calls
+
+    application = _module_tree(SRC / "station_application_service.py")
+    delete = next(
+        node for node in ast.walk(application)
+        if isinstance(node, ast.FunctionDef) and node.name == "delete_station"
+    )
+    application_calls = {
+        call.func.attr
+        for call in ast.walk(delete)
+        if isinstance(call, ast.Call) and isinstance(call.func, ast.Attribute)
+    }
+    assert "remove_station" in application_calls
+
+
 def test_legacy_station_settings_table_is_isolated_to_configuration_migration_boundary():
     """No new business/infrastructure code may read the retained JSON table."""
     allowed = {"database_schema.py", "migrations.py", "station_settings_service.py"}

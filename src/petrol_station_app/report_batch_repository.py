@@ -52,13 +52,69 @@ class ReportBatchRepository:
         row = self.connection.execute("SELECT revision FROM lifecycle_revision WHERE id = 1").fetchone()
         return int(row["revision"] if isinstance(row, sqlite3.Row) else row[0]) if row else 0
 
+    def supports_config_version_binding(self) -> bool:
+        columns = {
+            str(row[1])
+            for row in self.connection.execute("PRAGMA table_info(report_batches)").fetchall()
+        }
+        return "station_config_version_id" in columns
+
+    def effective_config_version_id(self, station_name: str, as_of: str) -> int | None:
+        """Return the normalized version in force, without borrowing another station.
+
+        The report workflow also runs against a few focused legacy-schema test
+        fixtures, so a database without the v8 tables simply has no binding.
+        """
+        tables = {
+            str(row[0])
+            for row in self.connection.execute(
+                "SELECT name FROM sqlite_master WHERE type = 'table'"
+            ).fetchall()
+        }
+        if not {"stations", "station_config_versions"} <= tables:
+            return None
+        row = self.connection.execute(
+            """
+            SELECT version.id
+            FROM stations station
+            JOIN station_config_versions version ON version.station_id = station.id
+            WHERE station.station_name = ?
+              AND version.status = 'published'
+              AND version.effective_at <= ?
+            ORDER BY version.effective_at DESC, version.version_no DESC
+            LIMIT 1
+            """,
+            (station_name, as_of),
+        ).fetchone()
+        return int(row["id"] if isinstance(row, sqlite3.Row) else row[0]) if row else None
+
     def create_batch(
         self,
         values: tuple[Any, ...],
         *,
         status: str,
         completed_at: str,
+        station_config_version_id: int | None = None,
     ) -> int:
+        if self.supports_config_version_binding():
+            cursor = self.connection.execute(
+                """
+                INSERT INTO report_batches(
+                    upload_id, filename, business_date, station_name, report_basis,
+                    station_config_version_id, needs_regeneration, status, source_revision,
+                    output_dir, failure_reason, completed_at, created_at
+                ) VALUES (?, ?, ?, ?, ?, ?, 0, ?, ?, ?, '', ?, ?)
+                """,
+                (
+                    *values[:5],
+                    station_config_version_id,
+                    status,
+                    *values[5:7],
+                    completed_at,
+                    values[7],
+                ),
+            )
+            return int(cursor.lastrowid)
         cursor = self.connection.execute(
             """
             INSERT INTO report_batches(

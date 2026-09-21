@@ -20,7 +20,9 @@ from petrol_station_app.manual_supplement_query_service import ManualSupplementQ
 from petrol_station_app.models import OrderWorkbook
 from petrol_station_app.operation_log_repository import OperationLogService
 from petrol_station_app.order_import_workflow_service import OrderImportWorkflowService
+from petrol_station_app.report_service import report_business_date
 from petrol_station_app.station_settings_service import StationSettingsService
+from petrol_station_app.routers import imports as imports_router
 
 client = TestClient(app)
 
@@ -48,7 +50,11 @@ def _two_stations(tmp_path, monkeypatch) -> None:
     OrderImportWorkflowService().record("a.xlsx", "hash-a", tmp_path / "a.xlsx", {"2026-06-25": _workbook("A1")}, STATION_A)
     OrderImportWorkflowService().record("b.xlsx", "hash-b", tmp_path / "b.xlsx", {"2026-06-25": _workbook("B1")}, STATION_B)
     original = StationSettingsService().get()
-    StationSettingsService().save({**original, "stations": [STATION_A, STATION_B], "active_station": STATION_B})
+    StationSettingsService().save({
+        **original,
+        "stations": [*original["stations"], STATION_A, STATION_B],
+        "active_station": STATION_B,
+    })
     OperationLogService().add("station_settings_saved", "站点配置已保存")
 
 
@@ -110,3 +116,33 @@ def test_read_prefers_request_station(tmp_path, monkeypatch):
     assert sorted(day["business_date"] for day in scoped.json()["days"]) == ["2026-06-25", "2026-06-26"]
     global_view = client.get("/api/business-days")
     assert sorted(day["business_date"] for day in global_view.json()["days"]) == ["2026-06-25"]
+
+
+def test_order_validation_uses_request_station_for_business_day_boundary(tmp_path, monkeypatch):
+    _two_stations(tmp_path, monkeypatch)
+    settings = StationSettingsService()
+    config_a = settings.get_for_station(STATION_A)
+    config_b = settings.get_for_station(STATION_B)
+    settings.create_next_version(STATION_A, {**config_a, "business_day_boundary": "07:00"})
+    settings.create_next_version(STATION_B, {**config_b, "business_day_boundary": "06:00"})
+    workbook = _workbook("boundary")
+    workbook.fuel.loc[:, "支付时间"] = "2026-06-25 06:30:00"
+
+    assert report_business_date(workbook, STATION_A) == "2026-06-24"
+    assert report_business_date(workbook, STATION_B) == "2026-06-25"
+
+    captured: dict[str, str] = {}
+
+    def validate(upload, station_name):
+        captured["station_name"] = station_name
+        upload.path.unlink(missing_ok=True)
+        return {"upload_id": "request-scoped"}
+
+    monkeypatch.setattr(imports_router._imports, "validate_order", validate)
+    response = client.post(
+        "/api/orders/validate",
+        headers=_station_header(STATION_A),
+        files={"file": ("orders.xlsx", b"request-scoped", "application/octet-stream")},
+    )
+    assert response.status_code == 200
+    assert captured["station_name"] == STATION_A

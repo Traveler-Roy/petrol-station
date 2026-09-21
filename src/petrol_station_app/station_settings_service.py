@@ -58,12 +58,20 @@ class StationSettingsRepository:
 
     def station_rows(self) -> list[sqlite3.Row]:
         return self.connection.execute(
-            "SELECT id, station_name, display_order FROM stations ORDER BY display_order, id"
+            """
+            SELECT id, station_name, display_order, retired_at
+            FROM stations WHERE retired_at = '' ORDER BY display_order, id
+            """
+        ).fetchall()
+
+    def all_station_rows(self) -> list[sqlite3.Row]:
+        return self.connection.execute(
+            "SELECT id, station_name, display_order, retired_at FROM stations ORDER BY display_order, id"
         ).fetchall()
 
     def station(self, station_name: str) -> sqlite3.Row | None:
         return self.connection.execute(
-            "SELECT id, station_name, display_order FROM stations WHERE station_name = ?",
+            "SELECT id, station_name, display_order, retired_at FROM stations WHERE station_name = ?",
             (station_name,),
         ).fetchone()
 
@@ -76,7 +84,7 @@ class StationSettingsRepository:
             (station_name, display_order, created_at),
         )
         self.connection.execute(
-            "UPDATE stations SET display_order = ? WHERE station_name = ?",
+            "UPDATE stations SET display_order = ?, retired_at = '' WHERE station_name = ?",
             (display_order, station_name),
         )
         row = self.station(station_name)
@@ -86,6 +94,12 @@ class StationSettingsRepository:
 
     def delete_station(self, station_name: str) -> None:
         self.connection.execute("DELETE FROM stations WHERE station_name = ?", (station_name,))
+
+    def retire_station(self, station_name: str, retired_at: str) -> None:
+        self.connection.execute(
+            "UPDATE stations SET retired_at = ? WHERE station_name = ? AND retired_at = ''",
+            (retired_at, station_name),
+        )
 
     def active_station_name(self) -> str | None:
         row = self.connection.execute(
@@ -512,6 +526,34 @@ class StationSettingsService:
 
     save_for_station = create_next_version
 
+    def remove_station(self, station_name: str) -> dict[str, Any]:
+        """Delete an empty, non-active station through the protected lifecycle path.
+
+        Compatibility saves intentionally cannot remove a station.  The
+        application service performs the business-data guard before reaching
+        this method; these directory guards keep the persistence operation from
+        being accidentally reused as a general settings update.
+        """
+        name = str(station_name or "").strip()
+        if not name:
+            raise ValueError("站点名称不能为空。")
+        current = self._now()
+        with self.connection_factory() as connection:
+            repository = StationSettingsRepository(connection)
+            repository.enable_foreign_keys()
+            if not repository.has_versioned_schema():
+                raise RuntimeError("数据库尚未升级到站点配置版本化结构。")
+            begin_immediate(connection)
+            station = repository.station(name)
+            if station is None:
+                raise ValueError("站点不存在。")
+            if repository.active_station_name() == name:
+                raise ValueError("当前站点不可删除，请先切换到其他站点。")
+            if len(repository.station_rows()) <= 1:
+                raise ValueError("至少保留一个站点。")
+            repository.delete_station(name)
+            return self._compatibility_settings(repository, self._lookup_now())
+
     def save(self, payload: dict[str, Any], effective_at: str | None = None) -> dict[str, Any]:
         """Save the legacy full JSON shape without overwriting a config version."""
         normalized = validate_station_settings(payload)
@@ -533,6 +575,9 @@ class StationSettingsService:
             begin_immediate(connection)
             existing_rows = repository.station_rows()
             existing_names = {str(row["station_name"]) for row in existing_rows}
+            all_existing_names = {
+                str(row["station_name"]) for row in repository.all_station_rows()
+            }
             previous_active = repository.active_station_name()
             previous_active_business = (
                 self._business_for_station(repository, previous_active, current)
@@ -542,7 +587,7 @@ class StationSettingsService:
             target = normalized["active_station"]
             for index, name in enumerate(normalized["stations"]):
                 station = repository.ensure_station(name, index, current)
-                if name not in existing_names and name != target:
+                if name not in all_existing_names and name != target:
                     self._write_business_version(
                         repository, int(station["id"]), previous_active_business, current, current
                     )
@@ -572,9 +617,12 @@ class StationSettingsService:
                 )
 
             repository.set_active_station(target_id, current)
-            wanted = set(normalized["stations"])
-            for name in existing_names - wanted:
-                repository.delete_station(name)
+            # Preserve compatibility with old full JSON clients while avoiding
+            # the former ON DELETE CASCADE loss of configuration history.  A
+            # later save that re-adds this name restores the same station row
+            # and all of its immutable versions.
+            for name in existing_names - set(normalized["stations"]):
+                repository.retire_station(name, current)
 
             if business_changed and not selection_only and effect <= current:
                 # The legacy full-settings API historically invalidated all

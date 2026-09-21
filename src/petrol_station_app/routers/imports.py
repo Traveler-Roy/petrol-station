@@ -109,7 +109,7 @@ def _raise_smart_import_error(exc: SmartImportWorkflowError) -> None:
 @router.post("/api/orders/validate")
 async def validate_order_upload(file: UploadFile = File(...)) -> dict:
     try:
-        return _imports.validate_order(await _staged_upload(file))
+        return _imports.validate_order(await _staged_upload(file), active_station())
     except ImportApplicationError as exc:
         _raise_import_error(exc)
 

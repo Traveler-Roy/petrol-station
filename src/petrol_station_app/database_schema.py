@@ -59,8 +59,10 @@ def apply_base_schema(db_path: Path) -> None:
                 filename TEXT NOT NULL,
                 business_date TEXT NOT NULL,
                 station_name TEXT NOT NULL DEFAULT '盈曦建北加油站',
+                station_config_version_id INTEGER,
                 created_at TEXT NOT NULL,
-                FOREIGN KEY(upload_id) REFERENCES upload_batches(upload_id)
+                FOREIGN KEY(upload_id) REFERENCES upload_batches(upload_id),
+                FOREIGN KEY(station_config_version_id) REFERENCES station_config_versions(id) ON DELETE SET NULL
             );
 
             CREATE TABLE IF NOT EXISTS report_files (
@@ -246,6 +248,8 @@ def apply_base_schema(db_path: Path) -> None:
             connection.execute("ALTER TABLE report_batches ADD COLUMN report_basis TEXT NOT NULL DEFAULT 'orders_and_shift'")
         if "needs_regeneration" not in report_batch_columns:
             connection.execute("ALTER TABLE report_batches ADD COLUMN needs_regeneration INTEGER NOT NULL DEFAULT 0")
+        if "station_config_version_id" not in report_batch_columns:
+            connection.execute("ALTER TABLE report_batches ADD COLUMN station_config_version_id INTEGER")
         lifecycle_columns = {
             "status": "TEXT NOT NULL DEFAULT 'valid'",
             "source_revision": "INTEGER NOT NULL DEFAULT 0",
@@ -257,6 +261,10 @@ def apply_base_schema(db_path: Path) -> None:
             if column not in report_batch_columns:
                 connection.execute(f"ALTER TABLE report_batches ADD COLUMN {column} {definition}")
         connection.execute("CREATE INDEX IF NOT EXISTS idx_report_batches_status ON report_batches(status)")
+        connection.execute(
+            "CREATE INDEX IF NOT EXISTS idx_report_batches_station_config_version "
+            "ON report_batches(station_config_version_id)"
+        )
         report_file_columns = {row["name"] for row in connection.execute("PRAGMA table_info(report_files)").fetchall()}
         if "file_size" not in report_file_columns:
             connection.execute("ALTER TABLE report_files ADD COLUMN file_size INTEGER NOT NULL DEFAULT -1")

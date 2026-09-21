@@ -88,7 +88,7 @@ class OrderImportApplicationService:
             asdict(build_dashboard_summary(workbook)) if workbook is not None else None
         )
 
-    def validate_order(self, upload: StagedUpload) -> dict:
+    def validate_order(self, upload: StagedUpload, station_name: str | None = None) -> dict:
         try:
             ensure_runtime_dirs()
             suffix = upload.path.suffix or ".xlsx"
@@ -109,7 +109,7 @@ class OrderImportApplicationService:
                 )
                 raise ImportApplicationError(validation.errors, 400)
             workbook = load_order_workbook(upload.path)
-            business_date = report_business_date(workbook)
+            business_date = report_business_date(workbook, station_name)
             archive_dir = order_upload_dir(business_date)
             archive_dir.mkdir(parents=True, exist_ok=True)
             archived_name = safe_filename(upload.filename, f"order_details{suffix}")

@@ -21,7 +21,7 @@ from .paths import application_root
 from .station_configuration import validate_station_settings
 
 
-CURRENT_SCHEMA_VERSION = 8
+CURRENT_SCHEMA_VERSION = 9
 
 _MIGRATION_1_SECURITY_TABLES = """
 CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -141,9 +141,10 @@ CREATE TABLE IF NOT EXISTS stations (
     id INTEGER PRIMARY KEY AUTOINCREMENT,
     station_name TEXT NOT NULL UNIQUE CHECK (length(trim(station_name)) > 0),
     display_order INTEGER NOT NULL DEFAULT 0 CHECK (display_order >= 0),
+    retired_at TEXT NOT NULL DEFAULT '',
     created_at TEXT NOT NULL
 );
-CREATE INDEX IF NOT EXISTS idx_stations_display_order ON stations(display_order, id);
+CREATE INDEX IF NOT EXISTS idx_stations_display_order ON stations(retired_at, display_order, id);
 
 CREATE TABLE IF NOT EXISTS application_preferences (
     id INTEGER PRIMARY KEY CHECK (id = 1),
@@ -206,6 +207,14 @@ CREATE TABLE IF NOT EXISTS station_payment_mappings (
 );
 """
 
+# The column itself is added by the idempotent helper below: SQLite's ALTER
+# TABLE support is deliberately kept compatible with the project's Win7/Python
+# runtime.  The helper also binds pre-v9 batches to the version that was in
+# force when each batch was created.
+_MIGRATION_9_REPORT_CONFIGURATION_BINDING = """
+SELECT 1;
+"""
+
 # (目标版本, 描述, 在工作副本上执行的 SQL)
 MIGRATIONS: list[tuple[int, str, str]] = [
     (1, "安全能力：站长 PIN 凭据、安全审计事件、迁移版本表", _MIGRATION_1_SECURITY_TABLES),
@@ -216,6 +225,7 @@ MIGRATIONS: list[tuple[int, str, str]] = [
     (6, "客户运营：跟进、提醒与暂缓记录", _MIGRATION_6_CUSTOMER_FOLLOWUPS),
     (7, "业务追溯：人工补录与班报确认追加式修订链", _MIGRATION_7_BUSINESS_FACT_REVISIONS),
     (8, "站点配置：站点隔离、版本化业务规则与生效时间", _MIGRATION_8_STATION_CONFIGURATION_NORMALIZATION),
+    (9, "报表追溯：绑定生成时站点配置版本并在读取时校验", _MIGRATION_9_REPORT_CONFIGURATION_BINDING),
 ]
 
 
@@ -223,6 +233,10 @@ def _apply_version_specific_schema(connection: sqlite3.Connection, version: int)
     """Apply idempotent ALTERs that SQLite cannot express with IF EXISTS."""
     if version == 8:
         _backfill_legacy_station_settings(connection)
+        return
+    if version == 9:
+        _add_station_retirement_column(connection)
+        _bind_report_batches_to_config_versions(connection)
         return
     if version != 5:
         return
@@ -352,6 +366,76 @@ def _backfill_legacy_station_settings(connection: sqlite3.Connection) -> None:
         VALUES (1, ?, ?)
         """,
         (active_id, created_at),
+    )
+
+
+def _bind_report_batches_to_config_versions(connection: sqlite3.Connection) -> None:
+    """Bind a report batch to the version effective when it was generated.
+
+    Scheduled configuration versions need no timer: readers compare this
+    immutable binding with the version effective *now*.  Existing batch rows
+    are backfilled from their creation timestamp, which is the closest durable
+    generation-time fence available before v9.  Unknown legacy free-text
+    stations remain NULL and retain their pre-normalization fallback behavior.
+    """
+    tables = {
+        str(row[0])
+        for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall()
+    }
+    if "report_batches" not in tables:
+        return
+    columns = {
+        str(row[1]) for row in connection.execute("PRAGMA table_info(report_batches)").fetchall()
+    }
+    if "station_config_version_id" not in columns:
+        connection.execute("ALTER TABLE report_batches ADD COLUMN station_config_version_id INTEGER")
+    connection.execute(
+        "CREATE INDEX IF NOT EXISTS idx_report_batches_station_config_version "
+        "ON report_batches(station_config_version_id)"
+    )
+    # A very old partially-created report table can be migrated directly by
+    # tests/repair tools before its station columns exist.  Keep that upgrade
+    # path valid; such rows cannot be safely bound until the required durable
+    # timestamps and station identity are present.
+    if not {"stations", "station_config_versions"} <= tables or not {"station_name", "created_at"} <= columns:
+        return
+    connection.execute(
+        """
+        UPDATE report_batches
+        SET station_config_version_id = (
+            SELECT version.id
+            FROM stations station
+            JOIN station_config_versions version ON version.station_id = station.id
+            WHERE station.station_name = report_batches.station_name
+              AND version.status = 'published'
+              AND version.effective_at <= report_batches.created_at
+            ORDER BY version.effective_at DESC, version.version_no DESC
+            LIMIT 1
+        )
+        WHERE station_config_version_id IS NULL
+        """
+    )
+
+
+def _add_station_retirement_column(connection: sqlite3.Connection) -> None:
+    """Keep compatibility directory updates from cascading configuration history.
+
+    A legacy full-settings payload has historically represented a complete
+    station list. An omitted station is therefore soft-retired rather than
+    deleted; re-adding the same name restores its existing typed versions.
+    """
+    tables = {
+        str(row[0])
+        for row in connection.execute("SELECT name FROM sqlite_master WHERE type = 'table'").fetchall()
+    }
+    if "stations" not in tables:
+        return
+    columns = {str(row[1]) for row in connection.execute("PRAGMA table_info(stations)").fetchall()}
+    if "retired_at" not in columns:
+        connection.execute("ALTER TABLE stations ADD COLUMN retired_at TEXT NOT NULL DEFAULT ''")
+    connection.execute(
+        "CREATE INDEX IF NOT EXISTS idx_stations_display_order "
+        "ON stations(retired_at, display_order, id)"
     )
 
 

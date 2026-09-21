@@ -5,7 +5,9 @@ import sqlite3
 
 import pytest
 
-from petrol_station_app import database_schema, migrations
+from petrol_station_app import database_schema, migrations, paths
+from petrol_station_app.report_batch_query_service import ReportBatchQueryService
+from petrol_station_app.report_batch_workflow_service import ReportBatchWorkflowService
 from petrol_station_app.station_configuration import merged_station_settings
 from petrol_station_app.station_settings_service import StationSettingsService
 
@@ -196,7 +198,7 @@ def test_station_configurations_and_active_preference_are_strictly_isolated(tmp_
         service.create_next_version("甲站", _payload("08:00", 0.71), "2026-01-01 00:00:00")
         service.create_next_version("乙站", _payload("06:00", 0.79), "2026-01-01 00:00:00")
         # This first full compatibility save only establishes the directory preference.
-        service.save({**service.get(), "stations": ["甲站", "乙站"], "active_station": "甲站"})
+        service.save({**service.get(), "stations": [*service.get()["stations"], "甲站", "乙站"], "active_station": "甲站"})
         before_a = service.version_history("甲站")
         before_b = service.version_history("乙站")
 
@@ -212,5 +214,95 @@ def test_station_configurations_and_active_preference_are_strictly_isolated(tmp_
         assert service.get_for_station("甲站", "2026-12-01 12:00:00")["business_day_boundary"] == "08:00"
         assert service.get_for_station("乙站", "2026-12-01 12:00:00")["business_day_boundary"] == "05:30"
         assert verification.execute("PRAGMA foreign_key_check").fetchall() == []
+    finally:
+        verification.close()
+
+
+def test_v9_report_batches_bind_generation_version_and_expire_when_scheduled_version_is_due(tmp_path):
+    clock = Clock("2026-01-01 12:00:00")
+    service, verification = normalized_service(tmp_path, clock)
+    database_path = tmp_path / "station-config.db"
+    station = "盈曦建北加油站"
+
+    def connection_factory():
+        connection = sqlite3.connect(database_path)
+        connection.row_factory = sqlite3.Row
+        return connection
+
+    report = paths.reports_dir() / "configuration-binding" / "report.xlsx"
+    report.parent.mkdir(parents=True, exist_ok=True)
+    report.write_bytes(b"configuration-binding")
+    try:
+        service.create_next_version(station, _payload("08:00", 0.71), "2026-01-01 00:00:00")
+        service.create_next_version(station, _payload("06:00", 0.79), "2026-01-02 00:00:00")
+
+        batch_id = ReportBatchWorkflowService(connection_factory, clock).record(
+            "2026-01-01", {"sales": report}, station, "orders_only"
+        )
+        bound_version = verification.execute(
+            "SELECT station_config_version_id FROM report_batches WHERE id = ?", (batch_id,)
+        ).fetchone()[0]
+        first_version = verification.execute(
+            """
+            SELECT id FROM station_config_versions
+            WHERE effective_at = '2026-01-01 00:00:00'
+            """
+        ).fetchone()[0]
+        assert bound_version == first_version
+
+        query = ReportBatchQueryService(connection_factory, clock)
+        assert query.history(station)[0]["configuration_stale"] is False
+        assert query.registered_report_file(report.name, station, batch_id=report.parent.name) == report
+
+        clock.value = "2026-01-02 00:00:00"
+        latest = query.latest_for_business_days(station, ["2026-01-01"])["2026-01-01"]
+        assert latest["configuration_stale"] is True
+        assert latest["needs_regeneration"] is True
+        with pytest.raises(ValueError, match="配置版本已到期"):
+            query.registered_report_file(report.name, station, batch_id=report.parent.name)
+        assert query.resolve_registered_file(report, station) is None
+
+        # Simulate a v8 batch and prove v9 fills the immutable generation binding
+        # once, then recognizes the migration as already applied on recheck.
+        verification.execute("UPDATE report_batches SET station_config_version_id = NULL WHERE id = ?", (batch_id,))
+        verification.execute("DELETE FROM schema_migrations WHERE version = 9")
+        verification.commit()
+    finally:
+        verification.close()
+
+    assert migrations.ensure_schema_current(database_path, tmp_path / "backups") == [9]
+    assert migrations.ensure_schema_current(database_path, tmp_path / "backups") == []
+    connection = connection_factory()
+    try:
+        assert connection.execute(
+            "SELECT station_config_version_id FROM report_batches WHERE id = ?", (batch_id,)
+        ).fetchone()[0] == first_version
+    finally:
+        connection.close()
+
+
+def test_compatibility_save_retires_missing_station_without_deleting_history(tmp_path):
+    clock = Clock()
+    service, verification = normalized_service(tmp_path, clock)
+    station = "待删除站"
+    try:
+        original = service.get()
+        service.save({**original, "stations": [*original["stations"], station]})
+        before = service.version_history(station)
+        before_config = service.get_for_station(station)
+
+        retired = service.save(original)
+
+        assert service.version_history(station) == before
+        assert station not in retired["stations"]
+        assert service.get_for_station(station) == before_config
+        assert verification.execute(
+            "SELECT retired_at FROM stations WHERE station_name = ?", (station,)
+        ).fetchone()[0]
+
+        restored = service.save({**original, "stations": [*original["stations"], station]})
+        assert station in restored["stations"]
+        removed = service.remove_station(station)
+        assert station not in removed["stations"]
     finally:
         verification.close()

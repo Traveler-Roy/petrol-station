@@ -22,8 +22,19 @@ def order_payment_reference(workbook: Any) -> dict:
     return payment_columns_from_orders(workbook)
 
 
-def report_business_date(workbook: Any) -> str:
-    return report_date(workbook, StationSettingsService().get()["business_day_boundary"]).date().isoformat()
+def report_business_date(workbook: Any, station_name: str | None = None) -> str:
+    """Resolve an order workbook's business date with that station's boundary.
+
+    The optional fallback keeps old in-process callers compatible.  Request
+    workflows must pass their resolved station so another tab's active-station
+    preference cannot affect its archive date.
+    """
+    settings = (
+        StationSettingsService().legacy_compatible_settings_for_station(station_name)
+        if station_name
+        else StationSettingsService().get()
+    )
+    return report_date(workbook, settings["business_day_boundary"]).date().isoformat()
 
 
 def sales_history(business_date: str, station_name: str) -> dict:

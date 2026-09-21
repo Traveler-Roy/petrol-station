@@ -45,7 +45,11 @@ def test_legacy_upload_id_generate_is_retired(tmp_path, monkeypatch):
     monkeypatch.setattr(paths, "runtime_dir", lambda: Path(tmp_path) / "runtime")
     OrderImportWorkflowService().record("a.xlsx", "hash-a", tmp_path / "a.xlsx", {"2026-06-25": _workbook("A1")}, "站点甲")
     original = StationSettingsService().get()
-    StationSettingsService().save({**original, "stations": ["站点甲", "站点乙"], "active_station": "站点乙"})
+    StationSettingsService().save({
+        **original,
+        "stations": [*original["stations"], "站点甲", "站点乙"],
+        "active_station": "站点乙",
+    })
     OperationLogService().add("station_settings_saved", "站点配置已保存")
 
     with (FIXTURES / "order_details.xlsx").open("rb") as stream:

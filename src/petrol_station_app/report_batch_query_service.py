@@ -18,11 +18,24 @@ class ReportBatchQueryRepository:
     def __init__(self, connection: sqlite3.Connection):
         self.connection = connection
 
+    def supports_config_version_binding(self) -> bool:
+        columns = {
+            str(row[1])
+            for row in self.connection.execute("PRAGMA table_info(report_batches)").fetchall()
+        }
+        return "station_config_version_id" in columns
+
+    def _config_version_column(self, table_alias: str = "") -> str:
+        if self.supports_config_version_binding():
+            prefix = f"{table_alias}." if table_alias else ""
+            return f"{prefix}station_config_version_id"
+        return "NULL AS station_config_version_id"
+
     def history_batches(self, station_name: str) -> list[sqlite3.Row]:
         return self.connection.execute(
-            """
+            f"""
             SELECT id, upload_id, filename, business_date, report_basis, needs_regeneration,
-                   status, source_revision, failure_reason, completed_at, created_at
+                   {self._config_version_column()}, status, source_revision, failure_reason, completed_at, created_at
             FROM report_batches WHERE station_name = ? ORDER BY id DESC LIMIT 100
             """,
             (station_name,),
@@ -49,7 +62,7 @@ class ReportBatchQueryRepository:
             params.append(upload_id)
         return self.connection.execute(
             f"""
-            SELECT b.id, b.business_date, b.needs_regeneration, b.status,
+            SELECT b.id, b.business_date, b.needs_regeneration, {self._config_version_column('b')}, b.status,
                    f.file_path, f.file_size, f.file_sha256
             FROM report_batches b JOIN report_files f ON f.batch_id = b.id
             WHERE {' AND '.join(clauses)} ORDER BY b.id DESC, f.id DESC
@@ -67,9 +80,10 @@ class ReportBatchQueryRepository:
     def latest_batches(self, station_name: str, business_dates: list[str]) -> tuple[list[sqlite3.Row], list[sqlite3.Row]]:
         placeholders = ",".join("?" for _ in business_dates)
         params = (station_name, *business_dates)
+        batch_columns = "*" if self.supports_config_version_binding() else "*, NULL AS station_config_version_id"
         batches = self.connection.execute(
             f"""
-            SELECT * FROM report_batches WHERE id IN (
+            SELECT {batch_columns} FROM report_batches WHERE id IN (
                 SELECT MAX(id) FROM report_batches
                 WHERE station_name = ? AND business_date IN ({placeholders})
                 GROUP BY business_date
@@ -104,8 +118,8 @@ class ReportBatchQueryRepository:
 
     def latest_valid_report_files(self, station_name: str) -> list[sqlite3.Row]:
         return self.connection.execute(
-            """
-            SELECT b.id, f.file_path AS path, f.file_size, f.file_sha256
+            f"""
+            SELECT b.id, {self._config_version_column('b')}, f.file_path AS path, f.file_size, f.file_sha256
             FROM report_files f JOIN report_batches b ON b.id = f.batch_id
             WHERE b.station_name = ? AND b.needs_regeneration = 0 AND b.status = 'valid'
               AND b.id = (
@@ -126,6 +140,23 @@ class ReportBatchQueryService:
         self.connection_factory = connection_factory or connect
         self.now = now or now_text
 
+    def _configuration_lookup_time(self) -> str:
+        current = str(self.now())
+        return current if "." in current else f"{current}.999999"
+
+    @staticmethod
+    def _configuration_is_stale(row: dict[str, Any], current_version_id: int | None) -> bool:
+        """A bound batch is valid only for the configuration used to generate it.
+
+        Rows for pre-normalization free-text stations have no resolvable version
+        and keep their legacy behavior.  For a configured station, an unbound
+        batch is conservatively stale rather than silently downloadable.
+        """
+        if current_version_id is None:
+            return False
+        bound = row.get("station_config_version_id")
+        return bound is None or int(bound) != current_version_id
+
     def source_revision(self) -> int:
         """Return the transaction revision used as the report-generation consistency fence."""
         with self.connection_factory() as connection:
@@ -133,27 +164,38 @@ class ReportBatchQueryService:
 
     def history(self, station_name: str) -> list[dict[str, Any]]:
         with self.connection_factory() as connection:
-            batches = ReportBatchQueryRepository(connection).history_batches(station_name)
-            files = ReportBatchQueryRepository(connection).history_files(station_name)
+            repository = ReportBatchQueryRepository(connection)
+            batches = repository.history_batches(station_name)
+            files = repository.history_files(station_name)
+            current_version_id = ReportBatchRepository(connection).effective_config_version_id(
+                station_name, self._configuration_lookup_time()
+            )
         grouped: dict[int, dict[str, str]] = {}
         grouped_paths: dict[int, dict[str, str]] = {}
         for row in files:
             grouped.setdefault(int(row["batch_id"]), {})[str(row["report_type"])] = str(row["filename"])
             grouped_paths.setdefault(int(row["batch_id"]), {})[str(row["report_type"])] = str(row["file_path"])
-        return [
-            {
+        history: list[dict[str, Any]] = []
+        for row in batches:
+            item = dict(row)
+            configuration_stale = self._configuration_is_stale(item, current_version_id)
+            history.append(
+                {
                 "upload_id": str(row["upload_id"]), "filename": str(row["filename"]),
                 "business_date": str(row["business_date"]), "report_basis": str(row["report_basis"]),
-                "needs_regeneration": bool(row["needs_regeneration"]), "status": str(row["status"]),
+                "needs_regeneration": bool(row["needs_regeneration"]) or configuration_stale,
+                "configuration_stale": configuration_stale,
+                "station_config_version_id": row["station_config_version_id"],
+                "status": str(row["status"]),
                 "source_revision": int(row["source_revision"]), "failure_reason": str(row["failure_reason"]),
                 "completed_at": str(row["completed_at"]), "time": str(row["created_at"]),
                 "reports": grouped.get(int(row["id"]), {}),
                 "report_paths": grouped_paths.get(int(row["id"]), {}),
                 "folder": str((paths.application_root() / next(iter(grouped_paths.get(int(row["id"]), {}).values()), "")).parent)
                 if grouped_paths.get(int(row["id"])) else "",
-            }
-            for row in batches
-        ]
+                }
+            )
+        return history
 
     def registered_file(
         self, filename: str, station_name: str, batch_id: str | int | None, upload_id: str | None
@@ -174,7 +216,14 @@ class ReportBatchQueryService:
                 return None, None
             row = rows[0]
             latest = repository.latest_batch_id(station_name, str(row["business_date"]))
-        return dict(row), latest
+            item = dict(row)
+            item["configuration_stale"] = self._configuration_is_stale(
+                item,
+                ReportBatchRepository(connection).effective_config_version_id(
+                    station_name, self._configuration_lookup_time()
+                ),
+            )
+        return item, latest
 
     def latest_for_business_days(self, station_name: str, business_dates: list[str]) -> dict[str, dict[str, Any]]:
         dates = sorted({business_date_text(day) for day in business_dates})
@@ -187,17 +236,26 @@ class ReportBatchQueryService:
         if not dates:
             return {}
         with self.connection_factory() as connection:
-            batches, files = ReportBatchQueryRepository(connection).latest_batches(station_name, dates)
+            repository = ReportBatchQueryRepository(connection)
+            batches, files = repository.latest_batches(station_name, dates)
+            current_version_id = ReportBatchRepository(connection).effective_config_version_id(
+                station_name, self._configuration_lookup_time()
+            )
         grouped: dict[int, list[sqlite3.Row]] = {}
         for row in files:
             grouped.setdefault(int(row["batch_id"]), []).append(row)
         result: dict[str, dict[str, Any]] = {}
         for row in batches:
+            item = dict(row)
+            configuration_stale = self._configuration_is_stale(item, current_version_id)
             batch_files = grouped.get(int(row["id"]), [])
             report_paths = {str(item["report_type"]): str(item["file_path"]) for item in batch_files}
             result[str(row["business_date"])] = {
                 "upload_id": row["upload_id"], "filename": row["filename"], "business_date": row["business_date"],
-                "report_basis": row["report_basis"], "needs_regeneration": bool(row["needs_regeneration"]),
+                "report_basis": row["report_basis"],
+                "needs_regeneration": bool(row["needs_regeneration"]) or configuration_stale,
+                "configuration_stale": configuration_stale,
+                "station_config_version_id": row["station_config_version_id"],
                 "status": row["status"], "source_revision": int(row["source_revision"]),
                 "failure_reason": row["failure_reason"], "completed_at": row["completed_at"],
                 "time": row["created_at"], "reports": {str(item["report_type"]): item["filename"] for item in batch_files},
@@ -235,6 +293,8 @@ class ReportBatchQueryService:
         row, latest = self.registered_file(filename, station_name, batch_id, upload_id)
         if row is None:
             return None
+        if row["configuration_stale"]:
+            raise ValueError("报表生成时的站点配置版本已到期，请重新生成后下载。")
         if row['needs_regeneration'] or row['status'] != 'valid' or row['id'] != latest:
             raise ValueError('报表来源已变更或已有新版本，请重新生成后下载。')
         path = (paths.application_root() / str(row['file_path'])).resolve()
@@ -259,6 +319,8 @@ class ReportBatchQueryService:
         )
         if report_row is None:
             return None
+        if report_row["configuration_stale"]:
+            return None
         reason = self._validate_file_identity(report_row, candidate)
         if reason:
             self._persist_identity_failure(int(report_row['id']), reason)
@@ -268,7 +330,13 @@ class ReportBatchQueryService:
     def file_candidates(self, station_name: str) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
         with self.connection_factory() as connection:
             repository = ReportBatchQueryRepository(connection)
+            current_version_id = ReportBatchRepository(connection).effective_config_version_id(
+                station_name, self._configuration_lookup_time()
+            )
+            report_rows = [dict(row) for row in repository.latest_valid_report_files(station_name)]
+            for row in report_rows:
+                row["configuration_stale"] = self._configuration_is_stale(row, current_version_id)
             return (
                 [dict(row) for row in repository.source_paths(station_name)],
-                [dict(row) for row in repository.latest_valid_report_files(station_name)],
+                report_rows,
             )

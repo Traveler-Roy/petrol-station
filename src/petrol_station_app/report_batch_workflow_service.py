@@ -26,6 +26,11 @@ class ReportBatchWorkflowService:
         self.connection_factory = connection_factory or connect
         self.now = now or now_text
 
+    @staticmethod
+    def _configuration_lookup_time(created_at: str) -> str:
+        """Include auto-created versions from the same wall-clock second."""
+        return created_at if "." in created_at else f"{created_at}.999999"
+
     def record(
         self, business_date: str, reports: dict[str, Path], station_name: str, report_basis: str
     ) -> int:
@@ -35,6 +40,9 @@ class ReportBatchWorkflowService:
         batch_key = f"business-day:{business_date}:{first_path.parent.name}"
         with self.connection_factory() as connection:
             repository = ReportBatchRepository(connection)
+            config_version_id = repository.effective_config_version_id(
+                station_name, self._configuration_lookup_time(created_at)
+            )
             batch_id = repository.create_batch(
                 (
                     batch_key,
@@ -48,6 +56,7 @@ class ReportBatchWorkflowService:
                 ),
                 status="valid",
                 completed_at=created_at,
+                station_config_version_id=config_version_id,
             )
             repository.add_files(
                 batch_id,
@@ -77,6 +86,9 @@ class ReportBatchWorkflowService:
             current_revision = repository.lifecycle_revision()
             if current_revision != int(expected_source_revision):
                 raise ReportSourceChangedError("报表来源在读取期间已发生变化，请重新核对后生成。")
+            config_version_id = repository.effective_config_version_id(
+                station_name, self._configuration_lookup_time(created_at)
+            )
             return repository.create_batch(
                 (
                     f"business-day:{business_date}:{staging_dir.name}",
@@ -90,6 +102,7 @@ class ReportBatchWorkflowService:
                 ),
                 status="generating",
                 completed_at="",
+                station_config_version_id=config_version_id,
             )
 
     def invalidate_for_business_days(self, station_name: str, business_dates: list[str]) -> dict[str, int]:

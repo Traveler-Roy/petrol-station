@@ -53,7 +53,6 @@ class StationApplicationService:
             raise StationApplicationError("至少保留一个站点。", 400)
         if StationDataQueryService().has_data(name):
             raise StationApplicationError("该站点已有业务日数据，不能删除。", 409)
-        settings["stations"] = [item for item in settings["stations"] if item != name]
-        settings = StationSettingsService().save(settings)
+        settings = StationSettingsService().remove_station(name)
         OperationLogService().add("station_settings_saved", "站点配置已保存")
         return {"settings": settings}
