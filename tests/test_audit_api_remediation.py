@@ -19,7 +19,7 @@ from petrol_station_app.station_settings_service import StationSettingsService
 from petrol_station_app.routers.context import active_station
 
 api = import_module("petrol_station_app.app")
-business_days_router = import_module("petrol_station_app.routers.business_days")
+from petrol_station_app.business_day_application_service import BusinessDayApplicationService
 FIXTURES = Path(__file__).parent / "fixtures"
 
 
@@ -121,7 +121,7 @@ def test_report_lookup_beyond_history_cap(client):
         day = (date(2025, 1, 2) + timedelta(days=index)).isoformat()
         ReportBatchWorkflowService().record(day, {"sales_daily": old}, station, "orders_and_shift")
     assert all(row["business_date"] != "2025-01-01" for row in ReportBatchQueryService().history(station))
-    result = business_days_router._latest_business_day_report("2025-01-01", station)
+    result = BusinessDayApplicationService().latest_report(station, "2025-01-01")
     assert result["generated"] is True
     assert result["files"]["sales_daily"]["filename"] == "old.xlsx"
 
