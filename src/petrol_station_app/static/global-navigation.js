@@ -97,14 +97,14 @@ var PetrolGlobalNavigationBundle = (() => {
     <button id="global-nav-toggle" class="menu-btn" type="button" aria-label="\u6253\u5F00\u5BFC\u822A" @click="openDrawer">\u2630</button>
     <strong id="topbar-station-name">{{ nav.stationName }}</strong>
     <label class="top-day-switcher">\u4E1A\u52A1\u65E5
-      <select id="business-day-select" v-model="nav.activeBusinessDate" @change="onBusinessDayChange">
+      <select id="business-day-select" :value="nav.activeBusinessDate" @change="onBusinessDayChange">
         <option v-if="!nav.businessDays.length" value="">\u6682\u65E0\u5386\u53F2</option>
         <option v-for="day in nav.businessDays" :key="day" :value="day">{{ day }}</option>
       </select>
     </label>
     <button id="top-new-business-day" class="secondary-button top-new-business-day" type="button">\u5BFC\u5165\u65B0\u4E1A\u52A1\u65E5</button>
     <label class="top-day-switcher top-station-switcher">\u7AD9\u70B9
-      <select id="station-select" v-model="nav.activeStation" :disabled="nav.stationSwitcherDisabled" @change="onStationChange">
+      <select id="station-select" :value="nav.activeStation" :disabled="nav.stationSwitcherDisabled" @change="onStationChange">
         <option v-if="nav.stations === null" value="">\u52A0\u8F7D\u4E2D\u2026</option>
         <option v-else-if="!nav.stations.length" value="">\u672A\u914D\u7F6E\u7AD9\u70B9</option>
         <template v-else>

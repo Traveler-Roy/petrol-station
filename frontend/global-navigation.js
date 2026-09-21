@@ -80,14 +80,14 @@ const TopBar = {
     <button id="global-nav-toggle" class="menu-btn" type="button" aria-label="打开导航" @click="openDrawer">☰</button>
     <strong id="topbar-station-name">{{ nav.stationName }}</strong>
     <label class="top-day-switcher">业务日
-      <select id="business-day-select" v-model="nav.activeBusinessDate" @change="onBusinessDayChange">
+      <select id="business-day-select" :value="nav.activeBusinessDate" @change="onBusinessDayChange">
         <option v-if="!nav.businessDays.length" value="">暂无历史</option>
         <option v-for="day in nav.businessDays" :key="day" :value="day">{{ day }}</option>
       </select>
     </label>
     <button id="top-new-business-day" class="secondary-button top-new-business-day" type="button">导入新业务日</button>
     <label class="top-day-switcher top-station-switcher">站点
-      <select id="station-select" v-model="nav.activeStation" :disabled="nav.stationSwitcherDisabled" @change="onStationChange">
+      <select id="station-select" :value="nav.activeStation" :disabled="nav.stationSwitcherDisabled" @change="onStationChange">
         <option v-if="nav.stations === null" value="">加载中…</option>
         <option v-else-if="!nav.stations.length" value="">未配置站点</option>
         <template v-else>
