@@ -2129,6 +2129,49 @@ const PreviewWorkbench = {
         if (requestId === previewRequestId) loading.value = false;
       }
     }
+    // 站点切换是新的数据作用域：丢弃本页模型、表单和 Tabulator 编辑上下文，
+    // 但不从 app.js 接收或写入任何内部 ref。新站点就绪事件再走本组件自身加载入口。
+    function resetPreviewForStation() {
+      previewRequestId += 1;
+      stopGrids();
+      selectedDate.value = "";
+      stationName.value = currentStationName();
+      businessDays.value = [];
+      payload.value = null;
+      model.value = null;
+      loading.value = false;
+      error.value = "";
+      notice.value = "";
+      successNotice.value = "";
+      generationState.value = "loaded";
+      cellInputError.value = "";
+      missingCount.value = 0;
+      busy.value = false;
+      changes.value = [];
+      returnOilRows.value = [{ oil: "92#", liters: "" }, { oil: "95#", liters: "" }, { oil: "0#", liters: "" }];
+      shiftCashInput.value = "";
+      handoverPerson.value = "";
+      classifiedImbalanceNote.value = "";
+      classifiedNote.value = "";
+      classifiedRevisionReason.value = "";
+      tankRows.value = [];
+      priceRows.value = [];
+      priceDetailRecordedBy.value = "";
+      priceDetailReason.value = "";
+      nonOilFormOpen.value = false;
+      nonOilAmounts.value = {};
+      nonOilFormBaseline.value = "";
+      classifiedSelectedRow.value = -1;
+      tankSelectedRow.value = -1;
+      shiftRevision.value = 0;
+      activeReport.value = todayMode ? "sales" : "payment";
+      activeSection.value = todayMode ? "price" : "summary";
+      baselineValues.clear();
+      baselinePayload = null;
+      baselineForms = "";
+      loadedDate = "";
+      loadedStation = "";
+    }
     async function loadDays() {
       try {
         const body = await window.PetrolStationAPI.request("/api/business-days");
@@ -2159,6 +2202,8 @@ const PreviewWorkbench = {
       window.addEventListener("petrol:report-preview-activate", activate);
     }
     window.addEventListener("petrol:business-day-changed", (event) => loadPreview(event.detail?.businessDate));
+    window.addEventListener("petrol:station-changed", resetPreviewForStation);
+    window.addEventListener("petrol:station-context-ready", activate);
     // 侧栏开合会改变表格可用宽度，显式触发 Tabulator 重排。
     watch(actionsOpen, async () => {
       await nextTick();

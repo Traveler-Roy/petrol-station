@@ -33,11 +33,6 @@ let activeTrendSeries = "volume";
 let shiftDraftTimer = null;
 let stationSettings = null;
 let shiftConfirmedBy = {};
-let smartImportPreview = null;
-let smartImportLastTrigger = null;
-let smartImportCommitted = false;
-let smartImportCommitting = false;
-let smartImportMode = "order";
 let stationSettingsDirty = false;
 let stationSettingsSaving = false;
 // 切站代次：每次发起站点切换自增，切站期间返回的旧站点响应一律作废，
@@ -61,6 +56,34 @@ let rebuildBusinessDaysCompleted = false;
 let forcedWorkflowStep = null;
 let historicalBusinessDayPayload = null;
 let historyDetailRequestToken = 0;
+
+// 历史详情是页面局部选择，不得随着站点切换继续显示。代次递增同时作废在途详情。
+function resetHistoryForStationSwitch() {
+  historyDetailRequestToken += 1;
+  historicalBusinessDayPayload = null;
+  const detail = el("history-day-detail");
+  const corrections = el("history-correction-tools");
+  if (detail) detail.hidden = true;
+  if (corrections) corrections.hidden = true;
+}
+
+// 站点已在服务端切换成功后，统一通知各页面清空站点作用域的局部状态。
+// 这里不触碰 Vue 内部状态；补录、预览和历史 Vue 岛各自响应公共接口或语义事件。
+function resetStationScopedUi(stationName) {
+  returnOilRevision.generation += 1;
+  returnOilRevision.saving = false;
+  returnOilRevision.station = "";
+  returnOilRevision.date = "";
+  returnOilRevision.revision = 0;
+  const returnOilButton = el("save-return-oil-supplement");
+  if (returnOilButton) returnOilButton.disabled = false;
+  if (window.PetrolSupplementEditor && typeof window.PetrolSupplementEditor.resetForStation === "function") {
+    window.PetrolSupplementEditor.resetForStation(stationName);
+  }
+  resetHistoryForStationSwitch();
+  resetAnalyticsForStationSwitch();
+  window.dispatchEvent(new CustomEvent("petrol:station-changed", { detail: { stationName } }));
+}
 
 const money = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 2 });
 const palette = ["#1677e8", "#10a7a0", "#23c782", "#f5bd18", "#ff8a18", "#e43d2f", "#7b61ff", "#6f7d78"];
@@ -110,6 +133,32 @@ function updateGlobalNav(patch) {
 function globalNavState() {
   const shell = globalNav();
   return shell && shell.mounted ? shell.getState() : null;
+}
+
+// 智能导入的预览会话、文件选择与提交代次由 Vue 模块持有；app.js 只能经
+// 这个公共契约读取快照或请求状态变更，不能再保留平行的页面状态。
+function smartImportOwner() {
+  return typeof window !== "undefined" ? window.PetrolSmartImportPreviewList || null : null;
+}
+
+function smartImportHasPreview() {
+  const owner = smartImportOwner();
+  return Boolean(owner && typeof owner.hasPreview === "function" && owner.hasPreview());
+}
+
+function smartImportIsCommitting() {
+  const owner = smartImportOwner();
+  return Boolean(owner && typeof owner.isCommitting === "function" && owner.isCommitting());
+}
+
+function smartImportIsCommitted() {
+  const owner = smartImportOwner();
+  return Boolean(owner && typeof owner.isCommitted === "function" && owner.isCommitted());
+}
+
+function smartImportCurrentMode() {
+  const owner = smartImportOwner();
+  return owner && typeof owner.getMode === "function" ? owner.getMode() : "order";
 }
 
 // ===== 统一 toast 反馈（Nielsen 1/9/10）：右上角浮层，成功绿/错误红/警告黄，3.5s 自动消失，最多堆叠 3 条 =====
@@ -497,7 +546,7 @@ function appendSmartImportText(parent, tagName, text, className) {
 
 function smartImportIsOpen() {
   const dialog = el("smart-import-dialog");
-  return Boolean(smartImportPreview && dialog && !dialog.hidden);
+  return Boolean(smartImportHasPreview() && dialog && !dialog.hidden);
 }
 
 function smartImportFocusableElements() {
@@ -539,18 +588,17 @@ function setSmartImportCommittingState(committing) {
   if (!committing) {
     if (cancel) cancel.disabled = false;
     if (close) close.disabled = false;
-    if (confirm) confirm.disabled = !smartImportPreview;
-    if (smartImportPreview) updateSmartImportConfirmState();
+    if (confirm) confirm.disabled = !smartImportHasPreview();
+    if (smartImportHasPreview()) updateSmartImportConfirmState();
   } else if (dialog) {
     dialog.focus();
   }
 }
 
 function openSmartImportPicker(trigger, mode) {
-  if (smartImportCommitting) return;
-  smartImportMode = mode === "shift_report" ? "shift_report" : "order";
-  smartImportLastTrigger = trigger || document.activeElement;
-  const picker = el(smartImportMode === "shift_report" ? "smart-import-shift-files" : "smart-import-order-files");
+  const owner = smartImportOwner();
+  if (!owner || typeof owner.preparePicker !== "function" || !owner.preparePicker(trigger, mode)) return;
+  const picker = el(owner.getMode() === "shift_report" ? "smart-import-shift-files" : "smart-import-order-files");
   if (picker) picker.click();
 }
 
@@ -568,46 +616,44 @@ function setSmartImportDialogOpen(open) {
 }
 
 async function cancelSmartImportPreview() {
-  if (smartImportCommitting) {
+  const owner = smartImportOwner();
+  if (!owner || owner.isCommitting()) return false;
+  const discarded = owner.discard();
+  if (!discarded) {
     const status = el("smart-import-status");
     if (status) status.textContent = "正在保存导入数据，请稍候…";
     return false;
   }
-  const previewId = smartImportPreview ? smartImportPreview.preview_id : null;
-  smartImportPreview = null;
-  smartImportCommitted = false;
   setSmartImportDialogOpen(false);
-  if (previewId) {
+  if (discarded.previewId) {
     try {
-      await PetrolStationAPI.request(`/api/smart-import/previews/${encodeURIComponent(previewId)}`, { method: "DELETE", keepalive: true });
+      await PetrolStationAPI.request(`/api/smart-import/previews/${encodeURIComponent(discarded.previewId)}`, { method: "DELETE", keepalive: true });
     } catch {
       // 取消清理由服务端的两小时回收兜底；不能阻止用户关闭对话框。
     }
   }
-  if (smartImportLastTrigger && typeof smartImportLastTrigger.focus === "function") smartImportLastTrigger.focus();
+  if (discarded.lastTrigger && typeof discarded.lastTrigger.focus === "function") discarded.lastTrigger.focus();
   return true;
 }
 
 function selectedSmartImportRows() {
-  return Array.from(document.querySelectorAll("[data-smart-import-file-id]")).filter((row) => {
-    const checkbox = row.querySelector(".smart-import-selection");
-    return checkbox && checkbox.checked;
-  });
+  const owner = smartImportOwner();
+  return owner && typeof owner.getSelectedItems === "function" ? owner.getSelectedItems() : [];
 }
 
 function smartImportSelectionMismatchReason() {
   const rows = selectedSmartImportRows();
-  const expectedMismatch = rows.find((row) => row.dataset.smartImportBusinessDateMismatch === "true");
+  const expectedMismatch = rows.find((row) => row.businessDateMismatch);
   if (expectedMismatch) {
-    const expected = expectedMismatch.dataset.smartImportExpectedDate || "当前业务日";
-    const actual = expectedMismatch.dataset.smartImportDates || "班报实际业务日";
+    const expected = expectedMismatch.expectedDate || "当前业务日";
+    const actual = expectedMismatch.dates || "班报实际业务日";
     return `当前业务日为 ${expected}；所选班报属于 ${actual}，确认后将导入班报实际业务日。`;
   }
-  const kinds = rows.map((row) => row.dataset.smartImportKind);
+  const kinds = rows.map((row) => row.kind);
   if (!kinds.includes("order") || !kinds.includes("shift_report")) return "";
   const dates = [];
   rows.forEach((row) => {
-    (row.dataset.smartImportDates || "").split(",").forEach((date) => {
+    (row.dates || "").split(",").forEach((date) => {
       if (date) dates.push(date);
     });
   });
@@ -621,14 +667,8 @@ function updateSmartImportConfirmState() {
   const validation = el("smart-import-validation");
   if (!confirm || !mismatch || !acknowledgement) return;
   const hasSelection = selectedSmartImportRows().length > 0;
-  const missingOrderDate = selectedSmartImportRows().some((row) => {
-    const selector = row.querySelector(".smart-import-order-date");
-    return selector && !selector.value;
-  });
-  const missingRowExclusionConfirmation = selectedSmartImportRows().some((row) => {
-    const confirmation = row.querySelector(".smart-import-row-exclusion-confirm");
-    return confirmation && !confirmation.checked;
-  });
+  const missingOrderDate = selectedSmartImportRows().some((row) => row.needsBusinessDate && !row.orderBusinessDate);
+  const missingRowExclusionConfirmation = selectedSmartImportRows().some((row) => row.requiresRowExclusion && !row.excludeInvalidRowsConfirmed);
   const replacementReason = el("smart-import-replacement-reason");
   const replacementImpact = el("smart-import-replacement-impact");
   const replacementIncomplete = Boolean(
@@ -678,11 +718,12 @@ function renderSmartImportPreview(payload) {
   const result = el("smart-import-result");
   if (!target || !status || !result) return;
   clearSmartImportResults();
+  const mode = smartImportCurrentMode();
   status.textContent = `已识别 ${payload.files.length} 个文件，请确认后导入。系统先按当前业务日边界 ${payload.boundary || "08:00"} 生成候选日期，再将整张订单表归入订单数最多的业务日；不使用文件名。`;
   const kindNames = { order: "订单明细", shift_report: "综合班报", duplicate: "重复文件", unknown: "无法识别" };
   const previewItems = (payload.files || []).map((item) => {
     const effectiveKind = item.kind === "duplicate" ? item.original_kind : item.kind;
-    const isCurrentMode = effectiveKind === smartImportMode;
+    const isCurrentMode = effectiveKind === mode;
     const wrongEntry = !isCurrentMode && (effectiveKind === "order" || effectiveKind === "shift_report");
     return {
       id: item.id, kind: item.kind || "unknown", originalKind: item.original_kind || item.kind || "unknown",
@@ -701,11 +742,6 @@ function renderSmartImportPreview(payload) {
     };
   });
   if (typeof window !== "undefined" && window.PetrolSmartImportPreviewList && window.PetrolSmartImportPreviewList.render(previewItems)) {
-    target.querySelectorAll(".smart-import-order-date").forEach((dateSelect) => dateSelect.addEventListener("change", () => {
-      const row = dateSelect.closest("[data-smart-import-file-id]");
-      if (row) row.dataset.smartImportDates = dateSelect.value;
-      updateSmartImportConfirmState();
-    }));
     updateSmartImportConfirmState();
     return;
   }
@@ -723,7 +759,7 @@ function renderSmartImportPreview(payload) {
     pick.className = "smart-import-selection";
     pick.type = "checkbox";
     const effectiveKind = item.kind === "duplicate" ? item.original_kind : item.kind;
-    const isCurrentMode = effectiveKind === smartImportMode;
+    const isCurrentMode = effectiveKind === mode;
     const wrongEntry = !isCurrentMode && (effectiveKind === "order" || effectiveKind === "shift_report");
     const hiddenReference = item.kind === "reference";
     pick.checked = Boolean(isCurrentMode && (
@@ -732,6 +768,11 @@ function renderSmartImportPreview(payload) {
     ));
     pick.disabled = item.status === "skipped" || !isCurrentMode;
     pick.setAttribute("aria-label", `选择 ${item.filename || "文件"}`);
+    pick.addEventListener("change", () => {
+      const previewOwner = smartImportOwner();
+      if (previewOwner && typeof previewOwner.updateItem === "function") previewOwner.updateItem(item.id, { checked: pick.checked });
+      updateSmartImportConfirmState();
+    });
     row.appendChild(pick);
     const content = document.createElement("div");
     content.className = "smart-import-file-content";
@@ -756,7 +797,13 @@ function renderSmartImportPreview(payload) {
       const confirmation = document.createElement("input");
       confirmation.type = "checkbox";
       confirmation.className = "smart-import-row-exclusion-confirm";
-      confirmation.addEventListener("change", updateSmartImportConfirmState);
+      confirmation.addEventListener("change", () => {
+        const previewOwner = smartImportOwner();
+        if (previewOwner && typeof previewOwner.updateItem === "function") {
+          previewOwner.updateItem(item.id, { excludeInvalidRowsConfirmed: confirmation.checked });
+        }
+        updateSmartImportConfirmState();
+      });
       const confirmationText = document.createElement("span");
       confirmationText.textContent = "我已核对上述行，确认仅排除这些异常记录后导入其余订单。";
       confirmationLabel.append(confirmation, confirmationText);
@@ -782,6 +829,10 @@ function renderSmartImportPreview(payload) {
       });
       dateSelect.addEventListener("change", () => {
         row.dataset.smartImportDates = dateSelect.value;
+        const previewOwner = smartImportOwner();
+        if (previewOwner && typeof previewOwner.updateItem === "function") {
+          previewOwner.updateItem(item.id, { orderBusinessDate: dateSelect.value });
+        }
         updateSmartImportConfirmState();
       });
       dateField.appendChild(dateSelect);
@@ -809,9 +860,9 @@ function renderSmartImportPreview(payload) {
 async function previewSmartImportFiles(files, mode) {
   const list = Array.from(files || []);
   if (!list.length) return;
-  if (smartImportCommitting) return;
-  smartImportMode = mode === "shift_report" ? "shift_report" : "order";
-  if (smartImportPreview) await cancelSmartImportPreview();
+  const owner = smartImportOwner();
+  if (!owner || owner.isCommitting()) return;
+  if (owner.hasPreview()) await cancelSmartImportPreview();
   const form = new FormData();
   list.forEach((file) => form.append("files", file));
   const navState = globalNavState();
@@ -820,8 +871,10 @@ async function previewSmartImportFiles(files, mode) {
   // 不能据此写入导入表单，否则守卫未批准时导入会指向未获批的新站点。
   const savedStation = stationSettings && stationSettings.active_station ? stationSettings.active_station : "";
   const station = savedStation || (navState && navState.activeStation) || (fallbackStationSelect ? fallbackStationSelect.value : "");
+  const session = owner.startPreview(station, mode);
+  if (session === null) return;
   if (station) form.append("station", station);
-  if (smartImportMode === "shift_report" && activeBusinessDate) form.append("expected_business_date", activeBusinessDate);
+  if (owner.getMode() === "shift_report" && activeBusinessDate) form.append("expected_business_date", activeBusinessDate);
   setMessage("loading", "正在上传并识别所选 Excel 文件...");
   const status = el("smart-import-status");
   const previewList = el("smart-import-preview-list");
@@ -834,12 +887,12 @@ async function previewSmartImportFiles(files, mode) {
   }
   setSmartImportDialogOpen(true);
   const payload = await fetchJson("/api/smart-import/preview", { method: "POST", body: form });
-  smartImportPreview = payload;
-  smartImportCommitted = false;
-  const duplicateDates = duplicateSmartImportRecoveryDates(payload, smartImportMode);
+  // 上传期间切站或重新选文件：旧响应只由旧会话丢弃，不能打开新站点的预览。
+  if (!owner.completePreview(payload, station, session)) return;
+  const duplicateDates = duplicateSmartImportRecoveryDates(payload, owner.getMode());
   if (duplicateDates.length) {
     const date = duplicateDates[duplicateDates.length - 1];
-    const label = smartImportMode === "shift_report" ? "综合班报" : "订单明细";
+    const label = owner.getMode() === "shift_report" ? "综合班报" : "订单明细";
     const message = `${label}均已导入，本次已跳过 ${payload.files.length} 个重复文件；已有业务日：${duplicateDates.join("、")}。`;
     setMessage("info", message);
     showToast("info", message);
@@ -854,20 +907,8 @@ async function previewSmartImportFiles(files, mode) {
 }
 
 function smartImportSelections() {
-  return Array.from(document.querySelectorAll("[data-smart-import-file-id]")).map((row) => {
-    const fileId = row.dataset.smartImportFileId;
-    const checkbox = row.querySelector(".smart-import-selection");
-    const orderDate = row.querySelector(".smart-import-order-date");
-    return {
-      file_id: fileId,
-      selected: Boolean(checkbox && checkbox.checked),
-      order_business_date: orderDate ? orderDate.value : null,
-      confirm_exclude_invalid_rows: Boolean(
-        row.querySelector(".smart-import-row-exclusion-confirm")
-        && row.querySelector(".smart-import-row-exclusion-confirm").checked
-      ),
-    };
-  });
+  const owner = smartImportOwner();
+  return owner && typeof owner.getSelections === "function" ? owner.getSelections() : [];
 }
 
 function updateSmartImportPreviewResults(payload) {
@@ -1020,7 +1061,7 @@ function renderSmartImportResults(payload) {
 
 function closeSmartImportAfterSuccessfulImport() {
   window.setTimeout(function closeAfterSuccess() {
-    if (smartImportCommitted) {
+    if (smartImportIsCommitted()) {
       showView("today");
       setSmartImportDialogOpen(false);
       var primary = document.querySelector(
@@ -1047,9 +1088,10 @@ async function refreshSmartImportAfterCommit(successfulDates) {
 }
 
 async function commitSmartImportPreview() {
-  if (!smartImportPreview || smartImportCommitting) return;
+  const owner = smartImportOwner();
+  const commit = owner && typeof owner.startCommit === "function" ? owner.startCommit(activeStationName()) : null;
+  if (!commit) return;
   let smartImportCommittedSuccessfully = false;
-  smartImportCommitting = true;
   setSmartImportCommittingState(true);
   const button = el("smart-import-confirm");
   try {
@@ -1057,7 +1099,7 @@ async function commitSmartImportPreview() {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
-        preview_id: smartImportPreview.preview_id,
+        preview_id: commit.preview.preview_id,
         selections: smartImportSelections(),
         confirm_date_mismatch: Boolean(el("smart-import-mismatch") && el("smart-import-mismatch").checked),
         confirm_expected_date_mismatch: Boolean(el("smart-import-mismatch") && el("smart-import-mismatch").checked),
@@ -1066,10 +1108,11 @@ async function commitSmartImportPreview() {
         replacement_reason: el("smart-import-replacement-reason") ? el("smart-import-replacement-reason").value.trim() : "",
       }),
     }));
+    // 提交期间不会允许切站；仍复核会话以防其他入口替换了预览上下文。
+    if (!owner.isCurrent(commit.station, commit.token)) return;
     updateSmartImportPreviewResults(payload);
     renderSmartImportResults(payload);
-    smartImportCommitted = !payload.replacement_required;
-    if (!payload.replacement_required) smartImportPreview = null;
+    owner.markCommitted(payload.replacement_required);
     forcedWorkflowStep = null;
     const orderDates = payload.order_business_dates || [];
     smartImportCommittedSuccessfully = Number(payload.imported_count || 0) > 0;
@@ -1085,9 +1128,9 @@ async function commitSmartImportPreview() {
     logOperation("智能导入", message);
     if (payload.replacement_required) updateSmartImportConfirmState();
   } finally {
-    smartImportCommitting = false;
+    owner.finishCommit(commit.token);
     setSmartImportCommittingState(false);
-    if (smartImportCommittedSuccessfully) closeSmartImportAfterSuccessfulImport();
+    if (smartImportCommittedSuccessfully && owner.isCurrent(commit.station, commit.token)) closeSmartImportAfterSuccessfulImport();
   }
 }
 
@@ -1190,6 +1233,16 @@ async function switchActiveStation(name) {
     showToast("warning", "站点配置保存中，请等待完成后再切换站点。");
     return;
   }
+  // 提交中的导入不能切站：提交请求携带的是当前站点预览会话，必须先完成。
+  if (typeof smartImportOwner === "function") {
+    const importOwner = smartImportOwner();
+    if (importOwner && importOwner.isCommitting && importOwner.isCommitting()) {
+      revertStationSelect();
+      setStationSwitchStatus("warning", "智能导入正在提交，请等待完成后再切换站点。");
+      showToast("warning", "智能导入正在提交，请等待完成后再切换站点。");
+      return;
+    }
+  }
   if (stationSettingsDirty) {
     revertStationSelect();
     setStationSwitchStatus("warning", "请先保存或放弃站点配置，再切换站点。");
@@ -1207,6 +1260,11 @@ async function switchActiveStation(name) {
     return;
   }
   if (!(await guardPreviewNavigation())) { revertStationSelect(); return; }
+  // 预览尚未落库，切站前以旧站点上下文取消它，避免其后续提交到新站点。
+  if (typeof smartImportOwner === "function") {
+    const importOwner = smartImportOwner();
+    if (importOwner && importOwner.hasPreview && importOwner.hasPreview()) await cancelSmartImportPreview();
+  }
   if (stationSwitchInFlight) {
     // 切换互斥：并发选择以最近发起的目标为准，避免两个 PUT 乱序提交/渲染。
     if (!updateGlobalNav({ activeStation: stationSwitchTarget })) {
@@ -1248,23 +1306,17 @@ async function switchActiveStation(name) {
       try { updateGlobalNav({ activeStation: name, stationName: name }); } catch (ignored) { /* 外壳未挂载时保持现状 */ }
       setStationSwitchStatus("warning", `已切换到站点 ${name}，但界面刷新失败，请手动刷新页面。`);
     }
-    // 即使新旧站点使用同一个业务日，也必须作废旧站点的在途回罐保存。
-    returnOilRevision.generation += 1;
-    returnOilRevision.saving = false;
-    returnOilRevision.station = "";
-    returnOilRevision.date = "";
-    returnOilRevision.revision = 0;
-    const returnOilButton = el("save-return-oil-supplement");
-    if (returnOilButton) returnOilButton.disabled = false;
-    // 站点已切换：补录编辑器整体重置（同业务日也可能换了站点数据）。
-    if (window.PetrolSupplementEditor && typeof window.PetrolSupplementEditor.resetForStation === "function") {
-      window.PetrolSupplementEditor.resetForStation(name);
-    }
-    resetAnalyticsForStationSwitch();
+    if (typeof resetStationScopedUi === "function") resetStationScopedUi(name);
     const results = [await loadCurrentDashboard(), await loadImportBatches(), await loadReportHistory()];
     // null 表示被更新的切换作废（连续切站）；仅统计仍属本次切换的结果。
     const settled = results.filter((result) => result !== null);
     if (settled.length && !settled.every(Boolean)) setStationSwitchStatus("warning", `已切换到站点 ${name}，但相关数据刷新失败，请手动刷新页面。`);
+    // 只在新站点上下文准备完成后通知预览岛重新加载，避免将旧站点预览留在后台。
+    if (results[0] !== null) {
+      window.dispatchEvent(new CustomEvent("petrol:station-context-ready", {
+        detail: { stationName: name, businessDate: activeBusinessDate || "" },
+      }));
+    }
     if (analyticsActiveView() === "analytics") loadAnalyticsDashboard();
     if (analyticsActiveView() === "customer-analysis") loadCustomerAnalysisView();
   } finally {
@@ -1810,10 +1862,9 @@ function renderBusinessDayHistory(rows) {
 }
 
 async function loadBusinessDayHistory() {
-  var list = el("business-day-history-list");
-  if (list) {
-    list.hidden = false;
-    if (window.PetrolHistoryPage) window.PetrolHistoryPage.setLoading();
+  if (window.PetrolHistoryPage) {
+    window.PetrolHistoryPage.showList();
+    window.PetrolHistoryPage.setLoading();
   }
   try {
     var result = await fetchJson("/api/business-day-history");
@@ -2016,11 +2067,10 @@ async function openHistoricalBusinessDay(date, section) {
   if (window.PetrolSupplementEditor?.guardNavigation
       && !(await window.PetrolSupplementEditor.guardNavigation())) return false;
   var requestToken = ++historyDetailRequestToken;
-  var list = el("business-day-history-list");
   var detail = el("history-day-detail");
   var target = el("history-detail-content");
   historicalBusinessDayPayload = null;
-  if (list) list.hidden = true;
+  if (window.PetrolHistoryPage) window.PetrolHistoryPage.hideForDetail();
   if (detail) detail.hidden = false;
   if (el("history-correction-tools")) el("history-correction-tools").hidden = true;
   renderEmptyState(target, "正在加载业务日详情", "请稍候，正在读取经营结果与数据来源。");
@@ -2034,7 +2084,7 @@ async function openHistoricalBusinessDay(date, section) {
   } catch (error) {
     if (requestToken !== historyDetailRequestToken) return;
     historicalBusinessDayPayload = null;
-    if (list) list.hidden = false;
+    if (window.PetrolHistoryPage) window.PetrolHistoryPage.showList();
     if (detail) detail.hidden = true;
     throw error;
   }
@@ -2066,7 +2116,7 @@ async function deleteHistoricalSourceBatch(batchId) {
     await openHistoricalBusinessDay(businessDate, "sources");
   } else {
     historicalBusinessDayPayload = null;
-    if (el("business-day-history-list")) el("business-day-history-list").hidden = false;
+    if (window.PetrolHistoryPage) window.PetrolHistoryPage.showList();
     if (el("history-day-detail")) el("history-day-detail").hidden = true;
   }
 }
@@ -4473,13 +4523,30 @@ function resetAnalyticsForStationSwitch() {
   analyticsAbortAll();
   PetrolAnalyticsUI.applyStationSwitch(analyticsV2);
   analyticsCustomersPayload = null;
+  analyticsOverviewPayload = null;
+  analyticsSelectedTrendDate = "";
+  analyticsSelectedMonth = "";
+  analyticsActiveMetric = "paid_amount";
+  analyticsMonthlyMetric = "paid_amount";
+  analyticsDashboardTab = "today";
+  activeChartDetail = "oil";
+  activeSegment = { type: null, index: null };
+  chartDetailTrigger = null;
+  activeTrendSeries = "volume";
+  if (analyticsSearchTimer) {
+    clearTimeout(analyticsSearchTimer);
+    analyticsSearchTimer = null;
+  }
+  closeChartDetail();
   const search = el("customer-lookup-input");
   if (search) search.value = "";
   clearCustomerLookupRows();
   if (el("customer-lookup-panel")) el("customer-lookup-panel").hidden = true;
   if (el("customer-lookup-backdrop")) el("customer-lookup-backdrop").hidden = true;
   if (el("customer-platform-panel")) el("customer-platform-panel").hidden = true;
-  analyticsOverviewPayload = null;
+  if (el("customer-platform-backdrop")) el("customer-platform-backdrop").hidden = true;
+  if (el("customer-platform-list")) el("customer-platform-list").textContent = "";
+  closeCustomerOperationDialog();
   renderAnalyticsLoading();
   if (el("analytics-customers-status")) el("analytics-customers-status").textContent = "站点已切换";
   renderAnalyticsCustomerListMessage("站点已切换", "客户名单已清空，正在读取新站点数据。");
@@ -5173,7 +5240,7 @@ function bindEvents() {
       historyDetailRequestToken += 1;
       historicalBusinessDayPayload = null;
       el("history-day-detail").hidden = true;
-      el("business-day-history-list").hidden = false;
+      if (window.PetrolHistoryPage) window.PetrolHistoryPage.showList();
       el("history-correction-tools").hidden = true;
     }
     const historyDeleteSource = event.target.closest("[data-history-delete-source]");
@@ -5346,6 +5413,7 @@ function bindEvents() {
   });
   const smartImportPreviewList = el("smart-import-preview-list");
   if (smartImportPreviewList) smartImportPreviewList.addEventListener("change", updateSmartImportConfirmState);
+  window.addEventListener("petrol:smart-import-selection-changed", updateSmartImportConfirmState);
   const smartImportMismatch = el("smart-import-mismatch");
   if (smartImportMismatch) smartImportMismatch.addEventListener("change", updateSmartImportConfirmState);
   document.addEventListener("keydown", (event) => {
@@ -5356,7 +5424,7 @@ function bindEvents() {
     }
     if (smartImportIsOpen()) {
       trapSmartImportFocus(event);
-      if (event.key === "Escape" && !smartImportCommitting) {
+      if (event.key === "Escape" && !smartImportIsCommitting()) {
         event.preventDefault();
         cancelSmartImportPreview();
       }
@@ -5396,7 +5464,7 @@ function bindEvents() {
     }
   });
   window.addEventListener("pagehide", () => {
-    if (smartImportPreview && !smartImportCommitted && !smartImportCommitting) cancelSmartImportPreview();
+    if (smartImportHasPreview() && !smartImportIsCommitted() && !smartImportIsCommitting()) cancelSmartImportPreview();
   });
   // 补录日期 change 与保存按钮均由 Vue 补录编辑器内部处理。
   document.addEventListener("change", (event) => {

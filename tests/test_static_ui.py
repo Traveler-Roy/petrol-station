@@ -155,14 +155,14 @@ def test_successful_smart_import_closes_preview_even_when_refresh_fails():
     commit_js = js.split("async function commitSmartImportPreview", 1)[1].split("// 保留旧函数名", 1)[0]
     assert "let smartImportCommittedSuccessfully = false;" in commit_js
     assert "smartImportCommittedSuccessfully = Number(payload.imported_count || 0) > 0;" in commit_js
-    assert "if (smartImportCommittedSuccessfully) closeSmartImportAfterSuccessfulImport();" in commit_js
+    assert "if (smartImportCommittedSuccessfully && owner.isCurrent(commit.station, commit.token)) closeSmartImportAfterSuccessfulImport();" in commit_js
     assert "smartImportOrderCommitted" not in commit_js
     assert "const refreshed = await refreshSmartImportAfterCommit(payload.business_dates || orderDates);" in commit_js
     assert '"数据已导入，页面刷新失败，请手动刷新。"' in commit_js
     assert "const message = refreshed ? completedMessage" in commit_js
     assert "finally" in commit_js
     close_js = js.split("function closeSmartImportAfterSuccessfulImport", 1)[1].split("async function refreshSmartImportAfterCommit", 1)[0]
-    assert "smartImportCommitting" not in close_js
+    assert "smartImportIsCommitted()" in close_js
     assert "#workflow-current-task button.primary-button" in close_js
 
 
@@ -185,7 +185,8 @@ def test_smart_import_hides_wrong_kind_and_mismatch_for_single_type_preview():
 
     update_js = js.split("function updateSmartImportConfirmState", 1)[1].split("function ", 1)[0]
     render_js = js.split("function renderSmartImportPreview", 1)[1].split("async function previewSmartImportFiles", 1)[0]
-    assert "const isCurrentMode = effectiveKind === smartImportMode" in render_js
+    assert "const mode = smartImportCurrentMode();" in render_js
+    assert "const isCurrentMode = effectiveKind === mode" in render_js
     assert "请使用“上传订单明细”入口" in render_js
     assert "请使用“上传综合班报”入口" in render_js
     assert "smartImportSelectionMismatchReason" in update_js
@@ -231,15 +232,14 @@ def test_smart_import_additions_avoid_optional_chaining_and_flatmap_for_firefox_
 def test_smart_import_prevents_cancel_cleanup_while_commit_is_in_flight():
     js = (STATIC / "app.js").read_text(encoding="utf-8")
 
-    assert "let smartImportCommitting = false;" in js
     cancel_js = js.split("async function cancelSmartImportPreview", 1)[1].split("function ", 1)[0]
     commit_js = js.split("async function commitSmartImportPreview", 1)[1].split("async function uploadOrderFile", 1)[0]
-    assert "if (smartImportCommitting)" in cancel_js
-    assert "smartImportCommitting = true;" in commit_js
-    assert "smartImportCommitting = false;" in commit_js
+    assert "owner.isCommitting()" in cancel_js
+    assert "owner.startCommit" in commit_js
+    assert "owner.finishCommit(commit.token);" in commit_js
     assert "setSmartImportCommittingState(true)" in commit_js
     assert "setSmartImportCommittingState(false)" in commit_js
-    assert "!smartImportCommitting" in js.split('window.addEventListener("pagehide"', 1)[1]
+    assert "!smartImportIsCommitting()" in js.split('window.addEventListener("pagehide"', 1)[1]
 
 
 def test_today_work_uses_quick_detail_entry_as_the_primary_price_workflow():
@@ -311,7 +311,7 @@ def test_smart_import_custom_modal_traps_tab_and_restores_trigger_focus():
         "function trapSmartImportFocus",
         "event.key !== \"Tab\"",
         "event.shiftKey",
-        "smartImportLastTrigger.focus()",
+        "discarded.lastTrigger.focus()",
         'el("smart-import-close")',
     ]:
         assert text in js
@@ -1308,8 +1308,10 @@ def test_global_navigation_shell_owns_topbar_and_drawer_rendering():
     assert "reactive" in source
     # 外壳以状态驱动顶栏与抽屉：导航高亮、业务日/站点下拉、站点名、健康文案。
     assert 'nav.activeView === link.view' in source
-    assert 'v-model="nav.activeBusinessDate"' in source
-    assert 'v-model="nav.activeStation"' in source
+    assert ':value="nav.activeBusinessDate"' in source
+    assert ':value="nav.activeStation"' in source
+    assert 'v-model="nav.activeBusinessDate"' not in source
+    assert 'v-model="nav.activeStation"' not in source
     assert "{{ nav.stationName }}" in source
     assert "{{ nav.healthText }}" in source
     for handler in ("onNavigate", "onBusinessDayChange", "onStationChange"):
@@ -2100,11 +2102,11 @@ def test_history_detail_uses_light_mode_with_immediate_loading_and_stale_respons
     assert '"/history-detail"' in open_block
     assert "section || \"results\"" in open_block
     assert "historyDetailRequestToken" in open_block
-    assert "list.hidden = true" in open_block
+    assert "PetrolHistoryPage.hideForDetail()" in open_block
     assert "detail.hidden = false" in open_block
     assert 'renderEmptyState(target, "正在加载业务日详情"' in open_block
     assert "if (requestToken !== historyDetailRequestToken)" in open_block
-    assert "list.hidden = false" in open_block
+    assert "PetrolHistoryPage.showList()" in open_block
     assert "detail.hidden = true" in open_block
     assert "throw error" in open_block
 
@@ -2165,7 +2167,7 @@ def test_smart_import_requires_confirmation_before_excluding_disclosed_invalid_r
     assert 'item.status === "needs_row_exclusion"' in js
     assert 'confirmation.className = "smart-import-row-exclusion-confirm"' in js
     assert "查看 ${item.invalid_rows.length} 行异常明细" in js
-    assert "confirm_exclude_invalid_rows:" in js
+    assert "confirm_exclude_invalid_rows:" in (STATIC.parents[2] / "frontend" / "smart-import-preview-list.js").read_text(encoding="utf-8")
     assert "请确认排除已列出的异常订单行" in js
 
 
