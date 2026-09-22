@@ -1376,7 +1376,7 @@ def test_partial_refresh_warning_reachable_on_subrequest_failure():
     # 班报/补录加载以布尔返回：普通接口失败必须能触发“部分刷新失败”警告；404（无班报）不算失败。
     assert "shiftLoaded === false" in day_body
     assert "loadManualSupplements" not in day_body, "supplement loading moved to the Vue editor"
-    shift_body = js.split("async function loadShiftForBusinessDay", 1)[1].split("function renderSummary", 1)[0]
+    shift_body = js.split("async function loadShiftForBusinessDay", 1)[1].split("function renderReconciliation", 1)[0]
     assert "error.status === 404" in shift_body
 
 
@@ -1402,7 +1402,7 @@ def test_sub_requests_inherit_parent_day_epoch():
     assert "loadManualSupplements" not in day_body
     # 每次 await 后复核主流程代次：主响应、渲染后、班报后。
     assert day_body.count("if (stale()) return false;") >= 3
-    fn = js.split("async function loadShiftForBusinessDay", 1)[1].split("\nasync function ", 1)[0]
+    fn = js.split("async function loadShiftForBusinessDay", 1)[1].split("function renderReconciliation", 1)[0]
     assert "epochArg === undefined ? stationSwitchEpoch : epochArg" in fn
     assert "dayEpochArg === undefined ? dayRequestEpoch : dayEpochArg" in fn
 
