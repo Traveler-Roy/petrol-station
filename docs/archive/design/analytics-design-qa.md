@@ -1,10 +1,10 @@
 # Design QA — 经营分析紧凑事实看板
 
-- Source visual truth: `docs/design/经营分析紧凑线框-2026-08-03.png`
-- Implementation screenshot: `docs/design/qa/analytics-compact-1440x1024.png`
-- Combined comparison: `docs/design/qa/analytics-source-vs-implementation.png`
-- Focused customer evidence: `docs/design/qa/analytics-customer-table.png`
-- Responsive evidence: `docs/design/qa/analytics-compact-1024x768.png`
+- Source visual truth: `docs/archive/design/materials/经营分析紧凑线框-2026-08-03.png`
+- Implementation screenshot: `docs/archive/design/materials/qa/analytics-compact-1440x1024.png`
+- Combined comparison: `docs/archive/design/materials/qa/analytics-source-vs-implementation.png`
+- Focused customer evidence: `docs/archive/design/materials/qa/analytics-customer-table.png`
+- Responsive evidence: `docs/archive/design/materials/qa/analytics-compact-1024x768.png`
 - Source pixels: 1487 × 1058, normalized to 1440 × 1024 with Lanczos resampling
 - Implementation pixels / CSS viewport: 1440 × 1024 at deviceScaleFactor 1
 - State: 经营分析、实收金额趋势、2026-07-28 截止、7 个已确认业务日
@@ -24,13 +24,13 @@
 
 1. First browser pass found the daily-average label colliding with the highest marker and the 1024px KPI value truncating.
    - Fix: moved average text out of the plot line; reduced responsive KPI padding and type size.
-   - Evidence: `docs/design/qa/analytics-compact-1024x768.png` shows all four values without truncation.
+   - Evidence: `docs/archive/design/materials/qa/analytics-compact-1024x768.png` shows all four values without truncation.
 2. Second pass found highest/lowest marker elements consuming flex height, making the marked bar visually shorter than its numeric value.
    - Fix: moved markers inside the bar as absolutely positioned labels and reserved plot headroom.
-   - Evidence: `docs/design/qa/analytics-compact-1440x1024.png` shows proportional bars and non-overlapping markers.
+   - Evidence: `docs/archive/design/materials/qa/analytics-compact-1440x1024.png` shows proportional bars and non-overlapping markers.
 3. Third pass found the implementation lacked the source visual's explicit y-axis scale.
    - Fix: added five numeric y-axis ticks and shifted bars/reference lines to preserve plot alignment.
-   - Evidence: `docs/design/qa/analytics-source-vs-implementation.png` shows the normalized final comparison.
+   - Evidence: `docs/archive/design/materials/qa/analytics-source-vs-implementation.png` shows the normalized final comparison.
 
 **Primary Interactions Tested**
 

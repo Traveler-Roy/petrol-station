@@ -1,10 +1,10 @@
 # Design QA — 报表预览工作台（第一期：班结收款明细）
 
-- Source visual truth: `docs/design/report-preview-workbench/workbench-wireframe-v2.html`
-- Baseline wide screenshot: `docs/design/report-preview-workbench/qa/workbench-base-1440.png`
-- Baseline narrow screenshot: `docs/design/report-preview-workbench/qa/workbench-base-1024.png`
-- Draft state screenshot: `docs/design/report-preview-workbench/qa/workbench-draft-1440.png`
-- Pending state screenshot: `docs/design/report-preview-workbench/qa/workbench-pending-1440.png`
+- Source visual truth: `docs/archive/design/materials/report-preview-workbench/workbench-wireframe-v2.html`
+- Baseline wide screenshot: `docs/archive/design/materials/report-preview-workbench/qa/workbench-base-1440.png`
+- Baseline narrow screenshot: `docs/archive/design/materials/report-preview-workbench/qa/workbench-base-1024.png`
+- Draft state screenshot: `docs/archive/design/materials/report-preview-workbench/qa/workbench-draft-1440.png`
+- Pending state screenshot: `docs/archive/design/materials/report-preview-workbench/qa/workbench-pending-1440.png`
 - Evidence data: real 2026-08-14 customer order details + shift report, station `预览E2E站`
 - Viewports: 1440 × 1024 and 1024 × 768 at deviceScaleFactor 1
 

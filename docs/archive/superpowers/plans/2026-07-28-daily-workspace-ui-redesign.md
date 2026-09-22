@@ -8,7 +8,7 @@
 
 **Tech Stack:** FastAPI、SQLite、pandas、静态 HTML、CSS、原生 JavaScript、Node `node:test`、pytest、PyInstaller 5.13.2、Python 3.8 x86。
 
-**Design Spec:** `docs/superpowers/specs/2026-07-28-daily-workspace-ui-redesign.md`
+**Design Spec:** `docs/archive/superpowers/specs/2026-07-28-daily-workspace-ui-redesign.md`
 
 **Accepted Concepts:**
 - `.superpowers/brainstorm/9931-1785209119/content/concept-workday-incomplete.png`
