@@ -14,10 +14,13 @@ prd ＆information/
 
 # Build and delivery artifacts
 build/
+dist/
 deliverable/
+deliverables/
 node_modules/
 *.exe
 *.log
+npm-debug.log*
 
 # Python caches and local test output
 .pytest_cache/
@@ -26,9 +29,20 @@ __pycache__/
 *.py[cod]
 .coverage
 htmlcov/
+coverage/
+.nyc_output/
+.mypy_cache/
+.tox/
+.nox/
+test-results/
+playwright-report/
 
 # Local databases and process state
 *.db
 *.sqlite
 *.sqlite3
 .server.pid
+*.pid
+*.tmp
+nohup.out
+.DS_Store
