@@ -43077,7 +43077,8 @@ ${codeFrame}` : message);
           const targetRowElement = targetElement == null ? void 0 : targetElement.closest(".tabulator-row");
           const targetRow = targetRowElement ? table.getRows().find((row) => row.getElement() === targetRowElement) : null;
           const targetCell = targetRow == null ? void 0 : targetRow.getCell(targetElement.getAttribute("tabulator-field"));
-          const anchor = activeEditorCell(table) || targetCell || pasteAnchor;
+          const activeCell = activeEditorCell(table);
+          const anchor = activeCell || targetCell || pasteAnchor;
           if (!anchor) {
             cellInputError.value = "\u8BF7\u5148\u9009\u62E9\u7C98\u8D34\u8D77\u59CB\u5355\u5143\u683C\u3002";
             return;
@@ -43106,7 +43107,7 @@ ${codeFrame}` : message);
               patches.push({ row, col, descriptor, value });
             }
           }
-          (_f = anchor.cancelEdit) == null ? void 0 : _f.call(anchor);
+          (_f = activeCell == null ? void 0 : activeCell.cancelEdit) == null ? void 0 : _f.call(activeCell);
           patches.forEach(({ row, col, descriptor, value }) => {
             const pending = descriptor.pending;
             descriptor.value = value;

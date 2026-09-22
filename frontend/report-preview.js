@@ -2051,7 +2051,8 @@ const PreviewWorkbench = {
         const targetRowElement = targetElement?.closest(".tabulator-row");
         const targetRow = targetRowElement ? table.getRows().find((row) => row.getElement() === targetRowElement) : null;
         const targetCell = targetRow?.getCell(targetElement.getAttribute("tabulator-field"));
-        const anchor = activeEditorCell(table) || targetCell || pasteAnchor;
+        const activeCell = activeEditorCell(table);
+        const anchor = activeCell || targetCell || pasteAnchor;
         if (!anchor) { cellInputError.value = "请先选择粘贴起始单元格。"; return; }
         const start = descriptorFor(anchor);
         const matrix = text.replace(/\r/g, "").replace(/\n$/, "").split("\n").map((line) => line.split("\t"));
@@ -2072,7 +2073,7 @@ const PreviewWorkbench = {
             patches.push({ row, col, descriptor, value });
           }
         }
-        anchor.cancelEdit?.();
+        activeCell?.cancelEdit?.();
         patches.forEach(({ row, col, descriptor, value }) => {
           const pending = descriptor.pending;
           descriptor.value = value; descriptor.pending = false;
