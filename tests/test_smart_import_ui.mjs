@@ -14,7 +14,6 @@ function loadRefreshHelper(overrides) {
     activeBusinessDate: null,
     loadDashboardDays: async () => [],
     loadDashboardDay: async () => {},
-    loadImportBatches: async () => {},
     refreshHubBadges: () => {},
     ...overrides,
   };
@@ -48,19 +47,17 @@ test("post-commit refresh failure is contained after an order has been saved", a
   assert.equal(batchesLoaded, false);
 });
 
-test("post-commit refresh completes for a saved shift without dashboard reload", async () => {
+test("post-commit refresh completes for a saved shift without reviving the retired batch panel", async () => {
   let dashboardDaysLoaded = false;
-  let batchesLoaded = false;
   const context = loadRefreshHelper({
     loadDashboardDays: async () => { dashboardDaysLoaded = true; },
-    loadImportBatches: async () => { batchesLoaded = true; },
   });
 
   const refreshed = await context.refresh([]);
 
   assert.equal(refreshed, true);
   assert.equal(dashboardDaysLoaded, false);
-  assert.equal(batchesLoaded, true);
+  assert.doesNotMatch(source, /loadImportBatches/);
 });
 
 test("post-commit refresh selects the latest imported business day", async () => {

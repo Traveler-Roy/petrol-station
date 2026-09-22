@@ -14,7 +14,7 @@ function section(start, end) {
 
 const selectCode = section("async function selectPreviewBusinessDate", "async function showView");
 const dayCode = section("async function loadDashboardDay", "function renderDashboardPayload");
-const shiftCode = section("async function loadShiftForBusinessDay", "function renderSummary");
+const shiftCode = section("async function loadShiftForBusinessDay", "function renderReconciliation");
 
 function deferred() {
   let resolve;
@@ -28,7 +28,6 @@ const settle = () => new Promise((resolve) => setImmediate(resolve));
 function harness() {
   const requests = [];
   const renders = [];
-  const shiftPayloads = [];
   const navPatches = [];
   const events = [];
   const toasts = [];
@@ -49,7 +48,6 @@ function harness() {
       renders.push(payload.business_date);
       context.activeBusinessDate = payload.business_date;
     },
-    applyShiftPayload: (payload) => shiftPayloads.push(payload),
     renderShiftReportPanel: () => {},
     showToast: (kind, message) => toasts.push({ kind, message }),
     toastError: (prefix, error) => toasts.push({ kind: "error", message: `${prefix}${error.message}` }),
@@ -69,7 +67,7 @@ function harness() {
     ${dayCode}
     ${shiftCode}
   `, context, { filename: "app.js" });
-  return { context, requests, renders, shiftPayloads, navPatches, events, toasts, pending };
+  return { context, requests, renders, navPatches, events, toasts, pending };
 }
 
 function run(context, script) {
@@ -94,8 +92,7 @@ test("late main day success or failure cannot replace the newer selected day", a
     await settle();
     await finishNewestDay(h, "2026-09-19");
     assert.equal(await second, true);
-    assert.deepEqual(h.renders, ["2026-09-19"]);
-    assert.deepEqual(h.shiftPayloads.map((payload) => payload.business_date), ["2026-09-19"]);
+    assert.deepEqual(h.events.map((event) => event.detail.businessDate), ["2026-09-19"]);
 
     const old = h.pending.get("/api/business-days/2026-09-18?include_analytics=false");
     assert.ok(old, "expected in-flight request for the older day");
@@ -103,8 +100,7 @@ test("late main day success or failure cannot replace the newer selected day", a
     else old.resolve({ business_date: "2026-09-18", upload_id: "upload-old" });
     assert.equal(await first, false);
     await settle();
-    assert.deepEqual(h.renders, ["2026-09-19"], "old main response must not render");
-    assert.deepEqual(h.shiftPayloads.map((payload) => payload.business_date), ["2026-09-19"], "old main response must not start its subrequests");
+    assert.deepEqual(h.events.map((event) => event.detail.businessDate), ["2026-09-19"], "old main response must not publish a day change or start subrequests");
     assert.equal(h.toasts.length, 0);
     assert.equal(h.requests.filter((request) => request.url.includes("2026-09-18")).length, 1, "stale failure must not reload the older day");
   }
@@ -124,15 +120,14 @@ test("late shift subrequest success or failure cannot write into the newer selec
     await settle();
     await finishNewestDay(h, "2026-09-19");
     assert.equal(await second, true);
-    assert.deepEqual(h.renders, ["2026-09-18", "2026-09-19"]);
+    assert.deepEqual(h.events.map((event) => event.detail.businessDate), ["2026-09-19"], "the older day must not publish before its child request finishes");
 
     const oldShift = h.pending.get("/api/shifts/2026-09-18");
     if (rejectOld) oldShift.reject(new Error("旧日班报读取失败"));
     else oldShift.resolve({ business_date: "2026-09-18", tank_rows: [] });
     assert.equal(await first, false);
     await settle();
-    assert.deepEqual(h.renders, ["2026-09-18", "2026-09-19"], "old shift response must not render again");
-    assert.deepEqual(h.shiftPayloads.map((payload) => payload.business_date), ["2026-09-19"], "old shift payload must not be applied");
+    assert.deepEqual(h.events.map((event) => event.detail.businessDate), ["2026-09-19"], "old shift response must not publish or overwrite the newer day");
     assert.equal(h.toasts.length, 0);
   }
 });

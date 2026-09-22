@@ -68,7 +68,6 @@ test("station reset invalidates history, delegates Vue state resets, and publish
   const nodes = {
     "history-day-detail": { hidden: false },
     "history-correction-tools": { hidden: false },
-    "save-return-oil-supplement": { disabled: true },
   };
   const context = {
     CustomEvent: class CustomEvent {
@@ -85,20 +84,15 @@ test("station reset invalidates history, delegates Vue state resets, and publish
   vm.runInContext(`
     var historicalBusinessDayPayload = { business_date: "2026-09-20" };
     var historyDetailRequestToken = 4;
-    var returnOilRevision = { station: "甲站", date: "2026-09-20", revision: 3, saving: true, generation: 8 };
     ${appSource.slice(start, end)}
     resetStationScopedUi("乙站");
-    globalThis.snapshot = { historicalBusinessDayPayload, historyDetailRequestToken, returnOilRevision };
+    globalThis.snapshot = { historicalBusinessDayPayload, historyDetailRequestToken };
   `, context, { filename: "app.js" });
 
   assert.equal(context.snapshot.historicalBusinessDayPayload, null);
   assert.equal(context.snapshot.historyDetailRequestToken, 5);
-  assert.deepEqual(JSON.parse(JSON.stringify(context.snapshot.returnOilRevision)), {
-    station: "", date: "", revision: 0, saving: false, generation: 9,
-  });
   assert.equal(nodes["history-day-detail"].hidden, true);
   assert.equal(nodes["history-correction-tools"].hidden, true);
-  assert.equal(nodes["save-return-oil-supplement"].disabled, false);
   assert.deepEqual(calls, [["supplement", "乙站"], ["analytics"]]);
   assert.deepEqual(events.map((event) => [event.type, event.detail.stationName]), [["petrol:station-changed", "乙站"]]);
 });
@@ -171,6 +165,8 @@ test("report preview discards station-scoped editor state without treating an or
     var baselineForms = "old forms";
     var loadedDate = "2026-09-20";
     var loadedStation = "甲站";
+    var saveGeneration = 3;
+    var saveInFlight = { generation: 3, date: "2026-09-20", station: "甲站" };
     ${previewSource.slice(start, end)}
     resetPreviewForStation();
     globalThis.snapshot = {
@@ -180,11 +176,14 @@ test("report preview discards station-scoped editor state without treating an or
       returnOilRows: returnOilRows.value, nonOilAmounts: nonOilAmounts.value,
       activeReport: activeReport.value, activeSection: activeSection.value,
       baselineSize: baselineValues.size, baselinePayload, baselineForms, loadedDate, loadedStation,
+      saveGeneration, saveInFlight,
     };
   `, context, { filename: "report-preview.js" });
 
   const snapshot = JSON.parse(JSON.stringify(context.snapshot));
   assert.equal(snapshot.previewRequestId, 8);
+  assert.equal(snapshot.saveGeneration, 4, "station reset must advance the save generation so late save responses are discarded");
+  assert.equal(snapshot.saveInFlight, null, "station reset must clear the in-flight save marker");
   assert.equal(snapshot.stopped, 1);
   assert.equal(snapshot.stationName, "乙站");
   assert.equal(snapshot.selectedDate, "");

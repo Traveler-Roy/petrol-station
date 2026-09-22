@@ -3,18 +3,31 @@ import { readFileSync } from "node:fs";
 import test from "node:test";
 import vm from "node:vm";
 
-const source = readFileSync(new URL("../src/petrol_station_app/static/app.js", import.meta.url), "utf8");
+const app = readFileSync(new URL("../src/petrol_station_app/static/app.js", import.meta.url), "utf8");
+const preview = readFileSync(new URL("../frontend/report-preview.js", import.meta.url), "utf8");
 
-function section(start, end) {
-  const from = source.indexOf(start);
-  const to = source.indexOf(end, from + start.length);
-  assert.ok(from >= 0 && to > from, `app.js must contain ${start} before ${end}`);
-  return source.slice(from, to);
-}
+test("report preview is the sole return-oil and tank-draft owner", () => {
+  for (const retired of [
+    "returnOilRevision", "saveReturnOilSupplement", "persistShiftDraft", "saveTankEntry",
+    "scheduleShiftDraftSave", "renderTankEntryRows", "tankRecords", "currentShiftRevision",
+  ]) {
+    assert.doesNotMatch(app, new RegExp(`\\b${retired}\\b`), `${retired} must not return to app.js`);
+  }
 
-const revisionCode = section("const returnOilRevision =", "let latestSummary =");
-const dashboardCode = section("function renderDashboardPayload(payload) {", "function formatNumber(value) {");
-const saveCode = section("async function saveReturnOilSupplement() {", "async function persistShiftDraft() {");
+  assert.match(preview, /const returnOilRows = ref/);
+  assert.match(preview, /const shiftRevision = ref/);
+  assert.match(preview, /supplements\/return_oil/);
+  assert.match(preview, /\/api\/shifts\/\$\{encodeURIComponent\(selectedDate\.value\)\}\/draft/);
+  assert.match(preview, /expected_revision: shiftRevision\.value/);
+});
+
+// 运行时并发保护：状态迁到 frontend/report-preview.js 后，保存响应只写回发起时的
+// 业务日/站点上下文。下面用 vm 直接驱动组件 setup，模拟请求的晚到与上下文切换。
+
+const componentSource = preview
+  .replace('import { computed, createApp, nextTick, ref, watch } from "vue";', "")
+  .replace('import { TabulatorFull as Tabulator } from "tabulator-tables";', "")
+  .replace('import "tabulator-tables/dist/css/tabulator.min.css";', "");
 
 function deferred() {
   let resolve;
@@ -23,219 +36,236 @@ function deferred() {
   return { promise, resolve, reject };
 }
 
-function harness() {
-  const requests = [];
-  const reloads = [];
-  const toasts = [];
-  const operations = [];
-  const editor = { date: "", revision: 0, calls: [], setMainBusinessDate(date, changed) {
-    this.calls.push({ date, changed });
-    if (changed) this.date = date;
-  } };
-  const fields = new Map(Object.entries({
-    "return-oil-save-feedback": { className: "", textContent: "" },
-    "save-return-oil-supplement": { disabled: false },
-    "return-oil-92": { value: "12.5" },
-    "return-oil-95": { value: "" },
-    "return-oil-0": { value: "0" },
-    "shift-cash-actual": { value: "99" },
-    "shift-handover-person": { value: "  交班员  " },
-    "shift-handover-note": { value: "  备注  " },
-    "return-oil-recorded-by": { value: "  记录员  " },
-  }));
-  let station = "A";
+const settle = () => new Promise((resolve) => setImmediate(resolve));
+
+function buildHarness() {
+  const listeners = {};
+  const puts = [];
+  const server = { revisions: {} };
+  let station = "甲站";
   const window = {
-    PetrolAppBridge: { getStationName: () => station },
-    PetrolSupplementEditor: editor,
-    PetrolStationAPI: { request(url, options) {
-      const pending = deferred();
-      requests.push({ station, url, options, body: JSON.parse(options.body), ...pending });
-      return pending.promise;
-    } },
+    addEventListener(type, fn) { (listeners[type] ||= []).push(fn); },
+    removeEventListener() {},
+    confirm: () => true,
+    PetrolAppBridge: {
+      getStationName: () => station,
+      getBusinessDate: () => "",
+    },
+    PetrolStationAPI: {
+      request(url, options = {}) {
+        if (options.method === "PUT") {
+          const pending = deferred();
+          puts.push({ url, options, body: JSON.parse(options.body), ...pending });
+          return pending.promise;
+        }
+        const date = decodeURIComponent(String(url).split("/")[3] || "");
+        return Promise.resolve({
+          business_date: date,
+          station_name: station,
+          shift_revision: server.revisions[date] ?? 0,
+          supplements: {
+            return_oil: { revision: server.revisions[date] ?? 0, data: { rows: [{ oil: "92#", liters: 1 }], cash_actual: null, handover_person: "" } },
+          },
+          payment: {},
+          sales: {},
+          handover: {},
+          supplement_requirements: [],
+          tank_rows: [],
+          latest_report: null,
+        });
+      },
+    },
   };
-  const context = vm.createContext({
+  const documentStub = {
+    getElementById: () => null,
+    createElement: () => ({ style: { setProperty() {} }, classList: { add() {}, remove() {}, toggle() {} }, setAttribute() {}, append() {}, appendChild() {} }),
+  };
+  const context = {
     window,
-    document: { getElementById: (id) => fields.get(id) || null },
-    el: (id) => fields.get(id) || null,
-    nullableNumber: (value) => value === "" || value == null ? null : Number(value),
-    showToast: (...args) => toasts.push(args),
-    logOperation: (...args) => operations.push(args),
-    loadDashboardDay: async (date) => { reloads.push(date); },
-    renderShiftReportPanel: () => {},
-    renderTodayWorkspace: () => {},
-    setMessage: () => {},
-    updateGlobalNav: () => {},
-  });
-  vm.runInContext(`let uploadId = null; let activeBusinessDate = null;
-    let latestSummary = null; let latestBusinessDayPayload = null;
-    ${revisionCode}\n${dashboardCode}\n${saveCode}`, context, { filename: "app.js" });
-  const state = () => JSON.parse(vm.runInContext("JSON.stringify({ ...returnOilRevision, activeBusinessDate })", context));
-  const render = (date, revision) => {
-    context.payload = date ? { business_date: date, upload_id: "upload", summary: {}, supplements: { return_oil: { revision } } } : null;
-    vm.runInContext("renderDashboardPayload(payload)", context);
+    document: documentStub,
+    console,
+    KeyboardEvent: class KeyboardEvent {},
+    requestAnimationFrame: (fn) => setImmediate(fn),
+    ref: (value) => ({ value }),
+    computed: (fn) => ({ get value() { return fn(); } }),
+    watch: () => {},
+    nextTick: (fn) => Promise.resolve().then(() => (typeof fn === "function" ? fn() : undefined)),
+    createApp: () => ({ config: {}, mount() {} }),
+    Tabulator: class Tabulator {},
   };
+  vm.createContext(context);
+  vm.runInContext(`${componentSource}\n;globalThis.__workbench = PreviewWorkbench;`, context, { filename: "report-preview.js" });
+  const instance = context.__workbench.setup({ todayMode: false });
   return {
-    requests, reloads, toasts, operations, editor, fields, state, render,
-    save: () => vm.runInContext("saveReturnOilSupplement()", context),
+    instance, puts, listeners, server,
     setStation: (name) => { station = name; },
-    feedback: () => fields.get("return-oil-save-feedback"),
-    button: () => fields.get("save-return-oil-supplement"),
+    dispatch: (type, event = {}) => { (listeners[type] || []).slice().forEach((fn) => fn(event)); },
+    load: async (date, revision) => {
+      server.revisions[date] = revision;
+      await instance.loadPreview(date);
+    },
   };
 }
 
 const dayA = "2026-09-18";
 const dayB = "2026-09-19";
 
-function assertPut(request, station, date, revision) {
-  assert.equal(request.station, station);
-  assert.equal(request.url, `/api/business-days/${date}/supplements/return_oil`);
-  assert.equal(request.options.method, "PUT");
-  assert.equal(request.body.expected_revision, revision);
-  assert.deepEqual(JSON.parse(JSON.stringify(request.body.data.rows)), [
-    { oil: "92#", liters: 12.5 }, { oil: "0#", liters: 0 },
-  ]);
-  assert.equal(request.body.data.cash_actual, 99);
-  assert.equal(request.body.data.handover_person, "交班员");
-  assert.equal(request.body.data.note, "备注");
-  assert.equal(request.body.recorded_by, "记录员");
-}
+test("same-day refresh cannot overwrite the in-flight revision and duplicate save is ignored", async () => {
+  const h = buildHarness();
+  await h.load(dayA, 5);
+  const save = h.instance.saveTankReadings();
+  await settle();
+  assert.equal(h.instance.busy.value, true);
+  assert.equal(h.puts.length, 1);
+  assert.equal(h.puts[0].body.expected_revision, 5);
 
-test("historical supplement editor cannot overwrite main-day return-oil revision", async () => {
-  const app = harness();
-  app.render(dayA, 4);
-  app.editor.date = "2026-09-01";
-  app.editor.revision = 91;
-  app.render(dayA, 5);
-  assert.equal(app.editor.date, "2026-09-01", "same-day dashboard refresh retains historical editor date");
-  assert.equal(app.state().revision, 5);
-  const save = app.save();
-  assertPut(app.requests[0], "A", dayA, 5);
-  app.requests[0].resolve({ supplement: { revision: 6 } });
+  // 保存飞行中，同业务日刷新被丢弃：修订基础保持 5，保存态不被解锁。
+  h.server.revisions[dayA] = 99;
+  await h.instance.loadPreview(dayA);
+  await settle();
+  assert.equal(h.instance.shiftRevision.value, 5, "in-flight revision basis must survive a same-day refresh");
+  assert.equal(h.instance.busy.value, true, "refresh must not unlock a pending save");
+  assert.equal(h.instance.payload.value.shift_revision, 5);
+
+  h.instance.saveTankReadings();
+  await settle();
+  await settle();
+  assert.equal(h.puts.length, 1, "duplicate save during flight must be ignored");
+
+  h.server.revisions[dayA] = 6;
+  h.puts[0].resolve({ revision: 6 });
   await save;
-  assert.equal(app.state().revision, 6);
-  assert.deepEqual(app.reloads, [dayA]);
-  assert.equal(app.feedback().textContent, "已保存");
+  assert.equal(h.instance.shiftRevision.value, 6);
+  assert.equal(h.instance.busy.value, false);
+  assert.equal(h.instance.error.value, "");
 });
 
-test("pending PUT cannot contaminate a different main day, including A→B→A", async () => {
-  const app = harness();
-  app.render(dayA, 3);
-  const oldSave = app.save();
-  assertPut(app.requests[0], "A", dayA, 3);
-  app.render(dayB, 8);
-  assert.equal(app.state().saving, false);
-  assert.equal(app.button().disabled, false);
-  app.render(dayA, 12);
-  const newSave = app.save();
-  assertPut(app.requests[1], "A", dayA, 12);
-  app.requests[0].resolve({ supplement: { revision: 90 } });
-  await oldSave;
-  assert.equal(app.state().revision, 12);
-  assert.equal(app.state().saving, true, "late old save must not unlock newer save");
-  assert.equal(app.button().disabled, true);
-  assert.deepEqual(app.reloads, []);
-  assert.deepEqual(app.toasts, []);
-  app.requests[1].resolve({ supplement: { revision: 13 } });
-  await newSave;
-  assert.equal(app.state().revision, 13);
-  assert.deepEqual(app.reloads, [dayA]);
-  assert.equal(app.button().disabled, false);
-});
+test("a late save from day A cannot pollute day B", async () => {
+  const h = buildHarness();
+  await h.load(dayA, 5);
+  const save = h.instance.saveTankReadings();
+  await settle();
+  assert.equal(h.puts.length, 1);
+  assert.equal(h.puts[0].body.expected_revision, 5);
 
-test("pending PUT from station A cannot change station B or A after switching back", async () => {
-  const app = harness();
-  app.render(dayA, 2);
-  const oldSave = app.save();
-  app.setStation("B");
-  app.render(dayA, 7);
-  assert.equal(app.state().revision, 7);
-  assert.equal(app.state().saving, false);
-  const bSave = app.save();
-  assertPut(app.requests[1], "B", dayA, 7);
-  app.requests[0].resolve({ supplement: { revision: 99 } });
-  await oldSave;
-  assert.equal(app.state().revision, 7);
-  assert.equal(app.state().saving, true, "A's response cannot unlock B's pending save");
-  assert.equal(app.button().disabled, true);
-  assert.deepEqual(app.reloads, []);
-  assert.deepEqual(app.toasts, []);
-  app.requests[1].resolve({ supplement: { revision: 8 } });
-  await bSave;
-  app.setStation("A");
-  app.render(dayA, 15);
-  assert.equal(app.state().revision, 15);
-  assert.equal(app.state().station, "A");
-  assert.deepEqual(app.reloads, [dayA]);
-  assert.equal(app.toasts.length, 1);
-  const newSave = app.save();
-  assertPut(app.requests[2], "A", dayA, 15);
-  app.requests[2].resolve({ supplement: { revision: 16 } });
-  await newSave;
-});
+  await h.load(dayB, 8);
+  assert.equal(h.instance.busy.value, false, "switching days must release the orphaned save lock");
+  assert.equal(h.instance.shiftRevision.value, 8);
 
-test("station A→B→A does not accept the first A PUT response", async () => {
-  const app = harness();
-  app.render(dayA, 2);
-  const oldSave = app.save();
-  app.setStation("B");
-  app.render(dayA, 7);
-  app.setStation("A");
-  app.render(dayA, 15);
-  const newSave = app.save();
-  assertPut(app.requests[1], "A", dayA, 15);
-  app.requests[0].resolve({ supplement: { revision: 99 } });
-  await oldSave;
-  assert.equal(app.state().revision, 15);
-  assert.equal(app.state().saving, true);
-  assert.equal(app.button().disabled, true);
-  assert.deepEqual(app.reloads, []);
-  assert.deepEqual(app.toasts, []);
-  app.requests[1].resolve({ supplement: { revision: 16 } });
-  await newSave;
-  assert.equal(app.state().revision, 16);
-  assert.deepEqual(app.reloads, [dayA]);
-});
-
-test("same-day refresh cannot unlock or replace revision while PUT is pending; duplicate save is ignored", async () => {
-  const app = harness();
-  app.render(dayA, 5);
-  const save = app.save();
-  const generation = app.state().generation;
-  app.render(dayA, 99);
-  assert.equal(app.state().revision, 5);
-  assert.equal(app.state().generation, generation);
-  assert.equal(app.state().saving, true);
-  assert.equal(app.button().disabled, true);
-  await app.save();
-  assert.equal(app.requests.length, 1);
-  assertPut(app.requests[0], "A", dayA, 5);
-  app.requests[0].resolve({ supplement: { revision: 6 } });
+  h.puts[0].resolve({ revision: 90 });
   await save;
-  assert.equal(app.state().revision, 6);
-  assert.equal(app.state().saving, false);
-  assert.equal(app.button().disabled, false);
-  assert.equal(app.toasts.length, 1);
-  assert.equal(app.operations.length, 1);
+  assert.equal(h.instance.shiftRevision.value, 8, "late day-A revision must not overwrite day B");
+  assert.equal(h.instance.payload.value.business_date, dayB);
+  assert.equal(h.instance.busy.value, false);
+  assert.equal(h.instance.error.value, "");
 });
 
-test("409 conflict shows server message, keeps revision, unlocks retry after fresh dashboard revision", async () => {
-  const app = harness();
-  app.render(dayA, 5);
-  const save = app.save();
-  const conflict = Object.assign(new Error("记录已被其他会话修改"), { status: 409 });
-  app.requests[0].reject(conflict);
+test("station A→B→A does not accept the first A save response", async () => {
+  const h = buildHarness();
+  await h.load(dayA, 5);
+  const save = h.instance.saveTankReadings();
+  await settle();
+  assert.equal(h.puts.length, 1);
+
+  h.setStation("乙站");
+  h.dispatch("petrol:station-changed");
+  await h.load(dayA, 7);
+  h.setStation("甲站");
+  h.dispatch("petrol:station-changed");
+  await h.load(dayA, 15);
+  assert.equal(h.instance.shiftRevision.value, 15);
+
+  const saveAgain = h.instance.saveTankReadings();
+  await settle();
+  assert.equal(h.puts.length, 2);
+  assert.equal(h.puts[1].body.expected_revision, 15);
+
+  h.puts[0].resolve({ revision: 99 });
   await save;
-  assert.equal(app.feedback().className, "tank-save-feedback error");
-  assert.match(app.feedback().textContent, /记录已被其他会话修改/);
-  assert.equal(app.state().revision, 5);
-  assert.equal(app.state().saving, false);
-  assert.equal(app.button().disabled, false);
-  assert.deepEqual(app.reloads, []);
-  assert.deepEqual(app.toasts, []);
-  app.render(dayA, 6);
-  const retry = app.save();
-  assertPut(app.requests[1], "A", dayA, 6);
-  app.requests[1].resolve({ supplement: { revision: 7 } });
+  assert.equal(h.instance.shiftRevision.value, 15, "first A response must not pollute the returned A context");
+  assert.equal(h.instance.busy.value, true, "late old save must not unlock the newer save");
+
+  h.server.revisions[dayA] = 16;
+  h.puts[1].resolve({ revision: 16 });
+  await saveAgain;
+  assert.equal(h.instance.shiftRevision.value, 16);
+  assert.equal(h.instance.busy.value, false);
+});
+
+test("duplicate tank save is rejected while one save is in flight", async () => {
+  const h = buildHarness();
+  await h.load(dayA, 5);
+  const first = h.instance.saveTankReadings();
+  const second = h.instance.saveTankReadings();
+  await second;
+  await settle();
+  assert.equal(h.instance.busy.value, true, "first save keeps the save lock");
+  assert.equal(h.puts.length, 1, "second save must be ignored while the first is pending");
+  h.server.revisions[dayA] = 6;
+  h.puts[0].resolve({ revision: 6 });
+  await first;
+  assert.equal(h.instance.shiftRevision.value, 6);
+  assert.equal(h.instance.busy.value, false);
+});
+
+test("409 keeps the server message, preserves revision, and allows retry after refresh", async () => {
+  const h = buildHarness();
+  await h.load(dayA, 5);
+  const save = h.instance.saveHandoverRequirement("return_oil");
+  await settle();
+  assert.equal(h.puts.length, 1);
+  assert.equal(h.puts[0].body.expected_revision, 5);
+  assert.equal(h.puts[0].url, `/api/business-days/${dayA}/supplements/return_oil`);
+
+  h.puts[0].reject(Object.assign(new Error("记录已被其他会话修改"), { status: 409 }));
+  await save;
+  assert.match(h.instance.error.value, /记录已被其他会话修改/);
+  assert.equal(h.instance.shiftRevision.value, 5, "409 must not replace the local revision");
+  assert.equal(h.instance.busy.value, false, "retry stays unlocked after a rejected save");
+
+  await h.load(dayA, 6);
+  const retry = h.instance.saveHandoverRequirement("return_oil");
+  await settle();
+  assert.equal(h.puts.length, 2);
+  assert.equal(h.puts[1].body.expected_revision, 6, "retry must carry the refreshed revision");
+  h.server.revisions[dayA] = 7;
+  h.puts[1].resolve({ supplement: { revision: 7, data: { rows: [{ oil: "92#", liters: 1 }] } } });
   await retry;
-  assert.equal(app.state().revision, 7);
+  assert.equal(h.instance.payload.value.supplements.return_oil.revision, 7);
+  assert.equal(h.instance.error.value, "");
+  assert.equal(h.instance.busy.value, false);
+});
+
+test("a late save success or failure cannot unlock another context's in-flight save", async () => {
+  const h = buildHarness();
+  await h.load(dayA, 5);
+  const saveA = h.instance.saveTankReadings();
+  await settle();
+  assert.equal(h.instance.busy.value, true);
+
+  h.setStation("乙站");
+  h.dispatch("petrol:station-changed");
+  await h.load(dayA, 7);
+  const saveB = h.instance.saveTankReadings();
+  await settle();
+  assert.equal(h.instance.busy.value, true);
+  assert.equal(h.puts.length, 2);
+  assert.equal(h.puts[1].body.expected_revision, 7);
+
+  // A 的晚到成功不能解锁 B 的保存：B 仍在飞行，保存态必须保持。
+  h.puts[0].resolve({ revision: 90 });
+  await saveA;
+  assert.equal(h.instance.busy.value, true, "late success from another context must not unlock the current save");
+  assert.equal(h.instance.shiftRevision.value, 7);
+
+  // 同理，B 保存期间再发起的保存也被忽略，且只有 B 的响应对保存态有决定权。
+  const saveC = h.instance.saveTankReadings();
+  await saveC;
+  await settle();
+  assert.equal(h.puts.length, 2, "save C is ignored while save B is pending");
+  h.server.revisions[dayA] = 8;
+  h.puts[1].resolve({ revision: 8 });
+  await saveB;
+  assert.equal(h.instance.busy.value, false);
+  assert.equal(h.instance.shiftRevision.value, 8);
 });

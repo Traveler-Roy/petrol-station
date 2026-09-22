@@ -344,6 +344,19 @@ const PreviewWorkbench = {
     let loadedDate = "";
     let loadedStation = "";
     let baselineForms = "";
+    // 保存响应只写回发起时的业务日/站点上下文。切换业务日或站点使 saveGeneration 前进，
+    // 晚到的保存响应既不能污染新上下文，也不能替新上下文解锁保存状态。
+    let saveGeneration = 0;
+    // 正在飞行中的保存上下文：同上下文刷新（业务日事件/重复 activate）不得覆盖保存中的修订基础。
+    let saveInFlight = null;
+    function captureSaveContext() {
+      return { generation: saveGeneration, date: selectedDate.value, station: currentStationName() };
+    }
+    function isCurrentSaveContext(context) {
+      return context.generation === saveGeneration
+        && context.date === selectedDate.value
+        && context.station === currentStationName();
+    }
     function formSnapshot() { return JSON.stringify({ returnOil: returnOilRows.value, cash: shiftCashInput.value, person: handoverPerson.value, price: priceRows.value, classifiedImbalanceNote: classifiedImbalanceNote.value, classifiedNote: classifiedNote.value, classifiedRevisionReason: classifiedRevisionReason.value }); }
     function hasFormDraft() { return Boolean(baselineForms && baselineForms !== formSnapshot()); }
     const nonOilChannels = [
@@ -697,7 +710,9 @@ const PreviewWorkbench = {
       window.PetrolAppBridge?.openTodayPriceDetail?.();
     }
     async function saveHandoverRequirement(kind) {
+      if (busy.value) return; // 保存期间忽略重复提交
       if (!(await commitActiveEditor())) return;
+      if (busy.value) return; // 提交编辑器期间已有保存进入飞行态
       if (!selectedDate.value) return;
       const date = encodeURIComponent(selectedDate.value);
       const existing = payload.value?.supplements?.return_oil?.data || {};
@@ -713,15 +728,18 @@ const PreviewWorkbench = {
         data.cash_actual = cash;
       }
       if (handoverPerson.value.trim()) data.handover_person = handoverPerson.value.trim();
+      const saveContext = captureSaveContext();
       busy.value = true;
       try {
+        saveInFlight = saveContext;
         if (hasUnsaved.value) await persistChanges();
         await putJson(`/api/business-days/${date}/supplements/return_oil`, data);
-        await loadPreview(selectedDate.value);
+        if (isCurrentSaveContext(saveContext)) await loadPreview(selectedDate.value, { fromSave: true });
       } catch (caught) {
-        error.value = caught?.message || "保存失败。";
+        if (isCurrentSaveContext(saveContext)) error.value = caught?.message || "保存失败。";
       } finally {
-        busy.value = false;
+        if (saveInFlight === saveContext) saveInFlight = null;
+        if (isCurrentSaveContext(saveContext)) busy.value = false;
       }
     }
     function tankRowDescriptor(index, values = {}) {
@@ -776,7 +794,9 @@ const PreviewWorkbench = {
       await nextTick(); renderBlocks();
     }
     async function saveTankReadings() {
+      if (busy.value) return; // 保存期间忽略重复提交
       if (!(await commitActiveEditor())) return;
+      if (busy.value) return; // 提交编辑器期间已有保存进入飞行态
       if (!selectedDate.value) return;
       if (hasUnsaved.value) { try { await persistChanges(); } catch {} return; }
       const rows = tankRows.value;
@@ -785,20 +805,24 @@ const PreviewWorkbench = {
         return fields.some((value) => value !== "" && value != null && !Number.isFinite(Number(value)));
       });
       if (invalid) { error.value = "油罐读数存在非法数值。"; return; }
+      const saveContext = captureSaveContext();
       busy.value = true;
       try {
+        saveInFlight = saveContext;
         const okBody = await window.PetrolStationAPI.request(`/api/shifts/${encodeURIComponent(selectedDate.value)}/draft`, {
           method: "PUT",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ payload: { tank_rows: rows }, expected_revision: shiftRevision.value }),
           fallback: "油罐库存保存失败。",
         });
-        if (okBody?.revision !== undefined) shiftRevision.value = okBody.revision;
-        await loadPreview(selectedDate.value);
+        // 上下文已切换时，晚到的修订号不属于当前业务日/站点，不能写回。
+        if (okBody?.revision !== undefined && isCurrentSaveContext(saveContext)) shiftRevision.value = okBody.revision;
+        if (isCurrentSaveContext(saveContext)) await loadPreview(selectedDate.value, { fromSave: true });
       } catch (caught) {
-        error.value = caught?.message || "油罐库存保存失败。";
+        if (isCurrentSaveContext(saveContext)) error.value = caught?.message || "油罐库存保存失败。";
       } finally {
-        busy.value = false;
+        if (saveInFlight === saveContext) saveInFlight = null;
+        if (isCurrentSaveContext(saveContext)) busy.value = false;
       }
     }
     function emptyPriceDetailRow(oil = "92#") {
@@ -1119,6 +1143,7 @@ const PreviewWorkbench = {
     }
     async function putJson(url, data) {
       // F12：携带读取时修订号做对象级 CAS；过期保存返回 409，不静默覆盖。
+      const saveContext = captureSaveContext();
       const category = String(url).split("/").filter(Boolean).pop();
       const body = { data, recorded_by: "报表预览", reason: "报表预览工作台" };
       const knownRevision = payload.value?.supplements?.[category]?.revision;
@@ -1130,6 +1155,8 @@ const PreviewWorkbench = {
         body: JSON.stringify(body),
         fallback: "保存补录失败。",
       });
+      // 上下文已切换（换业务日/换站点）时，晚到响应不写回新上下文。
+      if (!isCurrentSaveContext(saveContext)) return;
       if (okBody?.supplement?.revision !== undefined) {
         payload.value.supplements ||= {};
         payload.value.supplements[category] = okBody.supplement;
@@ -1140,7 +1167,9 @@ const PreviewWorkbench = {
       if (!(await commitActiveEditor())) throw new Error(cellInputError.value);
       if (!selectedDate.value || !hasUnsaved.value) return;
       busy.value = true;
+      const saveContext = captureSaveContext();
       try {
+        saveInFlight = saveInFlight || saveContext;
         const date = encodeURIComponent(selectedDate.value);
         if (hasFormDraft()) {
           const baseline = JSON.parse(baselineForms);
@@ -1208,8 +1237,8 @@ const PreviewWorkbench = {
             body: JSON.stringify({ payload: { gun_rows: gunRows, tank_rows: tankRows.value }, expected_revision: shiftRevision.value }),
             fallback: "油交接班表保存失败。",
           });
-          if (okBody?.revision !== undefined) shiftRevision.value = okBody.revision;
-          generationState.value = "stale";
+          if (okBody?.revision !== undefined && isCurrentSaveContext(saveContext)) shiftRevision.value = okBody.revision;
+          if (isCurrentSaveContext(saveContext)) generationState.value = "stale";
         }
         if (changes.value.some((item) => item.key.startsWith("price."))) {
           const rows = (payload.value?.sales?.price_block?.rows || []).map((row) => ({
@@ -1222,27 +1251,32 @@ const PreviewWorkbench = {
         if (changes.value.some((item) => item.key.startsWith("classified.")) || (hasFormDraft() && ["classifiedImbalanceNote", "classifiedNote", "classifiedRevisionReason"].some((key) => JSON.parse(baselineForms)[key] !== JSON.parse(formSnapshot())[key]))) {
           await putJson(`/api/business-days/${date}/supplements/classified_sales`, classifiedSaveData(false));
         }
-        await loadPreview(selectedDate.value);
-        if (nonOilChanged) {
-          const reviewStillMissing = (payload.value?.supplement_requirements || [])
-            .some((item) => item.key === "payment_review" && item.status === "missing");
-          successNotice.value = reviewStillMissing
-            ? "非油品销售收款已保存；仍待处理的是油品销售/会员充值的现金·富友对账。"
-            : "非油品销售收款已保存，待补录状态已更新。";
-        } else if (reviewChanged) {
-          successNotice.value = "油品销售/会员充值的现金·富友及充值退款已保存，待补录状态已更新。";
-        } else {
-          successNotice.value = "修改已保存。";
+        // 上下文已切换时不重载、不提示，避免把旧上下文的结果写进新上下文。
+        if (isCurrentSaveContext(saveContext)) {
+          await loadPreview(selectedDate.value, { fromSave: true });
+          if (nonOilChanged) {
+            const reviewStillMissing = (payload.value?.supplement_requirements || [])
+              .some((item) => item.key === "payment_review" && item.status === "missing");
+            successNotice.value = reviewStillMissing
+              ? "非油品销售收款已保存；仍待处理的是油品销售/会员充值的现金·富友对账。"
+              : "非油品销售收款已保存，待补录状态已更新。";
+          } else if (reviewChanged) {
+            successNotice.value = "油品销售/会员充值的现金·富友及充值退款已保存，待补录状态已更新。";
+          } else {
+            successNotice.value = "修改已保存。";
+          }
         }
       } catch (caught) {
-        error.value = caught?.message || "保存修改失败。";
+        if (isCurrentSaveContext(saveContext)) error.value = caught?.message || "保存修改失败。";
         throw caught;
       } finally {
-        busy.value = false;
+        if (saveInFlight === saveContext) saveInFlight = null;
+        if (isCurrentSaveContext(saveContext)) busy.value = false;
       }
     }
     async function saveChanges() {
-      if (!(await commitActiveEditor())) return;
+      if (busy.value || !(await commitActiveEditor())) return;
+      if (busy.value) return; // 提交编辑器期间已有保存进入飞行态
       if (!selectedDate.value || !hasUnsaved.value) return;
       if (!todayMode && !window.confirm(`将保存全部未保存修改，并写入对应补录记录。`)) return;
       try {
@@ -2057,7 +2091,7 @@ const PreviewWorkbench = {
       if ((nextPayload?.supplement_requirements || []).some((item) => item.key === "shift_cash" && item.status === "missing")) parts.push("交班表现金尚未录入");
       return parts.join("；");
     }
-    async function loadPreview(date = currentBusinessDate()) {
+    async function loadPreview(date = currentBusinessDate(), options = {}) {
       ensureDraftGuardRegistered();
       ensureTodayHandoverExitGuardRegistered();
       const requestId = ++previewRequestId;
@@ -2072,7 +2106,15 @@ const PreviewWorkbench = {
           { fallback: "无法读取该业务日的预览数据。" },
         );
         if (requestId !== previewRequestId) return;
-        if (loadedDate !== selectedDate.value || loadedStation !== currentStationName()) generationState.value = "loaded";
+        // 保存飞行中，同上下文的刷新会覆盖修订基础并丢弃表单，直接丢弃；保存完成后会自行重载。
+        if (!options.fromSave && saveInFlight && isCurrentSaveContext(saveInFlight)) return;
+        // 业务日/站点相对上次载入发生变化时前进保存代次，使晚到的旧保存响应失效；
+        // 旧保存被遗弃后释放 busy，新上下文不应被旧保存锁住。
+        if (loadedDate !== selectedDate.value || loadedStation !== currentStationName()) {
+          saveGeneration += 1;
+          if (saveInFlight && !isCurrentSaveContext(saveInFlight)) busy.value = false;
+          generationState.value = "loaded";
+        }
         if (nextPayload.latest_report) generationState.value = nextPayload.latest_report.generated ? "generated" : "stale";
         payload.value = nextPayload;
         shiftRevision.value = Number(nextPayload.shift_revision || 0);
@@ -2133,6 +2175,8 @@ const PreviewWorkbench = {
     // 但不从 app.js 接收或写入任何内部 ref。新站点就绪事件再走本组件自身加载入口。
     function resetPreviewForStation() {
       previewRequestId += 1;
+      saveGeneration += 1;
+      saveInFlight = null;
       stopGrids();
       selectedDate.value = "";
       stationName.value = currentStationName();
@@ -2225,9 +2269,9 @@ const PreviewWorkbench = {
     });
     return {
       reportStateLabel, reportWarnings, reportNotes, classifiedImbalanceNote, classifiedNote, classifiedRevisionReason, saveClassifiedDraft, cancelNonOilEditor, confirmNoNonOil, hasNonOilDraft, hasUnsaved, todayMode, actionsOpen, activeBlock, activeReport, activeReportModel, activeSection, addClassifiedRow, addPriceDetailRow, addTankRow, blocks, businessDays, busy, canGenerateFormal, cellInputError, changeBusinessDate, changes,
-      classifiedCaliber, classifiedSelectedRow, clearClassifiedCaliber, display, downloadPreview, error, formalBlockedText, generateFormal, goTo, handoverPerson, jumpToClassified, jumpToSplit, loadPreview, loading, missingCount,
+      classifiedCaliber, classifiedSelectedRow, clearClassifiedCaliber, confirmPaymentReview, display, downloadPreview, error, formalBlockedText, generateFormal, goTo, handoverPerson, jumpToClassified, jumpToSplit, loadPreview, loading, missingCount, payload,
       missingRequirements, model, nonOilAmounts, nonOilChannels, nonOilFormOpen, nonOilRequirement, nonOilTotal, notice, openGlobalNav, openNonOilEditor, openTodayPriceDetail, orderTrafficForOil, priceDetailChecks, priceDetailRecordedBy, priceDetailReason, priceDetailRequirement, priceRowTons, priceRows, removePriceDetailRow, returnOilRows, saveChanges, saveNonOilFromSummary, saveTodayPriceDetail, savedChanges, saveHandoverRequirement, savePriceDetail,
-      removeClassifiedRow, removeTankRow, requirementImpact, requirementLabel, saveClassifiedCaliber, saveTankReadings, sectionChangeCount, sections, selectedDate, setActiveGridContainer, shiftCashInput, showTodayPriceDetailEditor, stationName, successNotice,
+      removeClassifiedRow, removeTankRow, requirementImpact, requirementLabel, saveClassifiedCaliber, saveTankReadings, sectionChangeCount, sections, selectedDate, setActiveGridContainer, shiftCashInput, shiftRevision, showTodayPriceDetailEditor, stationName, successNotice,
       reportTabs, showNonOilSummaryEditor, switchReport, switchSection, switchTodayWorkTab, tankRows, tankSelectedRow, todayWorkflowTabs, undoAll, undoChange, volumeCaliber, jumpToNonOilSummary,
     };
   },

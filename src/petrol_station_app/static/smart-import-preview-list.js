@@ -207,21 +207,6 @@ var PetrolSmartImportPreviewListBundle = (() => {
         confirm_exclude_invalid_rows: Boolean(item.excludeInvalidRowsConfirmed)
       }));
     },
-    // 供无 Vue 运行时的渐进降级界面回写；app.js 不接触 state 本身。
-    updateItem(id, patch) {
-      const item = state.items.find((candidate) => candidate.id === id);
-      if (!item || !patch) return false;
-      if (Object.prototype.hasOwnProperty.call(patch, "checked")) item.checked = Boolean(patch.checked);
-      if (Object.prototype.hasOwnProperty.call(patch, "excludeInvalidRowsConfirmed")) {
-        item.excludeInvalidRowsConfirmed = Boolean(patch.excludeInvalidRowsConfirmed);
-      }
-      if (Object.prototype.hasOwnProperty.call(patch, "orderBusinessDate")) {
-        item.orderBusinessDate = patch.orderBusinessDate || "";
-        if (item.orderBusinessDate) item.dates = item.orderBusinessDate;
-      }
-      notifySelectionChanged();
-      return true;
-    },
     getState() {
       var _a;
       return {

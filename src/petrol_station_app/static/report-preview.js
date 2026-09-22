@@ -41164,6 +41164,14 @@ ${codeFrame}` : message);
       let loadedDate = "";
       let loadedStation = "";
       let baselineForms = "";
+      let saveGeneration = 0;
+      let saveInFlight = null;
+      function captureSaveContext() {
+        return { generation: saveGeneration, date: selectedDate.value, station: currentStationName() };
+      }
+      function isCurrentSaveContext(context) {
+        return context.generation === saveGeneration && context.date === selectedDate.value && context.station === currentStationName();
+      }
       function formSnapshot() {
         return JSON.stringify({ returnOil: returnOilRows.value, cash: shiftCashInput.value, person: handoverPerson.value, price: priceRows.value, classifiedImbalanceNote: classifiedImbalanceNote.value, classifiedNote: classifiedNote.value, classifiedRevisionReason: classifiedRevisionReason.value });
       }
@@ -41550,7 +41558,9 @@ ${codeFrame}` : message);
       }
       async function saveHandoverRequirement(kind) {
         var _a, _b, _c;
+        if (busy.value) return;
         if (!await commitActiveEditor()) return;
+        if (busy.value) return;
         if (!selectedDate.value) return;
         const date2 = encodeURIComponent(selectedDate.value);
         const existing = ((_c = (_b = (_a = payload.value) == null ? void 0 : _a.supplements) == null ? void 0 : _b.return_oil) == null ? void 0 : _c.data) || {};
@@ -41572,15 +41582,18 @@ ${codeFrame}` : message);
           data.cash_actual = cash;
         }
         if (handoverPerson.value.trim()) data.handover_person = handoverPerson.value.trim();
+        const saveContext = captureSaveContext();
         busy.value = true;
         try {
+          saveInFlight = saveContext;
           if (hasUnsaved.value) await persistChanges();
           await putJson(`/api/business-days/${date2}/supplements/return_oil`, data);
-          await loadPreview(selectedDate.value);
+          if (isCurrentSaveContext(saveContext)) await loadPreview(selectedDate.value, { fromSave: true });
         } catch (caught) {
-          error.value = (caught == null ? void 0 : caught.message) || "\u4FDD\u5B58\u5931\u8D25\u3002";
+          if (isCurrentSaveContext(saveContext)) error.value = (caught == null ? void 0 : caught.message) || "\u4FDD\u5B58\u5931\u8D25\u3002";
         } finally {
-          busy.value = false;
+          if (saveInFlight === saveContext) saveInFlight = null;
+          if (isCurrentSaveContext(saveContext)) busy.value = false;
         }
       }
       function tankRowDescriptor(index, values = {}) {
@@ -41675,7 +41688,9 @@ ${codeFrame}` : message);
         renderBlocks();
       }
       async function saveTankReadings() {
+        if (busy.value) return;
         if (!await commitActiveEditor()) return;
+        if (busy.value) return;
         if (!selectedDate.value) return;
         if (hasUnsaved.value) {
           try {
@@ -41693,20 +41708,23 @@ ${codeFrame}` : message);
           error.value = "\u6CB9\u7F50\u8BFB\u6570\u5B58\u5728\u975E\u6CD5\u6570\u503C\u3002";
           return;
         }
+        const saveContext = captureSaveContext();
         busy.value = true;
         try {
+          saveInFlight = saveContext;
           const okBody = await window.PetrolStationAPI.request(`/api/shifts/${encodeURIComponent(selectedDate.value)}/draft`, {
             method: "PUT",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ payload: { tank_rows: rows2 }, expected_revision: shiftRevision.value }),
             fallback: "\u6CB9\u7F50\u5E93\u5B58\u4FDD\u5B58\u5931\u8D25\u3002"
           });
-          if ((okBody == null ? void 0 : okBody.revision) !== void 0) shiftRevision.value = okBody.revision;
-          await loadPreview(selectedDate.value);
+          if ((okBody == null ? void 0 : okBody.revision) !== void 0 && isCurrentSaveContext(saveContext)) shiftRevision.value = okBody.revision;
+          if (isCurrentSaveContext(saveContext)) await loadPreview(selectedDate.value, { fromSave: true });
         } catch (caught) {
-          error.value = (caught == null ? void 0 : caught.message) || "\u6CB9\u7F50\u5E93\u5B58\u4FDD\u5B58\u5931\u8D25\u3002";
+          if (isCurrentSaveContext(saveContext)) error.value = (caught == null ? void 0 : caught.message) || "\u6CB9\u7F50\u5E93\u5B58\u4FDD\u5B58\u5931\u8D25\u3002";
         } finally {
-          busy.value = false;
+          if (saveInFlight === saveContext) saveInFlight = null;
+          if (isCurrentSaveContext(saveContext)) busy.value = false;
         }
       }
       function emptyPriceDetailRow(oil = "92#") {
@@ -42098,6 +42116,7 @@ ${codeFrame}` : message);
       }
       async function putJson(url, data) {
         var _a, _b, _c, _d, _e;
+        const saveContext = captureSaveContext();
         const category = String(url).split("/").filter(Boolean).pop();
         const body = { data, recorded_by: "\u62A5\u8868\u9884\u89C8", reason: "\u62A5\u8868\u9884\u89C8\u5DE5\u4F5C\u53F0" };
         const knownRevision = (_c = (_b = (_a = payload.value) == null ? void 0 : _a.supplements) == null ? void 0 : _b[category]) == null ? void 0 : _c.revision;
@@ -42108,6 +42127,7 @@ ${codeFrame}` : message);
           body: JSON.stringify(body),
           fallback: "\u4FDD\u5B58\u8865\u5F55\u5931\u8D25\u3002"
         });
+        if (!isCurrentSaveContext(saveContext)) return;
         if (((_d = okBody == null ? void 0 : okBody.supplement) == null ? void 0 : _d.revision) !== void 0) {
           (_e = payload.value).supplements || (_e.supplements = {});
           payload.value.supplements[category] = okBody.supplement;
@@ -42119,7 +42139,9 @@ ${codeFrame}` : message);
         if (!await commitActiveEditor()) throw new Error(cellInputError.value);
         if (!selectedDate.value || !hasUnsaved.value) return;
         busy.value = true;
+        const saveContext = captureSaveContext();
         try {
+          saveInFlight = saveInFlight || saveContext;
           const date2 = encodeURIComponent(selectedDate.value);
           if (hasFormDraft()) {
             const baseline = JSON.parse(baselineForms);
@@ -42191,8 +42213,8 @@ ${codeFrame}` : message);
               body: JSON.stringify({ payload: { gun_rows: gunRows, tank_rows: tankRows.value }, expected_revision: shiftRevision.value }),
               fallback: "\u6CB9\u4EA4\u63A5\u73ED\u8868\u4FDD\u5B58\u5931\u8D25\u3002"
             });
-            if ((okBody == null ? void 0 : okBody.revision) !== void 0) shiftRevision.value = okBody.revision;
-            generationState.value = "stale";
+            if ((okBody == null ? void 0 : okBody.revision) !== void 0 && isCurrentSaveContext(saveContext)) shiftRevision.value = okBody.revision;
+            if (isCurrentSaveContext(saveContext)) generationState.value = "stale";
           }
           if (changes.value.some((item) => item.key.startsWith("price."))) {
             const rows2 = (((_k = (_j = (_i = payload.value) == null ? void 0 : _i.sales) == null ? void 0 : _j.price_block) == null ? void 0 : _k.rows) || []).map((row) => {
@@ -42212,24 +42234,28 @@ ${codeFrame}` : message);
           if (changes.value.some((item) => item.key.startsWith("classified.")) || hasFormDraft() && ["classifiedImbalanceNote", "classifiedNote", "classifiedRevisionReason"].some((key) => JSON.parse(baselineForms)[key] !== JSON.parse(formSnapshot())[key])) {
             await putJson(`/api/business-days/${date2}/supplements/classified_sales`, classifiedSaveData(false));
           }
-          await loadPreview(selectedDate.value);
-          if (nonOilChanged) {
-            const reviewStillMissing = (((_l = payload.value) == null ? void 0 : _l.supplement_requirements) || []).some((item) => item.key === "payment_review" && item.status === "missing");
-            successNotice.value = reviewStillMissing ? "\u975E\u6CB9\u54C1\u9500\u552E\u6536\u6B3E\u5DF2\u4FDD\u5B58\uFF1B\u4ECD\u5F85\u5904\u7406\u7684\u662F\u6CB9\u54C1\u9500\u552E/\u4F1A\u5458\u5145\u503C\u7684\u73B0\u91D1\xB7\u5BCC\u53CB\u5BF9\u8D26\u3002" : "\u975E\u6CB9\u54C1\u9500\u552E\u6536\u6B3E\u5DF2\u4FDD\u5B58\uFF0C\u5F85\u8865\u5F55\u72B6\u6001\u5DF2\u66F4\u65B0\u3002";
-          } else if (reviewChanged) {
-            successNotice.value = "\u6CB9\u54C1\u9500\u552E/\u4F1A\u5458\u5145\u503C\u7684\u73B0\u91D1\xB7\u5BCC\u53CB\u53CA\u5145\u503C\u9000\u6B3E\u5DF2\u4FDD\u5B58\uFF0C\u5F85\u8865\u5F55\u72B6\u6001\u5DF2\u66F4\u65B0\u3002";
-          } else {
-            successNotice.value = "\u4FEE\u6539\u5DF2\u4FDD\u5B58\u3002";
+          if (isCurrentSaveContext(saveContext)) {
+            await loadPreview(selectedDate.value, { fromSave: true });
+            if (nonOilChanged) {
+              const reviewStillMissing = (((_l = payload.value) == null ? void 0 : _l.supplement_requirements) || []).some((item) => item.key === "payment_review" && item.status === "missing");
+              successNotice.value = reviewStillMissing ? "\u975E\u6CB9\u54C1\u9500\u552E\u6536\u6B3E\u5DF2\u4FDD\u5B58\uFF1B\u4ECD\u5F85\u5904\u7406\u7684\u662F\u6CB9\u54C1\u9500\u552E/\u4F1A\u5458\u5145\u503C\u7684\u73B0\u91D1\xB7\u5BCC\u53CB\u5BF9\u8D26\u3002" : "\u975E\u6CB9\u54C1\u9500\u552E\u6536\u6B3E\u5DF2\u4FDD\u5B58\uFF0C\u5F85\u8865\u5F55\u72B6\u6001\u5DF2\u66F4\u65B0\u3002";
+            } else if (reviewChanged) {
+              successNotice.value = "\u6CB9\u54C1\u9500\u552E/\u4F1A\u5458\u5145\u503C\u7684\u73B0\u91D1\xB7\u5BCC\u53CB\u53CA\u5145\u503C\u9000\u6B3E\u5DF2\u4FDD\u5B58\uFF0C\u5F85\u8865\u5F55\u72B6\u6001\u5DF2\u66F4\u65B0\u3002";
+            } else {
+              successNotice.value = "\u4FEE\u6539\u5DF2\u4FDD\u5B58\u3002";
+            }
           }
         } catch (caught) {
-          error.value = (caught == null ? void 0 : caught.message) || "\u4FDD\u5B58\u4FEE\u6539\u5931\u8D25\u3002";
+          if (isCurrentSaveContext(saveContext)) error.value = (caught == null ? void 0 : caught.message) || "\u4FDD\u5B58\u4FEE\u6539\u5931\u8D25\u3002";
           throw caught;
         } finally {
-          busy.value = false;
+          if (saveInFlight === saveContext) saveInFlight = null;
+          if (isCurrentSaveContext(saveContext)) busy.value = false;
         }
       }
       async function saveChanges() {
-        if (!await commitActiveEditor()) return;
+        if (busy.value || !await commitActiveEditor()) return;
+        if (busy.value) return;
         if (!selectedDate.value || !hasUnsaved.value) return;
         if (!todayMode && !window.confirm(`\u5C06\u4FDD\u5B58\u5168\u90E8\u672A\u4FDD\u5B58\u4FEE\u6539\uFF0C\u5E76\u5199\u5165\u5BF9\u5E94\u8865\u5F55\u8BB0\u5F55\u3002`)) return;
         try {
@@ -43101,7 +43127,7 @@ ${codeFrame}` : message);
         if (((nextPayload == null ? void 0 : nextPayload.supplement_requirements) || []).some((item) => item.key === "shift_cash" && item.status === "missing")) parts.push("\u4EA4\u73ED\u8868\u73B0\u91D1\u5C1A\u672A\u5F55\u5165");
         return parts.join("\uFF1B");
       }
-      async function loadPreview(date2 = currentBusinessDate()) {
+      async function loadPreview(date2 = currentBusinessDate(), options = {}) {
         var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m;
         ensureDraftGuardRegistered();
         ensureTodayHandoverExitGuardRegistered();
@@ -43120,7 +43146,12 @@ ${codeFrame}` : message);
             { fallback: "\u65E0\u6CD5\u8BFB\u53D6\u8BE5\u4E1A\u52A1\u65E5\u7684\u9884\u89C8\u6570\u636E\u3002" }
           );
           if (requestId !== previewRequestId) return;
-          if (loadedDate !== selectedDate.value || loadedStation !== currentStationName()) generationState.value = "loaded";
+          if (!options.fromSave && saveInFlight && isCurrentSaveContext(saveInFlight)) return;
+          if (loadedDate !== selectedDate.value || loadedStation !== currentStationName()) {
+            saveGeneration += 1;
+            if (saveInFlight && !isCurrentSaveContext(saveInFlight)) busy.value = false;
+            generationState.value = "loaded";
+          }
           if (nextPayload.latest_report) generationState.value = nextPayload.latest_report.generated ? "generated" : "stale";
           payload.value = nextPayload;
           shiftRevision.value = Number(nextPayload.shift_revision || 0);
@@ -43180,6 +43211,8 @@ ${codeFrame}` : message);
       }
       function resetPreviewForStation() {
         previewRequestId += 1;
+        saveGeneration += 1;
+        saveInFlight = null;
         stopGrids();
         selectedDate.value = "";
         stationName.value = currentStationName();
@@ -43306,6 +43339,7 @@ ${codeFrame}` : message);
         classifiedCaliber,
         classifiedSelectedRow,
         clearClassifiedCaliber,
+        confirmPaymentReview,
         display,
         downloadPreview,
         error,
@@ -43318,6 +43352,7 @@ ${codeFrame}` : message);
         loadPreview,
         loading,
         missingCount,
+        payload,
         missingRequirements,
         model,
         nonOilAmounts,
@@ -43355,6 +43390,7 @@ ${codeFrame}` : message);
         selectedDate,
         setActiveGridContainer,
         shiftCashInput,
+        shiftRevision,
         showTodayPriceDetailEditor,
         stationName,
         successNotice,

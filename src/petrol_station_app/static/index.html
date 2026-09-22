@@ -11,65 +11,10 @@
   <body>
     <div class="app-shell">
       <div id="global-nav-backdrop" class="nav-backdrop" hidden></div>
-      <aside id="global-nav-drawer" class="nav-drawer" aria-label="主导航" hidden>
-        <div class="logo-block">
-          <div class="fuel-logo" aria-hidden="true">
-            <svg viewBox="0 0 24 24"><path d="M5 21V4a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v17M4 21h12M8 7h4m4-1 3 3v8a2 2 0 0 0 4 0v-5l-3-3" /></svg>
-          </div>
-          <div class="brand-title">加油站表单智能整理系统</div>
-          <button id="global-nav-close" class="nav-drawer-close" type="button" aria-label="关闭导航">×</button>
-        </div>
-
-        <nav class="side-nav">
-          <button class="nav-link active" type="button" data-target-view="today">
-            <span class="nav-icon" data-icon="clipboard" aria-hidden="true"></span>
-            <span><strong>今日工作</strong><small id="today-nav-status">等待数据</small></span>
-          </button>
-          <button class="nav-link" type="button" data-target-view="report-preview">
-            <span class="nav-icon" aria-hidden="true">▦</span>
-            <span><strong>报表预览</strong><small>补录与出报</small></span>
-          </button>
-          <button class="nav-link" type="button" data-target-view="analytics">
-            <span class="nav-icon" data-icon="chart" aria-hidden="true"></span>
-            <span><strong>经营数据看板</strong></span>
-          </button>
-          <button class="nav-link" type="button" data-target-view="customer-analysis">
-            <span class="nav-icon" data-icon="person" aria-hidden="true"></span>
-            <span><strong>客户运营</strong></span>
-          </button>
-          <button class="nav-link nav-link-secondary" type="button" data-target-view="history">
-            <span class="nav-icon" data-icon="calendar" aria-hidden="true"></span>
-            <span><strong>历史业务日</strong><small>修订与追溯</small></span>
-          </button>
-        </nav>
-
-        <div class="sidebar-utilities">
-          <button type="button" data-target-view="settings">系统设置</button>
-          <button type="button" data-target-view="help">帮助与使用说明</button>
-        </div>
-
-        <div class="station-card">
-          <div class="station-mark">站</div>
-          <strong id="station-card-name">盈曦建北加油站</strong>
-          <span>版本：V3.0.0</span>
-          <span>本地部署</span>
-        </div>
-      </aside>
+      <aside id="global-nav-drawer" class="nav-drawer" aria-label="主导航" hidden></aside>
 
       <main class="workspace">
-        <header class="topbar">
-          <button id="global-nav-toggle" class="menu-btn" type="button" aria-label="打开导航">☰</button>
-          <strong id="topbar-station-name">盈曦建北加油站</strong>
-          <label class="top-day-switcher">业务日
-            <select id="business-day-select"><option value="">暂无历史</option></select>
-          </label>
-          <button id="top-new-business-day" class="secondary-button top-new-business-day" type="button">导入新业务日</button>
-          <label class="top-day-switcher top-station-switcher">站点
-            <select id="station-select"><option value="">加载中…</option></select>
-          </label>
-          <span id="station-switch-status" class="top-station-status" role="status" aria-live="polite"></span>
-          <span class="local-status"><span aria-hidden="true"></span><span id="health-text">本地数据 · 正常</span></span>
-        </header>
+        <header class="topbar"></header>
         <input id="smart-import-order-files" class="hidden-file-input" type="file" accept=".xlsx,.xls" multiple />
         <input id="smart-import-shift-files" class="hidden-file-input" type="file" accept=".xlsx,.xls" multiple />
 
@@ -209,12 +154,6 @@
               <div id="supplement-editor-app"></div>
             </section>
           </section>
-          <div class="legacy-history-targets" hidden>
-            <p id="imports-result" class="dashboard-status-text imports-status-text"></p>
-            <div id="imports-list" class="imports-list"></div>
-            <div id="report-history" class="history-list"></div>
-            <ul id="alerts-detail" class="alert-list detail-list"></ul>
-          </div>
         </section>
 
         <section class="view-panel" data-view="settings" aria-label="系统设置">
@@ -339,8 +278,6 @@
     <script src="/customer-workbench.js?v=20260915-vue-customer9"></script>
     <script src="/today-workflow-progress.js?v=20260916-vue-today1"></script>
     <script src="/today-workflow-task.js?v=20260916-vue-today2"></script>
-    <script src="/tank-entry-rows.js?v=20260915-vue-today4"></script>
-    <script src="/source-batches.js?v=20260915-vue-today5"></script>
     <script src="/shift-report-panel.js?v=20260915-vue-today6"></script>
     <script src="/reconciliation-list.js?v=20260915-vue-today7"></script>
     <script src="/analytics-trend-chart.js?v=20260915-vue-analytics6"></script>
@@ -349,7 +286,6 @@
     <script src="/analytics-selection-summary.js?v=20260915-vue-analytics9"></script>
     <script src="/operation-log.js?v=20260915-vue-settings4"></script>
     <script src="/customer-lookup-results.js?v=20260915-vue-customer10"></script>
-    <script src="/report-history-list.js?v=20260915-vue-history6"></script>
     <script src="/app.js?v=20260919-vue-supplement2"></script>
   </body>
 </html>
