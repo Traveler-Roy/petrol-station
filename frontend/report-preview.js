@@ -528,24 +528,6 @@ const PreviewWorkbench = {
       (payload.value?.supplement_requirements || []).find((item) => item.key === "non_oil") || null);
     const priceDetailRequirement = computed(() =>
       (payload.value?.supplement_requirements || []).find((item) => item.key === "price_detail") || null);
-    function hasSavedTodayPriceDetail() {
-      return Array.isArray(payload.value?.supplements?.price_detail?.data?.rows)
-        && payload.value.supplements.price_detail.data.rows.length > 0;
-    }
-    let registeredTodayHandoverBridge = null;
-    let unregisterTodayHandoverExitGuard = null;
-    function ensureTodayHandoverExitGuardRegistered() {
-      const bridge = window.PetrolAppBridge;
-      if (!todayMode || !bridge?.registerTodayHandoverExitGuard || bridge === registeredTodayHandoverBridge) return;
-      unregisterTodayHandoverExitGuard?.();
-      unregisterTodayHandoverExitGuard = bridge.registerTodayHandoverExitGuard(async () => {
-        // 是否需要提醒取决于人工快报是否已保存，不取决于是否存在综合班报/枪明细。
-        if (!payload.value || hasSavedTodayPriceDetail() || bridge.isTodayHandoverSkipAcknowledged?.(selectedDate.value)) return true;
-        return (await bridge.askTodayHandoverSkip?.(selectedDate.value)) === "skip";
-      });
-      registeredTodayHandoverBridge = bridge;
-    }
-    ensureTodayHandoverExitGuardRegistered();
     const showTodayPriceDetailEditor = computed(() => todayMode && activeReport.value === "sales" && activeSection.value === "price");
     function orderSummaryForOil(oil) {
       const row = (payload.value?.sales?.summary_block?.rows || []).find((item) => item?.[0]?.value === oil);
@@ -1318,6 +1300,13 @@ const PreviewWorkbench = {
     async function generateFormal() {
       if (!(await commitActiveEditor())) return;
       if (!selectedDate.value || !canGenerateFormal.value) return;
+      if (missingRequirements.value.some((item) => item.key === "price_detail")) {
+        const resolution = await window.PetrolAppBridge?.requestTodayPriceDetailResolution?.(selectedDate.value, "missing");
+        if (resolution === "return") {
+          await window.PetrolAppBridge?.openTodayPriceDetail?.();
+          return;
+        }
+      }
       const unsaved = changes.value.length + (hasFormDraft() ? 1 : 0) + (hasNonOilDraft.value ? 1 : 0);
       const reviewMissing = missingRequirements.value.some((item) => item.key === "payment_review");
       const otherMissing = missingRequirements.value.filter((item) => item.key !== "payment_review").length;
@@ -2094,7 +2083,6 @@ const PreviewWorkbench = {
     }
     async function loadPreview(date = currentBusinessDate(), options = {}) {
       ensureDraftGuardRegistered();
-      ensureTodayHandoverExitGuardRegistered();
       const requestId = ++previewRequestId;
       selectedDate.value = date || "";
       stationName.value = currentStationName();
@@ -2227,7 +2215,6 @@ const PreviewWorkbench = {
     }
     async function activate(event) {
       ensureDraftGuardRegistered();
-      ensureTodayHandoverExitGuardRegistered();
       const requestedSection = event?.detail?.section;
       if (todayMode && requestedSection) {
         const tab = TODAY_WORK_TABS.find((item) => item.key === requestedSection);
@@ -2242,7 +2229,6 @@ const PreviewWorkbench = {
     }
     if (todayMode) {
       window.addEventListener("petrol:today-handover-activate", activate);
-      window.addEventListener("petrol:app-bridge-ready", ensureTodayHandoverExitGuardRegistered);
     } else {
       window.addEventListener("petrol:report-preview-activate", activate);
     }

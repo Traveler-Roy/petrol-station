@@ -2,7 +2,7 @@ const { createApp } = window.PetrolVue || {};
 
 const WorkflowProgress = {
   props: ["items"],
-  template: `<li v-for="item in items" :key="item.step" :data-workflow-step="item.step" :class="{ complete: item.complete, skipped: item.skipped, current: item.current }"><span>{{ item.step }}</span><strong>{{ item.label }}</strong><small>{{ item.status }}</small></li>`,
+  template: `<li v-for="item in items" :key="item.step" :data-workflow-step="item.step" :class="{ complete: item.complete, skipped: item.skipped, current: item.current, viewing: item.viewing }"><span>{{ item.step }}</span><strong>{{ item.label }}</strong><small>{{ item.status }}<span v-if="item.viewing" class="workflow-viewing-label"> · 正在查看</span></small></li>`,
 };
 
 let app = null;

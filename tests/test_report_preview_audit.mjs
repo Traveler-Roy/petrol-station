@@ -5,7 +5,7 @@ import test from 'node:test';
 
 const source = readFileSync(new URL('../frontend/report-preview.js', import.meta.url), 'utf8');
 const apiSource = readFileSync(new URL('../frontend/api.js', import.meta.url), 'utf8');
-function harness(data, responder) {
+function harness(data, responder, bridgeOverrides = {}) {
   const listeners = new Map();
   const requests = [];
   const calls = [];
@@ -26,10 +26,16 @@ function harness(data, responder) {
       headers: new Headers({ 'content-type': 'application/json' }),
     };
   };
+  const bridge = {
+    getBusinessDate: () => '2026-06-25',
+    getStationName: () => 'test',
+    registerDraftGuard() {},
+    ...bridgeOverrides,
+  };
   const window = {
     confirm: () => true,
     addEventListener: (name, f) => listeners.set(name, f),
-    PetrolAppBridge: { getBusinessDate: () => '2026-06-25', getStationName: () => 'test', registerDraftGuard() {} },
+    PetrolAppBridge: bridge,
     Headers, AbortController,
     setTimeout: (fn, ms) => setTimeout(fn, ms),
     clearTimeout: (handle) => clearTimeout(handle),
@@ -250,11 +256,39 @@ test('today work makes manual quick-detail entry primary and preserves a return 
   assert.match(source, /去今日工作填写/);
   assert.match(source, /function openTodayPriceDetail/);
 });
-test('today work blocks departure until the missing handover detail is explicitly skipped', () => {
-  assert.match(source, /function hasSavedTodayPriceDetail\(\)/);
-  assert.match(source, /registerTodayHandoverExitGuard/);
-  assert.match(source, /!payload\.value \|\| hasSavedTodayPriceDetail\(\)/);
-  assert.match(source, /askTodayHandoverSkip\?\.\(selectedDate\.value\)/);
+test('missing quick detail is checked for report generation, not registered as a navigation guard', () => {
+  assert.doesNotMatch(source, /registerTodayHandoverExitGuard/);
+  assert.doesNotMatch(source, /hasSavedTodayPriceDetail/);
+  assert.match(source, /requestTodayPriceDetailResolution\?\.\(selectedDate\.value, "missing"\)/);
+  assert.match(source, /if \(resolution === "return"\)/);
+  assert.match(source, /openTodayPriceDetail\?\.\(\)/);
+});
+test('formal report can proceed later without writing a zero or completing the missing detail', async () => {
+  const data = fixture();
+  data.supplement_requirements = [{ key: 'price_detail', status: 'missing' }];
+  let resolutionCalls = 0;
+  const { api, requests } = harness(data, null, {
+    requestTodayPriceDetailResolution: async () => { resolutionCalls += 1; return 'later'; },
+  });
+  await api.loadPreview('2026-06-25');
+  await api.generateFormal();
+  assert.equal(resolutionCalls, 1);
+  assert.equal(requests.length, 1);
+  assert.deepEqual(requests[0].body, { business_date: '2026-06-25', mode: 'formal' });
+  assert.deepEqual(Array.from(api.payload.value.supplement_requirements, (item) => ({ ...item })), [{ key: 'price_detail', status: 'missing' }]);
+});
+test('returning to fill quick detail leaves formal report generation untouched', async () => {
+  const data = fixture();
+  data.supplement_requirements = [{ key: 'price_detail', status: 'missing' }];
+  let opened = 0;
+  const { api, requests } = harness(data, null, {
+    requestTodayPriceDetailResolution: async () => 'return',
+    openTodayPriceDetail: async () => { opened += 1; },
+  });
+  await api.loadPreview('2026-06-25');
+  await api.generateFormal();
+  assert.equal(opened, 1);
+  assert.equal(requests.length, 0);
 });
 test('non-oil summary editor makes the missing-data state and shared save path explicit', () => {
   assert.match(source, /class="preview-non-oil-editor"/);

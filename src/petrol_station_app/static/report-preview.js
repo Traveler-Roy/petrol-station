@@ -41373,24 +41373,6 @@ ${codeFrame}` : message);
         var _a;
         return (((_a = payload.value) == null ? void 0 : _a.supplement_requirements) || []).find((item) => item.key === "price_detail") || null;
       });
-      function hasSavedTodayPriceDetail() {
-        var _a, _b, _c, _d;
-        return Array.isArray((_d = (_c = (_b = (_a = payload.value) == null ? void 0 : _a.supplements) == null ? void 0 : _b.price_detail) == null ? void 0 : _c.data) == null ? void 0 : _d.rows) && payload.value.supplements.price_detail.data.rows.length > 0;
-      }
-      let registeredTodayHandoverBridge = null;
-      let unregisterTodayHandoverExitGuard = null;
-      function ensureTodayHandoverExitGuardRegistered() {
-        const bridge = window.PetrolAppBridge;
-        if (!todayMode || !(bridge == null ? void 0 : bridge.registerTodayHandoverExitGuard) || bridge === registeredTodayHandoverBridge) return;
-        unregisterTodayHandoverExitGuard == null ? void 0 : unregisterTodayHandoverExitGuard();
-        unregisterTodayHandoverExitGuard = bridge.registerTodayHandoverExitGuard(async () => {
-          var _a, _b;
-          if (!payload.value || hasSavedTodayPriceDetail() || ((_a = bridge.isTodayHandoverSkipAcknowledged) == null ? void 0 : _a.call(bridge, selectedDate.value))) return true;
-          return await ((_b = bridge.askTodayHandoverSkip) == null ? void 0 : _b.call(bridge, selectedDate.value)) === "skip";
-        });
-        registeredTodayHandoverBridge = bridge;
-      }
-      ensureTodayHandoverExitGuardRegistered();
       const showTodayPriceDetailEditor = computed2(() => todayMode && activeReport.value === "sales" && activeSection.value === "price");
       function orderSummaryForOil(oil) {
         var _a, _b, _c, _d, _e, _f;
@@ -42293,8 +42275,16 @@ ${codeFrame}` : message);
         }
       }
       async function generateFormal() {
+        var _a, _b, _c, _d;
         if (!await commitActiveEditor()) return;
         if (!selectedDate.value || !canGenerateFormal.value) return;
+        if (missingRequirements.value.some((item) => item.key === "price_detail")) {
+          const resolution = await ((_b = (_a = window.PetrolAppBridge) == null ? void 0 : _a.requestTodayPriceDetailResolution) == null ? void 0 : _b.call(_a, selectedDate.value, "missing"));
+          if (resolution === "return") {
+            await ((_d = (_c = window.PetrolAppBridge) == null ? void 0 : _c.openTodayPriceDetail) == null ? void 0 : _d.call(_c));
+            return;
+          }
+        }
         const unsaved = changes.value.length + (hasFormDraft() ? 1 : 0) + (hasNonOilDraft.value ? 1 : 0);
         const reviewMissing = missingRequirements.value.some((item) => item.key === "payment_review");
         const otherMissing = missingRequirements.value.filter((item) => item.key !== "payment_review").length;
@@ -43131,7 +43121,6 @@ ${codeFrame}` : message);
       async function loadPreview(date2 = currentBusinessDate(), options = {}) {
         var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m;
         ensureDraftGuardRegistered();
-        ensureTodayHandoverExitGuardRegistered();
         const requestId = ++previewRequestId;
         selectedDate.value = date2 || "";
         stationName.value = currentStationName();
@@ -43264,7 +43253,6 @@ ${codeFrame}` : message);
       async function activate(event) {
         var _a;
         ensureDraftGuardRegistered();
-        ensureTodayHandoverExitGuardRegistered();
         const requestedSection = (_a = event == null ? void 0 : event.detail) == null ? void 0 : _a.section;
         if (todayMode && requestedSection) {
           const tab = TODAY_WORK_TABS.find((item) => item.key === requestedSection);
@@ -43279,7 +43267,6 @@ ${codeFrame}` : message);
       }
       if (todayMode) {
         window.addEventListener("petrol:today-handover-activate", activate);
-        window.addEventListener("petrol:app-bridge-ready", ensureTodayHandoverExitGuardRegistered);
       } else {
         window.addEventListener("petrol:report-preview-activate", activate);
       }

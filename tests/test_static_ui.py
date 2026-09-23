@@ -383,8 +383,9 @@ def test_today_workflow_mounts_the_report_preview_handover_editor_once():
     assert 'petrol:today-handover-activate' in app_js
     assert 'window.addEventListener("petrol:today-handover-activate", activate)' in preview_js
     assert "mountWorkbench(todayMount, true)" in preview_js
-    assert "registerTodayHandoverExitGuard" in preview_js
-    assert "workflow-handover-skip-dialog" in app_js
+    assert "registerTodayHandoverExitGuard" not in preview_js
+    assert "registerDraftGuard" in preview_js
+    assert "workflow-price-detail-dialog" in app_js
     assert 'id="workflow-hide-full-shift" class="text-button" type="button">返回今日工作</button>' in html
     assert preview_js.count("填写班结信息") == 1
     assert '<div class="workflow-shift-detail-header"><h2>' not in html
@@ -561,7 +562,8 @@ def test_completed_mode_hides_workflow_chrome_without_layout_residue():
     assert 'id="today-header"' in html
     assert "[hidden]" in css
     assert "display: none !important" in css
-    assert 'el("today-header").hidden = state.mode === "dashboard"' in js
+    assert "var workflowVisible = state.mode !== \"dashboard\" || viewedWorkflowStep !== null" in js
+    assert 'el("today-header").hidden = !workflowVisible' in js
 
 
 def test_workflow_names_shift_confirmation_explicitly():
@@ -653,7 +655,8 @@ def test_report_management_keeps_manual_non_oil_supplement_as_a_secondary_workfl
 def test_today_switches_from_workflow_to_completed_visual_results():
     js = (STATIC / "app.js").read_text(encoding="utf-8")
     block = js.split("function renderTodayWorkspace", 1)[1].split("async function skipShiftReport", 1)[0]
-    assert 'el("completed-dashboard").hidden = state.mode !== "dashboard"' in block
+    assert 'el("completed-dashboard").hidden = workflowVisible' in block
+    assert "viewedWorkflowStep !== null" in block
     assert "renderTodayDashboardEntry" in block
     assert "renderCompletedDashboard(payload)" in block
     assert "renderCompletedDonut" not in block
@@ -989,7 +992,7 @@ def test_today_work_charts_do_not_overflow_and_context_only_shows_for_step_two()
     js = (STATIC / "app.js").read_text(encoding="utf-8")
     css = (STATIC / "styles.css").read_text(encoding="utf-8")
 
-    assert 'state.currentStep !== 2' in js
+    assert 'workflowStep !== 2' in js
     for retired in [".completed-chart-body .legend-row", ".chart-panel", ".legend-list"]:
         assert retired not in css
 
@@ -2057,26 +2060,47 @@ def test_order_only_workflow_marks_shift_steps_skipped_and_offers_late_upload():
     assert "skippedShiftStep" not in js
     assert "skipped: skipped" in js
     assert '"已跳过"' in js
-    assert "orderOnly: state.orderOnly" in js
+    assert "Boolean(state.orderOnly)" in js
     assert "item.skipped" in workflow
     assert ".workflow-steps li.skipped" in css
     assert 'todayWorkflowAction("workflow-upload-shift-report", "补传班报", "secondary-button")' in js
     assert 'openSmartImportPicker(el("workflow-upload-shift-report"), "shift_report")' in js
 
 
-def test_today_workflow_supports_back_navigation_and_explicit_handover_skip():
+def test_today_workflow_keeps_server_progress_separate_from_temporary_step_view():
     js = (STATIC / "app.js").read_text(encoding="utf-8")
+    progress = (STATIC.parents[2] / "frontend" / "today-workflow-progress.js").read_text(encoding="utf-8")
 
     assert 'todayWorkflowAction("workflow-return-previous-step", "返回上一步"' in js
     assert "function returnToPreviousWorkflowStep" in js
-    assert "registerTodayHandoverExitGuard" in js
-    assert "function askTodayHandoverSkip" in js
+    assert "let viewedWorkflowStep = null" in js
+    assert "var state = PetrolWorkflow.derive(payload);" in js
+    assert "currentStep: viewedWorkflowStep" not in js
+    assert '"订单明细已上传"' in js
+    assert '"综合班报已上传"' in js
+    assert '"workflow-continue-next-step"' in js
+    assert '"来源文件"' in js
+    assert "viewing: stepNumber === viewedStep" in js
+    assert "viewing: item.viewing" in progress
+    refresh = js.split("function renderDashboardPayload", 1)[1].split("function formatNumber", 1)[0]
+    assert "viewedWorkflowStep = null" in refresh
+
+
+def test_missing_quick_detail_does_not_guard_regular_navigation():
+    js = (STATIC / "app.js").read_text(encoding="utf-8")
+    preview = (STATIC.parents[2] / "frontend" / "report-preview.js").read_text(encoding="utf-8")
+
+    show_view = js.split("async function showView", 1)[1].split("window.PetrolAppBridge =", 1)[0]
+    assert "guardTodayHandoverExit" not in show_view
+    assert "requestTodayPriceDetailResolution" not in show_view
+    assert "requestTodayPriceDetailResolution" in js
     assert '"返回填写"' in js
-    assert '"确认跳过"' in js
-    assert "requestTodayHandoverExit" in js
-    assert "function todayHandoverScopeKey" in js
-    assert '`${station}\\u0000${businessDate || ""}`' in js
-    assert "latestBusinessDayPayload && date" in js
+    assert '"稍后处理"' in js
+    assert "写入零值或改变待补录状态" in js
+    assert "registerTodayHandoverExitGuard" not in js
+    assert "registerTodayHandoverExitGuard" not in preview
+    assert '"workflow-continue-next-step"' in js
+    assert "await guardPreviewNavigation()" in js
 
 
 def test_order_conflict_replacement_requires_reason_and_explicit_impact_confirmation():

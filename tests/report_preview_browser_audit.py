@@ -92,6 +92,7 @@ PAYLOAD = {
             ],
         },
     },
+    "supplement_requirements": [{"key": "price_detail", "status": "missing"}],
 }
 
 
@@ -112,7 +113,7 @@ def chromium_executable(playwright):
     raise RuntimeError(f"No Chromium executable found; checked: {checked}")
 
 
-def fixture_html():
+def fixture_html(price_detail_choice="later"):
     payload = json.dumps(PAYLOAD, ensure_ascii=False).replace("</", "<\\/")
     return f"""<!doctype html>
 <html lang="zh-CN">
@@ -128,17 +129,54 @@ def fixture_html():
       getBusinessDate: () => "2026-06-25",
       getStationName: () => "isolated",
       registerDraftGuard: (guard) => {{ window.guard = guard; return () => {{}}; }},
+      priceDetailResolutionCalls: [],
+      reportGenerationRequests: [],
+      filledPriceDetailOpens: 0,
+      requestTodayPriceDetailResolution: async (date, status) => {{
+        window.PetrolAppBridge.priceDetailResolutionCalls.push({{ date, status }});
+        return "{price_detail_choice}";
+      }},
+      openTodayPriceDetail: async () => {{ window.PetrolAppBridge.filledPriceDetailOpens += 1; }},
     }};
     window.PetrolStationAPI = {{
-      request: async (url) => url === "/api/business-days"
-        ? {{ days: [{{ business_date: "2026-06-25" }}] }}
-        : JSON.parse(JSON.stringify(previewPayload)),
+      request: async (url, options = {{}}) => {{
+        if (url === "/api/business-days") return {{ days: [{{ business_date: "2026-06-25" }}] }};
+        if (url === "/api/reports/generate") {{
+          window.PetrolAppBridge.reportGenerationRequests.push(JSON.parse(options.body));
+          return {{ files: [], warnings: [] }};
+        }}
+        return JSON.parse(JSON.stringify(previewPayload));
+      }},
       download: async () => true,
     }};
   </script>
   <script src="/report-preview.js"></script>
 </body>
 </html>"""
+
+
+def workflow_fixture_html():
+    return """<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"></head><body>
+  <ol id="workflow-steps" aria-label="今日工作进度"></ol>
+  <section id="workflow-current-task"></section>
+  <script src="/vue-runtime.js"></script>
+  <script src="/today-workflow-progress.js"></script>
+  <script src="/today-workflow-task.js"></script>
+  <script>
+    window.PetrolTodayWorkflowProgress.render([
+      { step: 1, label: "上传订单", complete: true, current: false, skipped: false, viewing: true, status: "已完成" },
+      { step: 2, label: "上传班报", complete: false, current: true, skipped: false, viewing: false, status: "当前步骤" },
+    ]);
+    window.PetrolTodayWorkflowTask.render({
+      title: "订单明细已上传",
+      description: "服务端已载入此业务日的订单数据。",
+      status: "第 1 步已完成",
+      recap: [{ label: "来源文件", value: "orders-0625.xlsx" }],
+      actions: [{ id: "workflow-continue-next-step", label: "继续下一步", className: "primary-button" }],
+    });
+  </script>
+</body></html>"""
 
 
 def main():
@@ -177,12 +215,42 @@ def main():
                         body=stylesheet.read_text(encoding="utf-8"),
                         content_type="text/css",
                     )
+                elif url.endswith("/vue-runtime.js"):
+                    route.fulfill(
+                        body=(STATIC / "vue-runtime.js").read_text(encoding="utf-8"),
+                        content_type="application/javascript",
+                    )
+                elif url.endswith("/today-workflow-progress.js"):
+                    route.fulfill(
+                        body=(STATIC / "today-workflow-progress.js").read_text(encoding="utf-8"),
+                        content_type="application/javascript",
+                    )
+                elif url.endswith("/today-workflow-task.js"):
+                    route.fulfill(
+                        body=(STATIC / "today-workflow-task.js").read_text(encoding="utf-8"),
+                        content_type="application/javascript",
+                    )
+                elif url.endswith("/workflow-ui"):
+                    route.fulfill(body=workflow_fixture_html(), content_type="text/html")
                 else:
-                    route.fulfill(body=fixture_html(), content_type="text/html")
+                    choice = "return" if "resolve=return" in url else "later"
+                    route.fulfill(body=fixture_html(choice), content_type="text/html")
 
             page.route("http://audit.test/**", route)
             page.goto("http://audit.test/")
             page.evaluate('window.dispatchEvent(new Event("petrol:report-preview-activate"))')
+            page.wait_for_selector(".preview-actions-rail")
+            page.locator(".preview-actions-rail").click()
+            page.get_by_role("button", name="生成正式报表", exact=True).click()
+            page.wait_for_function("window.PetrolAppBridge.reportGenerationRequests.length === 1")
+            assert page.evaluate("window.PetrolAppBridge.priceDetailResolutionCalls") == [
+                {"date": "2026-06-25", "status": "missing"}
+            ]
+            assert page.evaluate("window.PetrolAppBridge.reportGenerationRequests") == [
+                {"business_date": "2026-06-25", "mode": "formal"}
+            ]
+            assert page.evaluate("window.PetrolAppBridge.priceDetailResolutionCalls.length") == 1
+            page.wait_for_selector(".preview-tabs")
             page.get_by_role("tab", name="油交接班表", exact=True).click()
             page.get_by_role("tab", name="分类收款明细", exact=True).click()
             page.wait_for_selector(".tabulator-row")
@@ -240,9 +308,35 @@ def main():
             value(0, 0).click()
             assert page.get_by_role("button", name="删除选中罐").is_enabled()
             assert not errors, errors
+
+            return_page = browser.new_page(viewport={"width": 1440, "height": 1000})
+            return_page.on("dialog", lambda dialog: dialog.accept())
+            return_page.route("http://audit.test/**", route)
+            return_page.goto("http://audit.test/?resolve=return")
+            return_page.evaluate('window.dispatchEvent(new Event("petrol:report-preview-activate"))')
+            return_page.wait_for_selector(".preview-actions-rail")
+            return_page.locator(".preview-actions-rail").click()
+            return_page.get_by_role("button", name="生成正式报表", exact=True).click()
+            return_page.wait_for_function("window.PetrolAppBridge.filledPriceDetailOpens === 1")
+            assert return_page.evaluate("window.PetrolAppBridge.reportGenerationRequests") == []
+            assert return_page.evaluate("window.PetrolAppBridge.priceDetailResolutionCalls.length") == 1
+            return_page.close()
+
+            workflow_page = browser.new_page(viewport={"width": 1440, "height": 1000})
+            workflow_errors = []
+            workflow_page.on("pageerror", lambda error: workflow_errors.append(f"pageerror: {error}"))
+            workflow_page.route("http://audit.test/**", route)
+            workflow_page.goto("http://audit.test/workflow-ui")
+            workflow_page.get_by_text("orders-0625.xlsx", exact=True).wait_for()
+            assert workflow_page.get_by_role("button", name="继续下一步", exact=True).is_visible()
+            assert workflow_page.locator('[data-workflow-step="1"]').get_attribute("class") == "complete viewing"
+            assert "当前步骤" in workflow_page.locator('[data-workflow-step="2"]').inner_text()
+            assert not workflow_errors, workflow_errors
+            workflow_page.close()
             print(
-                "PASS: active editor, insertion/deletion identity, rectangular paste, "
-                "protected paste, tank row selection; no page or console errors"
+                "PASS: workflow component render and authoritative/viewing statuses; "
+                "active editor, insertion/deletion identity, rectangular paste, protected paste, "
+                "tank row selection, missing-detail report choices; no page or console errors"
             )
         finally:
             browser.close()
