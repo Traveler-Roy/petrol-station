@@ -88,3 +88,78 @@ def test_public_history_calculation_keeps_missing_history_explicit():
     assert sales_history_values({}, "92#", 120, 0.09) == (HISTORY_PENDING, HISTORY_PENDING, HISTORY_PENDING)
     history = {"previous_by_oil": {"92#": 100}, "previous_cumulative_tons_by_oil": {"92#": 1.2}}
     assert sales_history_values({"sales_history": history}, "92#", 120, 0.09) == (100, 20.0, 1.29)
+
+
+def test_classified_customer_rows_prefer_manual_walk_volume_and_keep_legacy_net_rows():
+    shift_input = default_shift_input()
+    # 客户实际表按“总走字+回罐”录入；旧记录只有净销量时按 回罐+净销量 反推总走字。
+    shift_input["classified_sales_supplement"] = {"rows": [
+        {"oil": "92#", "unit_price": 6.03, "walk_volume": 1507.88, "returned": 707.53, "cash": 800.35},
+        {"oil": "95#", "unit_price": 6.57, "net_volume": 785.56, "returned": 300.0, "cash": 785.56},
+    ]}
+
+    rows, totals, confirmed = classified_customer_rows(shift_input, meter_volume=2600.0)
+
+    assert confirmed is True
+    assert rows[0]["walk_volume"] == 1507.88
+    assert rows[0]["net_volume"] == 800.35
+    assert rows[0]["channel_volume_delta"] == 0.0
+    assert rows[1]["net_volume"] == 785.56
+    assert rows[1]["walk_volume"] == 1085.56
+    assert totals["net_volume"] == 1585.91
+    assert totals["returned"] == 1007.53
+    assert totals["walk_volume"] == 2593.44
+    assert totals["meter_delta"] == round(2600.0 - 1585.91 - 1007.53, 2)
+
+
+def test_classified_customer_rows_treat_saved_walk_volume_as_authoritative():
+    # 新格式同时存 walk/net 时以总走字为准（净销量=总走字-回罐），旧数据两者一致不受影响。
+    shift_input = default_shift_input()
+    shift_input["classified_sales_supplement"] = {"rows": [
+        {"oil": "92#", "unit_price": 6.03, "walk_volume": 1507.88, "net_volume": 800.35, "returned": 707.53, "cash": 800.35},
+    ]}
+
+    rows, totals, _ = classified_customer_rows(shift_input)
+
+    assert rows[0]["net_volume"] == 800.35
+    assert rows[0]["walk_volume"] == 1507.88
+    assert totals["net_volume"] == 800.35
+
+
+def test_classified_customer_rows_degrade_unrecoverable_records_without_fabricating_zero():
+    # 总走字与净销量同时缺失的行无法恢复口径：任一行异常则整份记录降级——
+    # 返回空行、不伪造零净销量、未确认，调用方回退订单推导预填。
+    shift_input = default_shift_input()
+    shift_input["classified_sales_supplement"] = {"rows": [
+        {"oil": "92#", "unit_price": 6.03, "returned": 100.0},
+    ]}
+
+    rows, totals, confirmed = classified_customer_rows(shift_input)
+
+    assert rows == []
+    assert totals["net_volume"] == 0.0
+    assert totals["walk_volume"] == 0.0
+    assert confirmed is False
+
+    shift_input["classified_sales_supplement"]["rows"].append(
+        {"oil": "95#", "unit_price": 6.57, "walk_volume": 500.0, "returned": 20.0, "cash": 480.0}
+    )
+    rows, totals, confirmed = classified_customer_rows(shift_input)
+
+    assert rows == []  # 混合异常记录不部分采用人工行
+    assert totals["net_volume"] == 0.0
+    assert confirmed is False
+
+
+def test_classified_customer_rows_degrade_negative_net_volume_records():
+    # 读取端执行与保存接口相同的规则：回罐大于总走字（净销量为负）不可恢复。
+    shift_input = default_shift_input()
+    shift_input["classified_sales_supplement"] = {"rows": [
+        {"oil": "92#", "unit_price": 6.03, "walk_volume": 100.0, "returned": 150.0},
+        {"oil": "95#", "unit_price": 6.57, "walk_volume": 500.0, "returned": 20.0, "cash": 480.0},
+    ]}
+
+    rows, totals, confirmed = classified_customer_rows(shift_input)
+
+    assert rows == []
+    assert confirmed is False

@@ -41007,7 +41007,7 @@ ${codeFrame}` : message);
                 <label>\u4FEE\u8BA2\u539F\u56E0<input v-model="classifiedRevisionReason" placeholder="\u8BF4\u660E\u6B64\u6B21\u4FEE\u8BA2\u4F9D\u636E"></label>
               </div>
               <div class="preview-classified-actions">
-                <span>\u6BCF\u884C\u5DE6\u4FA7\u7684\u201C\uFF0B/\uFF0D\u201D\u53EF\u76F4\u63A5\u5728\u8BE5\u884C\u4E0B\u65B9\u63D2\u5165\u6216\u5220\u9664\u8BE5\u884C\uFF1B\u9EC4\u5E95\u683C\u53EF\u7F16\u8F91\uFF0C\u603B\u8D70\u5B57\u6570\u7531\u56DE\u7F50+\u51C0\u9500\u91CF\u81EA\u52A8\u8BA1\u7B97\u3002</span>
+                <span>\u6BCF\u884C\u5DE6\u4FA7\u7684\u201C\uFF0B/\uFF0D\u201D\u53EF\u76F4\u63A5\u5728\u8BE5\u884C\u4E0B\u65B9\u63D2\u5165\u6216\u5220\u9664\u8BE5\u884C\uFF1B\u9EC4\u5E95\u683C\u53EF\u7F16\u8F91\uFF0C\u51C0\u9500\u91CF\u7531\u603B\u8D70\u5B57\u6570\u2212\u56DE\u7F50\u81EA\u52A8\u8BA1\u7B97\u3002</span>
                 <button type="button" @click="addClassifiedRow">\u5728\u672B\u5C3E\u65B0\u589E\u4EF7\u6863</button>
                 <button type="button" :disabled="classifiedSelectedRow < 0" @click="removeClassifiedRow">\u5220\u9664\u9009\u4E2D\u884C</button>
                 <button type="button" :disabled="busy" @click="saveClassifiedDraft">\u6682\u5B58\uFF0C\u4E0D\u91C7\u7528\u5230\u6B63\u5F0F\u53E3\u5F84</button>
@@ -41020,7 +41020,7 @@ ${codeFrame}` : message);
               <div v-if="activeSection === 'split'" class="preview-cell-legend"><b>\u9EC4\u5E95\u865A\u7EBF\u683C = \u53EF\u76F4\u63A5\u4FEE\u6539</b>\uFF1B\u767D\u5E95\u683C\u4E3A\u7CFB\u7EDF\u6D3E\u751F\u503C\uFF1B\u4FEE\u6539\u540E\u5408\u8BA1\u4E0E\u5DEE\u989D\u5373\u65F6\u8054\u52A8\u3002</div>
               <div v-if="activeReport === 'handover' && activeSection === 'guns'" class="preview-cell-legend"><b>\u7EFC\u5408\u73ED\u62A5\u5171 {{ activeReportModel.meta?.gun_count || activeBlock.rows.length }} \u628A\u67AA</b>\uFF1B\u6570\u636E\u5DF2\u81EA\u52A8\u5E26\u5165\uFF0C\u9EC4\u5E95\u54C1\u79CD\u3001\u63A5\u73ED/\u4EA4\u73ED\u5B57\u7801\u53EF\u7F16\u8F91\uFF0C\u8D70\u5B57\u6570\u81EA\u52A8\u8BA1\u7B97\uFF1B\u6CB9\u67AA\u884C\u6570\u4E0D\u4E0E\u4E0B\u65B9\u5BA2\u6237\u5206\u7C7B\u4EF7\u6863\u884C\u6570\u76F8\u7B49\u3002</div>
               <div v-if="activeReport === 'handover' && activeSection === 'guns' && activeReportModel.gun_totals" class="preview-cell-legend"><b>\u73ED\u62A5\u539F\u59CB {{ display(activeReportModel.gun_totals.original_volume, 'volume') }} L</b> \xB7 \u4FEE\u8BA2\u540E {{ display(activeReportModel.gun_totals.revised_volume, 'volume') }} L \xB7 \u5DEE\u5F02 {{ display(activeReportModel.gun_totals.revision_delta, 'volume') }} L</div>
-              <div v-if="activeReport === 'handover' && activeSection === 'classified'" class="preview-cell-legend"><b>\u6CB9\u54C1\u3001\u5355\u4EF7\u3001\u56DE\u7F50\u3001\u51C0\u9500\u91CF\u4E0E\u5404\u6E20\u9053\u5347\u6570\u53EF\u7F16\u8F91</b>\uFF1B\u603B\u8D70\u5B57\u6570=\u56DE\u7F50+\u51C0\u9500\u91CF\uFF0C\u767D\u5E95\u53EA\u8BFB\u5E76\u81EA\u52A8\u8BA1\u7B97\uFF1B\u672A\u786E\u8BA4\u65F6\u4E3A\u8BA2\u5355\u63A8\u5BFC\u9884\u586B\uFF0C\u9010\u884C\u6838\u5BF9\u4FEE\u6B63\u5373\u53EF\u3002</div>
+              <div v-if="activeReport === 'handover' && activeSection === 'classified'" class="preview-cell-legend"><b>\u6CB9\u54C1\u3001\u5355\u4EF7\u3001\u603B\u8D70\u5B57\u6570\u3001\u56DE\u7F50\u4E0E\u5404\u6E20\u9053\u5347\u6570\u53EF\u7F16\u8F91</b>\uFF1B\u51C0\u9500\u91CF=\u603B\u8D70\u5B57\u6570\u2212\u56DE\u7F50\uFF0C\u767D\u5E95\u53EA\u8BFB\u5E76\u81EA\u52A8\u8BA1\u7B97\uFF1B\u672A\u786E\u8BA4\u65F6\u4E3A\u8BA2\u5355\u63A8\u5BFC\u9884\u586B\uFF0C\u53EF\u6574\u8868\u6E05\u7A7A\u540E\u6309\u5BA2\u6237\u5B9E\u9645\u8868\u624B\u5DE5\u586B\u5199\u3002</div>
               <div v-if="activeReport === 'handover' && activeSection === 'tanks'" class="preview-classified-actions"><span>\u7F50\u53F7\u3001\u54C1\u79CD\u548C\u5E93\u5B58\u8BFB\u6570\u5747\u53EF\u4FEE\u8BA2\uFF1B\u54C1\u79CD\u4ECE 92#\u300195#\u30010# \u4E2D\u9009\u62E9\u3002</span><button type="button" @click="addTankRow">\u65B0\u589E\u5B9E\u4F53\u7F50</button><button type="button" :disabled="tankSelectedRow < 0" @click="removeTankRow">\u5220\u9664\u9009\u4E2D\u7F50</button></div>
               <div v-if="activeReport === 'payment' && activeSection === 'split'" class="preview-cell-legend"><button type="button" :disabled="busy" @click="jumpToNonOilSummary">\u5728\u8BA2\u5355\u6536\u6B3E\u6C47\u603B\u8865\u5F55\u975E\u6CB9\u54C1\u6536\u6B3E</button><button type="button" :disabled="busy" @click="confirmNoNonOil">\u786E\u8BA4\u672C\u65E5\u65E0\u975E\u6CB9\u54C1\u9500\u552E</button><span>\u96F6\u91D1\u989D\u8BB0\u5F55\u4E0D\u4EE3\u8868\u4EBA\u5DE5\u786E\u8BA4\uFF1B\u6709\u9500\u552E\u53EF\u5728\u8BA2\u5355\u6536\u6B3E\u6C47\u603B\u5C31\u5730\u8865\u5F55\uFF0C\u4FDD\u5B58\u540E\u4F1A\u540C\u6B65\u672C\u8868\u3002</span></div>
               <div v-if="cellInputError" class="preview-input-error" role="alert">{{ cellInputError }}</div>
@@ -41809,9 +41809,9 @@ ${codeFrame}` : message);
         return [
           editable("oil", values.oil || "92#", "text"),
           editable("unit_price", (_a = values.unit_price) != null ? _a : "", "price"),
-          derived(0, "volume", "\u56DE\u7F50+\u51C0\u9500\u91CF"),
-          editable("returned", (_b = values.returned) != null ? _b : 0),
-          editable("net_volume", (_c = values.net_volume) != null ? _c : 0),
+          editable("walk_volume", (_b = values.walk_volume) != null ? _b : 0),
+          editable("returned", (_c = values.returned) != null ? _c : 0),
+          derived(0, "volume", "\u603B\u8D70\u5B57\u6570-\u56DE\u7F50"),
           editable("cash", (_d = values.cash) != null ? _d : 0),
           editable("ic_card", (_e = values.ic_card) != null ? _e : 0),
           editable("bank_card", (_f = values.bank_card) != null ? _f : 0),
@@ -41881,16 +41881,19 @@ ${codeFrame}` : message);
           var _a2, _b2, _c2, _d;
           const oil = String(((_a2 = row[0]) == null ? void 0 : _a2.value) || "").trim();
           const unitPrice = parseAmount((_b2 = row[1]) == null ? void 0 : _b2.value);
-          const returned = parseAmount((_c2 = row[3]) == null ? void 0 : _c2.value);
-          const netVolume = parseAmount((_d = row[4]) == null ? void 0 : _d.value);
+          const walkVolume = parseAmount((_c2 = row[2]) == null ? void 0 : _c2.value);
+          const returned = parseAmount((_d = row[3]) == null ? void 0 : _d.value);
           const channelValues = row.slice(5, 10).map((cell) => parseAmount(cell == null ? void 0 : cell.value));
           if (!oil) throw new Error(`\u5206\u7C7B\u6536\u6B3E\u660E\u7EC6\u7B2C ${index + 1} \u884C\u7F3A\u5C11\u6CB9\u54C1\u3002`);
           if (unitPrice === null || unitPrice <= 0) throw new Error(`\u5206\u7C7B\u6536\u6B3E\u660E\u7EC6\u7B2C ${index + 1} \u884C\u5355\u4EF7\u9700\u4E3A\u6B63\u6570\u3002`);
           if (!["92#", "95#", "0#"].includes(oil)) throw new Error(`\u5206\u7C7B\u6536\u6B3E\u660E\u7EC6\u7B2C ${index + 1} \u884C\u8BF7\u9009\u62E9 92#\u300195# \u6216 0#\u3002`);
-          if (returned === null || netVolume === null || channelValues.some((value) => value === null)) throw new Error(`\u5206\u7C7B\u6536\u6B3E\u660E\u7EC6\u7B2C ${index + 1} \u884C\u5B58\u5728\u65E0\u6548\u5347\u6570\u3002`);
+          if (walkVolume === null || returned === null || channelValues.some((value) => value === null)) throw new Error(`\u5206\u7C7B\u6536\u6B3E\u660E\u7EC6\u7B2C ${index + 1} \u884C\u5B58\u5728\u65E0\u6548\u5347\u6570\u3002`);
+          if (returned > walkVolume) throw new Error(`\u5206\u7C7B\u6536\u6B3E\u660E\u7EC6\u7B2C ${index + 1} \u884C\u56DE\u7F50\u4E0D\u80FD\u5927\u4E8E\u603B\u8D70\u5B57\u6570\u3002`);
+          const netVolume = Math.round((walkVolume - returned) * 100) / 100;
           return {
             oil,
             unit_price: unitPrice,
+            walk_volume: walkVolume,
             returned,
             net_volume: netVolume,
             cash: channelValues[0],
@@ -42489,10 +42492,10 @@ ${codeFrame}` : message);
         };
         block.rows.forEach((row) => {
           const price = numeric(row[1]);
+          const walk2 = numeric(row[2]);
           const returned = numeric(row[3]);
-          const net = numeric(row[4]);
           const volumes = row.slice(5, 10).map(numeric);
-          row[2].value = Math.round((returned + net) * 100) / 100;
+          row[4].value = Math.round((walk2 - returned) * 100) / 100;
           volumes.forEach((volume, index) => {
             row[10 + index].value = Math.round(volume * price * 100) / 100;
           });
@@ -42517,7 +42520,7 @@ ${codeFrame}` : message);
         if (gridInstances.has(block.title)) {
           const updates = [];
           block.rows.forEach((row, rowIndex) => {
-            [2, 10, 11, 12, 13, 14].forEach((colIndex) => updates.push([rowIndex, colIndex, row[colIndex].value]));
+            [4, 10, 11, 12, 13, 14].forEach((colIndex) => updates.push([rowIndex, colIndex, row[colIndex].value]));
           });
           if (block.total_row) {
             block.total_row.forEach((cell, colIndex) => updates.push([block.rows.length, colIndex, cell.value]));

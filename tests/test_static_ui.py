@@ -1601,7 +1601,7 @@ def test_report_preview_editable_tables_keep_first_column_alignment_and_explain_
     assert 'fixedColumnsLeft: 1' not in preview_js
     assert "综合班报共 {{ activeReportModel.meta?.gun_count || activeBlock.rows.length }} 把枪" in preview_js
     assert "不与下方客户分类价档行数相等" in preview_js
-    assert "未确认时为订单推导预填，逐行核对修正即可" in preview_js
+    assert "未确认时为订单推导预填，可整表清空后按客户实际表手工填写" in preview_js
     assert "box-sizing: border-box" in css
 
 
@@ -1615,12 +1615,13 @@ def test_report_preview_clear_classified_restores_prefill():
     assert "已清除保存的分类收款明细，本表已恢复为订单推导预填。" in preview_js
 
 
-def test_classified_entry_derives_walk_volume_and_has_direct_row_insert():
+def test_classified_entry_derives_net_volume_and_has_direct_row_insert():
     preview_js = (STATIC.parents[2] / "frontend" / "report-preview.js").read_text(encoding="utf-8")
 
-    assert "总走字数=回罐+净销量" in preview_js
-    assert 'editable("net_volume"' in preview_js
-    assert 'derived(0, "volume", "回罐+净销量")' in preview_js
+    assert "净销量=总走字数−回罐" in preview_js
+    assert 'editable("walk_volume"' in preview_js
+    assert 'derived(0, "volume", "总走字数-回罐")' in preview_js
+    assert "回罐不能大于总走字数" in preview_js
     assert "const insertIndex = afterRow + 1" in preview_js
     assert "block.rows.splice(insertIndex, 0" in preview_js
     assert "每行左侧的“＋/－”可直接在该行下方插入或删除该行" in preview_js

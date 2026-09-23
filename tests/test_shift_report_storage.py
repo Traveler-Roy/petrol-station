@@ -963,11 +963,12 @@ def test_customer_classified_caliber_drives_preview_and_excel():
         assert caliber["net_volume"] == 1585.91
         assert caliber["walk_volume"] == 2593.44
         first = handover["classified_block"]["rows"][0]
-        assert first[2]["value"] == 1507.88  # 总走字数=回罐+净销量自动计算
-        assert first[2]["editable"] is False
+        assert first[2]["value"] == 1507.88  # 总走字数=回罐+净销量（旧格式保存值，读取口径不变）
+        assert first[2]["editable"] is True
+        assert first[2]["key"] == "classified.0.walk_volume"
         assert first[4]["value"] == 800.35
-        assert first[4]["editable"] is True
-        assert first[4]["key"] == "classified.0.net_volume"
+        assert first[4]["editable"] is False  # 净销量=总走字数-回罐，只读派生
+        assert first[4]["key"] is None
         assert first[10]["value"] == 605.11  # 现金金额由升数×单价计算
         assert first[0]["editable"] is True
         requirements = {item["key"]: item for item in preview["supplement_requirements"]}

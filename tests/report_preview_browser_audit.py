@@ -19,9 +19,9 @@ def classified(index):
     fields = [
         "oil",
         "unit_price",
-        None,
+        "walk_volume",
         "returned",
-        "net_volume",
+        None,
         "cash",
         "ic_card",
         "bank_card",
@@ -335,20 +335,22 @@ def main():
             assert value(0, 5).inner_text() == "11.00"
             assert value(0, 6).inner_text() == "22.00"
 
-            value(0, 1).click()
+            value(0, 3).click()
             page.keyboard.press("Enter")
-            value(0, 1).evaluate(
+            value(0, 3).evaluate(
                 """(element) => {
                   const data = new DataTransfer();
-                  data.setData("text/plain", "88\\t99");
+                  data.setData("text/plain", "11\\t22");
                   element.dispatchEvent(new ClipboardEvent("paste", {
                     clipboardData: data, bubbles: true, cancelable: true,
                   }));
                 }"""
             )
             page.wait_for_timeout(100)
-            unit_price = value(0, 1).inner_text()
-            assert float(unit_price) == 9, f"protected paste changed unit price: {unit_price!r}"
+            returned = value(0, 3).inner_text()
+            net = value(0, 4).inner_text()
+            assert float(returned) == 0, f"protected paste changed returned: {returned!r}"
+            assert float(net) == 100, f"protected paste changed net volume: {net!r}"
             assert "只读" in page.locator(".preview-input-error").inner_text()
 
             page.get_by_role("tab", name="油罐库存", exact=True).click()

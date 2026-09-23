@@ -1,9 +1,17 @@
+"""Manual supplement persistence: business-day scoped facts and classified caliber."""
+
 from pathlib import Path
+
+import pytest
 
 from petrol_station_app import paths
 from petrol_station_app.manual_supplement_query_service import (
     ManualSupplementQueryService,
     ManualSupplementWriteService,
+)
+from petrol_station_app.manual_supplement_service import (
+    ManualSupplementService,
+    SupplementValidationError,
 )
 
 DEFAULT_STATION = "盈曦建北加油站"
@@ -47,3 +55,60 @@ def test_return_oil_supplement_is_saved_by_oil_rows(monkeypatch, tmp_path):
     assert saved["data"]["cash_actual"] == 5000
     restored = ManualSupplementQueryService().supplements_for_business_day(DEFAULT_STATION, "2026-06-25")
     assert restored["return_oil"]["recorded_by"] == "站长"
+
+
+def test_classified_sales_walk_volume_is_primary_manual_input(monkeypatch, tmp_path):
+    monkeypatch.setattr(paths, "runtime_dir", lambda: Path(tmp_path) / "runtime")
+
+    saved = ManualSupplementService().save(
+        DEFAULT_STATION,
+        "2026-06-25",
+        "classified_sales",
+        {"rows": [{"oil": "92#", "unit_price": 6.03, "walk_volume": 1507.88, "returned": 707.53, "cash": 800.35}]},
+        recorded_by="客户",
+        reason="按客户实际表整表填写",
+    )
+
+    row = saved["supplement"]["data"]["rows"][0]
+    assert row["walk_volume"] == 1507.88
+    assert row["net_volume"] == 800.35  # 净销量=总走字数-回罐，随保存持久化
+    restored = ManualSupplementQueryService().supplements_for_business_day(DEFAULT_STATION, "2026-06-25")
+    restored_row = restored["classified_sales"]["data"]["rows"][0]
+    assert restored_row["walk_volume"] == 1507.88
+    assert restored_row["net_volume"] == 800.35
+
+
+def test_classified_sales_legacy_net_volume_still_derives_walk(monkeypatch, tmp_path):
+    monkeypatch.setattr(paths, "runtime_dir", lambda: Path(tmp_path) / "runtime")
+
+    saved = ManualSupplementService().save(
+        DEFAULT_STATION,
+        "2026-06-25",
+        "classified_sales",
+        {"rows": [{"oil": "92#", "unit_price": 6.03, "net_volume": 800.35, "returned": 707.53, "cash": 800.35}]},
+        recorded_by="客户",
+    )
+
+    row = saved["supplement"]["data"]["rows"][0]
+    assert row["net_volume"] == 800.35
+    assert row["walk_volume"] == 1507.88  # 旧格式按 回罐+净销量 推导，数值口径不变
+
+
+def test_classified_sales_rejects_returned_above_walk_and_missing_volumes(monkeypatch, tmp_path):
+    monkeypatch.setattr(paths, "runtime_dir", lambda: Path(tmp_path) / "runtime")
+    service = ManualSupplementService()
+
+    with pytest.raises(SupplementValidationError, match="回罐不能大于总走字数"):
+        service.save(
+            DEFAULT_STATION,
+            "2026-06-25",
+            "classified_sales",
+            {"rows": [{"oil": "92#", "unit_price": 6.03, "walk_volume": 10, "returned": 20}]},
+        )
+    with pytest.raises(SupplementValidationError, match="需填写总走字数或净销量"):
+        service.save(
+            DEFAULT_STATION,
+            "2026-06-25",
+            "classified_sales",
+            {"rows": [{"oil": "92#", "unit_price": 6.03}]},
+        )

@@ -398,11 +398,11 @@ def build_handover_model(order_workbook: OrderWorkbook, shift_input: dict[str, A
                       editable=editable, source=source, dirty=(classified_confirmed or classified_draft) and editable),
                 _cell(unit_price, key=f"{prefix}.{index}.unit_price" if editable else None,
                       editable=editable, format="price", source=source, dirty=(classified_confirmed or classified_draft) and editable),
-                _cell(item["walk_volume"], format="volume", source="回罐+净销量"),
+                _cell(item["walk_volume"], key=f"{prefix}.{index}.walk_volume" if editable else None,
+                      editable=editable, format="volume", source=source, dirty=(classified_confirmed or classified_draft) and editable),
                 _cell(item["returned"], key=f"{prefix}.{index}.returned" if editable else None,
                       editable=editable, format="volume", source=source, dirty=(classified_confirmed or classified_draft) and editable),
-                _cell(item["net_volume"], key=f"{prefix}.{index}.net_volume" if editable else None,
-                      editable=editable, format="volume", source=source, dirty=(classified_confirmed or classified_draft) and editable),
+                _cell(item["net_volume"], format="volume", source="总走字数-回罐"),
             ]
             for channel, field in zip(channels, field_names):
                 row.append(_cell(

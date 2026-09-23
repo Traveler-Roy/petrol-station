@@ -124,17 +124,38 @@ def classified_customer_rows(shift_input: dict[str, Any], *, meter_volume: float
     supplement = shift_input.get("classified_sales_supplement") or {}
     source_rows = supplement.get("rows") or []
     rows = []
+    # 与保存接口同一规范化规则：任一行无法恢复口径——缺油品、总走字与净销量
+    # 同时缺失、或回罐大于总走字产生负净销量——整份记录降级：不部分采用人工行、
+    # 不伪造零/负净销量，confirmed=False 使调用方统一回退订单推导预填，且不覆盖
+    # 独立回罐来源。
+    recoverable = True
     for source in source_rows:
         oil = normalize_oil_name(source.get("oil", "")) or str(source.get("oil") or "").strip()
         if not oil:
+            recoverable = False
             continue
         price, returned = round(number(source.get("unit_price")), 2), round(number(source.get("returned")), 2)
-        net = round(number(source.get("net_volume")), 2) if source.get("net_volume") not in (None, "") else round(number(source.get("walk_volume")) - returned, 2)
+        # 客户实际表以“总走字+回罐”为录入基础，净销量=总走字-回罐；
+        # 旧记录没有总走字时，才用 回罐+净销量 反推总走字，数值口径不变。
+        if source.get("walk_volume") not in (None, ""):
+            walk = round(number(source.get("walk_volume")), 2)
+            net = round(walk - returned, 2)
+        elif source.get("net_volume") not in (None, ""):
+            net = round(number(source.get("net_volume")), 2)
+            walk = round(net + returned, 2)
+        else:
+            recoverable = False
+            continue
+        if net < 0:
+            recoverable = False
+            continue
         channels = {channel: {"volume": round(number(source.get(field)), 2), "amount": round(number(source.get(field)) * price, 2)} for channel, field in CLASSIFIED_SUPPLEMENT_FIELDS.items()}
-        rows.append({"oil": oil, "unit_price": price, "net_volume": net, "returned": returned, "walk_volume": round(net + returned, 2), "channel_volume_delta": round(sum(item["volume"] for item in channels.values()) - net, 2), "orders": 0, "channels": channels})
+        rows.append({"oil": oil, "unit_price": price, "net_volume": net, "returned": returned, "walk_volume": walk, "channel_volume_delta": round(sum(item["volume"] for item in channels.values()) - net, 2), "orders": 0, "channels": channels})
+    if not recoverable:
+        rows = []
     net, returned = round(sum(row["net_volume"] for row in rows), 2), round(sum(row["returned"] for row in rows), 2)
     totals = {"net_volume": net, "returned": returned, "walk_volume": round(net + returned, 2), "meter_volume": round(meter_volume, 2), "meter_delta": round(meter_volume - net - returned, 2)}
-    return rows, totals, bool(source_rows) and supplement.get("confirmed", True) is not False
+    return rows, totals, bool(source_rows) and recoverable and supplement.get("confirmed", True) is not False
 
 
 def resolved_returns(shift_input: dict[str, Any]) -> tuple[dict[str, float], bool, str]:

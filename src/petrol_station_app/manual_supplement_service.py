@@ -271,15 +271,19 @@ def _canonicalize_classified_sales_data(data: Any) -> dict[str, Any]:
             ),
             "returned": number(row.get("returned", 0), f"第 {index} 行回罐"),
         }
-        if row.get("net_volume") in (None, ""):
-            legacy_walk = number(row.get("walk_volume"), f"第 {index} 行总走字数")
-            if normalized["returned"] > legacy_walk:
+        # 客户实际表按“总走字+回罐”录入，净销量=总走字-回罐；
+        # 旧格式只给净销量时，用 回罐+净销量 推导总走字，保持旧数据口径不变。
+        if row.get("walk_volume") not in (None, ""):
+            walk = number(row.get("walk_volume"), f"第 {index} 行总走字数")
+            if normalized["returned"] > walk:
                 raise _error(f"分类收款明细第 {index} 行回罐不能大于总走字数。")
-            normalized["net_volume"] = round(legacy_walk - normalized["returned"], 2)
-        else:
+            normalized["net_volume"] = round(walk - normalized["returned"], 2)
+        elif row.get("net_volume") not in (None, ""):
             normalized["net_volume"] = number(
                 row.get("net_volume"), f"第 {index} 行净销量"
             )
+        else:
+            raise _error(f"分类收款明细第 {index} 行需填写总走字数或净销量。")
         normalized["walk_volume"] = round(
             normalized["returned"] + normalized["net_volume"], 2
         )

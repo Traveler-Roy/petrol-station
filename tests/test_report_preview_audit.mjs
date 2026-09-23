@@ -68,6 +68,21 @@ function harness(data, responder, bridgeOverrides = {}) {
   return { api: window.api ?? context.api, requests, calls, revoked, clicked, context, window };
 }
 const cell = (key, value, format = 'volume') => ({ key, value, editable: !!key, format, pending: false });
+function classifiedFixtureRow(i) {
+  return [
+    cell(`classified.${i}.oil`, '92#', 'text'),
+    cell(`classified.${i}.unit_price`, 7 + i, 'price'),
+    cell(`classified.${i}.walk_volume`, 100 * (i + 1)),
+    cell(`classified.${i}.returned`, 20),
+    cell(null, 100 * (i + 1) - 20), // 净销量=总走字数-回罐（只读派生）
+    cell(`classified.${i}.cash`, 60 + i),
+    cell(`classified.${i}.ic_card`, 20),
+    cell(`classified.${i}.bank_card`, 10),
+    cell(`classified.${i}.third_party`, 5),
+    cell(`classified.${i}.other`, 5),
+    ...Array.from({ length: 5 }, () => cell(null, 0)), // 金额列只读派生
+  ];
+}
 function fixture() {
   const summaryRow = (label, receivable, paid) => [
     cell(null, label, 'text'), cell(null, 0), cell(null, 0), cell(null, 0), cell(null, receivable),
@@ -92,7 +107,7 @@ function fixture() {
     },
     supplements: {},
     supplement_requirements: [{ key: 'non_oil', status: 'missing' }],
-    handover: { classified_block: { title: 'classified', headers: Array(15).fill('值'), rows: [0, 1, 2].map((i) => [cell(`classified.${i}.oil`, '92#', 'text'), ...Array.from({ length: 14 }, (_, c) => cell(`classified.${i}.${c}`, 10 * (i + 1) + c))]), total_row: Array.from({ length: 15 }, () => cell(null, 0)) } },
+    handover: { classified_block: { title: 'classified', headers: Array(15).fill('值'), rows: [0, 1, 2].map(classifiedFixtureRow), total_row: Array.from({ length: 15 }, () => cell(null, 0)) } },
   };
 }
 test('save extracts payment values while another report is active', async () => {
@@ -108,9 +123,10 @@ test('middle deletion keeps descriptor identity and undo recomputes derived amou
   await api.switchReport('handover'); await api.switchSection('classified');
   const rows = api.activeBlock.value.rows; const last = rows[2]; const key = last[5].key;
   api.classifiedSelectedRow.value = 1; await api.removeClassifiedRow();
-  assert.equal(rows[1], last); assert.equal(rows[1][5].key, key); assert.equal(rows[1][5].value, 34);
+  assert.equal(rows[1], last); assert.equal(rows[1][5].key, key); assert.equal(rows[1][5].value, 62);
   last[5].value = 100; api.updateChange(last[5], 'cash', 100); api.recomputeDerived();
-  await api.undoChange(key); assert.equal(last[5].value, 34); assert.equal(last[10].value, 1020);
+  assert.equal(last[10].value, 900);
+  await api.undoChange(key); assert.equal(last[5].value, 62); assert.equal(last[10].value, 558);
   await api.undoAll(); assert.equal(api.activeBlock.value.rows.length, 3);
 });
 test('insertion preserves old keys and active editor commits before switching report', async () => {
@@ -140,6 +156,8 @@ test('classified generic save is draft and unbalanced confirmation requires reas
   await api.persistChanges();
   assert.equal(requests[0].body.data.confirmed, false);
   assert.equal(requests[0].body.data.status, 'draft');
+  assert.equal(requests[0].body.data.rows[0].walk_volume, 100);
+  assert.equal(requests[0].body.data.rows[0].net_volume, 80); // 净销量=总走字数-回罐
   await api.saveClassifiedCaliber();
   assert.match(api.error.value, /不平衡/);
   assert.equal(requests.length, 1);
@@ -151,6 +169,25 @@ test('classified generic save is draft and unbalanced confirmation requires reas
   assert.equal(confirmed.body.data.imbalance_note, '人工复核差异');
   assert.equal(confirmed.body.data.note, '回罐交接说明');
   assert.equal(confirmed.body.data.revision_reason, '按手工记录修正');
+});
+test('walk volume entry derives net volume and persists the manual table', async () => {
+  const { api, requests } = harness(fixture()); await api.loadPreview('2026-06-25');
+  await api.switchReport('handover'); await api.switchSection('classified');
+  const rows = api.activeBlock.value.rows;
+  rows[0][2].value = 300; // 按客户实际表录入总走字数
+  api.updateChange(rows[0][2], 'walk_volume', 300);
+  api.recomputeDerived();
+  assert.equal(rows[0][4].value, 280); // 净销量自动重算
+  await api.persistChanges();
+  const saved = requests[0].body.data.rows[0];
+  assert.equal(saved.walk_volume, 300);
+  assert.equal(saved.returned, 20);
+  assert.equal(saved.net_volume, 280);
+  const freshRows = api.activeBlock.value.rows; // persistChanges 已重载预览，需取新行引用
+  freshRows[1][2].value = 10; freshRows[1][3].value = 20; // 回罐大于总走字数
+  api.updateChange(freshRows[1][2], 'walk_volume', 10);
+  api.updateChange(freshRows[1][3], 'returned', 20);
+  await assert.rejects(api.persistChanges(), /回罐不能大于总走字数/);
 });
 test('zero non-oil sales needs explicit manual confirmation', async () => {
   const { api, requests } = harness(fixture()); await api.loadPreview('2026-06-25');

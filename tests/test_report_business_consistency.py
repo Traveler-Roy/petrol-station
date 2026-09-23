@@ -141,6 +141,66 @@ def test_balance_warning_uses_same_one_cent_liter_tolerance_as_api():
     assert calculations.classified_balance_warnings([row])
 
 
+def test_classified_block_edits_walk_volume_and_derives_net(context):
+    workbook, shift = context
+    shift["classified_sales_supplement"] = {"rows": [dict(oil="92#", unit_price=8.07,
+        walk_volume=17124.09, returned=1007.53, cash=16116.56)]}
+    model = handover(workbook, shift)
+    row = model["classified_block"]["rows"][0]
+    assert row[2]["editable"] is True
+    assert row[2]["key"] == "classified.0.walk_volume"
+    assert row[2]["value"] == 17124.09
+    assert row[3]["editable"] is True
+    assert row[3]["key"] == "classified.0.returned"
+    assert row[4]["editable"] is False
+    assert row[4]["key"] is None
+    assert row[4]["source"] == "总走字数-回罐"
+    assert row[4]["value"] == 16116.56
+    assert model["classified_caliber"]["net_volume"] == 16116.56
+    assert model["classified_caliber"]["walk_volume"] == 17124.09
+
+
+def test_confirmed_walk_volume_matches_excel_volume_columns(context, tmp_path):
+    workbook, shift = context
+    shift["classified_sales_supplement"] = {"rows": [dict(oil="92#", unit_price=8.07,
+        walk_volume=17124.09, returned=1007.53, cash=16116.56)]}
+    model = handover(workbook, shift)
+    sheet = load_workbook(generate_reports(workbook, shift, tmp_path)["shift_handover"]).active
+    title_row = next(row[0].row for row in sheet if str(row[0].value).startswith("分类收款明细（"))
+    row = model["classified_block"]["rows"][0]
+    # Excel 列序：品种/走字数/回罐/净销量/渠道升数…/代表单价/渠道金额
+    assert [row[0]["value"], row[2]["value"], row[3]["value"], row[4]["value"]] == [sheet.cell(title_row + 3, col).value for col in range(1, 5)]
+    assert row[1]["value"] == sheet.cell(title_row + 3, 10).value
+    totals = model["classified_block"]["total_row"]
+    total_row = title_row + 3 + len(model["classified_block"]["rows"])
+    assert [totals[0]["value"], totals[2]["value"], totals[3]["value"], totals[4]["value"]] == [sheet.cell(total_row, col).value for col in range(1, 5)]
+
+
+def test_unrecoverable_classified_record_never_becomes_formal_fact(context, tmp_path):
+    workbook, shift = context
+    # 历史/异常记录（纯异常行、或异常+正常混合）：预览不得确认、不得覆盖回罐来源，
+    # 不得部分采用人工行，Excel 与预览统一回退订单推导预填。
+    cases = [
+        [dict(oil="92#", unit_price=8.07, returned=100.0)],
+        [
+            dict(oil="92#", unit_price=8.07, returned=100.0),
+            dict(oil="95#", unit_price=6.57, walk_volume=500.0, returned=20.0, cash=480.0),
+        ],
+        [dict(oil="92#", unit_price=8.07, walk_volume=100.0, returned=150.0)],
+    ]
+    for rows in cases:
+        shift["classified_sales_supplement"] = {"rows": rows}
+        model = handover(workbook, shift)
+        assert model["classified_caliber"]["status"] == "pending"
+        assert model["classified_caliber"]["amount_source"] == "订单实付金额"
+        assert model["classified_caliber"]["customer_row_count"] == 0
+        assert all("客户人工" not in (cell.get("source") or "") and "人工草稿" not in (cell.get("source") or "")
+                   for row in model["classified_block"]["rows"] for cell in row)
+        sheet = load_workbook(generate_reports(workbook, shift, tmp_path)["shift_handover"]).active
+        titles = [str(row[0].value) for row in sheet]
+        assert any(title.startswith("分类收款明细（订单推导预填") for title in titles)
+
+
 def test_recharge_principal_distinct_from_credited(context, tmp_path):
     workbook, shift = context
     workbook.recharge = pd.DataFrame([{"订单状态": "已支付", "实付金额": 100, "优惠金额": 10, "支付方式": "现金"}])

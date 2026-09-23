@@ -187,7 +187,7 @@ const PreviewWorkbench = {
                 <label>修订原因<input v-model="classifiedRevisionReason" placeholder="说明此次修订依据"></label>
               </div>
               <div class="preview-classified-actions">
-                <span>每行左侧的“＋/－”可直接在该行下方插入或删除该行；黄底格可编辑，总走字数由回罐+净销量自动计算。</span>
+                <span>每行左侧的“＋/－”可直接在该行下方插入或删除该行；黄底格可编辑，净销量由总走字数−回罐自动计算。</span>
                 <button type="button" @click="addClassifiedRow">在末尾新增价档</button>
                 <button type="button" :disabled="classifiedSelectedRow < 0" @click="removeClassifiedRow">删除选中行</button>
                 <button type="button" :disabled="busy" @click="saveClassifiedDraft">暂存，不采用到正式口径</button>
@@ -200,7 +200,7 @@ const PreviewWorkbench = {
               <div v-if="activeSection === 'split'" class="preview-cell-legend"><b>黄底虚线格 = 可直接修改</b>；白底格为系统派生值；修改后合计与差额即时联动。</div>
               <div v-if="activeReport === 'handover' && activeSection === 'guns'" class="preview-cell-legend"><b>综合班报共 {{ activeReportModel.meta?.gun_count || activeBlock.rows.length }} 把枪</b>；数据已自动带入，黄底品种、接班/交班字码可编辑，走字数自动计算；油枪行数不与下方客户分类价档行数相等。</div>
               <div v-if="activeReport === 'handover' && activeSection === 'guns' && activeReportModel.gun_totals" class="preview-cell-legend"><b>班报原始 {{ display(activeReportModel.gun_totals.original_volume, 'volume') }} L</b> · 修订后 {{ display(activeReportModel.gun_totals.revised_volume, 'volume') }} L · 差异 {{ display(activeReportModel.gun_totals.revision_delta, 'volume') }} L</div>
-              <div v-if="activeReport === 'handover' && activeSection === 'classified'" class="preview-cell-legend"><b>油品、单价、回罐、净销量与各渠道升数可编辑</b>；总走字数=回罐+净销量，白底只读并自动计算；未确认时为订单推导预填，逐行核对修正即可。</div>
+              <div v-if="activeReport === 'handover' && activeSection === 'classified'" class="preview-cell-legend"><b>油品、单价、总走字数、回罐与各渠道升数可编辑</b>；净销量=总走字数−回罐，白底只读并自动计算；未确认时为订单推导预填，可整表清空后按客户实际表手工填写。</div>
               <div v-if="activeReport === 'handover' && activeSection === 'tanks'" class="preview-classified-actions"><span>罐号、品种和库存读数均可修订；品种从 92#、95#、0# 中选择。</span><button type="button" @click="addTankRow">新增实体罐</button><button type="button" :disabled="tankSelectedRow < 0" @click="removeTankRow">删除选中罐</button></div>
               <div v-if="activeReport === 'payment' && activeSection === 'split'" class="preview-cell-legend"><button type="button" :disabled="busy" @click="jumpToNonOilSummary">在订单收款汇总补录非油品收款</button><button type="button" :disabled="busy" @click="confirmNoNonOil">确认本日无非油品销售</button><span>零金额记录不代表人工确认；有销售可在订单收款汇总就地补录，保存后会同步本表。</span></div>
               <div v-if="cellInputError" class="preview-input-error" role="alert">{{ cellInputError }}</div>
@@ -889,7 +889,8 @@ const PreviewWorkbench = {
       });
       return [
         editable("oil", values.oil || "92#", "text"), editable("unit_price", values.unit_price ?? "", "price"),
-        derived(0, "volume", "回罐+净销量"), editable("returned", values.returned ?? 0), editable("net_volume", values.net_volume ?? 0),
+        editable("walk_volume", values.walk_volume ?? 0), editable("returned", values.returned ?? 0),
+        derived(0, "volume", "总走字数-回罐"),
         editable("cash", values.cash ?? 0), editable("ic_card", values.ic_card ?? 0),
         editable("bank_card", values.bank_card ?? 0), editable("third_party", values.third_party ?? 0),
         editable("other", values.other ?? 0),
@@ -951,15 +952,17 @@ const PreviewWorkbench = {
       return rows.map((row, index) => {
         const oil = String(row[0]?.value || "").trim();
         const unitPrice = parseAmount(row[1]?.value);
+        const walkVolume = parseAmount(row[2]?.value);
         const returned = parseAmount(row[3]?.value);
-        const netVolume = parseAmount(row[4]?.value);
         const channelValues = row.slice(5, 10).map((cell) => parseAmount(cell?.value));
         if (!oil) throw new Error(`分类收款明细第 ${index + 1} 行缺少油品。`);
         if (unitPrice === null || unitPrice <= 0) throw new Error(`分类收款明细第 ${index + 1} 行单价需为正数。`);
         if (!["92#", "95#", "0#"].includes(oil)) throw new Error(`分类收款明细第 ${index + 1} 行请选择 92#、95# 或 0#。`);
-        if (returned === null || netVolume === null || channelValues.some((value) => value === null)) throw new Error(`分类收款明细第 ${index + 1} 行存在无效升数。`);
+        if (walkVolume === null || returned === null || channelValues.some((value) => value === null)) throw new Error(`分类收款明细第 ${index + 1} 行存在无效升数。`);
+        if (returned > walkVolume) throw new Error(`分类收款明细第 ${index + 1} 行回罐不能大于总走字数。`);
+        const netVolume = Math.round((walkVolume - returned) * 100) / 100;
         return {
-          oil, unit_price: unitPrice, returned, net_volume: netVolume, cash: channelValues[0], ic_card: channelValues[1],
+          oil, unit_price: unitPrice, walk_volume: walkVolume, returned, net_volume: netVolume, cash: channelValues[0], ic_card: channelValues[1],
           bank_card: channelValues[2], third_party: channelValues[3], other: channelValues[4],
         };
       });
@@ -1475,10 +1478,10 @@ const PreviewWorkbench = {
       const numeric = (cell) => parseAmount(cell?.value) ?? 0;
       block.rows.forEach((row) => {
         const price = numeric(row[1]);
+        const walk = numeric(row[2]);
         const returned = numeric(row[3]);
-        const net = numeric(row[4]);
         const volumes = row.slice(5, 10).map(numeric);
-        row[2].value = Math.round((returned + net) * 100) / 100;
+        row[4].value = Math.round((walk - returned) * 100) / 100;
         volumes.forEach((volume, index) => { row[10 + index].value = Math.round(volume * price * 100) / 100; });
       });
       if (block.total_row) {
@@ -1501,7 +1504,7 @@ const PreviewWorkbench = {
       if (gridInstances.has(block.title)) {
         const updates = [];
         block.rows.forEach((row, rowIndex) => {
-          [2, 10, 11, 12, 13, 14].forEach((colIndex) => updates.push([rowIndex, colIndex, row[colIndex].value]));
+          [4, 10, 11, 12, 13, 14].forEach((colIndex) => updates.push([rowIndex, colIndex, row[colIndex].value]));
         });
         if (block.total_row) {
           block.total_row.forEach((cell, colIndex) => updates.push([block.rows.length, colIndex, cell.value]));
