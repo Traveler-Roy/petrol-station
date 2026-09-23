@@ -345,3 +345,20 @@ test('下载携带站点头，处理文件名、Blob 清理与失败响应', asy
   assert.deepEqual(error.detail, detail);
   assert.equal(fail.createdUrls.length, 0, '失败响应不得创建 Blob URL');
 });
+
+test('下载可固定发起站点，作用域失效时不创建或点击文件链接', async () => {
+  const tab = makeTab('乙站', async () => ({
+    ok: true, status: 200, statusText: 'OK',
+    headers: new Headers({ 'content-type': 'application/octet-stream' }),
+    blob: async () => ({ size: 4 }),
+    json: async () => { throw new Error('binary'); }, text: async () => '',
+  }));
+  const result = await tab.api.download('/api/reports/download/old/report.xlsx', {
+    stationName: '甲站',
+    shouldDownload: () => false,
+  });
+  assert.equal(tab.requests[0].options.headers.get('X-Station'), encoded('甲站'));
+  assert.equal(result.cancelled, true);
+  assert.equal(tab.createdUrls.length, 0);
+  assert.equal(tab.clicked.length, 0);
+});

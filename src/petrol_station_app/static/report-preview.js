@@ -41161,6 +41161,7 @@ ${codeFrame}` : message);
       const baselineValues = /* @__PURE__ */ new Map();
       let groupedEditor = null;
       let previewRequestId = 0;
+      let reportScopeGeneration = 0;
       let baselinePayload = null;
       let loadedDate = "";
       let loadedStation = "";
@@ -42246,18 +42247,18 @@ ${codeFrame}` : message);
         } catch (e) {
         }
       }
-      async function triggerDownload(href, filename) {
-        return window.PetrolStationAPI.download(href, { filename });
+      async function triggerDownload(href, filename, requestOptions = {}) {
+        return window.PetrolStationAPI.download(href, __spreadValues({ filename }, requestOptions));
       }
-      async function postReport(mode, businessDate = selectedDate.value) {
-        const body = await window.PetrolStationAPI.request("/api/reports/generate", {
+      async function postReport(mode, businessDate = selectedDate.value, stationNameOverride) {
+        const options = {
           method: "POST",
           headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ business_date: businessDate, mode }),
           fallback: mode === "formal" ? "\u6B63\u5F0F\u62A5\u8868\u751F\u6210\u5931\u8D25\u3002" : "\u9884\u89C8\u62A5\u8868\u751F\u6210\u5931\u8D25\u3002"
-        });
-        if (mode === "formal") generationState.value = "generated";
-        return body;
+        };
+        if (stationNameOverride !== void 0) options.stationName = stationNameOverride;
+        return window.PetrolStationAPI.request("/api/reports/generate", options);
       }
       async function downloadPreview() {
         if (!await commitActiveEditor()) return;
@@ -42276,7 +42277,7 @@ ${codeFrame}` : message);
         }
       }
       async function generateFormal(event) {
-        var _a, _b, _c;
+        var _a, _b, _c, _d;
         if (busy.value || formalActionPending.value || !selectedDate.value || !canGenerateFormal.value) return;
         const appBridge = window.PetrolAppBridge;
         let releaseAction = null;
@@ -42286,25 +42287,25 @@ ${codeFrame}` : message);
         }
         const businessDate = selectedDate.value;
         const stationName2 = ((_a = appBridge == null ? void 0 : appBridge.getStationName) == null ? void 0 : _a.call(appBridge)) || "";
+        const appBusinessDate = (_b = appBridge == null ? void 0 : appBridge.getBusinessDate) == null ? void 0 : _b.call(appBridge);
+        const capturedScopeGeneration = reportScopeGeneration;
+        const isCurrentReportScope = () => reportScopeGeneration === capturedScopeGeneration && selectedDate.value === businessDate && currentStationName() === stationName2 && (typeof (appBridge == null ? void 0 : appBridge.getBusinessDate) !== "function" || appBridge.getBusinessDate() === appBusinessDate);
         const triggerButton = event == null ? void 0 : event.currentTarget;
         const triggerWasDisabled = triggerButton ? triggerButton.disabled : false;
         if (triggerButton) triggerButton.disabled = true;
         formalActionPending.value = true;
         try {
           if (!await commitActiveEditor()) return;
-          if (selectedDate.value !== businessDate || !canGenerateFormal.value) return;
-          if ((appBridge == null ? void 0 : appBridge.getBusinessDate) && appBridge.getBusinessDate() !== businessDate) return;
-          if ((appBridge == null ? void 0 : appBridge.getStationName) && appBridge.getStationName() !== stationName2) return;
+          if (!isCurrentReportScope() || !canGenerateFormal.value) return;
           if (missingRequirements.value.some((item) => item.key === "price_detail")) {
-            const resolution = await ((_b = appBridge == null ? void 0 : appBridge.requestTodayPriceDetailResolution) == null ? void 0 : _b.call(appBridge, businessDate, "missing"));
+            const resolution = await ((_c = appBridge == null ? void 0 : appBridge.requestTodayPriceDetailResolution) == null ? void 0 : _c.call(appBridge, businessDate, "missing"));
             if (resolution === "return") {
-              await ((_c = appBridge == null ? void 0 : appBridge.openTodayPriceDetail) == null ? void 0 : _c.call(appBridge));
+              await ((_d = appBridge == null ? void 0 : appBridge.openTodayPriceDetail) == null ? void 0 : _d.call(appBridge));
               return;
             }
             if (resolution === "stale") return;
           }
-          if ((appBridge == null ? void 0 : appBridge.getBusinessDate) && appBridge.getBusinessDate() !== businessDate) return;
-          if ((appBridge == null ? void 0 : appBridge.getStationName) && appBridge.getStationName() !== stationName2) return;
+          if (!isCurrentReportScope()) return;
           const unsaved = changes.value.length + (hasFormDraft() ? 1 : 0) + (hasNonOilDraft.value ? 1 : 0);
           const reviewMissing = missingRequirements.value.some((item) => item.key === "payment_review");
           const otherMissing = missingRequirements.value.filter((item) => item.key !== "payment_review").length;
@@ -42317,23 +42318,31 @@ ${codeFrame}` : message);
           if (otherMissing) lines.push(`\u53E6\u6709 ${otherMissing} \u9879\u5F85\u8865\u5F55\u672A\u5B8C\u6210\uFF0C\u62A5\u8868\u5BF9\u5E94\u4F4D\u7F6E\u4F1A\u6807\u6CE8\u201C\u5F85\u5F55\u5165\u201D\u3002`);
           lines.push("\u751F\u6210\u540E\u5982\u53D1\u73B0\u9519\u8BEF\uFF0C\u53EF\u7EE7\u7EED\u4FEE\u6539\u5E76\u518D\u6B21\u751F\u6210\u3002");
           if (!window.confirm(lines.join("\n"))) return;
-          if ((appBridge == null ? void 0 : appBridge.getBusinessDate) && appBridge.getBusinessDate() !== businessDate) return;
-          if ((appBridge == null ? void 0 : appBridge.getStationName) && appBridge.getStationName() !== stationName2) return;
+          if (!isCurrentReportScope()) return;
           busy.value = true;
           if (unsaved) await persistChanges();
-          const body = await postReport("formal", businessDate);
+          if (!isCurrentReportScope()) return;
+          const body = await postReport("formal", businessDate, stationName2);
+          if (!isCurrentReportScope()) return;
+          generationState.value = "generated";
           (body.files || []).forEach((file, index) => {
             window.setTimeout(() => {
-              triggerDownload(file.download_url, file.filename).catch((caught) => {
-                error.value = (caught == null ? void 0 : caught.message) || "\u62A5\u8868\u4E0B\u8F7D\u5931\u8D25\u3002";
+              if (!isCurrentReportScope()) return;
+              triggerDownload(file.download_url, file.filename, {
+                stationName: stationName2,
+                shouldDownload: isCurrentReportScope
+              }).catch((caught) => {
+                if (isCurrentReportScope()) error.value = (caught == null ? void 0 : caught.message) || "\u62A5\u8868\u4E0B\u8F7D\u5931\u8D25\u3002";
               });
             }, index * 400);
           });
+          if (!isCurrentReportScope()) return;
           await loadPreview(businessDate);
+          if (!isCurrentReportScope()) return;
           generationState.value = "generated";
           successNotice.value = (body.warnings || []).length ? `\u6B63\u5F0F\u62A5\u8868\u5DF2\u751F\u6210\u5E76\u5F00\u59CB\u4E0B\u8F7D\uFF08${(body.files || []).length} \u4E2A\u6587\u4EF6\uFF09\uFF1B\u6CB9\u54C1/\u5145\u503C\u73B0\u91D1\xB7\u5BCC\u53CB\u6682\u6309\u7CFB\u7EDF\u53C2\u8003\u503C\uFF0C\u62A5\u8868\u5DF2\u4FDD\u7559\u672A\u5BF9\u8D26\u63D0\u9192\u3002` : `\u6B63\u5F0F\u62A5\u8868\u5DF2\u751F\u6210\u5E76\u5F00\u59CB\u4E0B\u8F7D\uFF08${(body.files || []).length} \u4E2A\u6587\u4EF6\uFF09\uFF1B\u5982\u9700\u8C03\u6574\uFF0C\u4FEE\u6539\u4FDD\u5B58\u540E\u53EF\u518D\u6B21\u751F\u6210\u3002`;
         } catch (caught) {
-          error.value = (caught == null ? void 0 : caught.message) || "\u6B63\u5F0F\u62A5\u8868\u751F\u6210\u5931\u8D25\u3002";
+          if (isCurrentReportScope()) error.value = (caught == null ? void 0 : caught.message) || "\u6B63\u5F0F\u62A5\u8868\u751F\u6210\u5931\u8D25\u3002";
         } finally {
           busy.value = false;
           formalActionPending.value = false;
@@ -43146,8 +43155,11 @@ ${codeFrame}` : message);
         var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m;
         ensureDraftGuardRegistered();
         const requestId = ++previewRequestId;
-        selectedDate.value = date2 || "";
-        stationName.value = currentStationName();
+        const nextDate = date2 || "";
+        const nextStation = currentStationName();
+        if (nextDate !== selectedDate.value || nextStation !== stationName.value) reportScopeGeneration += 1;
+        selectedDate.value = nextDate;
+        stationName.value = nextStation;
         error.value = "";
         if (!selectedDate.value) {
           model.value = null;
@@ -43225,6 +43237,7 @@ ${codeFrame}` : message);
       }
       function resetPreviewForStation() {
         previewRequestId += 1;
+        reportScopeGeneration += 1;
         saveGeneration += 1;
         saveInFlight = null;
         stopGrids();

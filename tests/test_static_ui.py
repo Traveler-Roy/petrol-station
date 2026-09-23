@@ -1710,7 +1710,7 @@ def test_report_preview_action_errors_keep_workspace_visible():
     assert "油品销售/会员充值的现金·富友尚未对账" in generate
     assert "已保存的非油品销售收款会正常写入" in generate
     assert "会被拒绝" not in generate
-    assert 'postReport("formal", businessDate)' in generate
+    assert 'postReport("formal", businessDate, stationName)' in generate
 
 
 def test_report_preview_wide_tables_stay_readable_and_scroll_sanely():
@@ -1762,8 +1762,8 @@ def test_formal_generation_lives_in_preview_and_auto_saves_drafts():
     generate = preview_js.split("async function generateFormal", 1)[1].split("async function", 1)[0]
     assert "请确认所有修改已核对完毕" in generate
     assert "persistChanges()" in generate
-    assert 'postReport("formal", businessDate)' in generate
-    assert generate.index("persistChanges()") < generate.index('postReport("formal", businessDate)')
+    assert 'postReport("formal", businessDate, stationName)' in generate
+    assert generate.index("persistChanges()") < generate.index('postReport("formal", businessDate, stationName)')
     assert "再次生成" in generate
     # 生成后停留在预览页，可继续修改再次生成，不再强制跳历史页
     assert 'showView?.("history")' not in generate

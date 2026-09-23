@@ -47,9 +47,9 @@
     }
   }
 
-  function stationHeaders(extra) {
+  function stationHeaders(extra, stationNameOverride) {
     var headers = new root.Headers(extra || {});
-    var station = currentStationName();
+    var station = stationNameOverride === undefined ? currentStationName() : stationNameOverride;
     if (station && !headers.has("X-Station")) {
       headers.set("X-Station", encodeURIComponent(station));
     }
@@ -133,6 +133,8 @@
     delete init.timeout;
     delete init.fallback;
     delete init.filename;
+    delete init.stationName;
+    delete init.shouldDownload;
     init.headers = headers;
     init.signal = signal;
     return init;
@@ -144,7 +146,7 @@
     // 超时覆盖整个请求生命周期：等待响应头、错误详情解析、成功响应体解析。
     var link = buildLink(opts.signal, timeoutMs);
     try {
-      var response = await root.fetch(url, fetchInit(opts, stationHeaders(opts.headers), link.signal));
+      var response = await root.fetch(url, fetchInit(opts, stationHeaders(opts.headers, opts.stationName), link.signal));
       if (!response.ok) {
         var fallback = typeof opts.fallback === "string" && opts.fallback
           ? opts.fallback
@@ -193,7 +195,7 @@
     // 超时同样覆盖整个下载：等待响应头与文件体读取。
     var link = buildLink(opts.signal, timeoutMs);
     try {
-      var response = await root.fetch(url, fetchInit(opts, stationHeaders(opts.headers), link.signal));
+      var response = await root.fetch(url, fetchInit(opts, stationHeaders(opts.headers, opts.stationName), link.signal));
       if (!response.ok) {
         var fallback = typeof opts.fallback === "string" && opts.fallback
           ? opts.fallback
@@ -202,6 +204,9 @@
       }
       var blob = await response.blob();
       var filename = opts.filename || filenameFromDisposition(response.headers) || "";
+      if (typeof opts.shouldDownload === "function" && !opts.shouldDownload()) {
+        return { blob, filename, cancelled: true };
+      }
       var objectUrl = root.URL.createObjectURL(blob);
       var linkNode = DOC.createElement("a");
       linkNode.href = objectUrl;

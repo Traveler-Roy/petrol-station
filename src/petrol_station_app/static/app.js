@@ -3440,26 +3440,40 @@ async function confirmShiftReport(triggerButton) {
   const releaseAction = beginTodayWorkflowAction(triggerButton);
   if (!releaseAction) return;
   const businessDate = activeBusinessDate;
-  const actionScope = todayHandoverScopeKey(businessDate);
+  const stationName = stationSettings?.active_station || "";
+  const actionScope = todayHandoverScopeKey(businessDate, stationName);
+  const actionStationEpoch = stationSwitchEpoch;
+  const actionDayEpoch = dayRequestEpoch;
+  const isCurrentScope = () => activeBusinessDate === businessDate
+    && (stationSettings?.active_station || "") === stationName
+    && stationSwitchEpoch === actionStationEpoch
+    && dayRequestEpoch === actionDayEpoch
+    && currentTodayHandoverScopeKey() === actionScope;
   try {
     var resolution = await requestTodayPriceDetailResolution(businessDate);
     if (resolution === "return") {
       await window.PetrolAppBridge.openTodayPriceDetail();
       return;
     }
-    if (resolution === "stale" || currentTodayHandoverScopeKey() !== actionScope) return;
+    if (resolution === "stale" || !isCurrentScope()) return;
     const confirmedBy = el("shift-confirm-by")?.value.trim() || "";
     const result = await fetchJson(`/api/business-days/${encodeURIComponent(businessDate)}/confirm-shift-report`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ confirmed_by: confirmedBy }),
+      stationName,
     });
+    // 请求已写入原站点/业务日；晚到响应不得改写新作用域的确认态或刷新日期。
+    if (!isCurrentScope()) return;
     shiftConfirmedBy[businessDate] = result?.confirmed_by || confirmedBy;
     setMessage("success", `${businessDate} 班报已确认。`);
     showToast("success", `${businessDate} 班报已确认。`);
     logOperation("确认班报", confirmedBy ? `${businessDate}（确认人：${confirmedBy}）` : businessDate);
     viewedWorkflowStep = null;
     await loadDashboardDay(businessDate);
+  } catch (error) {
+    // 作用域切换后的旧请求失败不属于当前页面，不向新上下文弹出错误。
+    if (isCurrentScope()) throw error;
   } finally {
     releaseAction();
   }

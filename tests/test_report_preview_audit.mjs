@@ -325,6 +325,88 @@ test('returning to fill quick detail leaves formal report generation untouched',
   assert.equal(opened, 1);
   assert.equal(requests.length, 0);
 });
+test('late formal generation response after date/station switch cannot download or update the new scope', async () => {
+  let station = 'test';
+  let activeDate = '2026-06-25';
+  let releaseGeneration;
+  let signalGenerationStarted;
+  const generationStarted = new Promise((resolve) => { signalGenerationStarted = resolve; });
+  const { api, calls, clicked } = harness(fixture(), async (url, options) => {
+    if (url !== '/api/reports/generate') return null;
+    signalGenerationStarted();
+    return new Promise((resolve) => { releaseGeneration = resolve; });
+  }, {
+    getBusinessDate: () => activeDate,
+    getStationName: () => station,
+  });
+  await api.loadPreview('2026-06-25');
+
+  const pendingGeneration = api.generateFormal();
+  await generationStarted;
+  const generateCall = calls.find((item) => item.url === '/api/reports/generate');
+  assert.ok(generateCall, 'the formal generation POST must already be in flight');
+  assert.equal(generateCall.headers.get('X-Station'), encodeURIComponent('test'));
+
+  station = 'other';
+  activeDate = '2026-06-26';
+  await api.loadPreview('2026-06-26');
+  releaseGeneration({
+    ok: true, status: 200, statusText: 'OK',
+    json: async () => ({ files: [{ download_url: '/api/reports/download/old/old.xlsx', filename: 'old.xlsx' }], warnings: [] }),
+    text: async () => JSON.stringify({ files: [{ download_url: '/api/reports/download/old/old.xlsx', filename: 'old.xlsx' }], warnings: [] }),
+    blob: async () => ({}),
+    headers: new Headers({ 'content-type': 'application/json' }),
+  });
+  await pendingGeneration;
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  assert.equal(api.selectedDate.value, '2026-06-26');
+  assert.equal(api.successNotice.value, '');
+  assert.equal(clicked.length, 0, 'stale generated files must not be downloaded');
+  assert.equal(calls.filter((item) => item.url === '/api/business-days/2026-06-25/report-preview').length, 1,
+    'the stale response must not reload the old date under the new station');
+  assert.equal(calls.some((item) => item.url.startsWith('/api/reports/download/')), false);
+});
+test('formal generation response is still stale after leaving and returning to the same date and station', async () => {
+  let station = 'test';
+  let activeDate = '2026-06-25';
+  let releaseGeneration;
+  let signalGenerationStarted;
+  const generationStarted = new Promise((resolve) => { signalGenerationStarted = resolve; });
+  const { api, calls, clicked } = harness(fixture(), async (url) => {
+    if (url !== '/api/reports/generate') return null;
+    signalGenerationStarted();
+    return new Promise((resolve) => { releaseGeneration = resolve; });
+  }, {
+    getBusinessDate: () => activeDate,
+    getStationName: () => station,
+  });
+  await api.loadPreview('2026-06-25');
+  const pendingGeneration = api.generateFormal();
+  await generationStarted;
+
+  station = 'other';
+  activeDate = '2026-06-26';
+  await api.loadPreview('2026-06-26');
+  station = 'test';
+  activeDate = '2026-06-25';
+  await api.loadPreview('2026-06-25');
+  releaseGeneration({
+    ok: true, status: 200, statusText: 'OK',
+    json: async () => ({ files: [{ download_url: '/api/reports/download/old/old.xlsx', filename: 'old.xlsx' }], warnings: [] }),
+    text: async () => JSON.stringify({ files: [{ download_url: '/api/reports/download/old/old.xlsx', filename: 'old.xlsx' }], warnings: [] }),
+    blob: async () => ({}),
+    headers: new Headers({ 'content-type': 'application/json' }),
+  });
+  await pendingGeneration;
+  await new Promise((resolve) => setTimeout(resolve, 0));
+
+  assert.equal(api.selectedDate.value, '2026-06-25');
+  assert.equal(api.successNotice.value, '');
+  assert.equal(clicked.length, 0, 'returning to the same visible scope must not revive an old request');
+  assert.equal(calls.filter((item) => item.url === '/api/business-days/2026-06-25/report-preview').length, 2,
+    'only the initial load and explicit return may read the original date');
+});
 test('non-oil summary editor makes the missing-data state and shared save path explicit', () => {
   assert.match(source, /class="preview-non-oil-editor"/);
   assert.match(source, /订单未提供实际非油品收款/);

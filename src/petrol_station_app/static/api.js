@@ -39,9 +39,9 @@
         return "";
       }
     }
-    function stationHeaders(extra) {
+    function stationHeaders(extra, stationNameOverride) {
       var headers = new root.Headers(extra || {});
-      var station = currentStationName();
+      var station = stationNameOverride === void 0 ? currentStationName() : stationNameOverride;
       if (station && !headers.has("X-Station")) {
         headers.set("X-Station", encodeURIComponent(station));
       }
@@ -119,6 +119,8 @@
       delete init.timeout;
       delete init.fallback;
       delete init.filename;
+      delete init.stationName;
+      delete init.shouldDownload;
       init.headers = headers;
       init.signal = signal;
       return init;
@@ -128,7 +130,7 @@
       var timeoutMs = Number(opts.timeout) || 0;
       var link = buildLink(opts.signal, timeoutMs);
       try {
-        var response = await root.fetch(url, fetchInit(opts, stationHeaders(opts.headers), link.signal));
+        var response = await root.fetch(url, fetchInit(opts, stationHeaders(opts.headers, opts.stationName), link.signal));
         if (!response.ok) {
           var fallback = typeof opts.fallback === "string" && opts.fallback ? opts.fallback : `${response.status} ${response.statusText}`.trim();
           throw await errorFromResponse(url, response, fallback);
@@ -171,13 +173,16 @@
       var timeoutMs = Number(opts.timeout) || 0;
       var link = buildLink(opts.signal, timeoutMs);
       try {
-        var response = await root.fetch(url, fetchInit(opts, stationHeaders(opts.headers), link.signal));
+        var response = await root.fetch(url, fetchInit(opts, stationHeaders(opts.headers, opts.stationName), link.signal));
         if (!response.ok) {
           var fallback = typeof opts.fallback === "string" && opts.fallback ? opts.fallback : `\u4E0B\u8F7D\u5931\u8D25\uFF08${response.status}\uFF09`;
           throw await errorFromResponse(url, response, fallback);
         }
         var blob = await response.blob();
         var filename = opts.filename || filenameFromDisposition(response.headers) || "";
+        if (typeof opts.shouldDownload === "function" && !opts.shouldDownload()) {
+          return { blob, filename, cancelled: true };
+        }
         var objectUrl = root.URL.createObjectURL(blob);
         var linkNode = DOC.createElement("a");
         linkNode.href = objectUrl;

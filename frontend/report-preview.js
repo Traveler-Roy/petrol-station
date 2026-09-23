@@ -341,6 +341,7 @@ const PreviewWorkbench = {
     const baselineValues = new Map();
     let groupedEditor = null;
     let previewRequestId = 0;
+    let reportScopeGeneration = 0;
     let baselinePayload = null;
     let loadedDate = "";
     let loadedStation = "";
@@ -1268,19 +1269,19 @@ const PreviewWorkbench = {
         // persistChanges 已把错误写入 error 提示区
       }
     }
-    async function triggerDownload(href, filename) {
+    async function triggerDownload(href, filename, requestOptions = {}) {
       // 下载也必须经过统一 API 层，普通链接不会携带 X-Station。
-      return window.PetrolStationAPI.download(href, { filename });
+      return window.PetrolStationAPI.download(href, { filename, ...requestOptions });
     }
-    async function postReport(mode, businessDate = selectedDate.value) {
-      const body = await window.PetrolStationAPI.request("/api/reports/generate", {
+    async function postReport(mode, businessDate = selectedDate.value, stationNameOverride) {
+      const options = {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ business_date: businessDate, mode }),
         fallback: mode === "formal" ? "正式报表生成失败。" : "预览报表生成失败。",
-      });
-      if (mode === "formal") generationState.value = "generated";
-      return body;
+      };
+      if (stationNameOverride !== undefined) options.stationName = stationNameOverride;
+      return window.PetrolStationAPI.request("/api/reports/generate", options);
     }
     async function downloadPreview() {
       if (!(await commitActiveEditor())) return;
@@ -1308,6 +1309,12 @@ const PreviewWorkbench = {
       }
       const businessDate = selectedDate.value;
       const stationName = appBridge?.getStationName?.() || "";
+      const appBusinessDate = appBridge?.getBusinessDate?.();
+      const capturedScopeGeneration = reportScopeGeneration;
+      const isCurrentReportScope = () => reportScopeGeneration === capturedScopeGeneration
+        && selectedDate.value === businessDate
+        && currentStationName() === stationName
+        && (typeof appBridge?.getBusinessDate !== "function" || appBridge.getBusinessDate() === appBusinessDate);
       const triggerButton = event?.currentTarget;
       const triggerWasDisabled = triggerButton ? triggerButton.disabled : false;
       if (triggerButton) triggerButton.disabled = true;
@@ -1315,9 +1322,7 @@ const PreviewWorkbench = {
       formalActionPending.value = true;
       try {
         if (!(await commitActiveEditor())) return;
-        if (selectedDate.value !== businessDate || !canGenerateFormal.value) return;
-        if (appBridge?.getBusinessDate && appBridge.getBusinessDate() !== businessDate) return;
-        if (appBridge?.getStationName && appBridge.getStationName() !== stationName) return;
+        if (!isCurrentReportScope() || !canGenerateFormal.value) return;
         if (missingRequirements.value.some((item) => item.key === "price_detail")) {
           const resolution = await appBridge?.requestTodayPriceDetailResolution?.(businessDate, "missing");
           if (resolution === "return") {
@@ -1326,8 +1331,7 @@ const PreviewWorkbench = {
           }
           if (resolution === "stale") return;
         }
-        if (appBridge?.getBusinessDate && appBridge.getBusinessDate() !== businessDate) return;
-        if (appBridge?.getStationName && appBridge.getStationName() !== stationName) return;
+        if (!isCurrentReportScope()) return;
         const unsaved = changes.value.length + (hasFormDraft() ? 1 : 0) + (hasNonOilDraft.value ? 1 : 0);
         const reviewMissing = missingRequirements.value.some((item) => item.key === "payment_review");
         const otherMissing = missingRequirements.value.filter((item) => item.key !== "payment_review").length;
@@ -1340,25 +1344,35 @@ const PreviewWorkbench = {
         if (otherMissing) lines.push(`另有 ${otherMissing} 项待补录未完成，报表对应位置会标注“待录入”。`);
         lines.push("生成后如发现错误，可继续修改并再次生成。");
         if (!window.confirm(lines.join("\n"))) return;
-        if (appBridge?.getBusinessDate && appBridge.getBusinessDate() !== businessDate) return;
-        if (appBridge?.getStationName && appBridge.getStationName() !== stationName) return;
+        if (!isCurrentReportScope()) return;
         busy.value = true;
         // 先落库未保存草稿，保证生成的报表与当前预览一致（WYSIWYG）
         if (unsaved) await persistChanges();
-        const body = await postReport("formal", businessDate);
+        if (!isCurrentReportScope()) return;
+        const body = await postReport("formal", businessDate, stationName);
+        // 生成 POST 属于发起时的站点/业务日；切换后的晚到响应不得落到新页面。
+        if (!isCurrentReportScope()) return;
+        generationState.value = "generated";
         (body.files || []).forEach((file, index) => {
           window.setTimeout(() => {
-            triggerDownload(file.download_url, file.filename)
-              .catch((caught) => { error.value = caught?.message || "报表下载失败。"; });
+            if (!isCurrentReportScope()) return;
+            triggerDownload(file.download_url, file.filename, {
+              stationName,
+              shouldDownload: isCurrentReportScope,
+            }).catch((caught) => {
+              if (isCurrentReportScope()) error.value = caught?.message || "报表下载失败。";
+            });
           }, index * 400);
         });
+        if (!isCurrentReportScope()) return;
         await loadPreview(businessDate);
+        if (!isCurrentReportScope()) return;
         generationState.value = "generated";
         successNotice.value = (body.warnings || []).length
           ? `正式报表已生成并开始下载（${(body.files || []).length} 个文件）；油品/充值现金·富友暂按系统参考值，报表已保留未对账提醒。`
           : `正式报表已生成并开始下载（${(body.files || []).length} 个文件）；如需调整，修改保存后可再次生成。`;
       } catch (caught) {
-        error.value = caught?.message || "正式报表生成失败。";
+        if (isCurrentReportScope()) error.value = caught?.message || "正式报表生成失败。";
       } finally {
         busy.value = false;
         formalActionPending.value = false;
@@ -2109,8 +2123,11 @@ const PreviewWorkbench = {
     async function loadPreview(date = currentBusinessDate(), options = {}) {
       ensureDraftGuardRegistered();
       const requestId = ++previewRequestId;
-      selectedDate.value = date || "";
-      stationName.value = currentStationName();
+      const nextDate = date || "";
+      const nextStation = currentStationName();
+      if (nextDate !== selectedDate.value || nextStation !== stationName.value) reportScopeGeneration += 1;
+      selectedDate.value = nextDate;
+      stationName.value = nextStation;
       error.value = "";
       if (!selectedDate.value) { model.value = null; return; }
       loading.value = true;
@@ -2189,6 +2206,7 @@ const PreviewWorkbench = {
     // 但不从 app.js 接收或写入任何内部 ref。新站点就绪事件再走本组件自身加载入口。
     function resetPreviewForStation() {
       previewRequestId += 1;
+      reportScopeGeneration += 1;
       saveGeneration += 1;
       saveInFlight = null;
       stopGrids();

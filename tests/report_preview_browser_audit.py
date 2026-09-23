@@ -113,9 +113,10 @@ def chromium_executable(playwright):
     raise RuntimeError(f"No Chromium executable found; checked: {checked}")
 
 
-def fixture_html(price_detail_choice="later", hold_price_resolution=False):
+def fixture_html(price_detail_choice="later", hold_price_resolution=False, hold_formal_response=False):
     payload = json.dumps(PAYLOAD, ensure_ascii=False).replace("</", "<\\/")
     hold_flag = "true" if hold_price_resolution else "false"
+    hold_report_flag = "true" if hold_formal_response else "false"
     return f"""<!doctype html>
 <html lang="zh-CN">
 <head>
@@ -131,7 +132,8 @@ def fixture_html(price_detail_choice="later", hold_price_resolution=False):
     window.PetrolAppBridge = {{
       activeBusinessDate: "2026-06-25",
       getBusinessDate: () => window.PetrolAppBridge.activeBusinessDate,
-      getStationName: () => "isolated",
+      activeStation: "isolated",
+      getStationName: () => window.PetrolAppBridge.activeStation,
       registerDraftGuard: (guard) => {{ window.guard = guard; return () => {{}}; }},
       selectBusinessDate: async (date) => {{
         window.PetrolAppBridge.activeBusinessDate = date;
@@ -143,8 +145,11 @@ def fixture_html(price_detail_choice="later", hold_price_resolution=False):
       }},
       priceDetailResolutionCalls: [],
       reportGenerationRequests: [],
+      reportPreviewRequests: [],
+      reportDownloadRequests: [],
       filledPriceDetailOpens: 0,
       holdPriceResolution: {hold_flag},
+      holdFormalReportResponse: {hold_report_flag},
       requestTodayPriceDetailResolution: async (date, status) => {{
         window.PetrolAppBridge.priceDetailResolutionCalls.push({{ date, status }});
         if (window.PetrolAppBridge.holdPriceResolution) {{
@@ -157,13 +162,28 @@ def fixture_html(price_detail_choice="later", hold_price_resolution=False):
     window.PetrolStationAPI = {{
       request: async (url, options = {{}}) => {{
         if (url === "/api/business-days") return {{ days: [{{ business_date: "2026-06-25" }}, {{ business_date: "2026-06-26" }}] }};
+        if (url.endsWith("/report-preview")) {{
+          window.PetrolAppBridge.reportPreviewRequests.push(url);
+          return JSON.parse(JSON.stringify(previewPayload));
+        }}
         if (url === "/api/reports/generate") {{
           window.PetrolAppBridge.reportGenerationRequests.push(JSON.parse(options.body));
+          if (window.PetrolAppBridge.holdFormalReportResponse) {{
+            return new Promise((resolve) => {{
+              window.PetrolAppBridge.resolveFormalReport = () => resolve({{
+                files: [{{ download_url: "/api/reports/download/original/report.xlsx", filename: "original.xlsx" }}],
+                warnings: [],
+              }});
+            }});
+          }}
           return {{ files: [], warnings: [] }};
         }}
         return JSON.parse(JSON.stringify(previewPayload));
       }},
-      download: async () => true,
+      download: async (url, options = {{}}) => {{
+        window.PetrolAppBridge.reportDownloadRequests.push({{ url, stationName: options.stationName }});
+        return true;
+      }},
     }};
   </script>
   <script src="/report-preview.js"></script>
@@ -256,7 +276,8 @@ def main():
                 else:
                     choice = "return" if "resolve=return" in url else "later"
                     hold = "resolve=hold" in url
-                    route.fulfill(body=fixture_html(choice, hold), content_type="text/html")
+                    hold_formal = "hold-formal=1" in url
+                    route.fulfill(body=fixture_html(choice, hold, hold_formal), content_type="text/html")
 
             page.route("http://audit.test/**", route)
             page.goto("http://audit.test/")
@@ -394,6 +415,30 @@ def main():
             assert not race_errors, race_errors
             race_page.close()
 
+            stale_response_page = browser.new_page(viewport={"width": 1440, "height": 1000})
+            stale_response_page.on("dialog", lambda dialog: dialog.accept())
+            stale_response_page.route("http://audit.test/**", route)
+            stale_response_page.goto("http://audit.test/?hold-formal=1")
+            stale_response_page.evaluate('window.dispatchEvent(new Event("petrol:report-preview-activate"))')
+            stale_response_page.wait_for_selector(".preview-actions-rail")
+            stale_response_page.locator(".preview-actions-rail").click()
+            stale_response_page.get_by_role("button", name="生成正式报表", exact=True).click()
+            stale_response_page.wait_for_function("window.PetrolAppBridge.reportGenerationRequests.length === 1")
+            stale_response_page.locator(".preview-topbar select").select_option("2026-06-26")
+            stale_response_page.wait_for_function("document.querySelector('.preview-topbar select').value === '2026-06-26'")
+            stale_response_page.evaluate("window.PetrolAppBridge.resolveFormalReport()")
+            stale_response_page.wait_for_timeout(100)
+            assert stale_response_page.evaluate("window.PetrolAppBridge.reportGenerationRequests") == [
+                {"business_date": "2026-06-25", "mode": "formal"}
+            ]
+            assert stale_response_page.evaluate("window.PetrolAppBridge.reportDownloadRequests") == []
+            assert stale_response_page.locator(".preview-success").count() == 0
+            assert stale_response_page.evaluate(
+                "window.PetrolAppBridge.reportPreviewRequests.filter(url => url.includes('/2026-06-25/')).length"
+            ) == 1, "a stale response must not reload the original business day in the new context"
+            stale_response_page.screenshot(path="/tmp/bug12-stale-formal-response.png", full_page=False)
+            stale_response_page.close()
+
             workflow_page = browser.new_page(viewport={"width": 1440, "height": 1000})
             workflow_errors = []
             workflow_page.on("pageerror", lambda error: workflow_errors.append(f"pageerror: {error}"))
@@ -408,7 +453,8 @@ def main():
             print(
                 "PASS: workflow component render and authoritative/viewing statuses; "
                 "active editor, insertion/deletion identity, rectangular paste, protected paste, "
-                "tank row selection, missing-detail report choices, double-click single-flight; no page or console errors"
+                "tank row selection, missing-detail report choices, double-click single-flight, "
+                "and a report POST released after a business-day switch; no page or console errors"
             )
         finally:
             browser.close()

@@ -310,6 +310,8 @@ test("并发班报确认入口共享同一动作锁，且只发送一次 POST", 
     activeBusinessDate: "2026-06-25",
     latestBusinessDayPayload: { business_date: "2026-06-25" },
     stationSettings: { active_station: "甲站" },
+    stationSwitchEpoch: 0,
+    dayRequestEpoch: 0,
     viewedWorkflowStep: 3,
     shiftConfirmedBy: {},
     el: () => ({ value: "值班员" }),
@@ -339,4 +341,66 @@ test("并发班报确认入口共享同一动作锁，且只发送一次 POST", 
   assert.equal(posts.length, 1);
   assert.match(posts[0].url, /2026-06-25\/confirm-shift-report$/);
   assert.equal(button.disabled, false);
+});
+
+test("班报确认 POST 发出后切站/切日，晚到响应不改写当前界面", async () => {
+  const appSource = readFileSync(new URL("../src/petrol_station_app/static/app.js", import.meta.url), "utf8");
+  const lockStart = appSource.indexOf("const previewDraftGuards = new Set();");
+  const lockEnd = appSource.indexOf("async function guardPreviewNavigation", lockStart);
+  const confirmStart = appSource.indexOf("async function confirmShiftReport", lockEnd);
+  const confirmEnd = appSource.indexOf("function bindEvents", confirmStart);
+  let resolvePriceDetail;
+  let resolvePost;
+  let signalPostStarted;
+  const postStarted = new Promise((resolve) => { signalPostStarted = resolve; });
+  const posts = [];
+  const messages = [];
+  const toasts = [];
+  const logs = [];
+  const dashboardLoads = [];
+  const context = {
+    activeBusinessDate: "2026-06-25",
+    latestBusinessDayPayload: { business_date: "2026-06-25" },
+    stationSettings: { active_station: "甲站" },
+    stationSwitchEpoch: 0,
+    dayRequestEpoch: 0,
+    viewedWorkflowStep: 3,
+    shiftConfirmedBy: {},
+    el: () => ({ value: "值班员" }),
+    requestTodayPriceDetailResolution: () => new Promise((resolve) => { resolvePriceDetail = resolve; }),
+    window: { PetrolAppBridge: { openTodayPriceDetail: async () => {} } },
+    fetchJson: (url, options) => {
+      posts.push({ url, options });
+      signalPostStarted();
+      return new Promise((resolve) => { resolvePost = resolve; });
+    },
+    setMessage: (...args) => messages.push(args),
+    showToast: (...args) => toasts.push(args),
+    logOperation: (...args) => logs.push(args),
+    loadDashboardDay: async (date) => { dashboardLoads.push(date); },
+  };
+  vm.createContext(context);
+  vm.runInContext(`${appSource.slice(lockStart, lockEnd)}
+    ${appSource.slice(confirmStart, confirmEnd)}
+    globalThis.confirm = confirmShiftReport;`, context);
+
+  const pending = context.confirm({ disabled: false, isConnected: true });
+  resolvePriceDetail("later");
+  await postStarted;
+  assert.equal(posts.length, 1, "the confirmation write must already have been emitted");
+  assert.equal(posts[0].options.stationName, "甲站");
+
+  context.stationSettings.active_station = "乙站";
+  context.activeBusinessDate = "2026-06-26";
+  context.latestBusinessDayPayload.business_date = "2026-06-26";
+  context.stationSwitchEpoch += 1;
+  context.dayRequestEpoch += 1;
+  resolvePost({ confirmed_by: "值班员" });
+  await pending;
+
+  assert.deepEqual(JSON.parse(JSON.stringify(context.shiftConfirmedBy)), {});
+  assert.deepEqual(messages, []);
+  assert.deepEqual(toasts, []);
+  assert.deepEqual(logs, []);
+  assert.deepEqual(dashboardLoads, [], "a stale response must not reload the old day in the new station");
 });
