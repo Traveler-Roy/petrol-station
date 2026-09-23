@@ -9,6 +9,7 @@ from uuid import uuid4
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from pydantic import BaseModel
+from starlette.concurrency import run_in_threadpool
 
 from ..order_import_application_service import (
     ImportApplicationError,
@@ -109,7 +110,9 @@ def _raise_smart_import_error(exc: SmartImportWorkflowError) -> None:
 @router.post("/api/orders/validate")
 async def validate_order_upload(file: UploadFile = File(...)) -> dict:
     try:
-        return _imports.validate_order(await _staged_upload(file), active_station())
+        upload = await _staged_upload(file)
+        station_name = active_station()
+        return await run_in_threadpool(_imports.validate_order, upload, station_name)
     except ImportApplicationError as exc:
         _raise_import_error(exc)
 
@@ -130,7 +133,8 @@ async def import_order_files(
             replacement_reason=replacement_reason,
         )
         uploads = await _stage_upload_batch(files)
-        return _imports.import_orders(
+        return await run_in_threadpool(
+            _imports.import_orders,
             station_name,
             uploads,
             replace_conflicts=replace_order_conflicts,
@@ -188,7 +192,9 @@ async def smart_import_preview(
             )
             for item in uploads
         ]
-        return _smart_imports.preview(station_name, expected_date, smart_uploads)
+        return await run_in_threadpool(
+            _smart_imports.preview, station_name, expected_date, smart_uploads
+        )
     except SmartImportWorkflowError as exc:
         _raise_smart_import_error(exc)
 

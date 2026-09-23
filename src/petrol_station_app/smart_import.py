@@ -13,7 +13,11 @@ from uuid import uuid4
 
 from .business_days import AmbiguousBusinessDateError, infer_order_workbook_business_date
 from .order_import_query_service import OrderImportQueryService
-from .parser import exclude_invalid_order_rows, inspect_order_workbook
+from .parser import (
+    cache_order_workbook_parse,
+    exclude_invalid_order_rows,
+    inspect_order_workbook,
+)
 from .paths import uploads_dir
 from .references import parse_customer_reference
 from .file_utils import safe_filename
@@ -71,10 +75,13 @@ def _messages(exc: Exception) -> list[str]:
     return [text[:300]]
 
 
-def classify_file(path: Path, boundary: str) -> dict[str, Any]:
+def classify_file(path: Path, boundary: str, file_hash: str | None = None) -> dict[str, Any]:
     """Classify with order first, then shift report, then reference."""
     validation, workbook = inspect_order_workbook(path)
     if workbook is not None and (validation.ok or validation.row_errors):
+        if file_hash:
+            # 确认导入会再次解析同一内容；按内容哈希缓存供其复用。
+            cache_order_workbook_parse(file_hash, validation, workbook)
         invalid_rows = list(validation.row_errors)
         candidate = exclude_invalid_order_rows(workbook, invalid_rows) if invalid_rows else workbook
         usable_count = len(candidate.fuel) + len(candidate.recharge) + len(candidate.store)
@@ -184,7 +191,7 @@ def create_preview(
                 "report_type": classified.get("report_type") or ("shift_report" if original_kind == "shift_report" else None),
             })
         else:
-            item.update(classify_file(staged, boundary))
+            item.update(classify_file(staged, boundary, file_hash=file_hash))
             batch_hashes.add(file_hash)
         item_dates = list(item.get("business_dates") or [])
         if expected_business_date and (

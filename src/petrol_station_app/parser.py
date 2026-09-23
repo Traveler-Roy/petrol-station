@@ -1,8 +1,19 @@
+"""订单明细 Excel 的读取与结构/内容校验。
+
+智能导入的“预览 → 确认”会在同一进程内对同一文件做两次完整解析；
+解析结果以内容哈希为键缓存在进程内（容量受限），确认导入时校验
+磁盘文件哈希后复用，避免重复读取 Excel。缓存不跨进程、不跨内容，
+任何复用前都必须重新核对文件哈希。
+"""
 from __future__ import annotations
 
 import math
+import threading
+from collections import OrderedDict
 from pathlib import Path
+from typing import Any
 
+import numpy as np
 import pandas as pd
 
 from .models import OrderWorkbook, ValidationResult
@@ -152,42 +163,140 @@ def _finite_number(value) -> bool:
         return False
 
 
+def _blank_mask(series: pd.Series) -> pd.Series:
+    """Vectorized _is_blank：缺失值或去除空白后为空的单元格。"""
+    try:
+        text = series.astype(str).str.strip()
+    except (TypeError, ValueError):
+        text = series.map(lambda value: str(value).strip())
+    return series.isna() | (text == "")
+
+
+def _finite_number_mask(series: pd.Series) -> pd.Series:
+    """Vectorized _finite_number，与标量判定保持同一口径。
+
+    标量实现对 datetime 调 float() 会抛 TypeError（视为非有限数值），
+    因此 datetime64 列整体判否；布尔值同样判否。解析失败退回逐格标量判定。
+    """
+    if pd.api.types.is_datetime64_any_dtype(series):
+        return pd.Series(False, index=series.index)
+    try:
+        blank = _blank_mask(series)
+        is_bool = series.map(lambda value: isinstance(value, bool))
+        numeric = pd.to_numeric(series, errors="coerce")
+        finite = pd.Series(
+            np.isfinite(numeric.to_numpy(dtype="float64", na_value=np.nan)),
+            index=series.index,
+        )
+        return ~blank & ~is_bool & finite
+    except (TypeError, ValueError):
+        return series.map(_finite_number)
+
+
+def _row_messages(label: str, excel_row: Any, row: Any) -> list[str]:
+    """单行内容校验的消息列表，顺序与历史实现完全一致。"""
+    columns = row.index
+    current: list[str] = []
+
+    def add(message: str) -> None:
+        current.append(message)
+
+    for column in REQUIRED_TEXT_COLUMNS.get(label, ()):
+        if column in columns and _is_blank(row[column]):
+            add(f"{label} sheet 第 {excel_row} 行的{column}为空")
+    for column in REQUIRED_NUMERIC_COLUMNS.get(label, ()):
+        if column in columns and not _finite_number(row[column]):
+            add(f"{label} sheet 第 {excel_row} 行的{column}不是有限数值：{row[column]!r}")
+    for column in OPTIONAL_NUMERIC_COLUMNS:
+        if column in columns and column not in REQUIRED_NUMERIC_COLUMNS.get(label, ()):
+            value = row[column]
+            # 客户原表用 "-" 表示可选拆分项未提供，其语义与空值一致，
+            # 不得转为 0，也不应当作非法数值拒绝整个现行样本。
+            optional_missing = _is_blank(value) or str(value).strip() == "-"
+            if not optional_missing and not _finite_number(value):
+                add(f"{label} sheet 第 {excel_row} 行的{column}不是有限数值：{value!r}")
+    if "支付时间" in columns and not _is_blank(row["支付时间"]):
+        if pd.isna(pd.to_datetime(row["支付时间"], errors="coerce")):
+            add(f"{label} sheet 第 {excel_row} 行的支付时间无法解析：{row['支付时间']!r}")
+    if label == "油品" and "油量(升)" in columns and _finite_number(row["油量(升)"]):
+        if float(row["油量(升)"]) < 0:
+            add(f"{label} sheet 第 {excel_row} 行的油量(升)不能为负数：{row['油量(升)']!r}")
+    return current
+
+
+def _unparseable_payment_mask(frame: pd.DataFrame) -> pd.Series:
+    """Vectorized 支付时间可解析性预筛（空白单元格不在此列校验范围内）。
+
+    向量化格式推断对异常格式比逐格 dateutil 更严格；一旦出现疑似不可
+    解析的单元格，整列退回标量判定，保证与历史校验口径逐格一致。
+    """
+    series = frame["支付时间"]
+    try:
+        parsed = pd.to_datetime(series, errors="coerce")
+    except (TypeError, ValueError):
+        parsed = None
+    if parsed is None:
+        return series.map(
+            lambda value: not _is_blank(value)
+            and pd.isna(pd.to_datetime(value, errors="coerce"))
+        )
+    suspected = (~_blank_mask(series) & parsed.isna()).to_numpy(copy=True)
+    if not suspected.any():
+        return pd.Series(suspected, index=series.index)
+    values = series.to_numpy()
+    for position in np.flatnonzero(suspected):
+        if not pd.isna(pd.to_datetime(values[position], errors="coerce")):
+            suspected[position] = False
+    return pd.Series(suspected, index=series.index)
+
+
+def _failing_row_mask(label: str, frame: pd.DataFrame) -> pd.Series:
+    """向量化预筛：True = 该行按标量规则至少会产生一条内容错误。"""
+    columns = frame.columns
+    failing = pd.Series(False, index=frame.index)
+    for column in REQUIRED_TEXT_COLUMNS.get(label, ()):
+        if column in columns:
+            failing = failing | _blank_mask(frame[column])
+    for column in REQUIRED_NUMERIC_COLUMNS.get(label, ()):
+        if column in columns:
+            failing = failing | ~_finite_number_mask(frame[column])
+    for column in OPTIONAL_NUMERIC_COLUMNS:
+        if column in columns and column not in REQUIRED_NUMERIC_COLUMNS.get(label, ()):
+            series = frame[column]
+            not_missing = ~_blank_mask(series) & (
+                series.map(lambda v: str(v).strip()) != "-"
+            )
+            failing = failing | (not_missing & ~_finite_number_mask(series))
+    if "支付时间" in columns:
+        failing = failing | _unparseable_payment_mask(frame)
+    if label == "油品" and "油量(升)" in columns:
+        volume = frame["油量(升)"]
+        with np.errstate(invalid="ignore"):
+            try:
+                negative = pd.to_numeric(volume, errors="coerce") < 0
+            except (TypeError, ValueError):
+                negative = volume.map(lambda v: _finite_number(v) and float(v) < 0)
+        failing = failing | (_finite_number_mask(volume) & negative.fillna(False))
+    return failing
+
+
 def _row_content_errors(label: str, frame: pd.DataFrame) -> tuple[list[str], list[dict]]:
     """在导入前拒绝会被后续 coerce 成 0 或被持久化静默跳过的行。
 
-    当前产品尚无“用户确认排除异常行”的交互，所以先整文件拒绝并给出
-    Excel 行号，不自行丢弃业务记录。
+    先用向量化预筛定位可疑行，再对可疑行走逐行标量判定生成与历史
+    实现完全一致的消息文本与行号；无可疑行时不再逐行遍历。
     """
     errors: list[str] = []
     row_errors: list[dict] = []
-    for index, row in frame.iterrows():
+    if frame.empty:
+        return errors, row_errors
+    failing = _failing_row_mask(label, frame)
+    if not bool(failing.any()):
+        return errors, row_errors
+    for index, row in frame[failing].iterrows():
         excel_row = int(index) + 2 if isinstance(index, int) else str(index)
-        current: list[str] = []
-
-        def add(message: str) -> None:
-            errors.append(message)
-            current.append(message)
-
-        for column in REQUIRED_TEXT_COLUMNS.get(label, ()):
-            if column in frame.columns and _is_blank(row[column]):
-                add(f"{label} sheet 第 {excel_row} 行的{column}为空")
-        for column in REQUIRED_NUMERIC_COLUMNS.get(label, ()):
-            if column in frame.columns and not _finite_number(row[column]):
-                add(f"{label} sheet 第 {excel_row} 行的{column}不是有限数值：{row[column]!r}")
-        for column in OPTIONAL_NUMERIC_COLUMNS:
-            if column in frame.columns and column not in REQUIRED_NUMERIC_COLUMNS.get(label, ()):
-                value = row[column]
-                # 客户原表用 "-" 表示可选拆分项未提供，其语义与空值一致，
-                # 不得转为 0，也不应当作非法数值拒绝整个现行样本。
-                optional_missing = _is_blank(value) or str(value).strip() == "-"
-                if not optional_missing and not _finite_number(value):
-                    add(f"{label} sheet 第 {excel_row} 行的{column}不是有限数值：{value!r}")
-        if "支付时间" in frame.columns and not _is_blank(row["支付时间"]):
-            if pd.isna(pd.to_datetime(row["支付时间"], errors="coerce")):
-                add(f"{label} sheet 第 {excel_row} 行的支付时间无法解析：{row['支付时间']!r}")
-        if label == "油品" and "油量(升)" in frame.columns and _finite_number(row["油量(升)"]):
-            if float(row["油量(升)"]) < 0:
-                add(f"{label} sheet 第 {excel_row} 行的油量(升)不能为负数：{row['油量(升)']!r}")
+        current = _row_messages(label, excel_row, row)
+        errors.extend(current)
         if current:
             row_errors.append({
                 "sheet": label, "excel_row": excel_row, "row_index": int(index), "errors": current,
@@ -311,3 +420,46 @@ def load_order_workbook(path: str | Path) -> OrderWorkbook:
     if not validation.ok or workbook is None:
         raise ValueError("；".join(validation.errors))
     return workbook
+
+
+_WORKBOOK_PARSE_CACHE: "OrderedDict[str, tuple[ValidationResult, OrderWorkbook]]" = OrderedDict()
+_WORKBOOK_PARSE_CACHE_LOCK = threading.Lock()
+_WORKBOOK_PARSE_CACHE_LIMIT = 4
+_WORKBOOK_PARSE_CACHE_MAX_CELLS = 1_000_000
+
+
+def cache_order_workbook_parse(
+    file_hash: str,
+    validation: ValidationResult,
+    workbook: OrderWorkbook,
+) -> None:
+    """按内容哈希缓存解析结果，供确认导入复用；超容量按 LRU 淘汰。"""
+    if not file_hash:
+        return
+    cells = sum(
+        len(frame) * len(frame.columns)
+        for frame in (workbook.fuel, workbook.recharge, workbook.store)
+    )
+    if cells > _WORKBOOK_PARSE_CACHE_MAX_CELLS:
+        return
+    with _WORKBOOK_PARSE_CACHE_LOCK:
+        _WORKBOOK_PARSE_CACHE[file_hash] = (validation, workbook)
+        _WORKBOOK_PARSE_CACHE.move_to_end(file_hash)
+        while len(_WORKBOOK_PARSE_CACHE) > _WORKBOOK_PARSE_CACHE_LIMIT:
+            _WORKBOOK_PARSE_CACHE.popitem(last=False)
+
+
+def get_cached_order_workbook_parse(
+    file_hash: str,
+) -> tuple[ValidationResult, OrderWorkbook] | None:
+    with _WORKBOOK_PARSE_CACHE_LOCK:
+        cached = _WORKBOOK_PARSE_CACHE.get(file_hash)
+        if cached is not None:
+            _WORKBOOK_PARSE_CACHE.move_to_end(file_hash)
+        return cached
+
+
+def clear_order_workbook_parse_cache() -> None:
+    """清空解析缓存（测试与运维调试用）。"""
+    with _WORKBOOK_PARSE_CACHE_LOCK:
+        _WORKBOOK_PARSE_CACHE.clear()

@@ -185,6 +185,6 @@ def warm_async(
             with _warm_lock:
                 _warm_running.discard(station)
 
-    thread = threading.Thread(target=_run, daemon=True)
+    thread = threading.Thread(target=_run, daemon=True, name=f"analytics-warm-{station}")
     thread.start()
     return True

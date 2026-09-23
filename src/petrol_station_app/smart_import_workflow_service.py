@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import hashlib
 import re
 import shutil
 from dataclasses import dataclass
@@ -22,6 +23,7 @@ from .order_import_workflow_service import (
 from .order_record_query_service import OrderRecordQueryService
 from .parser import (
     exclude_invalid_order_rows,
+    get_cached_order_workbook_parse,
     inspect_order_workbook,
     load_order_workbook,
 )
@@ -175,6 +177,24 @@ class SmartImportWorkflowService:
         shutil.copy2(source, target)
         return target
 
+    @staticmethod
+    def _file_sha256(path: Path) -> str:
+        digest = hashlib.sha256()
+        with path.open("rb") as stream:
+            for chunk in iter(lambda: stream.read(1024 * 1024), b""):
+                digest.update(chunk)
+        return digest.hexdigest()
+
+    @classmethod
+    def _verified_cached_parse(cls, source: Path, file_hash: str):
+        """仅当暂存文件内容与清单哈希一致时才信任预览阶段缓存的解析结果。"""
+        cached = get_cached_order_workbook_parse(file_hash)
+        if cached is None:
+            return None
+        if cls._file_sha256(source) != file_hash:
+            return None
+        return cached
+
     def commit(
         self,
         request: dict[str, Any],
@@ -325,8 +345,12 @@ class SmartImportWorkflowService:
                     target = self._copy_source(
                         source, "order", resolved, item["file_hash"], item["filename"]
                     )
+                    cached_parse = self._verified_cached_parse(source, item["file_hash"])
                     if item.get("requires_row_exclusion"):
-                        validation, parsed = inspect_order_workbook(target)
+                        if cached_parse is not None:
+                            validation, parsed = cached_parse
+                        else:
+                            validation, parsed = inspect_order_workbook(target)
                         if parsed is None or not validation.row_errors:
                             raise ValueError("异常行清单与当前文件不一致，请重新预览。")
                         if validation.row_errors != item.get("invalid_rows"):
@@ -335,7 +359,11 @@ class SmartImportWorkflowService:
                             parsed, validation.row_errors
                         )
                     else:
-                        workbook = load_order_workbook(target)
+                        workbook = (
+                            cached_parse[1]
+                            if cached_parse is not None
+                            else load_order_workbook(target)
+                        )
                     split = split_order_workbook(
                         workbook, boundary, business_date_override=resolved
                     )

@@ -58,13 +58,41 @@ def order_workbook_business_date_counts(
     workbook: OrderWorkbook,
     boundary: str | time | None = None,
 ) -> dict[str, int]:
+    """Vectorized business-date tally; semantics match per-row business_date_for."""
+    boundary_time = parse_shift_boundary(boundary)
+    day_offset = timedelta(hours=boundary_time.hour, minutes=boundary_time.minute)
     counts: Counter[str] = Counter()
     for frame in (workbook.fuel, workbook.recharge, workbook.store):
         if frame.empty:
             continue
         if "支付时间" not in frame.columns:
             raise ValueError("订单 sheet 缺少支付时间，无法归属业务日。")
-        counts.update(business_date_for(value, boundary) for value in frame["支付时间"])
+        series = frame["支付时间"]
+        try:
+            parsed = pd.to_datetime(series, errors="coerce")
+        except (TypeError, ValueError):
+            parsed = None
+        if parsed is None:
+            parsed = pd.to_datetime(
+                series.map(lambda value: pd.to_datetime(value, errors="coerce"))
+            )
+        if bool(parsed.isna().any()):
+            # 向量化格式推断对异常格式比逐格 dateutil 更严格；疑似不可解析
+            # 时整列退回标量判定，保持与历史归属口径逐格一致。
+            scalar_parsed = series.map(lambda value: pd.to_datetime(value, errors="coerce"))
+            if bool(scalar_parsed.isna().any()):
+                bad_value = series[scalar_parsed.isna()].iloc[0]
+                raise ValueError(f"无法识别支付时间：{bad_value}")
+            parsed = pd.to_datetime(scalar_parsed)
+        dates = parsed.dt.date
+        crosses_boundary = parsed < parsed.dt.normalize() + day_offset
+        if bool(crosses_boundary.any()):
+            # 向量化归属：支付时间早于当日业务日边界的记录归入前一天，
+            # 与 business_date_for 的 time() 比较口径一致（边界不含秒）。
+            adjusted = dates.copy()
+            adjusted[crosses_boundary] = dates[crosses_boundary] - timedelta(days=1)
+            dates = adjusted
+        counts.update(str(day) for day in dates)
     if not counts:
         raise ValueError("订单文件中没有可用于识别业务日的订单记录。")
     return dict(sorted(counts.items()))
