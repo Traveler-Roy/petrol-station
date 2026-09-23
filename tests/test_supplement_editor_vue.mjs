@@ -534,6 +534,7 @@ test("failed station switch after discard refreshes the original supplement cont
     }
     function setStationSwitchStatus(type, text) { __stationStatuses.push({ type, text }); }
     async function guardPreviewNavigation() { return __editorGuard(); }
+    function invalidateTodayPriceDetailResolution() {}
     async function fetchJson(url, options = {}) {
       __stationRequests.push({ url, method: options.method || "GET" });
       if (options.method === "PUT") throw new Error("保存失败");

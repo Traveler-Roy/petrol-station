@@ -259,7 +259,7 @@ test('today work makes manual quick-detail entry primary and preserves a return 
 test('missing quick detail is checked for report generation, not registered as a navigation guard', () => {
   assert.doesNotMatch(source, /registerTodayHandoverExitGuard/);
   assert.doesNotMatch(source, /hasSavedTodayPriceDetail/);
-  assert.match(source, /requestTodayPriceDetailResolution\?\.\(selectedDate\.value, "missing"\)/);
+  assert.match(source, /requestTodayPriceDetailResolution\?\.\(businessDate, "missing"\)/);
   assert.match(source, /if \(resolution === "return"\)/);
   assert.match(source, /openTodayPriceDetail\?\.\(\)/);
 });
@@ -276,6 +276,41 @@ test('formal report can proceed later without writing a zero or completing the m
   assert.equal(requests.length, 1);
   assert.deepEqual(requests[0].body, { business_date: '2026-06-25', mode: 'formal' });
   assert.deepEqual(Array.from(api.payload.value.supplement_requirements, (item) => ({ ...item })), [{ key: 'price_detail', status: 'missing' }]);
+});
+test('formal report ignores concurrent triggers while the missing-detail decision is pending', async () => {
+  const data = fixture();
+  data.supplement_requirements = [{ key: 'price_detail', status: 'missing' }];
+  let resolutionCalls = 0;
+  let releaseResolution;
+  let lockAcquisitions = 0;
+  let locked = false;
+  const { api, requests } = harness(data, null, {
+    beginTodayWorkflowAction: () => {
+      lockAcquisitions += 1;
+      if (locked) return null;
+      locked = true;
+      return () => { locked = false; };
+    },
+    requestTodayPriceDetailResolution: () => {
+      resolutionCalls += 1;
+      return new Promise((resolve) => { releaseResolution = resolve; });
+    },
+  });
+  await api.loadPreview('2026-06-25');
+  const first = api.generateFormal();
+  const second = api.generateFormal();
+  await Promise.resolve();
+  await Promise.resolve();
+  assert.equal(resolutionCalls, 1);
+  assert.equal(lockAcquisitions, 1);
+  assert.equal(api.formalActionPending.value, true);
+  assert.equal(requests.length, 0);
+  releaseResolution('later');
+  await Promise.all([first, second]);
+  assert.equal(requests.length, 1);
+  assert.deepEqual(requests[0].body, { business_date: '2026-06-25', mode: 'formal' });
+  assert.equal(locked, false);
+  assert.equal(api.formalActionPending.value, false);
 });
 test('returning to fill quick detail leaves formal report generation untouched', async () => {
   const data = fixture();

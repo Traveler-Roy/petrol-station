@@ -289,7 +289,7 @@ const PreviewWorkbench = {
           </template>
           <hr />
           <h3>导出</h3>
-          <div class="preview-action-buttons"><button type="button" :disabled="!selectedDate || busy" @click="downloadPreview">下载预览版</button><button type="button" class="primary-dark" :disabled="!canGenerateFormal || busy" @click="generateFormal">生成正式报表</button></div>
+          <div class="preview-action-buttons"><button type="button" :disabled="!selectedDate || busy" @click="downloadPreview">下载预览版</button><button type="button" class="primary-dark" :disabled="!canGenerateFormal || busy || formalActionPending" @click="generateFormal($event)">生成正式报表</button></div>
           <p v-if="missingCount" class="preview-pending">⚠ {{ formalBlockedText }}</p>
           <p v-if="successNotice" class="preview-success" role="status">✓ {{ successNotice }}</p>
           <p class="preview-hint">保存会写入对应补录；正式报表使用服务端完整口径生成并进入报表历史。生成后如发现错误，可继续修改并再次生成。</p>
@@ -305,6 +305,7 @@ const PreviewWorkbench = {
     const actionsOpen = ref(false);
     const loading = ref(false);
     const error = ref("");
+    const formalActionPending = ref(false);
     const selectedDate = ref("");
     const stationName = ref("");
     const businessDays = ref([]);
@@ -1271,11 +1272,11 @@ const PreviewWorkbench = {
       // 下载也必须经过统一 API 层，普通链接不会携带 X-Station。
       return window.PetrolStationAPI.download(href, { filename });
     }
-    async function postReport(mode) {
+    async function postReport(mode, businessDate = selectedDate.value) {
       const body = await window.PetrolStationAPI.request("/api/reports/generate", {
         method: "POST",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ business_date: selectedDate.value, mode }),
+        body: JSON.stringify({ business_date: businessDate, mode }),
         fallback: mode === "formal" ? "正式报表生成失败。" : "预览报表生成失败。",
       });
       if (mode === "formal") generationState.value = "generated";
@@ -1297,40 +1298,61 @@ const PreviewWorkbench = {
         busy.value = false;
       }
     }
-    async function generateFormal() {
-      if (!(await commitActiveEditor())) return;
-      if (!selectedDate.value || !canGenerateFormal.value) return;
-      if (missingRequirements.value.some((item) => item.key === "price_detail")) {
-        const resolution = await window.PetrolAppBridge?.requestTodayPriceDetailResolution?.(selectedDate.value, "missing");
-        if (resolution === "return") {
-          await window.PetrolAppBridge?.openTodayPriceDetail?.();
-          return;
-        }
+    async function generateFormal(event) {
+      if (busy.value || formalActionPending.value || !selectedDate.value || !canGenerateFormal.value) return;
+      const appBridge = window.PetrolAppBridge;
+      let releaseAction = null;
+      if (typeof appBridge?.beginTodayWorkflowAction === "function") {
+        releaseAction = appBridge.beginTodayWorkflowAction();
+        if (!releaseAction) return;
       }
-      const unsaved = changes.value.length + (hasFormDraft() ? 1 : 0) + (hasNonOilDraft.value ? 1 : 0);
-      const reviewMissing = missingRequirements.value.some((item) => item.key === "payment_review");
-      const otherMissing = missingRequirements.value.filter((item) => item.key !== "payment_review").length;
-      const lines = ["请确认所有修改已核对完毕，即将生成正式报表。"];
-      if (unsaved) lines.push(`有 ${unsaved} 处修改尚未保存，将先自动保存再生成。`);
-      if (reviewMissing) {
-        lines.push("油品销售/会员充值的现金·富友尚未对账：本次将按系统参考值生成，并在报表中保留提醒。");
-        lines.push("已保存的非油品销售收款会正常写入，不会被系统参考值覆盖。");
-      }
-      if (otherMissing) lines.push(`另有 ${otherMissing} 项待补录未完成，报表对应位置会标注“待录入”。`);
-      lines.push("生成后如发现错误，可继续修改并再次生成。");
-      if (!window.confirm(lines.join("\n"))) return;
-      busy.value = true;
+      const businessDate = selectedDate.value;
+      const stationName = appBridge?.getStationName?.() || "";
+      const triggerButton = event?.currentTarget;
+      const triggerWasDisabled = triggerButton ? triggerButton.disabled : false;
+      if (triggerButton) triggerButton.disabled = true;
+      // 独立于保存 busy，保证导航守卫仍可处理普通离开；同步禁用生成入口以防双击。
+      formalActionPending.value = true;
       try {
+        if (!(await commitActiveEditor())) return;
+        if (selectedDate.value !== businessDate || !canGenerateFormal.value) return;
+        if (appBridge?.getBusinessDate && appBridge.getBusinessDate() !== businessDate) return;
+        if (appBridge?.getStationName && appBridge.getStationName() !== stationName) return;
+        if (missingRequirements.value.some((item) => item.key === "price_detail")) {
+          const resolution = await appBridge?.requestTodayPriceDetailResolution?.(businessDate, "missing");
+          if (resolution === "return") {
+            await appBridge?.openTodayPriceDetail?.();
+            return;
+          }
+          if (resolution === "stale") return;
+        }
+        if (appBridge?.getBusinessDate && appBridge.getBusinessDate() !== businessDate) return;
+        if (appBridge?.getStationName && appBridge.getStationName() !== stationName) return;
+        const unsaved = changes.value.length + (hasFormDraft() ? 1 : 0) + (hasNonOilDraft.value ? 1 : 0);
+        const reviewMissing = missingRequirements.value.some((item) => item.key === "payment_review");
+        const otherMissing = missingRequirements.value.filter((item) => item.key !== "payment_review").length;
+        const lines = ["请确认所有修改已核对完毕，即将生成正式报表。"];
+        if (unsaved) lines.push(`有 ${unsaved} 处修改尚未保存，将先自动保存再生成。`);
+        if (reviewMissing) {
+          lines.push("油品销售/会员充值的现金·富友尚未对账：本次将按系统参考值生成，并在报表中保留提醒。");
+          lines.push("已保存的非油品销售收款会正常写入，不会被系统参考值覆盖。");
+        }
+        if (otherMissing) lines.push(`另有 ${otherMissing} 项待补录未完成，报表对应位置会标注“待录入”。`);
+        lines.push("生成后如发现错误，可继续修改并再次生成。");
+        if (!window.confirm(lines.join("\n"))) return;
+        if (appBridge?.getBusinessDate && appBridge.getBusinessDate() !== businessDate) return;
+        if (appBridge?.getStationName && appBridge.getStationName() !== stationName) return;
+        busy.value = true;
         // 先落库未保存草稿，保证生成的报表与当前预览一致（WYSIWYG）
         if (unsaved) await persistChanges();
-        const body = await postReport("formal");
+        const body = await postReport("formal", businessDate);
         (body.files || []).forEach((file, index) => {
           window.setTimeout(() => {
             triggerDownload(file.download_url, file.filename)
               .catch((caught) => { error.value = caught?.message || "报表下载失败。"; });
           }, index * 400);
         });
-        await loadPreview(selectedDate.value);
+        await loadPreview(businessDate);
         generationState.value = "generated";
         successNotice.value = (body.warnings || []).length
           ? `正式报表已生成并开始下载（${(body.files || []).length} 个文件）；油品/充值现金·富友暂按系统参考值，报表已保留未对账提醒。`
@@ -1339,6 +1361,9 @@ const PreviewWorkbench = {
         error.value = caught?.message || "正式报表生成失败。";
       } finally {
         busy.value = false;
+        formalActionPending.value = false;
+        if (triggerButton?.isConnected) triggerButton.disabled = triggerWasDisabled;
+        releaseAction?.();
       }
     }
     function parseAmount(value, allowNegative = false) {
@@ -2255,7 +2280,7 @@ const PreviewWorkbench = {
       event.returnValue = "";
     });
     return {
-      reportStateLabel, reportWarnings, reportNotes, classifiedImbalanceNote, classifiedNote, classifiedRevisionReason, saveClassifiedDraft, cancelNonOilEditor, confirmNoNonOil, hasNonOilDraft, hasUnsaved, todayMode, actionsOpen, activeBlock, activeReport, activeReportModel, activeSection, addClassifiedRow, addPriceDetailRow, addTankRow, blocks, businessDays, busy, canGenerateFormal, cellInputError, changeBusinessDate, changes,
+      reportStateLabel, reportWarnings, reportNotes, classifiedImbalanceNote, classifiedNote, classifiedRevisionReason, saveClassifiedDraft, cancelNonOilEditor, confirmNoNonOil, hasNonOilDraft, hasUnsaved, todayMode, actionsOpen, activeBlock, activeReport, activeReportModel, activeSection, addClassifiedRow, addPriceDetailRow, addTankRow, blocks, businessDays, busy, formalActionPending, canGenerateFormal, cellInputError, changeBusinessDate, changes,
       classifiedCaliber, classifiedSelectedRow, clearClassifiedCaliber, confirmPaymentReview, display, downloadPreview, error, formalBlockedText, generateFormal, goTo, handoverPerson, jumpToClassified, jumpToSplit, loadPreview, loading, missingCount, payload,
       missingRequirements, model, nonOilAmounts, nonOilChannels, nonOilFormOpen, nonOilRequirement, nonOilTotal, notice, openGlobalNav, openNonOilEditor, openTodayPriceDetail, orderTrafficForOil, priceDetailChecks, priceDetailRecordedBy, priceDetailReason, priceDetailRequirement, priceRowTons, priceRows, removePriceDetailRow, returnOilRows, saveChanges, saveNonOilFromSummary, saveTodayPriceDetail, savedChanges, saveHandoverRequirement, savePriceDetail,
       removeClassifiedRow, removeTankRow, requirementImpact, requirementLabel, saveClassifiedCaliber, saveTankReadings, sectionChangeCount, sections, selectedDate, setActiveGridContainer, shiftCashInput, shiftRevision, showTodayPriceDetailEditor, stationName, successNotice,

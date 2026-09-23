@@ -168,9 +168,29 @@ function closeGlobalNav() {
 const previewDraftGuards = new Set();
 let draftNavigationPending = false;
 const todayPriceDetailLaterChoices = new Set();
+let pendingTodayPriceDetailResolution = null;
+let activeTodayWorkflowAction = null;
 function todayHandoverScopeKey(businessDate, stationName) {
   const station = stationName || stationSettings?.active_station || "";
   return `${station}\u0000${businessDate || ""}`;
+}
+function currentTodayHandoverScopeKey() {
+  return todayHandoverScopeKey(activeBusinessDate || latestBusinessDayPayload?.business_date || "");
+}
+function beginTodayWorkflowAction(triggerButton) {
+  if (activeTodayWorkflowAction) return null;
+  const token = {};
+  const originalDisabled = triggerButton ? triggerButton.disabled : false;
+  activeTodayWorkflowAction = token;
+  if (triggerButton) triggerButton.disabled = true;
+  return () => {
+    if (activeTodayWorkflowAction !== token) return;
+    activeTodayWorkflowAction = null;
+    if (triggerButton?.isConnected) triggerButton.disabled = originalDisabled;
+  };
+}
+function invalidateTodayPriceDetailResolution() {
+  pendingTodayPriceDetailResolution?.finish("stale");
 }
 async function guardPreviewNavigation() {
   if (draftNavigationPending) return false;
@@ -180,48 +200,74 @@ async function guardPreviewNavigation() {
     return true;
   } finally { draftNavigationPending = false; }
 }
-async function askTodayPriceDetailLater(businessDate) {
-  return new Promise((resolve) => {
-    // 用户确认仅对打开弹窗时的站点/业务日有效，切站后不得复用。
-    const acknowledgementKey = todayHandoverScopeKey(businessDate);
-    const dialog = document.createElement("dialog");
-    dialog.className = "workflow-price-detail-dialog";
-    const title = document.createElement("h2");
-    const text = document.createElement("p");
-    const note = document.createElement("p");
-    title.textContent = "快报明细尚未填写";
-    text.textContent = `${businessDate || "当前业务日"} 的快报单价明细尚未保存。该数据来自人工油交接班记录，可现在返回填写，也可稍后处理。`;
-    note.className = "workflow-price-detail-note";
-    note.textContent = "稍后处理不会写入零值或改变待补录状态。";
-    const finish = (choice) => {
-      if (choice === "later" && businessDate) todayPriceDetailLaterChoices.add(acknowledgementKey);
-      dialog.close(); dialog.remove(); resolve(choice);
-    };
-    const actions = document.createElement("div");
-    actions.className = "workflow-price-detail-actions";
-    dialog.append(title, text, note);
-    [["return", "返回填写"], ["later", "稍后处理"]].forEach(([choice, label]) => {
-      const button = document.createElement("button");
-      button.type = "button";
-      button.textContent = label;
-      button.className = choice === "skip" ? "secondary-button" : "primary-button";
-      button.addEventListener("click", () => finish(choice));
-      actions.append(button);
-    });
-    dialog.append(actions);
-    dialog.addEventListener("cancel", (event) => { event.preventDefault(); finish("return"); });
-    document.body.append(dialog);
-    dialog.showModal();
-    dialog.querySelector("button")?.focus();
+function askTodayPriceDetailLater(businessDate) {
+  // 多个业务入口可能同时询问同一份缺失数据；同一站点、业务日共用一个决定。
+  const acknowledgementKey = todayHandoverScopeKey(businessDate);
+  if (pendingTodayPriceDetailResolution?.key === acknowledgementKey) {
+    return pendingTodayPriceDetailResolution.promise;
+  }
+  invalidateTodayPriceDetailResolution();
+  let resolvePromise;
+  const entry = {
+    key: acknowledgementKey,
+    promise: new Promise((resolve) => { resolvePromise = resolve; }),
+    settled: false,
+    finish: null,
+  };
+  const dialog = document.createElement("dialog");
+  entry.dialog = dialog;
+  entry.finish = (choice) => {
+    if (entry.settled) return;
+    entry.settled = true;
+    if (pendingTodayPriceDetailResolution === entry) pendingTodayPriceDetailResolution = null;
+    const scopedChoice = choice === "stale" || currentTodayHandoverScopeKey() !== acknowledgementKey
+      ? "stale"
+      : choice;
+    if (scopedChoice === "later" && businessDate) todayPriceDetailLaterChoices.add(acknowledgementKey);
+    if (dialog.open) dialog.close();
+    dialog.remove();
+    resolvePromise(scopedChoice);
+  };
+  pendingTodayPriceDetailResolution = entry;
+  dialog.className = "workflow-price-detail-dialog";
+  const title = document.createElement("h2");
+  const text = document.createElement("p");
+  const note = document.createElement("p");
+  title.textContent = "快报明细尚未填写";
+  text.textContent = `${businessDate || "当前业务日"} 的快报单价明细尚未保存。该数据来自人工油交接班记录，可现在返回填写，也可稍后处理。`;
+  note.className = "workflow-price-detail-note";
+  note.textContent = "稍后处理不会写入零值或改变待补录状态。";
+  const actions = document.createElement("div");
+  actions.className = "workflow-price-detail-actions";
+  dialog.append(title, text, note);
+  [["return", "返回填写"], ["later", "稍后处理"]].forEach(([choice, label]) => {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = label;
+    button.className = choice === "return" ? "primary-button" : "secondary-button";
+    button.addEventListener("click", () => entry.finish(choice));
+    actions.append(button);
   });
+  dialog.append(actions);
+  dialog.addEventListener("cancel", (event) => { event.preventDefault(); entry.finish("return"); });
+  document.body.append(dialog);
+  dialog.showModal();
+  dialog.querySelector("button")?.focus();
+  return entry.promise;
 }
-async function requestTodayPriceDetailResolution(businessDate, statusOverride) {
+function requestTodayPriceDetailResolution(businessDate, statusOverride) {
   const date = businessDate || latestBusinessDayPayload?.business_date || activeBusinessDate;
   const requirement = (latestBusinessDayPayload?.supplement_requirements || [])
     .find((item) => item.key === "price_detail");
   const acknowledgementKey = todayHandoverScopeKey(date);
   const status = statusOverride || requirement?.status;
+  if (pendingTodayPriceDetailResolution && pendingTodayPriceDetailResolution.key !== acknowledgementKey) {
+    invalidateTodayPriceDetailResolution();
+  }
   if (status !== "missing") {
+    if (pendingTodayPriceDetailResolution?.key === acknowledgementKey) {
+      pendingTodayPriceDetailResolution.finish("complete");
+    }
     todayPriceDetailLaterChoices.delete(acknowledgementKey);
     return "complete";
   }
@@ -260,6 +306,8 @@ async function selectPreviewBusinessDate(businessDate) {
     restoreDaySelector();
     return false;
   }
+  // 用户已通过离开守卫并明确切日：关闭旧业务日的待决提示，避免旧选择作用于新日。
+  if (businessDate !== activeBusinessDate) invalidateTodayPriceDetailResolution();
   // 本次切日意图代次：守卫通过后即确立，便于识别已被更新选择取代的在途请求。
   const epoch = stationSwitchEpoch;
   const dayEpoch = beginDayRequestEpoch();
@@ -325,6 +373,7 @@ window.PetrolAppBridge = {
   openNav: openGlobalNav,
   registerDraftGuard: (guard) => { previewDraftGuards.add(guard); return () => previewDraftGuards.delete(guard); },
   requestTodayPriceDetailResolution,
+  beginTodayWorkflowAction,
   askUnsaved: askUnsavedPreview,
   selectBusinessDate: selectPreviewBusinessDate,
   showView,
@@ -904,6 +953,8 @@ async function switchActiveStation(name) {
     setStationSwitchStatus("warning", "站点切换进行中，请稍候再切换。");
     return;
   }
+  // 切站已通过守卫且即将提交：旧站点的快报决定不再可用。
+  invalidateTodayPriceDetailResolution();
   // 自增切站代次：此后到达的站点 A 在途响应一律作废，不能覆盖站点 B 的界面。
   stationSwitchInFlight = true;
   stationSwitchTarget = name;
@@ -1296,23 +1347,32 @@ function renderTodayWorkspace(payload) {
   renderCurrentWorkflowTask(workflowStep, payload);
 }
 
-async function advanceWorkflowView() {
-  var state = PetrolWorkflow.derive(latestBusinessDayPayload);
-  var step = viewedWorkflowStep ?? state.currentStep;
-  if (step >= 5) {
-    viewedWorkflowStep = null;
-    renderTodayWorkspace(latestBusinessDayPayload);
-    return;
-  }
-  if (step === 3 && !state.orderOnly) {
-    var resolution = await requestTodayPriceDetailResolution(latestBusinessDayPayload?.business_date);
-    if (resolution === "return") {
-      await window.PetrolAppBridge.openTodayPriceDetail();
+async function advanceWorkflowView(triggerButton) {
+  const releaseAction = beginTodayWorkflowAction(triggerButton);
+  if (!releaseAction) return;
+  const actionScope = currentTodayHandoverScopeKey();
+  try {
+    var state = PetrolWorkflow.derive(latestBusinessDayPayload);
+    var step = viewedWorkflowStep ?? state.currentStep;
+    if (step >= 5) {
+      viewedWorkflowStep = null;
+      renderTodayWorkspace(latestBusinessDayPayload);
       return;
     }
+    if (step === 3 && !state.orderOnly) {
+      var resolution = await requestTodayPriceDetailResolution(latestBusinessDayPayload?.business_date);
+      if (resolution === "return") {
+        await window.PetrolAppBridge.openTodayPriceDetail();
+        return;
+      }
+      if (resolution === "stale") return;
+    }
+    if (currentTodayHandoverScopeKey() !== actionScope) return;
+    viewedWorkflowStep = step + 1;
+    renderTodayWorkspace(latestBusinessDayPayload);
+  } finally {
+    releaseAction();
   }
-  viewedWorkflowStep = step + 1;
-  renderTodayWorkspace(latestBusinessDayPayload);
 }
 
 async function skipShiftReport() {
@@ -3375,25 +3435,34 @@ function renderShiftReportPanel() {
   renderReconciliation(payload.reconciliation || [], "shift-reconciliation-list");
 }
 
-async function confirmShiftReport() {
+async function confirmShiftReport(triggerButton) {
   if (!activeBusinessDate) return;
-  var resolution = await requestTodayPriceDetailResolution(activeBusinessDate);
-  if (resolution === "return") {
-    await window.PetrolAppBridge.openTodayPriceDetail();
-    return;
+  const releaseAction = beginTodayWorkflowAction(triggerButton);
+  if (!releaseAction) return;
+  const businessDate = activeBusinessDate;
+  const actionScope = todayHandoverScopeKey(businessDate);
+  try {
+    var resolution = await requestTodayPriceDetailResolution(businessDate);
+    if (resolution === "return") {
+      await window.PetrolAppBridge.openTodayPriceDetail();
+      return;
+    }
+    if (resolution === "stale" || currentTodayHandoverScopeKey() !== actionScope) return;
+    const confirmedBy = el("shift-confirm-by")?.value.trim() || "";
+    const result = await fetchJson(`/api/business-days/${encodeURIComponent(businessDate)}/confirm-shift-report`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ confirmed_by: confirmedBy }),
+    });
+    shiftConfirmedBy[businessDate] = result?.confirmed_by || confirmedBy;
+    setMessage("success", `${businessDate} 班报已确认。`);
+    showToast("success", `${businessDate} 班报已确认。`);
+    logOperation("确认班报", confirmedBy ? `${businessDate}（确认人：${confirmedBy}）` : businessDate);
+    viewedWorkflowStep = null;
+    await loadDashboardDay(businessDate);
+  } finally {
+    releaseAction();
   }
-  const confirmedBy = el("shift-confirm-by")?.value.trim() || "";
-  const result = await fetchJson(`/api/business-days/${encodeURIComponent(activeBusinessDate)}/confirm-shift-report`, {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ confirmed_by: confirmedBy }),
-  });
-  shiftConfirmedBy[activeBusinessDate] = result?.confirmed_by || confirmedBy;
-  setMessage("success", `${activeBusinessDate} 班报已确认。`);
-  showToast("success", `${activeBusinessDate} 班报已确认。`);
-  logOperation("确认班报", confirmedBy ? `${activeBusinessDate}（确认人：${confirmedBy}）` : activeBusinessDate);
-  viewedWorkflowStep = null;
-  await loadDashboardDay(activeBusinessDate);
 }
 
 function bindEvents() {
@@ -3453,15 +3522,15 @@ function bindEvents() {
       await window.PetrolAppBridge.closeTodayHandover();
     }
     if (event.target.closest("#workflow-confirm-result")) {
-      confirmShiftReport().catch(function handle(error) {
+      confirmShiftReport(event.target.closest("#workflow-confirm-result")).catch(function handle(error) {
         toastError("确认失败：", error);
       });
     }
     if (event.target.closest("#workflow-acknowledge-difference") || event.target.closest("#workflow-review-complete")) {
-      await advanceWorkflowView();
+      await advanceWorkflowView(event.target.closest("#workflow-acknowledge-difference, #workflow-review-complete"));
     }
     if (event.target.closest("#workflow-return-previous-step")) returnToPreviousWorkflowStep();
-    if (event.target.closest("#workflow-continue-next-step")) await advanceWorkflowView();
+    if (event.target.closest("#workflow-continue-next-step")) await advanceWorkflowView(event.target.closest("#workflow-continue-next-step"));
     if (event.target.closest("#workflow-open-report-preview")) showView("report-preview");
     const completedReportDownload = event.target.closest("[data-report-download]");
     if (completedReportDownload) {
@@ -3603,7 +3672,8 @@ function bindEvents() {
       toastError("智能导入失败：", error);
     });
     if (event.target.closest("#confirm-shift-report")) {
-      withButtonLoading(el("confirm-shift-report"), confirmShiftReport).catch((error) => {
+      const button = el("confirm-shift-report");
+      withButtonLoading(button, () => confirmShiftReport(button)).catch((error) => {
         setShiftFeedback(`班报确认失败：${error.message}`, "error");
         toastError("班报确认失败：", error);
       });

@@ -113,12 +113,15 @@ def chromium_executable(playwright):
     raise RuntimeError(f"No Chromium executable found; checked: {checked}")
 
 
-def fixture_html(price_detail_choice="later"):
+def fixture_html(price_detail_choice="later", hold_price_resolution=False):
     payload = json.dumps(PAYLOAD, ensure_ascii=False).replace("</", "<\\/")
+    hold_flag = "true" if hold_price_resolution else "false"
     return f"""<!doctype html>
 <html lang="zh-CN">
 <head>
   <meta charset="utf-8">
+  <title>Report preview audit</title>
+  <link rel="stylesheet" href="/styles.css">
   <link rel="stylesheet" href="/report-preview.css">
 </head>
 <body>
@@ -126,21 +129,34 @@ def fixture_html(price_detail_choice="later"):
   <script>
     const previewPayload = {payload};
     window.PetrolAppBridge = {{
-      getBusinessDate: () => "2026-06-25",
+      activeBusinessDate: "2026-06-25",
+      getBusinessDate: () => window.PetrolAppBridge.activeBusinessDate,
       getStationName: () => "isolated",
       registerDraftGuard: (guard) => {{ window.guard = guard; return () => {{}}; }},
+      selectBusinessDate: async (date) => {{
+        window.PetrolAppBridge.activeBusinessDate = date;
+        if (window.PetrolAppBridge.resolvePriceDetail) {{
+          window.PetrolAppBridge.resolvePriceDetail("stale");
+          window.PetrolAppBridge.resolvePriceDetail = null;
+        }}
+        return true;
+      }},
       priceDetailResolutionCalls: [],
       reportGenerationRequests: [],
       filledPriceDetailOpens: 0,
+      holdPriceResolution: {hold_flag},
       requestTodayPriceDetailResolution: async (date, status) => {{
         window.PetrolAppBridge.priceDetailResolutionCalls.push({{ date, status }});
+        if (window.PetrolAppBridge.holdPriceResolution) {{
+          return new Promise((resolve) => {{ window.PetrolAppBridge.resolvePriceDetail = resolve; }});
+        }}
         return "{price_detail_choice}";
       }},
       openTodayPriceDetail: async () => {{ window.PetrolAppBridge.filledPriceDetailOpens += 1; }},
     }};
     window.PetrolStationAPI = {{
       request: async (url, options = {{}}) => {{
-        if (url === "/api/business-days") return {{ days: [{{ business_date: "2026-06-25" }}] }};
+        if (url === "/api/business-days") return {{ days: [{{ business_date: "2026-06-25" }}, {{ business_date: "2026-06-26" }}] }};
         if (url === "/api/reports/generate") {{
           window.PetrolAppBridge.reportGenerationRequests.push(JSON.parse(options.body));
           return {{ files: [], warnings: [] }};
@@ -215,6 +231,11 @@ def main():
                         body=stylesheet.read_text(encoding="utf-8"),
                         content_type="text/css",
                     )
+                elif url.endswith("/styles.css"):
+                    route.fulfill(
+                        body=(STATIC / "styles.css").read_text(encoding="utf-8"),
+                        content_type="text/css",
+                    )
                 elif url.endswith("/vue-runtime.js"):
                     route.fulfill(
                         body=(STATIC / "vue-runtime.js").read_text(encoding="utf-8"),
@@ -234,12 +255,17 @@ def main():
                     route.fulfill(body=workflow_fixture_html(), content_type="text/html")
                 else:
                     choice = "return" if "resolve=return" in url else "later"
-                    route.fulfill(body=fixture_html(choice), content_type="text/html")
+                    hold = "resolve=hold" in url
+                    route.fulfill(body=fixture_html(choice, hold), content_type="text/html")
 
             page.route("http://audit.test/**", route)
             page.goto("http://audit.test/")
+            assert page.url == "http://audit.test/"
+            assert page.title() == "Report preview audit"
             page.evaluate('window.dispatchEvent(new Event("petrol:report-preview-activate"))')
             page.wait_for_selector(".preview-actions-rail")
+            assert "报表预览" in page.locator("body").inner_text()
+            assert not page.locator(".vite-error-overlay, #webpack-dev-server-client-overlay").count()
             page.locator(".preview-actions-rail").click()
             page.get_by_role("button", name="生成正式报表", exact=True).click()
             page.wait_for_function("window.PetrolAppBridge.reportGenerationRequests.length === 1")
@@ -322,6 +348,52 @@ def main():
             assert return_page.evaluate("window.PetrolAppBridge.priceDetailResolutionCalls.length") == 1
             return_page.close()
 
+            context_page = browser.new_page(viewport={"width": 1440, "height": 1000})
+            context_page.on("dialog", lambda dialog: dialog.accept())
+            context_page.route("http://audit.test/**", route)
+            context_page.goto("http://audit.test/?resolve=hold")
+            context_page.evaluate('window.dispatchEvent(new Event("petrol:report-preview-activate"))')
+            context_page.wait_for_selector(".preview-actions-rail")
+            context_page.locator(".preview-actions-rail").click()
+            context_page.get_by_role("button", name="生成正式报表", exact=True).click()
+            context_page.wait_for_function("window.PetrolAppBridge.priceDetailResolutionCalls.length === 1")
+            context_page.locator(".preview-topbar select").select_option("2026-06-26")
+            context_page.wait_for_function("window.PetrolAppBridge.activeBusinessDate === '2026-06-26'")
+            context_page.wait_for_function("document.querySelector('.preview-topbar select').value === '2026-06-26'")
+            assert context_page.evaluate("window.PetrolAppBridge.reportGenerationRequests") == []
+            assert context_page.locator(".preview-topbar select").input_value() == "2026-06-26"
+            context_page.close()
+
+            race_page = browser.new_page(viewport={"width": 1440, "height": 1000})
+            race_errors = []
+            race_page.on("pageerror", lambda error: race_errors.append(f"pageerror: {error}"))
+            race_page.on(
+                "console",
+                lambda message: race_errors.append(f"console {message.type}: {message.text}")
+                if message.type in {"error", "warning"}
+                else None,
+            )
+            race_page.on("dialog", lambda dialog: dialog.accept())
+            race_page.route("http://audit.test/**", route)
+            race_page.goto("http://audit.test/?resolve=hold")
+            race_page.evaluate('window.dispatchEvent(new Event("petrol:report-preview-activate"))')
+            race_page.wait_for_selector(".preview-actions-rail")
+            race_page.locator(".preview-actions-rail").click()
+            formal_button = race_page.get_by_role("button", name="生成正式报表", exact=True)
+            formal_button.evaluate("button => { button.click(); button.click(); }")
+            race_page.wait_for_function("window.PetrolAppBridge.priceDetailResolutionCalls.length === 1")
+            assert formal_button.is_disabled()
+            assert race_page.evaluate("window.PetrolAppBridge.reportGenerationRequests") == []
+            race_page.screenshot(path="/tmp/bug12-formal-report-pending.png", full_page=False)
+            race_page.evaluate("window.PetrolAppBridge.resolvePriceDetail('later')")
+            race_page.wait_for_function("window.PetrolAppBridge.reportGenerationRequests.length === 1")
+            assert race_page.evaluate("window.PetrolAppBridge.priceDetailResolutionCalls.length") == 1
+            assert race_page.evaluate("window.PetrolAppBridge.reportGenerationRequests") == [
+                {"business_date": "2026-06-25", "mode": "formal"}
+            ]
+            assert not race_errors, race_errors
+            race_page.close()
+
             workflow_page = browser.new_page(viewport={"width": 1440, "height": 1000})
             workflow_errors = []
             workflow_page.on("pageerror", lambda error: workflow_errors.append(f"pageerror: {error}"))
@@ -336,7 +408,7 @@ def main():
             print(
                 "PASS: workflow component render and authoritative/viewing statuses; "
                 "active editor, insertion/deletion identity, rectangular paste, protected paste, "
-                "tank row selection, missing-detail report choices; no page or console errors"
+                "tank row selection, missing-detail report choices, double-click single-flight; no page or console errors"
             )
         finally:
             browser.close()

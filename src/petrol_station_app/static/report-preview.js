@@ -41109,7 +41109,7 @@ ${codeFrame}` : message);
           </template>
           <hr />
           <h3>\u5BFC\u51FA</h3>
-          <div class="preview-action-buttons"><button type="button" :disabled="!selectedDate || busy" @click="downloadPreview">\u4E0B\u8F7D\u9884\u89C8\u7248</button><button type="button" class="primary-dark" :disabled="!canGenerateFormal || busy" @click="generateFormal">\u751F\u6210\u6B63\u5F0F\u62A5\u8868</button></div>
+          <div class="preview-action-buttons"><button type="button" :disabled="!selectedDate || busy" @click="downloadPreview">\u4E0B\u8F7D\u9884\u89C8\u7248</button><button type="button" class="primary-dark" :disabled="!canGenerateFormal || busy || formalActionPending" @click="generateFormal($event)">\u751F\u6210\u6B63\u5F0F\u62A5\u8868</button></div>
           <p v-if="missingCount" class="preview-pending">\u26A0 {{ formalBlockedText }}</p>
           <p v-if="successNotice" class="preview-success" role="status">\u2713 {{ successNotice }}</p>
           <p class="preview-hint">\u4FDD\u5B58\u4F1A\u5199\u5165\u5BF9\u5E94\u8865\u5F55\uFF1B\u6B63\u5F0F\u62A5\u8868\u4F7F\u7528\u670D\u52A1\u7AEF\u5B8C\u6574\u53E3\u5F84\u751F\u6210\u5E76\u8FDB\u5165\u62A5\u8868\u5386\u53F2\u3002\u751F\u6210\u540E\u5982\u53D1\u73B0\u9519\u8BEF\uFF0C\u53EF\u7EE7\u7EED\u4FEE\u6539\u5E76\u518D\u6B21\u751F\u6210\u3002</p>
@@ -41125,6 +41125,7 @@ ${codeFrame}` : message);
       const actionsOpen = ref(false);
       const loading = ref(false);
       const error = ref("");
+      const formalActionPending = ref(false);
       const selectedDate = ref("");
       const stationName = ref("");
       const businessDays = ref([]);
@@ -42248,11 +42249,11 @@ ${codeFrame}` : message);
       async function triggerDownload(href, filename) {
         return window.PetrolStationAPI.download(href, { filename });
       }
-      async function postReport(mode) {
+      async function postReport(mode, businessDate = selectedDate.value) {
         const body = await window.PetrolStationAPI.request("/api/reports/generate", {
           method: "POST",
           headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ business_date: selectedDate.value, mode }),
+          body: JSON.stringify({ business_date: businessDate, mode }),
           fallback: mode === "formal" ? "\u6B63\u5F0F\u62A5\u8868\u751F\u6210\u5931\u8D25\u3002" : "\u9884\u89C8\u62A5\u8868\u751F\u6210\u5931\u8D25\u3002"
         });
         if (mode === "formal") generationState.value = "generated";
@@ -42274,33 +42275,53 @@ ${codeFrame}` : message);
           busy.value = false;
         }
       }
-      async function generateFormal() {
-        var _a, _b, _c, _d;
-        if (!await commitActiveEditor()) return;
-        if (!selectedDate.value || !canGenerateFormal.value) return;
-        if (missingRequirements.value.some((item) => item.key === "price_detail")) {
-          const resolution = await ((_b = (_a = window.PetrolAppBridge) == null ? void 0 : _a.requestTodayPriceDetailResolution) == null ? void 0 : _b.call(_a, selectedDate.value, "missing"));
-          if (resolution === "return") {
-            await ((_d = (_c = window.PetrolAppBridge) == null ? void 0 : _c.openTodayPriceDetail) == null ? void 0 : _d.call(_c));
-            return;
-          }
+      async function generateFormal(event) {
+        var _a, _b, _c;
+        if (busy.value || formalActionPending.value || !selectedDate.value || !canGenerateFormal.value) return;
+        const appBridge = window.PetrolAppBridge;
+        let releaseAction = null;
+        if (typeof (appBridge == null ? void 0 : appBridge.beginTodayWorkflowAction) === "function") {
+          releaseAction = appBridge.beginTodayWorkflowAction();
+          if (!releaseAction) return;
         }
-        const unsaved = changes.value.length + (hasFormDraft() ? 1 : 0) + (hasNonOilDraft.value ? 1 : 0);
-        const reviewMissing = missingRequirements.value.some((item) => item.key === "payment_review");
-        const otherMissing = missingRequirements.value.filter((item) => item.key !== "payment_review").length;
-        const lines = ["\u8BF7\u786E\u8BA4\u6240\u6709\u4FEE\u6539\u5DF2\u6838\u5BF9\u5B8C\u6BD5\uFF0C\u5373\u5C06\u751F\u6210\u6B63\u5F0F\u62A5\u8868\u3002"];
-        if (unsaved) lines.push(`\u6709 ${unsaved} \u5904\u4FEE\u6539\u5C1A\u672A\u4FDD\u5B58\uFF0C\u5C06\u5148\u81EA\u52A8\u4FDD\u5B58\u518D\u751F\u6210\u3002`);
-        if (reviewMissing) {
-          lines.push("\u6CB9\u54C1\u9500\u552E/\u4F1A\u5458\u5145\u503C\u7684\u73B0\u91D1\xB7\u5BCC\u53CB\u5C1A\u672A\u5BF9\u8D26\uFF1A\u672C\u6B21\u5C06\u6309\u7CFB\u7EDF\u53C2\u8003\u503C\u751F\u6210\uFF0C\u5E76\u5728\u62A5\u8868\u4E2D\u4FDD\u7559\u63D0\u9192\u3002");
-          lines.push("\u5DF2\u4FDD\u5B58\u7684\u975E\u6CB9\u54C1\u9500\u552E\u6536\u6B3E\u4F1A\u6B63\u5E38\u5199\u5165\uFF0C\u4E0D\u4F1A\u88AB\u7CFB\u7EDF\u53C2\u8003\u503C\u8986\u76D6\u3002");
-        }
-        if (otherMissing) lines.push(`\u53E6\u6709 ${otherMissing} \u9879\u5F85\u8865\u5F55\u672A\u5B8C\u6210\uFF0C\u62A5\u8868\u5BF9\u5E94\u4F4D\u7F6E\u4F1A\u6807\u6CE8\u201C\u5F85\u5F55\u5165\u201D\u3002`);
-        lines.push("\u751F\u6210\u540E\u5982\u53D1\u73B0\u9519\u8BEF\uFF0C\u53EF\u7EE7\u7EED\u4FEE\u6539\u5E76\u518D\u6B21\u751F\u6210\u3002");
-        if (!window.confirm(lines.join("\n"))) return;
-        busy.value = true;
+        const businessDate = selectedDate.value;
+        const stationName2 = ((_a = appBridge == null ? void 0 : appBridge.getStationName) == null ? void 0 : _a.call(appBridge)) || "";
+        const triggerButton = event == null ? void 0 : event.currentTarget;
+        const triggerWasDisabled = triggerButton ? triggerButton.disabled : false;
+        if (triggerButton) triggerButton.disabled = true;
+        formalActionPending.value = true;
         try {
+          if (!await commitActiveEditor()) return;
+          if (selectedDate.value !== businessDate || !canGenerateFormal.value) return;
+          if ((appBridge == null ? void 0 : appBridge.getBusinessDate) && appBridge.getBusinessDate() !== businessDate) return;
+          if ((appBridge == null ? void 0 : appBridge.getStationName) && appBridge.getStationName() !== stationName2) return;
+          if (missingRequirements.value.some((item) => item.key === "price_detail")) {
+            const resolution = await ((_b = appBridge == null ? void 0 : appBridge.requestTodayPriceDetailResolution) == null ? void 0 : _b.call(appBridge, businessDate, "missing"));
+            if (resolution === "return") {
+              await ((_c = appBridge == null ? void 0 : appBridge.openTodayPriceDetail) == null ? void 0 : _c.call(appBridge));
+              return;
+            }
+            if (resolution === "stale") return;
+          }
+          if ((appBridge == null ? void 0 : appBridge.getBusinessDate) && appBridge.getBusinessDate() !== businessDate) return;
+          if ((appBridge == null ? void 0 : appBridge.getStationName) && appBridge.getStationName() !== stationName2) return;
+          const unsaved = changes.value.length + (hasFormDraft() ? 1 : 0) + (hasNonOilDraft.value ? 1 : 0);
+          const reviewMissing = missingRequirements.value.some((item) => item.key === "payment_review");
+          const otherMissing = missingRequirements.value.filter((item) => item.key !== "payment_review").length;
+          const lines = ["\u8BF7\u786E\u8BA4\u6240\u6709\u4FEE\u6539\u5DF2\u6838\u5BF9\u5B8C\u6BD5\uFF0C\u5373\u5C06\u751F\u6210\u6B63\u5F0F\u62A5\u8868\u3002"];
+          if (unsaved) lines.push(`\u6709 ${unsaved} \u5904\u4FEE\u6539\u5C1A\u672A\u4FDD\u5B58\uFF0C\u5C06\u5148\u81EA\u52A8\u4FDD\u5B58\u518D\u751F\u6210\u3002`);
+          if (reviewMissing) {
+            lines.push("\u6CB9\u54C1\u9500\u552E/\u4F1A\u5458\u5145\u503C\u7684\u73B0\u91D1\xB7\u5BCC\u53CB\u5C1A\u672A\u5BF9\u8D26\uFF1A\u672C\u6B21\u5C06\u6309\u7CFB\u7EDF\u53C2\u8003\u503C\u751F\u6210\uFF0C\u5E76\u5728\u62A5\u8868\u4E2D\u4FDD\u7559\u63D0\u9192\u3002");
+            lines.push("\u5DF2\u4FDD\u5B58\u7684\u975E\u6CB9\u54C1\u9500\u552E\u6536\u6B3E\u4F1A\u6B63\u5E38\u5199\u5165\uFF0C\u4E0D\u4F1A\u88AB\u7CFB\u7EDF\u53C2\u8003\u503C\u8986\u76D6\u3002");
+          }
+          if (otherMissing) lines.push(`\u53E6\u6709 ${otherMissing} \u9879\u5F85\u8865\u5F55\u672A\u5B8C\u6210\uFF0C\u62A5\u8868\u5BF9\u5E94\u4F4D\u7F6E\u4F1A\u6807\u6CE8\u201C\u5F85\u5F55\u5165\u201D\u3002`);
+          lines.push("\u751F\u6210\u540E\u5982\u53D1\u73B0\u9519\u8BEF\uFF0C\u53EF\u7EE7\u7EED\u4FEE\u6539\u5E76\u518D\u6B21\u751F\u6210\u3002");
+          if (!window.confirm(lines.join("\n"))) return;
+          if ((appBridge == null ? void 0 : appBridge.getBusinessDate) && appBridge.getBusinessDate() !== businessDate) return;
+          if ((appBridge == null ? void 0 : appBridge.getStationName) && appBridge.getStationName() !== stationName2) return;
+          busy.value = true;
           if (unsaved) await persistChanges();
-          const body = await postReport("formal");
+          const body = await postReport("formal", businessDate);
           (body.files || []).forEach((file, index) => {
             window.setTimeout(() => {
               triggerDownload(file.download_url, file.filename).catch((caught) => {
@@ -42308,13 +42329,16 @@ ${codeFrame}` : message);
               });
             }, index * 400);
           });
-          await loadPreview(selectedDate.value);
+          await loadPreview(businessDate);
           generationState.value = "generated";
           successNotice.value = (body.warnings || []).length ? `\u6B63\u5F0F\u62A5\u8868\u5DF2\u751F\u6210\u5E76\u5F00\u59CB\u4E0B\u8F7D\uFF08${(body.files || []).length} \u4E2A\u6587\u4EF6\uFF09\uFF1B\u6CB9\u54C1/\u5145\u503C\u73B0\u91D1\xB7\u5BCC\u53CB\u6682\u6309\u7CFB\u7EDF\u53C2\u8003\u503C\uFF0C\u62A5\u8868\u5DF2\u4FDD\u7559\u672A\u5BF9\u8D26\u63D0\u9192\u3002` : `\u6B63\u5F0F\u62A5\u8868\u5DF2\u751F\u6210\u5E76\u5F00\u59CB\u4E0B\u8F7D\uFF08${(body.files || []).length} \u4E2A\u6587\u4EF6\uFF09\uFF1B\u5982\u9700\u8C03\u6574\uFF0C\u4FEE\u6539\u4FDD\u5B58\u540E\u53EF\u518D\u6B21\u751F\u6210\u3002`;
         } catch (caught) {
           error.value = (caught == null ? void 0 : caught.message) || "\u6B63\u5F0F\u62A5\u8868\u751F\u6210\u5931\u8D25\u3002";
         } finally {
           busy.value = false;
+          formalActionPending.value = false;
+          if (triggerButton == null ? void 0 : triggerButton.isConnected) triggerButton.disabled = triggerWasDisabled;
+          releaseAction == null ? void 0 : releaseAction();
         }
       }
       function parseAmount(value, allowNegative = false) {
@@ -43320,6 +43344,7 @@ ${codeFrame}` : message);
         blocks,
         businessDays,
         busy,
+        formalActionPending,
         canGenerateFormal,
         cellInputError,
         changeBusinessDate,

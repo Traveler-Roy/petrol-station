@@ -44,6 +44,7 @@ function harness() {
     el: () => select,
     updateGlobalNav: (patch) => { navPatches.push(patch); return true; },
     guardPreviewNavigation: async () => true,
+    invalidateTodayPriceDetailResolution: () => {},
     renderDashboardPayload: (payload) => {
       renders.push(payload.business_date);
       context.activeBusinessDate = payload.business_date;

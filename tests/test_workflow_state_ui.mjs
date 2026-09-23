@@ -216,3 +216,127 @@ test("completed shift upload shows its source and can continue without re-upload
   assert.ok(task.actions.some((item) => item.id === "workflow-continue-next-step"));
   assert.ok(task.actions.some((item) => item.id === "workflow-shift-upload"));
 });
+
+function loadPriceDetailGate() {
+  const appSource = readFileSync(new URL("../src/petrol_station_app/static/app.js", import.meta.url), "utf8");
+  const start = appSource.indexOf("const previewDraftGuards = new Set();");
+  const end = appSource.indexOf("function askUnsavedPreview", start);
+  assert.ok(start >= 0 && end > start, "price-detail gate must remain in app.js ownership");
+  const dialogs = [];
+  class FakeElement {
+    constructor(tagName) {
+      this.tagName = tagName;
+      this.children = [];
+      this.listeners = {};
+      this.open = false;
+      this.isConnected = true;
+    }
+    append(...children) { this.children.push(...children); }
+    addEventListener(name, listener) { (this.listeners[name] ||= []).push(listener); }
+    showModal() { this.open = true; }
+    close() { this.open = false; }
+    remove() { this.isConnected = false; }
+    focus() {}
+    querySelector(selector) {
+      if (selector !== "button") return null;
+      const find = (node) => node.tagName === "button" ? node : node.children.map(find).find(Boolean);
+      return this.children.map(find).find(Boolean) || null;
+    }
+    buttons() {
+      return this.children.flatMap((node) => node.tagName === "button" ? [node] : node.buttons());
+    }
+    click() { for (const listener of this.listeners.click || []) listener(); }
+  }
+  const context = {
+    activeBusinessDate: "2026-06-25",
+    latestBusinessDayPayload: { business_date: "2026-06-25", supplement_requirements: [{ key: "price_detail", status: "missing" }] },
+    stationSettings: { active_station: "甲站" },
+    document: {
+      body: { append: (dialog) => dialogs.push(dialog) },
+      createElement: (tagName) => new FakeElement(tagName),
+    },
+  };
+  vm.createContext(context);
+  vm.runInContext(`${appSource.slice(start, end)}
+    globalThis.gate = {
+      request: requestTodayPriceDetailResolution,
+      invalidate: invalidateTodayPriceDetailResolution,
+      changeDate: (date) => { activeBusinessDate = date; latestBusinessDayPayload.business_date = date; },
+      changeStation: (name) => { stationSettings.active_station = name; },
+      acknowledgementCount: () => todayPriceDetailLaterChoices.size,
+    };`, context);
+  return { gate: context.gate, dialogs };
+}
+
+test("concurrent quick-detail checks reuse one dialog with explicit primary and secondary actions", async () => {
+  const { gate, dialogs } = loadPriceDetailGate();
+  const first = gate.request("2026-06-25", "missing");
+  const second = gate.request("2026-06-25", "missing");
+  assert.equal(first, second, "same station/day must reuse the exact pending promise");
+  assert.equal(dialogs.length, 1);
+  assert.deepEqual(dialogs[0].buttons().map((button) => button.className), ["primary-button", "secondary-button"]);
+  dialogs[0].buttons()[1].click();
+  assert.deepEqual(await Promise.all([first, second]), ["later", "later"]);
+});
+
+test("a quick-detail choice becomes stale when the station or business day changes", async () => {
+  const { gate, dialogs } = loadPriceDetailGate();
+  const first = gate.request("2026-06-25", "missing");
+  gate.changeDate("2026-06-26");
+  dialogs[0].buttons()[1].click();
+  assert.equal(await first, "stale");
+  assert.equal(gate.acknowledgementCount(), 0);
+
+  const second = gate.request("2026-06-26", "missing");
+  gate.changeStation("乙站");
+  gate.invalidate();
+  assert.equal(await second, "stale");
+  assert.equal(gate.acknowledgementCount(), 0);
+  assert.equal(dialogs.length, 2);
+  assert.equal(dialogs.every((dialog) => !dialog.open), true);
+});
+
+test("并发班报确认入口共享同一动作锁，且只发送一次 POST", async () => {
+  const appSource = readFileSync(new URL("../src/petrol_station_app/static/app.js", import.meta.url), "utf8");
+  const lockStart = appSource.indexOf("const previewDraftGuards = new Set();");
+  const lockEnd = appSource.indexOf("async function guardPreviewNavigation", lockStart);
+  const confirmStart = appSource.indexOf("async function confirmShiftReport", lockEnd);
+  const confirmEnd = appSource.indexOf("function bindEvents", confirmStart);
+  assert.ok(lockStart >= 0 && lockEnd > lockStart && confirmStart > lockEnd && confirmEnd > confirmStart);
+  let resolvePriceDetail;
+  let resolutionCalls = 0;
+  const posts = [];
+  const context = {
+    activeBusinessDate: "2026-06-25",
+    latestBusinessDayPayload: { business_date: "2026-06-25" },
+    stationSettings: { active_station: "甲站" },
+    viewedWorkflowStep: 3,
+    shiftConfirmedBy: {},
+    el: () => ({ value: "值班员" }),
+    requestTodayPriceDetailResolution: () => {
+      resolutionCalls += 1;
+      return new Promise((resolve) => { resolvePriceDetail = resolve; });
+    },
+    window: { PetrolAppBridge: { openTodayPriceDetail: async () => {} } },
+    fetchJson: async (url, options) => { posts.push({ url, options }); return { confirmed_by: "值班员" }; },
+    setMessage() {},
+    showToast() {},
+    logOperation() {},
+    loadDashboardDay: async () => true,
+  };
+  vm.createContext(context);
+  vm.runInContext(`${appSource.slice(lockStart, lockEnd)}
+    ${appSource.slice(confirmStart, confirmEnd)}
+    globalThis.confirm = confirmShiftReport;`, context);
+  const button = { disabled: false, isConnected: true };
+  const first = context.confirm(button);
+  const second = context.confirm({ disabled: false, isConnected: true });
+  assert.equal(resolutionCalls, 1);
+  assert.equal(button.disabled, true);
+  assert.equal(posts.length, 0);
+  resolvePriceDetail("later");
+  await Promise.all([first, second]);
+  assert.equal(posts.length, 1);
+  assert.match(posts[0].url, /2026-06-25\/confirm-shift-report$/);
+  assert.equal(button.disabled, false);
+});
