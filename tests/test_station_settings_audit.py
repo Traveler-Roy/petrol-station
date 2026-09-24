@@ -1,10 +1,14 @@
 from __future__ import annotations
 
 import json
+import sqlite3
 
 import pytest
 
-from petrol_station_app.operation_log_repository import OperationLogService
+from petrol_station_app.operation_log_repository import (
+    OperationLogRepository,
+    OperationLogService,
+)
 from petrol_station_app.station_application_service import (
     StationApplicationError,
     StationApplicationService,
@@ -82,7 +86,7 @@ def test_failed_settings_save_does_not_write_a_success_audit(station_app):
 def test_database_save_failure_does_not_write_a_success_audit(station_app, monkeypatch):
     settings = station_app.settings()["settings"]
 
-    def fail_save(self, payload):
+    def fail_save(self, payload, effective_at=None, on_saved=None):
         raise RuntimeError("injected database failure")
 
     monkeypatch.setattr(StationSettingsService, "save", fail_save)
@@ -90,6 +94,52 @@ def test_database_save_failure_does_not_write_a_success_audit(station_app, monke
         station_app.save_settings(settings)
 
     assert OperationLogService().recent() == []
+
+
+@pytest.mark.parametrize("fail_at", [2, 3])
+def test_audit_insert_failure_rolls_back_settings_directory_and_prior_audits(
+    station_app, monkeypatch, fail_at
+):
+    settings_service = StationSettingsService()
+    before = settings_service.get()
+    prior_log = OperationLogService().add("prior_action", "existing record")
+    logs_before = OperationLogService().recent()
+    target_station = "审计事务回滚测试站"
+    payload = {
+        **before,
+        "stations": [*before["stations"], target_station],
+        "active_station": target_station,
+        "business_day_boundary": "07:15",
+    }
+    original_add = OperationLogRepository.add
+    inserted = 0
+    attempted_actions = []
+
+    def fail_selected_insert(self, action, detail, level, created_at):
+        nonlocal inserted
+        inserted += 1
+        attempted_actions.append(action)
+        if inserted == fail_at:
+            raise sqlite3.IntegrityError("injected audit insert failure")
+        original_add(self, action, detail, level, created_at)
+
+    monkeypatch.setattr(OperationLogRepository, "add", fail_selected_insert)
+    with pytest.raises(sqlite3.IntegrityError, match="injected audit insert failure"):
+        station_app.save_settings(payload)
+
+    after = settings_service.get()
+    assert after["active_station"] == before["active_station"]
+    assert after["stations"] == before["stations"]
+    assert after["business_day_boundary"] == before["business_day_boundary"]
+    assert target_station not in after["stations"]
+    assert OperationLogService().recent() == logs_before
+    assert logs_before[0]["action"] == prior_log["action"]
+    assert inserted == fail_at
+    assert attempted_actions == [
+        "station_settings_saved",
+        "station_switched",
+        "station_directory_changed",
+    ][:fail_at]
 
 
 def test_switch_to_station_with_different_config_is_a_switch_not_a_config_change(station_app):
