@@ -570,6 +570,46 @@ test('concurrent preview download calls generate and download only once', async 
   assert.equal(calls.filter((item) => item.url.startsWith('/api/reports/download/')).length, 1);
 });
 
+test('preview download stays locked after saving unsaved changes while generation is pending', async () => {
+  let releaseGeneration;
+  let signalGenerationStarted;
+  const generationStarted = new Promise((resolve) => { signalGenerationStarted = resolve; });
+  const body = {
+    files: [{ type: 'payment_detail', download_url: '/api/reports/download/payment_detail/payment.xlsx', filename: 'payment.xlsx' }],
+  };
+  let generationCount = 0;
+  const { api, calls, requests } = harness(fixture(), async (url) => {
+    if (url === '/api/reports/generate') {
+      generationCount += 1;
+      if (generationCount === 1) {
+        signalGenerationStarted();
+        return new Promise((resolve) => { releaseGeneration = resolve; });
+      }
+      return { ok: true, status: 200, statusText: 'OK', json: async () => body, text: async () => JSON.stringify(body), headers: new Headers({ 'content-type': 'application/json' }) };
+    }
+    if (url.startsWith('/api/reports/download/')) {
+      return { ok: true, status: 200, statusText: 'OK', text: async () => '', blob: async () => ({ size: 1 }), headers: new Headers({ 'content-type': 'application/octet-stream' }) };
+    }
+    return null;
+  });
+  await api.loadPreview('2026-06-25');
+  api.findCell('split.油品销售.现金').cell.value = 99;
+  api.changes.value = [{ key: 'split.油品销售.现金' }];
+
+  const first = api.downloadPreview();
+  await generationStarted;
+  assert.equal(requests.filter((item) => item.url.endsWith('/supplements/payment_review')).length, 1, 'unsaved data has been persisted before generation starts');
+
+  // persistChanges has completed and cleared busy, while the first generation
+  // request is still pending. A second click must remain blocked in this window.
+  await api.downloadPreview();
+  releaseGeneration({ ok: true, status: 200, statusText: 'OK', json: async () => body, text: async () => JSON.stringify(body), headers: new Headers({ 'content-type': 'application/json' }) });
+  await first;
+
+  assert.equal(calls.filter((item) => item.url === '/api/reports/generate').length, 1);
+  assert.equal(calls.filter((item) => item.url.startsWith('/api/reports/download/')).length, 1);
+});
+
 test('preview download never falls back to a file for another tab', async () => {
   const body = { files: [{ type: 'payment_detail', download_url: '/api/reports/download/payment_detail/payment.xlsx', filename: 'payment.xlsx' }] };
   const { api, calls } = harness(fixture(), async (url) => {

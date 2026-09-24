@@ -318,6 +318,7 @@ const PreviewWorkbench = {
     const cellInputError = ref("");
     const missingCount = ref(0);
     const busy = ref(false);
+    let previewDownloadPending = false;
     const changes = ref([]);
     const returnOilRows = ref([{ oil: "92#", liters: "" }, { oil: "95#", liters: "" }, { oil: "0#", liters: "" }]);
     const shiftCashInput = ref("");
@@ -1294,8 +1295,8 @@ const PreviewWorkbench = {
       return window.PetrolStationAPI.request("/api/reports/generate", options);
     }
     async function downloadPreview() {
-      if (busy.value || !(await commitActiveEditor())) return;
-      if (busy.value) return;
+      if (previewDownloadPending || busy.value || !(await commitActiveEditor())) return;
+      if (previewDownloadPending || busy.value) return;
       if (!selectedDate.value) return;
       const reportKey = activeReport.value;
       const reportType = PREVIEW_DOWNLOAD_TYPES[reportKey];
@@ -1303,9 +1304,13 @@ const PreviewWorkbench = {
         error.value = "当前预览标签没有对应的报表类型。";
         return;
       }
+      previewDownloadPending = true;
       busy.value = true;
       try {
         if (hasUnsaved.value) await persistChanges();
+        // persistChanges manages busy for its own save lifecycle and clears it in
+        // its finally block. Keep the UI locked while report generation continues.
+        busy.value = true;
         const body = await postReport("preview");
         if (activeReport.value !== reportKey) throw new Error("预览标签已变化，请重新下载。");
         const previewFile = (body.files || []).find((item) => item.type === reportType);
@@ -1315,6 +1320,7 @@ const PreviewWorkbench = {
         error.value = caught?.message || "下载预览版失败。";
       } finally {
         busy.value = false;
+        previewDownloadPending = false;
       }
     }
     async function generateFormal(event) {

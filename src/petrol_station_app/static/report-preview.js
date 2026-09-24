@@ -41138,6 +41138,7 @@ ${codeFrame}` : message);
       const cellInputError = ref("");
       const missingCount = ref(0);
       const busy = ref(false);
+      let previewDownloadPending = false;
       const changes = ref([]);
       const returnOilRows = ref([{ oil: "92#", liters: "" }, { oil: "95#", liters: "" }, { oil: "0#", liters: "" }]);
       const shiftCashInput = ref("");
@@ -42271,8 +42272,8 @@ ${codeFrame}` : message);
         return window.PetrolStationAPI.request("/api/reports/generate", options);
       }
       async function downloadPreview() {
-        if (busy.value || !await commitActiveEditor()) return;
-        if (busy.value) return;
+        if (previewDownloadPending || busy.value || !await commitActiveEditor()) return;
+        if (previewDownloadPending || busy.value) return;
         if (!selectedDate.value) return;
         const reportKey = activeReport.value;
         const reportType = PREVIEW_DOWNLOAD_TYPES[reportKey];
@@ -42280,9 +42281,11 @@ ${codeFrame}` : message);
           error.value = "\u5F53\u524D\u9884\u89C8\u6807\u7B7E\u6CA1\u6709\u5BF9\u5E94\u7684\u62A5\u8868\u7C7B\u578B\u3002";
           return;
         }
+        previewDownloadPending = true;
         busy.value = true;
         try {
           if (hasUnsaved.value) await persistChanges();
+          busy.value = true;
           const body = await postReport("preview");
           if (activeReport.value !== reportKey) throw new Error("\u9884\u89C8\u6807\u7B7E\u5DF2\u53D8\u5316\uFF0C\u8BF7\u91CD\u65B0\u4E0B\u8F7D\u3002");
           const previewFile = (body.files || []).find((item) => item.type === reportType);
@@ -42292,6 +42295,7 @@ ${codeFrame}` : message);
           error.value = (caught == null ? void 0 : caught.message) || "\u4E0B\u8F7D\u9884\u89C8\u7248\u5931\u8D25\u3002";
         } finally {
           busy.value = false;
+          previewDownloadPending = false;
         }
       }
       async function generateFormal(event) {
