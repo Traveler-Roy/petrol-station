@@ -185,16 +185,6 @@ class SmartImportWorkflowService:
                 digest.update(chunk)
         return digest.hexdigest()
 
-    @classmethod
-    def _verified_cached_parse(cls, source: Path, file_hash: str):
-        """仅当暂存文件内容与清单哈希一致时才信任预览阶段缓存的解析结果。"""
-        cached = get_cached_order_workbook_parse(file_hash)
-        if cached is None:
-            return None
-        if cls._file_sha256(source) != file_hash:
-            return None
-        return cached
-
     def commit(
         self,
         request: dict[str, Any],
@@ -342,10 +332,15 @@ class SmartImportWorkflowService:
                 source = staged_path(root, item)
                 if item["kind"] == "order" and item["id"] in resolved_order_dates:
                     resolved = resolved_order_dates[item["id"]]
+                    # 暂存内容必须与预览清单一致：不一致说明预览已过期，
+                    # 拒绝导入该文件并要求重新预览，避免旧清单的业务日/
+                    # 异常行排除/文件哈希被套用到新内容上。
+                    if self._file_sha256(source) != item["file_hash"]:
+                        raise ValueError("文件内容已变化，与预览结果不一致，请重新预览后再导入。")
                     target = self._copy_source(
                         source, "order", resolved, item["file_hash"], item["filename"]
                     )
-                    cached_parse = self._verified_cached_parse(source, item["file_hash"])
+                    cached_parse = get_cached_order_workbook_parse(item["file_hash"])
                     if item.get("requires_row_exclusion"):
                         if cached_parse is not None:
                             validation, parsed = cached_parse

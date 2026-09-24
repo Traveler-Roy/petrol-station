@@ -76,8 +76,12 @@ def source_identity():
             "python_source_sha256": digest.hexdigest()}
 
 
-def make_workbook(path: Path, fuel_rows: int, recharge_rows: int, store_rows: int, day: str) -> None:
-    """Synthetic order workbook with realistic width; timings never include customer data."""
+def make_workbook(path: Path, fuel_rows: int, recharge_rows: int, store_rows: int, day: str,
+                  amount_offset: float = 0.0) -> None:
+    """Synthetic order workbook with realistic width; timings never include customer data.
+
+    amount_offset 生成同订单号、不同金额的变体，用于测量冲突检测路径。
+    """
     import pandas as pd
 
     def frame(cols, n, prefix, hour_base):
@@ -92,7 +96,7 @@ def make_workbook(path: Path, fuel_rows: int, recharge_rows: int, store_rows: in
                              for i in range(n)]
             elif col in ("应付金额", "实付金额", "优惠金额", "积分抵扣", "挂牌价(元/升)",
                          "本次优惠价(元/升)", "商品单价"):
-                data[col] = [round(100 + (i % 50) * 1.7, 2) for i in range(n)]
+                data[col] = [round(100 + (i % 50) * 1.7 + amount_offset, 2) for i in range(n)]
             elif col == "油量(升)":
                 data[col] = [round(10 + (i % 30) * 0.5, 2) for i in range(n)]
             elif col == "数量":
@@ -307,8 +311,13 @@ def worker(args):
         return timings
 
     def measure_api(home: Path, client: TestClient, workbook_path: Path, day: str,
-                    repeat: bool, cycles: int) -> dict:
-        """Full user flow through HTTP, plus the post-commit page refresh requests."""
+                    repeat: bool, cycles: int, sizes: dict) -> dict:
+        """Full user flow through HTTP, plus the post-commit page refresh requests.
+
+        repeat=True 时继续执行两类真实重复路径：
+        - 相同文件哈希重复上传（预览判重、提交跳过）；
+        - 同订单号改金额的新文件（预览正常、提交走冲突检测）。
+        """
 
         def post_file(endpoint, file_path):
             with file_path.open("rb") as stream:
@@ -319,33 +328,61 @@ def worker(args):
                 )
             return response
 
-        totals: dict[str, list[float]] = {}
-        detail: dict = {}
-        for _ in range(cycles):
+        def preview_commit(label, file_path):
             started = time.perf_counter()
-            preview_resp = post_file("/api/smart-import/preview", workbook_path)
-            totals.setdefault("api_preview", []).append(time.perf_counter() - started)
+            preview_resp = post_file("/api/smart-import/preview", file_path)
+            totals.setdefault(f"{label}_preview", []).append(time.perf_counter() - started)
             assert preview_resp.status_code == 200, preview_resp.text[:400]
             preview = preview_resp.json()
+            # 与前端一致：为预览中的全部文件提交选择（重复文件也带 selected），
+            # 只有重复文件时提交才会走“整批跳过”而不是 422。
             selections = [
                 {"file_id": item["id"], "selected": True}
                 for item in preview["files"]
-                if item["kind"] == "order"
             ]
             started = time.perf_counter()
             commit_resp = client.post("/api/smart-import/commit", json={
                 "preview_id": preview["preview_id"],
                 "selections": selections,
             })
-            totals.setdefault("api_commit", []).append(time.perf_counter() - started)
+            totals.setdefault(f"{label}_commit", []).append(time.perf_counter() - started)
             assert commit_resp.status_code == 200, commit_resp.text[:400]
-            commit = commit_resp.json()
+            return preview, commit_resp.json()
+
+        totals: dict[str, list[float]] = {}
+        detail: dict = {}
+        for _ in range(cycles):
+            preview, commit = preview_commit("api", workbook_path)
             detail = {"imported_count": commit.get("imported_count"),
                       "skipped_count": commit.get("skipped_count")}
             if detail["imported_count"] != 1:
                 raise RuntimeError(
                     f"{workbook_path.name}: expected 1 imported file, "
                     f"got {detail} (conflict/duplicate path measured instead of real import)"
+                )
+            if repeat:
+                # 1) 相同文件哈希重复上传：预览判重、提交跳过，不产生导入。
+                _, repeat_commit = preview_commit("api_same_hash", workbook_path)
+                if repeat_commit.get("imported_count") != 0:
+                    raise RuntimeError(
+                        f"{workbook_path.name}: same-hash re-upload should import 0, "
+                        f"got {repeat_commit}"
+                    )
+                detail["same_hash_skipped"] = all(
+                    item.get("status") != "imported" for item in repeat_commit.get("files", [])
+                )
+                # 2) 同订单号、不同金额的新文件：提交必须进入冲突检测。
+                conflict_workbook = home / f"{workbook_path.stem}-conflict.xlsx"
+                make_workbook(conflict_workbook, sizes["fuel"], sizes["recharge"],
+                              sizes["store"], day, amount_offset=1.0)
+                _, conflict_commit = preview_commit("api_conflict", conflict_workbook)
+                if not conflict_commit.get("replacement_required"):
+                    raise RuntimeError(
+                        f"{conflict_workbook.name}: expected conflict detection, "
+                        f"got {conflict_commit}"
+                    )
+                detail["conflict_detected"] = any(
+                    item.get("status") == "conflict" for item in conflict_commit.get("files", [])
                 )
 
         # Page-refresh requests fired by app.js refreshSmartImportAfterCommit.
@@ -413,7 +450,9 @@ def worker(args):
             make_workbook(api_workbook, sizes["fuel"], sizes["recharge"], sizes["store"], api_day)
             log(f"{tag} cycle {cycle + 1}: api")
             with TestClient(app) as client:
-                api_cycles.append(measure_api(home, client, api_workbook, api_day, repeat, cycles=1))
+                api_cycles.append(
+                    measure_api(home, client, api_workbook, api_day, repeat, cycles=1, sizes=sizes)
+                )
             shutil.rmtree(home, ignore_errors=True)
         log(f"{tag} done")
 
@@ -438,6 +477,10 @@ def worker(args):
         }
         results["imported_count"] = api_cycles[0].get("imported_count")
         results["skipped_count"] = api_cycles[0].get("skipped_count")
+        for flag in ("same_hash_skipped", "conflict_detected"):
+            values = [cycle[flag] for cycle in api_cycles if flag in cycle]
+            if values:
+                results[flag] = all(values)
         return results
 
     large = {"fuel": args.fuel_rows, "recharge": args.recharge_rows, "store": args.store_rows}

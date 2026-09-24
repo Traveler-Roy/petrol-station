@@ -7,6 +7,7 @@
 """
 from __future__ import annotations
 
+import hashlib
 import math
 import random
 import time
@@ -101,7 +102,10 @@ def _random_fuel_frame(rows: int, seed: int) -> pd.DataFrame:
         "优惠金额": [0.0] * rows,
         "积分抵扣": ["-"] * rows,
     })
-    # 注入各种边界错误
+    # 注入各种边界错误（先转 object，避免 pandas 注入异构类型告警；
+    # 真实 Excel 读取路径的标识列本就是 object dtype）。
+    for column in ("订单号", "支付方式", "应付金额", "实付金额", "优惠金额", "积分抵扣", "支付时间", "油量(升)"):
+        frame[column] = frame[column].astype(object)
     frame.loc[1, "订单号"] = ""
     frame.loc[2, "支付方式"] = "  "
     frame.loc[3, "应付金额"] = float("nan")
@@ -288,11 +292,12 @@ def test_commit_reuses_preview_parse(monkeypatch):
     assert calls["count"] == 1
 
 
-def test_commit_reparses_when_staged_content_changed(monkeypatch):
+def test_commit_rejects_when_staged_content_changed(monkeypatch):
+    """预览后暂存内容被修改：必须拒绝导入该文件，不得按旧清单导入新内容。"""
     parser.clear_order_workbook_parse_cache()
     calls = _count_inspect_calls(monkeypatch)
 
-    station = f"缓存回退-{uuid4().hex}"
+    station = f"哈希拒绝-{uuid4().hex}"
     content = _order_upload_bytes("2026-08-21", 3)
     preview_response = client.post(
         "/api/smart-import/preview",
@@ -302,7 +307,6 @@ def test_commit_reparses_when_staged_content_changed(monkeypatch):
     assert preview_response.status_code == 200, preview_response.text[:300]
     preview = preview_response.json()
 
-    # 篡改暂存文件内容：哈希与清单不再一致，缓存必须被拒绝并回退重解析。
     from petrol_station_app.smart_import import staged_path, load_preview
 
     root, manifest = load_preview(preview["preview_id"])
@@ -315,7 +319,13 @@ def test_commit_reparses_when_staged_content_changed(monkeypatch):
         "selections": [{"file_id": item["id"], "selected": True} for item in preview["files"] if item["kind"] == "order"],
     })
     assert commit_response.status_code == 200, commit_response.text[:300]
-    assert calls["count"] == 2
+    commit = commit_response.json()
+    assert commit["imported_count"] == 0
+    changed = [item for item in commit["files"] if item["id"] == manifest["files"][0]["id"]][0]
+    assert changed["status"] == "skipped"
+    assert "重新预览" in "、".join(changed.get("messages") or [])
+    # 拒绝发生在解析之前：除预览那次外没有新的解析调用。
+    assert calls["count"] == 1
 
     with database.connect() as connection:
         persisted = connection.execute(
@@ -323,5 +333,34 @@ def test_commit_reparses_when_staged_content_changed(monkeypatch):
             " WHERE d.station_name = ?",
             (station,),
         ).fetchone()[0]
-    # 重解析读取的是篡改后的 6 行内容，而不是缓存中的 3 行。
-    assert persisted == 6
+        batches = connection.execute(
+            "SELECT COUNT(*) FROM order_import_batches WHERE station_name = ?",
+            (station,),
+        ).fetchone()[0]
+    assert persisted == 0
+    assert batches == 0
+
+
+def test_cached_workbook_frames_unchanged_after_reuse(monkeypatch):
+    """同一内容两次预览+确认：缓存对象在提交路径中不得被修改。"""
+    parser.clear_order_workbook_parse_cache()
+    calls = _count_inspect_calls(monkeypatch)
+    content = _order_upload_bytes("2026-08-22", 4)
+
+    station_a = f"缓存复用A-{uuid4().hex}"
+    station_b = f"缓存复用B-{uuid4().hex}"
+    result_a = _preview_and_commit(station_a, content)
+    assert result_a["imported_count"] == 1
+    cached = parser.get_cached_order_workbook_parse(hashlib.sha256(content).hexdigest())
+    assert cached is not None
+    workbook = cached[1]
+    fuel_rows = len(workbook.fuel)
+    assert fuel_rows == 4
+
+    # 第二个预览复用同一缓存对象完成完整提交路径；两次预览各解析一次，
+    # 两次确认导入均未产生额外解析。
+    result_b = _preview_and_commit(station_b, content)
+    assert result_b["imported_count"] == 1
+    assert calls["count"] == 2
+    assert len(workbook.fuel) == fuel_rows
+    assert list(workbook.fuel["订单号"]) == [f"F-2026-08-22-{i}" for i in range(4)]
