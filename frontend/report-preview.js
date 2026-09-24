@@ -1294,7 +1294,8 @@ const PreviewWorkbench = {
       return window.PetrolStationAPI.request("/api/reports/generate", options);
     }
     async function downloadPreview() {
-      if (!(await commitActiveEditor())) return;
+      if (busy.value || !(await commitActiveEditor())) return;
+      if (busy.value) return;
       if (!selectedDate.value) return;
       const reportKey = activeReport.value;
       const reportType = PREVIEW_DOWNLOAD_TYPES[reportKey];

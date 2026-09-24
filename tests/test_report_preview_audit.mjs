@@ -540,6 +540,36 @@ test('preview download locks the visible report tab while its file is being gene
   assert.equal(downloaded[0].url, '/api/reports/download/payment_detail/payment.xlsx');
 });
 
+test('concurrent preview download calls generate and download only once', async () => {
+  let releaseGeneration;
+  let signalGenerationStarted;
+  const generationStarted = new Promise((resolve) => { signalGenerationStarted = resolve; });
+  const body = {
+    files: [{ type: 'payment_detail', download_url: '/api/reports/download/payment_detail/payment.xlsx', filename: 'payment.xlsx' }],
+  };
+  const { api, calls } = harness(fixture(), async (url) => {
+    if (url === '/api/reports/generate') {
+      signalGenerationStarted();
+      return new Promise((resolve) => { releaseGeneration = resolve; });
+    }
+    if (url.startsWith('/api/reports/download/')) {
+      return { ok: true, status: 200, statusText: 'OK', text: async () => '', blob: async () => ({ size: 1 }), headers: new Headers({ 'content-type': 'application/octet-stream' }) };
+    }
+    return null;
+  });
+  await api.loadPreview('2026-06-25');
+  const first = api.downloadPreview();
+  const second = api.downloadPreview();
+  await generationStarted;
+  await api.downloadPreview();
+  const generated = { ...body };
+  releaseGeneration({ ok: true, status: 200, statusText: 'OK', json: async () => generated, text: async () => JSON.stringify(generated), headers: new Headers({ 'content-type': 'application/json' }) });
+  await Promise.all([first, second]);
+
+  assert.equal(calls.filter((item) => item.url === '/api/reports/generate').length, 1);
+  assert.equal(calls.filter((item) => item.url.startsWith('/api/reports/download/')).length, 1);
+});
+
 test('preview download never falls back to a file for another tab', async () => {
   const body = { files: [{ type: 'payment_detail', download_url: '/api/reports/download/payment_detail/payment.xlsx', filename: 'payment.xlsx' }] };
   const { api, calls } = harness(fixture(), async (url) => {
