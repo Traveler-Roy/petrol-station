@@ -2721,6 +2721,7 @@ function setCustomerLookupError(message) {
 }
 
 function openCustomerLookup() {
+  PetrolAnalyticsUI.beginRequest(analyticsV2, "search");
   if (el("customer-lookup-panel")) el("customer-lookup-panel").hidden = false;
   if (el("customer-lookup-backdrop")) el("customer-lookup-backdrop").hidden = false;
   setCustomerLookupError("");
@@ -2730,6 +2731,7 @@ function openCustomerLookup() {
 }
 
 function closeCustomerLookup() {
+  PetrolAnalyticsUI.beginRequest(analyticsV2, "search");
   if (el("customer-lookup-panel")) el("customer-lookup-panel").hidden = true;
   if (el("customer-lookup-backdrop")) el("customer-lookup-backdrop").hidden = true;
   if (el("customer-phone-lookup-open")) el("customer-phone-lookup-open").focus();
@@ -2750,7 +2752,8 @@ function loadCustomerLookup() {
   const token = PetrolAnalyticsUI.beginRequest(analyticsV2, "search");
   const queryState = { ...analyticsV2, searchQuery: query };
   fetchJson(`/api/analytics/customer-search?${PetrolAnalyticsUI.buildSearchQuery(queryState)}`).then((payload) => {
-    if (!PetrolAnalyticsUI.isCurrentRequest(analyticsV2, "search", token)) return;
+    const panel = el("customer-lookup-panel");
+    if (!PetrolAnalyticsUI.isCurrentRequest(analyticsV2, "search", token) || !panel || panel.hidden) return;
     const items = Array.isArray(payload.items) ? payload.items : [];
     const total = Number.isFinite(Number(payload.total)) ? Number(payload.total) : items.length;
     if (el("customer-lookup-status")) el("customer-lookup-status").textContent = total
@@ -2758,7 +2761,8 @@ function loadCustomerLookup() {
       : "没有找到匹配的客户";
     renderCustomerLookupRows(target, items, "没有找到匹配的客户");
   }).catch((error) => {
-    if (!PetrolAnalyticsUI.isCurrentRequest(analyticsV2, "search", token)) return;
+    const panel = el("customer-lookup-panel");
+    if (!PetrolAnalyticsUI.isCurrentRequest(analyticsV2, "search", token) || !panel || panel.hidden) return;
     if (el("customer-lookup-status")) el("customer-lookup-status").textContent = "客户查询失败";
     setCustomerLookupError(friendlyErrorMessage(error));
     renderCustomerLookupRows(target, [], "查询未完成，请稍后重试");

@@ -1,11 +1,15 @@
 from __future__ import annotations
 
+from urllib.parse import quote
+
 import pytest
+from starlette.requests import Request
 
 from petrol_station_app.customer_application_service import (
     CustomerApplicationError,
     CustomerApplicationService,
 )
+from petrol_station_app.routers import context as station_context
 
 
 class SearchQueries:
@@ -68,3 +72,22 @@ def test_customer_search_handles_empty_and_no_match_without_crossing_station_sco
     assert other_station["items"] == []
     assert other_station["total"] == 0
     assert queries.station_calls == ["站点甲", "站点乙"]
+
+
+def test_x_station_header_selects_the_request_station(monkeypatch):
+    monkeypatch.setattr(
+        station_context,
+        "station_candidates",
+        lambda: (["站点甲", "站点乙"], "站点乙"),
+    )
+    request = Request({
+        "type": "http",
+        "method": "GET",
+        "path": "/api/analytics/customer-search",
+        "headers": [(b"x-station", quote("站点甲", safe="").encode("ascii"))],
+    })
+    token = station_context.bind_request_station(request)
+    try:
+        assert station_context.active_station() == "站点甲"
+    finally:
+        station_context.reset_request_station(token)
