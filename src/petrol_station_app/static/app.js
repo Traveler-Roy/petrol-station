@@ -2724,7 +2724,7 @@ function openCustomerLookup() {
   if (el("customer-lookup-panel")) el("customer-lookup-panel").hidden = false;
   if (el("customer-lookup-backdrop")) el("customer-lookup-backdrop").hidden = false;
   setCustomerLookupError("");
-  if (el("customer-lookup-status")) el("customer-lookup-status").textContent = "输入完整手机号后查询。";
+  if (el("customer-lookup-status")) el("customer-lookup-status").textContent = "输入客户编号、手机号、卡号或车牌后查询。";
   clearCustomerLookupRows();
   if (el("customer-lookup-input")) { el("customer-lookup-input").value = ""; el("customer-lookup-input").focus(); }
 }
@@ -2737,26 +2737,29 @@ function closeCustomerLookup() {
 
 function loadCustomerLookup() {
   const target = el("customer-lookup-results");
-  const phone = String(el("customer-lookup-input")?.value || "").replace(/\s+/g, "");
+  const query = String(el("customer-lookup-input")?.value || "").trim();
   setCustomerLookupError("");
-  if (!/^1\d{10}$/.test(phone)) {
-    setCustomerLookupError("请输入以 1 开头的 11 位手机号。");
+  clearCustomerLookupRows();
+  if (!query) {
+    setCustomerLookupError("请输入客户编号、手机号、卡号或车牌。");
     if (el("customer-lookup-status")) el("customer-lookup-status").textContent = "尚未查询。";
     return;
   }
   if (!target) return;
-  clearCustomerLookupRows();
-  if (el("customer-lookup-status")) el("customer-lookup-status").textContent = "正在查询手机号…";
+  if (el("customer-lookup-status")) el("customer-lookup-status").textContent = "正在查询客户…";
   const token = PetrolAnalyticsUI.beginRequest(analyticsV2, "search");
-  const queryState = { ...analyticsV2, searchQuery: phone };
+  const queryState = { ...analyticsV2, searchQuery: query };
   fetchJson(`/api/analytics/customer-search?${PetrolAnalyticsUI.buildSearchQuery(queryState)}`).then((payload) => {
     if (!PetrolAnalyticsUI.isCurrentRequest(analyticsV2, "search", token)) return;
-    const exact = (payload.items || []).filter((item) => String(item.phone || "").replace(/\D/g, "") === phone);
-    if (el("customer-lookup-status")) el("customer-lookup-status").textContent = exact.length ? `找到 ${exact.length} 位手机号匹配客户` : "没有找到该手机号对应的客户";
-    renderCustomerLookupRows(target, exact, "没有找到该手机号对应的客户");
+    const items = Array.isArray(payload.items) ? payload.items : [];
+    const total = Number.isFinite(Number(payload.total)) ? Number(payload.total) : items.length;
+    if (el("customer-lookup-status")) el("customer-lookup-status").textContent = total
+      ? `找到 ${total} 位匹配客户`
+      : "没有找到匹配的客户";
+    renderCustomerLookupRows(target, items, "没有找到匹配的客户");
   }).catch((error) => {
     if (!PetrolAnalyticsUI.isCurrentRequest(analyticsV2, "search", token)) return;
-    if (el("customer-lookup-status")) el("customer-lookup-status").textContent = "手机号查询失败";
+    if (el("customer-lookup-status")) el("customer-lookup-status").textContent = "客户查询失败";
     setCustomerLookupError(friendlyErrorMessage(error));
     renderCustomerLookupRows(target, [], "查询未完成，请稍后重试");
   });
@@ -2890,8 +2893,6 @@ function ensureAnalyticsControls() {
     if (el(id)) el(id).addEventListener("click", closeCustomerLookup);
   });
   if (el("customer-lookup-input")) el("customer-lookup-input").addEventListener("input", (event) => {
-    const digits = String(event.target.value || "").replace(/\D/g, "").slice(0, 11);
-    if (event.target.value !== digits) event.target.value = digits;
     setCustomerLookupError("");
   });
   const moveCustomer = (direction) => {

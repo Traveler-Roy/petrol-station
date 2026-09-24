@@ -830,7 +830,8 @@ def test_customer_action_center_has_compact_worklist_and_targeted_lookup():
     for removed_id in ["customer-workbench-search", "customer-followup-filter", "customer-sort", "customer-previous", "customer-next"]:
         assert f'id="{removed_id}"' not in customer
     assert "全部客户" not in customer
-    assert 'type="tel"' in customer and 'inputmode="numeric"' in customer
+    assert 'type="text"' in customer
+    assert 'inputmode="numeric"' not in customer
     assert "全部个人客户" not in customer
     assert "analytics-page-info" not in customer
     assert "客户运营" in customer
@@ -930,7 +931,7 @@ def test_customer_actions_use_persistent_master_detail_workspace():
     assert ".customer-detail-pane { overflow: visible" in css
 
 
-def test_customer_operations_reuses_global_drawer_and_phone_lookup_is_strict():
+def test_customer_operations_reuses_global_drawer_and_lookup_accepts_generic_identifiers():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     js = (STATIC / "app.js").read_text(encoding="utf-8")
     css = (STATIC / "styles.css").read_text(encoding="utf-8")
@@ -939,10 +940,12 @@ def test_customer_operations_reuses_global_drawer_and_phone_lookup_is_strict():
     assert "customer-ops-mode" not in js
     assert ".app-shell.customer-ops-mode" not in css
     assert 'id="customer-phone-lookup-open"' in html
-    assert 'placeholder="请输入11位手机号"' in html
-    assert 'if (!/^1\\d{10}$/.test(phone))' in js
+    assert 'placeholder="客户编号、手机号、卡号或车牌"' in html
+    assert 'if (!query)' in js
+    assert '"正在查询客户…"' in js
     assert 'fetchJson(`/api/analytics/customer-search?' in js
-    assert 'String(item.phone || "").replace(/\\D/g, "") === phone' in js
+    assert 'String(item.phone || "").replace(/\\D/g, "") === phone' not in js
+    assert 'function loadCustomerLookup()' in js
 
 def test_customer_action_left_navigation_hides_phone_but_detail_keeps_it():
     js = (STATIC / "app.js").read_text(encoding="utf-8")
@@ -1514,9 +1517,9 @@ def test_settings_view_manages_stations_with_counts_and_delete_protection():
 def test_static_assets_bump_cache_buster_for_report_preview():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     assert html.count("v=20260905-audit-remediation1") == 1
-    assert html.count("v=20260910-handover-flow1") == 2
+    assert 'src="/report-preview.js?v=20260924-gap-a1"' in html
     assert html.count("v=20260914-customer-ops2") == 2
-    assert 'src="/app.js?v=20260919-vue-supplement2"' in html
+    assert 'src="/app.js?v=20260924-gap-a1"' in html
     assert 'src="/supplement-editor.js?v=20260919-vue-supplement2"' in html
 
 
