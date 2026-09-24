@@ -1,6 +1,7 @@
 from pathlib import Path
 
 from openpyxl import load_workbook
+from openpyxl.worksheet.worksheet import Worksheet
 
 from petrol_station_app.analytics import build_dashboard_summary
 from petrol_station_app.business_day_query_service import BusinessDayQueryService
@@ -39,6 +40,24 @@ def test_generates_three_excel_reports(tmp_path):
     assert payment_sheet["E9"].value == 104963.99
     assert payment_sheet["F9"].value == 104963.99
     assert payment_sheet["E10"].value == 62380
+
+
+def test_all_generated_report_worksheets_use_a4_and_keep_landscape_fit_width(tmp_path):
+    workbook = load_order_workbook(FIXTURES / "order_details.xlsx")
+
+    result = generate_reports(workbook, default_shift_input(), tmp_path)
+
+    for path in result.values():
+        report = load_workbook(path)
+        try:
+            for sheet in report.worksheets:
+                assert str(sheet.page_setup.paperSize) == str(Worksheet.PAPERSIZE_A4)
+                assert sheet.page_setup.orientation == "landscape"
+                assert sheet.page_setup.fitToWidth == 1
+                assert sheet.page_setup.fitToHeight == 0
+                assert sheet.sheet_properties.pageSetUpPr.fitToPage is True
+        finally:
+            report.close()
 
 
 def test_report_files_and_titles_include_station_and_business_date(tmp_path):
