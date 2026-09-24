@@ -11,6 +11,11 @@ let stationSettings = null;
 let shiftConfirmedBy = {};
 let stationSettingsDirty = false;
 let stationSettingsSaving = false;
+let stationSettingsLoadEpoch = 0;
+let stationListRequestEpoch = 0;
+let stationListSnapshot = [];
+let operationLogRequestEpoch = 0;
+let stationSwitchIntentEpoch = 0;
 // 切站代次：每次发起站点切换自增，切站期间返回的旧站点响应一律作废，
 // 避免旧请求晚到后覆盖新站点界面（慢请求/连续切站场景）。
 let stationSwitchEpoch = 0;
@@ -909,6 +914,7 @@ function renderStationSwitcher(settings) {
 }
 
 async function switchActiveStation(name) {
+  const intentEpoch = ++stationSwitchIntentEpoch;
   const previous = stationSettings && stationSettings.active_station ? stationSettings.active_station : "";
   const revertStationSelect = () => updateGlobalNav({ activeStation: previous });
   if (stationSettingsSaving) {
@@ -941,14 +947,19 @@ async function switchActiveStation(name) {
     }
     return;
   }
-  if (!(await guardPreviewNavigation())) { revertStationSelect(); return; }
+  const navigationAllowed = await guardPreviewNavigation();
+  if (intentEpoch !== stationSwitchIntentEpoch) return;
+  if (!navigationAllowed) { revertStationSelect(); return; }
   // 预览尚未落库，切站前以旧站点上下文取消它，避免其后续提交到新站点。
   if (typeof smartImportOwner === "function") {
     const importOwner = smartImportOwner();
-    if (importOwner && importOwner.hasPreview && importOwner.hasPreview()) await cancelSmartImportPreview();
+    if (importOwner && importOwner.hasPreview && importOwner.hasPreview()) {
+      await cancelSmartImportPreview();
+      if (intentEpoch !== stationSwitchIntentEpoch) return;
+    }
   }
   if (stationSwitchInFlight) {
-    // 切换互斥：并发选择以最近发起的目标为准，避免两个 PUT 乱序提交/渲染。
+    // 服务端切换请求已在途后拒绝第二个 PUT，并保持下拉与在途目标一致。
     updateGlobalNav({ activeStation: stationSwitchTarget });
     setStationSwitchStatus("warning", "站点切换进行中，请稍候再切换。");
     return;
@@ -981,6 +992,7 @@ async function switchActiveStation(name) {
     }
     // 服务端已是新站点；此后的渲染或数据刷新失败都不再回退站点归属，只提示手动刷新。
     try {
+      stationSettingsLoadEpoch += 1;
       renderStationSettings(response.settings);
       renderStationSwitcher(response.settings);
       setStationSwitchStatus("success", `已切换到站点 ${name}`);
@@ -989,9 +1001,14 @@ async function switchActiveStation(name) {
       setStationSwitchStatus("warning", `已切换到站点 ${name}，但界面刷新失败，请手动刷新页面。`);
     }
     if (typeof resetStationScopedUi === "function") resetStationScopedUi(name);
+    const stationListRefresh = loadStationList();
+    const operationLogRefresh = loadOperationLogs();
     const results = [await loadCurrentDashboard()];
+    const stationListReady = await stationListRefresh;
+    await operationLogRefresh;
     // null 表示被更新的切换作废（连续切站）；仅统计仍属本次切换的结果。
     const settled = results.filter((result) => result !== null);
+    if (!stationListReady) setStationSwitchStatus("warning", `已切换到站点 ${name}，但站点列表刷新失败，请手动刷新页面。`);
     if (settled.length && !settled.every(Boolean)) setStationSwitchStatus("warning", `已切换到站点 ${name}，但相关数据刷新失败，请手动刷新页面。`);
     // 只在新站点上下文准备完成后通知预览岛重新加载，避免将旧站点预览留在后台。
     if (results[0] !== null) {
@@ -1608,8 +1625,12 @@ function markStationSettingsDirty() {
 }
 
 function renderStationSettings(settings) {
+  // 新设置状态会让旧站点列表响应失效；先用已知站点目录更新“当前”标记，
+  // 随后再请求服务端的最新计数与活动状态。
+  stationListRequestEpoch += 1;
   stationSettings = settings || null;
   if (!stationSettings) return;
+  syncStationListActive(stationSettings.active_station || "");
   const density = stationSettings.density || {};
   const thresholds = stationSettings.thresholds || {};
   if (el("business-day-boundary")) el("business-day-boundary").value = stationSettings.business_day_boundary || "08:00";
@@ -1639,8 +1660,12 @@ function parsePaymentMapping(value) {
 }
 
 async function loadStationSettings() {
+  const requestEpoch = ++stationSettingsLoadEpoch;
   try {
     const payload = await fetchJson("/api/settings/station");
+    if (requestEpoch !== stationSettingsLoadEpoch) return Boolean(stationSettings && stationSettings.active_station);
+    // 丢弃其他较早发出的设置读取，避免其晚响应覆盖刚接受的状态。
+    stationSettingsLoadEpoch += 1;
     renderStationSettings(payload.settings);
     if (window.PetrolSupplementEditor && window.PetrolSupplementEditor.syncInitialStation) {
       window.PetrolSupplementEditor.syncInitialStation(stationSettings && stationSettings.active_station || "");
@@ -1649,6 +1674,7 @@ async function loadStationSettings() {
     await loadStationList();
     return true;
   } catch (error) {
+    if (requestEpoch !== stationSettingsLoadEpoch) return Boolean(stationSettings && stationSettings.active_station);
     const status = el("station-settings-status");
     if (status) status.textContent = `读取配置失败：${error.message}`;
     return Boolean(stationSettings && stationSettings.active_station);
@@ -1662,6 +1688,7 @@ function setStationManageStatus(text) {
 
 function renderStationManagement(rows) {
   const list = Array.isArray(rows) ? rows : [];
+  stationListSnapshot = list;
   const items = list.map((row) => ({
     name: row.station_name,
     active: Boolean(row.active),
@@ -1670,13 +1697,31 @@ function renderStationManagement(rows) {
   window.PetrolStationManagementList.render(items);
 }
 
+function syncStationListActive(activeStation) {
+  if (!Array.isArray(stationListSnapshot) || !stationListSnapshot.length) return;
+  renderStationManagement(stationListSnapshot.map((row) => ({
+    ...row,
+    active: row.station_name === activeStation,
+  })));
+}
+
 async function loadStationList() {
-  if (!el("station-manage-list")) return;
+  if (!el("station-manage-list")) return false;
+  const requestEpoch = ++stationListRequestEpoch;
   try {
     const payload = await fetchJson("/api/settings/stations");
-    renderStationManagement(payload.stations || []);
+    if (requestEpoch !== stationListRequestEpoch) return false;
+    const activeStation = stationSettings && stationSettings.active_station || "";
+    const stations = payload.stations || [];
+    renderStationManagement(stations.map((row) => ({
+      ...row,
+      active: activeStation ? row.station_name === activeStation : Boolean(row.active),
+    })));
+    return true;
   } catch (error) {
+    if (requestEpoch !== stationListRequestEpoch) return false;
     setStationManageStatus(`站点列表加载失败：${error.message}`);
+    return false;
   }
 }
 
@@ -1699,6 +1744,7 @@ async function addStation() {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ settings }),
   });
+  stationSettingsLoadEpoch += 1;
   renderStationSettings(response.settings);
   renderStationSwitcher(response.settings);
   if (input) input.value = "";
@@ -1712,6 +1758,7 @@ async function deleteStation(name) {
   if (!window.confirm(`确定删除站点「${name}」？仅删除配置，已有业务日数据的站点无法删除。`)) return;
   try {
     const response = await fetchJson(`/api/settings/stations/${encodeURIComponent(name)}`, { method: "DELETE" });
+    stationSettingsLoadEpoch += 1;
     renderStationSettings(response.settings);
     renderStationSwitcher(response.settings);
     setStationManageStatus(`已删除站点 ${name}。`);
@@ -1772,10 +1819,12 @@ async function saveStationSettings() {
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ settings }),
     });
+    stationSettingsLoadEpoch += 1;
     renderStationSettings(response.settings);
     const status = el("station-settings-status");
     if (status) status.textContent = "站点配置已保存；新边界仅影响此后新导入订单的业务日归属，已保存业务日和历史报表不变。";
     showToast("success", "站点配置已保存。");
+    await loadOperationLogs();
   } finally {
     stationSettingsSaving = false;
     updateGlobalNav({ stationSwitcherDisabled: false });
@@ -3286,13 +3335,73 @@ function resetAnalyticsForStationSwitch() {
 }
 
 async function loadOperationLogs() {
+  const requestEpoch = ++operationLogRequestEpoch;
   try {
     const payload = await fetchJson("/api/logs");
+    if (requestEpoch !== operationLogRequestEpoch) return;
     const logs = operationLogRows(payload);
-    window.PetrolOperationLog.render(logs.map((row, index) => ({ key: `${row.time || ""}-${index}`, title: row.action || row.title || "操作", detail: row.detail || row.time || "" })));
+    window.PetrolOperationLog.render(logs.map((row, index) => ({
+      key: `${row.time || ""}-${index}`,
+      title: operationLogTitle(row.action || row.title || "操作"),
+      detail: operationLogDetail(row),
+    })));
   } catch {
     // local log fallback
   }
+}
+
+function operationLogTitle(action) {
+  const titles = {
+    station_settings_saved: "修改站点业务配置",
+    station_switched: "切换当前站点",
+    station_directory_changed: "调整站点目录",
+  };
+  return titles[action] || action || "操作";
+}
+
+function auditFieldLabel(path) {
+  if (path === "business_day_boundary") return "业务日切点";
+  if (path.indexOf("payment_mapping.") === 0) return `支付渠道映射「${path.slice("payment_mapping.".length)}」`;
+  if (path.indexOf("density.") === 0) return `油品密度 ${path.slice("density.".length)}`;
+  if (path.indexOf("thresholds.") === 0) return `异常阈值 ${path.slice("thresholds.".length)}`;
+  if (path.indexOf("gun_map.gun_no.") === 0) return `油枪 ${path.slice("gun_map.gun_no.".length)} 油品`;
+  if (path.indexOf("tank_map.") === 0) return `油罐映射 ${path.slice("tank_map.".length)}`;
+  return path;
+}
+
+function auditValueText(value) {
+  if (value === null || value === undefined) return "（无）";
+  if (value === true) return "已配置";
+  if (value === false) return "未配置";
+  return typeof value === "object" ? JSON.stringify(value) : String(value);
+}
+
+function operationLogDetail(row) {
+  const detail = String(row.detail || row.time || "");
+  let data;
+  try {
+    data = JSON.parse(detail);
+  } catch {
+    return detail;
+  }
+  if (!data || typeof data !== "object") return detail;
+  if (data.schema === "station-switch-audit/v1") {
+    return `当前站点：${data.from_station} → ${data.to_station}`;
+  }
+  if (data.schema === "station-directory-audit/v1") {
+    const changes = [];
+    if (data.added && data.added.length) changes.push(`新增：${data.added.join("、")}`);
+    if (data.removed && data.removed.length) changes.push(`移除：${data.removed.join("、")}`);
+    return changes.join("；") || detail;
+  }
+  if (data.schema === "station-settings-audit/v1") {
+    const changes = Object.keys(data.changes || {}).sort().map((path) => {
+      const change = data.changes[path] || {};
+      return `${auditFieldLabel(path)}：${auditValueText(change.before)} → ${auditValueText(change.after)}`;
+    });
+    return `${data.station ? `站点 ${data.station}：` : ""}${changes.join("；")}` || detail;
+  }
+  return detail;
 }
 
 function shiftReportDeletionStatus(payload) {

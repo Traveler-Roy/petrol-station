@@ -1519,7 +1519,7 @@ def test_static_assets_bump_cache_buster_for_report_preview():
     assert html.count("v=20260905-audit-remediation1") == 1
     assert 'src="/report-preview.js?v=20260924-gap-a1"' in html
     assert html.count("v=20260914-customer-ops2") == 2
-    assert 'src="/app.js?v=20260924-gap-a1"' in html
+    assert 'src="/app.js?v=20260924-gap-abc1"' in html
     assert 'src="/supplement-editor.js?v=20260919-vue-supplement2"' in html
 
 

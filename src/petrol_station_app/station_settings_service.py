@@ -558,7 +558,11 @@ class StationSettingsService:
 
     save_for_station = create_next_version
 
-    def remove_station(self, station_name: str) -> dict[str, Any]:
+    def remove_station(
+        self,
+        station_name: str,
+        on_removed: Callable[[sqlite3.Connection, dict[str, Any]], None] | None = None,
+    ) -> dict[str, Any]:
         """Delete an empty, non-active station through the protected lifecycle path.
 
         Compatibility saves intentionally cannot remove a station.  The
@@ -584,9 +588,17 @@ class StationSettingsService:
             if len(repository.station_rows()) <= 1:
                 raise ValueError("至少保留一个站点。")
             repository.delete_station(name)
-            return self._compatibility_settings(repository, self._lookup_now())
+            settings = self._compatibility_settings(repository, self._lookup_now())
+            if on_removed is not None:
+                on_removed(connection, settings)
+            return settings
 
-    def save(self, payload: dict[str, Any], effective_at: str | None = None) -> dict[str, Any]:
+    def save(
+        self,
+        payload: dict[str, Any],
+        effective_at: str | None = None,
+        on_saved: Callable[[sqlite3.Connection, dict[str, Any]], None] | None = None,
+    ) -> dict[str, Any]:
         """Save the legacy full JSON shape without overwriting a config version."""
         normalized = validate_station_settings(payload)
         current = self._now()
@@ -602,6 +614,8 @@ class StationSettingsService:
                     repository.mark_reports_for_regeneration()
                     repository.bump_lifecycle_revision()
                 repository.save(normalized, current)
+                if on_saved is not None:
+                    on_saved(connection, normalized)
                 return normalized
 
             begin_immediate(connection)
@@ -663,4 +677,7 @@ class StationSettingsService:
                 repository.mark_reports_for_regeneration()
                 repository.bump_lifecycle_revision()
 
-            return self._compatibility_settings(repository, self._lookup_now())
+            settings = self._compatibility_settings(repository, self._lookup_now())
+            if on_saved is not None:
+                on_saved(connection, settings)
+            return settings
