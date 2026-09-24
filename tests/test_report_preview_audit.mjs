@@ -477,6 +477,87 @@ test('downloads fetch the file with station scope before creating a local blob l
   assert.deepEqual(revoked, ['blob:fake/1'], 'Blob URL 下载后必须清理');
 });
 
+test('preview download follows the selected report tab type', async () => {
+  const reportTypes = [
+    ['payment', 'payment_detail'],
+    ['sales', 'sales_daily'],
+    ['handover', 'shift_handover'],
+  ];
+  const files = reportTypes.map(([key, type]) => ({
+    type,
+    download_url: `/api/reports/download/${type}/${key}.xlsx`,
+    filename: `${key}.xlsx`,
+  }));
+  for (const [key, type] of reportTypes) {
+    const { api, calls } = harness(fixture(), async (url) => {
+      if (url === '/api/reports/generate') {
+        const body = { files };
+        return { ok: true, status: 200, statusText: 'OK', json: async () => structuredClone(body), text: async () => JSON.stringify(body), headers: new Headers({ 'content-type': 'application/json' }) };
+      }
+      if (url.startsWith('/api/reports/download/')) {
+        return { ok: true, status: 200, statusText: 'OK', text: async () => '', blob: async () => ({ size: 1 }), headers: new Headers({ 'content-type': 'application/octet-stream' }) };
+      }
+      return null;
+    });
+    await api.loadPreview('2026-06-25');
+    if (key !== 'payment') await api.switchReport(key);
+    await api.downloadPreview();
+    const downloaded = calls.filter((item) => item.url.startsWith('/api/reports/download/'));
+    assert.equal(downloaded.length, 1);
+    assert.equal(downloaded[0].url, `/api/reports/download/${type}/${key}.xlsx`);
+  }
+});
+
+test('preview download locks the visible report tab while its file is being generated', async () => {
+  let releaseGeneration;
+  let signalGenerationStarted;
+  const generationStarted = new Promise((resolve) => { signalGenerationStarted = resolve; });
+  const files = [
+    { type: 'payment_detail', download_url: '/api/reports/download/payment_detail/payment.xlsx', filename: 'payment.xlsx' },
+    { type: 'sales_daily', download_url: '/api/reports/download/sales_daily/sales.xlsx', filename: 'sales.xlsx' },
+    { type: 'shift_handover', download_url: '/api/reports/download/shift_handover/handover.xlsx', filename: 'handover.xlsx' },
+  ];
+  const { api, calls } = harness(fixture(), async (url) => {
+    if (url === '/api/reports/generate') {
+      signalGenerationStarted();
+      return new Promise((resolve) => { releaseGeneration = resolve; });
+    }
+    if (url.startsWith('/api/reports/download/')) {
+      return { ok: true, status: 200, statusText: 'OK', text: async () => '', blob: async () => ({ size: 1 }), headers: new Headers({ 'content-type': 'application/octet-stream' }) };
+    }
+    return null;
+  });
+  await api.loadPreview('2026-06-25');
+  const pending = api.downloadPreview();
+  await generationStarted;
+  await api.switchReport('sales');
+  assert.equal(api.activeReport.value, 'payment', 'the visible tab remains aligned with the pending download');
+  const body = { files };
+  releaseGeneration({ ok: true, status: 200, statusText: 'OK', json: async () => body, text: async () => JSON.stringify(body), headers: new Headers({ 'content-type': 'application/json' }) });
+  await pending;
+  const downloaded = calls.filter((item) => item.url.startsWith('/api/reports/download/'));
+  assert.equal(downloaded.length, 1);
+  assert.equal(downloaded[0].url, '/api/reports/download/payment_detail/payment.xlsx');
+});
+
+test('preview download never falls back to a file for another tab', async () => {
+  const body = { files: [{ type: 'payment_detail', download_url: '/api/reports/download/payment_detail/payment.xlsx', filename: 'payment.xlsx' }] };
+  const { api, calls } = harness(fixture(), async (url) => {
+    if (url === '/api/reports/generate') {
+      return { ok: true, status: 200, statusText: 'OK', json: async () => body, text: async () => JSON.stringify(body), headers: new Headers({ 'content-type': 'application/json' }) };
+    }
+    if (url.startsWith('/api/reports/download/')) {
+      return { ok: true, status: 200, statusText: 'OK', text: async () => '', blob: async () => ({ size: 1 }), headers: new Headers({ 'content-type': 'application/octet-stream' }) };
+    }
+    return null;
+  });
+  await api.loadPreview('2026-06-25');
+  await api.switchReport('sales');
+  await api.downloadPreview();
+  assert.equal(calls.some((item) => item.url.startsWith('/api/reports/download/')), false);
+  assert.equal(api.error.value, '当前预览报表没有可下载文件。');
+});
+
 test('revision conflict surfaces the backend 409 detail instead of a generic failure', async () => {
   const detail = { code: 'revision_conflict', message: '该记录已被其他会话修改。', current_revision: 3 };
   const { api } = harness(fixture(), async (url, options) => {

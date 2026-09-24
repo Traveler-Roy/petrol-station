@@ -25,6 +25,15 @@ def test_tabulator_license_is_included_with_preview_assets():
     assert "Oli Folkerd" in license_text
 
 
+def test_built_preview_downloads_the_selected_report_type():
+    bundle = (STATIC / "report-preview.js").read_text(encoding="utf-8")
+    assert 'const PREVIEW_DOWNLOAD_TYPES = {' in bundle
+    assert 'sales: "sales_daily"' in bundle
+    assert 'payment: "payment_detail"' in bundle
+    assert 'handover: "shift_handover"' in bundle
+    assert "activeReport.value !== reportKey" in bundle
+
+
 def test_preview_does_not_depend_on_removed_handsontable_assets():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     assert "handsontable" not in html.lower()

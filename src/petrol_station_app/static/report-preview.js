@@ -41279,6 +41279,11 @@ ${codeFrame}` : message);
         { key: "payment", title: "\u73ED\u7ED3\u6536\u6B3E\u660E\u7EC6" },
         { key: "handover", title: "\u6CB9\u4EA4\u63A5\u73ED\u8868" }
       ];
+      const PREVIEW_DOWNLOAD_TYPES = {
+        sales: "sales_daily",
+        payment: "payment_detail",
+        handover: "shift_handover"
+      };
       const reportTabs = REPORT_DEFS;
       const reportModel = computed2(() => {
         var _a;
@@ -41347,7 +41352,9 @@ ${codeFrame}` : message);
       const blocks = computed2(() => activeReportModel.value ? sections.value.map((section) => activeReportModel.value[section.blockKey]).filter(Boolean) : []);
       async function switchReport(reportKey) {
         var _a, _b;
+        if (busy.value) return;
         if (!await commitActiveEditor()) return;
+        if (busy.value) return;
         cellInputError.value = "";
         activeReport.value = reportKey;
         activeSection.value = ((_b = (_a = todayMode ? todaySectionsForReport(reportKey) : REPORT_SECTIONS[reportKey]) == null ? void 0 : _a[0]) == null ? void 0 : _b.key) || "summary";
@@ -42266,13 +42273,20 @@ ${codeFrame}` : message);
       async function downloadPreview() {
         if (!await commitActiveEditor()) return;
         if (!selectedDate.value) return;
+        const reportKey = activeReport.value;
+        const reportType = PREVIEW_DOWNLOAD_TYPES[reportKey];
+        if (!reportType) {
+          error.value = "\u5F53\u524D\u9884\u89C8\u6807\u7B7E\u6CA1\u6709\u5BF9\u5E94\u7684\u62A5\u8868\u7C7B\u578B\u3002";
+          return;
+        }
         busy.value = true;
         try {
           if (hasUnsaved.value) await persistChanges();
           const body = await postReport("preview");
-          const paymentFile = (body.files || []).find((item) => item.type === "payment_detail") || (body.files || [])[0];
-          if (!(paymentFile == null ? void 0 : paymentFile.download_url)) throw new Error("\u9884\u89C8\u62A5\u8868\u6CA1\u6709\u53EF\u4E0B\u8F7D\u6587\u4EF6\u3002");
-          await triggerDownload(paymentFile.download_url, paymentFile.filename);
+          if (activeReport.value !== reportKey) throw new Error("\u9884\u89C8\u6807\u7B7E\u5DF2\u53D8\u5316\uFF0C\u8BF7\u91CD\u65B0\u4E0B\u8F7D\u3002");
+          const previewFile = (body.files || []).find((item) => item.type === reportType);
+          if (!(previewFile == null ? void 0 : previewFile.download_url)) throw new Error("\u5F53\u524D\u9884\u89C8\u62A5\u8868\u6CA1\u6709\u53EF\u4E0B\u8F7D\u6587\u4EF6\u3002");
+          await triggerDownload(previewFile.download_url, previewFile.filename);
         } catch (caught) {
           error.value = (caught == null ? void 0 : caught.message) || "\u4E0B\u8F7D\u9884\u89C8\u7248\u5931\u8D25\u3002";
         } finally {

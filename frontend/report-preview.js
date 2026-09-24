@@ -445,6 +445,11 @@ const PreviewWorkbench = {
       { key: "payment", title: "班结收款明细" },
       { key: "handover", title: "油交接班表" },
     ];
+    const PREVIEW_DOWNLOAD_TYPES = {
+      sales: "sales_daily",
+      payment: "payment_detail",
+      handover: "shift_handover",
+    };
     const reportTabs = REPORT_DEFS;
     const reportModel = computed(() => payload.value?.[activeReport.value] || null);
     const activeReportModel = computed(() => reportModel.value);
@@ -508,7 +513,9 @@ const PreviewWorkbench = {
       ? sections.value.map((section) => activeReportModel.value[section.blockKey]).filter(Boolean)
       : []);
     async function switchReport(reportKey) {
+      if (busy.value) return;
       if (!(await commitActiveEditor())) return;
+      if (busy.value) return;
       cellInputError.value = "";
       activeReport.value = reportKey;
       activeSection.value = (todayMode ? todaySectionsForReport(reportKey) : REPORT_SECTIONS[reportKey])?.[0]?.key || "summary";
@@ -1289,13 +1296,20 @@ const PreviewWorkbench = {
     async function downloadPreview() {
       if (!(await commitActiveEditor())) return;
       if (!selectedDate.value) return;
+      const reportKey = activeReport.value;
+      const reportType = PREVIEW_DOWNLOAD_TYPES[reportKey];
+      if (!reportType) {
+        error.value = "当前预览标签没有对应的报表类型。";
+        return;
+      }
       busy.value = true;
       try {
         if (hasUnsaved.value) await persistChanges();
         const body = await postReport("preview");
-        const paymentFile = (body.files || []).find((item) => item.type === "payment_detail") || (body.files || [])[0];
-        if (!paymentFile?.download_url) throw new Error("预览报表没有可下载文件。");
-        await triggerDownload(paymentFile.download_url, paymentFile.filename);
+        if (activeReport.value !== reportKey) throw new Error("预览标签已变化，请重新下载。");
+        const previewFile = (body.files || []).find((item) => item.type === reportType);
+        if (!previewFile?.download_url) throw new Error("当前预览报表没有可下载文件。");
+        await triggerDownload(previewFile.download_url, previewFile.filename);
       } catch (caught) {
         error.value = caught?.message || "下载预览版失败。";
       } finally {
