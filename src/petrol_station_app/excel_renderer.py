@@ -11,6 +11,7 @@ from typing import Any
 
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+from openpyxl.worksheet.worksheet import Worksheet
 
 GREEN = "FF0F6B3D"
 DARK_GREEN = "FF0B3F2D"
@@ -105,8 +106,10 @@ def finish_sheet(ws, landscape: bool = True) -> None:
     ws.sheet_view.showGridLines = False
     ws.page_margins.left, ws.page_margins.right = 0.25, 0.25
     ws.page_margins.top, ws.page_margins.bottom = 0.45, 0.45
+    ws.page_setup.paperSize = Worksheet.PAPERSIZE_A4
     ws.page_setup.orientation = "landscape" if landscape else "portrait"
     ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = 1, 0
+    ws.sheet_properties.pageSetUpPr.fitToPage = True
 
 
 def save_workbook(workbook: Workbook, path: Path) -> Path:

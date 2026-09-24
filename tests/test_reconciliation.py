@@ -1,3 +1,5 @@
+import pytest
+
 from petrol_station_app.reconciliation import build_reconciliation
 
 
@@ -57,6 +59,28 @@ def test_reconciliation_flags_difference_between_order_and_meter_gross():
 
     item = next(entry for entry in result if entry["key"] == "shift_net_volume")
     assert item["difference"] == -4.09
+    assert item["status"] == "difference"
+
+
+@pytest.mark.parametrize(
+    "delta",
+    [
+        pytest.param(0.99, id="0.99L"),
+        pytest.param(1.00, id="1.00L"),
+        pytest.param(1.01, id="1.01L"),
+    ],
+)
+def test_current_order_vs_shift_volume_reconciliation_flags_each_one_liter_boundary(delta):
+    result = build_reconciliation(
+        {"total_volume_liters": 100.00, "fuel_receivable_amount": 0, "store_amount": 0},
+        {},
+        None,
+        None,
+        {"gun_total": {"volume": 100.00 + delta}, "guns": [{"gun_no": 1}]},
+    )
+
+    item = next(entry for entry in result if entry["key"] == "shift_net_volume")
+    assert item["difference"] == -delta
     assert item["status"] == "difference"
 
 
