@@ -2751,12 +2751,14 @@ function loadAnalyticsCustomers() {
           detail.appendChild(empty);
         }
       }
+      let selectedDefaultCustomer = false;
       if (items.length && !analyticsV2.selectedCustomerId) {
         PetrolAnalyticsUI.selectCustomer(analyticsV2, items[0].customer_id);
         analyticsV2.mobileDetailOpen = false;
+        selectedDefaultCustomer = true;
       }
       renderAnalyticsCustomers(payload);
-      if (items.length) loadAnalyticsCustomerDetail(analyticsV2.selectedCustomerId);
+      if (selectedDefaultCustomer) loadAnalyticsCustomerDetail(analyticsV2.selectedCustomerId);
     })
     .catch((error) => {
       if (analyticsIsAbort(error)) return;
@@ -2847,7 +2849,17 @@ function loadCustomerLookup() {
 function openCustomerDetailFromLookup(customerId) {
   if (!customerId) return;
   closeCustomerLookup();
-  selectAnalyticsCustomer(customerId);
+  const focusDetail = () => focusCustomerDetailPane();
+  const pending = selectAnalyticsCustomer(customerId);
+  if (pending && typeof pending.then === "function") pending.then(focusDetail, focusDetail);
+  else focusDetail();
+}
+
+function focusCustomerDetailPane() {
+  const pane = el("customer-detail-pane");
+  if (!pane || typeof pane.focus !== "function") return;
+  if (typeof pane.hasAttribute === "function" && !pane.hasAttribute("tabindex")) pane.setAttribute("tabindex", "-1");
+  pane.focus();
 }
 
 function closeCustomerPlatformAccounts() {
@@ -3334,7 +3346,7 @@ function selectAnalyticsCustomer(customerId) {
   if (analyticsCustomersPayload) renderAnalyticsCustomers(analyticsCustomersPayload);
   const selectedRow = Array.from(document.querySelectorAll("[data-analytics-customer-id]")).find((node) => node.dataset.analyticsCustomerId === String(customerId));
   if (selectedRow) selectedRow.scrollIntoView({ block: "nearest" });
-  loadAnalyticsCustomerDetail(customerId);
+  return loadAnalyticsCustomerDetail(customerId);
 }
 
 // 站点切换：中止在途请求并清空客户名单和详情。

@@ -34,6 +34,15 @@ function jsonResponse(body, status = 200) {
 }
 
 function harness({ query = '', responder = null, station = '甲站' } = {}) {
+  const focused = [];
+  const jumps = [];
+  const pane = {
+    hidden: false,
+    attrs: {},
+    setAttribute(name, value) { this.attrs[name] = value; },
+    hasAttribute(name) { return Object.prototype.hasOwnProperty.call(this.attrs, name); },
+    focus() { focused.push(this); },
+  };
   const elements = {
     'customer-lookup-panel': { hidden: false },
     'customer-lookup-backdrop': { hidden: false },
@@ -42,6 +51,7 @@ function harness({ query = '', responder = null, station = '甲站' } = {}) {
     'customer-lookup-status': { textContent: '' },
     'customer-lookup-error': { textContent: '', hidden: true },
     'customer-phone-lookup-open': { focus() {} },
+    'customer-detail-pane': pane,
   };
   const calls = [];
   const rendered = [];
@@ -73,12 +83,14 @@ function harness({ query = '', responder = null, station = '甲站' } = {}) {
   context.window.PetrolCustomerLookupResults = {
     clear() { clearCount += 1; },
   };
-  vm.runInContext(`${fetchJsonSource}\n${lookupSource}\nglobalThis.runCustomerLookup = loadCustomerLookup; globalThis.openCustomerLookup = openCustomerLookup; globalThis.closeCustomerLookup = closeCustomerLookup;`, context);
+  vm.runInContext(`${fetchJsonSource}\n${lookupSource}\nglobalThis.runCustomerLookup = loadCustomerLookup; globalThis.openCustomerLookup = openCustomerLookup; globalThis.closeCustomerLookup = closeCustomerLookup; globalThis.openCustomerDetailFromLookup = openCustomerDetailFromLookup;`, context);
   return {
     context,
     elements,
     calls,
     rendered,
+    focused,
+    jumps,
     get clearCount() { return clearCount; },
   };
 }
@@ -244,4 +256,81 @@ test('lookup result component jumps to customer detail only for selectable rows'
   assert.match(component.template, /<button v-if="item\.selectable" type="button"/);
   assert.match(component.template, /@click="activate\(item\)"/);
   assert.match(component.template, /<article v-else/);
+});
+
+test('lookup jump closes the panel, selects the customer, and moves focus to the detail pane', async () => {
+  const ui = harness();
+  ui.context.selectAnalyticsCustomer = (customerId) => { ui.jumps.push(customerId); return Promise.resolve(); };
+  ui.context.openCustomerDetailFromLookup('C-001');
+  await settle();
+  assert.deepEqual(ui.jumps, ['C-001']);
+  assert.equal(ui.elements['customer-lookup-panel'].hidden, true, 'jump closes the lookup panel');
+  assert.equal(ui.focused.length, 1, 'focus moves away from the lookup open button');
+  assert.equal(ui.focused[0], ui.elements['customer-detail-pane']);
+  assert.equal(ui.elements['customer-detail-pane'].attrs.tabindex, '-1', 'detail pane becomes focusable once');
+  ui.context.openCustomerDetailFromLookup('C-002');
+  await settle();
+  assert.equal(ui.elements['customer-detail-pane'].attrs.tabindex, '-1', 'tabindex is not rewritten on later jumps');
+});
+
+test('lookup jump focuses the detail pane immediately when selection needs no reload', () => {
+  const ui = harness();
+  ui.context.selectAnalyticsCustomer = (customerId) => { ui.jumps.push(customerId); return undefined; };
+  ui.context.openCustomerDetailFromLookup('C-001');
+  assert.deepEqual(ui.jumps, ['C-001']);
+  assert.equal(ui.focused.length, 1, 'pane focuses even when the detail is already loaded');
+});
+
+function listHarness({ responder } = {}) {
+  const detailLoads = [];
+  const listRenders = [];
+  const calls = [];
+  const context = vm.createContext({ window: {}, console });
+  vm.runInContext(analyticsSource, context);
+  context.analyticsV2 = context.PetrolAnalyticsUI.createState();
+  context.analyticsV2.actionType = 'repurchase';
+  context.el = () => null;
+  context.analyticsNode = (tag, className, text) => ({ tagName: tag, className: String(className || ''), textContent: String(text || ''), append() {}, appendChild() {} });
+  context.disposeCustomerDetailVue = () => {};
+  context.renderAnalyticsCustomerListMessage = () => {};
+  context.renderAnalyticsCustomersLoading = () => {};
+  context.renderAnalyticsCustomers = (payload) => { listRenders.push(payload); };
+  context.loadAnalyticsCustomerDetail = (customerId) => { detailLoads.push(customerId); };
+  context.analyticsBeginScope = (channel) => {
+    const token = context.PetrolAnalyticsUI.beginRequest(context.analyticsV2, channel);
+    return { token, options: {} };
+  };
+  context.fetchJson = (url, options) => {
+    calls.push({ url, options });
+    return responder ? responder(url, options) : Promise.resolve({ items: [], summary: {} });
+  };
+  context.analyticsIsAbort = () => false;
+  context.friendlyErrorMessage = (error) => error.message;
+  const listStart = appSource.indexOf('function loadAnalyticsCustomers() {');
+  const listEnd = appSource.indexOf('\nfunction renderCustomerLookupRows(', listStart);
+  assert.notEqual(listStart, -1, 'customer list loader must remain in the served app.js');
+  assert.notEqual(listEnd, -1, 'customer list loader boundary must be present');
+  vm.runInContext(`${appSource.slice(listStart, listEnd)}\nglobalThis.runLoadCustomers = loadAnalyticsCustomers;`, context);
+  return { context, calls, detailLoads, listRenders };
+}
+
+test('a late customer-list response keeps the lookup-selected customer and does not reload detail', async () => {
+  let resolveList;
+  const ui = listHarness({ responder: () => new Promise((resolve) => { resolveList = resolve; }) });
+  ui.context.runLoadCustomers();
+  assert.equal(ui.calls.length, 1);
+  ui.context.PetrolAnalyticsUI.selectCustomer(ui.context.analyticsV2, 'KH-001');
+  resolveList({ items: [{ customer_id: 'A' }, { customer_id: 'B' }], summary: { available: true, candidate_count: 2 } });
+  await settle();
+  assert.equal(ui.context.analyticsV2.selectedCustomerId, 'KH-001', 'late list response must not steal the lookup selection');
+  assert.deepEqual(ui.detailLoads, [], 'late list response must not abort and reissue the detail request');
+  assert.equal(ui.listRenders.length, 1, 'list still renders with the late response');
+});
+
+test('an empty selection still defaults to the first recommended customer and loads detail once', async () => {
+  const ui = listHarness({ responder: async () => ({ items: [{ customer_id: 'A' }, { customer_id: 'B' }], summary: {} }) });
+  ui.context.runLoadCustomers();
+  await settle();
+  assert.equal(ui.context.analyticsV2.selectedCustomerId, 'A');
+  assert.deepEqual(ui.detailLoads, ['A']);
 });
