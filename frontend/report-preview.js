@@ -980,6 +980,7 @@ const PreviewWorkbench = {
         const record = rowComponent.getData();
         if (record.__total) return;
         const element = classifiedRowHeaderElement(rowComponent);
+        if (!element) return;
         const rowIndex = record.__rowIndex;
         const insertButton = element.querySelector(".preview-row-insert-button");
         const removeButton = element.querySelector(".preview-row-remove-button");
@@ -1090,11 +1091,6 @@ const PreviewWorkbench = {
         }
         clearClassifiedRowOperationError();
       } catch (caught) {
-        const block = payload.value?.handover?.classified_block;
-        const table = block && gridInstances.get(block.title);
-        if (block && table && gridInstances.get(block.title) === table) {
-          try { await synchronizeClassifiedGrid(table, block); } catch { /* 保留原始行操作错误 */ }
-        }
         setClassifiedRowOperationError(`分类收款明细行操作失败：${caught?.message || "请重试。"}`);
       }
     }
@@ -1108,16 +1104,17 @@ const PreviewWorkbench = {
       const insertIndex = afterRow + 1;
       if (!(await commitActiveEditor())) return;
       const snapshot = captureClassifiedStructure(block);
-      block.rows.splice(insertIndex, 0, classifiedRowDescriptor(`new-${++nextRowId}`));
-      // Use the row as exposed by the reactive block array so its WeakMap ID
-      // matches the descriptor identity used again by later delete operations.
-      const insertedRow = block.rows[insertIndex];
-      const referenceData = block.rows[insertIndex + 1] || block.total_row;
-      const referenceRow = referenceData
-        ? table.getRows().find((item) => item.getData()?.id === rowId(referenceData))
-        : null;
-      const newRecord = classifiedGridRecord(insertedRow, insertIndex, block.rows.length);
+      let insertedRow;
       try {
+        block.rows.splice(insertIndex, 0, classifiedRowDescriptor(`new-${++nextRowId}`));
+        // Use the row as exposed by the reactive block array so its WeakMap ID
+        // matches the descriptor identity used again by later delete operations.
+        insertedRow = block.rows[insertIndex];
+        const referenceData = block.rows[insertIndex + 1] || block.total_row;
+        const referenceRow = referenceData
+          ? table.getRows().find((item) => item.getData()?.id === rowId(referenceData))
+          : null;
+        const newRecord = classifiedGridRecord(insertedRow, insertIndex, block.rows.length);
         if (referenceRow) await table.addRow(newRecord, true, referenceRow);
         else await table.addRow(newRecord, false);
         syncClassifiedDescriptorIndexes(block, insertedRow);
@@ -1130,9 +1127,12 @@ const PreviewWorkbench = {
       }
       classifiedSelectedRow.value = insertIndex;
       try {
-        selectGridRow(table, insertIndex);
         const addedComponent = table.getRows().find((item) => item.getData()?.id === rowId(insertedRow));
-        await addedComponent?.scrollTo?.("nearest", false);
+        if (!addedComponent) throw new Error("新行未出现在表格中。");
+        if (typeof addedComponent.scrollTo !== "function") throw new Error("新行无法滚动定位。");
+        selectGridRow(table, insertIndex);
+        await addedComponent.scrollTo("nearest", false);
+        if (!addedComponent.getElement?.()) throw new Error("新行未出现在表格中。");
         focusClassifiedGrid(table, insertIndex);
         return { completed: true, kind: "add" };
       } catch (locationError) {
@@ -1166,6 +1166,9 @@ const PreviewWorkbench = {
       }
       classifiedSelectedRow.value = nextSelected;
       try {
+        const adjacentId = rowId(block.rows[nextSelected]);
+        const adjacentComponent = table.getRows().find((item) => item.getData()?.id === adjacentId);
+        if (!adjacentComponent?.getElement?.()) throw new Error("相邻行未出现在表格中。");
         selectGridRow(table, nextSelected);
         focusClassifiedGrid(table, nextSelected);
         return { completed: true, kind: "remove" };
