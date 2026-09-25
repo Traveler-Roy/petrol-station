@@ -266,11 +266,15 @@ test('classified structural failures roll back and the live table is resynchroni
   await metadataHarness.api.switchSection('classified');
   const metadataOptions = { rejectUpdate: new Error('metadata update rejected') };
   const metadataTable = installClassifiedGrid(metadataHarness.api, metadataOptions);
+  const metadataReplaceData = metadataTable.replaceData.bind(metadataTable);
+  let metadataResyncs = 0;
+  metadataTable.replaceData = (rows) => { metadataResyncs += 1; return metadataReplaceData(rows); };
   const metadataBlock = metadataHarness.api.activeBlock.value;
   const originalKeys = Array.from(metadataBlock.rows, (row) => row[0].key);
   await metadataHarness.api.addClassifiedRow();
   assert.equal(metadataBlock.rows.length, 3);
   assert.equal(metadataTable.getRows().length, 4);
+  assert.equal(metadataResyncs, 1);
   assert.deepEqual(Array.from(metadataBlock.rows, (row) => row[0].key), originalKeys);
   assert.equal(metadataHarness.api.changes.value.some((change) => change.key === 'classified.structure'), false);
   assert.match(metadataHarness.api.error.value, /metadata update rejected/);
@@ -315,6 +319,49 @@ test('classified structural failures roll back and the live table is resynchroni
   otherErrorHarness.api.error.value = '保存业务错误';
   await otherErrorHarness.api.addClassifiedRow();
   assert.equal(otherErrorHarness.api.error.value, '保存业务错误');
+});
+test('missing target rows and elements are reported after a completed row operation', async () => {
+  async function readyGrid() {
+    const { api } = harness(fixture());
+    await api.loadPreview('2026-06-25');
+    await api.switchReport('handover');
+    await api.switchSection('classified');
+    return { api, table: installClassifiedGrid(api) };
+  }
+
+  const missingNewRow = await readyGrid();
+  missingNewRow.table.addRow = () => Promise.resolve();
+  await missingNewRow.api.addClassifiedRow();
+  assert.equal(missingNewRow.api.activeBlock.value.rows.length, 4);
+  assert.match(missingNewRow.api.error.value, /已新增，但无法定位到新行.*新行未出现在表格中/);
+  assert.doesNotMatch(missingNewRow.api.error.value, /行操作失败/);
+
+  const missingAdjacentElement = await readyGrid();
+  const block = missingAdjacentElement.api.activeBlock.value;
+  const adjacentId = missingAdjacentElement.api.rowId(block.rows[2]);
+  const originalDelete = missingAdjacentElement.table.deleteRow.bind(missingAdjacentElement.table);
+  missingAdjacentElement.table.deleteRow = async (id) => {
+    await originalDelete(id);
+    missingAdjacentElement.table.getRows()
+      .find((row) => row.getData().id === adjacentId).getElement = () => null;
+  };
+  missingAdjacentElement.api.classifiedSelectedRow.value = 1;
+  await missingAdjacentElement.api.removeClassifiedRow();
+  assert.equal(block.rows.length, 2);
+  assert.match(missingAdjacentElement.api.error.value, /已删除，但无法定位到相邻行.*相邻行未出现在表格中/);
+  assert.doesNotMatch(missingAdjacentElement.api.error.value, /行操作失败/);
+
+  const missingAdjacentRow = await readyGrid();
+  const adjacentRowId = missingAdjacentRow.api.rowId(missingAdjacentRow.api.activeBlock.value.rows[2]);
+  const deleteRow = missingAdjacentRow.table.deleteRow.bind(missingAdjacentRow.table);
+  missingAdjacentRow.table.deleteRow = async (id) => {
+    await deleteRow(id);
+    await deleteRow(adjacentRowId);
+  };
+  missingAdjacentRow.api.classifiedSelectedRow.value = 1;
+  await missingAdjacentRow.api.removeClassifiedRow();
+  assert.equal(missingAdjacentRow.api.activeBlock.value.rows.length, 2);
+  assert.match(missingAdjacentRow.api.error.value, /已删除，但无法定位到相邻行.*相邻行未出现在表格中/);
 });
 test('end insertion keeps existing descriptor indexes and active editor commits before switching report', async () => {
   const { api } = harness(fixture()); await api.loadPreview('2026-06-25');
@@ -471,7 +518,6 @@ test('classified row structure changes keep one Tabulator and update rows in pla
   assert.match(rowOperations, /table\.deleteRow\(/);
   assert.match(rowOperations, /await updateClassifiedGridMetadata\(table, block\)/);
   assert.match(rowOperations, /syncClassifiedDescriptorIndexes\(block/);
-  assert.match(rowOperations, /await addedComponent\?\.scrollTo\?\.\("nearest", false\)/);
   assert.doesNotMatch(rowOperations, /stopGrids\(\)|renderBlocks\(\)|window\.scrollTo/);
 });
 test('report and section navigation live in the persistent preview header', () => {
