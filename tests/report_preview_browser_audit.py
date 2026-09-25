@@ -369,6 +369,13 @@ def main():
                     f'[tabulator-field="c{column}"]'
                 )
 
+            def active_row_is_attached():
+                return page.evaluate("""() => {
+                  const table = document.querySelector('#report-preview-app .tabulator');
+                  const row = document.getElementById(table?.getAttribute('aria-activedescendant'));
+                  return Boolean(row?.isConnected && table?.contains(row));
+                }""")
+
             # Row mutation keeps Tabulator's root and the current horizontal position.
             insert_button = page.get_by_role("button", name="在第 1 行下方插入新价档", exact=True)
             insert_button.evaluate("element => element.scrollIntoView({ block: 'center' })")
@@ -410,6 +417,7 @@ def main():
             assert page.evaluate("window.__classifiedTableRoot === document.querySelector('#report-preview-app .tabulator')")
             assert page.evaluate("document.activeElement?.getAttribute('aria-label')") == "分类收款明细，第 2 行已选中"
             assert page.evaluate("Boolean(document.getElementById(document.activeElement?.getAttribute('aria-activedescendant'))?.classList.contains('preview-grid-active-row'))")
+            assert active_row_is_attached()
             assert value(0, 1).inner_text() == "7.00"
             assert value(2, 1).inner_text() == "8.00"
             assert value(4, 5).inner_text() == "300.00"
@@ -434,6 +442,7 @@ def main():
             assert page.evaluate("window.__classifiedTableRoot === document.querySelector('#report-preview-app .tabulator')")
             assert page.evaluate("document.activeElement?.getAttribute('aria-label')") == "分类收款明细，第 2 行已选中"
             assert page.evaluate("Boolean(document.getElementById(document.activeElement?.getAttribute('aria-activedescendant'))?.classList.contains('preview-grid-active-row'))")
+            assert active_row_is_attached()
             assert value(1, 1).inner_text() == "8.00"
             assert value(2, 1).inner_text() == "9.00"
             assert value(3, 5).inner_text() == "300.00"
