@@ -302,7 +302,7 @@ function registerDraftGuard() {
     unregisterDraftGuard?.();
     unregisterDraftGuard = bridge.registerDraftGuard(guardNavigation, {
       owner: "supplement-editor",
-      scope: "history-corrections",
+      scope: "history",
       isActive: isSupplementEditorActive,
     });
     registeredBridge = bridge;

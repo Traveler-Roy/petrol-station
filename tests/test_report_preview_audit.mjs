@@ -5,7 +5,7 @@ import test from 'node:test';
 
 const source = readFileSync(new URL('../frontend/report-preview.js', import.meta.url), 'utf8');
 const apiSource = readFileSync(new URL('../frontend/api.js', import.meta.url), 'utf8');
-function harness(data, responder, bridgeOverrides = {}) {
+function harness(data, responder, bridgeOverrides = {}, todayMode = false) {
   const listeners = new Map();
   const requests = [];
   const calls = [];
@@ -62,8 +62,8 @@ function harness(data, responder, bridgeOverrides = {}) {
     fetch: baseFetch,
   });
   vm.runInContext(apiSource, context);
-  let code = source.replace(/^import .*;\n/gm, '').replace('todayMode, actionsOpen, activeBlock,', 'findCell, editableValues, recomputeDerived, updateChange, baselineValues, gridInstances, rowId, insertClassifiedRowAfter, removeClassifiedRowAt, commitActiveEditor, persistChanges, guardNavigation, nonOilAmounts, nonOilRequirement, nonOilTotal, openNonOilEditor, saveNonOilFromSummary, showNonOilSummaryEditor, todayMode, actionsOpen, activeBlock,');
-  code += '\nglobalThis.api = PreviewWorkbench.setup({ todayMode: false });';
+  let code = source.replace(/^import .*;\n/gm, '').replace('todayMode, actionsOpen, activeBlock,', 'findCell, editableValues, recomputeDerived, updateChange, baselineValues, gridInstances, rowId, insertClassifiedRowAfter, removeClassifiedRowAt, removeClassifiedRow, commitActiveEditor, persistChanges, guardNavigation, nonOilAmounts, nonOilRequirement, nonOilTotal, openNonOilEditor, saveNonOilFromSummary, showNonOilSummaryEditor, todayMode, actionsOpen, activeBlock,');
+  code += `\nglobalThis.api = PreviewWorkbench.setup({ todayMode: ${todayMode ? 'true' : 'false'} });`;
   vm.runInContext(code, context);
   return { api: window.api ?? context.api, requests, calls, revoked, clicked, context, window };
 }
@@ -110,7 +110,7 @@ function fixture() {
     handover: { classified_block: { title: 'classified', headers: Array(15).fill('值'), rows: [0, 1, 2].map(classifiedFixtureRow), total_row: Array.from({ length: 15 }, () => cell(null, 0)) } },
   };
 }
-function installClassifiedGrid(api) {
+function installClassifiedGrid(api, options = {}) {
   const block = api.payload.value.handover.classified_block;
   const classSet = () => {
     const values = new Set();
@@ -131,7 +131,10 @@ function installClassifiedGrid(api) {
       getData() { return this.data; },
       getElement() { return element; },
       update(patch) { Object.assign(this.data, patch); return Promise.resolve(); },
-      scrollTo(position, ifVisible) { element.lastScrollTo = { position, ifVisible }; return Promise.resolve(); },
+      scrollTo(position, ifVisible) {
+        element.lastScrollTo = { position, ifVisible };
+        return options.rejectScrollTo ? Promise.reject(options.rejectScrollTo) : Promise.resolve();
+      },
     };
   };
   const table = {
@@ -146,6 +149,10 @@ function installClassifiedGrid(api) {
     },
     deleteRow(id) {
       this.rows = this.rows.filter((row) => row.getData().id !== id);
+      return Promise.resolve();
+    },
+    replaceData(data) {
+      this.rows = data.map(makeRow);
       return Promise.resolve();
     },
     destroy() { this.destroyed = true; },
@@ -214,6 +221,46 @@ test('classified row insertion uses Tabulator row APIs and reindexes moved descr
   assert.equal(table.getRows()[1].getElement().lastScrollTo.ifVisible, false);
   assert.equal(api.classifiedSelectedRow.value, 1);
   assert.equal(api.changes.value.some((change) => change.key === 'classified.structure'), true);
+});
+test('report and today workbenches use distinct accessible row IDs', () => {
+  const report = harness(fixture()).api;
+  const today = harness(fixture(), undefined, {}, true).api;
+  assert.match(report.rowId([]), /^report-preview-preview-row-/);
+  assert.match(today.rowId([]), /^today-workbench-preview-row-/);
+});
+test('classified row API rejections are handled and the live table is resynchronized', async () => {
+  const addHarness = harness(fixture());
+  await addHarness.api.loadPreview('2026-06-25');
+  await addHarness.api.switchReport('handover');
+  await addHarness.api.switchSection('classified');
+  const addTable = installClassifiedGrid(addHarness.api);
+  addTable.addRow = () => Promise.reject(new Error('addRow rejected'));
+  await addHarness.api.addClassifiedRow();
+  assert.equal(addHarness.api.activeBlock.value.rows.length, 3);
+  assert.equal(addTable.getRows().length, 4);
+  assert.match(addHarness.api.error.value, /addRow rejected/);
+
+  const deleteHarness = harness(fixture());
+  await deleteHarness.api.loadPreview('2026-06-25');
+  await deleteHarness.api.switchReport('handover');
+  await deleteHarness.api.switchSection('classified');
+  const deleteTable = installClassifiedGrid(deleteHarness.api);
+  deleteHarness.api.classifiedSelectedRow.value = 0;
+  deleteTable.deleteRow = () => Promise.reject(new Error('deleteRow rejected'));
+  await deleteHarness.api.removeClassifiedRow();
+  assert.equal(deleteHarness.api.activeBlock.value.rows.length, 3);
+  assert.equal(deleteTable.getRows().length, 4);
+  assert.match(deleteHarness.api.error.value, /deleteRow rejected/);
+
+  const scrollHarness = harness(fixture());
+  await scrollHarness.api.loadPreview('2026-06-25');
+  await scrollHarness.api.switchReport('handover');
+  await scrollHarness.api.switchSection('classified');
+  const scrollTable = installClassifiedGrid(scrollHarness.api, { rejectScrollTo: new Error('scrollTo rejected') });
+  await scrollHarness.api.addClassifiedRow();
+  assert.equal(scrollHarness.api.activeBlock.value.rows.length, 4);
+  assert.equal(scrollTable.getRows().length, 5);
+  assert.match(scrollHarness.api.error.value, /scrollTo rejected/);
 });
 test('end insertion keeps existing descriptor indexes and active editor commits before switching report', async () => {
   const { api } = harness(fixture()); await api.loadPreview('2026-06-25');

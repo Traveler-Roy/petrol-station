@@ -381,7 +381,8 @@ const PreviewWorkbench = {
     let nextRowId = 0;
     const rowIds = new WeakMap();
     function rowId(row) {
-      if (!rowIds.has(row)) rowIds.set(row, `preview-row-${++nextRowId}`);
+      const mountPrefix = todayMode ? "today-workbench" : "report-preview";
+      if (!rowIds.has(row)) rowIds.set(row, `${mountPrefix}-preview-row-${++nextRowId}`);
       return rowIds.get(row);
     }
     function allBlocks() {
@@ -448,7 +449,7 @@ const PreviewWorkbench = {
       unregisterDraftGuard?.();
       unregisterDraftGuard = bridge.registerDraftGuard(guardNavigation, {
         owner: todayMode ? "today-workbench" : "report-preview-workbench",
-        scope: todayMode ? "today-workflow" : "report-preview",
+        scope: todayMode ? "today" : "report-preview",
         isActive: () => isEditorMountActive(todayMode ? "today-handover-app" : "report-preview-app"),
       });
       registeredDraftBridge = bridge;
@@ -1007,7 +1008,7 @@ const PreviewWorkbench = {
       if (!element) return;
       const rowElement = row?.getElement();
       if (rowElement) {
-        rowElement.id = `preview-${row.getData().id}`;
+        rowElement.id = row.getData().id;
         element.setAttribute("aria-activedescendant", rowElement.id);
       }
       element.setAttribute("aria-label", `分类收款明细，第 ${rowIndex + 1} 行已选中`);
@@ -1031,6 +1032,28 @@ const PreviewWorkbench = {
       });
       await Promise.all(updates);
     }
+    async function synchronizeClassifiedGrid(table, block) {
+      const rows = classifiedGridRecords(block);
+      if (typeof table.replaceData === "function") await table.replaceData(rows);
+      else if (typeof table.setData === "function") await table.setData(rows);
+      await updateClassifiedGridMetadata(table, block);
+      syncClassifiedRowHeaders(table);
+      const selectedRow = Math.max(0, Math.min(classifiedSelectedRow.value, block.rows.length - 1));
+      selectGridRow(table, selectedRow);
+      focusClassifiedGrid(table, selectedRow);
+    }
+    async function runClassifiedRowOperation(operation) {
+      try {
+        await operation();
+      } catch (caught) {
+        const block = payload.value?.handover?.classified_block;
+        const table = block && gridInstances.get(block.title);
+        if (block && table && gridInstances.get(block.title) === table) {
+          try { await synchronizeClassifiedGrid(table, block); } catch { /* 保留原始行操作错误 */ }
+        }
+        error.value = `分类收款明细行操作失败：${caught?.message || "请重试。"}`;
+      }
+    }
     async function insertClassifiedRowAfter(rowIndex) {
       const block = payload.value?.handover?.classified_block;
       const table = block && gridInstances.get(block.title);
@@ -1041,16 +1064,24 @@ const PreviewWorkbench = {
       const insertIndex = afterRow + 1;
       if (!(await commitActiveEditor())) return;
       block.rows.splice(insertIndex, 0, classifiedRowDescriptor(`new-${++nextRowId}`));
+      // Use the row as exposed by the reactive block array so its WeakMap ID
+      // matches the descriptor identity used again by later delete operations.
       const insertedRow = block.rows[insertIndex];
-      syncClassifiedDescriptorIndexes(block, insertedRow);
-      markClassifiedStructureChange(insertIndex < block.rows.length - 1 ? `已在第 ${afterRow + 1} 行下方插入价档` : "已在末尾新增价档");
-      recomputeClassifiedModel();
       const referenceData = block.rows[insertIndex + 1] || block.total_row;
       const referenceRow = referenceData
         ? table.getRows().find((item) => item.getData()?.id === rowId(referenceData))
         : null;
-      if (referenceRow) await table.addRow(classifiedGridRecord(insertedRow, insertIndex, block.rows.length), true, referenceRow);
-      else await table.addRow(classifiedGridRecord(insertedRow, insertIndex, block.rows.length), false);
+      const newRecord = classifiedGridRecord(insertedRow, insertIndex, block.rows.length);
+      try {
+        if (referenceRow) await table.addRow(newRecord, true, referenceRow);
+        else await table.addRow(newRecord, false);
+      } catch (caught) {
+        block.rows.splice(insertIndex, 1);
+        throw caught;
+      }
+      syncClassifiedDescriptorIndexes(block, insertedRow);
+      markClassifiedStructureChange(insertIndex < block.rows.length - 1 ? `已在第 ${afterRow + 1} 行下方插入价档` : "已在末尾新增价档");
+      recomputeClassifiedModel();
       await updateClassifiedGridMetadata(table, block);
       syncClassifiedRowHeaders(table);
       classifiedSelectedRow.value = insertIndex;
@@ -1061,7 +1092,7 @@ const PreviewWorkbench = {
     }
     function addClassifiedRow() {
       const rows = payload.value?.handover?.classified_block?.rows || [];
-      return insertClassifiedRowAfter(rows.length - 1);
+      return runClassifiedRowOperation(() => insertClassifiedRowAfter(rows.length - 1));
     }
     async function removeClassifiedRowAt(row) {
       const block = payload.value?.handover?.classified_block;
@@ -1070,12 +1101,11 @@ const PreviewWorkbench = {
       if (block.rows.length <= 1) { error.value = "分类收款明细至少需要保留一行。"; return; }
       if (!(await commitActiveEditor())) return;
       const removedRow = block.rows[row];
-      const deleteRow = table.deleteRow(rowId(removedRow));
+      await table.deleteRow(rowId(removedRow));
       block.rows.splice(row, 1);
       syncClassifiedDescriptorIndexes(block);
       const nextSelected = Math.min(row, block.rows.length - 1);
       markClassifiedStructureChange(`已删除第 ${row + 1} 行价档`);
-      await deleteRow;
       recomputeClassifiedModel();
       await updateClassifiedGridMetadata(table, block);
       syncClassifiedRowHeaders(table);
@@ -1084,7 +1114,7 @@ const PreviewWorkbench = {
       focusClassifiedGrid(table, nextSelected);
     }
     function removeClassifiedRow() {
-      return removeClassifiedRowAt(classifiedSelectedRow.value);
+      return runClassifiedRowOperation(() => removeClassifiedRowAt(classifiedSelectedRow.value));
     }
     function classifiedRowsPayload() {
       const rows = payload.value?.handover?.classified_block?.rows || [];
@@ -2062,7 +2092,7 @@ const PreviewWorkbench = {
         button.addEventListener("click", (event) => {
           event.preventDefault();
           event.stopPropagation();
-          insertClassifiedRowAfter(cell.getRow().getData().__rowIndex);
+          runClassifiedRowOperation(() => insertClassifiedRowAfter(cell.getRow().getData().__rowIndex));
         });
         const removeButton = document.createElement("button");
         removeButton.type = "button";
@@ -2079,7 +2109,7 @@ const PreviewWorkbench = {
         removeButton.addEventListener("click", (event) => {
           event.preventDefault();
           event.stopPropagation();
-          if (!removeButton.disabled) removeClassifiedRowAt(cell.getRow().getData().__rowIndex);
+          if (!removeButton.disabled) runClassifiedRowOperation(() => removeClassifiedRowAt(cell.getRow().getData().__rowIndex));
         });
         const number = document.createElement("span");
         number.className = "preview-row-number";

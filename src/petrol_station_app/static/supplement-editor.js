@@ -302,7 +302,7 @@ var PetrolSupplementEditorBundle = (() => {
       unregisterDraftGuard == null ? void 0 : unregisterDraftGuard();
       unregisterDraftGuard = bridge.registerDraftGuard(guardNavigation, {
         owner: "supplement-editor",
-        scope: "history-corrections",
+        scope: "history",
         isActive: isSupplementEditorActive
       });
       registeredBridge = bridge;

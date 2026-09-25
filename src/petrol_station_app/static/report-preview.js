@@ -41211,7 +41211,8 @@ ${codeFrame}` : message);
       let nextRowId = 0;
       const rowIds = /* @__PURE__ */ new WeakMap();
       function rowId(row) {
-        if (!rowIds.has(row)) rowIds.set(row, `preview-row-${++nextRowId}`);
+        const mountPrefix = todayMode ? "today-workbench" : "report-preview";
+        if (!rowIds.has(row)) rowIds.set(row, `${mountPrefix}-preview-row-${++nextRowId}`);
         return rowIds.get(row);
       }
       function allBlocks() {
@@ -41278,7 +41279,7 @@ ${codeFrame}` : message);
         unregisterDraftGuard == null ? void 0 : unregisterDraftGuard();
         unregisterDraftGuard = bridge.registerDraftGuard(guardNavigation, {
           owner: todayMode ? "today-workbench" : "report-preview-workbench",
-          scope: todayMode ? "today-workflow" : "report-preview",
+          scope: todayMode ? "today" : "report-preview",
           isActive: () => isEditorMountActive(todayMode ? "today-handover-app" : "report-preview-app")
         });
         registeredDraftBridge = bridge;
@@ -41940,7 +41941,7 @@ ${codeFrame}` : message);
         if (!element) return;
         const rowElement = row == null ? void 0 : row.getElement();
         if (rowElement) {
-          rowElement.id = `preview-${row.getData().id}`;
+          rowElement.id = row.getData().id;
           element.setAttribute("aria-activedescendant", rowElement.id);
         }
         element.setAttribute("aria-label", `\u5206\u7C7B\u6536\u6B3E\u660E\u7EC6\uFF0C\u7B2C ${rowIndex + 1} \u884C\u5DF2\u9009\u4E2D`);
@@ -41970,6 +41971,32 @@ ${codeFrame}` : message);
         });
         await Promise.all(updates);
       }
+      async function synchronizeClassifiedGrid(table, block) {
+        const rows2 = classifiedGridRecords(block);
+        if (typeof table.replaceData === "function") await table.replaceData(rows2);
+        else if (typeof table.setData === "function") await table.setData(rows2);
+        await updateClassifiedGridMetadata(table, block);
+        syncClassifiedRowHeaders(table);
+        const selectedRow = Math.max(0, Math.min(classifiedSelectedRow.value, block.rows.length - 1));
+        selectGridRow(table, selectedRow);
+        focusClassifiedGrid(table, selectedRow);
+      }
+      async function runClassifiedRowOperation(operation) {
+        var _a, _b;
+        try {
+          await operation();
+        } catch (caught) {
+          const block = (_b = (_a = payload.value) == null ? void 0 : _a.handover) == null ? void 0 : _b.classified_block;
+          const table = block && gridInstances.get(block.title);
+          if (block && table && gridInstances.get(block.title) === table) {
+            try {
+              await synchronizeClassifiedGrid(table, block);
+            } catch (e) {
+            }
+          }
+          error.value = `\u5206\u7C7B\u6536\u6B3E\u660E\u7EC6\u884C\u64CD\u4F5C\u5931\u8D25\uFF1A${(caught == null ? void 0 : caught.message) || "\u8BF7\u91CD\u8BD5\u3002"}`;
+        }
+      }
       async function insertClassifiedRowAfter(rowIndex) {
         var _a, _b, _c;
         const block = (_b = (_a = payload.value) == null ? void 0 : _a.handover) == null ? void 0 : _b.classified_block;
@@ -41980,16 +42007,22 @@ ${codeFrame}` : message);
         if (!await commitActiveEditor()) return;
         block.rows.splice(insertIndex, 0, classifiedRowDescriptor(`new-${++nextRowId}`));
         const insertedRow = block.rows[insertIndex];
-        syncClassifiedDescriptorIndexes(block, insertedRow);
-        markClassifiedStructureChange(insertIndex < block.rows.length - 1 ? `\u5DF2\u5728\u7B2C ${afterRow + 1} \u884C\u4E0B\u65B9\u63D2\u5165\u4EF7\u6863` : "\u5DF2\u5728\u672B\u5C3E\u65B0\u589E\u4EF7\u6863");
-        recomputeClassifiedModel();
         const referenceData = block.rows[insertIndex + 1] || block.total_row;
         const referenceRow = referenceData ? table.getRows().find((item) => {
           var _a2;
           return ((_a2 = item.getData()) == null ? void 0 : _a2.id) === rowId(referenceData);
         }) : null;
-        if (referenceRow) await table.addRow(classifiedGridRecord(insertedRow, insertIndex, block.rows.length), true, referenceRow);
-        else await table.addRow(classifiedGridRecord(insertedRow, insertIndex, block.rows.length), false);
+        const newRecord = classifiedGridRecord(insertedRow, insertIndex, block.rows.length);
+        try {
+          if (referenceRow) await table.addRow(newRecord, true, referenceRow);
+          else await table.addRow(newRecord, false);
+        } catch (caught) {
+          block.rows.splice(insertIndex, 1);
+          throw caught;
+        }
+        syncClassifiedDescriptorIndexes(block, insertedRow);
+        markClassifiedStructureChange(insertIndex < block.rows.length - 1 ? `\u5DF2\u5728\u7B2C ${afterRow + 1} \u884C\u4E0B\u65B9\u63D2\u5165\u4EF7\u6863` : "\u5DF2\u5728\u672B\u5C3E\u65B0\u589E\u4EF7\u6863");
+        recomputeClassifiedModel();
         await updateClassifiedGridMetadata(table, block);
         syncClassifiedRowHeaders(table);
         classifiedSelectedRow.value = insertIndex;
@@ -42004,7 +42037,7 @@ ${codeFrame}` : message);
       function addClassifiedRow() {
         var _a, _b, _c;
         const rows2 = ((_c = (_b = (_a = payload.value) == null ? void 0 : _a.handover) == null ? void 0 : _b.classified_block) == null ? void 0 : _c.rows) || [];
-        return insertClassifiedRowAfter(rows2.length - 1);
+        return runClassifiedRowOperation(() => insertClassifiedRowAfter(rows2.length - 1));
       }
       async function removeClassifiedRowAt(row) {
         var _a, _b;
@@ -42017,12 +42050,11 @@ ${codeFrame}` : message);
         }
         if (!await commitActiveEditor()) return;
         const removedRow = block.rows[row];
-        const deleteRow = table.deleteRow(rowId(removedRow));
+        await table.deleteRow(rowId(removedRow));
         block.rows.splice(row, 1);
         syncClassifiedDescriptorIndexes(block);
         const nextSelected = Math.min(row, block.rows.length - 1);
         markClassifiedStructureChange(`\u5DF2\u5220\u9664\u7B2C ${row + 1} \u884C\u4EF7\u6863`);
-        await deleteRow;
         recomputeClassifiedModel();
         await updateClassifiedGridMetadata(table, block);
         syncClassifiedRowHeaders(table);
@@ -42031,7 +42063,7 @@ ${codeFrame}` : message);
         focusClassifiedGrid(table, nextSelected);
       }
       function removeClassifiedRow() {
-        return removeClassifiedRowAt(classifiedSelectedRow.value);
+        return runClassifiedRowOperation(() => removeClassifiedRowAt(classifiedSelectedRow.value));
       }
       function classifiedRowsPayload() {
         var _a, _b, _c;
@@ -43097,7 +43129,7 @@ ${codeFrame}` : message);
           button.addEventListener("click", (event) => {
             event.preventDefault();
             event.stopPropagation();
-            insertClassifiedRowAfter(cell.getRow().getData().__rowIndex);
+            runClassifiedRowOperation(() => insertClassifiedRowAfter(cell.getRow().getData().__rowIndex));
           });
           const removeButton = document.createElement("button");
           removeButton.type = "button";
@@ -43114,7 +43146,7 @@ ${codeFrame}` : message);
           removeButton.addEventListener("click", (event) => {
             event.preventDefault();
             event.stopPropagation();
-            if (!removeButton.disabled) removeClassifiedRowAt(cell.getRow().getData().__rowIndex);
+            if (!removeButton.disabled) runClassifiedRowOperation(() => removeClassifiedRowAt(cell.getRow().getData().__rowIndex));
           });
           const number2 = document.createElement("span");
           number2.className = "preview-row-number";

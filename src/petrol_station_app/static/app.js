@@ -175,6 +175,9 @@ let draftNavigationPending = false;
 const todayPriceDetailLaterChoices = new Set();
 let pendingTodayPriceDetailResolution = null;
 let activeTodayWorkflowAction = null;
+function currentDraftNavigationScope() {
+  return document.querySelector(".view-panel.active")?.dataset.view || "global";
+}
 function todayHandoverScopeKey(businessDate, stationName) {
   const station = stationName || stationSettings?.active_station || "";
   return `${station}\u0000${businessDate || ""}`;
@@ -197,11 +200,13 @@ function beginTodayWorkflowAction(triggerButton) {
 function invalidateTodayPriceDetailResolution() {
   pendingTodayPriceDetailResolution?.finish("stale");
 }
-async function guardPreviewNavigation() {
+async function guardPreviewNavigation(scope = currentDraftNavigationScope()) {
   if (draftNavigationPending) return false;
   draftNavigationPending = true;
   try {
     for (const registration of previewDraftGuards) {
+      // Scope follows the page being left; active checks also cover nested/hidden mounts.
+      if (registration.scope !== "global" && registration.scope !== scope) continue;
       if (registration.isActive && !registration.isActive()) continue;
       if (!(await registration.guard())) return false;
     }
@@ -364,9 +369,9 @@ async function selectPreviewBusinessDate(businessDate) {
   }
 }
 async function showView(view, updateUrl) {
-  if (!(await guardPreviewNavigation())) return false;
   var targetView = validViews.has(view) ? view : "today";
   var currentView = document.querySelector(".view-panel.active")?.dataset.view;
+  if (!(await guardPreviewNavigation(currentView || "global"))) return false;
   if (targetView === "today" && currentView !== "today" && activeBusinessDate) {
     try { await loadDashboardDay(activeBusinessDate); }
     catch (error) { toastError("今日工作刷新失败：", error); }

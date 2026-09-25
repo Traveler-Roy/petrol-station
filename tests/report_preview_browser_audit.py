@@ -244,6 +244,29 @@ def completed_reports_fixture_html():
 </body></html>"""
 
 
+def audit_analytics_scope_alignment(browser):
+    stylesheet = (STATIC / "styles.css").read_text(encoding="utf-8")
+    markup = """<div class="app-shell"><main class="workspace">
+      <section class="view-panel active analytics-view">
+        <nav class="analytics-dashboard-tabs"><button>今日数据</button><button>趋势总览</button></nav>
+        <p class="analytics-dashboard-note">说明</p>
+        <div class="analytics-scope-strip"><span>分析范围</span><strong>6 个业务日</strong></div>
+        <div class="analytics-workspace"><section class="analytics-trend-panel analytics-full-panel">趋势卡片</section></div>
+      </section>
+    </main></div>"""
+    page = browser.new_page(viewport={"width": 2048, "height": 1000})
+    page.set_content(f"<!doctype html><meta name='viewport' content='width=device-width, initial-scale=1'><style>{stylesheet}</style>{markup}")
+    for width in (2048, 1440, 1100, 900):
+        page.set_viewport_size({"width": width, "height": 1000})
+        boxes = page.locator(".analytics-dashboard-tabs, .analytics-scope-strip, .analytics-full-panel").evaluate_all(
+            "elements => elements.map(element => { const rect = element.getBoundingClientRect(); return [rect.left, rect.right]; })"
+        )
+        assert len(boxes) == 3
+        assert max(box[0] for box in boxes) - min(box[0] for box in boxes) <= 1, {"width": width, "boxes": boxes}
+        assert max(box[1] for box in boxes) - min(box[1] for box in boxes) <= 1, {"width": width, "boxes": boxes}
+    page.close()
+
+
 def main():
     script = STATIC / "report-preview.js"
     stylesheet = STATIC / "report-preview.css"
@@ -257,6 +280,7 @@ def main():
             args=["--no-sandbox"],
         )
         try:
+            audit_analytics_scope_alignment(browser)
             page = browser.new_page(viewport={"width": 1440, "height": 1000})
             errors = []
             page.on("pageerror", lambda error: errors.append(f"pageerror: {error}"))

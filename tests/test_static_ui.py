@@ -872,6 +872,10 @@ def test_analytics_dashboard_separates_today_and_long_term_trends():
     assert "function renderAnalyticsMonthlyTrend" in js
     assert ".analytics-dashboard-tabs {\n  position: sticky;" in css
     assert '.analytics-dashboard-panel[hidden] { display: none !important; }' in css
+    scope_strip = css.split(".analytics-scope-strip {", 1)[1].split("}", 1)[0]
+    assert "max-width: 1240px;" in scope_strip
+    assert "margin: 0 auto 12px;" in scope_strip
+    assert "box-sizing: border-box;" in scope_strip
 
 
 def test_analytics_current_day_summary_uses_vue_without_duplicating_overview_requests():
@@ -1349,7 +1353,7 @@ def test_supplement_editor_owns_history_correction_form():
     assert "PetrolSupplementEditor.guardNavigation" in js
     assert "registerDraftGuard(guardNavigation, {" in editor
     assert 'owner: "supplement-editor"' in editor
-    assert 'scope: "history-corrections"' in editor
+    assert 'scope: "history"' in editor
     assert 'addEventListener?.("beforeunload"' in editor
     # 编辑器组件保存门槛：日期、数据、修订号同源且非加载/失败/保存中。
     gate = editor.split("function canSave()", 1)[1].split("function clearData", 1)[0]
@@ -1530,12 +1534,12 @@ def test_settings_view_manages_stations_with_counts_and_delete_protection():
 def test_static_assets_bump_cache_buster_for_report_preview():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     assert html.count("v=20260905-audit-remediation1") == 1
-    assert 'href="/styles.css?v=20260925-shared-topbar1"' in html
-    assert 'src="/report-preview.js?v=20260925-shared-topbar1"' in html
+    assert 'href="/styles.css?v=20260925-analytics-scope1"' in html
+    assert 'src="/report-preview.js?v=20260925-row-guard-scope1"' in html
     assert 'src="/completed-report-list.js?v=20260925-layout-fix1"' in html
     assert html.count("v=20260914-customer-ops2") == 1
-    assert 'src="/app.js?v=20260924-gap-abc1"' in html
-    assert 'src="/supplement-editor.js?v=20260919-vue-supplement2"' in html
+    assert 'src="/app.js?v=20260925-draft-nav-scope1"' in html
+    assert 'src="/supplement-editor.js?v=20260925-row-guard-scope1"' in html
 
 
 def test_report_preview_table_ref_does_not_dereference_stale_active_block():

@@ -343,22 +343,31 @@ test("navigation runs only the current owner's draft guard and ignores hidden st
   let hiddenSupplementHasUnsaved = true;
   let promptCount = 0;
   let hiddenCalls = 0;
+  let releaseReportSave;
+  const reportSave = new Promise((resolve) => { releaseReportSave = resolve; });
   context.navigation.registerDraftGuard(async () => {
     if (!reportHasUnsaved) return true;
     promptCount += 1;
+    await reportSave;
     reportHasUnsaved = false; // 模拟当前 owner 的保存完成及其 hasUnsaved 清除
     return !reportHasUnsaved;
   }, { owner: "report-preview", scope: "report-preview", isActive: () => panelsState.get("report-preview") });
+  // Simulate stale hidden mounts that still report active; scope must isolate them too.
   context.navigation.registerDraftGuard(async () => {
     hiddenCalls += 1;
     return !hiddenTodayHasUnsaved;
-  }, { owner: "today-workbench", scope: "today-workflow", isActive: () => panelsState.get("today") });
+  }, { owner: "today-workbench", scope: "today", isActive: () => true });
   context.navigation.registerDraftGuard(async () => {
     hiddenCalls += 1;
     return !hiddenSupplementHasUnsaved;
-  }, { owner: "supplement-editor", scope: "history-corrections", isActive: () => false });
+  }, { owner: "supplement-editor", scope: "history", isActive: () => true });
 
-  assert.notEqual(await context.navigation.showView("help"), false);
+  const navigation = context.navigation.showView("help");
+  const duplicateNavigation = context.navigation.showView("help");
+  assert.equal(await duplicateNavigation, false, "a second click while the owner prompt is pending must not open another dialog");
+  assert.equal(promptCount, 1);
+  releaseReportSave();
+  assert.notEqual(await navigation, false);
   assert.equal(reportHasUnsaved, false);
   assert.equal(hiddenTodayHasUnsaved, true);
   assert.equal(hiddenSupplementHasUnsaved, true);

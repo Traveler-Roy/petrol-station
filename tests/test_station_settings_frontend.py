@@ -57,4 +57,4 @@ def test_older_switch_intent_stops_after_a_newer_selection_arrives():
 
 
 def test_served_app_bundle_uses_the_new_cache_key():
-    assert '<script src="/app.js?v=20260924-gap-abc1"></script>' in INDEX_HTML
+    assert '<script src="/app.js?v=20260925-draft-nav-scope1"></script>' in INDEX_HTML
