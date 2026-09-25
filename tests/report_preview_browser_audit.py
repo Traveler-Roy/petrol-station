@@ -361,6 +361,7 @@ def main():
             assert page.evaluate("document.activeElement?.getAttribute('aria-label')") == "在第 2 行下方插入新价档"
             assert value(0, 1).inner_text() == "9.00"
             assert value(2, 1).inner_text() == "8.00"
+            assert value(4, 5).inner_text() == "300.00"
             inserted_box = page.locator(".tabulator-row").nth(1).bounding_box()
             assert inserted_box is not None
             assert 0 <= inserted_box["y"] and inserted_box["y"] + inserted_box["height"] <= page.viewport_size["height"]
@@ -377,6 +378,7 @@ def main():
             assert page.evaluate("document.activeElement?.getAttribute('aria-label')") == "在第 2 行下方插入新价档"
             assert value(1, 1).inner_text() == "8.00"
             assert value(2, 1).inner_text() == "9.00"
+            assert value(3, 5).inner_text() == "300.00"
             page.screenshot(path="/tmp/classified-row-deleted.png", full_page=False)
 
             value(0, 5).click()

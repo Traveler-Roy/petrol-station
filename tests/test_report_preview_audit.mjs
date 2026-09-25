@@ -174,6 +174,7 @@ test('middle deletion keeps descriptor identity and undo recomputes derived amou
   const rows = api.activeBlock.value.rows; const last = rows[2]; const key = last[5].key;
   api.classifiedSelectedRow.value = 1; await api.removeClassifiedRow();
   assert.equal(rows[1], last); assert.equal(rows[1][5].key, 'classified.1.cash'); assert.notEqual(rows[1][5].key, key); assert.equal(rows[1][5].value, 62);
+  assert.equal(api.activeBlock.value.total_row[5].value, 122);
   last[5].value = 100; api.updateChange(last[5], 'cash', 100); api.recomputeDerived();
   assert.equal(last[10].value, 900);
   await api.undoChange(rows[1][5].key); assert.equal(last[5].value, 62); assert.equal(last[10].value, 558);
@@ -200,7 +201,9 @@ test('classified row insertion uses Tabulator row APIs and reindexes moved descr
   assert.equal(api.changes.value.find((change) => change.key === 'classified.3.cash')?.after, 77);
   assert.equal(api.baselineValues.get('classified.3.cash'), 62);
   assert.equal(block.rows[1][5].key, 'classified.1.cash');
+  assert.equal(block.total_row[5].value, 198);
   assert.deepEqual(table.getRows().map((row) => row.getData().__rowIndex), [0, 1, 2, 3, 4]);
+  assert.equal(table.getRows()[4].getData().__total, true);
   assert.equal(table.getRows()[1].getElement().lastScrollOptions.block, 'nearest');
   assert.equal(table.getRows()[1].getElement().lastScrollOptions.inline, 'nearest');
   assert.equal(api.classifiedSelectedRow.value, 1);
