@@ -328,6 +328,7 @@ def main():
             page.get_by_role("tab", name="分类收款明细", exact=True).click()
             page.wait_for_selector(".tabulator-row")
             page.evaluate("document.body.style.paddingTop = '900px'")
+            page.evaluate("window.__classifiedTableRoot = document.querySelector('#report-preview-app .tabulator')")
 
             def value(row, column):
                 return page.locator(".tabulator-row").nth(row).locator(
@@ -336,26 +337,47 @@ def main():
 
             value(0, 1).click()
             value(0, 1).locator("input").fill("9")
-            # Insertion commits the active editor before rebuilding the table.
+            # Insertion commits the active editor while keeping Tabulator's root.
             insert_button = page.get_by_role("button", name="在第 1 行下方插入新价档", exact=True)
             insert_button.evaluate("element => element.scrollIntoView({ block: 'center' })")
             scroll_before_insert = page.evaluate("window.scrollY")
             assert scroll_before_insert > 0
             insert_button.click()
-            page.wait_for_timeout(100)
+            try:
+                page.wait_for_function("Array.from(document.querySelectorAll('#report-preview-app .preview-row-number'), node => node.innerText).join(',') === '1,2,3,4'", timeout=5000)
+            except Exception as error:
+                raise AssertionError({
+                    "error": str(error),
+                    "numbers": page.locator("#report-preview-app .preview-row-number").all_inner_texts(),
+                    "buttons": page.locator("#report-preview-app .preview-row-remove-button").evaluate_all("buttons => buttons.map(button => button.getAttribute('aria-label'))"),
+                    "console": errors,
+                }) from error
+            row_numbers_after_insert = page.locator("#report-preview-app .preview-row-number").all_inner_texts()
+            assert row_numbers_after_insert == ["1", "2", "3", "4"]
             scroll_after_insert = page.evaluate("window.scrollY")
             assert scroll_after_insert > 0
-            assert abs(scroll_after_insert - scroll_before_insert) < 160
+            assert abs(scroll_after_insert - scroll_before_insert) <= 2
+            assert page.evaluate("window.__classifiedTableRoot === document.querySelector('#report-preview-app .tabulator')")
+            assert page.evaluate("document.activeElement?.getAttribute('aria-label')") == "在第 2 行下方插入新价档"
             assert value(0, 1).inner_text() == "9.00"
             assert value(2, 1).inner_text() == "8.00"
             inserted_box = page.locator(".tabulator-row").nth(1).bounding_box()
             assert inserted_box is not None
-            assert 0 <= inserted_box["y"] < page.viewport_size["height"]
+            assert 0 <= inserted_box["y"] and inserted_box["y"] + inserted_box["height"] <= page.viewport_size["height"]
+            page.screenshot(path="/tmp/classified-row-inserted.png", full_page=False)
 
+            scroll_before_delete = page.evaluate("window.scrollY")
             page.get_by_role("button", name="删除第 2 行价档", exact=True).click()
-            page.wait_for_timeout(100)
+            page.wait_for_function("Array.from(document.querySelectorAll('#report-preview-app .preview-row-number'), node => node.innerText).join(',') === '1,2,3'", timeout=5000)
+            row_numbers_after_delete = page.locator("#report-preview-app .preview-row-number").all_inner_texts()
+            assert row_numbers_after_delete == ["1", "2", "3"], row_numbers_after_delete
+            scroll_after_delete = page.evaluate("window.scrollY")
+            assert abs(scroll_after_delete - scroll_before_delete) <= 2
+            assert page.evaluate("window.__classifiedTableRoot === document.querySelector('#report-preview-app .tabulator')")
+            assert page.evaluate("document.activeElement?.getAttribute('aria-label')") == "在第 2 行下方插入新价档"
             assert value(1, 1).inner_text() == "8.00"
             assert value(2, 1).inner_text() == "9.00"
+            page.screenshot(path="/tmp/classified-row-deleted.png", full_page=False)
 
             value(0, 5).click()
             page.keyboard.press("Enter")
@@ -368,7 +390,7 @@ def main():
                   }));
                 }"""
             )
-            page.wait_for_timeout(100)
+            page.wait_for_function("document.querySelectorAll('.tabulator-row')[0]?.querySelector('[tabulator-field=\"c5\"]')?.innerText === '11.00'")
             assert value(0, 5).inner_text() == "11.00"
             assert value(0, 6).inner_text() == "22.00"
 
@@ -383,7 +405,7 @@ def main():
                   }));
                 }"""
             )
-            page.wait_for_timeout(100)
+            page.wait_for_function("document.querySelectorAll('.preview-input-error').length > 0")
             returned = value(0, 3).inner_text()
             net = value(0, 4).inner_text()
             assert float(returned) == 0, f"protected paste changed returned: {returned!r}"
@@ -466,7 +488,7 @@ def main():
             stale_response_page.locator(".preview-topbar select").select_option("2026-06-26")
             stale_response_page.wait_for_function("document.querySelector('.preview-topbar select').value === '2026-06-26'")
             stale_response_page.evaluate("window.PetrolAppBridge.resolveFormalReport()")
-            stale_response_page.wait_for_timeout(100)
+            stale_response_page.wait_for_function("!document.querySelector('.preview-actions-rail button')?.disabled")
             assert stale_response_page.evaluate("window.PetrolAppBridge.reportGenerationRequests") == [
                 {"business_date": "2026-06-25", "mode": "formal"}
             ]

@@ -13,6 +13,16 @@ function currentStationName() {
   return window.PetrolAppBridge?.getStationName?.() || "";
 }
 
+function isEditorMountActive(mountId) {
+  const mount = document.getElementById(mountId);
+  if (!mount?.isConnected) return false;
+  for (let node = mount; node; node = node.parentElement) {
+    if (node.hidden || node.getAttribute?.("aria-hidden") === "true") return false;
+  }
+  const view = mount.closest?.(".view-panel");
+  return !view || view.classList.contains("active");
+}
+
 // F01：请求统一走 PetrolStationAPI（/api.js，先于本 bundle 加载）：每个标签页在本地
 // 状态持有自己的站点，请求显式携带 X-Station，避免多标签切站后按全局活动站点串站。
 
@@ -422,7 +432,15 @@ const PreviewWorkbench = {
       if (!hasUnsaved.value) return true;
       const choice = await window.PetrolAppBridge?.askUnsaved?.();
       if (choice === "save") {
-        try { await persistChanges(); return true; } catch { return false; }
+        try {
+          await persistChanges();
+          if (!hasUnsaved.value) return true;
+          error.value = "保存后仍有未完成的修改，请检查状态后重试。";
+          return false;
+        } catch (caught) {
+          error.value = caught?.message || "保存修改失败，请重试。";
+          return false;
+        }
       }
       if (choice === "discard") {
         await loadPreview(loadedDate);
@@ -436,7 +454,11 @@ const PreviewWorkbench = {
       const bridge = window.PetrolAppBridge;
       if (!bridge?.registerDraftGuard || bridge === registeredDraftBridge) return;
       unregisterDraftGuard?.();
-      unregisterDraftGuard = bridge.registerDraftGuard(guardNavigation);
+      unregisterDraftGuard = bridge.registerDraftGuard(guardNavigation, {
+        owner: todayMode ? "today-workbench" : "report-preview-workbench",
+        scope: todayMode ? "today-workflow" : "report-preview",
+        isActive: () => isEditorMountActive(todayMode ? "today-handover-app" : "report-preview-app"),
+      });
       registeredDraftBridge = bridge;
     }
     ensureDraftGuardRegistered();
@@ -914,24 +936,129 @@ const PreviewWorkbench = {
       if (index >= 0) changes.value.splice(index, 1, entry);
       else changes.value.unshift(entry);
     }
+    function classifiedGridRecord(row, rowIndex, totalIndex) {
+      const record = {
+        id: rowId(row), __rowIndex: rowIndex, __total: rowIndex === totalIndex,
+        __descriptors: row, __groups: {},
+      };
+      row.forEach((cell, colIndex) => { record[`c${colIndex}`] = cell.value; });
+      return record;
+    }
+    function classifiedGridRecords(block) {
+      const totalIndex = block.total_row ? block.rows.length : -1;
+      const rows = block.rows.map((row, index) => classifiedGridRecord(row, index, totalIndex));
+      if (block.total_row) rows.push(classifiedGridRecord(block.total_row, totalIndex, totalIndex));
+      return rows;
+    }
+    function syncClassifiedDescriptorIndexes(block, addedRow = null) {
+      const previousBaseline = new Map(baselineValues);
+      const keyMappings = new Map();
+      const nextBaseline = new Map([...previousBaseline].filter(([key]) => !key.startsWith("classified.")));
+      block.rows.forEach((row, rowIndex) => row.forEach((descriptor) => {
+        const match = descriptor?.key?.match(/^classified\.[^.]+\.(.+)$/);
+        if (!match) return;
+        const previousKey = descriptor.key;
+        const nextKey = `classified.${rowIndex}.${match[1]}`;
+        keyMappings.set(previousKey, nextKey);
+        descriptor.key = nextKey;
+        if (previousBaseline.has(previousKey)) {
+          nextBaseline.set(nextKey, previousBaseline.get(previousKey));
+          [":dirty", ":pending"].forEach((suffix) => {
+            if (previousBaseline.has(`${previousKey}${suffix}`)) {
+              nextBaseline.set(`${nextKey}${suffix}`, previousBaseline.get(`${previousKey}${suffix}`));
+            }
+          });
+        } else if (row === addedRow) {
+          nextBaseline.set(nextKey, descriptor.value);
+          nextBaseline.set(`${nextKey}:dirty`, Boolean(descriptor.dirty));
+          nextBaseline.set(`${nextKey}:pending`, Boolean(descriptor.pending));
+        }
+      }));
+      baselineValues.clear();
+      nextBaseline.forEach((value, key) => baselineValues.set(key, value));
+      changes.value = changes.value.flatMap((change) => {
+        if (change.key === "classified.structure" || !change.key.startsWith("classified.")) return [change];
+        const nextKey = keyMappings.get(change.key);
+        return nextKey ? [{ ...change, key: nextKey }] : [];
+      });
+    }
+    function syncClassifiedRowHeaders(table) {
+      table.getRows().forEach((rowComponent) => {
+        const record = rowComponent.getData();
+        if (record.__total) return;
+        const element = classifiedRowHeaderElement(rowComponent);
+        const rowIndex = record.__rowIndex;
+        const insertButton = element.querySelector(".preview-row-insert-button");
+        const removeButton = element.querySelector(".preview-row-remove-button");
+        const rowNumber = element.querySelector(".preview-row-number");
+        const insertLabel = `在第 ${rowIndex + 1} 行下方插入新价档`;
+        const removeLabel = blockRowCount(table) <= 1 ? "分类收款明细至少保留一行" : `删除第 ${rowIndex + 1} 行价档`;
+        if (insertButton) {
+          insertButton.title = insertLabel;
+          insertButton.setAttribute("aria-label", insertLabel);
+        }
+        if (removeButton) {
+          removeButton.disabled = blockRowCount(table) <= 1;
+          removeButton.title = removeLabel;
+          removeButton.setAttribute("aria-label", removeLabel);
+        }
+        if (rowNumber) rowNumber.textContent = String(rowIndex + 1);
+      });
+    }
+    function classifiedRowHeaderElement(rowComponent) {
+      const rowHeader = rowComponent.getCells?.().find((cell) => cell.getElement()?.classList.contains("preview-insert-row-header"));
+      return rowHeader?.getElement?.() || rowComponent.getElement();
+    }
+    function focusClassifiedRowAction(table, rowIndex) {
+      const row = table.getRows().find((item) => item.getData()?.__rowIndex === rowIndex);
+      const button = row && classifiedRowHeaderElement(row).querySelector(".preview-row-insert-button");
+      if (!button) return;
+      try { button.focus({ preventScroll: true }); }
+      catch { button.focus(); }
+    }
+    function blockRowCount(table) {
+      return table.getRows().filter((row) => !row.getData().__total).length;
+    }
+    async function updateClassifiedGridMetadata(table, block) {
+      const components = table.getRows();
+      const updates = classifiedGridRecords(block).map((record) => {
+        const component = components.find((item) => item.getData()?.id === record.id);
+        return component ? component.update({
+          __rowIndex: record.__rowIndex,
+          __total: record.__total,
+          __descriptors: record.__descriptors,
+          __groups: record.__groups,
+        }) : Promise.resolve();
+      });
+      await Promise.all(updates);
+    }
     async function insertClassifiedRowAfter(rowIndex) {
       const block = payload.value?.handover?.classified_block;
-      if (!block) return;
+      const table = block && gridInstances.get(block.title);
+      if (!block || !table) return;
       const afterRow = Number.isInteger(rowIndex) && rowIndex >= 0 && rowIndex < block.rows.length
         ? rowIndex
         : block.rows.length - 1;
       const insertIndex = afterRow + 1;
       if (!(await commitActiveEditor())) return;
-      const scrollState = captureGridRebuildScroll(block);
-      stopGrids();
       block.rows.splice(insertIndex, 0, classifiedRowDescriptor(`new-${++nextRowId}`));
-      // Keep existing descriptor keys.
+      const insertedRow = block.rows[insertIndex];
+      syncClassifiedDescriptorIndexes(block, insertedRow);
       markClassifiedStructureChange(insertIndex < block.rows.length - 1 ? `已在第 ${afterRow + 1} 行下方插入价档` : "已在末尾新增价档");
       recomputeClassifiedModel();
-      await nextTick();
-      renderBlocks();
+      const referenceData = block.rows[insertIndex + 1] || block.total_row;
+      const referenceRow = referenceData
+        ? table.getRows().find((item) => item.getData()?.id === rowId(referenceData))
+        : null;
+      if (referenceRow) await table.addRow(classifiedGridRecord(insertedRow, insertIndex, block.rows.length), true, referenceRow);
+      else await table.addRow(classifiedGridRecord(insertedRow, insertIndex, block.rows.length), false);
+      await updateClassifiedGridMetadata(table, block);
+      syncClassifiedRowHeaders(table);
       classifiedSelectedRow.value = insertIndex;
-      restoreGridAfterStructureChange(block, insertIndex, scrollState);
+      selectGridRow(table, insertIndex);
+      const addedComponent = table.getRows().find((item) => item.getData()?.id === rowId(insertedRow));
+      addedComponent?.getElement?.().scrollIntoView?.({ block: "nearest", inline: "nearest" });
+      focusClassifiedRowAction(table, insertIndex);
     }
     function addClassifiedRow() {
       const rows = payload.value?.handover?.classified_block?.rows || [];
@@ -939,20 +1066,23 @@ const PreviewWorkbench = {
     }
     async function removeClassifiedRowAt(row) {
       const block = payload.value?.handover?.classified_block;
-      if (!block || row < 0 || row >= block.rows.length) return;
+      const table = block && gridInstances.get(block.title);
+      if (!block || !table || row < 0 || row >= block.rows.length) return;
       if (block.rows.length <= 1) { error.value = "分类收款明细至少需要保留一行。"; return; }
       if (!(await commitActiveEditor())) return;
-      const scrollState = captureGridRebuildScroll(block);
-      stopGrids();
+      const removedRow = block.rows[row];
+      const deleteRow = table.deleteRow(rowId(removedRow));
       block.rows.splice(row, 1);
+      syncClassifiedDescriptorIndexes(block);
       const nextSelected = Math.min(row, block.rows.length - 1);
-      classifiedSelectedRow.value = nextSelected;
-      // Keep existing descriptor keys.
       markClassifiedStructureChange(`已删除第 ${row + 1} 行价档`);
+      await deleteRow;
       recomputeClassifiedModel();
-      await nextTick();
-      renderBlocks();
-      restoreGridAfterStructureChange(block, nextSelected, scrollState);
+      await updateClassifiedGridMetadata(table, block);
+      syncClassifiedRowHeaders(table);
+      classifiedSelectedRow.value = nextSelected;
+      selectGridRow(table, nextSelected);
+      focusClassifiedRowAction(table, nextSelected);
     }
     function removeClassifiedRow() {
       return removeClassifiedRowAt(classifiedSelectedRow.value);
@@ -1637,37 +1767,6 @@ const PreviewWorkbench = {
         row.getElement().classList.add("preview-grid-active-row");
       } catch { /* 切换页签时表格可能已销毁 */ }
     }
-    function captureGridRebuildScroll(block) {
-      const container = block ? gridContainers.get(block.title) : null;
-      const holder = container?.querySelector?.(".tabulator-tableholder");
-      return {
-        pageLeft: Number(window.scrollX ?? window.pageXOffset ?? 0),
-        pageTop: Number(window.scrollY ?? window.pageYOffset ?? 0),
-        holderLeft: holder?.scrollLeft || 0,
-        holderTop: holder?.scrollTop || 0,
-      };
-    }
-    function restoreGridAfterStructureChange(block, rowIndex, state) {
-      const restore = (revealRow = false) => {
-        const container = block ? gridContainers.get(block.title) : null;
-        const holder = container?.querySelector?.(".tabulator-tableholder");
-        if (holder) {
-          holder.scrollLeft = state?.holderLeft || 0;
-          holder.scrollTop = state?.holderTop || 0;
-        }
-        window.scrollTo?.(state?.pageLeft || 0, state?.pageTop || 0);
-        const table = block ? gridInstances.get(block.title) : null;
-        selectGridRow(table, rowIndex);
-        if (revealRow) {
-          const row = table?.getRows?.().find((item) => item.getData()?.__rowIndex === rowIndex);
-          row?.getElement?.().scrollIntoView?.({ block: "nearest", inline: "nearest" });
-        }
-      };
-      requestAnimationFrame(() => {
-        restore(false);
-        requestAnimationFrame(() => restore(true));
-      });
-    }
     function resizeGridInstances() {
       gridInstances.forEach((instance, title) => {
         if (!gridContainers.get(title)?.clientWidth) return;
@@ -1969,14 +2068,14 @@ const PreviewWorkbench = {
           if (event.button !== 0) return;
           event.preventDefault();
           event.stopImmediatePropagation();
-          // Execute on press: committing the editor can rebuild this header
+          // Execute on press: committing an editor can reformat this row header
           // before a click is delivered. Keyboard activation still uses click.
-          insertClassifiedRowAfter(row);
+          insertClassifiedRowAfter(cell.getRow().getData().__rowIndex);
         });
         button.addEventListener("click", (event) => {
           event.preventDefault();
           event.stopPropagation();
-          if (event.detail === 0) insertClassifiedRowAfter(row);
+          if (event.detail === 0) insertClassifiedRowAfter(cell.getRow().getData().__rowIndex);
         });
         const removeButton = document.createElement("button");
         removeButton.type = "button";
@@ -1989,12 +2088,12 @@ const PreviewWorkbench = {
           if (event.button !== 0) return;
           event.preventDefault();
           event.stopImmediatePropagation();
-          if (!removeButton.disabled) removeClassifiedRowAt(row);
+          if (!removeButton.disabled) removeClassifiedRowAt(cell.getRow().getData().__rowIndex);
         });
         removeButton.addEventListener("click", (event) => {
           event.preventDefault();
           event.stopPropagation();
-          if (event.detail === 0 && !removeButton.disabled) removeClassifiedRowAt(row);
+          if (event.detail === 0 && !removeButton.disabled) removeClassifiedRowAt(cell.getRow().getData().__rowIndex);
         });
         const number = document.createElement("span");
         number.className = "preview-row-number";

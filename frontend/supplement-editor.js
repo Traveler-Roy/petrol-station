@@ -32,6 +32,7 @@ let pendingGet = null;
 let onSavedHook = null;
 let awaitingMainDate = false;
 let registeredBridge = null;
+let unregisterDraftGuard = null;
 let guardPending = null;
 let dateIntent = 0;
 const dirtyKinds = new Set();
@@ -285,10 +286,25 @@ function guardNavigation() {
   return guardPending;
 }
 
+function isSupplementEditorActive() {
+  const mount = document.getElementById("supplement-editor-app");
+  if (!mount?.isConnected) return false;
+  for (let node = mount; node; node = node.parentElement) {
+    if (node.hidden || node.getAttribute?.("aria-hidden") === "true") return false;
+  }
+  const view = mount.closest?.(".view-panel");
+  return !view || view.classList.contains("active");
+}
+
 function registerDraftGuard() {
   const bridge = window.PetrolAppBridge;
   if (bridge?.registerDraftGuard && registeredBridge !== bridge) {
-    bridge.registerDraftGuard(guardNavigation);
+    unregisterDraftGuard?.();
+    unregisterDraftGuard = bridge.registerDraftGuard(guardNavigation, {
+      owner: "supplement-editor",
+      scope: "history-corrections",
+      isActive: isSupplementEditorActive,
+    });
     registeredBridge = bridge;
   }
 }

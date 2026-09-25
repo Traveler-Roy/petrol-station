@@ -1347,7 +1347,9 @@ def test_supplement_editor_owns_history_correction_form():
     assert boot.index("loadStationSettings().then") < boot.index("loadCurrentDashboard();")
     assert "PetrolSupplementEditor.syncInitialStation" in js
     assert "PetrolSupplementEditor.guardNavigation" in js
-    assert "registerDraftGuard(guardNavigation)" in editor
+    assert "registerDraftGuard(guardNavigation, {" in editor
+    assert 'owner: "supplement-editor"' in editor
+    assert 'scope: "history-corrections"' in editor
     assert 'addEventListener?.("beforeunload"' in editor
     # 编辑器组件保存门槛：日期、数据、修订号同源且非加载/失败/保存中。
     gate = editor.split("function canSave()", 1)[1].split("function clearData", 1)[0]
@@ -1643,12 +1645,20 @@ def test_classified_entry_derives_net_volume_and_has_direct_row_insert():
     assert "每行左侧的“＋/－”可直接在该行下方插入或删除该行" in preview_js
     assert 'button.className = "preview-row-insert-button"' in preview_js
     assert 'removeButton.className = "preview-row-remove-button"' in preview_js
-    assert "insertClassifiedRowAfter(row)" in preview_js
-    assert "removeClassifiedRowAt(row)" in preview_js
+    assert "insertClassifiedRowAfter(cell.getRow().getData().__rowIndex)" in preview_js
+    assert "removeClassifiedRowAt(cell.getRow().getData().__rowIndex)" in preview_js
     assert "removeButton.disabled = block.rows.length <= 1" in preview_js
-    assert "const scrollState = captureGridRebuildScroll(block)" in preview_js
-    assert "restoreGridAfterStructureChange(block, insertIndex, scrollState)" in preview_js
-    assert "restoreGridAfterStructureChange(block, nextSelected, scrollState)" in preview_js
+    insert_start = preview_js.index("async function insertClassifiedRowAfter")
+    remove_start = preview_js.index("async function removeClassifiedRowAt", insert_start)
+    remove_end = preview_js.index("function removeClassifiedRow()", remove_start)
+    row_operations = preview_js[insert_start:remove_end]
+    assert "await table.addRow(" in row_operations
+    assert "table.deleteRow(" in row_operations
+    assert "await updateClassifiedGridMetadata(table, block)" in row_operations
+    assert "syncClassifiedDescriptorIndexes(block" in row_operations
+    assert "stopGrids()" not in row_operations
+    assert "renderBlocks()" not in row_operations
+    assert "window.scrollTo" not in row_operations
     assert 'scrollIntoView?.({ block: "nearest", inline: "nearest" })' in preview_js
 
 

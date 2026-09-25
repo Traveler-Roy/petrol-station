@@ -62,7 +62,7 @@ function harness(data, responder, bridgeOverrides = {}) {
     fetch: baseFetch,
   });
   vm.runInContext(apiSource, context);
-  let code = source.replace(/^import .*;\n/gm, '').replace('todayMode, actionsOpen, activeBlock,', 'findCell, editableValues, recomputeDerived, updateChange, baselineValues, gridInstances, commitActiveEditor, persistChanges, guardNavigation, nonOilAmounts, nonOilRequirement, nonOilTotal, openNonOilEditor, saveNonOilFromSummary, showNonOilSummaryEditor, todayMode, actionsOpen, activeBlock,');
+  let code = source.replace(/^import .*;\n/gm, '').replace('todayMode, actionsOpen, activeBlock,', 'findCell, editableValues, recomputeDerived, updateChange, baselineValues, gridInstances, rowId, insertClassifiedRowAfter, removeClassifiedRowAt, commitActiveEditor, persistChanges, guardNavigation, nonOilAmounts, nonOilRequirement, nonOilTotal, openNonOilEditor, saveNonOilFromSummary, showNonOilSummaryEditor, todayMode, actionsOpen, activeBlock,');
   code += '\nglobalThis.api = PreviewWorkbench.setup({ todayMode: false });';
   vm.runInContext(code, context);
   return { api: window.api ?? context.api, requests, calls, revoked, clicked, context, window };
@@ -110,6 +110,55 @@ function fixture() {
     handover: { classified_block: { title: 'classified', headers: Array(15).fill('值'), rows: [0, 1, 2].map(classifiedFixtureRow), total_row: Array.from({ length: 15 }, () => cell(null, 0)) } },
   };
 }
+function installClassifiedGrid(api) {
+  const block = api.payload.value.handover.classified_block;
+  const classSet = () => {
+    const values = new Set();
+    return {
+      add: (value) => values.add(value),
+      remove: (value) => values.delete(value),
+      contains: (value) => values.has(value),
+    };
+  };
+  const makeRow = (data) => {
+    const element = {
+      classList: classSet(),
+      scrollIntoView(options) { element.lastScrollOptions = options; },
+      querySelector() { return null; },
+    };
+    return { data, element, getData() { return this.data; }, getElement() { return element; }, update(patch) { Object.assign(this.data, patch); return Promise.resolve(); } };
+  };
+  const table = {
+    rows: [...block.rows.map((row, index) => makeRow({ id: api.rowId(row), __rowIndex: index, __total: false })),
+      makeRow({ id: api.rowId(block.total_row), __rowIndex: block.rows.length, __total: true })],
+    destroyed: false,
+    getRows() { return this.rows; },
+    addRow(data, before, reference) {
+      const referenceIndex = reference ? this.rows.indexOf(reference) : -1;
+      this.rows.splice(referenceIndex < 0 ? this.rows.length : referenceIndex + (before ? 0 : 1), 0, makeRow(data));
+      return Promise.resolve();
+    },
+    deleteRow(id) {
+      this.rows = this.rows.filter((row) => row.getData().id !== id);
+      return Promise.resolve();
+    },
+    destroy() { this.destroyed = true; },
+    updateData(patches) {
+      patches.forEach((patch) => {
+        const row = this.rows.find((item) => item.getData().id === patch.id);
+        if (row) Object.assign(row.data, patch);
+      });
+      return Promise.resolve();
+    },
+    update(id, patch) {
+      const row = this.rows.find((item) => item.getData().id === id);
+      if (row) Object.assign(row.data, patch);
+      return Promise.resolve();
+    },
+  };
+  api.gridInstances.set(block.title, table);
+  return table;
+}
 test('save extracts payment values while another report is active', async () => {
   const { api, requests } = harness(fixture()); await api.loadPreview('2026-06-25');
   api.findCell('split.油品销售.现金').cell.value = 99;
@@ -121,21 +170,50 @@ test('save extracts payment values while another report is active', async () => 
 test('middle deletion keeps descriptor identity and undo recomputes derived amounts', async () => {
   const { api } = harness(fixture()); await api.loadPreview('2026-06-25');
   await api.switchReport('handover'); await api.switchSection('classified');
+  installClassifiedGrid(api);
   const rows = api.activeBlock.value.rows; const last = rows[2]; const key = last[5].key;
   api.classifiedSelectedRow.value = 1; await api.removeClassifiedRow();
-  assert.equal(rows[1], last); assert.equal(rows[1][5].key, key); assert.equal(rows[1][5].value, 62);
+  assert.equal(rows[1], last); assert.equal(rows[1][5].key, 'classified.1.cash'); assert.notEqual(rows[1][5].key, key); assert.equal(rows[1][5].value, 62);
   last[5].value = 100; api.updateChange(last[5], 'cash', 100); api.recomputeDerived();
   assert.equal(last[10].value, 900);
-  await api.undoChange(key); assert.equal(last[5].value, 62); assert.equal(last[10].value, 558);
+  await api.undoChange(rows[1][5].key); assert.equal(last[5].value, 62); assert.equal(last[10].value, 558);
   await api.undoAll(); assert.equal(api.activeBlock.value.rows.length, 3);
 });
-test('insertion preserves old keys and active editor commits before switching report', async () => {
+
+test('classified row insertion uses Tabulator row APIs and reindexes moved descriptors and changes', async () => {
   const { api } = harness(fixture()); await api.loadPreview('2026-06-25');
   await api.switchReport('handover'); await api.switchSection('classified');
+  const table = installClassifiedGrid(api);
+  const block = api.activeBlock.value;
+  const originalRow = block.rows[2];
+  originalRow[5].value = 77;
+  api.updateChange(originalRow[5], 'cash', 77);
+  const originalId = api.rowId(originalRow);
+
+  await api.insertClassifiedRowAfter(0);
+
+  assert.equal(api.gridInstances.get(block.title), table);
+  assert.equal(table.destroyed, false);
+  assert.equal(block.rows[3], originalRow);
+  assert.equal(api.rowId(block.rows[3]), originalId);
+  assert.equal(block.rows[3][5].key, 'classified.3.cash');
+  assert.equal(api.changes.value.find((change) => change.key === 'classified.3.cash')?.after, 77);
+  assert.equal(api.baselineValues.get('classified.3.cash'), 62);
+  assert.equal(block.rows[1][5].key, 'classified.1.cash');
+  assert.deepEqual(table.getRows().map((row) => row.getData().__rowIndex), [0, 1, 2, 3, 4]);
+  assert.equal(table.getRows()[1].getElement().lastScrollOptions.block, 'nearest');
+  assert.equal(table.getRows()[1].getElement().lastScrollOptions.inline, 'nearest');
+  assert.equal(api.classifiedSelectedRow.value, 1);
+  assert.equal(api.changes.value.some((change) => change.key === 'classified.structure'), true);
+});
+test('end insertion keeps existing descriptor indexes and active editor commits before switching report', async () => {
+  const { api } = harness(fixture()); await api.loadPreview('2026-06-25');
+  await api.switchReport('handover'); await api.switchSection('classified');
+  installClassifiedGrid(api);
   const old = api.activeBlock.value.rows.map((row) => row[0].key);
   await api.addClassifiedRow();
   assert.deepEqual(Array.from(api.activeBlock.value.rows.slice(0, 3), (row) => row[0].key), Array.from(old));
-  assert.match(api.activeBlock.value.rows[3][0].key, /classified\.new-/);
+  assert.equal(api.activeBlock.value.rows[3][0].key, 'classified.3.oil');
   let committed = false;
   const edit = { currentCell: { getComponent: () => ({ getElement: () => ({ querySelector: () => ({ dispatchEvent: () => { committed = true; edit.currentCell = null; } }) }) }) } };
   api.gridInstances.set('fake', { modules: { edit }, destroy() {} });
@@ -275,13 +353,16 @@ test('table editing restores the original page and table scroll positions', () =
   assert.match(source, /editScrollState = captureEditScroll\(\)/);
   assert.match(source, /settleEditScroll\(\);/);
 });
-test('classified row structure changes preserve viewport and reveal only the affected row', () => {
-  assert.match(source, /function captureGridRebuildScroll\(block\)/);
-  assert.match(source, /function restoreGridAfterStructureChange\(block, rowIndex, state\)/);
-  assert.match(source, /holder\.scrollLeft = state\?\.holderLeft \|\| 0/);
-  assert.match(source, /window\.scrollTo\?\.\(state\?\.pageLeft \|\| 0, state\?\.pageTop \|\| 0\)/);
-  assert.match(source, /scrollIntoView\?\.\(\{ block: "nearest", inline: "nearest" \}\)/);
-  assert.doesNotMatch(source, /table\.scrollToRow\(row, "center", false\)/);
+test('classified row structure changes keep one Tabulator and update rows in place', () => {
+  const start = source.indexOf('async function insertClassifiedRowAfter');
+  const end = source.indexOf('function classifiedRowsPayload', start);
+  const rowOperations = source.slice(start, end);
+  assert.match(rowOperations, /await table\.addRow\(/);
+  assert.match(rowOperations, /table\.deleteRow\(/);
+  assert.match(rowOperations, /await updateClassifiedGridMetadata\(table, block\)/);
+  assert.match(rowOperations, /syncClassifiedDescriptorIndexes\(block/);
+  assert.match(rowOperations, /scrollIntoView\?\.\(\{ block: "nearest", inline: "nearest" \}\)/);
+  assert.doesNotMatch(rowOperations, /stopGrids\(\)|renderBlocks\(\)|window\.scrollTo/);
 });
 test('report and section navigation live in the persistent preview header', () => {
   assert.match(source, /class="preview-sticky-header"/);
@@ -673,8 +754,26 @@ test('unsaved navigation supports cancel, save and discard', async () => {
   context.window.PetrolAppBridge.askUnsaved = async () => 'cancel';
   assert.equal(await api.guardNavigation(), false); assert.equal(api.changes.value.length, 1);
   context.window.PetrolAppBridge.askUnsaved = async () => 'save';
-  assert.equal(await api.guardNavigation(), true); assert.equal(requests[0].body.data.fuel_cash, 99);
+  assert.equal(await api.guardNavigation(), true); assert.equal(requests[0].body.data.fuel_cash, 99); assert.equal(api.hasUnsaved.value, false);
   api.changes.value = [{ key: 'split.油品销售.现金' }];
   context.window.PetrolAppBridge.askUnsaved = async () => 'discard';
   assert.equal(await api.guardNavigation(), true); assert.equal(api.changes.value.length, 0);
+});
+test('save failure keeps navigation blocked, shows the backend error, and asks once', async () => {
+  let prompts = 0;
+  const detail = { message: '分类收款明细保存失败：磁盘只读。' };
+  const { api, context } = harness(fixture(), async (_url, options) => {
+    if (options?.method === 'PUT') {
+      return { ok: false, status: 500, statusText: 'Server Error', json: async () => ({ detail }), text: async () => '', blob: async () => ({}), headers: new Headers({ 'content-type': 'application/json' }) };
+    }
+    return null;
+  }, { askUnsaved: async () => { prompts += 1; return 'save'; } });
+  await api.loadPreview('2026-06-25');
+  api.findCell('split.油品销售.现金').cell.value = 99;
+  api.changes.value = [{ key: 'split.油品销售.现金' }];
+
+  assert.equal(await api.guardNavigation(), false);
+  assert.equal(prompts, 1);
+  assert.match(api.error.value, /分类收款明细保存失败：磁盘只读。/);
+  assert.equal(api.changes.value.length, 1, 'the failed save retains the draft on the current page');
 });

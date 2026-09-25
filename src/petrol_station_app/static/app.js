@@ -201,9 +201,27 @@ async function guardPreviewNavigation() {
   if (draftNavigationPending) return false;
   draftNavigationPending = true;
   try {
-    for (const guard of previewDraftGuards) if (!(await guard())) return false;
+    for (const registration of previewDraftGuards) {
+      if (registration.isActive && !registration.isActive()) continue;
+      if (!(await registration.guard())) return false;
+    }
     return true;
   } finally { draftNavigationPending = false; }
+}
+function registerDraftGuard(guard, options = {}) {
+  if (typeof guard !== "function") return () => {};
+  const owner = options.owner || guard;
+  for (const registration of previewDraftGuards) {
+    if (registration.owner === owner) previewDraftGuards.delete(registration);
+  }
+  const registration = {
+    owner,
+    scope: options.scope || "global",
+    isActive: typeof options.isActive === "function" ? options.isActive : null,
+    guard,
+  };
+  previewDraftGuards.add(registration);
+  return () => previewDraftGuards.delete(registration);
 }
 function askTodayPriceDetailLater(businessDate) {
   // 多个业务入口可能同时询问同一份缺失数据；同一站点、业务日共用一个决定。
@@ -376,7 +394,7 @@ window.PetrolAppBridge = {
   // 初始化完成前不从静态 DOM 猜站点；省略请求头后由服务端当前配置安全读取。
   getStationName: () => stationSettings?.active_station || "",
   openNav: openGlobalNav,
-  registerDraftGuard: (guard) => { previewDraftGuards.add(guard); return () => previewDraftGuards.delete(guard); },
+  registerDraftGuard,
   requestTodayPriceDetailResolution,
   beginTodayWorkflowAction,
   askUnsaved: askUnsavedPreview,

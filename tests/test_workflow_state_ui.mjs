@@ -296,6 +296,79 @@ test("a quick-detail choice becomes stale when the station or business day chang
   assert.equal(dialogs.every((dialog) => !dialog.open), true);
 });
 
+test("navigation runs only the current owner's draft guard and ignores hidden stale workbenches", async () => {
+  const appSource = readFileSync(new URL("../src/petrol_station_app/static/app.js", import.meta.url), "utf8");
+  const registryStart = appSource.indexOf("const previewDraftGuards = new Set();");
+  const registryEnd = appSource.indexOf("function askUnsavedPreview", registryStart);
+  const navigationStart = appSource.indexOf("async function showView", registryEnd);
+  const navigationEnd = appSource.indexOf("\nwindow.PetrolAppBridge =", navigationStart);
+  assert.ok(registryStart >= 0 && registryEnd > registryStart && navigationStart > registryEnd && navigationEnd > navigationStart);
+  const panels = ["today", "report-preview", "help"].map((view) => ({
+    dataset: { view },
+    active: view === "report-preview",
+    classList: {
+      contains(name) { return name === "active" && panelsState.get(view); },
+      toggle(name, value) { if (name === "active") panelsState.set(view, value); },
+    },
+  }));
+  const panelsState = new Map(panels.map((panel) => [panel.dataset.view, panel.active]));
+  const navUpdates = [];
+  const context = {
+    validViews: new Set(["today", "report-preview", "help"]),
+    activeBusinessDate: "",
+    document: {
+      querySelector(selector) {
+        if (selector === ".view-panel.active") return panels.find((panel) => panel.classList.contains("active")) || null;
+        if (selector === ".app-shell") return { classList: { toggle() {} } };
+        return null;
+      },
+      querySelectorAll(selector) { return selector === ".view-panel" ? panels : []; },
+    },
+    window: { dispatchEvent() {} },
+    CustomEvent: class { constructor(type, init) { this.type = type; this.detail = init?.detail; } },
+    history: { replaceState() {} },
+    updateGlobalNav: (state) => navUpdates.push(state),
+    loadDashboardDay: async () => true,
+    loadBusinessDayHistory() {},
+    loadStationSettings() {},
+    loadAnalyticsDashboard() {},
+    loadCustomerAnalysisView() {},
+  };
+  vm.createContext(context);
+  vm.runInContext(`${appSource.slice(registryStart, registryEnd)}\n${appSource.slice(navigationStart, navigationEnd)}\n` +
+    "globalThis.navigation = { registerDraftGuard, showView, guards: previewDraftGuards };", context);
+
+  let reportHasUnsaved = true;
+  let hiddenTodayHasUnsaved = true;
+  let hiddenSupplementHasUnsaved = true;
+  let promptCount = 0;
+  let hiddenCalls = 0;
+  context.navigation.registerDraftGuard(async () => {
+    if (!reportHasUnsaved) return true;
+    promptCount += 1;
+    reportHasUnsaved = false; // 模拟当前 owner 的保存完成及其 hasUnsaved 清除
+    return !reportHasUnsaved;
+  }, { owner: "report-preview", scope: "report-preview", isActive: () => panelsState.get("report-preview") });
+  context.navigation.registerDraftGuard(async () => {
+    hiddenCalls += 1;
+    return !hiddenTodayHasUnsaved;
+  }, { owner: "today-workbench", scope: "today-workflow", isActive: () => panelsState.get("today") });
+  context.navigation.registerDraftGuard(async () => {
+    hiddenCalls += 1;
+    return !hiddenSupplementHasUnsaved;
+  }, { owner: "supplement-editor", scope: "history-corrections", isActive: () => false });
+
+  assert.notEqual(await context.navigation.showView("help"), false);
+  assert.equal(reportHasUnsaved, false);
+  assert.equal(hiddenTodayHasUnsaved, true);
+  assert.equal(hiddenSupplementHasUnsaved, true);
+  assert.equal(promptCount, 1);
+  assert.equal(hiddenCalls, 0);
+  assert.equal(panelsState.get("help"), true, "the requested page becomes active after the current owner's save");
+  assert.equal(navUpdates.length, 1);
+  assert.equal(navUpdates[0].activeView, "help");
+});
+
 test("并发班报确认入口共享同一动作锁，且只发送一次 POST", async () => {
   const appSource = readFileSync(new URL("../src/petrol_station_app/static/app.js", import.meta.url), "utf8");
   const lockStart = appSource.indexOf("const previewDraftGuards = new Set();");

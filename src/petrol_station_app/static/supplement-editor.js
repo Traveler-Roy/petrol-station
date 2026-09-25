@@ -47,6 +47,7 @@ var PetrolSupplementEditorBundle = (() => {
   var onSavedHook = null;
   var awaitingMainDate = false;
   var registeredBridge = null;
+  var unregisterDraftGuard = null;
   var guardPending = null;
   var dateIntent = 0;
   var dirtyKinds = /* @__PURE__ */ new Set();
@@ -285,10 +286,25 @@ var PetrolSupplementEditorBundle = (() => {
     });
     return guardPending;
   }
+  function isSupplementEditorActive() {
+    var _a, _b;
+    const mount = document.getElementById("supplement-editor-app");
+    if (!(mount == null ? void 0 : mount.isConnected)) return false;
+    for (let node = mount; node; node = node.parentElement) {
+      if (node.hidden || ((_a = node.getAttribute) == null ? void 0 : _a.call(node, "aria-hidden")) === "true") return false;
+    }
+    const view = (_b = mount.closest) == null ? void 0 : _b.call(mount, ".view-panel");
+    return !view || view.classList.contains("active");
+  }
   function registerDraftGuard() {
     const bridge = window.PetrolAppBridge;
     if ((bridge == null ? void 0 : bridge.registerDraftGuard) && registeredBridge !== bridge) {
-      bridge.registerDraftGuard(guardNavigation);
+      unregisterDraftGuard == null ? void 0 : unregisterDraftGuard();
+      unregisterDraftGuard = bridge.registerDraftGuard(guardNavigation, {
+        owner: "supplement-editor",
+        scope: "history-corrections",
+        isActive: isSupplementEditorActive
+      });
       registeredBridge = bridge;
     }
   }
