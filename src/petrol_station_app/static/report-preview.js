@@ -41846,6 +41846,7 @@ ${codeFrame}` : message);
         const afterRow = Number.isInteger(rowIndex) && rowIndex >= 0 && rowIndex < block.rows.length ? rowIndex : block.rows.length - 1;
         const insertIndex = afterRow + 1;
         if (!await commitActiveEditor()) return;
+        const scrollState = captureGridRebuildScroll(block);
         stopGrids();
         block.rows.splice(insertIndex, 0, classifiedRowDescriptor(`new-${++nextRowId}`));
         markClassifiedStructureChange(insertIndex < block.rows.length - 1 ? `\u5DF2\u5728\u7B2C ${afterRow + 1} \u884C\u4E0B\u65B9\u63D2\u5165\u4EF7\u6863` : "\u5DF2\u5728\u672B\u5C3E\u65B0\u589E\u4EF7\u6863");
@@ -41853,7 +41854,7 @@ ${codeFrame}` : message);
         await nextTick();
         renderBlocks();
         classifiedSelectedRow.value = insertIndex;
-        requestAnimationFrame(() => selectGridRow(gridInstances.get(block.title), insertIndex));
+        restoreGridAfterStructureChange(block, insertIndex, scrollState);
       }
       function addClassifiedRow() {
         var _a, _b, _c;
@@ -41869,6 +41870,7 @@ ${codeFrame}` : message);
           return;
         }
         if (!await commitActiveEditor()) return;
+        const scrollState = captureGridRebuildScroll(block);
         stopGrids();
         block.rows.splice(row, 1);
         const nextSelected = Math.min(row, block.rows.length - 1);
@@ -41877,7 +41879,7 @@ ${codeFrame}` : message);
         recomputeClassifiedModel();
         await nextTick();
         renderBlocks();
-        requestAnimationFrame(() => selectGridRow(gridInstances.get(block.title), nextSelected));
+        restoreGridAfterStructureChange(block, nextSelected, scrollState);
       }
       function removeClassifiedRow() {
         return removeClassifiedRowAt(classifiedSelectedRow.value);
@@ -42656,10 +42658,44 @@ ${codeFrame}` : message);
           if (!row) return;
           table.getRows().forEach((item) => item.getElement().classList.remove("preview-grid-active-row"));
           row.getElement().classList.add("preview-grid-active-row");
-          table.scrollToRow(row, "center", false).catch(() => {
-          });
         } catch (e) {
         }
+      }
+      function captureGridRebuildScroll(block) {
+        var _a, _b, _c, _d, _e;
+        const container = block ? gridContainers.get(block.title) : null;
+        const holder = (_a = container == null ? void 0 : container.querySelector) == null ? void 0 : _a.call(container, ".tabulator-tableholder");
+        return {
+          pageLeft: Number((_c = (_b = window.scrollX) != null ? _b : window.pageXOffset) != null ? _c : 0),
+          pageTop: Number((_e = (_d = window.scrollY) != null ? _d : window.pageYOffset) != null ? _e : 0),
+          holderLeft: (holder == null ? void 0 : holder.scrollLeft) || 0,
+          holderTop: (holder == null ? void 0 : holder.scrollTop) || 0
+        };
+      }
+      function restoreGridAfterStructureChange(block, rowIndex, state) {
+        const restore = (revealRow = false) => {
+          var _a, _b, _c, _d, _e, _f;
+          const container = block ? gridContainers.get(block.title) : null;
+          const holder = (_a = container == null ? void 0 : container.querySelector) == null ? void 0 : _a.call(container, ".tabulator-tableholder");
+          if (holder) {
+            holder.scrollLeft = (state == null ? void 0 : state.holderLeft) || 0;
+            holder.scrollTop = (state == null ? void 0 : state.holderTop) || 0;
+          }
+          (_b = window.scrollTo) == null ? void 0 : _b.call(window, (state == null ? void 0 : state.pageLeft) || 0, (state == null ? void 0 : state.pageTop) || 0);
+          const table = block ? gridInstances.get(block.title) : null;
+          selectGridRow(table, rowIndex);
+          if (revealRow) {
+            const row = (_c = table == null ? void 0 : table.getRows) == null ? void 0 : _c.call(table).find((item) => {
+              var _a2;
+              return ((_a2 = item.getData()) == null ? void 0 : _a2.__rowIndex) === rowIndex;
+            });
+            (_f = (_d = row == null ? void 0 : row.getElement) == null ? void 0 : (_e = _d.call(row)).scrollIntoView) == null ? void 0 : _f.call(_e, { block: "nearest", inline: "nearest" });
+          }
+        };
+        requestAnimationFrame(() => {
+          restore(false);
+          requestAnimationFrame(() => restore(true));
+        });
       }
       function resizeGridInstances() {
         gridInstances.forEach((instance, title) => {

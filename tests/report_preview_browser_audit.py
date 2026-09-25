@@ -215,6 +215,25 @@ def workflow_fixture_html():
 </body></html>"""
 
 
+def completed_reports_fixture_html():
+    return """<!doctype html>
+<html lang="zh-CN"><head><meta charset="utf-8"><link rel="stylesheet" href="/styles.css"></head><body>
+  <section class="report-download-band">
+    <div id="completed-report-list"></div>
+    <button id="completed-regenerate" class="text-button" type="button">去报表预览下载或重新生成</button>
+  </section>
+  <script src="/vue-runtime.js"></script>
+  <script src="/completed-report-list.js"></script>
+  <script>
+    window.PetrolCompletedReportList.render([
+      { type: "sales_daily", label: "销售日报", filename: "销售日报_盈曦建北加油站_2026-06-25.xlsx" },
+      { type: "payment_detail", label: "支付汇总", filename: "收款明细_盈曦建北加油站_2026-06-25.xlsx" },
+      { type: "shift_handover", label: "班报核对表", filename: "油交接班表_盈曦建北加油站_2026-06-25.xlsx" }
+    ]);
+  </script>
+</body></html>"""
+
+
 def main():
     script = STATIC / "report-preview.js"
     stylesheet = STATIC / "report-preview.css"
@@ -271,6 +290,13 @@ def main():
                         body=(STATIC / "today-workflow-task.js").read_text(encoding="utf-8"),
                         content_type="application/javascript",
                     )
+                elif url.endswith("/completed-report-list.js"):
+                    route.fulfill(
+                        body=(STATIC / "completed-report-list.js").read_text(encoding="utf-8"),
+                        content_type="application/javascript",
+                    )
+                elif url.endswith("/completed-ui"):
+                    route.fulfill(body=completed_reports_fixture_html(), content_type="text/html")
                 elif url.endswith("/workflow-ui"):
                     route.fulfill(body=workflow_fixture_html(), content_type="text/html")
                 else:
@@ -301,6 +327,7 @@ def main():
             page.get_by_role("tab", name="油交接班表", exact=True).click()
             page.get_by_role("tab", name="分类收款明细", exact=True).click()
             page.wait_for_selector(".tabulator-row")
+            page.evaluate("document.body.style.paddingTop = '900px'")
 
             def value(row, column):
                 return page.locator(".tabulator-row").nth(row).locator(
@@ -310,10 +337,20 @@ def main():
             value(0, 1).click()
             value(0, 1).locator("input").fill("9")
             # Insertion commits the active editor before rebuilding the table.
-            page.get_by_role("button", name="在第 1 行下方插入新价档", exact=True).click()
+            insert_button = page.get_by_role("button", name="在第 1 行下方插入新价档", exact=True)
+            insert_button.evaluate("element => element.scrollIntoView({ block: 'center' })")
+            scroll_before_insert = page.evaluate("window.scrollY")
+            assert scroll_before_insert > 0
+            insert_button.click()
             page.wait_for_timeout(100)
+            scroll_after_insert = page.evaluate("window.scrollY")
+            assert scroll_after_insert > 0
+            assert abs(scroll_after_insert - scroll_before_insert) < 160
             assert value(0, 1).inner_text() == "9.00"
             assert value(2, 1).inner_text() == "8.00"
+            inserted_box = page.locator(".tabulator-row").nth(1).bounding_box()
+            assert inserted_box is not None
+            assert 0 <= inserted_box["y"] < page.viewport_size["height"]
 
             page.get_by_role("button", name="删除第 2 行价档", exact=True).click()
             page.wait_for_timeout(100)
@@ -452,8 +489,25 @@ def main():
             assert "当前步骤" in workflow_page.locator('[data-workflow-step="2"]').inner_text()
             assert not workflow_errors, workflow_errors
             workflow_page.close()
+
+            completed_page = browser.new_page(viewport={"width": 1440, "height": 900})
+            completed_errors = []
+            completed_page.on("pageerror", lambda error: completed_errors.append(f"pageerror: {error}"))
+            completed_page.route("http://audit.test/**", route)
+            completed_page.goto("http://audit.test/completed-ui")
+            completed_page.wait_for_selector(".completed-report-row")
+            rows = completed_page.locator(".completed-report-row")
+            assert rows.count() == 3
+            row_boxes = [rows.nth(index).bounding_box() for index in range(3)]
+            assert all(box is not None for box in row_boxes)
+            assert row_boxes[0]["y"] < row_boxes[1]["y"] < row_boxes[2]["y"]
+            assert row_boxes[0]["y"] + row_boxes[0]["height"] <= row_boxes[1]["y"]
+            assert row_boxes[1]["y"] + row_boxes[1]["height"] <= row_boxes[2]["y"]
+            completed_page.screenshot(path="/tmp/completed-report-layout-fixed.png", full_page=False)
+            assert not completed_errors, completed_errors
+            completed_page.close()
             print(
-                "PASS: workflow component render and authoritative/viewing statuses; "
+                "PASS: completed report rows, workflow component render and authoritative/viewing statuses; "
                 "active editor, insertion/deletion identity, rectangular paste, protected paste, "
                 "tank row selection, missing-detail report choices, double-click single-flight, "
                 "and a report POST released after a business-day switch; no page or console errors"

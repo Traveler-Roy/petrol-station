@@ -275,6 +275,14 @@ test('table editing restores the original page and table scroll positions', () =
   assert.match(source, /editScrollState = captureEditScroll\(\)/);
   assert.match(source, /settleEditScroll\(\);/);
 });
+test('classified row structure changes preserve viewport and reveal only the affected row', () => {
+  assert.match(source, /function captureGridRebuildScroll\(block\)/);
+  assert.match(source, /function restoreGridAfterStructureChange\(block, rowIndex, state\)/);
+  assert.match(source, /holder\.scrollLeft = state\?\.holderLeft \|\| 0/);
+  assert.match(source, /window\.scrollTo\?\.\(state\?\.pageLeft \|\| 0, state\?\.pageTop \|\| 0\)/);
+  assert.match(source, /scrollIntoView\?\.\(\{ block: "nearest", inline: "nearest" \}\)/);
+  assert.doesNotMatch(source, /table\.scrollToRow\(row, "center", false\)/);
+});
 test('report and section navigation live in the persistent preview header', () => {
   assert.match(source, /class="preview-sticky-header"/);
   assert.match(source, /class="preview-navigation"/);

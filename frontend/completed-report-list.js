@@ -2,7 +2,7 @@ const { createApp } = window.PetrolVue || {};
 const CompletedReportList = {
   data() { return { items: [] }; },
   methods: { render(items) { this.items = Array.isArray(items) ? items : []; } },
-  template: `<div><div v-for="item in items" :key="item.type"><strong>{{ item.label }}</strong><span>{{ item.filename }}</span></div></div>`,
+  template: `<div class="completed-report-list"><div v-for="item in items" :key="item.type" class="completed-report-row"><strong>{{ item.label }}</strong><span :title="item.filename">{{ item.filename }}</span></div></div>`,
 };
 let mounted = false;
 let app = null;

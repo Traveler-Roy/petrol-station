@@ -922,6 +922,7 @@ const PreviewWorkbench = {
         : block.rows.length - 1;
       const insertIndex = afterRow + 1;
       if (!(await commitActiveEditor())) return;
+      const scrollState = captureGridRebuildScroll(block);
       stopGrids();
       block.rows.splice(insertIndex, 0, classifiedRowDescriptor(`new-${++nextRowId}`));
       // Keep existing descriptor keys.
@@ -930,7 +931,7 @@ const PreviewWorkbench = {
       await nextTick();
       renderBlocks();
       classifiedSelectedRow.value = insertIndex;
-      requestAnimationFrame(() => selectGridRow(gridInstances.get(block.title), insertIndex));
+      restoreGridAfterStructureChange(block, insertIndex, scrollState);
     }
     function addClassifiedRow() {
       const rows = payload.value?.handover?.classified_block?.rows || [];
@@ -941,6 +942,7 @@ const PreviewWorkbench = {
       if (!block || row < 0 || row >= block.rows.length) return;
       if (block.rows.length <= 1) { error.value = "分类收款明细至少需要保留一行。"; return; }
       if (!(await commitActiveEditor())) return;
+      const scrollState = captureGridRebuildScroll(block);
       stopGrids();
       block.rows.splice(row, 1);
       const nextSelected = Math.min(row, block.rows.length - 1);
@@ -950,7 +952,7 @@ const PreviewWorkbench = {
       recomputeClassifiedModel();
       await nextTick();
       renderBlocks();
-      requestAnimationFrame(() => selectGridRow(gridInstances.get(block.title), nextSelected));
+      restoreGridAfterStructureChange(block, nextSelected, scrollState);
     }
     function removeClassifiedRow() {
       return removeClassifiedRowAt(classifiedSelectedRow.value);
@@ -1633,8 +1635,38 @@ const PreviewWorkbench = {
         if (!row) return;
         table.getRows().forEach((item) => item.getElement().classList.remove("preview-grid-active-row"));
         row.getElement().classList.add("preview-grid-active-row");
-        table.scrollToRow(row, "center", false).catch(() => {});
       } catch { /* 切换页签时表格可能已销毁 */ }
+    }
+    function captureGridRebuildScroll(block) {
+      const container = block ? gridContainers.get(block.title) : null;
+      const holder = container?.querySelector?.(".tabulator-tableholder");
+      return {
+        pageLeft: Number(window.scrollX ?? window.pageXOffset ?? 0),
+        pageTop: Number(window.scrollY ?? window.pageYOffset ?? 0),
+        holderLeft: holder?.scrollLeft || 0,
+        holderTop: holder?.scrollTop || 0,
+      };
+    }
+    function restoreGridAfterStructureChange(block, rowIndex, state) {
+      const restore = (revealRow = false) => {
+        const container = block ? gridContainers.get(block.title) : null;
+        const holder = container?.querySelector?.(".tabulator-tableholder");
+        if (holder) {
+          holder.scrollLeft = state?.holderLeft || 0;
+          holder.scrollTop = state?.holderTop || 0;
+        }
+        window.scrollTo?.(state?.pageLeft || 0, state?.pageTop || 0);
+        const table = block ? gridInstances.get(block.title) : null;
+        selectGridRow(table, rowIndex);
+        if (revealRow) {
+          const row = table?.getRows?.().find((item) => item.getData()?.__rowIndex === rowIndex);
+          row?.getElement?.().scrollIntoView?.({ block: "nearest", inline: "nearest" });
+        }
+      };
+      requestAnimationFrame(() => {
+        restore(false);
+        requestAnimationFrame(() => restore(true));
+      });
     }
     function resizeGridInstances() {
       gridInstances.forEach((instance, title) => {

@@ -478,6 +478,17 @@ def test_completed_dashboard_prioritizes_reports_and_visual_results():
     for old_id in ["completed-kpi-strip", "completed-oil-chart", "completed-payment-chart", "completed-trend-chart"]:
         assert old_id not in html
 
+
+def test_completed_report_files_render_as_distinct_rows_without_wrapper_grid_collision():
+    component = (STATIC.parents[2] / "frontend" / "completed-report-list.js").read_text(encoding="utf-8")
+    css = (STATIC / "styles.css").read_text(encoding="utf-8")
+
+    assert 'class="completed-report-list"' in component
+    assert 'class="completed-report-row"' in component
+    assert ':title="item.filename"' in component
+    assert ".completed-report-row," in css
+    assert "#completed-report-list > div," not in css
+
 def test_history_is_organized_by_business_day_not_backend_modules():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     js = (STATIC / "app.js").read_text(encoding="utf-8")
@@ -1517,8 +1528,10 @@ def test_settings_view_manages_stations_with_counts_and_delete_protection():
 def test_static_assets_bump_cache_buster_for_report_preview():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     assert html.count("v=20260905-audit-remediation1") == 1
-    assert 'src="/report-preview.js?v=20260924-gap-a1"' in html
-    assert html.count("v=20260914-customer-ops2") == 2
+    assert 'href="/styles.css?v=20260925-ui-fixes1"' in html
+    assert 'src="/report-preview.js?v=20260925-scroll-fix1"' in html
+    assert 'src="/completed-report-list.js?v=20260925-layout-fix1"' in html
+    assert html.count("v=20260914-customer-ops2") == 1
     assert 'src="/app.js?v=20260924-gap-abc1"' in html
     assert 'src="/supplement-editor.js?v=20260919-vue-supplement2"' in html
 
@@ -1633,6 +1646,10 @@ def test_classified_entry_derives_net_volume_and_has_direct_row_insert():
     assert "insertClassifiedRowAfter(row)" in preview_js
     assert "removeClassifiedRowAt(row)" in preview_js
     assert "removeButton.disabled = block.rows.length <= 1" in preview_js
+    assert "const scrollState = captureGridRebuildScroll(block)" in preview_js
+    assert "restoreGridAfterStructureChange(block, insertIndex, scrollState)" in preview_js
+    assert "restoreGridAfterStructureChange(block, nextSelected, scrollState)" in preview_js
+    assert 'scrollIntoView?.({ block: "nearest", inline: "nearest" })' in preview_js
 
 
 def test_preview_editable_cells_use_tabulator_single_click_and_block_invalid_values():
