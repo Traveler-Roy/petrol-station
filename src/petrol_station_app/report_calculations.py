@@ -225,7 +225,14 @@ def shift_volume_comparison(shift_input: dict[str, Any], report: dict[str, Any],
 def sales_history_values(shift_input: dict[str, Any], oil: str, current_volume: float, current_tons: float) -> tuple[Any, Any, Any]:
     history = shift_input.get("sales_history") or {}
     previous = (history.get("previous_by_oil") or {}).get(oil, HISTORY_PENDING)
-    cumulative = (history.get("previous_cumulative_tons_by_oil") or {}).get(oil, HISTORY_PENDING)
+    if history.get("history_incomplete"):
+        cumulative = HISTORY_PENDING
+    elif history.get("history_available") is False:
+        cumulative = 0
+    elif "history_available" in history:
+        cumulative = (history.get("previous_cumulative_tons_by_oil") or {}).get(oil, 0)
+    else:
+        cumulative = (history.get("previous_cumulative_tons_by_oil") or {}).get(oil, HISTORY_PENDING)
     previous = HISTORY_PENDING if previous in (None, "") else previous
     cumulative = HISTORY_PENDING if cumulative in (None, "") else cumulative
     return previous, round(current_volume - number(previous), 2) if previous != HISTORY_PENDING else HISTORY_PENDING, round(number(cumulative) + current_tons, 4) if cumulative != HISTORY_PENDING else HISTORY_PENDING
@@ -284,7 +291,12 @@ def auto_price_tier_rows(workbook: OrderWorkbook, shift_input: dict[str, Any], d
             items = [(price, today.get((oil, price), {"volume": 0, "orders": 0})) for price in group]; volume = round(sum(number(item["volume"]) for _, item in items), 2)
             representative = max(group, key=lambda price: (number(today.get((oil, price), {}).get("volume")), int(today.get((oil, price), {}).get("orders", 0)), number(previous.get((oil, price))), price))
             old = round(sum(number(previous.get((oil, price))) for price in group), 2) if previous_date else HISTORY_PENDING
-            result.append({"oil": oil, "unit_price": representative, "today_volume": volume, "tons": round(volume * density.get(oil, .75) / 1000, 4), "previous_volume": old, "change": round(volume - old, 2) if old != HISTORY_PENDING else HISTORY_PENDING, "traffic_count": sum(int(item["orders"]) for _, item in items), "cumulative_tons": round((cumulative.get(oil, 0) + oil_volume) * density.get(oil, .75) / 1000, 4)})
+            cumulative_tons = (
+                HISTORY_PENDING
+                if (shift_input.get("sales_history") or {}).get("history_incomplete")
+                else round((cumulative.get(oil, 0) + oil_volume) * density.get(oil, .75) / 1000, 4)
+            )
+            result.append({"oil": oil, "unit_price": representative, "today_volume": volume, "tons": round(volume * density.get(oil, .75) / 1000, 4), "previous_volume": old, "change": round(volume - old, 2) if old != HISTORY_PENDING else HISTORY_PENDING, "traffic_count": sum(int(item["orders"]) for _, item in items), "cumulative_tons": cumulative_tons})
     return result
 
 
@@ -298,7 +310,9 @@ def shift_price_detail_rows(shift_input: dict[str, Any], density: dict[str, floa
     history = shift_input.get("sales_history") or {}
     previous_cumulative = history.get("previous_cumulative_tons_by_oil") or {}
     cumulative_by_oil = {
-        oil: round(number(previous_cumulative.get(oil)) + volume * density.get(oil, .75) / 1000, 4)
+        oil: HISTORY_PENDING
+        if history.get("history_incomplete")
+        else round(number(previous_cumulative.get(oil)) + volume * density.get(oil, .75) / 1000, 4)
         for oil, volume in today_by_oil.items()
     }
     result = []
@@ -320,7 +334,12 @@ def classified_price_detail_rows(workbook: OrderWorkbook, shift_input: dict[str,
     result = []
     for item in rows:
         oil, price, volume = item["oil"], item["unit_price"], round(item["net_volume"], 2); old = previous[(oil, price)] if previous_date and (oil, price) in previous and counts[(oil, price)] == 1 else HISTORY_PENDING
-        result.append({"oil": oil, "unit_price": price, "today_volume": volume, "tons": round(volume * density.get(oil, .75) / 1000, 4), "previous_volume": old, "change": round(volume - old, 2) if old != HISTORY_PENDING else HISTORY_PENDING, "traffic_count": traffic.get(oil, 0), "cumulative_tons": round((cumulative.get(oil, 0) + by_oil[oil]) * density.get(oil, .75) / 1000, 4)})
+        cumulative_tons = (
+            HISTORY_PENDING
+            if (shift_input.get("sales_history") or {}).get("history_incomplete")
+            else round((cumulative.get(oil, 0) + by_oil[oil]) * density.get(oil, .75) / 1000, 4)
+        )
+        result.append({"oil": oil, "unit_price": price, "today_volume": volume, "tons": round(volume * density.get(oil, .75) / 1000, 4), "previous_volume": old, "change": round(volume - old, 2) if old != HISTORY_PENDING else HISTORY_PENDING, "traffic_count": traffic.get(oil, 0), "cumulative_tons": cumulative_tons})
     return result
 
 

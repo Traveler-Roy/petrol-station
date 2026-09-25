@@ -7,9 +7,11 @@ from openpyxl import load_workbook
 
 from petrol_station_app.analytics import build_dashboard_summary
 from petrol_station_app import report_service
+from petrol_station_app.business_day_query_service import BusinessDayQueryService
 from petrol_station_app.models import OrderWorkbook
 from petrol_station_app.operation_log_repository import OperationLogService
 from petrol_station_app.order_import_workflow_service import OrderImportWorkflowService
+from petrol_station_app.order_record_query_service import OrderRecordQueryService
 from petrol_station_app.parser import load_order_workbook
 from petrol_station_app.report_calculations import classified_payment_rows, payment_columns_from_orders, payment_columns_with_review
 from petrol_station_app.reports import generate_reports
@@ -322,6 +324,26 @@ def test_preview_sales_history_previous_requires_adjacent_day(tmp_path):
     summary = build_dashboard_summary(load_order_workbook(FIXTURES / "order_details.xlsx"))
     expected = {str(item["name"]): float(item["volume"]) for item in summary.oil_breakdown}
     assert history["previous_by_oil"] == expected
+
+
+def test_sales_history_marks_missing_archived_workbook_as_incomplete(monkeypatch):
+    monkeypatch.setattr(
+        BusinessDayQueryService,
+        "analytics_days",
+        lambda *_args, **_kwargs: [{"business_date": "2030-03-20"}],
+    )
+    monkeypatch.setattr(
+        OrderRecordQueryService,
+        "load_business_day_workbook",
+        lambda *_args, **_kwargs: None,
+    )
+
+    history = report_service.sales_history("2030-03-21", "历史归档异常站")
+
+    assert history["history_available"] is True
+    assert history["history_incomplete"] is True
+    assert history["unavailable_days"] == ["2030-03-20"]
+    assert history["previous_cumulative_tons_by_oil"] == {}
 
 
 # ---------------------------------------------------------------------------

@@ -7,7 +7,7 @@ from petrol_station_app.business_day_query_service import BusinessDayQueryServic
 from petrol_station_app.parser import load_order_workbook
 from petrol_station_app.station_settings_service import StationSettingsService
 from petrol_station_app.report_calculations import (
-    HISTORY_PENDING, classified_customer_rows, classified_price_detail_rows,
+    HISTORY_PENDING, auto_price_tier_rows, classified_customer_rows, classified_price_detail_rows,
     payment_columns_from_orders, price_detail_totals,
     recharge_totals, resolved_returns, sales_history_values,
     shift_price_detail_rows, shift_volume_comparison,
@@ -128,6 +128,36 @@ def test_first_local_business_day_starts_classified_cumulative_tons_from_zero():
     assert row["cumulative_tons"] == .0225
 
 
+def test_incomplete_order_history_blocks_all_cumulative_tons_paths():
+    workbook = load_order_workbook(FIXTURES / "order_details.xlsx")
+    history = {
+        "history_available": True,
+        "history_incomplete": True,
+        "previous_cumulative_tons_by_oil": {"92#": 2.0},
+    }
+    manual_input = {
+        "sales_history": history,
+        "price_detail_rows": [{"oil": "92#", "unit_price": 7.5, "today_volume": 30}],
+    }
+    classified_input = default_shift_input()
+    classified_input["sales_history"] = history
+    classified_input["classified_sales_supplement"] = {
+        "confirmed": True,
+        "rows": [{"oil": "92#", "unit_price": 7.5, "net_volume": 30}],
+    }
+    automatic_input = {"business_date": "2026-06-25", "sales_history": history}
+
+    assert shift_price_detail_rows(manual_input, {"92#": .75})[0]["cumulative_tons"] == HISTORY_PENDING
+    assert classified_price_detail_rows(workbook, classified_input, {"92#": .75})[0]["cumulative_tons"] == HISTORY_PENDING
+    assert all(
+        row["cumulative_tons"] == HISTORY_PENDING
+        for row in auto_price_tier_rows(workbook, automatic_input, {"92#": .75, "95#": .75, "0#": .84})
+    )
+    assert sales_history_values(
+        {"sales_history": history}, "92#", 30, .0225
+    )[2] == HISTORY_PENDING
+
+
 def test_price_detail_totals_never_silently_choose_conflicting_cumulative_value():
     rows = [
         {"oil": "92#", "today_volume": 10, "tons": .0075, "previous_volume": 0, "change": 10, "cumulative_tons": 100},
@@ -138,6 +168,10 @@ def test_price_detail_totals_never_silently_choose_conflicting_cumulative_value(
 
 def test_public_history_calculation_keeps_missing_history_explicit():
     assert sales_history_values({}, "92#", 120, 0.09) == (HISTORY_PENDING, HISTORY_PENDING, HISTORY_PENDING)
+    assert sales_history_values(
+        {"sales_history": {"history_available": False, "history_incomplete": False}},
+        "92#", 120, 0.09,
+    ) == (HISTORY_PENDING, HISTORY_PENDING, 0.09)
     history = {"previous_by_oil": {"92#": 100}, "previous_cumulative_tons_by_oil": {"92#": 1.2}}
     assert sales_history_values({"sales_history": history}, "92#", 120, 0.09) == (100, 20.0, 1.29)
 

@@ -61,13 +61,21 @@ def sales_history(
         if str(item["business_date"]) < business_date
     )
     if not earlier_days:
-        return {}
+        return {
+            "history_available": False,
+            "history_incomplete": False,
+            "previous_by_oil": {},
+            "previous_cumulative_tons_by_oil": {},
+            "source": "本地首个订单业务日",
+        }
 
     cumulative_tons: dict[str, float] = {}
     previous_by_oil: dict[str, float] = {}
+    unavailable_days: list[str] = []
     for day in earlier_days:
         workbook = OrderRecordQueryService().load_business_day_workbook(station, day)
         if workbook is None:
+            unavailable_days.append(day)
             continue
         summary = build_dashboard_summary(workbook)
         day_by_oil = {str(item["name"]): float(item["volume"]) for item in summary.oil_breakdown}
@@ -76,12 +84,17 @@ def sales_history(
         for oil, volume in day_by_oil.items():
             cumulative_tons[oil] = round(cumulative_tons.get(oil, 0.0) + volume * density.get(oil, 0.75) / 1000, 4)
 
-    if not previous_by_oil and not cumulative_tons:
-        return {}
     return {
+        "history_available": True,
+        "history_incomplete": bool(unavailable_days),
+        "unavailable_days": unavailable_days,
         "previous_by_oil": previous_by_oil,
         "previous_cumulative_tons_by_oil": cumulative_tons,
-        "source": "本地订单业务日（累计自本地最早业务日起算）",
+        "source": (
+            "本地订单历史不完整，累计吨数待补齐历史"
+            if unavailable_days
+            else "本地订单业务日（累计自本地最早业务日起算）"
+        ),
     }
 
 
