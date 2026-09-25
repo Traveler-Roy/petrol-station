@@ -126,6 +126,10 @@ def fixture_html(price_detail_choice="later", hold_price_resolution=False, hold_
   <link rel="stylesheet" href="/report-preview.css">
 </head>
 <body>
+  <header class="topbar">
+    <label for="business-day-select">业务日</label>
+    <select id="business-day-select"><option value="2026-06-25">2026-06-25</option><option value="2026-06-26">2026-06-26</option></select>
+  </header>
   <div id="report-preview-app"></div>
   <script>
     const previewPayload = {payload};
@@ -159,6 +163,12 @@ def fixture_html(price_detail_choice="later", hold_price_resolution=False, hold_
       }},
       openTodayPriceDetail: async () => {{ window.PetrolAppBridge.filledPriceDetailOpens += 1; }},
     }};
+    document.getElementById("business-day-select").addEventListener("change", async (event) => {{
+      const businessDate = event.target.value;
+      if (await window.PetrolAppBridge.selectBusinessDate(businessDate)) {{
+        window.dispatchEvent(new CustomEvent("petrol:business-day-changed", {{ detail: {{ businessDate }} }}));
+      }}
+    }});
     window.PetrolStationAPI = {{
       request: async (url, options = {{}}) => {{
         if (url === "/api/business-days") return {{ days: [{{ business_date: "2026-06-25" }}, {{ business_date: "2026-06-26" }}] }};
@@ -335,14 +345,21 @@ def main():
                     f'[tabulator-field="c{column}"]'
                 )
 
-            value(0, 1).click()
-            value(0, 1).locator("input").fill("9")
-            # Insertion commits the active editor while keeping Tabulator's root.
+            # Row mutation keeps Tabulator's root and the current horizontal position.
             insert_button = page.get_by_role("button", name="在第 1 行下方插入新价档", exact=True)
             insert_button.evaluate("element => element.scrollIntoView({ block: 'center' })")
+            holder_box = page.locator("#report-preview-app .tabulator-tableholder").bounding_box()
+            assert holder_box is not None
+            page.mouse.move(holder_box["x"] + holder_box["width"] / 2, holder_box["y"] + holder_box["height"] / 2)
+            page.mouse.wheel(120, 0)
+            page.wait_for_function("document.querySelector('#report-preview-app .tabulator-tableholder').scrollLeft > 0")
             scroll_before_insert = page.evaluate("window.scrollY")
+            horizontal_before_insert = page.evaluate("document.querySelector('#report-preview-app .tabulator-tableholder').scrollLeft")
             assert scroll_before_insert > 0
-            insert_button.click()
+            assert horizontal_before_insert > 0
+            insert_box = insert_button.bounding_box()
+            assert insert_box is not None
+            page.mouse.click(insert_box["x"] + insert_box["width"] / 2, insert_box["y"] + insert_box["height"] / 2)
             try:
                 page.wait_for_function("Array.from(document.querySelectorAll('#report-preview-app .preview-row-number'), node => node.innerText).join(',') === '1,2,3,4'", timeout=5000)
             except Exception as error:
@@ -355,11 +372,21 @@ def main():
             row_numbers_after_insert = page.locator("#report-preview-app .preview-row-number").all_inner_texts()
             assert row_numbers_after_insert == ["1", "2", "3", "4"]
             scroll_after_insert = page.evaluate("window.scrollY")
+            horizontal_after_insert = page.evaluate("document.querySelector('#report-preview-app .tabulator-tableholder').scrollLeft")
             assert scroll_after_insert > 0
             assert abs(scroll_after_insert - scroll_before_insert) <= 2
+            assert horizontal_after_insert == horizontal_before_insert, {
+                "before": horizontal_before_insert,
+                "after": horizontal_after_insert,
+                "holder": page.locator("#report-preview-app .tabulator-tableholder").evaluate(
+                    "element => ({ scrollWidth: element.scrollWidth, clientWidth: element.clientWidth, scrollLeft: element.scrollLeft })"
+                ),
+                "tableWidth": page.locator("#report-preview-app .tabulator-table").evaluate("element => element.getBoundingClientRect().width"),
+            }
             assert page.evaluate("window.__classifiedTableRoot === document.querySelector('#report-preview-app .tabulator')")
-            assert page.evaluate("document.activeElement?.getAttribute('aria-label')") == "在第 2 行下方插入新价档"
-            assert value(0, 1).inner_text() == "9.00"
+            assert page.evaluate("document.activeElement?.getAttribute('aria-label')") == "分类收款明细，第 2 行已选中"
+            assert page.evaluate("Boolean(document.getElementById(document.activeElement?.getAttribute('aria-activedescendant'))?.classList.contains('preview-grid-active-row'))")
+            assert value(0, 1).inner_text() == "7.00"
             assert value(2, 1).inner_text() == "8.00"
             assert value(4, 5).inner_text() == "300.00"
             inserted_box = page.locator(".tabulator-row").nth(1).bounding_box()
@@ -368,14 +395,21 @@ def main():
             page.screenshot(path="/tmp/classified-row-inserted.png", full_page=False)
 
             scroll_before_delete = page.evaluate("window.scrollY")
-            page.get_by_role("button", name="删除第 2 行价档", exact=True).click()
+            horizontal_before_delete = page.evaluate("document.querySelector('#report-preview-app .tabulator-tableholder').scrollLeft")
+            delete_button = page.get_by_role("button", name="删除第 2 行价档", exact=True)
+            delete_box = delete_button.bounding_box()
+            assert delete_box is not None
+            page.mouse.click(delete_box["x"] + delete_box["width"] / 2, delete_box["y"] + delete_box["height"] / 2)
             page.wait_for_function("Array.from(document.querySelectorAll('#report-preview-app .preview-row-number'), node => node.innerText).join(',') === '1,2,3'", timeout=5000)
             row_numbers_after_delete = page.locator("#report-preview-app .preview-row-number").all_inner_texts()
             assert row_numbers_after_delete == ["1", "2", "3"], row_numbers_after_delete
             scroll_after_delete = page.evaluate("window.scrollY")
+            horizontal_after_delete = page.evaluate("document.querySelector('#report-preview-app .tabulator-tableholder').scrollLeft")
             assert abs(scroll_after_delete - scroll_before_delete) <= 2
+            assert horizontal_after_delete == horizontal_before_delete
             assert page.evaluate("window.__classifiedTableRoot === document.querySelector('#report-preview-app .tabulator')")
-            assert page.evaluate("document.activeElement?.getAttribute('aria-label')") == "在第 2 行下方插入新价档"
+            assert page.evaluate("document.activeElement?.getAttribute('aria-label')") == "分类收款明细，第 2 行已选中"
+            assert page.evaluate("Boolean(document.getElementById(document.activeElement?.getAttribute('aria-activedescendant'))?.classList.contains('preview-grid-active-row'))")
             assert value(1, 1).inner_text() == "8.00"
             assert value(2, 1).inner_text() == "9.00"
             assert value(3, 5).inner_text() == "300.00"
@@ -441,11 +475,11 @@ def main():
             context_page.locator(".preview-actions-rail").click()
             context_page.get_by_role("button", name="生成正式报表", exact=True).click()
             context_page.wait_for_function("window.PetrolAppBridge.priceDetailResolutionCalls.length === 1")
-            context_page.locator(".preview-topbar select").select_option("2026-06-26")
+            context_page.locator("#business-day-select").select_option("2026-06-26")
             context_page.wait_for_function("window.PetrolAppBridge.activeBusinessDate === '2026-06-26'")
-            context_page.wait_for_function("document.querySelector('.preview-topbar select').value === '2026-06-26'")
+            context_page.wait_for_function("document.querySelector('#business-day-select').value === '2026-06-26'")
             assert context_page.evaluate("window.PetrolAppBridge.reportGenerationRequests") == []
-            assert context_page.locator(".preview-topbar select").input_value() == "2026-06-26"
+            assert context_page.locator("#business-day-select").input_value() == "2026-06-26"
             context_page.close()
 
             race_page = browser.new_page(viewport={"width": 1440, "height": 1000})
@@ -487,8 +521,8 @@ def main():
             stale_response_page.locator(".preview-actions-rail").click()
             stale_response_page.get_by_role("button", name="生成正式报表", exact=True).click()
             stale_response_page.wait_for_function("window.PetrolAppBridge.reportGenerationRequests.length === 1")
-            stale_response_page.locator(".preview-topbar select").select_option("2026-06-26")
-            stale_response_page.wait_for_function("document.querySelector('.preview-topbar select').value === '2026-06-26'")
+            stale_response_page.locator("#business-day-select").select_option("2026-06-26")
+            stale_response_page.wait_for_function("document.querySelector('#business-day-select').value === '2026-06-26'")
             stale_response_page.evaluate("window.PetrolAppBridge.resolveFormalReport()")
             stale_response_page.wait_for_function("!document.querySelector('.preview-actions-rail button')?.disabled")
             assert stale_response_page.evaluate("window.PetrolAppBridge.reportGenerationRequests") == [

@@ -126,7 +126,13 @@ function installClassifiedGrid(api) {
       scrollIntoView(options) { element.lastScrollOptions = options; },
       querySelector() { return null; },
     };
-    return { data, element, getData() { return this.data; }, getElement() { return element; }, update(patch) { Object.assign(this.data, patch); return Promise.resolve(); } };
+    return {
+      data, element,
+      getData() { return this.data; },
+      getElement() { return element; },
+      update(patch) { Object.assign(this.data, patch); return Promise.resolve(); },
+      scrollTo(position, ifVisible) { element.lastScrollTo = { position, ifVisible }; return Promise.resolve(); },
+    };
   };
   const table = {
     rows: [...block.rows.map((row, index) => makeRow({ id: api.rowId(row), __rowIndex: index, __total: false })),
@@ -204,8 +210,8 @@ test('classified row insertion uses Tabulator row APIs and reindexes moved descr
   assert.equal(block.total_row[5].value, 198);
   assert.deepEqual(table.getRows().map((row) => row.getData().__rowIndex), [0, 1, 2, 3, 4]);
   assert.equal(table.getRows()[4].getData().__total, true);
-  assert.equal(table.getRows()[1].getElement().lastScrollOptions.block, 'nearest');
-  assert.equal(table.getRows()[1].getElement().lastScrollOptions.inline, 'nearest');
+  assert.equal(table.getRows()[1].getElement().lastScrollTo.position, 'nearest');
+  assert.equal(table.getRows()[1].getElement().lastScrollTo.ifVisible, false);
   assert.equal(api.classifiedSelectedRow.value, 1);
   assert.equal(api.changes.value.some((change) => change.key === 'classified.structure'), true);
 });
@@ -364,7 +370,7 @@ test('classified row structure changes keep one Tabulator and update rows in pla
   assert.match(rowOperations, /table\.deleteRow\(/);
   assert.match(rowOperations, /await updateClassifiedGridMetadata\(table, block\)/);
   assert.match(rowOperations, /syncClassifiedDescriptorIndexes\(block/);
-  assert.match(rowOperations, /scrollIntoView\?\.\(\{ block: "nearest", inline: "nearest" \}\)/);
+  assert.match(rowOperations, /await addedComponent\?\.scrollTo\?\.\("nearest", false\)/);
   assert.doesNotMatch(rowOperations, /stopGrids\(\)|renderBlocks\(\)|window\.scrollTo/);
 });
 test('report and section navigation live in the persistent preview header', () => {

@@ -41931,17 +41931,24 @@ ${codeFrame}` : message);
         });
         return ((_b = rowHeader == null ? void 0 : rowHeader.getElement) == null ? void 0 : _b.call(rowHeader)) || rowComponent.getElement();
       }
-      function focusClassifiedRowAction(table, rowIndex) {
+      function focusClassifiedGrid(table, rowIndex) {
         const row = table.getRows().find((item) => {
           var _a;
           return ((_a = item.getData()) == null ? void 0 : _a.__rowIndex) === rowIndex;
         });
-        const button = row && classifiedRowHeaderElement(row).querySelector(".preview-row-insert-button");
-        if (!button) return;
+        const element = table.element;
+        if (!element) return;
+        const rowElement = row == null ? void 0 : row.getElement();
+        if (rowElement) {
+          rowElement.id = `preview-${row.getData().id}`;
+          element.setAttribute("aria-activedescendant", rowElement.id);
+        }
+        element.setAttribute("aria-label", `\u5206\u7C7B\u6536\u6B3E\u660E\u7EC6\uFF0C\u7B2C ${rowIndex + 1} \u884C\u5DF2\u9009\u4E2D`);
+        element.tabIndex = -1;
         try {
-          button.focus({ preventScroll: true });
+          element.focus({ preventScroll: true });
         } catch (e) {
-          button.focus();
+          element.focus();
         }
       }
       function blockRowCount(table) {
@@ -41964,7 +41971,7 @@ ${codeFrame}` : message);
         await Promise.all(updates);
       }
       async function insertClassifiedRowAfter(rowIndex) {
-        var _a, _b, _c, _d, _e;
+        var _a, _b, _c;
         const block = (_b = (_a = payload.value) == null ? void 0 : _a.handover) == null ? void 0 : _b.classified_block;
         const table = block && gridInstances.get(block.title);
         if (!block || !table) return;
@@ -41991,8 +41998,8 @@ ${codeFrame}` : message);
           var _a2;
           return ((_a2 = item.getData()) == null ? void 0 : _a2.id) === rowId(insertedRow);
         });
-        (_e = (_c = addedComponent == null ? void 0 : addedComponent.getElement) == null ? void 0 : (_d = _c.call(addedComponent)).scrollIntoView) == null ? void 0 : _e.call(_d, { block: "nearest", inline: "nearest" });
-        focusClassifiedRowAction(table, insertIndex);
+        await ((_c = addedComponent == null ? void 0 : addedComponent.scrollTo) == null ? void 0 : _c.call(addedComponent, "nearest", false));
+        focusClassifiedGrid(table, insertIndex);
       }
       function addClassifiedRow() {
         var _a, _b, _c;
@@ -42021,7 +42028,7 @@ ${codeFrame}` : message);
         syncClassifiedRowHeaders(table);
         classifiedSelectedRow.value = nextSelected;
         selectGridRow(table, nextSelected);
-        focusClassifiedRowAction(table, nextSelected);
+        focusClassifiedGrid(table, nextSelected);
       }
       function removeClassifiedRow() {
         return removeClassifiedRowAt(classifiedSelectedRow.value);
@@ -43086,12 +43093,11 @@ ${codeFrame}` : message);
             if (event.button !== 0) return;
             event.preventDefault();
             event.stopImmediatePropagation();
-            insertClassifiedRowAfter(cell.getRow().getData().__rowIndex);
           });
           button.addEventListener("click", (event) => {
             event.preventDefault();
             event.stopPropagation();
-            if (event.detail === 0) insertClassifiedRowAfter(cell.getRow().getData().__rowIndex);
+            insertClassifiedRowAfter(cell.getRow().getData().__rowIndex);
           });
           const removeButton = document.createElement("button");
           removeButton.type = "button";
@@ -43104,12 +43110,11 @@ ${codeFrame}` : message);
             if (event.button !== 0) return;
             event.preventDefault();
             event.stopImmediatePropagation();
-            if (!removeButton.disabled) removeClassifiedRowAt(cell.getRow().getData().__rowIndex);
           });
           removeButton.addEventListener("click", (event) => {
             event.preventDefault();
             event.stopPropagation();
-            if (event.detail === 0 && !removeButton.disabled) removeClassifiedRowAt(cell.getRow().getData().__rowIndex);
+            if (!removeButton.disabled) removeClassifiedRowAt(cell.getRow().getData().__rowIndex);
           });
           const number2 = document.createElement("span");
           number2.className = "preview-row-number";
@@ -43178,7 +43183,9 @@ ${codeFrame}` : message);
           index: "id",
           layout: "fitColumns"
         }, hasGroupedRows ? { rowHeight: tableRowHeight } : {}), {
-          renderVertical: "basic",
+          // Tabulator's basic renderer clears the scrollable body for row API
+          // updates; its virtual renderer keeps the table's scroll anchor in place.
+          renderVertical: isClassifiedBlock ? "virtual" : "basic",
           renderHorizontal: "basic",
           columnHeaderVertAlign: "middle",
           editTriggerEvent: "click",

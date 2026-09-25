@@ -1001,12 +1001,19 @@ const PreviewWorkbench = {
       const rowHeader = rowComponent.getCells?.().find((cell) => cell.getElement()?.classList.contains("preview-insert-row-header"));
       return rowHeader?.getElement?.() || rowComponent.getElement();
     }
-    function focusClassifiedRowAction(table, rowIndex) {
+    function focusClassifiedGrid(table, rowIndex) {
       const row = table.getRows().find((item) => item.getData()?.__rowIndex === rowIndex);
-      const button = row && classifiedRowHeaderElement(row).querySelector(".preview-row-insert-button");
-      if (!button) return;
-      try { button.focus({ preventScroll: true }); }
-      catch { button.focus(); }
+      const element = table.element;
+      if (!element) return;
+      const rowElement = row?.getElement();
+      if (rowElement) {
+        rowElement.id = `preview-${row.getData().id}`;
+        element.setAttribute("aria-activedescendant", rowElement.id);
+      }
+      element.setAttribute("aria-label", `分类收款明细，第 ${rowIndex + 1} 行已选中`);
+      element.tabIndex = -1;
+      try { element.focus({ preventScroll: true }); }
+      catch { element.focus(); }
     }
     function blockRowCount(table) {
       return table.getRows().filter((row) => !row.getData().__total).length;
@@ -1049,8 +1056,8 @@ const PreviewWorkbench = {
       classifiedSelectedRow.value = insertIndex;
       selectGridRow(table, insertIndex);
       const addedComponent = table.getRows().find((item) => item.getData()?.id === rowId(insertedRow));
-      addedComponent?.getElement?.().scrollIntoView?.({ block: "nearest", inline: "nearest" });
-      focusClassifiedRowAction(table, insertIndex);
+      await addedComponent?.scrollTo?.("nearest", false);
+      focusClassifiedGrid(table, insertIndex);
     }
     function addClassifiedRow() {
       const rows = payload.value?.handover?.classified_block?.rows || [];
@@ -1074,7 +1081,7 @@ const PreviewWorkbench = {
       syncClassifiedRowHeaders(table);
       classifiedSelectedRow.value = nextSelected;
       selectGridRow(table, nextSelected);
-      focusClassifiedRowAction(table, nextSelected);
+      focusClassifiedGrid(table, nextSelected);
     }
     function removeClassifiedRow() {
       return removeClassifiedRowAt(classifiedSelectedRow.value);
@@ -2045,21 +2052,17 @@ const PreviewWorkbench = {
         button.textContent = "+";
         button.title = `在第 ${row + 1} 行下方插入新价档`;
         button.setAttribute("aria-label", button.title);
-        // Keep focus in the editor until the action commits it explicitly. A
-        // native mousedown blur reformats the row header, detaching this button
-        // before mouseup/click, so the user's first insertion would disappear.
+        // Keep focus in the editor until the click handler commits explicitly.
+        // This also lets the pointer sequence finish before the row header is redrawn.
         button.addEventListener("mousedown", (event) => {
           if (event.button !== 0) return;
           event.preventDefault();
           event.stopImmediatePropagation();
-          // Execute on press: committing an editor can reformat this row header
-          // before a click is delivered. Keyboard activation still uses click.
-          insertClassifiedRowAfter(cell.getRow().getData().__rowIndex);
         });
         button.addEventListener("click", (event) => {
           event.preventDefault();
           event.stopPropagation();
-          if (event.detail === 0) insertClassifiedRowAfter(cell.getRow().getData().__rowIndex);
+          insertClassifiedRowAfter(cell.getRow().getData().__rowIndex);
         });
         const removeButton = document.createElement("button");
         removeButton.type = "button";
@@ -2072,12 +2075,11 @@ const PreviewWorkbench = {
           if (event.button !== 0) return;
           event.preventDefault();
           event.stopImmediatePropagation();
-          if (!removeButton.disabled) removeClassifiedRowAt(cell.getRow().getData().__rowIndex);
         });
         removeButton.addEventListener("click", (event) => {
           event.preventDefault();
           event.stopPropagation();
-          if (event.detail === 0 && !removeButton.disabled) removeClassifiedRowAt(cell.getRow().getData().__rowIndex);
+          if (!removeButton.disabled) removeClassifiedRowAt(cell.getRow().getData().__rowIndex);
         });
         const number = document.createElement("span");
         number.className = "preview-row-number";
@@ -2144,7 +2146,9 @@ const PreviewWorkbench = {
         index: "id",
         layout: "fitColumns",
         ...(hasGroupedRows ? { rowHeight: tableRowHeight } : {}),
-        renderVertical: "basic",
+        // Tabulator's basic renderer clears the scrollable body for row API
+        // updates; its virtual renderer keeps the table's scroll anchor in place.
+        renderVertical: isClassifiedBlock ? "virtual" : "basic",
         renderHorizontal: "basic",
         columnHeaderVertAlign: "middle",
         editTriggerEvent: "click",

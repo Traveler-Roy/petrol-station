@@ -1659,7 +1659,7 @@ def test_classified_entry_derives_net_volume_and_has_direct_row_insert():
     assert "stopGrids()" not in row_operations
     assert "renderBlocks()" not in row_operations
     assert "window.scrollTo" not in row_operations
-    assert 'scrollIntoView?.({ block: "nearest", inline: "nearest" })' in preview_js
+    assert 'await addedComponent?.scrollTo?.("nearest", false)' in preview_js
 
 
 def test_preview_editable_cells_use_tabulator_single_click_and_block_invalid_values():
