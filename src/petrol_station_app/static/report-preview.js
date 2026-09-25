@@ -41950,6 +41950,11 @@ ${codeFrame}` : message);
           element.focus();
         }
       }
+      function requireClassifiedRowInGrid(table, component, message) {
+        var _a, _b, _c;
+        const element = (_a = component == null ? void 0 : component.getElement) == null ? void 0 : _a.call(component);
+        if (!(element == null ? void 0 : element.isConnected) || !((_c = (_b = table.element) == null ? void 0 : _b.contains) == null ? void 0 : _c.call(_b, element))) throw new Error(message);
+      }
       function blockRowCount(table) {
         return table.getRows().filter((row) => !row.getData().__total).length;
       }
@@ -42035,7 +42040,7 @@ ${codeFrame}` : message);
         }
       }
       async function insertClassifiedRowAfter(rowIndex) {
-        var _a, _b, _c;
+        var _a, _b;
         const block = (_b = (_a = payload.value) == null ? void 0 : _a.handover) == null ? void 0 : _b.classified_block;
         const table = block && gridInstances.get(block.title);
         if (!block || !table) return;
@@ -42073,7 +42078,7 @@ ${codeFrame}` : message);
           if (typeof addedComponent.scrollTo !== "function") throw new Error("\u65B0\u884C\u65E0\u6CD5\u6EDA\u52A8\u5B9A\u4F4D\u3002");
           selectGridRow(table, insertIndex);
           await addedComponent.scrollTo("nearest", false);
-          if (!((_c = addedComponent.getElement) == null ? void 0 : _c.call(addedComponent))) throw new Error("\u65B0\u884C\u672A\u51FA\u73B0\u5728\u8868\u683C\u4E2D\u3002");
+          requireClassifiedRowInGrid(table, addedComponent, "\u65B0\u884C\u672A\u51FA\u73B0\u5728\u8868\u683C\u4E2D\u3002");
           focusClassifiedGrid(table, insertIndex);
           return { completed: true, kind: "add" };
         } catch (locationError) {
@@ -42086,7 +42091,7 @@ ${codeFrame}` : message);
         return runClassifiedRowOperation(() => insertClassifiedRowAfter(rows2.length - 1));
       }
       async function removeClassifiedRowAt(row) {
-        var _a, _b, _c;
+        var _a, _b;
         const block = (_b = (_a = payload.value) == null ? void 0 : _a.handover) == null ? void 0 : _b.classified_block;
         const table = block && gridInstances.get(block.title);
         if (!block || !table || row < 0 || row >= block.rows.length) return;
@@ -42117,7 +42122,10 @@ ${codeFrame}` : message);
             var _a2;
             return ((_a2 = item.getData()) == null ? void 0 : _a2.id) === adjacentId;
           });
-          if (!((_c = adjacentComponent == null ? void 0 : adjacentComponent.getElement) == null ? void 0 : _c.call(adjacentComponent))) throw new Error("\u76F8\u90BB\u884C\u672A\u51FA\u73B0\u5728\u8868\u683C\u4E2D\u3002");
+          if (!adjacentComponent) throw new Error("\u76F8\u90BB\u884C\u672A\u51FA\u73B0\u5728\u8868\u683C\u4E2D\u3002");
+          if (typeof adjacentComponent.scrollTo !== "function") throw new Error("\u76F8\u90BB\u884C\u65E0\u6CD5\u6EDA\u52A8\u5B9A\u4F4D\u3002");
+          await adjacentComponent.scrollTo("nearest", false);
+          requireClassifiedRowInGrid(table, adjacentComponent, "\u76F8\u90BB\u884C\u672A\u51FA\u73B0\u5728\u8868\u683C\u4E2D\u3002");
           selectGridRow(table, nextSelected);
           focusClassifiedGrid(table, nextSelected);
           return { completed: true, kind: "remove" };

@@ -1014,6 +1014,10 @@ const PreviewWorkbench = {
       try { element.focus({ preventScroll: true }); }
       catch { element.focus(); }
     }
+    function requireClassifiedRowInGrid(table, component, message) {
+      const element = component?.getElement?.();
+      if (!element?.isConnected || !table.element?.contains?.(element)) throw new Error(message);
+    }
     function blockRowCount(table) {
       return table.getRows().filter((row) => !row.getData().__total).length;
     }
@@ -1129,7 +1133,7 @@ const PreviewWorkbench = {
         if (typeof addedComponent.scrollTo !== "function") throw new Error("新行无法滚动定位。");
         selectGridRow(table, insertIndex);
         await addedComponent.scrollTo("nearest", false);
-        if (!addedComponent.getElement?.()) throw new Error("新行未出现在表格中。");
+        requireClassifiedRowInGrid(table, addedComponent, "新行未出现在表格中。");
         focusClassifiedGrid(table, insertIndex);
         return { completed: true, kind: "add" };
       } catch (locationError) {
@@ -1165,7 +1169,10 @@ const PreviewWorkbench = {
       try {
         const adjacentId = rowId(block.rows[nextSelected]);
         const adjacentComponent = table.getRows().find((item) => item.getData()?.id === adjacentId);
-        if (!adjacentComponent?.getElement?.()) throw new Error("相邻行未出现在表格中。");
+        if (!adjacentComponent) throw new Error("相邻行未出现在表格中。");
+        if (typeof adjacentComponent.scrollTo !== "function") throw new Error("相邻行无法滚动定位。");
+        await adjacentComponent.scrollTo("nearest", false);
+        requireClassifiedRowInGrid(table, adjacentComponent, "相邻行未出现在表格中。");
         selectGridRow(table, nextSelected);
         focusClassifiedGrid(table, nextSelected);
         return { completed: true, kind: "remove" };

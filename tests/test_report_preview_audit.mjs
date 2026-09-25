@@ -122,6 +122,7 @@ function installClassifiedGrid(api, options = {}) {
   };
   const makeRow = (data) => {
     const element = {
+      isConnected: true,
       classList: classSet(),
       scrollIntoView(options) { element.lastScrollOptions = options; },
       querySelector() { return null; },
@@ -148,6 +149,11 @@ function installClassifiedGrid(api, options = {}) {
   const table = {
     rows: [...block.rows.map((row, index) => makeRow({ id: api.rowId(row), __rowIndex: index, __total: false })),
       makeRow({ id: api.rowId(block.total_row), __rowIndex: block.rows.length, __total: true })],
+    element: {
+      contains(element) { return table.rows.some((row) => row.element === element && element.isConnected); },
+      setAttribute() {},
+      focus() {},
+    },
     destroyed: false,
     getRows() { return this.rows; },
     addRow(data, before, reference) {
@@ -156,10 +162,12 @@ function installClassifiedGrid(api, options = {}) {
       return Promise.resolve();
     },
     deleteRow(id) {
+      this.rows.filter((row) => row.getData().id === id).forEach((row) => { row.element.isConnected = false; });
       this.rows = this.rows.filter((row) => row.getData().id !== id);
       return Promise.resolve();
     },
     replaceData(data) {
+      this.rows.forEach((row) => { row.element.isConnected = false; });
       this.rows = data.map(makeRow);
       return Promise.resolve();
     },
@@ -320,7 +328,7 @@ test('classified structural failures roll back and the live table is resynchroni
   await otherErrorHarness.api.addClassifiedRow();
   assert.equal(otherErrorHarness.api.error.value, '保存业务错误');
 });
-test('missing target rows and elements are reported after a completed row operation', async () => {
+test('missing or detached target rows are reported after a completed row operation', async () => {
   async function readyGrid() {
     const { api } = harness(fixture());
     await api.loadPreview('2026-06-25');
@@ -336,6 +344,28 @@ test('missing target rows and elements are reported after a completed row operat
   assert.match(missingNewRow.api.error.value, /已新增，但无法定位到新行.*新行未出现在表格中/);
   assert.doesNotMatch(missingNewRow.api.error.value, /行操作失败/);
 
+  const detachedNewRow = await readyGrid();
+  const originalAdd = detachedNewRow.table.addRow.bind(detachedNewRow.table);
+  detachedNewRow.table.addRow = async (...args) => {
+    await originalAdd(...args);
+    detachedNewRow.table.getRows().find((row) => row.getData().id === args[0].id).element.isConnected = false;
+  };
+  await detachedNewRow.api.addClassifiedRow();
+  assert.equal(detachedNewRow.api.activeBlock.value.rows.length, 4);
+  assert.match(detachedNewRow.api.error.value, /已新增，但无法定位到新行.*新行未出现在表格中/);
+
+  const outsideNewRow = await readyGrid();
+  const addOutsideRow = outsideNewRow.table.addRow.bind(outsideNewRow.table);
+  outsideNewRow.table.addRow = async (...args) => {
+    await addOutsideRow(...args);
+    const addedElement = outsideNewRow.table.getRows().find((row) => row.getData().id === args[0].id).element;
+    const originalContains = outsideNewRow.table.element.contains.bind(outsideNewRow.table.element);
+    outsideNewRow.table.element.contains = (element) => element !== addedElement && originalContains(element);
+  };
+  await outsideNewRow.api.addClassifiedRow();
+  assert.equal(outsideNewRow.api.activeBlock.value.rows.length, 4);
+  assert.match(outsideNewRow.api.error.value, /已新增，但无法定位到新行.*新行未出现在表格中/);
+
   const missingAdjacentElement = await readyGrid();
   const block = missingAdjacentElement.api.activeBlock.value;
   const adjacentId = missingAdjacentElement.api.rowId(block.rows[2]);
@@ -343,7 +373,7 @@ test('missing target rows and elements are reported after a completed row operat
   missingAdjacentElement.table.deleteRow = async (id) => {
     await originalDelete(id);
     missingAdjacentElement.table.getRows()
-      .find((row) => row.getData().id === adjacentId).getElement = () => null;
+      .find((row) => row.getData().id === adjacentId).element.isConnected = false;
   };
   missingAdjacentElement.api.classifiedSelectedRow.value = 1;
   await missingAdjacentElement.api.removeClassifiedRow();
@@ -362,6 +392,15 @@ test('missing target rows and elements are reported after a completed row operat
   await missingAdjacentRow.api.removeClassifiedRow();
   assert.equal(missingAdjacentRow.api.activeBlock.value.rows.length, 2);
   assert.match(missingAdjacentRow.api.error.value, /已删除，但无法定位到相邻行.*相邻行未出现在表格中/);
+
+  const visibleAdjacentRow = await readyGrid();
+  const visibleAdjacentId = visibleAdjacentRow.api.rowId(visibleAdjacentRow.api.activeBlock.value.rows[2]);
+  const adjacentComponent = visibleAdjacentRow.table.getRows().find((row) => row.getData().id === visibleAdjacentId);
+  visibleAdjacentRow.api.classifiedSelectedRow.value = 1;
+  await visibleAdjacentRow.api.removeClassifiedRow();
+  assert.equal(visibleAdjacentRow.api.error.value, '');
+  assert.equal(adjacentComponent.element.lastScrollTo.position, 'nearest');
+  assert.equal(adjacentComponent.element.lastScrollTo.ifVisible, false);
 });
 test('end insertion keeps existing descriptor indexes and active editor commits before switching report', async () => {
   const { api } = harness(fixture()); await api.loadPreview('2026-06-25');
