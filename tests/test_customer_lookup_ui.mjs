@@ -8,13 +8,19 @@ const analyticsSource = readFileSync(new URL('../src/petrol_station_app/static/a
 const apiSource = readFileSync(new URL('../frontend/api.js', import.meta.url), 'utf8');
 const lookupStart = appSource.indexOf('function clearCustomerLookupRows() {');
 const lookupEnd = appSource.indexOf('\nfunction closeCustomerPlatformAccounts()', lookupStart);
+const rowsStart = appSource.indexOf('function renderCustomerLookupRows(');
+const rowsEnd = appSource.indexOf('\nfunction clearCustomerLookupRows()', rowsStart);
 const fetchStart = appSource.indexOf('async function fetchJson(url, options) {');
 const fetchEnd = appSource.indexOf('\n}', fetchStart) + 2;
 assert.notEqual(lookupStart, -1, 'customer lookup must remain in the served app.js');
 assert.notEqual(lookupEnd, -1, 'customer lookup function boundary must be present');
+assert.notEqual(rowsStart, -1, 'customer lookup row mapping must remain in the served app.js');
+assert.notEqual(rowsEnd, -1, 'customer lookup row mapping boundary must be present');
 assert.notEqual(fetchStart, -1, 'the app must continue using its shared API wrapper');
 const lookupSource = appSource.slice(lookupStart, lookupEnd);
+const rowsSource = appSource.slice(rowsStart, rowsEnd);
 const fetchJsonSource = appSource.slice(fetchStart, fetchEnd);
+const componentSource = readFileSync(new URL('../frontend/customer-lookup-results.js', import.meta.url), 'utf8');
 
 function jsonResponse(body, status = 200) {
   return {
@@ -60,8 +66,8 @@ function harness({ query = '', responder = null, station = '甲站' } = {}) {
   context.analyticsV2 = context.PetrolAnalyticsUI.createState();
   context.analyticsV2.cutoff = '2026-07-02';
   context.el = (id) => elements[id] || null;
-  context.renderCustomerLookupRows = (target, items, emptyMessage) => {
-    rendered.push({ targetId: target.id, items: JSON.parse(JSON.stringify(items)), emptyMessage });
+  context.renderCustomerLookupRows = (target, items, emptyMessage, onSelect) => {
+    rendered.push({ targetId: target.id, items: JSON.parse(JSON.stringify(items)), emptyMessage, onSelect });
   };
   context.friendlyErrorMessage = (error) => error.message;
   context.window.PetrolCustomerLookupResults = {
@@ -155,4 +161,87 @@ test('closing and reopening lookup invalidates an older in-flight response', asy
   await settle();
   assert.deepEqual(ui.rendered, [], 'a cancelled query must not populate the reopened panel');
   assert.equal(ui.elements['customer-lookup-status'].textContent, '输入客户编号、手机号、卡号或车牌后查询。');
+});
+
+test('customer lookup wires a detail jump callback into successful results', async () => {
+  const ui = harness({
+    query: '13800000002',
+    responder: async () => jsonResponse({ items: [{ customer_id: 'C-001', phone: '13800000002' }], total: 1 }),
+  });
+  ui.context.runCustomerLookup();
+  await settle();
+  assert.equal(typeof ui.rendered.at(-1).onSelect, 'function', 'successful lookup offers a detail jump callback');
+});
+
+function rowsHarness(onSelect) {
+  const rendered = [];
+  const window = {
+    PetrolCustomerLookupResults: {
+      render(targetId, model) { rendered.push({ targetId, model }); },
+    },
+  };
+  const context = vm.createContext({
+    window,
+    maskCustomerPhone: (phone) => phone,
+    money: { format: (value) => `¥${value}` },
+  });
+  vm.runInContext(rowsSource, context);
+  const target = { id: 'customer-lookup-results' };
+  context.renderCustomerLookupRows(target, [
+    { customer_id: 'C-001', phone: '13800000002', last_business_date: '2026-09-01', orders: 3, fuel_paid_amount: 200 },
+    { phone: '13900000003', last_business_date: '', orders: 0, fuel_paid_amount: 0 },
+  ], '没有找到匹配的客户', onSelect);
+  return rendered;
+}
+
+test('lookup row mapping exposes the customer id only when a jump handler is provided', () => {
+  const withJump = rowsHarness(() => {});
+  const withJumpModel = withJump[0].model;
+  assert.equal(typeof withJumpModel.onSelect, 'function');
+  assert.equal(withJumpModel.items[0].customerId, 'C-001');
+  assert.equal(withJumpModel.items[0].selectable, true);
+  assert.equal(withJumpModel.items[1].customerId, '');
+  assert.equal(withJumpModel.items[1].selectable, false, 'rows without a customer id stay non-interactive');
+
+  const withoutJump = rowsHarness(null);
+  const withoutJumpModel = withoutJump[0].model;
+  assert.equal(withoutJumpModel.onSelect, null, 'platform-account reuse keeps results non-interactive');
+  assert.equal(withoutJumpModel.items[0].selectable, false);
+  assert.equal(withoutJumpModel.items[0].customerId, 'C-001');
+});
+
+function loadLookupComponent() {
+  let component = null;
+  const target = { textContent: '', __vue_app__: null };
+  const window = {
+    PetrolVue: {
+      createApp(definition) {
+        component = definition;
+        const app = { mount() { return { setModel() {} }; } };
+        target.__vue_app__ = app;
+        return app;
+      },
+    },
+  };
+  const documentStub = { getElementById: (id) => (id === 'lookup-test-target' ? target : null) };
+  const context = vm.createContext({ window, document: documentStub, console });
+  vm.runInContext(componentSource, context);
+  context.window.PetrolCustomerLookupResults.render('lookup-test-target', { hidden: true, items: [], emptyMessage: '' });
+  assert.ok(component, 'lookup results component must register through PetrolVue');
+  return component;
+}
+
+test('lookup result component jumps to customer detail only for selectable rows', () => {
+  const component = loadLookupComponent();
+  const calls = [];
+  const selectable = { current: { hidden: false, items: [], onSelect: (customerId) => calls.push(customerId) } };
+  component.methods.activate.call(selectable, { selectable: true, customerId: 'C-001' });
+  assert.deepEqual(calls, ['C-001']);
+  component.methods.activate.call(selectable, { selectable: false, customerId: 'C-002' });
+  assert.deepEqual(calls, ['C-001'], 'non-selectable rows never trigger the jump');
+  component.methods.activate.call({ current: { onSelect: null } }, { selectable: true, customerId: 'C-003' });
+  assert.deepEqual(calls, ['C-001'], 'missing handler never triggers the jump');
+  assert.match(component.template, /<button v-if="item\.selectable" type="button"/);
+  assert.match(component.template, /@click="activate\(item\)"/);
+  assert.match(component.template, /<article v-else/);
 });

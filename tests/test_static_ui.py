@@ -1535,13 +1535,14 @@ def test_settings_view_manages_stations_with_counts_and_delete_protection():
 def test_static_assets_bump_cache_buster_for_report_preview():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     assert html.count("v=20260905-audit-remediation1") == 1
-    assert 'href="/styles.css?v=20260925-row-guard-report-caliber2"' in html
+    assert 'href="/styles.css?v=20260925-lookup-detail-jump1"' in html
     assert 'src="/report-preview.js?v=20260925-row-guard-report-caliber2"' in html
     assert 'src="/global-navigation.js?v=20260925-responsive-topbar1"' in html
     assert 'src="/supplement-editor.js?v=20260925-row-guard-report-caliber2"' in html
     assert 'src="/completed-report-list.js?v=20260925-layout-fix1"' in html
     assert html.count("v=20260914-customer-ops2") == 1
-    assert 'src="/app.js?v=20260925-draft-nav-report-caliber2"' in html
+    assert 'src="/customer-lookup-results.js?v=20260925-lookup-detail-jump1"' in html
+    assert 'src="/app.js?v=20260925-lookup-detail-jump1"' in html
 
 
 def test_report_preview_table_ref_does_not_dereference_stale_active_block():

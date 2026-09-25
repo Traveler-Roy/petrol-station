@@ -2669,7 +2669,7 @@ function renderAnalyticsCustomersLoading() {
   if (el("analytics-customers-status")) el("analytics-customers-status").textContent = "正在加载客户名单…";
   renderAnalyticsCustomerListMessage("正在加载", "客户名单读取中。");
   const detail = el("customer-detail-content");
-  if (detail) { disposeCustomerDetailVue(); detail.textContent = ""; detail.append(analyticsNode("div", "analytics-customer-empty empty-state", "正在读取客户详情…")); }
+  if (detail && !analyticsV2.selectedCustomerId) { disposeCustomerDetailVue(); detail.textContent = ""; detail.append(analyticsNode("div", "analytics-customer-empty empty-state", "正在读取客户详情…")); }
 }
 
 function renderAnalyticsCustomersError(error) {
@@ -2741,8 +2741,7 @@ function loadAnalyticsCustomers() {
     .then((payload) => {
       if (!PetrolAnalyticsUI.isCurrentRequest(analyticsV2, "customers", scope.token)) return;
       const items = Array.isArray(payload.items) ? payload.items : [];
-      if (!items.length) {
-        analyticsV2.selectedCustomerId = "";
+      if (!items.length && !analyticsV2.selectedCustomerId) {
         const detail = el("customer-detail-content");
         if (detail) {
           disposeCustomerDetailVue();
@@ -2752,7 +2751,7 @@ function loadAnalyticsCustomers() {
           detail.appendChild(empty);
         }
       }
-      if (items.length && !items.some((item) => String(item.customer_id) === String(analyticsV2.selectedCustomerId))) {
+      if (items.length && !analyticsV2.selectedCustomerId) {
         PetrolAnalyticsUI.selectCustomer(analyticsV2, items[0].customer_id);
         analyticsV2.mobileDetailOpen = false;
       }
@@ -2766,11 +2765,15 @@ function loadAnalyticsCustomers() {
     });
 }
 
-function renderCustomerLookupRows(target, items, emptyMessage) {
+function renderCustomerLookupRows(target, items, emptyMessage, onSelect) {
+  const selectable = typeof onSelect === "function";
   const model = {
     emptyMessage,
+    onSelect: selectable ? onSelect : null,
     items: (Array.isArray(items) ? items : []).map((item, index) => ({
       key: `${item.customer_id || item.phone || "customer"}-${index}`,
+      customerId: item.customer_id || "",
+      selectable: selectable && Boolean(item.customer_id),
       identity: item.customer_id || maskCustomerPhone(item.phone) || "未命名客户",
       contact: `${maskCustomerPhone(item.phone) || "手机号未记录"}${item.plate ? ` · ${item.plate}` : ""}`,
       facts: `最近到站 ${item.last_business_date || "—"} · 累计 ${Number(item.orders || 0)} 次 · ${money.format(Number(item.fuel_paid_amount || 0))} 元`,
@@ -2831,7 +2834,7 @@ function loadCustomerLookup() {
     if (el("customer-lookup-status")) el("customer-lookup-status").textContent = total
       ? `找到 ${total} 位匹配客户`
       : "没有找到匹配的客户";
-    renderCustomerLookupRows(target, items, "没有找到匹配的客户");
+    renderCustomerLookupRows(target, items, "没有找到匹配的客户", openCustomerDetailFromLookup);
   }).catch((error) => {
     const panel = el("customer-lookup-panel");
     if (!PetrolAnalyticsUI.isCurrentRequest(analyticsV2, "search", token) || !panel || panel.hidden) return;
@@ -2839,6 +2842,12 @@ function loadCustomerLookup() {
     setCustomerLookupError(friendlyErrorMessage(error));
     renderCustomerLookupRows(target, [], "查询未完成，请稍后重试");
   });
+}
+
+function openCustomerDetailFromLookup(customerId) {
+  if (!customerId) return;
+  closeCustomerLookup();
+  selectAnalyticsCustomer(customerId);
 }
 
 function closeCustomerPlatformAccounts() {
@@ -3042,7 +3051,7 @@ async function saveCustomerOperation(event) {
 function analyticsDetailTarget(customerId) {
   if (analyticsCustomersPayload && (analyticsCustomersPayload.items || []).some((item) => String(item.customer_id) === String(customerId || ""))) return el("customer-detail-content");
   return Array.from(document.querySelectorAll("[data-analytics-customer-detail]"))
-    .find((node) => node.dataset.analyticsCustomerDetail === String(customerId || "")) || null;
+    .find((node) => node.dataset.analyticsCustomerDetail === String(customerId || "")) || el("customer-detail-content");
 }
 
 function renderAnalyticsDetailLoading(customerId) {
