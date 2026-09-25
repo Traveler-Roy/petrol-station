@@ -1534,8 +1534,9 @@ def test_settings_view_manages_stations_with_counts_and_delete_protection():
 def test_static_assets_bump_cache_buster_for_report_preview():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     assert html.count("v=20260905-audit-remediation1") == 1
-    assert 'href="/styles.css?v=20260925-analytics-scope1"' in html
+    assert 'href="/styles.css?v=20260925-row-guard-topbar-scope1"' in html
     assert 'src="/report-preview.js?v=20260925-row-guard-scope1"' in html
+    assert 'src="/global-navigation.js?v=20260925-responsive-topbar1"' in html
     assert 'src="/completed-report-list.js?v=20260925-layout-fix1"' in html
     assert html.count("v=20260914-customer-ops2") == 1
     assert 'src="/app.js?v=20260925-draft-nav-scope1"' in html
@@ -1771,7 +1772,15 @@ def test_report_preview_wide_tables_stay_readable_and_scroll_sanely():
     # 全局顶栏在预览页保持挂载；页面内部上下文栏窄屏允许换行。
     assert ".app-shell.report-preview-mode > .workspace > .topbar" not in css
     assert ".app-shell.report-preview-mode .preview-sticky-header" in css
-    assert "top: 68px" in css
+    assert "top: var(--global-topbar-height)" in css
+    assert "min-height: calc(100vh - var(--global-topbar-height))" in css
+    assert re.search(
+        r"@media \(max-width: 900px\)[\s\S]*?\.app-shell\.report-preview-mode \.preview-sticky-header\s*\{\s*top: 0(?: !important)?;",
+        css,
+    )
+    global_nav = (STATIC.parents[2] / "frontend" / "global-navigation.js").read_text(encoding="utf-8")
+    assert 'new ResizeObserver(update)' in global_nav
+    assert 'setProperty("--global-topbar-height"' in global_nav
     context_bars = re.findall(r"\.preview-context-bar\s*\{([^}]+)\}", css)
     assert any("flex-wrap: wrap" in rule for rule in context_bars)
     assert 'class="preview-menu-button"' not in preview_js

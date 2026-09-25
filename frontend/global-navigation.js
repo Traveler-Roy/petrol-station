@@ -103,6 +103,7 @@ const TopBar = {
 let drawerApp = null;
 let topbarApp = null;
 let shellMounted = false;
+let topbarResizeObserver = null;
 
 function mount(target, component) {
   if (!target || !createApp) return null;
@@ -122,6 +123,21 @@ function setDrawerOpen(open) {
   syncChrome();
 }
 
+function trackTopbarHeight(topbar) {
+  const update = () => {
+    const height = Math.ceil(topbar.getBoundingClientRect().height);
+    document.documentElement.style.setProperty("--global-topbar-height", `${height || 68}px`);
+  };
+  update();
+  topbarResizeObserver?.disconnect();
+  if (typeof ResizeObserver === "function") {
+    topbarResizeObserver = new ResizeObserver(update);
+    topbarResizeObserver.observe(topbar);
+  } else {
+    window.addEventListener("resize", update);
+  }
+}
+
 function mountShell() {
   if (shellMounted) return true;
   if (!createApp) return false;
@@ -133,6 +149,7 @@ function mountShell() {
   shellMounted = Boolean(drawerApp && topbarApp);
   if (shellMounted) {
     syncChrome();
+    trackTopbarHeight(topbar);
     const backdrop = document.getElementById("global-nav-backdrop");
     if (backdrop) backdrop.addEventListener("click", () => setDrawerOpen(false));
   }
