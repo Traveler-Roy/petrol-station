@@ -126,7 +126,6 @@ def _canonicalize_price_detail_data(data: Any) -> dict[str, Any]:
         if oil not in _SUPPLEMENT_OILS:
             raise _error(f"第 {index} 行油品需为 92#、95# 或 0#。")
         row = {
-            **raw,
             "oil": oil,
             "unit_price": _require_finite_number(
                 raw.get("unit_price"), f"第 {index} 行单价", minimum=0
@@ -153,7 +152,7 @@ def _canonicalize_price_detail_data(data: Any) -> dict[str, Any]:
                 else _require_finite_number(value, f"第 {index} 行{label}", minimum=0)
             )
         rows.append(row)
-    return {**data, "rows": rows}
+    return {"rows": rows}
 
 
 def _canonicalize_return_oil_data(data: Any) -> dict[str, Any]:

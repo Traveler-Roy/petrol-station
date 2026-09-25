@@ -167,7 +167,7 @@ def test_quick_detail_classified_rows_keep_ninth_column_and_input_styling(tmp_pa
     assert detail["A4"].fill.fgColor.rgb != "FFF7C7A8", "分类明细末行不能误标成班报合计行"
     assert detail["H4"].value is None
     assert detail["A5"].value == "合计"
-    assert detail["H5"].value == "待导入历史"
+    assert detail["H5"].value == 0.6003
 
 
 def test_payment_report_fills_return_oil_amount_and_shift_cash(tmp_path):

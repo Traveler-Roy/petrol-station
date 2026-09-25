@@ -7,7 +7,8 @@ from petrol_station_app.business_day_query_service import BusinessDayQueryServic
 from petrol_station_app.parser import load_order_workbook
 from petrol_station_app.station_settings_service import StationSettingsService
 from petrol_station_app.report_calculations import (
-    HISTORY_PENDING, classified_customer_rows, payment_columns_from_orders, price_detail_totals,
+    HISTORY_PENDING, classified_customer_rows, classified_price_detail_rows,
+    payment_columns_from_orders, price_detail_totals,
     recharge_totals, resolved_returns, sales_history_values,
     shift_price_detail_rows, shift_volume_comparison,
 )
@@ -99,6 +100,32 @@ def test_manual_price_detail_ignores_legacy_row_cumulative_values():
     }
     rows = shift_price_detail_rows(shift_input, {"92#": .75})
     assert {row["cumulative_tons"] for row in rows} == {2.0225}
+
+
+def test_first_local_business_day_starts_manual_cumulative_tons_from_zero():
+    shift_input = {
+        "price_detail_rows": [
+            {"oil": "92#", "unit_price": 7.5, "today_volume": 10},
+            {"oil": "92#", "unit_price": 7.4, "today_volume": 20},
+        ],
+    }
+
+    rows = shift_price_detail_rows(shift_input, {"92#": .75})
+
+    assert {row["cumulative_tons"] for row in rows} == {.0225}
+
+
+def test_first_local_business_day_starts_classified_cumulative_tons_from_zero():
+    workbook = load_order_workbook(FIXTURES / "order_details.xlsx")
+    shift_input = default_shift_input()
+    shift_input["classified_sales_supplement"] = {
+        "confirmed": True,
+        "rows": [{"oil": "92#", "unit_price": 7.5, "net_volume": 30}],
+    }
+
+    row = classified_price_detail_rows(workbook, shift_input, {"92#": .75})[0]
+
+    assert row["cumulative_tons"] == .0225
 
 
 def test_price_detail_totals_never_silently_choose_conflicting_cumulative_value():

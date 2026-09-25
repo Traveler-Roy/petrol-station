@@ -155,6 +155,7 @@ def test_saved_signature_with_nonempty_history_stays_fresh_until_basis_changes(c
     assert all(
         row["previous_volume"] == HISTORY_PENDING for row in rows_without_history
     )
+    assert all(row["cumulative_tons"] != HISTORY_PENDING for row in rows_without_history)
 
     # 取今日最大销量价档，按同价档构造前日历史，使前日销量/累计吨数真实依赖历史价档。
     top = max(rows_without_history, key=lambda row: row["today_volume"])

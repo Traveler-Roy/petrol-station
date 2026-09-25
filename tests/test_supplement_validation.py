@@ -12,6 +12,7 @@ import pytest
 
 from petrol_station_app import paths
 from petrol_station_app.app import app
+from petrol_station_app.manual_supplement_service import _canonicalize_price_detail_data
 from petrol_station_app.manual_supplement_query_service import ManualSupplementQueryService
 
 from station_client import StationAwareTestClient
@@ -35,6 +36,22 @@ def _row(**overrides) -> dict:
     row = {"oil": "92#", "unit_price": 7.5, "today_volume": 10, "previous_volume": 8, "traffic_count": 3, "cumulative_tons": 1.2}
     row.update(overrides)
     return row
+
+
+def test_price_detail_canonicalization_keeps_only_supported_fields():
+    normalized = _canonicalize_price_detail_data(
+        {"rows": [_row(cumulative_tons=999, unknown_client_field="discarded")], "unknown_top_level": True}
+    )
+
+    assert normalized == {
+        "rows": [{
+            "oil": "92#",
+            "unit_price": 7.5,
+            "today_volume": 10.0,
+            "traffic_count": 3,
+            "previous_volume": 8.0,
+        }]
+    }
 
 
 @pytest.mark.parametrize(
