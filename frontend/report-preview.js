@@ -41,16 +41,8 @@ const PreviewWorkbench = {
         <header class="today-handover-heading"><span class="analytics-eyebrow">今日工作 · 第 3 步</span><h2>填写班结信息</h2><p>先按油交接班记录填写快报单价明细；订单自动提供车流量。需要时再核对油枪走字、分类收款明细和实体油罐库存。</p></header>
       </template>
       <div v-if="!todayMode" class="preview-sticky-header">
-        <header class="preview-topbar">
-          <button class="preview-menu-button" type="button" aria-label="打开主导航" @click="openGlobalNav">☰</button>
+        <header class="preview-context-bar">
           <h1>报表预览</h1>
-          <label>业务日
-            <select v-model="selectedDate" @change="changeBusinessDate">
-              <option v-if="!businessDays.length" value="">暂无业务日</option>
-              <option v-for="day in businessDays" :key="day.business_date" :value="day.business_date">{{ day.business_date }}</option>
-            </select>
-          </label>
-          <span class="preview-station">站点 <strong>{{ stationName || '—' }}</strong></span>
           <span class="preview-data-status" :class="{ warning: error }">● {{ reportStateLabel }}</span>
         </header>
         <div class="preview-navigation">
@@ -1188,14 +1180,6 @@ const PreviewWorkbench = {
     }
     function goTo(view) {
       window.PetrolAppBridge?.showView?.(view);
-    }
-    function openGlobalNav() {
-      window.PetrolAppBridge?.openNav?.();
-    }
-    async function changeBusinessDate() {
-      const date = selectedDate.value;
-      selectedDate.value = loadedDate;
-      if (await window.PetrolAppBridge?.selectBusinessDate?.(date)) await loadPreview(date);
     }
     function cellClass(cell, rowIndex) {
       const classes = [];
@@ -2453,9 +2437,9 @@ const PreviewWorkbench = {
       event.returnValue = "";
     });
     return {
-      reportStateLabel, reportWarnings, reportNotes, classifiedImbalanceNote, classifiedNote, classifiedRevisionReason, saveClassifiedDraft, cancelNonOilEditor, confirmNoNonOil, hasNonOilDraft, hasUnsaved, todayMode, actionsOpen, activeBlock, activeReport, activeReportModel, activeSection, addClassifiedRow, addPriceDetailRow, addTankRow, blocks, businessDays, busy, formalActionPending, canGenerateFormal, cellInputError, changeBusinessDate, changes,
+      reportStateLabel, reportWarnings, reportNotes, classifiedImbalanceNote, classifiedNote, classifiedRevisionReason, saveClassifiedDraft, cancelNonOilEditor, confirmNoNonOil, hasNonOilDraft, hasUnsaved, todayMode, actionsOpen, activeBlock, activeReport, activeReportModel, activeSection, addClassifiedRow, addPriceDetailRow, addTankRow, blocks, businessDays, busy, formalActionPending, canGenerateFormal, cellInputError, changes,
       classifiedCaliber, classifiedSelectedRow, clearClassifiedCaliber, confirmPaymentReview, display, downloadPreview, error, formalBlockedText, generateFormal, goTo, handoverPerson, jumpToClassified, jumpToSplit, loadPreview, loading, missingCount, payload,
-      missingRequirements, model, nonOilAmounts, nonOilChannels, nonOilFormOpen, nonOilRequirement, nonOilTotal, notice, openGlobalNav, openNonOilEditor, openTodayPriceDetail, orderTrafficForOil, priceDetailChecks, priceDetailRecordedBy, priceDetailReason, priceDetailRequirement, priceRowTons, priceRows, removePriceDetailRow, returnOilRows, saveChanges, saveNonOilFromSummary, saveTodayPriceDetail, savedChanges, saveHandoverRequirement, savePriceDetail,
+      missingRequirements, model, nonOilAmounts, nonOilChannels, nonOilFormOpen, nonOilRequirement, nonOilTotal, notice, openNonOilEditor, openTodayPriceDetail, orderTrafficForOil, priceDetailChecks, priceDetailRecordedBy, priceDetailReason, priceDetailRequirement, priceRowTons, priceRows, removePriceDetailRow, returnOilRows, saveChanges, saveNonOilFromSummary, saveTodayPriceDetail, savedChanges, saveHandoverRequirement, savePriceDetail,
       removeClassifiedRow, removeTankRow, requirementImpact, requirementLabel, saveClassifiedCaliber, saveTankReadings, sectionChangeCount, sections, selectedDate, setActiveGridContainer, shiftCashInput, shiftRevision, showTodayPriceDetailEditor, stationName, successNotice,
       reportTabs, showNonOilSummaryEditor, switchReport, switchSection, switchTodayWorkTab, tankRows, tankSelectedRow, todayWorkflowTabs, undoAll, undoChange, volumeCaliber, jumpToNonOilSummary,
     };

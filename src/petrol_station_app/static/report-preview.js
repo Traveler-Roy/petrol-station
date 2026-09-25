@@ -40861,16 +40861,8 @@ ${codeFrame}` : message);
         <header class="today-handover-heading"><span class="analytics-eyebrow">\u4ECA\u65E5\u5DE5\u4F5C \xB7 \u7B2C 3 \u6B65</span><h2>\u586B\u5199\u73ED\u7ED3\u4FE1\u606F</h2><p>\u5148\u6309\u6CB9\u4EA4\u63A5\u73ED\u8BB0\u5F55\u586B\u5199\u5FEB\u62A5\u5355\u4EF7\u660E\u7EC6\uFF1B\u8BA2\u5355\u81EA\u52A8\u63D0\u4F9B\u8F66\u6D41\u91CF\u3002\u9700\u8981\u65F6\u518D\u6838\u5BF9\u6CB9\u67AA\u8D70\u5B57\u3001\u5206\u7C7B\u6536\u6B3E\u660E\u7EC6\u548C\u5B9E\u4F53\u6CB9\u7F50\u5E93\u5B58\u3002</p></header>
       </template>
       <div v-if="!todayMode" class="preview-sticky-header">
-        <header class="preview-topbar">
-          <button class="preview-menu-button" type="button" aria-label="\u6253\u5F00\u4E3B\u5BFC\u822A" @click="openGlobalNav">\u2630</button>
+        <header class="preview-context-bar">
           <h1>\u62A5\u8868\u9884\u89C8</h1>
-          <label>\u4E1A\u52A1\u65E5
-            <select v-model="selectedDate" @change="changeBusinessDate">
-              <option v-if="!businessDays.length" value="">\u6682\u65E0\u4E1A\u52A1\u65E5</option>
-              <option v-for="day in businessDays" :key="day.business_date" :value="day.business_date">{{ day.business_date }}</option>
-            </select>
-          </label>
-          <span class="preview-station">\u7AD9\u70B9 <strong>{{ stationName || '\u2014' }}</strong></span>
           <span class="preview-data-status" :class="{ warning: error }">\u25CF {{ reportStateLabel }}</span>
         </header>
         <div class="preview-navigation">
@@ -42163,16 +42155,6 @@ ${codeFrame}` : message);
       function goTo(view) {
         var _a, _b;
         (_b = (_a = window.PetrolAppBridge) == null ? void 0 : _a.showView) == null ? void 0 : _b.call(_a, view);
-      }
-      function openGlobalNav() {
-        var _a, _b;
-        (_b = (_a = window.PetrolAppBridge) == null ? void 0 : _a.openNav) == null ? void 0 : _b.call(_a);
-      }
-      async function changeBusinessDate() {
-        var _a, _b;
-        const date2 = selectedDate.value;
-        selectedDate.value = loadedDate;
-        if (await ((_b = (_a = window.PetrolAppBridge) == null ? void 0 : _a.selectBusinessDate) == null ? void 0 : _b.call(_a, date2))) await loadPreview(date2);
       }
       function cellClass(cell, rowIndex) {
         const classes = [];
@@ -43532,7 +43514,6 @@ ${codeFrame}` : message);
         formalActionPending,
         canGenerateFormal,
         cellInputError,
-        changeBusinessDate,
         changes,
         classifiedCaliber,
         classifiedSelectedRow,
@@ -43559,7 +43540,6 @@ ${codeFrame}` : message);
         nonOilRequirement,
         nonOilTotal,
         notice,
-        openGlobalNav,
         openNonOilEditor,
         openTodayPriceDetail,
         orderTrafficForOil,

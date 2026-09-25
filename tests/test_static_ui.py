@@ -1530,8 +1530,8 @@ def test_settings_view_manages_stations_with_counts_and_delete_protection():
 def test_static_assets_bump_cache_buster_for_report_preview():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     assert html.count("v=20260905-audit-remediation1") == 1
-    assert 'href="/styles.css?v=20260925-ui-fixes1"' in html
-    assert 'src="/report-preview.js?v=20260925-scroll-fix1"' in html
+    assert 'href="/styles.css?v=20260925-shared-topbar1"' in html
+    assert 'src="/report-preview.js?v=20260925-shared-topbar1"' in html
     assert 'src="/completed-report-list.js?v=20260925-layout-fix1"' in html
     assert html.count("v=20260914-customer-ops2") == 1
     assert 'src="/app.js?v=20260924-gap-abc1"' in html
@@ -1764,9 +1764,14 @@ def test_report_preview_wide_tables_stay_readable_and_scroll_sanely():
     assert "overflow-x: auto" in tableholder.group(1)
     assert "overflow-y: visible" in tableholder.group(1)
     assert "overscroll-behavior" not in tableholder.group(1)
-    # 顶栏窄屏允许换行，状态徽标不再被裁出窗口
-    topbars = re.findall(r"\.preview-topbar\s*\{([^}]+)\}", css)
-    assert any("flex-wrap: wrap" in rule for rule in topbars)
+    # 全局顶栏在预览页保持挂载；页面内部上下文栏窄屏允许换行。
+    assert ".app-shell.report-preview-mode > .workspace > .topbar" not in css
+    assert ".app-shell.report-preview-mode .preview-sticky-header" in css
+    assert "top: 68px" in css
+    context_bars = re.findall(r"\.preview-context-bar\s*\{([^}]+)\}", css)
+    assert any("flex-wrap: wrap" in rule for rule in context_bars)
+    assert 'class="preview-menu-button"' not in preview_js
+    assert '<select v-model="selectedDate"' not in preview_js
 
 
 def test_report_preview_narrow_action_drawer_has_bounded_scroll_height():

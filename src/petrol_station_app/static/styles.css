@@ -5805,22 +5805,17 @@ button[disabled] {
   grid-column: 1;
 }
 
-.app-shell.report-preview-mode > .workspace > .topbar,
 .app-shell.report-preview-mode > .workspace > .footer {
   display: none;
 }
 
 .app-shell.report-preview-mode .report-preview-mount,
 .app-shell.report-preview-mode .preview-shell {
-  min-height: 100vh;
+  min-height: calc(100vh - 68px);
 }
 
-.app-shell.report-preview-mode .preview-topbar {
-  top: 0;
-}
-
-.app-shell.report-preview-mode .preview-body {
-  min-height: calc(100vh - 58px);
+.app-shell.report-preview-mode .preview-sticky-header {
+  top: 68px;
 }
 
 .view-panel.report-preview-view {
@@ -5909,7 +5904,7 @@ button[disabled] {
 .workflow-price-detail-dialog button:first-of-type { background: var(--green-dark); color: white; }
 .preview-grid-wide::after { content: "宽表可横向滚动；黄底格可编辑，合计格只读"; display: block; padding: 6px; font-size: 12px; color: var(--gray-500); }
 
-.preview-topbar {
+.preview-context-bar {
   min-height: 50px;
   display: flex;
   align-items: center;
@@ -5918,9 +5913,6 @@ button[disabled] {
   padding: 9px 20px;
   border-bottom: 1px solid var(--border);
   background: #fff;
-  position: sticky;
-  top: 82px;
-  z-index: 8;
 }
 
 /* 报表类型与区块页签同业务日栏一起常驻，长表编辑后可直接切换预览。 */
@@ -5931,17 +5923,6 @@ button[disabled] {
   background: #ffffff;
   border-bottom: 1px solid var(--border);
   box-shadow: 0 2px 8px rgba(16, 22, 20, 0.08);
-}
-
-.app-shell.report-preview-mode .preview-sticky-header {
-  top: 0;
-}
-
-.preview-sticky-header .preview-topbar {
-  position: static;
-  top: auto;
-  z-index: auto;
-  border-bottom: 0;
 }
 
 .preview-navigation {
@@ -5958,47 +5939,9 @@ button[disabled] {
   margin-bottom: 10px;
 }
 
-.preview-topbar h1 {
+.preview-context-bar h1 {
   font-size: 18px;
   white-space: nowrap;
-}
-
-.preview-menu-button {
-  width: 38px;
-  height: 38px;
-  flex: none;
-  border: 1px solid var(--border-strong);
-  border-radius: 8px;
-  color: var(--green-dark);
-  background: #fff;
-  cursor: pointer;
-}
-
-.preview-topbar label,
-.preview-station {
-  display: flex;
-  align-items: center;
-  gap: 7px;
-  color: var(--gray-500);
-  font-size: var(--fs-sm);
-  white-space: nowrap;
-  min-width: 0;
-}
-
-.preview-station strong {
-  overflow: hidden;
-  text-overflow: ellipsis;
-}
-
-.preview-topbar select {
-  min-height: 34px;
-  border: 1px solid var(--border);
-  border-radius: 7px;
-  padding: 0 28px 0 9px;
-  color: var(--gray-900);
-  background: #fff;
-  font: inherit;
-  font-weight: 700;
 }
 
 .preview-data-status {
@@ -7503,7 +7446,7 @@ button[disabled] {
 }
 
 @media (max-width: 1100px) {
-  .preview-topbar {
+  .preview-context-bar {
     gap: 9px;
     padding-inline: 14px;
   }
@@ -7559,7 +7502,7 @@ button[disabled] {
 }
 
 @media (max-width: 760px) {
-  .preview-topbar {
+  .preview-context-bar {
     align-items: flex-start;
     flex-wrap: wrap;
   }
@@ -7639,7 +7582,6 @@ button[disabled] {
 }
 
 @media print {
-  .preview-topbar,
   .preview-sticky-header,
   .preview-tabs,
   .preview-section-tabs,
