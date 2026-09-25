@@ -1042,16 +1042,60 @@ const PreviewWorkbench = {
       selectGridRow(table, selectedRow);
       focusClassifiedGrid(table, selectedRow);
     }
+    let classifiedRowOperationError = "";
+    function setClassifiedRowOperationError(message) {
+      classifiedRowOperationError = message;
+      error.value = message;
+    }
+    function clearClassifiedRowOperationError() {
+      if (classifiedRowOperationError && error.value === classifiedRowOperationError) error.value = "";
+      classifiedRowOperationError = "";
+    }
+    function captureClassifiedStructure(block) {
+      const rows = [...block.rows];
+      const descriptors = [...rows, ...(block.total_row ? [block.total_row] : [])]
+        .flatMap((row) => row.map((descriptor) => [descriptor, { ...descriptor }]));
+      const caliber = payload.value?.handover?.classified_caliber;
+      return {
+        rows,
+        descriptors,
+        baseline: [...baselineValues],
+        changes: changes.value.map((change) => ({ ...change })),
+        caliber: caliber ? { target: caliber, value: { ...caliber, row_channel_deltas: [...(caliber.row_channel_deltas || [])] } } : null,
+        selectedRow: classifiedSelectedRow.value,
+      };
+    }
+    function restoreClassifiedStructure(block, snapshot) {
+      block.rows.splice(0, block.rows.length, ...snapshot.rows);
+      snapshot.descriptors.forEach(([descriptor, state]) => Object.assign(descriptor, state));
+      baselineValues.clear();
+      snapshot.baseline.forEach(([key, value]) => baselineValues.set(key, value));
+      changes.value = snapshot.changes;
+      if (snapshot.caliber) Object.assign(snapshot.caliber.target, snapshot.caliber.value);
+      classifiedSelectedRow.value = snapshot.selectedRow;
+    }
+    async function rollbackClassifiedStructure(block, table, snapshot, caught) {
+      restoreClassifiedStructure(block, snapshot);
+      try { await synchronizeClassifiedGrid(table, block); } catch { /* 尽力恢复同一表格实例 */ }
+      throw caught;
+    }
     async function runClassifiedRowOperation(operation) {
       try {
-        await operation();
+        const result = await operation();
+        if (!result?.completed) return;
+        if (result.locationError) {
+          const verb = result.kind === "add" ? "已新增，但无法定位到新行" : "已删除，但无法定位到相邻行";
+          setClassifiedRowOperationError(`分类收款明细${verb}：${result.locationError?.message || "请重试定位。"}`);
+          return;
+        }
+        clearClassifiedRowOperationError();
       } catch (caught) {
         const block = payload.value?.handover?.classified_block;
         const table = block && gridInstances.get(block.title);
         if (block && table && gridInstances.get(block.title) === table) {
           try { await synchronizeClassifiedGrid(table, block); } catch { /* 保留原始行操作错误 */ }
         }
-        error.value = `分类收款明细行操作失败：${caught?.message || "请重试。"}`;
+        setClassifiedRowOperationError(`分类收款明细行操作失败：${caught?.message || "请重试。"}`);
       }
     }
     async function insertClassifiedRowAfter(rowIndex) {
@@ -1063,6 +1107,7 @@ const PreviewWorkbench = {
         : block.rows.length - 1;
       const insertIndex = afterRow + 1;
       if (!(await commitActiveEditor())) return;
+      const snapshot = captureClassifiedStructure(block);
       block.rows.splice(insertIndex, 0, classifiedRowDescriptor(`new-${++nextRowId}`));
       // Use the row as exposed by the reactive block array so its WeakMap ID
       // matches the descriptor identity used again by later delete operations.
@@ -1075,20 +1120,24 @@ const PreviewWorkbench = {
       try {
         if (referenceRow) await table.addRow(newRecord, true, referenceRow);
         else await table.addRow(newRecord, false);
+        syncClassifiedDescriptorIndexes(block, insertedRow);
+        markClassifiedStructureChange(insertIndex < block.rows.length - 1 ? `已在第 ${afterRow + 1} 行下方插入价档` : "已在末尾新增价档");
+        recomputeClassifiedModel();
+        await updateClassifiedGridMetadata(table, block);
+        syncClassifiedRowHeaders(table);
       } catch (caught) {
-        block.rows.splice(insertIndex, 1);
-        throw caught;
+        await rollbackClassifiedStructure(block, table, snapshot, caught);
       }
-      syncClassifiedDescriptorIndexes(block, insertedRow);
-      markClassifiedStructureChange(insertIndex < block.rows.length - 1 ? `已在第 ${afterRow + 1} 行下方插入价档` : "已在末尾新增价档");
-      recomputeClassifiedModel();
-      await updateClassifiedGridMetadata(table, block);
-      syncClassifiedRowHeaders(table);
       classifiedSelectedRow.value = insertIndex;
-      selectGridRow(table, insertIndex);
-      const addedComponent = table.getRows().find((item) => item.getData()?.id === rowId(insertedRow));
-      await addedComponent?.scrollTo?.("nearest", false);
-      focusClassifiedGrid(table, insertIndex);
+      try {
+        selectGridRow(table, insertIndex);
+        const addedComponent = table.getRows().find((item) => item.getData()?.id === rowId(insertedRow));
+        await addedComponent?.scrollTo?.("nearest", false);
+        focusClassifiedGrid(table, insertIndex);
+        return { completed: true, kind: "add" };
+      } catch (locationError) {
+        return { completed: true, kind: "add", locationError };
+      }
     }
     function addClassifiedRow() {
       const rows = payload.value?.handover?.classified_block?.rows || [];
@@ -1100,18 +1149,29 @@ const PreviewWorkbench = {
       if (!block || !table || row < 0 || row >= block.rows.length) return;
       if (block.rows.length <= 1) { error.value = "分类收款明细至少需要保留一行。"; return; }
       if (!(await commitActiveEditor())) return;
+      const snapshot = captureClassifiedStructure(block);
       const removedRow = block.rows[row];
-      await table.deleteRow(rowId(removedRow));
-      block.rows.splice(row, 1);
-      syncClassifiedDescriptorIndexes(block);
-      const nextSelected = Math.min(row, block.rows.length - 1);
-      markClassifiedStructureChange(`已删除第 ${row + 1} 行价档`);
-      recomputeClassifiedModel();
-      await updateClassifiedGridMetadata(table, block);
-      syncClassifiedRowHeaders(table);
+      let nextSelected;
+      try {
+        await table.deleteRow(rowId(removedRow));
+        block.rows.splice(row, 1);
+        syncClassifiedDescriptorIndexes(block);
+        nextSelected = Math.min(row, block.rows.length - 1);
+        markClassifiedStructureChange(`已删除第 ${row + 1} 行价档`);
+        recomputeClassifiedModel();
+        await updateClassifiedGridMetadata(table, block);
+        syncClassifiedRowHeaders(table);
+      } catch (caught) {
+        await rollbackClassifiedStructure(block, table, snapshot, caught);
+      }
       classifiedSelectedRow.value = nextSelected;
-      selectGridRow(table, nextSelected);
-      focusClassifiedGrid(table, nextSelected);
+      try {
+        selectGridRow(table, nextSelected);
+        focusClassifiedGrid(table, nextSelected);
+        return { completed: true, kind: "remove" };
+      } catch (locationError) {
+        return { completed: true, kind: "remove", locationError };
+      }
     }
     function removeClassifiedRow() {
       return runClassifiedRowOperation(() => removeClassifiedRowAt(classifiedSelectedRow.value));

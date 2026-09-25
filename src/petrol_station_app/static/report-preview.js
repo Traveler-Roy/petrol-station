@@ -41981,12 +41981,59 @@ ${codeFrame}` : message);
         selectGridRow(table, selectedRow);
         focusClassifiedGrid(table, selectedRow);
       }
-      async function runClassifiedRowOperation(operation) {
+      let classifiedRowOperationError = "";
+      function setClassifiedRowOperationError(message) {
+        classifiedRowOperationError = message;
+        error.value = message;
+      }
+      function clearClassifiedRowOperationError() {
+        if (classifiedRowOperationError && error.value === classifiedRowOperationError) error.value = "";
+        classifiedRowOperationError = "";
+      }
+      function captureClassifiedStructure(block) {
         var _a, _b;
+        const rows2 = [...block.rows];
+        const descriptors = [...rows2, ...block.total_row ? [block.total_row] : []].flatMap((row) => row.map((descriptor) => [descriptor, __spreadValues({}, descriptor)]));
+        const caliber = (_b = (_a = payload.value) == null ? void 0 : _a.handover) == null ? void 0 : _b.classified_caliber;
+        return {
+          rows: rows2,
+          descriptors,
+          baseline: [...baselineValues],
+          changes: changes.value.map((change) => __spreadValues({}, change)),
+          caliber: caliber ? { target: caliber, value: __spreadProps(__spreadValues({}, caliber), { row_channel_deltas: [...caliber.row_channel_deltas || []] }) } : null,
+          selectedRow: classifiedSelectedRow.value
+        };
+      }
+      function restoreClassifiedStructure(block, snapshot) {
+        block.rows.splice(0, block.rows.length, ...snapshot.rows);
+        snapshot.descriptors.forEach(([descriptor, state]) => Object.assign(descriptor, state));
+        baselineValues.clear();
+        snapshot.baseline.forEach(([key, value]) => baselineValues.set(key, value));
+        changes.value = snapshot.changes;
+        if (snapshot.caliber) Object.assign(snapshot.caliber.target, snapshot.caliber.value);
+        classifiedSelectedRow.value = snapshot.selectedRow;
+      }
+      async function rollbackClassifiedStructure(block, table, snapshot, caught) {
+        restoreClassifiedStructure(block, snapshot);
         try {
-          await operation();
+          await synchronizeClassifiedGrid(table, block);
+        } catch (e) {
+        }
+        throw caught;
+      }
+      async function runClassifiedRowOperation(operation) {
+        var _a, _b, _c;
+        try {
+          const result = await operation();
+          if (!(result == null ? void 0 : result.completed)) return;
+          if (result.locationError) {
+            const verb = result.kind === "add" ? "\u5DF2\u65B0\u589E\uFF0C\u4F46\u65E0\u6CD5\u5B9A\u4F4D\u5230\u65B0\u884C" : "\u5DF2\u5220\u9664\uFF0C\u4F46\u65E0\u6CD5\u5B9A\u4F4D\u5230\u76F8\u90BB\u884C";
+            setClassifiedRowOperationError(`\u5206\u7C7B\u6536\u6B3E\u660E\u7EC6${verb}\uFF1A${((_a = result.locationError) == null ? void 0 : _a.message) || "\u8BF7\u91CD\u8BD5\u5B9A\u4F4D\u3002"}`);
+            return;
+          }
+          clearClassifiedRowOperationError();
         } catch (caught) {
-          const block = (_b = (_a = payload.value) == null ? void 0 : _a.handover) == null ? void 0 : _b.classified_block;
+          const block = (_c = (_b = payload.value) == null ? void 0 : _b.handover) == null ? void 0 : _c.classified_block;
           const table = block && gridInstances.get(block.title);
           if (block && table && gridInstances.get(block.title) === table) {
             try {
@@ -41994,7 +42041,7 @@ ${codeFrame}` : message);
             } catch (e) {
             }
           }
-          error.value = `\u5206\u7C7B\u6536\u6B3E\u660E\u7EC6\u884C\u64CD\u4F5C\u5931\u8D25\uFF1A${(caught == null ? void 0 : caught.message) || "\u8BF7\u91CD\u8BD5\u3002"}`;
+          setClassifiedRowOperationError(`\u5206\u7C7B\u6536\u6B3E\u660E\u7EC6\u884C\u64CD\u4F5C\u5931\u8D25\uFF1A${(caught == null ? void 0 : caught.message) || "\u8BF7\u91CD\u8BD5\u3002"}`);
         }
       }
       async function insertClassifiedRowAfter(rowIndex) {
@@ -42005,6 +42052,7 @@ ${codeFrame}` : message);
         const afterRow = Number.isInteger(rowIndex) && rowIndex >= 0 && rowIndex < block.rows.length ? rowIndex : block.rows.length - 1;
         const insertIndex = afterRow + 1;
         if (!await commitActiveEditor()) return;
+        const snapshot = captureClassifiedStructure(block);
         block.rows.splice(insertIndex, 0, classifiedRowDescriptor(`new-${++nextRowId}`));
         const insertedRow = block.rows[insertIndex];
         const referenceData = block.rows[insertIndex + 1] || block.total_row;
@@ -42016,23 +42064,27 @@ ${codeFrame}` : message);
         try {
           if (referenceRow) await table.addRow(newRecord, true, referenceRow);
           else await table.addRow(newRecord, false);
+          syncClassifiedDescriptorIndexes(block, insertedRow);
+          markClassifiedStructureChange(insertIndex < block.rows.length - 1 ? `\u5DF2\u5728\u7B2C ${afterRow + 1} \u884C\u4E0B\u65B9\u63D2\u5165\u4EF7\u6863` : "\u5DF2\u5728\u672B\u5C3E\u65B0\u589E\u4EF7\u6863");
+          recomputeClassifiedModel();
+          await updateClassifiedGridMetadata(table, block);
+          syncClassifiedRowHeaders(table);
         } catch (caught) {
-          block.rows.splice(insertIndex, 1);
-          throw caught;
+          await rollbackClassifiedStructure(block, table, snapshot, caught);
         }
-        syncClassifiedDescriptorIndexes(block, insertedRow);
-        markClassifiedStructureChange(insertIndex < block.rows.length - 1 ? `\u5DF2\u5728\u7B2C ${afterRow + 1} \u884C\u4E0B\u65B9\u63D2\u5165\u4EF7\u6863` : "\u5DF2\u5728\u672B\u5C3E\u65B0\u589E\u4EF7\u6863");
-        recomputeClassifiedModel();
-        await updateClassifiedGridMetadata(table, block);
-        syncClassifiedRowHeaders(table);
         classifiedSelectedRow.value = insertIndex;
-        selectGridRow(table, insertIndex);
-        const addedComponent = table.getRows().find((item) => {
-          var _a2;
-          return ((_a2 = item.getData()) == null ? void 0 : _a2.id) === rowId(insertedRow);
-        });
-        await ((_c = addedComponent == null ? void 0 : addedComponent.scrollTo) == null ? void 0 : _c.call(addedComponent, "nearest", false));
-        focusClassifiedGrid(table, insertIndex);
+        try {
+          selectGridRow(table, insertIndex);
+          const addedComponent = table.getRows().find((item) => {
+            var _a2;
+            return ((_a2 = item.getData()) == null ? void 0 : _a2.id) === rowId(insertedRow);
+          });
+          await ((_c = addedComponent == null ? void 0 : addedComponent.scrollTo) == null ? void 0 : _c.call(addedComponent, "nearest", false));
+          focusClassifiedGrid(table, insertIndex);
+          return { completed: true, kind: "add" };
+        } catch (locationError) {
+          return { completed: true, kind: "add", locationError };
+        }
       }
       function addClassifiedRow() {
         var _a, _b, _c;
@@ -42049,18 +42101,29 @@ ${codeFrame}` : message);
           return;
         }
         if (!await commitActiveEditor()) return;
+        const snapshot = captureClassifiedStructure(block);
         const removedRow = block.rows[row];
-        await table.deleteRow(rowId(removedRow));
-        block.rows.splice(row, 1);
-        syncClassifiedDescriptorIndexes(block);
-        const nextSelected = Math.min(row, block.rows.length - 1);
-        markClassifiedStructureChange(`\u5DF2\u5220\u9664\u7B2C ${row + 1} \u884C\u4EF7\u6863`);
-        recomputeClassifiedModel();
-        await updateClassifiedGridMetadata(table, block);
-        syncClassifiedRowHeaders(table);
+        let nextSelected;
+        try {
+          await table.deleteRow(rowId(removedRow));
+          block.rows.splice(row, 1);
+          syncClassifiedDescriptorIndexes(block);
+          nextSelected = Math.min(row, block.rows.length - 1);
+          markClassifiedStructureChange(`\u5DF2\u5220\u9664\u7B2C ${row + 1} \u884C\u4EF7\u6863`);
+          recomputeClassifiedModel();
+          await updateClassifiedGridMetadata(table, block);
+          syncClassifiedRowHeaders(table);
+        } catch (caught) {
+          await rollbackClassifiedStructure(block, table, snapshot, caught);
+        }
         classifiedSelectedRow.value = nextSelected;
-        selectGridRow(table, nextSelected);
-        focusClassifiedGrid(table, nextSelected);
+        try {
+          selectGridRow(table, nextSelected);
+          focusClassifiedGrid(table, nextSelected);
+          return { completed: true, kind: "remove" };
+        } catch (locationError) {
+          return { completed: true, kind: "remove", locationError };
+        }
       }
       function removeClassifiedRow() {
         return runClassifiedRowOperation(() => removeClassifiedRowAt(classifiedSelectedRow.value));

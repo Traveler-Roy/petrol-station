@@ -130,7 +130,15 @@ function installClassifiedGrid(api, options = {}) {
       data, element,
       getData() { return this.data; },
       getElement() { return element; },
-      update(patch) { Object.assign(this.data, patch); return Promise.resolve(); },
+      update(patch) {
+        if (options.rejectUpdate) {
+          const caught = options.rejectUpdate;
+          options.rejectUpdate = null;
+          return Promise.reject(caught);
+        }
+        Object.assign(this.data, patch);
+        return Promise.resolve();
+      },
       scrollTo(position, ifVisible) {
         element.lastScrollTo = { position, ifVisible };
         return options.rejectScrollTo ? Promise.reject(options.rejectScrollTo) : Promise.resolve();
@@ -228,7 +236,7 @@ test('report and today workbenches use distinct accessible row IDs', () => {
   assert.match(report.rowId([]), /^report-preview-preview-row-/);
   assert.match(today.rowId([]), /^today-workbench-preview-row-/);
 });
-test('classified row API rejections are handled and the live table is resynchronized', async () => {
+test('classified structural failures roll back and the live table is resynchronized', async () => {
   const addHarness = harness(fixture());
   await addHarness.api.loadPreview('2026-06-25');
   await addHarness.api.switchReport('handover');
@@ -252,15 +260,61 @@ test('classified row API rejections are handled and the live table is resynchron
   assert.equal(deleteTable.getRows().length, 4);
   assert.match(deleteHarness.api.error.value, /deleteRow rejected/);
 
+  const metadataHarness = harness(fixture());
+  await metadataHarness.api.loadPreview('2026-06-25');
+  await metadataHarness.api.switchReport('handover');
+  await metadataHarness.api.switchSection('classified');
+  const metadataOptions = { rejectUpdate: new Error('metadata update rejected') };
+  const metadataTable = installClassifiedGrid(metadataHarness.api, metadataOptions);
+  const metadataBlock = metadataHarness.api.activeBlock.value;
+  const originalKeys = Array.from(metadataBlock.rows, (row) => row[0].key);
+  await metadataHarness.api.addClassifiedRow();
+  assert.equal(metadataBlock.rows.length, 3);
+  assert.equal(metadataTable.getRows().length, 4);
+  assert.deepEqual(Array.from(metadataBlock.rows, (row) => row[0].key), originalKeys);
+  assert.equal(metadataHarness.api.changes.value.some((change) => change.key === 'classified.structure'), false);
+  assert.match(metadataHarness.api.error.value, /metadata update rejected/);
+
+  const deleteMetadataHarness = harness(fixture());
+  await deleteMetadataHarness.api.loadPreview('2026-06-25');
+  await deleteMetadataHarness.api.switchReport('handover');
+  await deleteMetadataHarness.api.switchSection('classified');
+  const deleteMetadataOptions = { rejectUpdate: new Error('delete metadata update rejected') };
+  const deleteMetadataTable = installClassifiedGrid(deleteMetadataHarness.api, deleteMetadataOptions);
+  const deleteMetadataBlock = deleteMetadataHarness.api.activeBlock.value;
+  const deleteOriginalKeys = Array.from(deleteMetadataBlock.rows, (row) => row[0].key);
+  deleteMetadataHarness.api.classifiedSelectedRow.value = 1;
+  await deleteMetadataHarness.api.removeClassifiedRow();
+  assert.equal(deleteMetadataBlock.rows.length, 3);
+  assert.equal(deleteMetadataTable.getRows().length, 4);
+  assert.deepEqual(Array.from(deleteMetadataBlock.rows, (row) => row[0].key), deleteOriginalKeys);
+  assert.equal(deleteMetadataHarness.api.changes.value.some((change) => change.key === 'classified.structure'), false);
+  assert.match(deleteMetadataHarness.api.error.value, /delete metadata update rejected/);
+
   const scrollHarness = harness(fixture());
   await scrollHarness.api.loadPreview('2026-06-25');
   await scrollHarness.api.switchReport('handover');
   await scrollHarness.api.switchSection('classified');
-  const scrollTable = installClassifiedGrid(scrollHarness.api, { rejectScrollTo: new Error('scrollTo rejected') });
+  const scrollOptions = { rejectScrollTo: new Error('scrollTo rejected') };
+  const scrollTable = installClassifiedGrid(scrollHarness.api, scrollOptions);
   await scrollHarness.api.addClassifiedRow();
   assert.equal(scrollHarness.api.activeBlock.value.rows.length, 4);
   assert.equal(scrollTable.getRows().length, 5);
-  assert.match(scrollHarness.api.error.value, /scrollTo rejected/);
+  assert.match(scrollHarness.api.error.value, /已新增，但无法定位到新行.*scrollTo rejected/);
+  assert.doesNotMatch(scrollHarness.api.error.value, /行操作失败/);
+  scrollOptions.rejectScrollTo = null;
+  await scrollHarness.api.removeClassifiedRow();
+  assert.equal(scrollHarness.api.activeBlock.value.rows.length, 3);
+  assert.equal(scrollHarness.api.error.value, '');
+
+  const otherErrorHarness = harness(fixture());
+  await otherErrorHarness.api.loadPreview('2026-06-25');
+  await otherErrorHarness.api.switchReport('handover');
+  await otherErrorHarness.api.switchSection('classified');
+  installClassifiedGrid(otherErrorHarness.api);
+  otherErrorHarness.api.error.value = '保存业务错误';
+  await otherErrorHarness.api.addClassifiedRow();
+  assert.equal(otherErrorHarness.api.error.value, '保存业务错误');
 });
 test('end insertion keeps existing descriptor indexes and active editor commits before switching report', async () => {
   const { api } = harness(fixture()); await api.loadPreview('2026-06-25');
