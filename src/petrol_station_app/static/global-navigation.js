@@ -119,6 +119,7 @@ var PetrolGlobalNavigationBundle = (() => {
   var drawerApp = null;
   var topbarApp = null;
   var shellMounted = false;
+  var topbarResizeObserver = null;
   function mount(target, component) {
     if (!target || !createApp) return null;
     target.textContent = "";
@@ -134,6 +135,20 @@ var PetrolGlobalNavigationBundle = (() => {
     state.drawerOpen = Boolean(open);
     syncChrome();
   }
+  function trackTopbarHeight(topbar) {
+    const update = () => {
+      const height = Math.ceil(topbar.getBoundingClientRect().height);
+      document.documentElement.style.setProperty("--global-topbar-height", `${height || 68}px`);
+    };
+    update();
+    topbarResizeObserver == null ? void 0 : topbarResizeObserver.disconnect();
+    if (typeof ResizeObserver === "function") {
+      topbarResizeObserver = new ResizeObserver(update);
+      topbarResizeObserver.observe(topbar);
+    } else {
+      window.addEventListener("resize", update);
+    }
+  }
   function mountShell() {
     if (shellMounted) return true;
     if (!createApp) return false;
@@ -145,6 +160,7 @@ var PetrolGlobalNavigationBundle = (() => {
     shellMounted = Boolean(drawerApp && topbarApp);
     if (shellMounted) {
       syncChrome();
+      trackTopbarHeight(topbar);
       const backdrop = document.getElementById("global-nav-backdrop");
       if (backdrop) backdrop.addEventListener("click", () => setDrawerOpen(false));
     }

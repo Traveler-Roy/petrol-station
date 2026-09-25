@@ -1,4 +1,5 @@
 :root {
+  --global-topbar-height: 68px;
   --bg: #f4f6f5;
   --surface: #ffffff;
   --text: #101614;
@@ -3889,6 +3890,10 @@ button[disabled] {
     padding: 10px 16px;
   }
 
+  .app-shell.report-preview-mode .preview-sticky-header {
+    top: 0 !important;
+  }
+
   .topbar > strong,
   .system-time {
     display: none;
@@ -5811,11 +5816,11 @@ button[disabled] {
 
 .app-shell.report-preview-mode .report-preview-mount,
 .app-shell.report-preview-mode .preview-shell {
-  min-height: calc(100vh - 68px);
+  min-height: calc(100vh - var(--global-topbar-height));
 }
 
 .app-shell.report-preview-mode .preview-sticky-header {
-  top: 68px;
+  top: var(--global-topbar-height);
 }
 
 .view-panel.report-preview-view {
