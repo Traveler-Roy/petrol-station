@@ -165,7 +165,9 @@ def test_quick_detail_classified_rows_keep_ninth_column_and_input_styling(tmp_pa
     assert detail["I3"].value == "口径说明"
     assert detail["I4"].value == "分类收款明细联动"
     assert detail["A4"].fill.fgColor.rgb != "FFF7C7A8", "分类明细末行不能误标成班报合计行"
-    assert detail["H4"].fill.fgColor.rgb == "FFFFF5DD", "累计吨数仍是待人工确认字段"
+    assert detail["H4"].fill.fgColor.rgb == "FFFFF5DD", "历史不足时全站累计吨数仍需醒目标记"
+    assert detail["A5"].value == "合计"
+    assert detail["H5"].value == "待导入历史"
 
 
 def test_payment_report_fills_return_oil_amount_and_shift_cash(tmp_path):
@@ -179,6 +181,11 @@ def test_payment_report_fills_return_oil_amount_and_shift_cash(tmp_path):
     result = generate_reports(workbook, shift_input, tmp_path)
     payment = load_workbook(result["payment_detail"])["收款明细"]
 
+    meter_liters = round(float(shift_input["shift_report"]["gun_total"]["volume"]), 2)
+    order_liters = round(build_dashboard_summary(workbook).total_volume_liters, 2)
+    assert payment["C8"].value == "泵码净销量/L"
+    assert payment["C9"].value == round(meter_liters - 15, 2)
+    assert payment["D9"].value == round(meter_liters - 15 - order_liters, 2)
     # 回罐油金额 = 10×7.93(92#油机价) + 5×7.61(0#油机价)
     assert payment["H9"].value == round(10 * 7.93 + 5 * 7.61, 2)
     assert payment["I9"].value == 138343.4
@@ -426,20 +433,18 @@ def test_payment_report_lists_third_party_channels_separately(tmp_path):
     assert payment["J16"].value == 40.75    # 交行
 
 
-def test_payment_report_shows_dual_volume_caliber_with_shift_report(tmp_path):
+def test_payment_report_requires_return_oil_before_showing_net_volume(tmp_path):
     workbook = load_order_workbook(FIXTURES / "order_details.xlsx")
     shift_input = _shift_report_input()
-    meter_liters = round(float(shift_input["shift_report"]["gun_total"]["volume"]), 2)
-
     result = generate_reports(workbook, shift_input, tmp_path)
     payment = load_workbook(result["payment_detail"])["收款明细"]
 
     order_liters = round(build_dashboard_summary(workbook).total_volume_liters, 2)
     assert payment["B9"].value == order_liters            # 订单销量
-    assert payment["C9"].value == meter_liters            # 班报泵码销量
-    assert payment["D9"].value == round(meter_liters - order_liters, 2)  # 差异
+    assert payment["C9"].value == "待补录回罐"            # 回罐未确认时不能冒充净销量
+    assert payment["D9"].value == "—"
     assert payment["B12"].value == order_liters           # 合计行同构
-    assert payment["C12"].value == meter_liters
+    assert payment["C12"].value == "待补录回罐"
 
 
 def test_payment_report_marks_missing_meter_volume_without_shift_report(tmp_path):

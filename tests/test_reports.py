@@ -36,7 +36,7 @@ def test_generates_three_excel_reports(tmp_path):
     payment_sheet = payment["收款明细"]
     assert payment_sheet["A8"].value == "类别"
     assert payment_sheet["B8"].value == "订单销量/L"
-    assert payment_sheet["C8"].value == "泵码毛走字/L"
+    assert payment_sheet["C8"].value == "泵码净销量/L"
     assert payment_sheet["E9"].value == 104963.99
     assert payment_sheet["F9"].value == 104963.99
     assert payment_sheet["E10"].value == 62380
@@ -323,10 +323,15 @@ def test_quick_detail_uses_shift_price_detail_rows(tmp_path):
     assert detail["C4"].value == 1450.12
     assert detail["F4"].value == 1450.12
     assert detail["G4"].value == 346
-    assert detail["H4"].value == 249.87
+    assert detail["H4"].value == 378.61
+    assert "H4:H5" in {str(cell_range) for cell_range in detail.merged_cells.ranges}
     assert detail["A5"].value == "95#"
     assert detail["B5"].value == 6.42
     assert detail["C5"].value == 733.7
+    assert detail["A6"].value == "合计"
+    assert detail["C6"].value == 2183.82
+    assert detail["G6"].value == 509
+    assert detail["H6"].value == 378.61
 
 
 def test_payment_report_uses_explicit_non_oil_cash_supplement(tmp_path):
@@ -695,8 +700,9 @@ def test_quick_detail_previous_only_tier_stays_without_rolling_forward(tmp_path)
     assert detail["B4"].value == 5.93
     assert detail["E4"].value == 60.62
     assert detail["F4"].value == 0
-    # 累计吨数 = (前日 10053.66 + 今日 10053.66) × 92# 密度 0.75 / 1000
-    assert detail["H4"].value == round(10053.66 * 2 * 0.75 / 1000, 4)
+    # 累计吨数按客户表口径展示全站合计，不再只显示首个油品。
+    assert detail["H4"].value == detail.cell(detail.max_row, 8).value
+    assert any(str(merged).startswith("H4:H") for merged in detail.merged_cells.ranges)
     total_row = detail.max_row
     assert detail.cell(total_row, 5).value == 16115.68
     assert detail.cell(total_row, 9).value == "前日与累计按已导入历史计算"

@@ -175,6 +175,17 @@ def _write_sales_report(order_workbook: OrderWorkbook, shift_input: dict[str, An
         traffic_seen.add(oil)
         return traffic_by_oil.get(oil, 0)
 
+    tier_totals = calculations.price_detail_totals(active_tier_rows, traffic_by_oil) if active_tier_rows else None
+
+    def append_tier_total() -> None:
+        if not tier_totals:
+            return
+        detail.append([
+            "合计", "", tier_totals["today_volume"], tier_totals["tons"],
+            tier_totals["previous_volume"], tier_totals["change"], tier_totals["traffic_count"],
+            tier_totals["cumulative_tons"], "前日与累计按已导入历史计算",
+        ])
+
     if price_detail_rows:
         # 人工补录优先：快报单价明细是优惠折扣/多单价的人工修正入口
         _header_row(detail, 3, ["项目", "单价", "今日销量/L", "吨数/T", "前日销量/L", "较前日增减", "订单数", "累计吨数", "口径说明"])
@@ -192,6 +203,7 @@ def _write_sales_report(order_workbook: OrderWorkbook, shift_input: dict[str, An
                     "人工补录",
                 ]
             )
+        append_tier_total()
     elif classified_detail_rows:
         # 分类收款明细已确认：快报明细与分类明细联动，车流量按油品汇总。
         _header_row(detail, 3, ["项目", "单价", "今日销量/L", "吨数/T", "前日销量/L", "较前日增减", "订单数", "累计吨数", "口径说明"])
@@ -207,6 +219,7 @@ def _write_sales_report(order_workbook: OrderWorkbook, shift_input: dict[str, An
                 item["cumulative_tons"],
                 "分类收款明细联动",
             ])
+        append_tier_total()
     elif auto_tier_rows:
         # 客户版快报明细：订单明细按 油品×本次优惠价 自动归档，前日/累计来自已导入历史
         _header_row(detail, 3, ["项目", "单价", "今日销量/L", "吨数/T", "前日销量/L", "较前日增减", "订单数", "累计吨数", "口径说明"])
@@ -224,40 +237,7 @@ def _write_sales_report(order_workbook: OrderWorkbook, shift_input: dict[str, An
                     "订单明细·相近单价归并（≤0.02元）",
                 ]
             )
-        total_volume = round(sum(_num(item["today_volume"]) for item in auto_tier_rows), 2)
-        total_tons = round(sum(_num(item["tons"]) for item in auto_tier_rows), 4)
-        previous_values = [item["previous_volume"] for item in auto_tier_rows]
-        change_values = [item["change"] for item in auto_tier_rows]
-        previous_total: Any = (
-            round(sum(_num(value) for value in previous_values), 2)
-            if all(value != HISTORY_PENDING for value in previous_values)
-            else HISTORY_PENDING
-        )
-        change_total: Any = (
-            round(sum(_num(value) for value in change_values), 2)
-            if all(value != HISTORY_PENDING for value in change_values)
-            else HISTORY_PENDING
-        )
-        detail.append(
-            [
-                "合计",
-                "",
-                total_volume,
-                total_tons,
-                previous_total,
-                change_total,
-                sum(traffic_by_oil.values()),
-                # 累计吨数按油品取一次（同一油品的各行值相同），不能逐行相加
-                round(
-                    sum(
-                        _num(item["cumulative_tons"])
-                        for item in {row["oil"]: row for row in auto_tier_rows}.values()
-                    ),
-                    4,
-                ),
-                "前日与累计按已导入历史计算",
-            ]
-        )
+        append_tier_total()
     elif oil_sales_rows:
         # 无人工补录：快报明细来自“油品销售统计表”（油品×油机价×合计升数×应收×优惠×实收）
         _header_row(detail, 3, ["油品", "油机价", "合计升数/L", "吨数/T", "应收总额", "优惠总额", "实收总额", "口径说明"])
@@ -316,6 +296,12 @@ def _write_sales_report(order_workbook: OrderWorkbook, shift_input: dict[str, An
             if group_end > traffic_row:
                 detail.merge_cells(start_row=traffic_row, start_column=7, end_row=group_end, end_column=7)
             traffic_row = group_end + 1
+        detail.cell(traffic_start, 8, tier_totals["cumulative_tons"])
+        detail.cell(traffic_start, 8).alignment = Alignment(horizontal="center", vertical="center")
+        if tier_totals["cumulative_tons"] == HISTORY_PENDING:
+            detail.cell(traffic_start, 8).fill = INPUT_FILL
+        if traffic_end > traffic_start:
+            detail.merge_cells(start_row=traffic_start, start_column=8, end_row=traffic_end, end_column=8)
     uses_shift_oil_rows = (
         bool(oil_sales_rows)
         and not price_detail_rows
@@ -326,8 +312,8 @@ def _write_sales_report(order_workbook: OrderWorkbook, shift_input: dict[str, An
         for cell in detail[detail.max_row]:
             cell.fill = TOTAL_FILL
             cell.font = HEADER_FONT
-    elif auto_tier_rows:
-        # 自动档位明细：末行是合计；前日/累计列是系统计算值，不标人工录入底色
+    elif active_tier_rows:
+        # 所有快报明细路径统一包含末行合计；累计吨数按全站合计展示一次。
         for row in range(4, detail.max_row + 1):
             detail.cell(row, 2).number_format = "0.00"
             detail.cell(row, 3).number_format = VOLUME_FORMAT

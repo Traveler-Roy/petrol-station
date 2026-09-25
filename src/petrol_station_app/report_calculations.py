@@ -303,6 +303,28 @@ def classified_price_detail_rows(workbook: OrderWorkbook, shift_input: dict[str,
     return result
 
 
+def price_detail_totals(rows: list[dict[str, Any]], traffic_by_oil: dict[str, int]) -> dict[str, Any]:
+    """Return the customer quick-detail totals using one cumulative value per oil."""
+    previous_values = [row.get("previous_volume", HISTORY_PENDING) for row in rows]
+    change_values = [row.get("change", HISTORY_PENDING) for row in rows]
+    cumulative_by_oil: dict[str, Any] = {}
+    for row in rows:
+        cumulative_by_oil[str(row.get("oil", ""))] = row.get("cumulative_tons", HISTORY_PENDING)
+
+    def total_or_pending(values: list[Any], digits: int) -> Any:
+        complete = values and all(value not in ("", None, HISTORY_PENDING) for value in values)
+        return round(sum(number(value) for value in values), digits) if complete else HISTORY_PENDING
+
+    return {
+        "today_volume": round(sum(number(row.get("today_volume")) for row in rows), 2),
+        "tons": round(sum(number(row.get("tons")) for row in rows), 4),
+        "previous_volume": total_or_pending(previous_values, 2),
+        "change": total_or_pending(change_values, 2),
+        "traffic_count": sum(traffic_by_oil.values()),
+        "cumulative_tons": total_or_pending(list(cumulative_by_oil.values()), 4),
+    }
+
+
 def classified_payment_rows(workbook: OrderWorkbook, shift_input: dict[str, Any]) -> tuple[list[dict[str, Any]], list[str], dict[str, float]]:
     """Suggested price/channel rows from orders; used until customer rows confirm them."""
     buckets: dict[tuple[str, float | None], dict[str, Any]] = {}; unknown: dict[str, dict[str, float]] = {}
