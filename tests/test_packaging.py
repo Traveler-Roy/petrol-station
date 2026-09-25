@@ -24,13 +24,15 @@ def test_windows7_readme_is_generated_with_current_scope_and_log_path(tmp_path):
 
     required_lines = {
         "Windows7通用版使用说明",
-        "本程序是面向 Windows 7 SP1 的 32 位兼容候选版，供 32 位和 64 位 Windows 7 SP1 环境进行验收测试；两个环境均使用 PetrolStationApp-Win7-x86.exe。",
-        "本说明不构成兼容性通过声明。实际兼容性只能以当前 EXE 在目标环境中的验收记录为准；未执行的系统、浏览器或场景不得据此推断为已支持。",
+        "本程序是面向 Windows 7 SP1 的 32 位兼容候选版，供 32 位和 64 位 Windows 7 SP1 环境进行验收测试；两个环境均使用解压包内的 PetrolStationApp-Win7-x86.exe。",
+        "本说明不构成兼容性通过声明。实际兼容性只能以当前交付包在目标环境中的验收记录为准；未执行的系统、浏览器或场景不得据此推断为已支持。",
         "通常无需管理员权限，也无需安装 Python。",
-        "EXE 所在目录无需可写；数据目录必须可写。",
+        "程序文件夹所在目录无需可写；数据目录必须可写。",
+        r"先把交付的 PetrolStationApp-Win7-x86.zip 解压到一个固定位置（例如 D:\PetrolStationApp-Win7-x86），再进入解压后的文件夹，双击其中的 PetrolStationApp-Win7-x86.exe 启动。",
+        "请保持解压后的整个文件夹完整：不要只把 EXE 单独拷出来运行，也不要删改同目录的运行库文件，程序依赖文件夹内的内容。",
         "启动后请等待浏览器自动打开，不要连续重复双击。",
         "新版会识别占用默认端口的旧后台，并自动后移到可用端口。",
-        "但替换新版 EXE 前仍建议先结束所有旧版同名进程，避免两个版本同时访问同一数据目录。",
+        "但替换新版前仍建议先结束所有旧版同名进程，避免两个版本同时访问同一数据目录；替换新版时整体替换解压后的文件夹，不要新旧文件夹混用。",
         r"默认数据目录是 桌面\PetrolStationApp。",
         "删除班报会使与该班报关联的旧报表失效；必须重新上传班报，或明确跳过班报，然后重新生成报表。",
         r"标准 Desktop 目录不存在或不是文件夹时，数据目录回退为 %LOCALAPPDATA%\PetrolStationApp；如果 LOCALAPPDATA 也不可用，最终回退为 %USERPROFILE%\AppData\Local\PetrolStationApp。",
@@ -51,7 +53,7 @@ def test_windows7_readme_is_generated_with_current_scope_and_log_path(tmp_path):
     assert "Windows7兼容性测试记录-2026-07-23.md" not in text
 
 
-def test_build_main_writes_windows7_readme_after_pyinstaller(monkeypatch, tmp_path):
+def test_build_main_writes_readme_and_zips_app_folder_after_pyinstaller(monkeypatch, tmp_path):
     import build_exe
 
     dist_dir = tmp_path / "deliverable"
@@ -70,10 +72,107 @@ def test_build_main_writes_windows7_readme_after_pyinstaller(monkeypatch, tmp_pa
         "write_windows7_readme",
         lambda directory: calls.append(("readme", directory)),
     )
+    monkeypatch.setattr(
+        build_exe,
+        "package_zip",
+        lambda app_dir: calls.append(("zip", app_dir)),
+    )
 
     build_exe.main()
 
-    assert calls == [("run", ["pyinstaller"], True), ("readme", dist_dir)]
+    app_dir = dist_dir / "PetrolStationApp"
+    assert calls == [("run", ["pyinstaller"], True), ("readme", app_dir), ("zip", app_dir)]
+
+
+def test_build_main_cleans_only_its_own_artifacts(monkeypatch, tmp_path):
+    import build_exe
+
+    dist_dir = tmp_path / "delivery"
+    build_dir = tmp_path / "build"
+    app_dir = dist_dir / "PetrolStationApp"
+    app_dir.mkdir(parents=True)
+    (app_dir / "old.txt").write_text("old", encoding="utf-8")
+    stale_zip = dist_dir / "PetrolStationApp.zip"
+    stale_zip.write_bytes(b"old zip")
+    other_zip = dist_dir / "PetrolStationApp-Win7-x86.zip"
+    other_zip.write_bytes(b"keep me")
+    other_file = dist_dir / "notes.txt"
+    other_file.write_text("keep me", encoding="utf-8")
+    calls = []
+    monkeypatch.setattr(build_exe, "DIST_DIR", dist_dir)
+    monkeypatch.setattr(build_exe, "BUILD_DIR", build_dir)
+    monkeypatch.setattr(build_exe, "pyinstaller_command", lambda: ["pyinstaller"])
+    monkeypatch.setattr(
+        build_exe.subprocess,
+        "run",
+        lambda command, check: calls.append(("run", command, check)),
+    )
+    monkeypatch.setattr(
+        build_exe,
+        "write_windows7_readme",
+        lambda directory: calls.append(("readme", directory)),
+    )
+    monkeypatch.setattr(
+        build_exe,
+        "package_zip",
+        lambda directory: calls.append(("zip", directory)),
+    )
+
+    build_exe.main()
+
+    assert calls == [("run", ["pyinstaller"], True), ("readme", app_dir), ("zip", app_dir)]
+    assert not app_dir.exists()
+    assert not stale_zip.exists()
+    assert other_zip.read_bytes() == b"keep me"
+    assert other_file.read_text(encoding="utf-8") == "keep me"
+
+
+def test_package_zip_archives_whole_folder_under_its_root_name(tmp_path):
+    from build_exe import package_zip
+
+    app_dir = tmp_path / "deliverable" / "PetrolStationApp-Win7-x86"
+    (app_dir / "petrol_station_app" / "static").mkdir(parents=True)
+    (app_dir / "PetrolStationApp-Win7-x86.exe").write_bytes(b"exe")
+    (app_dir / "vcruntime140.dll").write_bytes(b"dll")
+    (app_dir / "petrol_station_app" / "static" / "index.html").write_text("<html/>", encoding="utf-8")
+
+    archive = package_zip(app_dir)
+
+    assert archive == tmp_path / "deliverable" / "PetrolStationApp-Win7-x86.zip"
+    import zipfile
+
+    with zipfile.ZipFile(archive) as handle:
+        names = set(handle.namelist())
+    assert names == {
+        "PetrolStationApp-Win7-x86/PetrolStationApp-Win7-x86.exe",
+        "PetrolStationApp-Win7-x86/vcruntime140.dll",
+        "PetrolStationApp-Win7-x86/petrol_station_app/static/index.html",
+    }
+
+
+def test_pyinstaller_command_builds_onedir_package(monkeypatch):
+    import build_exe
+
+    monkeypatch.setattr(build_exe, "runtime_binaries", lambda expected_machine=None: [])
+    command = build_exe.pyinstaller_command()
+
+    assert "--onefile" not in command
+    assert "--noconsole" in command
+
+
+def test_delivery_dir_defaults_to_project_deliverable(monkeypatch):
+    import build_exe
+
+    monkeypatch.delenv("PETROL_DELIVERY_DIR", raising=False)
+    assert build_exe.delivery_dir() == build_exe.ROOT / "deliverable"
+
+
+def test_delivery_dir_honors_environment_override(monkeypatch, tmp_path):
+    import build_exe
+
+    override = tmp_path / "Desktop" / "petrol-delivery"
+    monkeypatch.setenv("PETROL_DELIVERY_DIR", str(override))
+    assert build_exe.delivery_dir() == override
 
 
 def test_packaged_paths_keep_runtime_data_outside_the_bundle(monkeypatch, tmp_path):
@@ -631,17 +730,23 @@ def test_validate_pe32_reports_truncated_or_invalid_files(tmp_path, contents):
         build_win7_x86.validate_pe32(executable)
 
 
-def test_win7_main_cleans_only_its_build_dir_and_target(monkeypatch, tmp_path):
+def test_win7_main_cleans_only_its_build_dir_and_app_package(monkeypatch, tmp_path):
     import build_win7_x86
 
     dist_dir = tmp_path / "deliverable"
     build_dir = tmp_path / "build" / "pyinstaller-win7-x86"
+    app_dir = dist_dir / "PetrolStationApp-Win7-x86"
+    target = app_dir / "PetrolStationApp-Win7-x86.exe"
     dist_dir.mkdir()
     build_dir.mkdir(parents=True)
-    target = dist_dir / "PetrolStationApp-Win7-x86.exe"
+    app_dir.mkdir()
     target.write_bytes(b"old target")
+    stale_zip = dist_dir / "PetrolStationApp-Win7-x86.zip"
+    stale_zip.write_bytes(b"old zip")
     existing_x64 = dist_dir / "PetrolStationApp.exe"
     existing_x64.write_bytes(b"keep me")
+    existing_x64_zip = dist_dir / "PetrolStationApp.zip"
+    existing_x64_zip.write_bytes(b"keep me")
     (dist_dir / "other.txt").write_text("keep me", encoding="utf-8")
     extra_binaries = [tmp_path / "vcruntime140.dll"]
     calls = []
@@ -657,6 +762,7 @@ def test_win7_main_cleans_only_its_build_dir_and_target(monkeypatch, tmp_path):
 
     def fake_run(command, check):
         calls.append(("run", command, check, target.exists()))
+        target.parent.mkdir(parents=True, exist_ok=True)
         target.write_bytes(b"new target")
 
     monkeypatch.setattr(build_win7_x86, "pyinstaller_command", fake_command)
@@ -666,6 +772,11 @@ def test_win7_main_cleans_only_its_build_dir_and_target(monkeypatch, tmp_path):
         build_win7_x86,
         "write_windows7_readme",
         lambda directory: calls.append(("readme", directory)),
+    )
+    monkeypatch.setattr(
+        build_win7_x86,
+        "package_zip",
+        lambda directory: calls.append(("zip", directory)),
     )
 
     build_win7_x86.main()
@@ -684,10 +795,14 @@ def test_win7_main_cleans_only_its_build_dir_and_target(monkeypatch, tmp_path):
         ),
         ("run", ["pyinstaller"], True, False),
         ("pe", target),
-        ("readme", dist_dir),
+        ("readme", app_dir),
+        ("zip", app_dir),
     ]
     assert not build_dir.exists()
+    assert target.read_bytes() == b"new target"
+    assert not stale_zip.exists()
     assert existing_x64.read_bytes() == b"keep me"
+    assert existing_x64_zip.read_bytes() == b"keep me"
     assert (dist_dir / "other.txt").read_text(encoding="utf-8") == "keep me"
 
 

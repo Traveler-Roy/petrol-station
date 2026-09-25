@@ -1,17 +1,28 @@
 from __future__ import annotations
 
 from pathlib import Path
+import hashlib
+import os
 import shutil
 import struct
 import subprocess
 import sys
+import zipfile
 
 
 ROOT = Path(__file__).resolve().parent
-DIST_DIR = ROOT / "deliverable"
 BUILD_DIR = ROOT / "build" / "pyinstaller"
 WINDOWS7_README_SOURCE = ROOT / "docs" / "delivery" / "Windows7使用说明.txt"
 WINDOWS7_README_FILENAME = "Windows7使用说明.txt"
+
+
+def delivery_dir() -> Path:
+    """Delivery output directory; override with the PETROL_DELIVERY_DIR environment variable."""
+    override = os.environ.get("PETROL_DELIVERY_DIR", "").strip()
+    return Path(override) if override else ROOT / "deliverable"
+
+
+DIST_DIR = delivery_dir()
 
 # 逻辑组件 -> 候选 DLL 名（兼容 conda 与 python-build-standalone 两种运行时）
 REQUIRED_DLLS = {
@@ -135,7 +146,7 @@ def pyinstaller_command(
     numpy_exceptions = "numpy._core._exceptions" if numpy.__version__.startswith("2.") else "numpy.core._exceptions"
     command = [
         sys.executable, "-m", "PyInstaller",
-        "--noconfirm", "--clean", "--onefile", "--noconsole",
+        "--noconfirm", "--clean", "--noconsole",
         "--name", name,
         "--paths", str(ROOT / "src"),
         "--hidden-import", numpy_exceptions,
@@ -165,17 +176,38 @@ def pyinstaller_command(
     return command
 
 
+def package_zip(app_dir: Path) -> Path:
+    """Zip an onedir build folder into deliverable/<Name>.zip and return the archive path."""
+    app_dir = app_dir.resolve()
+    archive_path = app_dir.parent / f"{app_dir.name}.zip"
+    if archive_path.exists():
+        archive_path.unlink()
+    with zipfile.ZipFile(archive_path, "w", zipfile.ZIP_DEFLATED) as archive:
+        for path in sorted(app_dir.rglob("*")):
+            if path.is_file():
+                archive.write(path, path.relative_to(app_dir.parent).as_posix())
+    digest = hashlib.sha256(archive_path.read_bytes()).hexdigest()
+    print(f"交付压缩包：{archive_path}")
+    print(f"压缩包 SHA-256：{digest}")
+    return archive_path
+
+
 def main() -> None:
-    for directory in [DIST_DIR, BUILD_DIR]:
+    app_dir = DIST_DIR / "PetrolStationApp"
+    stale_zip = DIST_DIR / "PetrolStationApp.zip"
+    # 只清理本构建自己的产物；PETROL_DELIVERY_DIR 可能是多产物共用的交付目录
+    for directory in [app_dir, BUILD_DIR]:
         if directory.exists():
             shutil.rmtree(directory)
+    if stale_zip.exists():
+        stale_zip.unlink()
     command = pyinstaller_command()
     subprocess.run(command, check=True)
-    executable = DIST_DIR / "PetrolStationApp.exe"
-    readme = write_windows7_readme(DIST_DIR)
-    print(f"交付文件：{executable}")
+    readme = write_windows7_readme(app_dir)
+    archive = package_zip(app_dir)
+    print(f"程序文件夹：{app_dir}")
     print(f"交付说明：{readme}")
-    print(f"运行数据目录：{DIST_DIR / 'runtime'}")
+    print(r"运行数据目录：桌面\PetrolStationApp（或 LOCALAPPDATA 回退，见使用说明）")
 
 
 if __name__ == "__main__":

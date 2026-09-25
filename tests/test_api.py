@@ -59,7 +59,7 @@ def test_health_endpoint_reports_local_status():
     assert response.status_code == 200
     assert response.json()["status"] == "local-running"
     assert response.json()["build_id"] == BUILD_ID
-    assert BUILD_ID.startswith("win7-x86-"), "BUILD_ID 必须保持 win7-x86 交付命名规范"
+    assert BUILD_ID.startswith(("win7-x86-", "win-x64-")), "BUILD_ID 必须标明受支持的 Windows 交付架构"
 
 
 def test_station_settings_api_persists_business_day_boundary():

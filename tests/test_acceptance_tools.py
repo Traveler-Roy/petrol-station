@@ -68,4 +68,112 @@ def test_win7_harness_never_terminates_by_image_name():
     assert "ExecutablePath -eq $LocalExe" in source
     assert "GetActiveTcpListeners" in source
     assert "Hash-File $Exe" in source
+    assert "Copy-Item -LiteralPath $SourceDir -Destination $LocalAppDir -Recurse" in source
+    assert "Split-Path -Parent $Exe" in source
     assert "$Home =" not in source
+
+
+def _minimal_pe32() -> bytes:
+    import struct
+
+    pe_offset = 0x40
+    optional_size = 0x00E0
+    number_sections = 1
+    section_table_end = pe_offset + 24 + optional_size + number_sections * 40
+    image = bytearray(max(0x40, section_table_end))
+    image[:2] = b"MZ"
+    image[pe_offset:pe_offset + 4] = b"PE\0\0"
+    struct.pack_into("<H", image, pe_offset + 4, 0x014C)
+    struct.pack_into("<H", image, pe_offset + 6, number_sections)
+    struct.pack_into("<H", image, pe_offset + 20, optional_size)
+    struct.pack_into("<H", image, pe_offset + 24, 0x010B)
+    struct.pack_into("<I", image, 0x3C, pe_offset)
+    return bytes(image)
+
+
+def _build_fake_package(root, extras=()):
+    import zipfile
+
+    app = root / "PetrolStationApp-Win7-x86"
+    (app / "petrol_station_app" / "static").mkdir(parents=True)
+    (app / "PetrolStationApp-Win7-x86.exe").write_bytes(_minimal_pe32())
+    (app / "python38.dll").write_bytes(b"python")
+    (app / "vcruntime140.dll").write_bytes(_minimal_pe32())
+    (app / "petrol_station_app" / "static" / "index.html").write_text("<html/>", encoding="utf-8")
+    for relative, payload in extras:
+        target = app / relative
+        target.parent.mkdir(parents=True, exist_ok=True)
+        target.write_bytes(payload)
+    archive = root / "PetrolStationApp-Win7-x86.zip"
+    with zipfile.ZipFile(archive, "w") as handle:
+        for path in sorted(app.rglob("*")):
+            if path.is_file():
+                handle.write(path, path.relative_to(root).as_posix())
+    return archive
+
+
+def _write_v2_manifest(tmp_path, archive, tool, monkeypatch):
+    import hashlib
+    import json
+    import zipfile
+
+    payload = archive.read_bytes()
+    with zipfile.ZipFile(archive) as handle:
+        exe_bytes = handle.read("PetrolStationApp-Win7-x86/PetrolStationApp-Win7-x86.exe")
+    manifest = {
+        "schema_version": 2,
+        "build_id": "test-build",
+        "source_snapshot_commit": "a" * 40,
+        "business_source_commit": "b" * 40,
+        "artifact": {
+            "path": "deliverable/PetrolStationApp-Win7-x86.zip",
+            "bytes": len(payload),
+            "sha256": hashlib.sha256(payload).hexdigest(),
+            "package_root": "PetrolStationApp-Win7-x86",
+            "exe_name": "PetrolStationApp-Win7-x86.exe",
+            "exe_sha256": hashlib.sha256(exe_bytes).hexdigest(),
+            "runtime_dlls": ["vcruntime140.dll"],
+        },
+        "dependency_files": {},
+        "static_files": ["index.html"],
+    }
+    path = tmp_path / "manifest.json"
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    def fake_git_file(_commit, rel):
+        if rel == "src/petrol_station_app/build_info.py":
+            return b'BUILD_ID = "test-build"\n'
+        if rel == "src/petrol_station_app/static/index.html":
+            return b"<html/>"
+        raise AssertionError(f"unexpected git file: {rel}")
+
+    monkeypatch.setattr(tool, "git_file", fake_git_file)
+    return path
+
+
+def test_verify_release_v2_accepts_matching_zip_package(tmp_path, monkeypatch):
+    tool = load_tool("verify_release")
+    archive = _build_fake_package(tmp_path / "out")
+    manifest_path = _write_v2_manifest(tmp_path, archive, tool, monkeypatch)
+
+    result = tool.verify(manifest_path, package=archive)
+
+    assert result["schema_version"] == 2
+    assert result["status"] == "pass"
+    failed = [check["name"] for check in result["checks"] if not check["passed"]]
+    assert failed == []
+
+
+def test_verify_release_v2_rejects_customer_workbook_inside_package(tmp_path, monkeypatch):
+    tool = load_tool("verify_release")
+    archive = _build_fake_package(
+        tmp_path / "out",
+        extras=[("runtime/uploads/orders.xlsx", b"PK\x03\x04")],
+    )
+    manifest_path = _write_v2_manifest(tmp_path, archive, tool, monkeypatch)
+
+    result = tool.verify(manifest_path, package=archive)
+
+    assert result["status"] == "fail"
+    failed = [check["name"] for check in result["checks"] if not check["passed"]]
+    assert failed == ["no_customer_workbooks_or_media"]

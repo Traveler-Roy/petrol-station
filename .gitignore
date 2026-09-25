@@ -4,6 +4,7 @@
 .win7-x86/
 .agents/
 .codex/
+.worktrees/
 .impeccable/
 .superpowers/
 .claude/*.tmp.*

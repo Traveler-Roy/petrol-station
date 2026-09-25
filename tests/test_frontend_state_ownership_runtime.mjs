@@ -124,6 +124,7 @@ test("report preview discards station-scoped editor state without treating an or
   vm.runInContext(`
     function ref(value) { return { value: value }; }
     var previewRequestId = 7;
+    var reportScopeGeneration = 0;
     var stopped = 0;
     function stopGrids() { stopped += 1; }
     function currentStationName() { return "乙站"; }

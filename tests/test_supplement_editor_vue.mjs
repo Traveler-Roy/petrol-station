@@ -526,6 +526,7 @@ test("failed station switch after discard refreshes the original supplement cont
     let stationSettingsSaving = false;
     let stationSwitchInFlight = false;
     let stationSwitchTarget = "";
+    let stationSwitchIntentEpoch = 0;
     let stationSwitchEpoch = 0;
     function el(id) { return id === "station-select" ? __stationSelect : null; }
     function updateGlobalNav(patch) {

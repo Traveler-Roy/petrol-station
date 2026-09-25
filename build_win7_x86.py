@@ -8,7 +8,14 @@ import struct
 import subprocess
 import sys
 
-from build_exe import DIST_DIR, ROOT, pe_machine, pyinstaller_command, write_windows7_readme
+from build_exe import (
+    DIST_DIR,
+    ROOT,
+    package_zip,
+    pe_machine,
+    pyinstaller_command,
+    write_windows7_readme,
+)
 
 
 NAME = "PetrolStationApp-Win7-x86"
@@ -205,11 +212,15 @@ def validate_pe32(path: Path) -> None:
 
 def main() -> None:
     validate_build_environment()
-    target = DIST_DIR / f"{NAME}.exe"
+    app_dir = DIST_DIR / NAME
+    target = app_dir / f"{NAME}.exe"
     if WIN7_BUILD_DIR.exists():
         shutil.rmtree(WIN7_BUILD_DIR)
-    if target.exists():
-        target.unlink()
+    if app_dir.exists():
+        shutil.rmtree(app_dir)
+    stale_zip = DIST_DIR / f"{NAME}.zip"
+    if stale_zip.exists():
+        stale_zip.unlink()
 
     command = pyinstaller_command(
         name=NAME,
@@ -220,8 +231,10 @@ def main() -> None:
     )
     subprocess.run(command, check=True)
     validate_pe32(target)
-    readme = write_windows7_readme(DIST_DIR)
-    print(f"交付文件：{target}")
+    readme = write_windows7_readme(app_dir)
+    archive = package_zip(app_dir)
+    print(f"程序文件夹：{app_dir}")
+    print(f"交付压缩包：{archive}")
     print(f"交付说明：{readme}")
 
 

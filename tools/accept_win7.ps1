@@ -20,7 +20,9 @@ $Output = [IO.Path]::GetFullPath($Output)
 if (Test-Path -LiteralPath $Output) { throw 'Output must be a new directory; existing evidence will not be overwritten.' }
 $Root = Join-Path $env:TEMP (('Petrol ' + [char]0x9A8C + [char]0x6536 + ' ') + [Guid]::NewGuid().ToString('N'))
 $AcceptanceHome = Join-Path $Root ('data ' + [char]0x4E2D + [char]0x6587)
-$LocalExe = Join-Path $Root 'PetrolStationApp-Win7-x86.exe'
+# -Exe 指向解压后程序文件夹内的启动器；整个文件夹复制进隔离目录，不能只拷 EXE。
+$LocalAppDir = Join-Path $Root 'App'
+$LocalExe = Join-Path $LocalAppDir (Split-Path -Leaf $Exe)
 $Base = "http://127.0.0.1:$Port"
 $Checks = New-Object System.Collections.ArrayList
 $Process = $null
@@ -109,7 +111,8 @@ function Start-OwnApp {
 try {
     New-Item -ItemType Directory -Path $Root, $AcceptanceHome, $Output | Out-Null
     Check 'artifact_hash' ((Hash-File $Exe) -eq $ExpectedSha256.ToLowerInvariant())
-    Copy-Item -LiteralPath $Exe -Destination $LocalExe
+    $SourceDir = Split-Path -Parent $Exe
+    Copy-Item -LiteralPath $SourceDir -Destination $LocalAppDir -Recurse
     $Result['exe_sha256'] = Hash-File $LocalExe
     $Result['started_at'] = (Get-Date).ToUniversalTime().ToString('o')
     $Health = Start-OwnApp
