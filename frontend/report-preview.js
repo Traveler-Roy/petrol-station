@@ -95,13 +95,12 @@ const PreviewWorkbench = {
                 <button type="button" :disabled="busy" @click="addPriceDetailRow">新增价档</button>
               </header>
               <div v-if="priceRows.length" class="today-price-entry-table">
-                <div class="today-price-entry-head"><span>油品</span><span>单价</span><span>今日销量/L</span><span>前日销量/L</span><span>累计吨数/T</span><span>车流量</span><span>吨数/T</span><span></span></div>
+                <div class="today-price-entry-head"><span>油品</span><span>单价</span><span>今日销量/L</span><span>前日销量/L</span><span>车流量</span><span>吨数/T</span><span></span></div>
                 <div v-for="(row, index) in priceRows" :key="'today-price-' + index" class="today-price-entry-row">
                   <label><span class="sr-only">油品</span><select v-model="row.oil"><option value="92#">92#</option><option value="95#">95#</option><option value="0#">0#</option></select></label>
                   <label><span class="sr-only">单价</span><input v-model="row.unit_price" type="number" min="0" step="0.01" inputmode="decimal" placeholder="单价" /></label>
                   <label><span class="sr-only">今日销量</span><input v-model="row.today_volume" type="number" min="0" step="0.01" inputmode="decimal" placeholder="今日销量" /></label>
                   <label><span class="sr-only">前日销量</span><input v-model="row.previous_volume" type="number" min="0" step="0.01" inputmode="decimal" placeholder="前日销量" /></label>
-                  <label><span class="sr-only">累计吨数</span><input v-model="row.cumulative_tons" type="number" min="0" step="0.001" inputmode="decimal" placeholder="累计吨数" /></label>
                   <output>{{ display(orderTrafficForOil(row.oil), 'count') }}</output>
                   <output>{{ display(priceRowTons(row), 'tons') }}</output>
                   <button type="button" class="today-price-remove" :aria-label="'删除第 ' + (index + 1) + ' 条价档'" @click="removePriceDetailRow(index)">删除</button>
@@ -278,11 +277,10 @@ const PreviewWorkbench = {
                     <label>今日销量/L<input type="number" min="0" step="0.01" v-model="row.today_volume" /></label>
                     <label>前日销量/L<input type="number" min="0" step="0.01" v-model="row.previous_volume" /></label>
                     <label>车流量<input type="number" min="0" step="1" v-model="row.traffic_count" /></label>
-                    <label>累计吨数<input type="number" min="0" step="0.001" v-model="row.cumulative_tons" /></label>
                     <button type="button" class="preview-req-remove" @click="priceRows.splice(i, 1)">删除</button>
                   </div>
                   <div class="preview-req-actions">
-                    <button type="button" @click="priceRows.push({ oil: '92#', unit_price: '', today_volume: '', previous_volume: '', traffic_count: '', cumulative_tons: '' })">新增一行</button>
+                    <button type="button" @click="priceRows.push({ oil: '92#', unit_price: '', today_volume: '', previous_volume: '', traffic_count: '' })">新增一行</button>
                     <button type="button" class="primary" :disabled="busy || !priceRows.length" @click="savePriceDetail">保存快报明细</button>
                   </div>
                 </div>
@@ -833,7 +831,7 @@ const PreviewWorkbench = {
       }
     }
     function emptyPriceDetailRow(oil = "92#") {
-      return { oil, unit_price: "", today_volume: "", previous_volume: "", traffic_count: "", cumulative_tons: "" };
+      return { oil, unit_price: "", today_volume: "", previous_volume: "", traffic_count: "" };
     }
     function addPriceDetailRow() {
       const previous = priceRows.value[priceRows.value.length - 1];
@@ -843,9 +841,9 @@ const PreviewWorkbench = {
       priceRows.value.splice(index, 1);
     }
     function normalizedPriceDetailRows() {
-      const required = ["unit_price", "today_volume", "previous_volume", "cumulative_tons"];
+      const required = ["unit_price", "today_volume", "previous_volume"];
       const incomplete = priceRows.value.find((row) => !row.oil || required.some((field) => parseAmount(row[field]) === null));
-      if (incomplete) throw new Error("请完整填写每条快报明细的单价、今日销量、前日销量和累计吨数。");
+      if (incomplete) throw new Error("请完整填写每条快报明细的单价、今日销量和前日销量。");
       const firstRowByOil = new Set();
       return priceRows.value.map((row) => {
         const oil = row.oil;
@@ -857,7 +855,6 @@ const PreviewWorkbench = {
           today_volume: parseAmount(row.today_volume),
           previous_volume: parseAmount(row.previous_volume),
           traffic_count: traffic,
-          cumulative_tons: parseAmount(row.cumulative_tons),
         };
       });
     }
@@ -1451,7 +1448,7 @@ const PreviewWorkbench = {
         if (changes.value.some((item) => item.key.startsWith("price."))) {
           const rows = (payload.value?.sales?.price_block?.rows || []).map((row) => ({
             oil: row[0]?.value, unit_price: Number(row[1]?.value), today_volume: Number(row[2]?.value),
-            previous_volume: Number(row[4]?.value), traffic_count: Number(row[6]?.value), cumulative_tons: Number(row[7]?.value),
+            previous_volume: Number(row[4]?.value), traffic_count: Number(row[6]?.value),
           }));
           if (rows.some((row) => !row.oil || Object.values(row).slice(1).some((value) => !Number.isFinite(value)))) throw new Error("快报明细存在未完成的字段。");
           await putJson(`/api/business-days/${date}/supplements/price_detail`, { rows });
@@ -1799,7 +1796,7 @@ const PreviewWorkbench = {
     function priceGroupMetadata(block) {
       const metadata = new Map();
       if (block !== activeReportModel.value?.price_block) return metadata;
-      const groupColumns = ["车流量", "累计吨数/T"]
+      const groupColumns = ["车流量"]
         .map((header) => block.headers?.indexOf(header) ?? -1)
         .filter((col) => col >= 0);
       let start = 0;

@@ -27,7 +27,7 @@ var PetrolSupplementEditorBundle = (() => {
       return "";
     }
   };
-  var emptyRow = () => ({ oil: "92#", unit_price: "", today_volume: "", previous_volume: "", traffic_count: "", cumulative_tons: "" });
+  var emptyRow = () => ({ oil: "92#", unit_price: "", today_volume: "", previous_volume: "", traffic_count: "" });
   var state = reactive({
     selectedDate: "",
     loadedDate: "",
@@ -179,7 +179,7 @@ var PetrolSupplementEditorBundle = (() => {
       showToast("warning", "\u8BF7\u586B\u5199\u975E\u6CB9\u54C1\u73B0\u91D1/POS\u91D1\u989D\u3002");
       return false;
     }
-    if (!isNonOil && (!state.priceDetail.rows.length || state.priceDetail.rows.some((row) => ["unit_price", "today_volume", "previous_volume", "traffic_count", "cumulative_tons"].some((field) => row[field] === "" || !Number.isFinite(Number(row[field])))))) {
+    if (!isNonOil && (!state.priceDetail.rows.length || state.priceDetail.rows.some((row) => ["unit_price", "today_volume", "previous_volume", "traffic_count"].some((field) => row[field] === "" || !Number.isFinite(Number(row[field])))))) {
       showToast("warning", "\u8BF7\u81F3\u5C11\u586B\u5199\u4E00\u6761\u5B8C\u6574\u7684\u5FEB\u62A5\u5355\u4EF7\u660E\u7EC6\u3002");
       return false;
     }
@@ -200,8 +200,7 @@ var PetrolSupplementEditorBundle = (() => {
         unit_price: Number(row.unit_price),
         today_volume: Number(row.today_volume),
         previous_volume: Number(row.previous_volume),
-        traffic_count: Number(row.traffic_count),
-        cumulative_tons: Number(row.cumulative_tons)
+        traffic_count: Number(row.traffic_count)
       })) },
       recorded_by: state.priceDetail.recorded_by.trim(),
       reason: state.priceDetail.reason.trim(),
@@ -376,14 +375,13 @@ var PetrolSupplementEditorBundle = (() => {
       <div id="price-detail-rows" class="price-detail-rows">
         <p v-if="!state.priceDetail.rows.length" class="field-hint">\u5C1A\u65E0\u660E\u7EC6\u884C\u3002\u8BF7\u4F9D\u636E\u5BA2\u6237\u5FEB\u62A5\u6216\u7ECF\u6838\u5BF9\u7684\u5355\u4EF7\u660E\u7EC6\u65B0\u589E\u3002</p>
         <template v-else>
-          <div class="price-detail-head"><span>\u6CB9\u54C1</span><span>\u5355\u4EF7</span><span>\u4ECA\u65E5\u9500\u91CF(L)</span><span>\u524D\u65E5\u9500\u91CF(L)</span><span>\u8F66\u6D41\u91CF</span><span>\u7D2F\u8BA1\u5428\u6570</span><span></span></div>
+          <div class="price-detail-head"><span>\u6CB9\u54C1</span><span>\u5355\u4EF7</span><span>\u4ECA\u65E5\u9500\u91CF(L)</span><span>\u524D\u65E5\u9500\u91CF(L)</span><span>\u8F66\u6D41\u91CF</span><span></span></div>
           <div v-for="(row, index) in state.priceDetail.rows" :key="index" class="price-detail-row">
             <select v-model="row.oil" :disabled="!canSave"><option value="92#">92#</option><option value="95#">95#</option><option value="0#">0#</option></select>
             <input v-model="row.unit_price" type="number" step="0.01" inputmode="decimal" :disabled="!canSave" />
             <input v-model="row.today_volume" type="number" step="0.01" inputmode="decimal" :disabled="!canSave" />
             <input v-model="row.previous_volume" type="number" step="0.01" inputmode="decimal" :disabled="!canSave" />
             <input v-model="row.traffic_count" type="number" step="0.01" inputmode="decimal" :disabled="!canSave" />
-            <input v-model="row.cumulative_tons" type="number" step="0.01" inputmode="decimal" :disabled="!canSave" />
             <button type="button" class="ghost-button" :disabled="!canSave" @click="removeRow(index)">\u5220\u9664</button>
           </div>
         </template>

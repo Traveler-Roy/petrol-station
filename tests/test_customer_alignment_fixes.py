@@ -165,7 +165,7 @@ def test_quick_detail_classified_rows_keep_ninth_column_and_input_styling(tmp_pa
     assert detail["I3"].value == "口径说明"
     assert detail["I4"].value == "分类收款明细联动"
     assert detail["A4"].fill.fgColor.rgb != "FFF7C7A8", "分类明细末行不能误标成班报合计行"
-    assert detail["H4"].fill.fgColor.rgb == "FFFFF5DD", "历史不足时全站累计吨数仍需醒目标记"
+    assert detail["H4"].value is None
     assert detail["A5"].value == "合计"
     assert detail["H5"].value == "待导入历史"
 
@@ -445,6 +445,18 @@ def test_payment_report_requires_return_oil_before_showing_net_volume(tmp_path):
     assert payment["D9"].value == "—"
     assert payment["B12"].value == order_liters           # 合计行同构
     assert payment["C12"].value == "待补录回罐"
+
+
+def test_payment_report_system_shift_basis_confirms_zero_return_oil(tmp_path):
+    workbook = load_order_workbook(FIXTURES / "order_details.xlsx")
+    shift_input = _shift_report_input(system_shift_report_basis=True)
+    meter_liters = round(float(shift_input["shift_report"]["gun_total"]["volume"]), 2)
+    order_liters = round(build_dashboard_summary(workbook).total_volume_liters, 2)
+
+    payment = load_workbook(generate_reports(workbook, shift_input, tmp_path)["payment_detail"])["收款明细"]
+
+    assert payment["C9"].value == meter_liters
+    assert payment["D9"].value == round(meter_liters - order_liters, 2)
 
 
 def test_payment_report_marks_missing_meter_volume_without_shift_report(tmp_path):

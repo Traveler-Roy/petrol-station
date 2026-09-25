@@ -40915,13 +40915,12 @@ ${codeFrame}` : message);
                 <button type="button" :disabled="busy" @click="addPriceDetailRow">\u65B0\u589E\u4EF7\u6863</button>
               </header>
               <div v-if="priceRows.length" class="today-price-entry-table">
-                <div class="today-price-entry-head"><span>\u6CB9\u54C1</span><span>\u5355\u4EF7</span><span>\u4ECA\u65E5\u9500\u91CF/L</span><span>\u524D\u65E5\u9500\u91CF/L</span><span>\u7D2F\u8BA1\u5428\u6570/T</span><span>\u8F66\u6D41\u91CF</span><span>\u5428\u6570/T</span><span></span></div>
+                <div class="today-price-entry-head"><span>\u6CB9\u54C1</span><span>\u5355\u4EF7</span><span>\u4ECA\u65E5\u9500\u91CF/L</span><span>\u524D\u65E5\u9500\u91CF/L</span><span>\u8F66\u6D41\u91CF</span><span>\u5428\u6570/T</span><span></span></div>
                 <div v-for="(row, index) in priceRows" :key="'today-price-' + index" class="today-price-entry-row">
                   <label><span class="sr-only">\u6CB9\u54C1</span><select v-model="row.oil"><option value="92#">92#</option><option value="95#">95#</option><option value="0#">0#</option></select></label>
                   <label><span class="sr-only">\u5355\u4EF7</span><input v-model="row.unit_price" type="number" min="0" step="0.01" inputmode="decimal" placeholder="\u5355\u4EF7" /></label>
                   <label><span class="sr-only">\u4ECA\u65E5\u9500\u91CF</span><input v-model="row.today_volume" type="number" min="0" step="0.01" inputmode="decimal" placeholder="\u4ECA\u65E5\u9500\u91CF" /></label>
                   <label><span class="sr-only">\u524D\u65E5\u9500\u91CF</span><input v-model="row.previous_volume" type="number" min="0" step="0.01" inputmode="decimal" placeholder="\u524D\u65E5\u9500\u91CF" /></label>
-                  <label><span class="sr-only">\u7D2F\u8BA1\u5428\u6570</span><input v-model="row.cumulative_tons" type="number" min="0" step="0.001" inputmode="decimal" placeholder="\u7D2F\u8BA1\u5428\u6570" /></label>
                   <output>{{ display(orderTrafficForOil(row.oil), 'count') }}</output>
                   <output>{{ display(priceRowTons(row), 'tons') }}</output>
                   <button type="button" class="today-price-remove" :aria-label="'\u5220\u9664\u7B2C ' + (index + 1) + ' \u6761\u4EF7\u6863'" @click="removePriceDetailRow(index)">\u5220\u9664</button>
@@ -41098,11 +41097,10 @@ ${codeFrame}` : message);
                     <label>\u4ECA\u65E5\u9500\u91CF/L<input type="number" min="0" step="0.01" v-model="row.today_volume" /></label>
                     <label>\u524D\u65E5\u9500\u91CF/L<input type="number" min="0" step="0.01" v-model="row.previous_volume" /></label>
                     <label>\u8F66\u6D41\u91CF<input type="number" min="0" step="1" v-model="row.traffic_count" /></label>
-                    <label>\u7D2F\u8BA1\u5428\u6570<input type="number" min="0" step="0.001" v-model="row.cumulative_tons" /></label>
                     <button type="button" class="preview-req-remove" @click="priceRows.splice(i, 1)">\u5220\u9664</button>
                   </div>
                   <div class="preview-req-actions">
-                    <button type="button" @click="priceRows.push({ oil: '92#', unit_price: '', today_volume: '', previous_volume: '', traffic_count: '', cumulative_tons: '' })">\u65B0\u589E\u4E00\u884C</button>
+                    <button type="button" @click="priceRows.push({ oil: '92#', unit_price: '', today_volume: '', previous_volume: '', traffic_count: '' })">\u65B0\u589E\u4E00\u884C</button>
                     <button type="button" class="primary" :disabled="busy || !priceRows.length" @click="savePriceDetail">\u4FDD\u5B58\u5FEB\u62A5\u660E\u7EC6</button>
                   </div>
                 </div>
@@ -41730,7 +41728,7 @@ ${codeFrame}` : message);
         }
       }
       function emptyPriceDetailRow(oil = "92#") {
-        return { oil, unit_price: "", today_volume: "", previous_volume: "", traffic_count: "", cumulative_tons: "" };
+        return { oil, unit_price: "", today_volume: "", previous_volume: "", traffic_count: "" };
       }
       function addPriceDetailRow() {
         const previous = priceRows.value[priceRows.value.length - 1];
@@ -41740,9 +41738,9 @@ ${codeFrame}` : message);
         priceRows.value.splice(index, 1);
       }
       function normalizedPriceDetailRows() {
-        const required = ["unit_price", "today_volume", "previous_volume", "cumulative_tons"];
+        const required = ["unit_price", "today_volume", "previous_volume"];
         const incomplete = priceRows.value.find((row) => !row.oil || required.some((field) => parseAmount(row[field]) === null));
-        if (incomplete) throw new Error("\u8BF7\u5B8C\u6574\u586B\u5199\u6BCF\u6761\u5FEB\u62A5\u660E\u7EC6\u7684\u5355\u4EF7\u3001\u4ECA\u65E5\u9500\u91CF\u3001\u524D\u65E5\u9500\u91CF\u548C\u7D2F\u8BA1\u5428\u6570\u3002");
+        if (incomplete) throw new Error("\u8BF7\u5B8C\u6574\u586B\u5199\u6BCF\u6761\u5FEB\u62A5\u660E\u7EC6\u7684\u5355\u4EF7\u3001\u4ECA\u65E5\u9500\u91CF\u548C\u524D\u65E5\u9500\u91CF\u3002");
         const firstRowByOil = /* @__PURE__ */ new Set();
         return priceRows.value.map((row) => {
           const oil = row.oil;
@@ -41753,8 +41751,7 @@ ${codeFrame}` : message);
             unit_price: parseAmount(row.unit_price),
             today_volume: parseAmount(row.today_volume),
             previous_volume: parseAmount(row.previous_volume),
-            traffic_count: traffic2,
-            cumulative_tons: parseAmount(row.cumulative_tons)
+            traffic_count: traffic2
           };
         });
       }
@@ -42449,14 +42446,13 @@ ${codeFrame}` : message);
           }
           if (changes.value.some((item) => item.key.startsWith("price."))) {
             const rows2 = (((_k = (_j = (_i = payload.value) == null ? void 0 : _i.sales) == null ? void 0 : _j.price_block) == null ? void 0 : _k.rows) || []).map((row) => {
-              var _a2, _b2, _c2, _d2, _e2, _f2;
+              var _a2, _b2, _c2, _d2, _e2;
               return {
                 oil: (_a2 = row[0]) == null ? void 0 : _a2.value,
                 unit_price: Number((_b2 = row[1]) == null ? void 0 : _b2.value),
                 today_volume: Number((_c2 = row[2]) == null ? void 0 : _c2.value),
                 previous_volume: Number((_d2 = row[4]) == null ? void 0 : _d2.value),
-                traffic_count: Number((_e2 = row[6]) == null ? void 0 : _e2.value),
-                cumulative_tons: Number((_f2 = row[7]) == null ? void 0 : _f2.value)
+                traffic_count: Number((_e2 = row[6]) == null ? void 0 : _e2.value)
               };
             });
             if (rows2.some((row) => !row.oil || Object.values(row).slice(1).some((value) => !Number.isFinite(value)))) throw new Error("\u5FEB\u62A5\u660E\u7EC6\u5B58\u5728\u672A\u5B8C\u6210\u7684\u5B57\u6BB5\u3002");
@@ -42840,7 +42836,7 @@ ${codeFrame}` : message);
         var _a, _b, _c, _d, _e;
         const metadata = /* @__PURE__ */ new Map();
         if (block !== ((_a = activeReportModel.value) == null ? void 0 : _a.price_block)) return metadata;
-        const groupColumns = ["\u8F66\u6D41\u91CF", "\u7D2F\u8BA1\u5428\u6570/T"].map((header) => {
+        const groupColumns = ["\u8F66\u6D41\u91CF"].map((header) => {
           var _a2, _b2;
           return (_b2 = (_a2 = block.headers) == null ? void 0 : _a2.indexOf(header)) != null ? _b2 : -1;
         }).filter((col) => col >= 0);

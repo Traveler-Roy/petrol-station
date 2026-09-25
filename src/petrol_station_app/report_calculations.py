@@ -173,7 +173,10 @@ def resolved_returns(shift_input: dict[str, Any]) -> tuple[dict[str, float], boo
     for row in rows:
         oil = normalize_oil_name(row.get("oil") or gun_oils.get(str(row.get("gun_no")), ""))
         result[oil] = round(result.get(oil, 0) + number(row.get(field)), 2)
-    return result, bool(rows) or confirmed or source == "按油品回罐补录", source
+    resolved = bool(rows) or confirmed or source == "按油品回罐补录"
+    if not resolved and shift_input.get("system_shift_report_basis"):
+        return {}, True, "系统班报口径，无额外回罐修订"
+    return result, resolved, source
 
 
 def recharge_totals(order_workbook: OrderWorkbook) -> dict[str, float]:
@@ -203,7 +206,13 @@ def shift_volume_comparison(shift_input: dict[str, Any], report: dict[str, Any],
     returned, has_returns, source = resolved_returns(shift_input)
     orders = {str(item["name"]): number(item.get("volume")) for item in summary.oil_breakdown}
     resolved = has_returns or bool(shift_input.get("system_shift_report_basis"))
-    note = f"净销量=原始班报毛走字-回罐修订；来源：{source}" if has_returns else "系统班报口径，无额外回罐修订" if shift_input.get("system_shift_report_basis") else "回罐未补录，净销量=毛走字"
+    note = (
+        "系统班报口径，无额外回罐修订"
+        if source == "系统班报口径，无额外回罐修订"
+        else f"净销量=原始班报毛走字-回罐修订；来源：{source}"
+        if has_returns
+        else "回罐未补录，净销量=毛走字"
+    )
     def row(label, value, return_value, order):
         net = round(value - return_value, 2)
         return [label, round(value, 2), round(return_value, 2) if resolved else "未补录", net, round(order, 2), round(value - order, 2), round(net - order, 2), note]
@@ -280,11 +289,24 @@ def auto_price_tier_rows(workbook: OrderWorkbook, shift_input: dict[str, Any], d
 
 
 def shift_price_detail_rows(shift_input: dict[str, Any], density: dict[str, float]) -> list[dict[str, Any]]:
+    sources = shift_input.get("price_detail_rows", []) or []
+    today_by_oil: dict[str, float] = {}
+    for source in sources:
+        oil = normalize_oil_name(source.get("oil", ""))
+        volume = number(source.get("today_volume", source.get("net_volume", source.get("sold_liters"))))
+        today_by_oil[oil] = round(today_by_oil.get(oil, 0) + volume, 2)
+    history = shift_input.get("sales_history") or {}
+    previous_cumulative = history.get("previous_cumulative_tons_by_oil") or {}
+    cumulative_by_oil = {
+        oil: round(number(previous_cumulative[oil]) + volume * density.get(oil, .75) / 1000, 4)
+        if oil in previous_cumulative else HISTORY_PENDING
+        for oil, volume in today_by_oil.items()
+    }
     result = []
-    for source in shift_input.get("price_detail_rows", []) or []:
+    for source in sources:
         oil = normalize_oil_name(source.get("oil", "")); volume = number(source.get("today_volume", source.get("net_volume", source.get("sold_liters")))); previous = source.get("previous_volume", HISTORY_PENDING)
         change = round(volume - number(previous), 2) if previous not in ("", None, HISTORY_PENDING) else source.get("change", HISTORY_PENDING)
-        result.append({"oil": oil, "unit_price": source.get("unit_price", source.get("price", "")), "today_volume": round(volume, 2), "tons": round(volume * density.get(oil, .75) / 1000, 4), "previous_volume": previous, "change": change, "traffic_count": source.get("traffic_count", source.get("orders", "")), "cumulative_tons": source.get("cumulative_tons", HISTORY_PENDING)})
+        result.append({"oil": oil, "unit_price": source.get("unit_price", source.get("price", "")), "today_volume": round(volume, 2), "tons": round(volume * density.get(oil, .75) / 1000, 4), "previous_volume": previous, "change": change, "traffic_count": source.get("traffic_count", source.get("orders", "")), "cumulative_tons": cumulative_by_oil.get(oil, HISTORY_PENDING)})
     return result
 
 
@@ -308,8 +330,14 @@ def price_detail_totals(rows: list[dict[str, Any]], traffic_by_oil: dict[str, in
     previous_values = [row.get("previous_volume", HISTORY_PENDING) for row in rows]
     change_values = [row.get("change", HISTORY_PENDING) for row in rows]
     cumulative_by_oil: dict[str, Any] = {}
+    cumulative_consistent = True
     for row in rows:
-        cumulative_by_oil[str(row.get("oil", ""))] = row.get("cumulative_tons", HISTORY_PENDING)
+        oil = str(row.get("oil", ""))
+        value = row.get("cumulative_tons", HISTORY_PENDING)
+        if oil in cumulative_by_oil and cumulative_by_oil[oil] != value:
+            cumulative_consistent = False
+        else:
+            cumulative_by_oil[oil] = value
 
     def total_or_pending(values: list[Any], digits: int) -> Any:
         complete = values and all(value not in ("", None, HISTORY_PENDING) for value in values)
@@ -321,7 +349,7 @@ def price_detail_totals(rows: list[dict[str, Any]], traffic_by_oil: dict[str, in
         "previous_volume": total_or_pending(previous_values, 2),
         "change": total_or_pending(change_values, 2),
         "traffic_count": sum(traffic_by_oil.values()),
-        "cumulative_tons": total_or_pending(list(cumulative_by_oil.values()), 4),
+        "cumulative_tons": total_or_pending(list(cumulative_by_oil.values()), 4) if cumulative_consistent else HISTORY_PENDING,
     }
 
 

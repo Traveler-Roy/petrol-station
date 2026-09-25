@@ -145,10 +145,7 @@ def _canonicalize_price_detail_data(data: Any) -> dict[str, Any]:
                 )
             )
         )
-        for field, label in (
-            ("previous_volume", "前日销量"),
-            ("cumulative_tons", "累计吨数"),
-        ):
+        for field, label in (("previous_volume", "前日销量"),):
             value = raw.get(field)
             row[field] = (
                 value

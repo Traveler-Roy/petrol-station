@@ -8,7 +8,7 @@ const currentStation = () => {
   try { return API().currentStationName?.() || ""; } catch { return ""; }
 };
 
-const emptyRow = () => ({ oil: "92#", unit_price: "", today_volume: "", previous_volume: "", traffic_count: "", cumulative_tons: "" });
+const emptyRow = () => ({ oil: "92#", unit_price: "", today_volume: "", previous_volume: "", traffic_count: "" });
 
 // 状态模型：selectedDate 为用户当前选择；loadedDate 为表单数据与修订号实际所属日期；
 // 二者不一致、加载中、加载失败或保存中时均禁止保存。
@@ -175,7 +175,7 @@ async function saveSupplement(category) {
     return false;
   }
   if (!isNonOil && (!state.priceDetail.rows.length || state.priceDetail.rows.some((row) =>
-    ["unit_price", "today_volume", "previous_volume", "traffic_count", "cumulative_tons"]
+    ["unit_price", "today_volume", "previous_volume", "traffic_count"]
       .some((field) => row[field] === "" || !Number.isFinite(Number(row[field])))))) {
     showToast("warning", "请至少填写一条完整的快报单价明细。");
     return false;
@@ -200,7 +200,6 @@ async function saveSupplement(category) {
         today_volume: Number(row.today_volume),
         previous_volume: Number(row.previous_volume),
         traffic_count: Number(row.traffic_count),
-        cumulative_tons: Number(row.cumulative_tons),
       })) },
       recorded_by: state.priceDetail.recorded_by.trim(),
       reason: state.priceDetail.reason.trim(),
@@ -364,14 +363,13 @@ const SupplementEditor = {
       <div id="price-detail-rows" class="price-detail-rows">
         <p v-if="!state.priceDetail.rows.length" class="field-hint">尚无明细行。请依据客户快报或经核对的单价明细新增。</p>
         <template v-else>
-          <div class="price-detail-head"><span>油品</span><span>单价</span><span>今日销量(L)</span><span>前日销量(L)</span><span>车流量</span><span>累计吨数</span><span></span></div>
+          <div class="price-detail-head"><span>油品</span><span>单价</span><span>今日销量(L)</span><span>前日销量(L)</span><span>车流量</span><span></span></div>
           <div v-for="(row, index) in state.priceDetail.rows" :key="index" class="price-detail-row">
             <select v-model="row.oil" :disabled="!canSave"><option value="92#">92#</option><option value="95#">95#</option><option value="0#">0#</option></select>
             <input v-model="row.unit_price" type="number" step="0.01" inputmode="decimal" :disabled="!canSave" />
             <input v-model="row.today_volume" type="number" step="0.01" inputmode="decimal" :disabled="!canSave" />
             <input v-model="row.previous_volume" type="number" step="0.01" inputmode="decimal" :disabled="!canSave" />
             <input v-model="row.traffic_count" type="number" step="0.01" inputmode="decimal" :disabled="!canSave" />
-            <input v-model="row.cumulative_tons" type="number" step="0.01" inputmode="decimal" :disabled="!canSave" />
             <button type="button" class="ghost-button" :disabled="!canSave" @click="removeRow(index)">删除</button>
           </div>
         </template>

@@ -239,6 +239,9 @@ def test_sales_report_keeps_order_volume_as_primary_when_shift_is_submitted(tmp_
     workbook = load_order_workbook(FIXTURES / "order_details.xlsx")
     summary = build_dashboard_summary(workbook)
     shift_input = default_shift_input()
+    shift_input["sales_history"] = {
+        "previous_cumulative_tons_by_oil": {"92#": 100.0, "95#": 50.0},
+    }
     shift_input["gun_rows"] = [
         {"oil": "92#", "gun_no": 1, "start_meter": 100, "end_meter": 160, "returned_liters": 10, "handover_status": "submitted"},
         {"oil": "95#", "gun_no": 13, "start_meter": 200, "end_meter": 260, "returned_liters": 5, "handover_status": "submitted"},
@@ -296,6 +299,9 @@ def test_quick_detail_requires_shift_price_detail_when_missing(tmp_path):
 def test_quick_detail_uses_shift_price_detail_rows(tmp_path):
     workbook = load_order_workbook(FIXTURES / "order_details.xlsx")
     shift_input = default_shift_input()
+    shift_input["sales_history"] = {
+        "previous_cumulative_tons_by_oil": {"92#": 100.0, "95#": 50.0},
+    }
     shift_input["price_detail_rows"] = [
         {
             "oil": "92#",
@@ -323,15 +329,14 @@ def test_quick_detail_uses_shift_price_detail_rows(tmp_path):
     assert detail["C4"].value == 1450.12
     assert detail["F4"].value == 1450.12
     assert detail["G4"].value == 346
-    assert detail["H4"].value == 378.61
-    assert "H4:H5" in {str(cell_range) for cell_range in detail.merged_cells.ranges}
+    assert detail["H4"].value is None
     assert detail["A5"].value == "95#"
     assert detail["B5"].value == 6.42
     assert detail["C5"].value == 733.7
     assert detail["A6"].value == "合计"
     assert detail["C6"].value == 2183.82
     assert detail["G6"].value == 509
-    assert detail["H6"].value == 378.61
+    assert detail["H6"].value == 151.6379
 
 
 def test_payment_report_uses_explicit_non_oil_cash_supplement(tmp_path):
@@ -700,9 +705,9 @@ def test_quick_detail_previous_only_tier_stays_without_rolling_forward(tmp_path)
     assert detail["B4"].value == 5.93
     assert detail["E4"].value == 60.62
     assert detail["F4"].value == 0
-    # 累计吨数按客户表口径展示全站合计，不再只显示首个油品。
-    assert detail["H4"].value == detail.cell(detail.max_row, 8).value
-    assert any(str(merged).startswith("H4:H") for merged in detail.merged_cells.ranges)
+    # 累计吨数按客户表口径只在底部合计行展示一次。
+    assert all(detail.cell(row, 8).value is None for row in range(4, detail.max_row))
+    assert detail.cell(detail.max_row, 8).value is not None
     total_row = detail.max_row
     assert detail.cell(total_row, 5).value == 16115.68
     assert detail.cell(total_row, 9).value == "前日与累计按已导入历史计算"
@@ -749,4 +754,5 @@ def test_quick_detail_previous_volume_requires_adjacent_previous_day(tmp_path):
     assert detail["E4"].value == "待导入历史"
     assert detail["F4"].value == "待导入历史"
     # 累计吨数仍自本地最早业务日起算：04-01 50 + 04-05 60 + 当日 70 = 180 × 0.75 / 1000
-    assert detail["H4"].value == round(180 * 0.75 / 1000, 4)
+    assert detail["H4"].value is None
+    assert detail.cell(detail.max_row, 8).value == round(180 * 0.75 / 1000, 4)

@@ -76,6 +76,7 @@ def test_valid_price_detail_is_saved(tmp_path, monkeypatch):
     saved = ManualSupplementQueryService().supplements_for_business_day(DEFAULT_STATION, DATE)
     assert saved["price_detail"]["data"]["rows"][0]["traffic_count"] == 3
     assert saved["price_detail"]["data"]["rows"][0]["unit_price"] == 7.5
+    assert "cumulative_tons" not in saved["price_detail"]["data"]["rows"][0]
 
 
 def test_return_oil_validation(tmp_path, monkeypatch):

@@ -324,13 +324,7 @@ def build_sales_model(order_workbook: OrderWorkbook, shift_input: dict[str, Any]
             _cell(item.get("previous_volume", "待导入历史"), key=f"{prefix}.previous_volume", editable=True, format="volume", source=row_source, dirty=dirty),
             _cell(item.get("change", "待导入历史"), format="volume", source="今日-前日", allow_negative=True),
             _cell(traffic_display, key=f"{prefix}.traffic_count" if traffic_display != "" else None, editable=traffic_display != "", format="count", source=row_source, dirty=dirty),
-            _cell(
-                price_totals["cumulative_tons"] if index == 0 else "",
-                pending=index == 0 and price_totals["cumulative_tons"] == "待导入历史",
-                fill="input" if index == 0 and price_totals["cumulative_tons"] == "待导入历史" else None,
-                format="tons",
-                source="全站各油品累计吨数合计",
-            ),
+            _cell("", format="tons", source="全站累计吨数仅在合计行展示"),
         ])
     price_total_row = None
     if price_totals:

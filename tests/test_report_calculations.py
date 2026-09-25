@@ -7,9 +7,9 @@ from petrol_station_app.business_day_query_service import BusinessDayQueryServic
 from petrol_station_app.parser import load_order_workbook
 from petrol_station_app.station_settings_service import StationSettingsService
 from petrol_station_app.report_calculations import (
-    HISTORY_PENDING, classified_customer_rows, payment_columns_from_orders,
+    HISTORY_PENDING, classified_customer_rows, payment_columns_from_orders, price_detail_totals,
     recharge_totals, resolved_returns, sales_history_values,
-    shift_volume_comparison,
+    shift_price_detail_rows, shift_volume_comparison,
 )
 from petrol_station_app.shift import default_shift_input
 from petrol_station_app.shift_report_parser import load_shift_report
@@ -82,6 +82,31 @@ def test_public_return_and_volume_comparison_prioritize_confirmed_classification
     assert confirmed and rows[0]["walk_volume"] == 103
     assert (returns, resolved, source) == ({"92#": 3.0}, True, "已确认分类收款明细")
     assert comparison[-1][2] == 3.0
+
+
+def test_system_shift_basis_confirms_zero_return_for_all_reports():
+    returns, resolved, source = resolved_returns({"system_shift_report_basis": True})
+    assert (returns, resolved, source) == ({}, True, "系统班报口径，无额外回罐修订")
+
+
+def test_manual_price_detail_ignores_legacy_row_cumulative_values():
+    shift_input = {
+        "price_detail_rows": [
+            {"oil": "92#", "unit_price": 7.5, "today_volume": 10, "cumulative_tons": 100},
+            {"oil": "92#", "unit_price": 7.4, "today_volume": 20, "cumulative_tons": 120},
+        ],
+        "sales_history": {"previous_cumulative_tons_by_oil": {"92#": 2.0}},
+    }
+    rows = shift_price_detail_rows(shift_input, {"92#": .75})
+    assert {row["cumulative_tons"] for row in rows} == {2.0225}
+
+
+def test_price_detail_totals_never_silently_choose_conflicting_cumulative_value():
+    rows = [
+        {"oil": "92#", "today_volume": 10, "tons": .0075, "previous_volume": 0, "change": 10, "cumulative_tons": 100},
+        {"oil": "92#", "today_volume": 20, "tons": .015, "previous_volume": 0, "change": 20, "cumulative_tons": 120},
+    ]
+    assert price_detail_totals(rows, {"92#": 2})["cumulative_tons"] == HISTORY_PENDING
 
 
 def test_public_history_calculation_keeps_missing_history_explicit():

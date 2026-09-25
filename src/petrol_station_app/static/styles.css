@@ -2095,7 +2095,7 @@ input {
 .price-detail-head,
 .price-detail-row {
   display: grid;
-  grid-template-columns: 90px repeat(5, minmax(104px, 1fr)) 64px;
+  grid-template-columns: 90px repeat(4, minmax(104px, 1fr)) 64px;
   gap: 8px;
   min-width: 720px;
   align-items: center;
@@ -6308,8 +6308,8 @@ button[disabled] {
 .today-price-entry-head,
 .today-price-entry-row {
   display: grid;
-  grid-template-columns: 88px 102px minmax(128px, 1.25fr) minmax(128px, 1.25fr) minmax(132px, 1.2fr) 86px 86px 64px;
-  min-width: 930px;
+  grid-template-columns: 88px 102px minmax(128px, 1.25fr) minmax(128px, 1.25fr) 86px 86px 64px;
+  min-width: 790px;
 }
 
 .today-price-entry-head {
@@ -7127,8 +7127,8 @@ button[disabled] {
   font-weight: 800;
 }
 
-/* Tabulator 不提供任意 rowspan。快报的车流量/累计吨数只在油品组首格
-   编辑，值会同步到组内各价档；下面的覆盖层保持客户熟悉的合并格外观。 */
+/* Tabulator 不提供任意 rowspan。快报车流量只在油品组首格编辑，
+   下面的覆盖层保持客户熟悉的合并格外观；累计吨数仅在合计行显示。 */
 .preview-grid .tabulator-cell.preview-group-first {
   overflow: visible;
   z-index: 8;

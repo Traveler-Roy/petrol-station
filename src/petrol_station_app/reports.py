@@ -199,7 +199,7 @@ def _write_sales_report(order_workbook: OrderWorkbook, shift_input: dict[str, An
                     item["previous_volume"],
                     item["change"],
                     tier_traffic_value(str(item["oil"])),
-                    item["cumulative_tons"],
+                    "",
                     "人工补录",
                 ]
             )
@@ -216,7 +216,7 @@ def _write_sales_report(order_workbook: OrderWorkbook, shift_input: dict[str, An
                 item["previous_volume"],
                 item["change"],
                 tier_traffic_value(str(item["oil"])),
-                item["cumulative_tons"],
+                "",
                 "分类收款明细联动",
             ])
         append_tier_total()
@@ -233,7 +233,7 @@ def _write_sales_report(order_workbook: OrderWorkbook, shift_input: dict[str, An
                     item["previous_volume"],
                     item["change"],
                     tier_traffic_value(str(item["oil"])),
-                    item["cumulative_tons"],
+                    "",
                     "订单明细·相近单价归并（≤0.02元）",
                 ]
             )
@@ -296,12 +296,6 @@ def _write_sales_report(order_workbook: OrderWorkbook, shift_input: dict[str, An
             if group_end > traffic_row:
                 detail.merge_cells(start_row=traffic_row, start_column=7, end_row=group_end, end_column=7)
             traffic_row = group_end + 1
-        detail.cell(traffic_start, 8, tier_totals["cumulative_tons"])
-        detail.cell(traffic_start, 8).alignment = Alignment(horizontal="center", vertical="center")
-        if tier_totals["cumulative_tons"] == HISTORY_PENDING:
-            detail.cell(traffic_start, 8).fill = INPUT_FILL
-        if traffic_end > traffic_start:
-            detail.merge_cells(start_row=traffic_start, start_column=8, end_row=traffic_end, end_column=8)
     uses_shift_oil_rows = (
         bool(oil_sales_rows)
         and not price_detail_rows

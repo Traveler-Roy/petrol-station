@@ -1239,7 +1239,7 @@ function buildTodayWorkflowTask(step, payload, state) {
       : "系统已完成订单与班报核对。";
     return {
       title: "填写快报单价明细",
-      description: "根据当天油交接班记录逐条填写油品、单价档、销量和累计吨数；订单数据会自动带入车流量并提示销量差异。",
+      description: "根据当天油交接班记录逐条填写油品、单价档和销量；订单数据会自动带入车流量，累计吨数由历史订单统一计算。",
       actions: [todayWorkflowAction("workflow-open-today-price-detail", "填写快报单价明细")],
       review: {
         kind: issue ? "warning" : "success",
