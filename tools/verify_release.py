@@ -187,6 +187,8 @@ def verify_package(manifest, package=None):
             check("runtime_evidence_response_build_id", evidence_response.get("build_id") == manifest["build_id"])
             evidence_zip = evidence.get("zip") or {}
             check("runtime_evidence_zip_sha256", evidence_zip.get("sha256") == artifact["sha256"])
+            check("runtime_evidence_exe_sha256", evidence.get("exe_sha256") == artifact.get("exe_sha256"))
+            check("runtime_evidence_checked_at", isinstance(evidence.get("checked_at"), str) and bool(evidence["checked_at"].strip()))
 
     if manifest.get("bundled_build_id"):
         bundled_id = None

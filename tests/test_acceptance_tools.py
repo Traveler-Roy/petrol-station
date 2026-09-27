@@ -414,11 +414,14 @@ def _attach_runtime_identity(manifest_path, build_id, archive, tmp_path,
     import hashlib
 
     payload = archive.read_bytes()
+    import zipfile
+    with zipfile.ZipFile(archive) as handle:
+        exe_bytes = handle.read("PetrolStationApp/PetrolStationApp.exe")
     evidence = {
         "checked_at": "2026-09-27T00:00:00+00:00",
         "external_petrol_build_id": None,
         "zip": {"path": "synthetic.zip", "sha256": zip_sha256 or hashlib.sha256(payload).hexdigest()},
-        "exe_sha256": "0" * 64,
+        "exe_sha256": hashlib.sha256(exe_bytes).hexdigest(),
         "port": 18765,
         "endpoint": "http://127.0.0.1:18765/api/health",
         "response": {"status": "local-running", "build_id": evidence_build_id or build_id},
@@ -624,3 +627,41 @@ def test_capture_tool_flags_mismatched_health_build_id(tmp_path, monkeypatch):
     )
 
     assert evidence["matches_manifest"] is False
+
+
+def test_verify_release_runtime_identity_rejects_bad_exe_hash(tmp_path, monkeypatch):
+    tool = load_tool("verify_release")
+    archive = _build_fake_x64_package(tmp_path / "out")
+    manifest_path = _write_v3_manifest_line_injection(
+        tmp_path, archive, tool, monkeypatch, "win7-x86-20260927-abc1234"
+    )
+    _attach_runtime_identity(manifest_path, "win7-x86-20260927-abc1234", archive, tmp_path)
+    evidence_path = tmp_path / "runtime-evidence.json"
+    evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
+    evidence["exe_sha256"] = "e" * 64
+    evidence_path.write_text(json.dumps(evidence), encoding="utf-8")
+
+    result = tool.verify(manifest_path, package=archive)
+
+    assert result["status"] == "fail"
+    failed = [check["name"] for check in result["checks"] if not check["passed"]]
+    assert failed == ["runtime_evidence_exe_sha256"]
+
+
+def test_verify_release_runtime_identity_rejects_missing_checked_at(tmp_path, monkeypatch):
+    tool = load_tool("verify_release")
+    archive = _build_fake_x64_package(tmp_path / "out")
+    manifest_path = _write_v3_manifest_line_injection(
+        tmp_path, archive, tool, monkeypatch, "win7-x86-20260927-abc1234"
+    )
+    _attach_runtime_identity(manifest_path, "win7-x86-20260927-abc1234", archive, tmp_path)
+    evidence_path = tmp_path / "runtime-evidence.json"
+    evidence = json.loads(evidence_path.read_text(encoding="utf-8"))
+    evidence["checked_at"] = ""
+    evidence_path.write_text(json.dumps(evidence), encoding="utf-8")
+
+    result = tool.verify(manifest_path, package=archive)
+
+    assert result["status"] == "fail"
+    failed = [check["name"] for check in result["checks"] if not check["passed"]]
+    assert failed == ["runtime_evidence_checked_at"]
