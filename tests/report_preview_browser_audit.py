@@ -578,6 +578,43 @@ def main():
             assert 260 <= small_height <= 500, small_height
             long_page.close()
 
+            for failure, expected_status, detail in (
+                ("put", "保存失败", "修订冲突：请重新核对。"),
+                ("reload", "修改已保存，但重新读取失败", "保存后的读取暂不可用。"),
+            ):
+                status_page = browser.new_page(viewport={"width": 1440, "height": 900})
+                status_page.on("dialog", lambda dialog: dialog.accept())
+                status_page.route("http://audit.test/**", route)
+                status_page.goto("http://audit.test/")
+                status_page.evaluate('window.dispatchEvent(new Event("petrol:report-preview-activate"))')
+                status_page.wait_for_selector(".preview-actions-rail")
+                status_page.get_by_role("tab", name="油交接班表", exact=True).click()
+                status_page.get_by_role("tab", name="分类收款明细", exact=True).click()
+                price = status_page.locator('.tabulator-row').first.locator('[tabulator-field="c1"]')
+                price.click()
+                status_page.locator(".tabulator-editing input").fill("7.5")
+                status_page.keyboard.press("Enter")
+                status_page.evaluate("""failure => {
+                  let wrote = false;
+                  const original = window.PetrolStationAPI.request;
+                  window.PetrolStationAPI.request = async (url, options = {}) => {
+                    if (options.method === 'PUT') {
+                      if (failure === 'put') throw new Error('修订冲突：请重新核对。');
+                      wrote = true;
+                    }
+                    if (wrote && failure === 'reload' && url.endsWith('/report-preview')) {
+                      throw new Error('保存后的读取暂不可用。');
+                    }
+                    return original(url, options);
+                  };
+                }""", failure)
+                status_page.locator(".preview-actions-rail").click()
+                status_page.get_by_role("button", name="保存修改", exact=True).click()
+                status_page.get_by_text(detail, exact=False).first.wait_for()
+                assert expected_status in status_page.locator(".preview-data-status").inner_text()
+                assert status_page.locator('.tabulator-row').first.locator('[tabulator-field="c1"]').inner_text() == "7.50"
+                status_page.close()
+
             return_page = browser.new_page(viewport={"width": 1440, "height": 1000})
             return_page.on("dialog", lambda dialog: dialog.accept())
             return_page.route("http://audit.test/**", route)
