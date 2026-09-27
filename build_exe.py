@@ -12,8 +12,8 @@ import zipfile
 
 ROOT = Path(__file__).resolve().parent
 BUILD_DIR = ROOT / "build" / "pyinstaller"
-WINDOWS7_README_SOURCE = ROOT / "docs" / "delivery" / "Windows7使用说明.txt"
-WINDOWS7_README_FILENAME = "Windows7使用说明.txt"
+DELIVERY_README_SOURCE = ROOT / "docs" / "delivery" / "Windows使用说明.txt"
+DELIVERY_README_FILENAME = "Windows使用说明.txt"
 
 
 def delivery_dir() -> Path:
@@ -39,10 +39,10 @@ OPTIONAL_DLLS = {
 }
 
 
-def write_windows7_readme(deliverable_dir: Path = DIST_DIR) -> Path:
-    """Write the tracked Windows 7 instructions beside a delivery executable."""
-    target = deliverable_dir / WINDOWS7_README_FILENAME
-    text = WINDOWS7_README_SOURCE.read_text(encoding="utf-8")
+def write_delivery_readme(deliverable_dir: Path = DIST_DIR) -> Path:
+    """Write the tracked Windows instructions beside a delivery executable."""
+    target = deliverable_dir / DELIVERY_README_FILENAME
+    text = DELIVERY_README_SOURCE.read_text(encoding="utf-8")
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(text, encoding="utf-8-sig")
     return target
@@ -203,7 +203,7 @@ def main() -> None:
         stale_zip.unlink()
     command = pyinstaller_command()
     subprocess.run(command, check=True)
-    readme = write_windows7_readme(app_dir)
+    readme = write_delivery_readme(app_dir)
     archive = package_zip(app_dir)
     print(f"程序文件夹：{app_dir}")
     print(f"交付说明：{readme}")

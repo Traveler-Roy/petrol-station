@@ -5,8 +5,8 @@ Windows 本地运行的经营数据整理工具：订单/综合班报导入、�
 ## 从这里开始
 
 - [现行规则与验收基线](docs/现行规则与验收基线.md)：业务日、销量、快报、隐私、正式出报的唯一现行入口。
-- [发布与验收索引](docs/发布与验收索引.md)：已打包交付压缩包的身份、验证证据、后续源码与未完成验收。
-- [交付验收操作规程](docs/交付验收操作规程.md)：隔离测试、Win7 客体脚本、五日逐格差异清单。
+- [发布与验收索引](docs/发布与验收索引.md)：已打包成品身份、验证证据、后续源码与未完成验收。
+- [交付验收操作规程](docs/交付验收操作规程.md)：隔离测试、安装版客体验收、五日逐格差异清单。
 - [性能与容量验收](docs/性能与容量验收.md)：冷/热缓存、分页、容量与未承诺指标。
 - [架构边界与渐进拆分](docs/架构边界与渐进拆分.md)：本轮服务抽取和后续小步拆分顺序。
 - [文档索引](docs/README.md)：现行文档、发布验收证据和历史档案的统一入口。
@@ -21,17 +21,19 @@ Windows 本地运行的经营数据整理工具：订单/综合班报导入、�
 node --test tests/test_workflow_state_ui.mjs tests/test_smart_import_ui.mjs tests/test_chart_detail_ui.mjs tests/test_analytics_ui.mjs tests/test_report_preview_audit.mjs
 ```
 
-现有 `.venv-check` 是开发验证环境，不是 Win7 构建环境；Windows 7 依赖单独固定在 `requirements-win7-x86.txt`，不能直接替换为通用依赖。前端资源只有修改源码时才执行 `npm run build:preview`；源码测试通过不表示交付包已更新。
+现有 `.venv-check` 是开发验证环境，不是 Windows 构建环境；交付构建必须在 Windows 主机执行。历史 Win7 线的依赖单独固定在 `requirements-win7-x86.txt`，不能直接替换为通用依赖。前端资源只有修改源码时才执行 `npm run build:preview`；源码测试通过不表示交付包已更新。
 
 ## 交付构建
 
-交付物是压缩包（onedir 程序文件夹 + 内置启动 EXE），构建必须在 Windows 上执行。输出目录由环境变量 `PETROL_DELIVERY_DIR` 控制，缺省为项目内 `deliverable/`：
+现行交付物是 Windows x64 安装程序（Inno Setup），要求 Windows 10 及以上。构建必须在 Windows 上执行，输出目录由环境变量 `PETROL_DELIVERY_DIR` 控制，缺省为项目内 `deliverable/`：
 
 ```powershell
-# PowerShell 示例：把 zip 直接输出到 Windows 桌面
+# PowerShell 示例：把输出直接放到 Windows 桌面
 $env:PETROL_DELIVERY_DIR = "$env:USERPROFILE\Desktop\petrol-delivery"
-python build_exe.py                 # x64 通用版
-python tools\build_win7_local_output.py   # Win7 x86 版（UNC 工作区方式）
+python build_exe.py                            # x64 onedir 文件夹 + PetrolStationApp.zip
+powershell -File tools\build_inno_installer.ps1   # Inno Setup 6 → PetrolStationApp-Setup-<版本>.exe
 ```
 
-客户运行目录、原始资料、临时环境、构建物不纳入 Git。当前成品已打包，本轮维护不重新打包。
+成品身份与验收状态以 [发布与验收索引](docs/发布与验收索引.md) 登记为准。Win7 x86 构建脚本（`tools\build_win7_x86.ps1` 等）是历史交付线，脚本保留但不再作为交付方式。
+
+客户运行目录、原始资料、临时环境、构建物不纳入 Git。当前成品已打包（3.0.0-test.2 安装程序），维护改动不自动重新打包。

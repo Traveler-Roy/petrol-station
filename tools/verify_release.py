@@ -1,7 +1,8 @@
 """Verify a registered delivery artifact against its source snapshot, not the dirty worktree.
 
-Schema v1 manifests register a single-file EXE (PyInstaller onefile).
-Schema v2 manifests register a zip package (PyInstaller onedir folder + launcher EXE).
+Schema v1 manifests register a single-file EXE (PyInstaller onefile, Win7 x86).
+Schema v2 manifests register a zip package (PyInstaller onedir folder + launcher EXE, Win7 x86).
+Schema v3 manifests register a zip package (PyInstaller onedir folder + launcher EXE, Windows x64).
 """
 from __future__ import annotations
 
@@ -17,9 +18,15 @@ import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_MANIFEST = ROOT / "docs/releases/win7-x86-20260905-audit-remediation1.json"
+DEFAULT_MANIFEST = ROOT / "docs/releases/win-x64-20260925-fc4e7d3-ui-fixes-test2.json"
 
 CUSTOMER_FILE_SUFFIXES = (".xls", ".xlsx", ".mp4", ".mov", ".db")
+
+# schema_version -> 期望的包内二进制架构
+ARCHITECTURES = {
+    2: {"machine": 0x014C, "magic": 0x010B, "pe_check": "pe32_i386", "python_dll": "python38.dll"},
+    3: {"machine": 0x8664, "magic": 0x020B, "pe_check": "pe32plus_x64", "python_dll": "python312.dll"},
+}
 
 
 def sha256(data):
@@ -40,12 +47,18 @@ def pe_machine(data: bytes) -> int | None:
     return struct.unpack_from("<H", data, offset + 4)[0]
 
 
-def is_pe32_i386(data: bytes) -> bool:
-    machine = pe_machine(data)
-    if machine != 0x014C:
-        return False
+def pe_machine_magic(data: bytes) -> tuple[int, int] | None:
+    """Return (machine, optional_header_magic) for a PE image, or None when invalid."""
+    if len(data) < 0x40 or data[:2] != b"MZ":
+        return None
     offset = struct.unpack_from("<I", data, 0x3C)[0]
-    return struct.unpack_from("<H", data, offset + 24)[0] == 0x010B
+    if offset + 24 > len(data) or data[offset:offset + 4] != b"PE\0\0":
+        return None
+    machine = struct.unpack_from("<H", data, offset + 4)[0]
+    optional_size = struct.unpack_from("<H", data, offset + 20)[0]
+    if optional_size < 2 or offset + 24 + optional_size > len(data):
+        return None
+    return machine, struct.unpack_from("<H", data, offset + 24)[0]
 
 
 def check_source_identity(manifest, check):
@@ -85,9 +98,11 @@ def find_bundled(package_files: dict[str, Path], rel: str) -> Path | None:
 
 
 def verify_package(manifest, package=None):
-    """Verify a schema v2 zip package: archive identity, launcher EXE and bundled contents."""
+    """Verify a schema v2/v3 zip package: archive identity, launcher EXE and bundled contents."""
     checks = []
     static = {}
+    version = manifest.get("schema_version", 2)
+    arch = ARCHITECTURES[version]
 
     def check(name, okay):
         checks.append({"name": name, "passed": bool(okay)})
@@ -115,27 +130,41 @@ def verify_package(manifest, package=None):
         exe_path = package_root / artifact["exe_name"]
         exe_data = exe_path.read_bytes() if exe_path.is_file() else b""
         check("exe_sha256", sha256(exe_data) == artifact["exe_sha256"])
-        check("pe32_i386", is_pe32_i386(exe_data))
+        check(arch["pe_check"], pe_machine_magic(exe_data) == (arch["machine"], arch["magic"]))
 
         lowered = {name.lower() for name in package_files}
-        check("python38_dll", any(name.endswith("python38.dll") for name in lowered))
+        python_dll = artifact.get("python_dll", arch["python_dll"]).lower()
+        check("python_dll_present", any(
+            name == python_dll or name.endswith("/" + python_dll) for name in lowered))
         for name in artifact.get("runtime_dlls", []):
             match = find_bundled(package_files, name)
             check(f"runtime_dll_present:{name}", match is not None)
             if match is not None:
-                check(f"runtime_dll_i386:{name}", pe_machine(match.read_bytes()) == 0x014C)
+                check(f"runtime_dll_arch:{name}", pe_machine(match.read_bytes()) == arch["machine"])
 
         check_static_files(manifest, lambda rel: _read_optional(find_bundled(package_files, rel)), check, static)
         check("no_customer_workbooks_or_media", not any(
             name.lower().endswith(CUSTOMER_FILE_SUFFIXES) for name in package_files))
         check_source_identity(manifest, check)
 
-    return {"schema_version": 2, "checked_at": datetime.now(timezone.utc).isoformat(),
-            "status": "pass" if all(item["passed"] for item in checks) else "fail",
-            "build_id": manifest["build_id"], "source_snapshot_commit": manifest["source_snapshot_commit"],
-            "zip_sha256": sha256(data), "exe_sha256": sha256(exe_data),
-            "checks": checks, "static_sha256": static,
-            "scope": "Artifact identity and archived static assets only; not runtime/Win7 acceptance"}
+    installer = manifest.get("installer")
+    installer_digest = None
+    if installer is not None:
+        installer_path = ROOT / installer["path"]
+        installer_data = installer_path.read_bytes() if installer_path.is_file() else b""
+        installer_digest = sha256(installer_data)
+        check("installer_sha256", installer_digest == installer["sha256"])
+        check("installer_bytes", len(installer_data) == installer["bytes"])
+
+    result = {"schema_version": version, "checked_at": datetime.now(timezone.utc).isoformat(),
+              "status": "pass" if all(item["passed"] for item in checks) else "fail",
+              "build_id": manifest["build_id"], "source_snapshot_commit": manifest["source_snapshot_commit"],
+              "zip_sha256": sha256(data), "exe_sha256": sha256(exe_data),
+              "checks": checks, "static_sha256": static,
+              "scope": "Artifact identity and archived static assets only; not runtime/guest acceptance"}
+    if installer is not None:
+        result["installer_sha256"] = installer_digest
+    return result
 
 
 def _read_optional(path: Path | None):

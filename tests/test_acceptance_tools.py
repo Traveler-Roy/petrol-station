@@ -52,25 +52,18 @@ def test_missing_numeric_cells_are_explicit_not_skipped():
 
 
 def test_registered_artifact_has_full_source_and_dependency_identity():
-    manifest = json.loads((ROOT / "docs/releases/win7-x86-20260905-audit-remediation1.json").read_text())
+    manifest = json.loads(
+        (ROOT / "docs/releases/win-x64-20260925-fc4e7d3-ui-fixes-test2.json").read_text()
+    )
     assert len(manifest["source_snapshot_commit"]) == 40
     assert len(manifest["business_source_commit"]) == 40
+    assert manifest["artifact"]["bytes"] == 41158249
     assert len(manifest["artifact"]["sha256"]) == 64
-    assert manifest["artifact"]["bytes"] == 29129356
-    assert set(manifest["dependency_files"]) == {"requirements.txt", "requirements-win7-x86.txt", "package.json", "package-lock.json"}
+    assert len(manifest["artifact"]["exe_sha256"]) == 64
+    assert set(manifest["dependency_files"]) == {"requirements.txt", "package.json", "package-lock.json"}
     assert all(len(value) == 64 for value in manifest["dependency_files"].values())
-
-
-def test_win7_harness_never_terminates_by_image_name():
-    source = (ROOT / "tools/accept_win7.ps1").read_text()
-    assert "taskkill /PID" in source
-    assert "taskkill /f /im" not in source.lower()
-    assert "ExecutablePath -eq $LocalExe" in source
-    assert "GetActiveTcpListeners" in source
-    assert "Hash-File $Exe" in source
-    assert "Copy-Item -LiteralPath $SourceDir -Destination $LocalAppDir -Recurse" in source
-    assert "Split-Path -Parent $Exe" in source
-    assert "$Home =" not in source
+    assert manifest["installer"]["bytes"] == 31646974
+    assert len(manifest["installer"]["sha256"]) == 64
 
 
 def _minimal_pe32() -> bytes:
@@ -177,3 +170,129 @@ def test_verify_release_v2_rejects_customer_workbook_inside_package(tmp_path, mo
     assert result["status"] == "fail"
     failed = [check["name"] for check in result["checks"] if not check["passed"]]
     assert failed == ["no_customer_workbooks_or_media"]
+
+
+def _minimal_pe64() -> bytes:
+    import struct
+
+    pe_offset = 0x40
+    optional_size = 0x00F0
+    number_sections = 1
+    section_table_end = pe_offset + 24 + optional_size + number_sections * 40
+    image = bytearray(max(0x40, section_table_end))
+    image[:2] = b"MZ"
+    image[pe_offset:pe_offset + 4] = b"PE\0\0"
+    struct.pack_into("<H", image, pe_offset + 4, 0x8664)
+    struct.pack_into("<H", image, pe_offset + 6, number_sections)
+    struct.pack_into("<H", image, pe_offset + 20, optional_size)
+    struct.pack_into("<H", image, pe_offset + 24, 0x020B)
+    struct.pack_into("<I", image, 0x3C, pe_offset)
+    return bytes(image)
+
+
+def _build_fake_x64_package(root, exe_bytes=None):
+    import zipfile
+
+    app = root / "PetrolStationApp"
+    (app / "petrol_station_app" / "static").mkdir(parents=True)
+    (app / "PetrolStationApp.exe").write_bytes(exe_bytes if exe_bytes is not None else _minimal_pe64())
+    (app / "_internal").mkdir()
+    (app / "_internal" / "python312.dll").write_bytes(b"python")
+    (app / "sqlite3.dll").write_bytes(_minimal_pe64())
+    (app / "petrol_station_app" / "static" / "index.html").write_text("<html/>", encoding="utf-8")
+    archive = root / "PetrolStationApp.zip"
+    with zipfile.ZipFile(archive, "w") as handle:
+        for path in sorted(app.rglob("*")):
+            if path.is_file():
+                handle.write(path, path.relative_to(root).as_posix())
+    return archive
+
+
+def _write_v3_manifest(tmp_path, archive, tool, monkeypatch, installer=True):
+    import hashlib
+    import json
+    import zipfile
+
+    payload = archive.read_bytes()
+    with zipfile.ZipFile(archive) as handle:
+        exe_bytes = handle.read("PetrolStationApp/PetrolStationApp.exe")
+    manifest = {
+        "schema_version": 3,
+        "build_id": "test-build-x64",
+        "source_snapshot_commit": "a" * 40,
+        "artifact": {
+            "path": "deliverable/PetrolStationApp.zip",
+            "bytes": len(payload),
+            "sha256": hashlib.sha256(payload).hexdigest(),
+            "package_root": "PetrolStationApp",
+            "exe_name": "PetrolStationApp.exe",
+            "exe_sha256": hashlib.sha256(exe_bytes).hexdigest(),
+            "runtime_dlls": ["sqlite3.dll"],
+        },
+        "dependency_files": {},
+        "static_files": ["index.html"],
+    }
+    if installer:
+        installer_path = tmp_path / "PetrolStationApp-Setup-test.exe"
+        installer_path.write_bytes(b"installer")
+        manifest["installer"] = {
+            "path": str(installer_path),
+            "bytes": len(b"installer"),
+            "sha256": hashlib.sha256(b"installer").hexdigest(),
+        }
+    path = tmp_path / "manifest-v3.json"
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    def fake_git_file(_commit, rel):
+        if rel == "src/petrol_station_app/build_info.py":
+            return b'BUILD_ID = "test-build-x64"\n'
+        if rel == "src/petrol_station_app/static/index.html":
+            return b"<html/>"
+        raise AssertionError(f"unexpected git file: {rel}")
+
+    monkeypatch.setattr(tool, "git_file", fake_git_file)
+    return path
+
+
+def test_verify_release_v3_accepts_matching_x64_package(tmp_path, monkeypatch):
+    tool = load_tool("verify_release")
+    archive = _build_fake_x64_package(tmp_path / "out")
+    manifest_path = _write_v3_manifest(tmp_path, archive, tool, monkeypatch)
+
+    result = tool.verify(manifest_path, package=archive)
+
+    assert result["schema_version"] == 3
+    assert result["status"] == "pass"
+    failed = [check["name"] for check in result["checks"] if not check["passed"]]
+    assert failed == []
+
+
+def test_verify_release_v3_rejects_i386_launcher(tmp_path, monkeypatch):
+    tool = load_tool("verify_release")
+    archive = _build_fake_x64_package(tmp_path / "out", exe_bytes=_minimal_pe32())
+    manifest_path = _write_v3_manifest(tmp_path, archive, tool, monkeypatch)
+
+    result = tool.verify(manifest_path, package=archive)
+
+    assert result["status"] == "fail"
+    failed = [check["name"] for check in result["checks"] if not check["passed"]]
+    assert failed == ["pe32plus_x64"]
+
+
+def test_verify_release_v3_rejects_missing_installer(tmp_path, monkeypatch):
+    tool = load_tool("verify_release")
+    archive = _build_fake_x64_package(tmp_path / "out")
+    manifest_path = _write_v3_manifest(tmp_path, archive, tool, monkeypatch, installer=True)
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["installer"] = {
+        "path": str(tmp_path / "missing-setup.exe"),
+        "bytes": 1,
+        "sha256": "0" * 64,
+    }
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    result = tool.verify(manifest_path, package=archive)
+
+    assert result["status"] == "fail"
+    failed = [check["name"] for check in result["checks"] if not check["passed"]]
+    assert failed == ["installer_sha256", "installer_bytes"]

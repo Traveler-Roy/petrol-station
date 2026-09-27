@@ -9,13 +9,13 @@ from packaging.utils import canonicalize_name
 import pytest
 
 
-def test_windows7_readme_is_generated_with_current_scope_and_log_path(tmp_path):
-    from build_exe import WINDOWS7_README_SOURCE, write_windows7_readme
+def test_delivery_readme_is_generated_with_current_scope_and_log_path(tmp_path):
+    from build_exe import DELIVERY_README_SOURCE, write_delivery_readme
 
-    path = write_windows7_readme(tmp_path)
+    path = write_delivery_readme(tmp_path)
     assert path.read_bytes().startswith(b"\xef\xbb\xbf")
     text = path.read_text(encoding="utf-8-sig")
-    assert text == WINDOWS7_README_SOURCE.read_text(encoding="utf-8")
+    assert text == DELIVERY_README_SOURCE.read_text(encoding="utf-8")
     lines = {
         line.strip()
         for line in text.splitlines()
@@ -23,34 +23,31 @@ def test_windows7_readme_is_generated_with_current_scope_and_log_path(tmp_path):
     }
 
     required_lines = {
-        "Windows7通用版使用说明",
-        "本程序是面向 Windows 7 SP1 的 32 位兼容候选版，供 32 位和 64 位 Windows 7 SP1 环境进行验收测试；两个环境均使用解压包内的 PetrolStationApp-Win7-x86.exe。",
-        "本说明不构成兼容性通过声明。实际兼容性只能以当前交付包在目标环境中的验收记录为准；未执行的系统、浏览器或场景不得据此推断为已支持。",
-        "通常无需管理员权限，也无需安装 Python。",
-        "程序文件夹所在目录无需可写；数据目录必须可写。",
-        r"先把交付的 PetrolStationApp-Win7-x86.zip 解压到一个固定位置（例如 D:\PetrolStationApp-Win7-x86），再进入解压后的文件夹，双击其中的 PetrolStationApp-Win7-x86.exe 启动。",
-        "请保持解压后的整个文件夹完整：不要只把 EXE 单独拷出来运行，也不要删改同目录的运行库文件，程序依赖文件夹内的内容。",
-        "启动后请等待浏览器自动打开，不要连续重复双击。",
+        "Windows版使用说明",
+        "本程序面向 Windows 10 和 Windows 11（64 位），通过安装程序部署。",
+        "安装步骤需要管理员权限；日常使用无需管理员权限，也无需安装 Python。",
+        "程序目录（默认 C:\\Program Files\\PetrolStationApp）无需可写；数据目录必须可写。",
+        "先运行交付的 PetrolStationApp-Setup-<版本>.exe，按向导完成安装。",
+        "安装后从开始菜单或桌面快捷方式启动；首次启动会等待浏览器自动打开，请不要连续重复点击。",
         "新版会识别占用默认端口的旧后台，并自动后移到可用端口。",
-        "但替换新版前仍建议先结束所有旧版同名进程，避免两个版本同时访问同一数据目录；替换新版时整体替换解压后的文件夹，不要新旧文件夹混用。",
         r"默认数据目录是 桌面\PetrolStationApp。",
-        "删除班报会使与该班报关联的旧报表失效；必须重新上传班报，或明确跳过班报，然后重新生成报表。",
         r"标准 Desktop 目录不存在或不是文件夹时，数据目录回退为 %LOCALAPPDATA%\PetrolStationApp；如果 LOCALAPPDATA 也不可用，最终回退为 %USERPROFILE%\AppData\Local\PetrolStationApp。",
         "请备份实际使用的数据目录。",
+        "删除班报会使与该班报关联的旧报表失效；必须重新上传班报，或明确跳过班报，然后重新生成报表。",
         r"未打开页面时，请查看实际数据目录下的 runtime\desktop.log，并将该日志文件发给维护人员。",
         "程序端口会自动回退，无需您修改端口设置。",
         "关闭浏览器页面不等于退出后台程序。",
-        "如需完全退出，请打开任务管理器，结束所有同名 PetrolStationApp-Win7-x86.exe 进程。",
+        "如需完全退出，请打开任务管理器，结束所有 PetrolStationApp.exe 进程。",
         "如果曾连续或重复启动，任务管理器中可能有多个同名进程，请全部结束。",
+        "通过系统“应用和功能”（或“安装的应用”）卸载本程序；卸载只移除程序目录，数据目录（默认 桌面\\PetrolStationApp）会保留。",
         "本程序仅供本机离线使用，访问地址为 127.0.0.1。不要开放到局域网或互联网。",
-        "Windows 7 和 Python 3.8 均已停止安全维护；请在受控的离线环境中使用，并妥善保管数据备份。",
-        "本说明不承诺未经验证的 Windows 10 或 Windows 11 支持，也不提供任何非法 Windows 7 镜像或密钥说明。",
+        "本说明面向 Windows 10 / Windows 11（64 位），不承诺未经验证的 Windows 7 或 Windows 8 支持。",
     }
 
     assert required_lines <= lines
-    assert "重复双击不会重复启动后台" not in "\n".join(lines)
     assert "win7-x86-20260905-audit-remediation1" not in text
-    assert "Windows7兼容性测试记录-2026-07-23.md" not in text
+    assert "PetrolStationApp-Win7-x86" not in text
+    assert "KB3063858" not in text
 
 
 def test_build_main_writes_readme_and_zips_app_folder_after_pyinstaller(monkeypatch, tmp_path):
@@ -69,7 +66,7 @@ def test_build_main_writes_readme_and_zips_app_folder_after_pyinstaller(monkeypa
     )
     monkeypatch.setattr(
         build_exe,
-        "write_windows7_readme",
+        "write_delivery_readme",
         lambda directory: calls.append(("readme", directory)),
     )
     monkeypatch.setattr(
@@ -94,7 +91,7 @@ def test_build_main_cleans_only_its_own_artifacts(monkeypatch, tmp_path):
     (app_dir / "old.txt").write_text("old", encoding="utf-8")
     stale_zip = dist_dir / "PetrolStationApp.zip"
     stale_zip.write_bytes(b"old zip")
-    other_zip = dist_dir / "PetrolStationApp-Win7-x86.zip"
+    other_zip = dist_dir / "PetrolStationApp-Legacy.zip"
     other_zip.write_bytes(b"keep me")
     other_file = dist_dir / "notes.txt"
     other_file.write_text("keep me", encoding="utf-8")
@@ -109,7 +106,7 @@ def test_build_main_cleans_only_its_own_artifacts(monkeypatch, tmp_path):
     )
     monkeypatch.setattr(
         build_exe,
-        "write_windows7_readme",
+        "write_delivery_readme",
         lambda directory: calls.append(("readme", directory)),
     )
     monkeypatch.setattr(
@@ -421,389 +418,46 @@ def test_pe_machine_rejects_invalid_file_with_path(tmp_path):
     assert str(invalid) in str(exc_info.value)
 
 
-def test_win7_build_environment_requires_python_38(monkeypatch):
-    import build_win7_x86
 
-    monkeypatch.setattr(build_win7_x86.sys, "version_info", (3, 9))
 
-    with pytest.raises(RuntimeError, match="Python 3.8"):
-        build_win7_x86.validate_build_environment()
 
 
-def test_win7_build_environment_requires_32_bit_python(monkeypatch):
-    import build_win7_x86
 
-    monkeypatch.setattr(build_win7_x86.sys, "version_info", (3, 8))
-    monkeypatch.setattr(build_win7_x86.struct, "calcsize", lambda _format: 8)
 
-    with pytest.raises(RuntimeError, match="32 位"):
-        build_win7_x86.validate_build_environment()
 
 
-def test_win7_build_environment_requires_exact_pyinstaller(monkeypatch):
-    import build_win7_x86
 
-    monkeypatch.setattr(build_win7_x86.sys, "version_info", (3, 8))
-    monkeypatch.setattr(build_win7_x86.struct, "calcsize", lambda _format: 4)
-    monkeypatch.setattr(build_win7_x86.importlib.metadata, "version", lambda _name: "6.0.0")
 
-    with pytest.raises(RuntimeError, match=r"PyInstaller.*6\.0\.0.*5\.13\.2"):
-        build_win7_x86.validate_build_environment()
 
 
-def test_win7_build_environment_accepts_exact_toolchain(monkeypatch):
-    import build_win7_x86
 
-    monkeypatch.setattr(build_win7_x86.sys, "version_info", (3, 8))
-    monkeypatch.setattr(build_win7_x86.struct, "calcsize", lambda _format: 4)
-    monkeypatch.setattr(build_win7_x86.importlib.metadata, "version", lambda _name: "5.13.2")
 
-    build_win7_x86.validate_build_environment()
 
 
-def test_ucrt_candidates_prefer_override_then_versioned_x86_dirs(monkeypatch, tmp_path):
-    import build_win7_x86
 
-    override = tmp_path / "override" / "x86"
-    kits = tmp_path / "Program Files (x86)"
-    older = kits / "Windows Kits" / "10" / "Redist" / "10.0.19041.0" / "ucrt" / "DLLs" / "x86"
-    newer = kits / "Windows Kits" / "10" / "Redist" / "10.0.22621.0" / "ucrt" / "DLLs" / "x86"
-    wrong_arch = kits / "Windows Kits" / "10" / "Redist" / "99.0" / "ucrt" / "DLLs" / "x64"
-    for directory in (override, older, newer, wrong_arch):
-        directory.mkdir(parents=True)
-    monkeypatch.setenv("UCRT_X86_DIR", str(override))
-    monkeypatch.setenv("ProgramFiles(x86)", str(kits))
 
-    assert build_win7_x86._ucrt_candidates() == [override, newer, older]
 
 
-def _make_complete_ucrt(directory):
-    import build_win7_x86
 
-    directory.mkdir(parents=True)
-    for name in build_win7_x86.UCRT_NAMES:
-        _write_minimal_pe(directory / name)
 
 
-def test_app_local_runtime_binaries_return_complete_runtime_in_stable_order(monkeypatch, tmp_path):
-    import build_win7_x86
 
-    python_dir = tmp_path / "Python38-32"
-    dll_dir = python_dir / "DLLs"
-    dll_dir.mkdir(parents=True)
-    required_vc = python_dir / "vcruntime140.dll"
-    optional_vc = dll_dir / "vcruntime140_1.dll"
-    _write_minimal_pe(required_vc)
-    _write_minimal_pe(optional_vc)
-    ucrt_dir = tmp_path / "ucrt" / "x86"
-    _make_complete_ucrt(ucrt_dir)
-    monkeypatch.setattr(build_win7_x86.sys, "base_prefix", str(python_dir))
-    monkeypatch.setattr(build_win7_x86, "_ucrt_candidates", lambda: [ucrt_dir])
 
-    assert build_win7_x86.app_local_runtime_binaries() == [
-        required_vc,
-        optional_vc,
-        *(ucrt_dir / name for name in build_win7_x86.UCRT_NAMES),
-    ]
 
 
-def test_app_local_runtime_binaries_report_missing_vcruntime(monkeypatch, tmp_path):
-    import build_win7_x86
 
-    python_dir = tmp_path / "Python38-32"
-    (python_dir / "DLLs").mkdir(parents=True)
-    ucrt_dir = tmp_path / "ucrt" / "x86"
-    _make_complete_ucrt(ucrt_dir)
-    monkeypatch.setattr(build_win7_x86.sys, "base_prefix", str(python_dir))
-    monkeypatch.setattr(build_win7_x86, "_ucrt_candidates", lambda: [ucrt_dir])
 
-    with pytest.raises(RuntimeError, match="vcruntime140.dll"):
-        build_win7_x86.app_local_runtime_binaries()
 
 
-def test_app_local_runtime_binaries_report_each_missing_ucrt_file(monkeypatch, tmp_path):
-    import build_win7_x86
-
-    python_dir = tmp_path / "Python38-32"
-    python_dir.mkdir()
-    _write_minimal_pe(python_dir / "vcruntime140.dll")
-    ucrt_dir = tmp_path / "ucrt" / "x86"
-    _make_complete_ucrt(ucrt_dir)
-    missing_names = [build_win7_x86.UCRT_NAMES[0], build_win7_x86.UCRT_NAMES[-1]]
-    for name in missing_names:
-        (ucrt_dir / name).unlink()
-    monkeypatch.setattr(build_win7_x86.sys, "base_prefix", str(python_dir))
-    monkeypatch.setattr(build_win7_x86, "_ucrt_candidates", lambda: [ucrt_dir])
-
-    with pytest.raises(RuntimeError) as exc_info:
-        build_win7_x86.app_local_runtime_binaries()
-
-    for name in missing_names:
-        assert name in str(exc_info.value)
-
-
-def test_app_local_runtime_binaries_fall_back_to_next_complete_ucrt(monkeypatch, tmp_path):
-    import build_win7_x86
-
-    python_dir = tmp_path / "Python38-32"
-    python_dir.mkdir()
-    _write_minimal_pe(python_dir / "vcruntime140.dll")
-    incomplete_ucrt = tmp_path / "ucrt-newer" / "x86"
-    incomplete_ucrt.mkdir(parents=True)
-    _write_minimal_pe(incomplete_ucrt / "ucrtbase.dll")
-    complete_ucrt = tmp_path / "ucrt-older" / "x86"
-    _make_complete_ucrt(complete_ucrt)
-    monkeypatch.setattr(build_win7_x86.sys, "base_prefix", str(python_dir))
-    monkeypatch.setattr(
-        build_win7_x86,
-        "_ucrt_candidates",
-        lambda: [incomplete_ucrt, complete_ucrt],
-    )
-
-    binaries = build_win7_x86.app_local_runtime_binaries()
-
-    assert binaries[1:] == [
-        complete_ucrt / name for name in build_win7_x86.UCRT_NAMES
-    ]
-
-
-def test_app_local_runtime_binaries_skip_x64_vcruntime_and_ucrt(
-    monkeypatch,
-    tmp_path,
-):
-    import build_win7_x86
-
-    python_dir = tmp_path / "Python38-32"
-    wrong_vc = python_dir / "vcruntime140.dll"
-    right_vc = python_dir / "DLLs" / "vcruntime140.dll"
-    _write_minimal_pe(wrong_vc, machine=0x8664)
-    _write_minimal_pe(right_vc)
-    wrong_ucrt = tmp_path / "override" / "x86"
-    right_ucrt = tmp_path / "sdk" / "x86"
-    _make_complete_ucrt(wrong_ucrt)
-    _write_minimal_pe(wrong_ucrt / build_win7_x86.UCRT_NAMES[0], machine=0x8664)
-    _make_complete_ucrt(right_ucrt)
-    monkeypatch.setattr(build_win7_x86.sys, "base_prefix", str(python_dir))
-    monkeypatch.setenv("UCRT_X86_DIR", str(wrong_ucrt))
-    monkeypatch.setattr(
-        build_win7_x86,
-        "_ucrt_candidates",
-        lambda: [wrong_ucrt, right_ucrt],
-    )
-
-    binaries = build_win7_x86.app_local_runtime_binaries()
-
-    assert binaries[0] == right_vc
-    assert binaries[1:] == [
-        right_ucrt / name for name in build_win7_x86.UCRT_NAMES
-    ]
-
-
-def test_app_local_runtime_binaries_report_x64_ucrt_file(monkeypatch, tmp_path):
-    import build_win7_x86
 
-    python_dir = tmp_path / "Python38-32"
-    _write_minimal_pe(python_dir / "vcruntime140.dll")
-    ucrt_dir = tmp_path / "ucrt" / "x86"
-    _make_complete_ucrt(ucrt_dir)
-    wrong_ucrt = ucrt_dir / "ucrtbase.dll"
-    _write_minimal_pe(wrong_ucrt, machine=0x8664)
-    monkeypatch.setattr(build_win7_x86.sys, "base_prefix", str(python_dir))
-    monkeypatch.setattr(build_win7_x86, "_ucrt_candidates", lambda: [ucrt_dir])
 
-    with pytest.raises(RuntimeError) as exc_info:
-        build_win7_x86.app_local_runtime_binaries()
 
-    assert str(wrong_ucrt) in str(exc_info.value)
-    assert "0x8664" in str(exc_info.value)
 
 
-@pytest.mark.parametrize(
-    ("kind", "reason"),
-    [
-        ("missing", "不存在"),
-        ("file", "不是目录"),
-    ],
-)
-def test_app_local_runtime_binaries_report_invalid_ucrt_override(
-    monkeypatch,
-    tmp_path,
-    kind,
-    reason,
-):
-    import build_win7_x86
 
-    python_dir = tmp_path / "Python38-32"
-    _write_minimal_pe(python_dir / "vcruntime140.dll")
-    override = tmp_path / "invalid-override"
-    if kind == "file":
-        override.write_text("not a directory", encoding="utf-8")
-    monkeypatch.setattr(build_win7_x86.sys, "base_prefix", str(python_dir))
-    monkeypatch.setenv("UCRT_X86_DIR", str(override))
-    monkeypatch.delenv("ProgramFiles(x86)", raising=False)
-
-    with pytest.raises(RuntimeError) as exc_info:
-        build_win7_x86.app_local_runtime_binaries()
-
-    assert str(override) in str(exc_info.value)
-    assert reason in str(exc_info.value)
-
-
-def test_validate_pe32_accepts_i386_pe32(tmp_path):
-    import build_win7_x86
-
-    executable = tmp_path / "app.exe"
-    executable.write_bytes(_minimal_pe())
-
-    build_win7_x86.validate_pe32(executable)
-
-
-def test_validate_pe32_rejects_amd64_machine(tmp_path):
-    import build_win7_x86
-
-    executable = tmp_path / "app.exe"
-    executable.write_bytes(_minimal_pe(machine=0x8664))
-
-    with pytest.raises(RuntimeError, match=r"0x8664.*0x014C"):
-        build_win7_x86.validate_pe32(executable)
-
-
-def test_validate_pe32_rejects_pe32_plus_optional_header(tmp_path):
-    import build_win7_x86
-
-    executable = tmp_path / "app.exe"
-    executable.write_bytes(_minimal_pe(optional_magic=0x020B))
-
-    with pytest.raises(RuntimeError, match=r"0x020B.*0x010B"):
-        build_win7_x86.validate_pe32(executable)
-
-
-@pytest.mark.parametrize("optional_size", [2, 28, 95])
-def test_validate_pe32_rejects_short_pe32_optional_header(tmp_path, optional_size):
-    import build_win7_x86
-
-    executable = tmp_path / "app.exe"
-    executable.write_bytes(_minimal_pe(optional_size=optional_size))
-
-    with pytest.raises(RuntimeError, match="Optional Header"):
-        build_win7_x86.validate_pe32(executable)
-
-
-def test_validate_pe32_rejects_truncated_section_table(tmp_path):
-    import build_win7_x86
-
-    executable = tmp_path / "app.exe"
-    executable.write_bytes(_minimal_pe()[:-1])
-
-    with pytest.raises(RuntimeError, match="section|Section|节表|截断"):
-        build_win7_x86.validate_pe32(executable)
-
-
-def test_validate_pe32_rejects_image_without_sections(tmp_path):
-    import build_win7_x86
-
-    executable = tmp_path / "app.exe"
-    executable.write_bytes(_minimal_pe(number_sections=0))
-
-    with pytest.raises(RuntimeError, match="section|Section|节"):
-        build_win7_x86.validate_pe32(executable)
-
-
-@pytest.mark.parametrize(
-    "contents",
-    [
-        b"",
-        b"MZ",
-        b"MZ" + b"\0" * 60,
-        _minimal_pe(optional_size=0),
-        _minimal_pe(pe_offset=2),
-        b"not-a-pe",
-    ],
-)
-def test_validate_pe32_reports_truncated_or_invalid_files(tmp_path, contents):
-    import build_win7_x86
-
-    executable = tmp_path / "app.exe"
-    executable.write_bytes(contents)
-
-    with pytest.raises(RuntimeError, match="PE|DOS|截断|无效"):
-        build_win7_x86.validate_pe32(executable)
-
-
-def test_win7_main_cleans_only_its_build_dir_and_app_package(monkeypatch, tmp_path):
-    import build_win7_x86
-
-    dist_dir = tmp_path / "deliverable"
-    build_dir = tmp_path / "build" / "pyinstaller-win7-x86"
-    app_dir = dist_dir / "PetrolStationApp-Win7-x86"
-    target = app_dir / "PetrolStationApp-Win7-x86.exe"
-    dist_dir.mkdir()
-    build_dir.mkdir(parents=True)
-    app_dir.mkdir()
-    target.write_bytes(b"old target")
-    stale_zip = dist_dir / "PetrolStationApp-Win7-x86.zip"
-    stale_zip.write_bytes(b"old zip")
-    existing_x64 = dist_dir / "PetrolStationApp.exe"
-    existing_x64.write_bytes(b"keep me")
-    existing_x64_zip = dist_dir / "PetrolStationApp.zip"
-    existing_x64_zip.write_bytes(b"keep me")
-    (dist_dir / "other.txt").write_text("keep me", encoding="utf-8")
-    extra_binaries = [tmp_path / "vcruntime140.dll"]
-    calls = []
-
-    monkeypatch.setattr(build_win7_x86, "DIST_DIR", dist_dir)
-    monkeypatch.setattr(build_win7_x86, "WIN7_BUILD_DIR", build_dir)
-    monkeypatch.setattr(build_win7_x86, "validate_build_environment", lambda: calls.append("environment"))
-    monkeypatch.setattr(build_win7_x86, "app_local_runtime_binaries", lambda: extra_binaries)
-
-    def fake_command(**kwargs):
-        calls.append(("command", kwargs))
-        return ["pyinstaller"]
-
-    def fake_run(command, check):
-        calls.append(("run", command, check, target.exists()))
-        target.parent.mkdir(parents=True, exist_ok=True)
-        target.write_bytes(b"new target")
-
-    monkeypatch.setattr(build_win7_x86, "pyinstaller_command", fake_command)
-    monkeypatch.setattr(build_win7_x86.subprocess, "run", fake_run)
-    monkeypatch.setattr(build_win7_x86, "validate_pe32", lambda path: calls.append(("pe", path)))
-    monkeypatch.setattr(
-        build_win7_x86,
-        "write_windows7_readme",
-        lambda directory: calls.append(("readme", directory)),
-    )
-    monkeypatch.setattr(
-        build_win7_x86,
-        "package_zip",
-        lambda directory: calls.append(("zip", directory)),
-    )
-
-    build_win7_x86.main()
-
-    assert calls == [
-        "environment",
-        (
-            "command",
-            {
-                "name": "PetrolStationApp-Win7-x86",
-                "dist_dir": dist_dir,
-                "build_dir": build_dir,
-                "extra_binaries": extra_binaries,
-                "binary_machine": 0x014C,
-            },
-        ),
-        ("run", ["pyinstaller"], True, False),
-        ("pe", target),
-        ("readme", app_dir),
-        ("zip", app_dir),
-    ]
-    assert not build_dir.exists()
-    assert target.read_bytes() == b"new target"
-    assert not stale_zip.exists()
-    assert existing_x64.read_bytes() == b"keep me"
-    assert existing_x64_zip.read_bytes() == b"keep me"
-    assert (dist_dir / "other.txt").read_text(encoding="utf-8") == "keep me"
+
+
+
 
 
 class _HealthResponse:
@@ -975,110 +629,9 @@ def test_source_launcher_uses_the_configured_local_test_port():
     assert 'os.environ.get("PETROL_STATION_PORT", "8765")' in server_script
 
 
-def test_win7_requirements_pin_legacy_runtime_without_native_uvicorn_extras():
-    root = Path(__file__).resolve().parents[1]
-    lines = (root / "requirements-win7-x86.txt").read_text(encoding="utf-8").splitlines()
-    parsed = [Requirement(line) for line in lines if line.strip() and not line.lstrip().startswith("#")]
-    names = [canonicalize_name(requirement.name) for requirement in parsed]
-
-    assert len(names) == len(set(names)), "requirements must not contain duplicate packages"
-
-    actual = {
-        canonicalize_name(requirement.name): (str(requirement.specifier), tuple(sorted(requirement.extras)))
-        for requirement in parsed
-    }
-    expected = {
-        "fastapi": ("==0.115.6", ()),
-        "starlette": ("==0.41.3", ()),
-        "pydantic": ("==2.6.1", ()),
-        "pydantic-core": ("==2.16.2", ()),
-        "annotated-types": ("==0.7.0", ()),
-        "eval-type-backport": ("==0.2.2", ()),
-        "typing-extensions": ("==4.12.2", ()),
-        "anyio": ("==4.5.2", ()),
-        "exceptiongroup": ("==1.2.2", ()),
-        "idna": ("==3.10", ()),
-        "sniffio": ("==1.3.1", ()),
-        "uvicorn": ("==0.32.1", ()),
-        "h11": ("==0.14.0", ()),
-        "click": ("==8.1.8", ()),
-        "colorama": ("==0.4.6", ()),
-        "pandas": ("==2.0.3", ()),
-        "numpy": ("==1.24.4", ()),
-        "python-dateutil": ("==2.9.0.post0", ()),
-        "pytz": ("==2025.2", ()),
-        "tzdata": ("==2025.2", ()),
-        "six": ("==1.17.0", ()),
-        "openpyxl": ("==3.1.5", ()),
-        "et-xmlfile": ("==2.0.0", ()),
-        "xlrd": ("==2.0.1", ()),
-        "python-multipart": ("==0.0.20", ()),
-        "pyinstaller": ("==5.13.2", ()),
-        "pyinstaller-hooks-contrib": ("==2023.10", ()),
-        "altgraph": ("==0.17.4", ()),
-        "pefile": ("==2023.2.7", ()),
-        "pywin32-ctypes": ("==0.2.3", ()),
-        "setuptools": ("==69.5.1", ()),
-    }
-
-    assert actual == expected
-    assert actual["uvicorn"][1] == ()
-    assert "httptools" not in actual
 
 
-def test_win7_x86_powershell_builder_preflights_and_checks_python_calls():
-    root = Path(__file__).resolve().parents[1]
-    script = (root / "tools" / "build_win7_x86.ps1").read_text(encoding="utf-8")
-
-    for required in (
-        "requirements-win7-x86.txt",
-        "build_win7_x86.py",
-        "struct.calcsize('P')",
-        ".win7-x86",
-        "PYTHON38_X86",
-        "compileall",
-        "$LASTEXITCODE",
-        "PYTHONPATH",
-    ):
-        assert required in script
-
-    compileall_index = script.index("compileall")
-    for target in (
-        "desktop_launcher.py",
-        "run_server.py",
-        "build_exe.py",
-        "build_win7_x86.py",
-        "'src'",
-    ):
-        assert target in script
-    assert compileall_index < script.index("@('-m', 'pip', 'install', '--upgrade'")
-    assert compileall_index < script.index("@('-m', 'pip', 'install', '-r'")
-    assert compileall_index < script.index("Invoke-CheckedPython -Exe $VenvPython -Arguments @($BuildScript)")
-    assert "function Invoke-CheckedPython" in script
-    assert "& $Exe @Arguments" in script
-    assert "if ($LASTEXITCODE -ne 0)" in script
-    assert "throw" in script
-    direct_python_calls = [line.strip() for line in script.splitlines() if "& $" in line]
-    assert direct_python_calls == ["& $Exe @Arguments"]
-    assert script.count("Invoke-CheckedPython -Exe") == 8
-    assert "PSNativeCommandUseErrorActionPreference" not in script
 
 
-def test_win7_x86_powershell_builder_uses_unoptimizable_python_checks():
-    root = Path(__file__).resolve().parents[1]
-    script = (root / "tools" / "build_win7_x86.ps1").read_text(encoding="utf-8")
-
-    assert "assert" not in script
-    assert "sys.exit" in script or "raise SystemExit" in script
-    assert "Invoke-CheckedPython -Exe $SourcePython -Arguments @('-c', $ArchitectureCheck)" in script
-    assert script.count("Invoke-CheckedPython -Exe $VenvPython -Arguments @('-c',") == 2
 
 
-def test_win7_x86_powershell_builder_uses_local_venv_for_unc_project_paths():
-    root = Path(__file__).resolve().parents[1]
-    script = (root / "tools" / "build_win7_x86.ps1").read_text(encoding="utf-8")
-
-    assert "$Root.StartsWith('\\\\')" in script
-    assert "$env:LOCALAPPDATA" in script
-    assert "PetrolStationBuild" in script
-    assert "WIN7_X86_VENV" in script
