@@ -22,9 +22,10 @@
   "runtime_identity": {
     "build_id": "win7-x86-20260927-09574cd",
     "source": "/api/health",
-    "checked_at": "2026-09-27T18:10:00+08:00",
+    "checked_at": "2026-09-27T18:50:10+08:00",
     "evidence": "docs/releases/evidence/2026-09-27/win7-runtime-health-09574cd.json"
   },
+  "bundled_build_id": true,
   "recorded_build_environment": {
     "os": "Windows 11 x64 主机",
     "python": "3.8.10 x86",
