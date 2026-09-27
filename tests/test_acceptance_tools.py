@@ -324,11 +324,12 @@ def test_current_win7_manifest_registers_the_head_build():
     manifest = json.loads((ROOT / "docs/releases/win7-x86-20260927-current.json").read_text())
     assert manifest["schema_version"] == 2
     assert manifest["line"] == "win7-x86"
-    assert manifest["build_id"] == "win7-x86-20260927-e09970d"
+    assert manifest["build_id"] == "win7-x86-20260927-09574cd"
     assert len(manifest["source_snapshot_commit"]) == 40
-    assert manifest["artifact"]["bytes"] == 29543060
+    assert manifest["artifact"]["bytes"] == 29543679
     assert len(manifest["artifact"]["sha256"]) == 64
     assert len(manifest["artifact"]["exe_sha256"]) == 64
+    assert manifest["runtime_identity"]["build_id"] == manifest["build_id"]
     assert set(manifest["dependency_files"]) == {
         "requirements.txt",
         "requirements-win7-x86.txt",
