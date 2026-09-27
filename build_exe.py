@@ -231,7 +231,11 @@ FRONTEND_ASSET_PATHS = (
 
 
 def require_committed_frontend_assets() -> None:
-    """Refuse to package pre-built assets while their sources have uncommitted changes."""
+    """Refuse to package pre-built assets while their sources have uncommitted changes.
+
+    status --porcelain 在跨文件系统（如 Windows git 访问 WSL UNC）时可能因
+    stat 缓存出现“幻影修改”；再以内容级 git diff HEAD 复核，内容一致即视为干净。
+    """
     try:
         output = subprocess.run(
             ["git", "-C", str(ROOT), "status", "--porcelain", "--", *FRONTEND_ASSET_PATHS],
@@ -244,11 +248,18 @@ def require_committed_frontend_assets() -> None:
             "PETROL_SKIP_FRONTEND_BUILD=1 需要 git 核验前端资源已入库："
             f"{exc}"
         ) from exc
-    if output.strip():
-        raise RuntimeError(
-            "PETROL_SKIP_FRONTEND_BUILD=1 要求 frontend/、静态资源与构建脚本无未提交修改，"
-            "请先完整构建并提交静态产物：\n" + output
-        )
+    if not output.strip():
+        return
+    content_diff = subprocess.run(
+        ["git", "-C", str(ROOT), "diff", "--quiet", "HEAD", "--", *FRONTEND_ASSET_PATHS]
+    ).returncode
+    if content_diff == 0:
+        print("警告：git status 报告前端资源有修改，但内容级 diff 与 HEAD 一致（跨文件系统 stat 差异），继续构建")
+        return
+    raise RuntimeError(
+        "PETROL_SKIP_FRONTEND_BUILD=1 要求 frontend/、静态资源与构建脚本无未提交修改，"
+        "请先完整构建并提交静态产物：\n" + output
+    )
 
 
 def build_line_id(prefix: str) -> str:

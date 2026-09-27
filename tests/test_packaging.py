@@ -1274,13 +1274,41 @@ def test_skip_frontend_build_accepts_clean_committed_assets(monkeypatch):
 def test_skip_frontend_build_rejects_dirty_frontend_sources(monkeypatch):
     import build_exe
 
-    class Dirty:
+    class StatusResult:
         stdout = " M frontend/report-preview.js\n"
 
-    monkeypatch.setattr(build_exe.subprocess, "run", lambda *a, **k: Dirty())
+    def fake_run(command, *args, **kwargs):
+        if "status" in command:
+            return StatusResult()
+
+        class DiffResult:
+            returncode = 1
+
+        return DiffResult()
+
+    monkeypatch.setattr(build_exe.subprocess, "run", fake_run)
 
     with pytest.raises(RuntimeError, match="无未提交修改"):
         build_exe.require_committed_frontend_assets()
+
+
+def test_skip_frontend_build_treats_stat_only_changes_as_clean(monkeypatch):
+    import build_exe
+
+    class StatusResult:
+        stdout = " M src/petrol_station_app/static/app.js\n"
+
+    def fake_run(command, *args, **kwargs):
+        if "status" in command:
+            return StatusResult()
+
+        class DiffResult:
+            returncode = 0
+
+        return DiffResult()
+
+    monkeypatch.setattr(build_exe.subprocess, "run", fake_run)
+    build_exe.require_committed_frontend_assets()
 
 
 def test_skip_frontend_build_requires_git(monkeypatch):
