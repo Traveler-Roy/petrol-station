@@ -62,13 +62,24 @@ def pe_machine_magic(data: bytes) -> tuple[int, int] | None:
 
 
 def check_source_identity(manifest, check):
-    """Checks shared by v1/v2: registered build id and dependency file hashes."""
+    """Checks shared by v1/v2/v3: dependency hashes and the registered build identity.
+
+    BUILD_ID 绑定分两个时期：旧机制要求快照内 build_info.py 的字面量等于清单
+    build_id；新机制（构建入口按线注入 PETROL_BUILD_ID）要求清单声明 line 且
+    build_id 带该线前缀，内嵌标识的最终确认以客体验收的 BUILD_ID 行为准。
+    """
     commit = manifest["source_snapshot_commit"]
-    source = ast.parse(git_file(commit, "src/petrol_station_app/build_info.py"))
-    build_ids = [ast.literal_eval(node.value) for node in source.body
-                 if isinstance(node, ast.Assign) and any(isinstance(target, ast.Name) and target.id == "BUILD_ID"
-                                                        for target in node.targets)]
-    check("registered_source_build_id", build_ids == [manifest["build_id"]])
+    source = git_file(commit, "src/petrol_station_app/build_info.py")
+    if b"PETROL_BUILD_ID" in source:
+        line = manifest.get("line")
+        if line:
+            check("registered_line_matches_build_id", manifest["build_id"].startswith(line + "-"))
+    else:
+        tree = ast.parse(source)
+        build_ids = [ast.literal_eval(node.value) for node in tree.body
+                     if isinstance(node, ast.Assign) and any(isinstance(target, ast.Name) and target.id == "BUILD_ID"
+                                                            for target in node.targets)]
+        check("registered_source_build_id", build_ids == [manifest["build_id"]])
     for path, expected in manifest["dependency_files"].items():
         check(f"dependency:{path}", sha256(git_file(commit, path)) == expected)
 

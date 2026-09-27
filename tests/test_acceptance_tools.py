@@ -335,3 +335,69 @@ def test_current_win7_manifest_registers_the_head_build():
         "package-lock.json",
     }
     assert all(len(value) == 64 for value in manifest["dependency_files"].values())
+
+
+def _write_v3_manifest_line_injection(tmp_path, archive, tool, monkeypatch, build_id):
+    import hashlib
+    import json
+    import zipfile
+
+    payload = archive.read_bytes()
+    with zipfile.ZipFile(archive) as handle:
+        exe_bytes = handle.read("PetrolStationApp/PetrolStationApp.exe")
+    manifest = {
+        "schema_version": 3,
+        "line": "win7-x86",
+        "build_id": build_id,
+        "source_snapshot_commit": "a" * 40,
+        "artifact": {
+            "path": "deliverable/PetrolStationApp.zip",
+            "bytes": len(payload),
+            "sha256": hashlib.sha256(payload).hexdigest(),
+            "package_root": "PetrolStationApp",
+            "exe_name": "PetrolStationApp.exe",
+            "exe_sha256": hashlib.sha256(exe_bytes).hexdigest(),
+        },
+        "dependency_files": {},
+        "static_files": ["index.html"],
+    }
+    path = tmp_path / "manifest-line.json"
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    def fake_git_file(_commit, rel):
+        if rel == "src/petrol_station_app/build_info.py":
+            return b'import os\nBUILD_ID = os.environ.get("PETROL_BUILD_ID", "dev-source-run")\n'
+        if rel == "src/petrol_station_app/static/index.html":
+            return b"<html/>"
+        raise AssertionError(f"unexpected git file: {rel}")
+
+    monkeypatch.setattr(tool, "git_file", fake_git_file)
+    return path
+
+
+def test_verify_release_line_injection_accepts_matching_line(tmp_path, monkeypatch):
+    tool = load_tool("verify_release")
+    archive = _build_fake_x64_package(tmp_path / "out")
+    manifest_path = _write_v3_manifest_line_injection(
+        tmp_path, archive, tool, monkeypatch, "win7-x86-20260927-abc1234"
+    )
+
+    result = tool.verify(manifest_path, package=archive)
+
+    assert result["status"] == "pass"
+    failed = [check["name"] for check in result["checks"] if not check["passed"]]
+    assert failed == []
+
+
+def test_verify_release_line_injection_rejects_wrong_line(tmp_path, monkeypatch):
+    tool = load_tool("verify_release")
+    archive = _build_fake_x64_package(tmp_path / "out")
+    manifest_path = _write_v3_manifest_line_injection(
+        tmp_path, archive, tool, monkeypatch, "win-x64-20260927-abc1234"
+    )
+
+    result = tool.verify(manifest_path, package=archive)
+
+    assert result["status"] == "fail"
+    failed = [check["name"] for check in result["checks"] if not check["passed"]]
+    assert failed == ["registered_line_matches_build_id"]

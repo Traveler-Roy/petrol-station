@@ -57,6 +57,7 @@ def test_build_main_writes_readme_and_zips_app_folder_after_pyinstaller(monkeypa
     build_dir = tmp_path / "build"
     calls = []
     monkeypatch.setattr(build_exe, "build_frontend", lambda: calls.append(("frontend",)))
+    monkeypatch.setattr(build_exe, "inject_build_id", lambda prefix: f"{prefix}-test")
     monkeypatch.setattr(build_exe, "DIST_DIR", dist_dir)
     monkeypatch.setattr(build_exe, "BUILD_DIR", build_dir)
     monkeypatch.setattr(build_exe, "pyinstaller_command", lambda: ["pyinstaller"])
@@ -111,6 +112,7 @@ def test_build_main_cleans_only_its_own_artifacts(monkeypatch, tmp_path):
     other_file.write_text("keep me", encoding="utf-8")
     calls = []
     monkeypatch.setattr(build_exe, "build_frontend", lambda: calls.append(("frontend",)))
+    monkeypatch.setattr(build_exe, "inject_build_id", lambda prefix: f"{prefix}-test")
     monkeypatch.setattr(build_exe, "DIST_DIR", dist_dir)
     monkeypatch.setattr(build_exe, "BUILD_DIR", build_dir)
     monkeypatch.setattr(build_exe, "pyinstaller_command", lambda: ["pyinstaller"])
@@ -1052,6 +1054,7 @@ def test_win7_main_cleans_only_its_build_dir_and_app_package(monkeypatch, tmp_pa
     extra_binaries = [tmp_path / "vcruntime140.dll"]
     calls = []
     monkeypatch.setattr(build_win7_x86, "build_frontend", lambda: calls.append("frontend"))
+    monkeypatch.setattr(build_win7_x86, "inject_build_id", lambda prefix: f"{prefix}-test")
 
     monkeypatch.setattr(build_win7_x86, "DIST_DIR", dist_dir)
     monkeypatch.setattr(build_win7_x86, "WIN7_BUILD_DIR", build_dir)
@@ -1220,3 +1223,73 @@ def test_win7_x86_powershell_builder_uses_local_venv_for_unc_project_paths():
     assert "$env:LOCALAPPDATA" in script
     assert "PetrolStationBuild" in script
     assert "WIN7_X86_VENV" in script
+
+
+def test_build_line_id_uses_line_prefix_date_and_head(monkeypatch):
+    import build_exe
+
+    monkeypatch.setattr(build_exe.subprocess, "check_output", lambda *a, **k: "abc1234\n")
+
+    build_id = build_exe.build_line_id("win7-x86")
+
+    assert build_id.startswith("win7-x86-")
+    assert build_id.endswith("-abc1234")
+
+
+def test_build_line_id_falls_back_when_git_unavailable(monkeypatch):
+    import build_exe
+
+    def no_git(*a, **k):
+        raise OSError("no git")
+
+    monkeypatch.setattr(build_exe.subprocess, "check_output", no_git)
+
+    assert build_exe.build_line_id("win-x64").endswith("-nogit")
+
+
+def test_inject_build_id_sets_env_for_child_processes(monkeypatch):
+    import build_exe
+
+    monkeypatch.setattr(build_exe.subprocess, "check_output", lambda *a, **k: "abc1234\n")
+    old = os.environ.pop("PETROL_BUILD_ID", None)
+    try:
+        build_id = build_exe.inject_build_id("win7-x86")
+        assert os.environ["PETROL_BUILD_ID"] == build_id
+    finally:
+        os.environ.pop("PETROL_BUILD_ID", None)
+        if old is not None:
+            os.environ["PETROL_BUILD_ID"] = old
+
+
+def test_skip_frontend_build_accepts_clean_committed_assets(monkeypatch):
+    import build_exe
+
+    class Completed:
+        stdout = ""
+
+    monkeypatch.setattr(build_exe.subprocess, "run", lambda *a, **k: Completed())
+    build_exe.require_committed_frontend_assets()
+
+
+def test_skip_frontend_build_rejects_dirty_frontend_sources(monkeypatch):
+    import build_exe
+
+    class Dirty:
+        stdout = " M frontend/report-preview.js\n"
+
+    monkeypatch.setattr(build_exe.subprocess, "run", lambda *a, **k: Dirty())
+
+    with pytest.raises(RuntimeError, match="无未提交修改"):
+        build_exe.require_committed_frontend_assets()
+
+
+def test_skip_frontend_build_requires_git(monkeypatch):
+    import build_exe
+
+    def no_git(*a, **k):
+        raise OSError("no git")
+
+    monkeypatch.setattr(build_exe.subprocess, "run", no_git)
+
+    with pytest.raises(RuntimeError, match="需要 git"):
+        build_exe.require_committed_frontend_assets()

@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from datetime import datetime
 import hashlib
 import os
 import shutil
@@ -206,11 +207,13 @@ def package_zip(app_dir: Path) -> Path:
 def build_frontend() -> None:
     """Bundle assets and verify content versions before packaging them.
 
-    PETROL_SKIP_FRONTEND_BUILD=1 跳过打包器重建，只核验已入库的资源内容版本
-    （用于在无法运行前端工具链的构建机上直接打包当前已构建资源）。
+    PETROL_SKIP_FRONTEND_BUILD=1 跳过打包器重建，只打包当前已入库的静态资源。
+    跳过模式必须证明产物来自当前提交：frontend/、静态资源目录和构建脚本
+    的工作树必须干净，否则拒绝构建，防止把陈旧产物登记成“当前 HEAD”。
     """
     if os.environ.get("PETROL_SKIP_FRONTEND_BUILD", "").strip() == "1":
         print("跳过前端重建（PETROL_SKIP_FRONTEND_BUILD=1），仅核验内容版本")
+        require_committed_frontend_assets()
     else:
         npm = "npm.cmd" if os.name == "nt" else "npm"
         subprocess.run([npm, "run", "build:frontend"], cwd=ROOT, check=True)
@@ -218,7 +221,59 @@ def build_frontend() -> None:
     subprocess.run([node, "scripts/stamp-static-assets.mjs", "--check"], cwd=ROOT, check=True)
 
 
+FRONTEND_ASSET_PATHS = (
+    "frontend",
+    "src/petrol_station_app/static",
+    "scripts",
+    "package.json",
+    "package-lock.json",
+)
+
+
+def require_committed_frontend_assets() -> None:
+    """Refuse to package pre-built assets while their sources have uncommitted changes."""
+    try:
+        output = subprocess.run(
+            ["git", "-C", str(ROOT), "status", "--porcelain", "--", *FRONTEND_ASSET_PATHS],
+            check=True,
+            capture_output=True,
+            text=True,
+        ).stdout
+    except (OSError, subprocess.CalledProcessError) as exc:
+        raise RuntimeError(
+            "PETROL_SKIP_FRONTEND_BUILD=1 需要 git 核验前端资源已入库："
+            f"{exc}"
+        ) from exc
+    if output.strip():
+        raise RuntimeError(
+            "PETROL_SKIP_FRONTEND_BUILD=1 要求 frontend/、静态资源与构建脚本无未提交修改，"
+            "请先完整构建并提交静态产物：\n" + output
+        )
+
+
+def build_line_id(prefix: str) -> str:
+    """按线生成 BUILD_ID：<线前缀>-<yyyymmdd>-<HEAD 短 sha>（git 不可用时回退 nogit）。"""
+    date = datetime.now().strftime("%Y%m%d")
+    try:
+        head = subprocess.check_output(
+            ["git", "-C", str(ROOT), "rev-parse", "--short=7", "HEAD"],
+            text=True,
+        ).strip()
+    except (OSError, subprocess.CalledProcessError):
+        head = "nogit"
+    return f"{prefix}-{date}-{head}"
+
+
+def inject_build_id(prefix: str) -> str:
+    """Inject the line-specific BUILD_ID for this build and all child processes."""
+    build_id = build_line_id(prefix)
+    os.environ["PETROL_BUILD_ID"] = build_id
+    return build_id
+
+
 def main() -> None:
+    build_id = inject_build_id("win-x64")
+    print(f"BUILD_ID={build_id}")
     build_frontend()
     app_dir = DIST_DIR / "PetrolStationApp"
     stale_zip = DIST_DIR / "PetrolStationApp.zip"
