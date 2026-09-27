@@ -321,11 +321,12 @@ def test_win7_harness_never_terminates_by_image_name():
 
 
 def test_current_win7_manifest_registers_the_head_build():
-    manifest = json.loads((ROOT / "docs/releases/win7-x86-20260927-current-test4.json").read_text())
+    manifest = json.loads((ROOT / "docs/releases/win7-x86-20260927-current.json").read_text())
     assert manifest["schema_version"] == 2
-    assert manifest["build_id"] == "win7-x86-20260927-a27bdd8-current-test4"
+    assert manifest["line"] == "win7-x86"
+    assert manifest["build_id"] == "win7-x86-20260927-e09970d"
     assert len(manifest["source_snapshot_commit"]) == 40
-    assert manifest["artifact"]["bytes"] == 29543025
+    assert manifest["artifact"]["bytes"] == 29543060
     assert len(manifest["artifact"]["sha256"]) == 64
     assert len(manifest["artifact"]["exe_sha256"]) == 64
     assert set(manifest["dependency_files"]) == {
