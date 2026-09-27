@@ -14,6 +14,8 @@ ROOT = Path(__file__).resolve().parent
 BUILD_DIR = ROOT / "build" / "pyinstaller"
 DELIVERY_README_SOURCE = ROOT / "docs" / "delivery" / "Windows使用说明.txt"
 DELIVERY_README_FILENAME = "Windows使用说明.txt"
+WINDOWS7_README_SOURCE = ROOT / "docs" / "delivery" / "Windows7使用说明.txt"
+WINDOWS7_README_FILENAME = "Windows7使用说明.txt"
 
 
 def delivery_dir() -> Path:
@@ -43,6 +45,15 @@ def write_delivery_readme(deliverable_dir: Path = DIST_DIR) -> Path:
     """Write the tracked Windows instructions beside a delivery executable."""
     target = deliverable_dir / DELIVERY_README_FILENAME
     text = DELIVERY_README_SOURCE.read_text(encoding="utf-8")
+    target.parent.mkdir(parents=True, exist_ok=True)
+    target.write_text(text, encoding="utf-8-sig")
+    return target
+
+
+def write_windows7_readme(deliverable_dir: Path = DIST_DIR) -> Path:
+    """Write the tracked Windows 7 instructions beside a Win7 x86 delivery package."""
+    target = deliverable_dir / WINDOWS7_README_FILENAME
+    text = WINDOWS7_README_SOURCE.read_text(encoding="utf-8")
     target.parent.mkdir(parents=True, exist_ok=True)
     target.write_text(text, encoding="utf-8-sig")
     return target

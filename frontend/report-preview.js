@@ -305,7 +305,6 @@ const PreviewWorkbench = {
     const actionsOpen = ref(false);
     const loading = ref(false);
     const error = ref("");
-    const errorStage = ref(null);
     const formalActionPending = ref(false);
     const selectedDate = ref("");
     const stationName = ref("");
@@ -374,17 +373,7 @@ const PreviewWorkbench = {
     const hasNonOilDraft = computed(() => Boolean(nonOilFormBaseline.value && nonOilFormBaseline.value !== nonOilSnapshot()));
     const nonOilTotal = computed(() => Math.round(nonOilChannels.reduce((sum, channel) => sum + (parseAmount(nonOilAmounts.value[channel.key]) ?? 0), 0) * 100) / 100);
     const hasUnsaved = computed(() => changes.value.length > 0 || hasFormDraft() || hasNonOilDraft.value);
-    const reportStateLabel = computed(() => error.value
-      ? ({ load: "数据读取失败", save: "保存失败", reload: "修改已保存，但重新读取失败" }[errorStage.value] || "操作失败")
-      : loading.value ? "正在读取" : hasUnsaved.value ? "有未保存修改" : generationState.value === "generated" ? "已生成最新报表" : generationState.value === "stale" ? "已保存，需重新生成" : "已载入保存数据");
-    function clearOperationError() {
-      error.value = "";
-      errorStage.value = null;
-    }
-    function showSaveError(caught, fallback) {
-      if (errorStage.value !== "reload" || !error.value) errorStage.value = "save";
-      error.value = caught?.message || fallback;
-    }
+    const reportStateLabel = computed(() => error.value ? "数据读取失败" : loading.value ? "正在读取" : hasUnsaved.value ? "有未保存修改" : generationState.value === "generated" ? "已生成最新报表" : generationState.value === "stale" ? "已保存，需重新生成" : "已载入保存数据");
     const reportWarnings = computed(() => [...new Set([...(activeReportModel.value?.warnings || []), ...(activeReportModel.value?.meta?.warnings || [])])]);
     const reportNotes = computed(() => [...new Set(activeReportModel.value?.notes || [])].filter((note) => !reportWarnings.value.includes(note)));
     let nextRowId = 0;
@@ -691,7 +680,6 @@ const PreviewWorkbench = {
     }
     async function saveNonOilFromSummary() {
       if (!(await commitActiveEditor()) || !selectedDate.value) return;
-      clearOperationError();
       try {
         const amounts = nonOilAmountsPayload();
         const total = Object.values(amounts).reduce((sum, value) => sum + value, 0);
@@ -699,21 +687,20 @@ const PreviewWorkbench = {
         await persistChanges({ nonOilAmounts: amounts });
         nonOilFormOpen.value = false;
       } catch (caught) {
-        showSaveError(caught, "非油品收款保存失败。");
+        error.value = caught?.message || "非油品收款保存失败。";
       }
     }
     async function confirmPaymentReview() {
       if (!selectedDate.value) return;
       if (!window.confirm("确认已对照富友对账单核查油品销售/会员充值，且系统参考值正确？")) return;
       if (!(await guardNavigation())) return;
-      clearOperationError();
       busy.value = true;
       try {
         await putJson(`/api/business-days/${encodeURIComponent(selectedDate.value)}/supplements/payment_review`, { confirmed_without_changes: true });
-        await loadPreview(selectedDate.value, { fromSave: true });
+        await loadPreview(selectedDate.value);
         successNotice.value = "已确认现金·富友对账：按系统参考值入账。";
       } catch (caught) {
-        showSaveError(caught, "对账确认失败。");
+        error.value = caught?.message || "对账确认失败。";
       } finally {
         busy.value = false;
       }
@@ -732,7 +719,6 @@ const PreviewWorkbench = {
       if (!(await commitActiveEditor())) return;
       if (busy.value) return; // 提交编辑器期间已有保存进入飞行态
       if (!selectedDate.value) return;
-      clearOperationError();
       const date = encodeURIComponent(selectedDate.value);
       const existing = payload.value?.supplements?.return_oil?.data || {};
       const data = { ...existing };
@@ -755,7 +741,7 @@ const PreviewWorkbench = {
         await putJson(`/api/business-days/${date}/supplements/return_oil`, data);
         if (isCurrentSaveContext(saveContext)) await loadPreview(selectedDate.value, { fromSave: true });
       } catch (caught) {
-        if (isCurrentSaveContext(saveContext)) showSaveError(caught, "保存失败。");
+        if (isCurrentSaveContext(saveContext)) error.value = caught?.message || "保存失败。";
       } finally {
         if (saveInFlight === saveContext) saveInFlight = null;
         if (isCurrentSaveContext(saveContext)) busy.value = false;
@@ -817,7 +803,6 @@ const PreviewWorkbench = {
       if (!(await commitActiveEditor())) return;
       if (busy.value) return; // 提交编辑器期间已有保存进入飞行态
       if (!selectedDate.value) return;
-      clearOperationError();
       if (hasUnsaved.value) { try { await persistChanges(); } catch {} return; }
       const rows = tankRows.value;
       const invalid = rows.some((row) => {
@@ -831,7 +816,7 @@ const PreviewWorkbench = {
         saveInFlight = saveContext;
         const okBody = await window.PetrolStationAPI.request(`/api/shifts/${encodeURIComponent(selectedDate.value)}/draft`, {
           method: "PUT",
-          headers: { "Content-Type": "application/json", "X-Station": encodeURIComponent(saveContext.station) },
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ payload: { tank_rows: rows }, expected_revision: shiftRevision.value }),
           fallback: "油罐库存保存失败。",
         });
@@ -839,7 +824,7 @@ const PreviewWorkbench = {
         if (okBody?.revision !== undefined && isCurrentSaveContext(saveContext)) shiftRevision.value = okBody.revision;
         if (isCurrentSaveContext(saveContext)) await loadPreview(selectedDate.value, { fromSave: true });
       } catch (caught) {
-        if (isCurrentSaveContext(saveContext)) showSaveError(caught, "油罐库存保存失败。");
+        if (isCurrentSaveContext(saveContext)) error.value = caught?.message || "油罐库存保存失败。";
       } finally {
         if (saveInFlight === saveContext) saveInFlight = null;
         if (isCurrentSaveContext(saveContext)) busy.value = false;
@@ -876,13 +861,12 @@ const PreviewWorkbench = {
     async function saveTodayPriceDetail() {
       if (!(await commitActiveEditor())) return;
       if (!selectedDate.value || !priceRows.value.length) return;
-      clearOperationError();
       busy.value = true;
       try {
         const rows = normalizedPriceDetailRows();
         await window.PetrolStationAPI.request(`/api/business-days/${encodeURIComponent(selectedDate.value)}/supplements/price_detail`, {
           method: "PUT",
-          headers: { "Content-Type": "application/json", "X-Station": encodeURIComponent(currentStationName()) },
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({
             data: { rows },
             recorded_by: priceDetailRecordedBy.value.trim() || "今日工作",
@@ -890,10 +874,10 @@ const PreviewWorkbench = {
           }),
           fallback: "快报明细保存失败。",
         });
-        await loadPreview(selectedDate.value, { fromSave: true });
+        await loadPreview(selectedDate.value);
         successNotice.value = "快报明细已保存；销售日报已改用今日班结录入口径。";
       } catch (caught) {
-        showSaveError(caught, "快报明细保存失败。");
+        error.value = caught?.message || "快报明细保存失败。";
       } finally {
         busy.value = false;
       }
@@ -901,15 +885,14 @@ const PreviewWorkbench = {
     async function savePriceDetail() {
       if (!(await commitActiveEditor())) return;
       if (!selectedDate.value || !priceRows.value.length) return;
-      clearOperationError();
       busy.value = true;
       try {
         const rows = normalizedPriceDetailRows();
         if (hasUnsaved.value) await persistChanges();
         await putJson(`/api/business-days/${encodeURIComponent(selectedDate.value)}/supplements/price_detail`, { rows });
-        await loadPreview(selectedDate.value, { fromSave: true });
+        await loadPreview(selectedDate.value);
       } catch (caught) {
-        showSaveError(caught, "快报明细保存失败。");
+        error.value = caught?.message || "快报明细保存失败。";
       } finally {
         busy.value = false;
       }
@@ -1242,32 +1225,30 @@ const PreviewWorkbench = {
     }
     async function saveClassifiedDraft() {
       if (!(await commitActiveEditor())) return;
-      clearOperationError();
       try {
         const data = classifiedSaveData(false);
         if (hasUnsaved.value) await persistChanges();
         await putJson(`/api/business-days/${encodeURIComponent(selectedDate.value)}/supplements/classified_sales`, data);
-        await loadPreview(selectedDate.value, { fromSave: true });
+        await loadPreview(selectedDate.value);
         successNotice.value = "分类明细已暂存，尚未确认；正式报表不采用本草稿。";
-      } catch (caught) { showSaveError(caught, "暂存失败。"); }
+      } catch (caught) { error.value = caught?.message || "暂存失败。"; }
     }
     async function saveClassifiedCaliber() {
       if (!(await commitActiveEditor()) || !selectedDate.value) return;
-      clearOperationError();
+      error.value = "";
       try {
         const data = classifiedSaveData(true);
         if (!window.confirm("确认逐行核对分类明细并采用到报表？存在渠道差异时，将保留填写的业务原因。")) return;
         busy.value = true;
         if (hasUnsaved.value) await persistChanges();
         await putJson(`/api/business-days/${encodeURIComponent(selectedDate.value)}/supplements/classified_sales`, data);
-        await loadPreview(selectedDate.value, { fromSave: true });
+        await loadPreview(selectedDate.value);
         successNotice.value = "分类收款明细已确认保存；需重新生成 Excel。";
-      } catch (caught) { showSaveError(caught, "分类收款明细保存失败。"); }
+      } catch (caught) { error.value = caught?.message || "分类收款明细保存失败。"; }
       finally { busy.value = false; }
     }
     async function confirmNoNonOil() {
       if (!(await commitActiveEditor())) return;
-      clearOperationError();
       const values = editableValues(["split.非油品销售."]);
       if (Object.values(values).some((value) => value !== 0)) { error.value = "非油品收款分项存在非零金额，不能确认无销售。"; return; }
       let summaryAmounts;
@@ -1279,24 +1260,24 @@ const PreviewWorkbench = {
         const zeroAmounts = { 现金: 0, 富友: 0, 易宝: 0, 会员卡: 0, 电汇: 0 };
         if (hasUnsaved.value) await persistChanges({ confirmNonOil: true, nonOilAmounts: zeroAmounts });
         else await putJson(`/api/business-days/${encodeURIComponent(selectedDate.value)}/supplements/non_oil`, { amounts: zeroAmounts, cash_amount: 0, payment_method: "分项", manual_confirmed: true });
-        await loadPreview(selectedDate.value, { fromSave: true });
+        await loadPreview(selectedDate.value);
         nonOilFormOpen.value = false;
         successNotice.value = "已人工确认本日无非油品销售。";
-      } catch (caught) { showSaveError(caught, "确认失败。"); }
+      } catch (caught) { error.value = caught?.message || "确认失败。"; }
     }
     async function clearClassifiedCaliber() {
       if (!selectedDate.value) return;
       if (!window.confirm("确定清除已保存的分类收款明细吗？清除后本表恢复为订单推导预填，需要重新逐行核对并确认。")) return;
       if (!(await guardNavigation())) return;
       busy.value = true;
-      clearOperationError();
+      error.value = "";
       try {
-        await window.PetrolStationAPI.request(`/api/business-days/${encodeURIComponent(selectedDate.value)}/supplements/classified_sales`, { method: "DELETE", headers: { "X-Station": encodeURIComponent(currentStationName()) }, fallback: "清除分类收款明细失败。" });
+        await window.PetrolStationAPI.request(`/api/business-days/${encodeURIComponent(selectedDate.value)}/supplements/classified_sales`, { method: "DELETE", fallback: "清除分类收款明细失败。" });
         generationState.value = "stale";
-        await loadPreview(selectedDate.value, { fromSave: true });
+        await loadPreview(selectedDate.value);
         successNotice.value = "已清除保存的分类收款明细，本表已恢复为订单推导预填。";
       } catch (caught) {
-        showSaveError(caught, "清除分类收款明细失败。");
+        error.value = caught?.message || "清除分类收款明细失败。";
       } finally {
         busy.value = false;
       }
@@ -1399,7 +1380,7 @@ const PreviewWorkbench = {
       body.expected_revision = Number(knownRevision ?? 0);
       const okBody = await window.PetrolStationAPI.request(url, {
         method: "PUT",
-        headers: { "Content-Type": "application/json", "X-Station": encodeURIComponent(saveContext.station) },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify(body),
         fallback: "保存补录失败。",
       });
@@ -1414,7 +1395,6 @@ const PreviewWorkbench = {
     async function persistChanges(options = {}) {
       if (!(await commitActiveEditor())) throw new Error(cellInputError.value);
       if (!selectedDate.value || !hasUnsaved.value) return;
-      clearOperationError();
       busy.value = true;
       const saveContext = captureSaveContext();
       try {
@@ -1482,7 +1462,7 @@ const PreviewWorkbench = {
             end_meter: Number(row[4]?.value),
           })).filter((row) => row.gun_no != null && Number.isFinite(row.start_meter) && Number.isFinite(row.end_meter));
           const okBody = await window.PetrolStationAPI.request(`/api/shifts/${date}/draft`, {
-            method: "PUT", headers: { "Content-Type": "application/json", "X-Station": encodeURIComponent(saveContext.station) },
+            method: "PUT", headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ payload: { gun_rows: gunRows, tank_rows: tankRows.value }, expected_revision: shiftRevision.value }),
             fallback: "油交接班表保存失败。",
           });
@@ -1516,12 +1496,7 @@ const PreviewWorkbench = {
           }
         }
       } catch (caught) {
-        if (isCurrentSaveContext(saveContext)) {
-          if (errorStage.value !== "reload") {
-            errorStage.value = "save";
-            error.value = caught?.message || "保存修改失败。";
-          }
-        }
+        if (isCurrentSaveContext(saveContext)) error.value = caught?.message || "保存修改失败。";
         throw caught;
       } finally {
         if (saveInFlight === saveContext) saveInFlight = null;
@@ -1546,7 +1521,7 @@ const PreviewWorkbench = {
     async function postReport(mode, businessDate = selectedDate.value, stationNameOverride) {
       const options = {
         method: "POST",
-        headers: { "Content-Type": "application/json", "X-Station": encodeURIComponent(stationNameOverride ?? currentStationName()) },
+        headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ business_date: businessDate, mode }),
         fallback: mode === "formal" ? "正式报表生成失败。" : "预览报表生成失败。",
       };
@@ -2415,7 +2390,6 @@ const PreviewWorkbench = {
       selectedDate.value = nextDate;
       stationName.value = nextStation;
       error.value = "";
-      errorStage.value = null;
       if (!selectedDate.value) { model.value = null; return; }
       loading.value = true;
       try {
@@ -2483,15 +2457,8 @@ const PreviewWorkbench = {
         renderBlocks();
       } catch (caught) {
         if (requestId !== previewRequestId) return;
-        if (!options.fromSave) model.value = null;
-        errorStage.value = options.fromSave ? "reload" : "load";
+        model.value = null;
         error.value = caught?.message || "无法读取预览数据。";
-        if (options.fromSave) {
-          loading.value = false;
-          await nextTick();
-          renderBlocks();
-          throw caught;
-        }
       } finally {
         if (requestId === previewRequestId) loading.value = false;
       }
@@ -2511,7 +2478,6 @@ const PreviewWorkbench = {
       model.value = null;
       loading.value = false;
       error.value = "";
-      errorStage.value = null;
       notice.value = "";
       successNotice.value = "";
       generationState.value = "loaded";

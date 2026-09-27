@@ -9,15 +9,13 @@ import webbrowser
 import sys
 from pathlib import Path
 import os
-from hashlib import sha256
 
 
 if not getattr(sys, "frozen", False):
     sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
 
-from petrol_station_app.paths import application_root, bundled_resource_dir
+from petrol_station_app.paths import application_root
 from petrol_station_app.build_info import BUILD_ID
-from petrol_station_app.static_assets import versioned_index
 
 
 def configure_windowed_logging():
@@ -92,16 +90,9 @@ def select_server_port(base_port: int, max_ports: int = 1000):
 def open_browser_when_ready(url: str) -> None:
     for _ in range(100):
         if server_ready(url):
-            webbrowser.open(browser_entry_url(url))
+            webbrowser.open(url)
             return
         time.sleep(0.1)
-
-
-def browser_entry_url(base_url: str) -> str:
-    """Use a new navigation URL whenever the bundled HTML or assets change."""
-    static_dir = bundled_resource_dir("static")
-    html = versioned_index((static_dir / "index.html").read_text(encoding="utf-8"), static_dir)
-    return f"{base_url}/?v={sha256(html.encode('utf-8')).hexdigest()[:12]}"
 
 
 if __name__ == "__main__":
@@ -110,7 +101,7 @@ if __name__ == "__main__":
         raise SystemExit(f"端口 {BASE_PORT}~{BASE_PORT + 999} 均不可用，请检查系统端口占用后重试。")
     url = f"http://127.0.0.1:{selected}"
     if already_running:
-        webbrowser.open(browser_entry_url(url))
+        webbrowser.open(url)
     else:
         threading.Thread(target=open_browser_when_ready, args=(url,), daemon=True).start()
         uvicorn.run(app, host="127.0.0.1", port=selected, access_log=False)

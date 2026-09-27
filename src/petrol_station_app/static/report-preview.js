@@ -41125,7 +41125,6 @@ ${codeFrame}` : message);
       const actionsOpen = ref(false);
       const loading = ref(false);
       const error = ref("");
-      const errorStage = ref(null);
       const formalActionPending = ref(false);
       const selectedDate = ref("");
       const stationName = ref("");
@@ -41198,15 +41197,7 @@ ${codeFrame}` : message);
         return sum + ((_a = parseAmount(nonOilAmounts.value[channel.key])) != null ? _a : 0);
       }, 0) * 100) / 100);
       const hasUnsaved = computed2(() => changes.value.length > 0 || hasFormDraft() || hasNonOilDraft.value);
-      const reportStateLabel = computed2(() => error.value ? { load: "\u6570\u636E\u8BFB\u53D6\u5931\u8D25", save: "\u4FDD\u5B58\u5931\u8D25", reload: "\u4FEE\u6539\u5DF2\u4FDD\u5B58\uFF0C\u4F46\u91CD\u65B0\u8BFB\u53D6\u5931\u8D25" }[errorStage.value] || "\u64CD\u4F5C\u5931\u8D25" : loading.value ? "\u6B63\u5728\u8BFB\u53D6" : hasUnsaved.value ? "\u6709\u672A\u4FDD\u5B58\u4FEE\u6539" : generationState.value === "generated" ? "\u5DF2\u751F\u6210\u6700\u65B0\u62A5\u8868" : generationState.value === "stale" ? "\u5DF2\u4FDD\u5B58\uFF0C\u9700\u91CD\u65B0\u751F\u6210" : "\u5DF2\u8F7D\u5165\u4FDD\u5B58\u6570\u636E");
-      function clearOperationError() {
-        error.value = "";
-        errorStage.value = null;
-      }
-      function showSaveError(caught, fallback) {
-        if (errorStage.value !== "reload" || !error.value) errorStage.value = "save";
-        error.value = (caught == null ? void 0 : caught.message) || fallback;
-      }
+      const reportStateLabel = computed2(() => error.value ? "\u6570\u636E\u8BFB\u53D6\u5931\u8D25" : loading.value ? "\u6B63\u5728\u8BFB\u53D6" : hasUnsaved.value ? "\u6709\u672A\u4FDD\u5B58\u4FEE\u6539" : generationState.value === "generated" ? "\u5DF2\u751F\u6210\u6700\u65B0\u62A5\u8868" : generationState.value === "stale" ? "\u5DF2\u4FDD\u5B58\uFF0C\u9700\u91CD\u65B0\u751F\u6210" : "\u5DF2\u8F7D\u5165\u4FDD\u5B58\u6570\u636E");
       const reportWarnings = computed2(() => {
         var _a, _b, _c;
         return [.../* @__PURE__ */ new Set([...((_a = activeReportModel.value) == null ? void 0 : _a.warnings) || [], ...((_c = (_b = activeReportModel.value) == null ? void 0 : _b.meta) == null ? void 0 : _c.warnings) || []])];
@@ -41530,7 +41521,6 @@ ${codeFrame}` : message);
       }
       async function saveNonOilFromSummary() {
         if (!await commitActiveEditor() || !selectedDate.value) return;
-        clearOperationError();
         try {
           const amounts = nonOilAmountsPayload();
           const total = Object.values(amounts).reduce((sum, value) => sum + value, 0);
@@ -41538,21 +41528,20 @@ ${codeFrame}` : message);
           await persistChanges({ nonOilAmounts: amounts });
           nonOilFormOpen.value = false;
         } catch (caught) {
-          showSaveError(caught, "\u975E\u6CB9\u54C1\u6536\u6B3E\u4FDD\u5B58\u5931\u8D25\u3002");
+          error.value = (caught == null ? void 0 : caught.message) || "\u975E\u6CB9\u54C1\u6536\u6B3E\u4FDD\u5B58\u5931\u8D25\u3002";
         }
       }
       async function confirmPaymentReview() {
         if (!selectedDate.value) return;
         if (!window.confirm("\u786E\u8BA4\u5DF2\u5BF9\u7167\u5BCC\u53CB\u5BF9\u8D26\u5355\u6838\u67E5\u6CB9\u54C1\u9500\u552E/\u4F1A\u5458\u5145\u503C\uFF0C\u4E14\u7CFB\u7EDF\u53C2\u8003\u503C\u6B63\u786E\uFF1F")) return;
         if (!await guardNavigation()) return;
-        clearOperationError();
         busy.value = true;
         try {
           await putJson(`/api/business-days/${encodeURIComponent(selectedDate.value)}/supplements/payment_review`, { confirmed_without_changes: true });
-          await loadPreview(selectedDate.value, { fromSave: true });
+          await loadPreview(selectedDate.value);
           successNotice.value = "\u5DF2\u786E\u8BA4\u73B0\u91D1\xB7\u5BCC\u53CB\u5BF9\u8D26\uFF1A\u6309\u7CFB\u7EDF\u53C2\u8003\u503C\u5165\u8D26\u3002";
         } catch (caught) {
-          showSaveError(caught, "\u5BF9\u8D26\u786E\u8BA4\u5931\u8D25\u3002");
+          error.value = (caught == null ? void 0 : caught.message) || "\u5BF9\u8D26\u786E\u8BA4\u5931\u8D25\u3002";
         } finally {
           busy.value = false;
         }
@@ -41573,7 +41562,6 @@ ${codeFrame}` : message);
         if (!await commitActiveEditor()) return;
         if (busy.value) return;
         if (!selectedDate.value) return;
-        clearOperationError();
         const date2 = encodeURIComponent(selectedDate.value);
         const existing = ((_c = (_b = (_a = payload.value) == null ? void 0 : _a.supplements) == null ? void 0 : _b.return_oil) == null ? void 0 : _c.data) || {};
         const data = __spreadValues({}, existing);
@@ -41602,7 +41590,7 @@ ${codeFrame}` : message);
           await putJson(`/api/business-days/${date2}/supplements/return_oil`, data);
           if (isCurrentSaveContext(saveContext)) await loadPreview(selectedDate.value, { fromSave: true });
         } catch (caught) {
-          if (isCurrentSaveContext(saveContext)) showSaveError(caught, "\u4FDD\u5B58\u5931\u8D25\u3002");
+          if (isCurrentSaveContext(saveContext)) error.value = (caught == null ? void 0 : caught.message) || "\u4FDD\u5B58\u5931\u8D25\u3002";
         } finally {
           if (saveInFlight === saveContext) saveInFlight = null;
           if (isCurrentSaveContext(saveContext)) busy.value = false;
@@ -41704,7 +41692,6 @@ ${codeFrame}` : message);
         if (!await commitActiveEditor()) return;
         if (busy.value) return;
         if (!selectedDate.value) return;
-        clearOperationError();
         if (hasUnsaved.value) {
           try {
             await persistChanges();
@@ -41727,14 +41714,14 @@ ${codeFrame}` : message);
           saveInFlight = saveContext;
           const okBody = await window.PetrolStationAPI.request(`/api/shifts/${encodeURIComponent(selectedDate.value)}/draft`, {
             method: "PUT",
-            headers: { "Content-Type": "application/json", "X-Station": encodeURIComponent(saveContext.station) },
+            headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ payload: { tank_rows: rows2 }, expected_revision: shiftRevision.value }),
             fallback: "\u6CB9\u7F50\u5E93\u5B58\u4FDD\u5B58\u5931\u8D25\u3002"
           });
           if ((okBody == null ? void 0 : okBody.revision) !== void 0 && isCurrentSaveContext(saveContext)) shiftRevision.value = okBody.revision;
           if (isCurrentSaveContext(saveContext)) await loadPreview(selectedDate.value, { fromSave: true });
         } catch (caught) {
-          if (isCurrentSaveContext(saveContext)) showSaveError(caught, "\u6CB9\u7F50\u5E93\u5B58\u4FDD\u5B58\u5931\u8D25\u3002");
+          if (isCurrentSaveContext(saveContext)) error.value = (caught == null ? void 0 : caught.message) || "\u6CB9\u7F50\u5E93\u5B58\u4FDD\u5B58\u5931\u8D25\u3002";
         } finally {
           if (saveInFlight === saveContext) saveInFlight = null;
           if (isCurrentSaveContext(saveContext)) busy.value = false;
@@ -41771,13 +41758,12 @@ ${codeFrame}` : message);
       async function saveTodayPriceDetail() {
         if (!await commitActiveEditor()) return;
         if (!selectedDate.value || !priceRows.value.length) return;
-        clearOperationError();
         busy.value = true;
         try {
           const rows2 = normalizedPriceDetailRows();
           await window.PetrolStationAPI.request(`/api/business-days/${encodeURIComponent(selectedDate.value)}/supplements/price_detail`, {
             method: "PUT",
-            headers: { "Content-Type": "application/json", "X-Station": encodeURIComponent(currentStationName()) },
+            headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               data: { rows: rows2 },
               recorded_by: priceDetailRecordedBy.value.trim() || "\u4ECA\u65E5\u5DE5\u4F5C",
@@ -41785,10 +41771,10 @@ ${codeFrame}` : message);
             }),
             fallback: "\u5FEB\u62A5\u660E\u7EC6\u4FDD\u5B58\u5931\u8D25\u3002"
           });
-          await loadPreview(selectedDate.value, { fromSave: true });
+          await loadPreview(selectedDate.value);
           successNotice.value = "\u5FEB\u62A5\u660E\u7EC6\u5DF2\u4FDD\u5B58\uFF1B\u9500\u552E\u65E5\u62A5\u5DF2\u6539\u7528\u4ECA\u65E5\u73ED\u7ED3\u5F55\u5165\u53E3\u5F84\u3002";
         } catch (caught) {
-          showSaveError(caught, "\u5FEB\u62A5\u660E\u7EC6\u4FDD\u5B58\u5931\u8D25\u3002");
+          error.value = (caught == null ? void 0 : caught.message) || "\u5FEB\u62A5\u660E\u7EC6\u4FDD\u5B58\u5931\u8D25\u3002";
         } finally {
           busy.value = false;
         }
@@ -41796,15 +41782,14 @@ ${codeFrame}` : message);
       async function savePriceDetail() {
         if (!await commitActiveEditor()) return;
         if (!selectedDate.value || !priceRows.value.length) return;
-        clearOperationError();
         busy.value = true;
         try {
           const rows2 = normalizedPriceDetailRows();
           if (hasUnsaved.value) await persistChanges();
           await putJson(`/api/business-days/${encodeURIComponent(selectedDate.value)}/supplements/price_detail`, { rows: rows2 });
-          await loadPreview(selectedDate.value, { fromSave: true });
+          await loadPreview(selectedDate.value);
         } catch (caught) {
-          showSaveError(caught, "\u5FEB\u62A5\u660E\u7EC6\u4FDD\u5B58\u5931\u8D25\u3002");
+          error.value = (caught == null ? void 0 : caught.message) || "\u5FEB\u62A5\u660E\u7EC6\u4FDD\u5B58\u5931\u8D25\u3002";
         } finally {
           busy.value = false;
         }
@@ -42204,37 +42189,35 @@ ${codeFrame}` : message);
       }
       async function saveClassifiedDraft() {
         if (!await commitActiveEditor()) return;
-        clearOperationError();
         try {
           const data = classifiedSaveData(false);
           if (hasUnsaved.value) await persistChanges();
           await putJson(`/api/business-days/${encodeURIComponent(selectedDate.value)}/supplements/classified_sales`, data);
-          await loadPreview(selectedDate.value, { fromSave: true });
+          await loadPreview(selectedDate.value);
           successNotice.value = "\u5206\u7C7B\u660E\u7EC6\u5DF2\u6682\u5B58\uFF0C\u5C1A\u672A\u786E\u8BA4\uFF1B\u6B63\u5F0F\u62A5\u8868\u4E0D\u91C7\u7528\u672C\u8349\u7A3F\u3002";
         } catch (caught) {
-          showSaveError(caught, "\u6682\u5B58\u5931\u8D25\u3002");
+          error.value = (caught == null ? void 0 : caught.message) || "\u6682\u5B58\u5931\u8D25\u3002";
         }
       }
       async function saveClassifiedCaliber() {
         if (!await commitActiveEditor() || !selectedDate.value) return;
-        clearOperationError();
+        error.value = "";
         try {
           const data = classifiedSaveData(true);
           if (!window.confirm("\u786E\u8BA4\u9010\u884C\u6838\u5BF9\u5206\u7C7B\u660E\u7EC6\u5E76\u91C7\u7528\u5230\u62A5\u8868\uFF1F\u5B58\u5728\u6E20\u9053\u5DEE\u5F02\u65F6\uFF0C\u5C06\u4FDD\u7559\u586B\u5199\u7684\u4E1A\u52A1\u539F\u56E0\u3002")) return;
           busy.value = true;
           if (hasUnsaved.value) await persistChanges();
           await putJson(`/api/business-days/${encodeURIComponent(selectedDate.value)}/supplements/classified_sales`, data);
-          await loadPreview(selectedDate.value, { fromSave: true });
+          await loadPreview(selectedDate.value);
           successNotice.value = "\u5206\u7C7B\u6536\u6B3E\u660E\u7EC6\u5DF2\u786E\u8BA4\u4FDD\u5B58\uFF1B\u9700\u91CD\u65B0\u751F\u6210 Excel\u3002";
         } catch (caught) {
-          showSaveError(caught, "\u5206\u7C7B\u6536\u6B3E\u660E\u7EC6\u4FDD\u5B58\u5931\u8D25\u3002");
+          error.value = (caught == null ? void 0 : caught.message) || "\u5206\u7C7B\u6536\u6B3E\u660E\u7EC6\u4FDD\u5B58\u5931\u8D25\u3002";
         } finally {
           busy.value = false;
         }
       }
       async function confirmNoNonOil() {
         if (!await commitActiveEditor()) return;
-        clearOperationError();
         const values = editableValues(["split.\u975E\u6CB9\u54C1\u9500\u552E."]);
         if (Object.values(values).some((value) => value !== 0)) {
           error.value = "\u975E\u6CB9\u54C1\u6536\u6B3E\u5206\u9879\u5B58\u5728\u975E\u96F6\u91D1\u989D\uFF0C\u4E0D\u80FD\u786E\u8BA4\u65E0\u9500\u552E\u3002";
@@ -42256,11 +42239,11 @@ ${codeFrame}` : message);
           const zeroAmounts = { \u73B0\u91D1: 0, \u5BCC\u53CB: 0, \u6613\u5B9D: 0, \u4F1A\u5458\u5361: 0, \u7535\u6C47: 0 };
           if (hasUnsaved.value) await persistChanges({ confirmNonOil: true, nonOilAmounts: zeroAmounts });
           else await putJson(`/api/business-days/${encodeURIComponent(selectedDate.value)}/supplements/non_oil`, { amounts: zeroAmounts, cash_amount: 0, payment_method: "\u5206\u9879", manual_confirmed: true });
-          await loadPreview(selectedDate.value, { fromSave: true });
+          await loadPreview(selectedDate.value);
           nonOilFormOpen.value = false;
           successNotice.value = "\u5DF2\u4EBA\u5DE5\u786E\u8BA4\u672C\u65E5\u65E0\u975E\u6CB9\u54C1\u9500\u552E\u3002";
         } catch (caught) {
-          showSaveError(caught, "\u786E\u8BA4\u5931\u8D25\u3002");
+          error.value = (caught == null ? void 0 : caught.message) || "\u786E\u8BA4\u5931\u8D25\u3002";
         }
       }
       async function clearClassifiedCaliber() {
@@ -42268,14 +42251,14 @@ ${codeFrame}` : message);
         if (!window.confirm("\u786E\u5B9A\u6E05\u9664\u5DF2\u4FDD\u5B58\u7684\u5206\u7C7B\u6536\u6B3E\u660E\u7EC6\u5417\uFF1F\u6E05\u9664\u540E\u672C\u8868\u6062\u590D\u4E3A\u8BA2\u5355\u63A8\u5BFC\u9884\u586B\uFF0C\u9700\u8981\u91CD\u65B0\u9010\u884C\u6838\u5BF9\u5E76\u786E\u8BA4\u3002")) return;
         if (!await guardNavigation()) return;
         busy.value = true;
-        clearOperationError();
+        error.value = "";
         try {
-          await window.PetrolStationAPI.request(`/api/business-days/${encodeURIComponent(selectedDate.value)}/supplements/classified_sales`, { method: "DELETE", headers: { "X-Station": encodeURIComponent(currentStationName()) }, fallback: "\u6E05\u9664\u5206\u7C7B\u6536\u6B3E\u660E\u7EC6\u5931\u8D25\u3002" });
+          await window.PetrolStationAPI.request(`/api/business-days/${encodeURIComponent(selectedDate.value)}/supplements/classified_sales`, { method: "DELETE", fallback: "\u6E05\u9664\u5206\u7C7B\u6536\u6B3E\u660E\u7EC6\u5931\u8D25\u3002" });
           generationState.value = "stale";
-          await loadPreview(selectedDate.value, { fromSave: true });
+          await loadPreview(selectedDate.value);
           successNotice.value = "\u5DF2\u6E05\u9664\u4FDD\u5B58\u7684\u5206\u7C7B\u6536\u6B3E\u660E\u7EC6\uFF0C\u672C\u8868\u5DF2\u6062\u590D\u4E3A\u8BA2\u5355\u63A8\u5BFC\u9884\u586B\u3002";
         } catch (caught) {
-          showSaveError(caught, "\u6E05\u9664\u5206\u7C7B\u6536\u6B3E\u660E\u7EC6\u5931\u8D25\u3002");
+          error.value = (caught == null ? void 0 : caught.message) || "\u6E05\u9664\u5206\u7C7B\u6536\u6B3E\u660E\u7EC6\u5931\u8D25\u3002";
         } finally {
           busy.value = false;
         }
@@ -42394,7 +42377,7 @@ ${codeFrame}` : message);
         body.expected_revision = Number(knownRevision != null ? knownRevision : 0);
         const okBody = await window.PetrolStationAPI.request(url, {
           method: "PUT",
-          headers: { "Content-Type": "application/json", "X-Station": encodeURIComponent(saveContext.station) },
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify(body),
           fallback: "\u4FDD\u5B58\u8865\u5F55\u5931\u8D25\u3002"
         });
@@ -42409,7 +42392,6 @@ ${codeFrame}` : message);
         var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l;
         if (!await commitActiveEditor()) throw new Error(cellInputError.value);
         if (!selectedDate.value || !hasUnsaved.value) return;
-        clearOperationError();
         busy.value = true;
         const saveContext = captureSaveContext();
         try {
@@ -42481,7 +42463,7 @@ ${codeFrame}` : message);
             }).filter((row) => row.gun_no != null && Number.isFinite(row.start_meter) && Number.isFinite(row.end_meter));
             const okBody = await window.PetrolStationAPI.request(`/api/shifts/${date2}/draft`, {
               method: "PUT",
-              headers: { "Content-Type": "application/json", "X-Station": encodeURIComponent(saveContext.station) },
+              headers: { "Content-Type": "application/json" },
               body: JSON.stringify({ payload: { gun_rows: gunRows, tank_rows: tankRows.value }, expected_revision: shiftRevision.value }),
               fallback: "\u6CB9\u4EA4\u63A5\u73ED\u8868\u4FDD\u5B58\u5931\u8D25\u3002"
             });
@@ -42517,12 +42499,7 @@ ${codeFrame}` : message);
             }
           }
         } catch (caught) {
-          if (isCurrentSaveContext(saveContext)) {
-            if (errorStage.value !== "reload") {
-              errorStage.value = "save";
-              error.value = (caught == null ? void 0 : caught.message) || "\u4FDD\u5B58\u4FEE\u6539\u5931\u8D25\u3002";
-            }
-          }
+          if (isCurrentSaveContext(saveContext)) error.value = (caught == null ? void 0 : caught.message) || "\u4FDD\u5B58\u4FEE\u6539\u5931\u8D25\u3002";
           throw caught;
         } finally {
           if (saveInFlight === saveContext) saveInFlight = null;
@@ -42545,7 +42522,7 @@ ${codeFrame}` : message);
       async function postReport(mode, businessDate = selectedDate.value, stationNameOverride) {
         const options = {
           method: "POST",
-          headers: { "Content-Type": "application/json", "X-Station": encodeURIComponent(stationNameOverride != null ? stationNameOverride : currentStationName()) },
+          headers: { "Content-Type": "application/json" },
           body: JSON.stringify({ business_date: businessDate, mode }),
           fallback: mode === "formal" ? "\u6B63\u5F0F\u62A5\u8868\u751F\u6210\u5931\u8D25\u3002" : "\u9884\u89C8\u62A5\u8868\u751F\u6210\u5931\u8D25\u3002"
         };
@@ -43469,7 +43446,6 @@ ${codeFrame}` : message);
         selectedDate.value = nextDate;
         stationName.value = nextStation;
         error.value = "";
-        errorStage.value = null;
         if (!selectedDate.value) {
           model.value = null;
           return;
@@ -43538,15 +43514,8 @@ ${codeFrame}` : message);
           renderBlocks();
         } catch (caught) {
           if (requestId !== previewRequestId) return;
-          if (!options.fromSave) model.value = null;
-          errorStage.value = options.fromSave ? "reload" : "load";
+          model.value = null;
           error.value = (caught == null ? void 0 : caught.message) || "\u65E0\u6CD5\u8BFB\u53D6\u9884\u89C8\u6570\u636E\u3002";
-          if (options.fromSave) {
-            loading.value = false;
-            await nextTick();
-            renderBlocks();
-            throw caught;
-          }
         } finally {
           if (requestId === previewRequestId) loading.value = false;
         }
@@ -43564,7 +43533,6 @@ ${codeFrame}` : message);
         model.value = null;
         loading.value = false;
         error.value = "";
-        errorStage.value = null;
         notice.value = "";
         successNotice.value = "";
         generationState.value = "loaded";

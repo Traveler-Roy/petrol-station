@@ -529,8 +529,8 @@ def test_help_view_teaches_the_five_step_workday():
     source = (STATIC.parents[2] / "frontend" / "help-page.js").read_text(encoding="utf-8")
     help_view = html.split('data-view="help"')[1].split("</section>", 1)[0]
     assert 'id="help-app"' in help_view
-    assert re.search(r'src="/vue-runtime\.js\?v=[a-f0-9]{12}"', html)
-    assert re.search(r'src="/help-page\.js\?v=[a-f0-9]{12}"', html)
+    assert 'src="/vue-runtime.js?v=20260916-vue-runtime1"' in html
+    assert 'src="/help-page.js?v=20260914-vue-help1"' in html
     assert "createApp(HelpPage).mount(mount)" in source
     for text in ["上传订单", "上传班报", "核对差异", "确认结果", "生成报表", "业务日"]:
         assert text in source
@@ -883,8 +883,8 @@ def test_analytics_current_day_summary_uses_vue_without_duplicating_overview_req
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     js = (STATIC / "app.js").read_text(encoding="utf-8")
     source = (STATIC.parents[2] / "frontend" / "analytics-today-summary.js").read_text(encoding="utf-8")
-    assert re.search(r'src="/analytics-today-summary\.js\?v=[a-f0-9]{12}"', html)
-    assert html.index('/vue-runtime.js?v=') < html.index('/analytics-today-summary.js?v=')
+    assert 'src="/analytics-today-summary.js?v=20260914-vue-analytics1"' in html
+    assert html.index('/vue-runtime.js?v=20260916-vue-runtime1') < html.index('/analytics-today-summary.js?v=20260914-vue-analytics1')
     assert "createApp(AnalyticsTodaySummary).mount(mount)" in source
     assert "window.PetrolAnalyticsToday" in source
     assert "fetch(" not in source
@@ -895,8 +895,8 @@ def test_analytics_rolling_summary_uses_vue_without_duplicating_overview_request
     html = (STATIC / "index.html").read_text(encoding="utf-8")
     js = (STATIC / "app.js").read_text(encoding="utf-8")
     source = (STATIC.parents[2] / "frontend" / "analytics-rolling-summary.js").read_text(encoding="utf-8")
-    assert re.search(r'src="/analytics-rolling-summary\.js\?v=[a-f0-9]{12}"', html)
-    assert html.index('/vue-runtime.js?v=') < html.index('/analytics-rolling-summary.js?v=')
+    assert 'src="/analytics-rolling-summary.js?v=20260914-vue-analytics2"' in html
+    assert html.index('/vue-runtime.js?v=20260916-vue-runtime1') < html.index('/analytics-rolling-summary.js?v=20260914-vue-analytics2')
     assert "createApp(AnalyticsRollingSummary).mount(mount)" in source
     assert "window.PetrolAnalyticsRolling" in source
     assert "fetch(" not in source
@@ -908,7 +908,7 @@ def test_analytics_trend_details_use_vue_with_a_native_presentation_model():
     js = (STATIC / "app.js").read_text(encoding="utf-8")
     source = (STATIC.parents[2] / "frontend" / "analytics-trend-details.js").read_text(encoding="utf-8")
     assert 'id="analytics-trend-details-app"' in html
-    assert re.search(r'src="/analytics-trend-details\.js\?v=[a-f0-9]{12}"', html)
+    assert 'src="/analytics-trend-details.js?v=20260915-vue-analytics3"' in html
     assert "createApp(AnalyticsTrendDetails).mount(mount)" in source
     assert "fetch(" not in source
     assert "function analyticsTrendSummaryItems" in js
@@ -1533,14 +1533,16 @@ def test_settings_view_manages_stations_with_counts_and_delete_protection():
 
 
 def test_static_assets_bump_cache_buster_for_report_preview():
-    from hashlib import sha256
-    import re
-
     html = (STATIC / "index.html").read_text(encoding="utf-8")
-    references = re.findall(r'(?:src|href)="(/[\w./-]+\.(?:js|css))\?v=([a-f0-9]{12})"', html)
-    assert len(references) > 30
-    for asset_path, version in references:
-        assert version == sha256((STATIC / asset_path.lstrip("/")).read_bytes()).hexdigest()[:12]
+    assert html.count("v=20260905-audit-remediation1") == 1
+    assert 'href="/styles.css?v=20260925-lookup-detail-jump1"' in html
+    assert 'src="/report-preview.js?v=20260925-row-guard-report-caliber2"' in html
+    assert 'src="/global-navigation.js?v=20260925-responsive-topbar1"' in html
+    assert 'src="/supplement-editor.js?v=20260925-row-guard-report-caliber2"' in html
+    assert 'src="/completed-report-list.js?v=20260925-layout-fix1"' in html
+    assert html.count("v=20260914-customer-ops2") == 1
+    assert 'src="/customer-lookup-results.js?v=20260925-lookup-detail-jump1"' in html
+    assert 'src="/app.js?v=20260925-lookup-detail-jump1"' in html
 
 
 def test_report_preview_table_ref_does_not_dereference_stale_active_block():

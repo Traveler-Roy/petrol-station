@@ -25,15 +25,16 @@ node --test tests/test_workflow_state_ui.mjs tests/test_smart_import_ui.mjs test
 
 ## 交付构建
 
-现行交付物是 Windows x64 安装程序（Inno Setup），要求 Windows 10 及以上。构建必须在 Windows 上执行，输出目录由环境变量 `PETROL_DELIVERY_DIR` 控制，缺省为项目内 `deliverable/`：
+现行交付物有两类：Windows x64 安装程序（Inno Setup，要求 Windows 10 及以上）和 Win7 x86 解压包（在 Windows 主机用 Python 3.8 x86 构建）。构建必须在 Windows 上执行，输出目录由环境变量 `PETROL_DELIVERY_DIR` 控制，缺省为项目内 `deliverable/`：
 
 ```powershell
 # PowerShell 示例：把输出直接放到 Windows 桌面
 $env:PETROL_DELIVERY_DIR = "$env:USERPROFILE\Desktop\petrol-delivery"
 python build_exe.py                            # x64 onedir 文件夹 + PetrolStationApp.zip
 powershell -File tools\build_inno_installer.ps1   # Inno Setup 6 → PetrolStationApp-Setup-<版本>.exe
+python tools\build_win7_local_output.py        # Win7 x86 版（UNC 工作区方式）
 ```
 
-成品身份与验收状态以 [发布与验收索引](docs/发布与验收索引.md) 登记为准。Win7 x86 构建脚本（`tools\build_win7_x86.ps1` 等）是历史交付线，脚本保留但不再作为交付方式。
+成品身份与验收状态以 [发布与验收索引](docs/发布与验收索引.md) 登记为准；两条交付线分别构建、分别登记。
 
-客户运行目录、原始资料、临时环境、构建物不纳入 Git。当前成品已打包（3.0.0-test.2 安装程序），维护改动不自动重新打包。
+客户运行目录、原始资料、临时环境、构建物不纳入 Git。当前 Windows x64 成品已打包为 3.0.0-test.3；身份和验证记录见[发布与验收索引](docs/发布与验收索引.md)。后续维护改动不自动重新打包。

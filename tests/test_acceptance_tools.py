@@ -296,3 +296,25 @@ def test_verify_release_v3_rejects_missing_installer(tmp_path, monkeypatch):
     assert result["status"] == "fail"
     failed = [check["name"] for check in result["checks"] if not check["passed"]]
     assert failed == ["installer_sha256", "installer_bytes"]
+
+
+def test_win7_manifest_remains_registered_for_the_restored_line():
+    manifest = json.loads((ROOT / "docs/releases/win7-x86-20260905-audit-remediation1.json").read_text())
+    assert len(manifest["source_snapshot_commit"]) == 40
+    assert len(manifest["business_source_commit"]) == 40
+    assert len(manifest["artifact"]["sha256"]) == 64
+    assert manifest["artifact"]["bytes"] == 29129356
+    assert set(manifest["dependency_files"]) == {"requirements.txt", "requirements-win7-x86.txt", "package.json", "package-lock.json"}
+    assert all(len(value) == 64 for value in manifest["dependency_files"].values())
+
+
+def test_win7_harness_never_terminates_by_image_name():
+    source = (ROOT / "tools/accept_win7.ps1").read_text()
+    assert "taskkill /PID" in source
+    assert "taskkill /f /im" not in source.lower()
+    assert "ExecutablePath -eq $LocalExe" in source
+    assert "GetActiveTcpListeners" in source
+    assert "Hash-File $Exe" in source
+    assert "Copy-Item -LiteralPath $SourceDir -Destination $LocalAppDir -Recurse" in source
+    assert "Split-Path -Parent $Exe" in source
+    assert "$Home =" not in source
