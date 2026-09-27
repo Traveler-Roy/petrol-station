@@ -919,6 +919,7 @@ const PreviewWorkbench = {
         derived(0, "money", "渠道升数×单价"),
       ];
     }
+    const addedClassifiedRows = new WeakSet();
     function markClassifiedStructureChange(label) {
       const key = "classified.structure";
       const entry = { key, label: "分类收款明细 · 价档行", before: "原表结构", after: label };
@@ -929,7 +930,7 @@ const PreviewWorkbench = {
     function classifiedGridRecord(row, rowIndex, totalIndex) {
       const record = {
         id: rowId(row), __rowIndex: rowIndex, __total: rowIndex === totalIndex,
-        __descriptors: row, __groups: {},
+        __descriptors: row, __groups: {}, __added: addedClassifiedRows.has(row),
       };
       row.forEach((cell, colIndex) => { record[`c${colIndex}`] = cell.value; });
       return record;
@@ -978,6 +979,9 @@ const PreviewWorkbench = {
         if (record.__total) return;
         const element = classifiedRowHeaderElement(rowComponent);
         if (!element) return;
+        element.classList.toggle("preview-added-row-header", Boolean(record.__added));
+        if (record.__added) element.title = "新增行";
+        else element.removeAttribute("title");
         const rowIndex = record.__rowIndex;
         const insertButton = element.querySelector(".preview-row-insert-button");
         const removeButton = element.querySelector(".preview-row-remove-button");
@@ -1030,6 +1034,7 @@ const PreviewWorkbench = {
           __total: record.__total,
           __descriptors: record.__descriptors,
           __groups: record.__groups,
+          __added: record.__added,
         }) : Promise.resolve();
       });
       await Promise.all(updates);
@@ -1099,6 +1104,8 @@ const PreviewWorkbench = {
       const block = payload.value?.handover?.classified_block;
       const table = block && gridInstances.get(block.title);
       if (!block || !table) return;
+      const scrollHolder = table.element?.querySelector?.(".tabulator-tableholder");
+      const horizontalScroll = scrollHolder?.scrollLeft;
       const afterRow = Number.isInteger(rowIndex) && rowIndex >= 0 && rowIndex < block.rows.length
         ? rowIndex
         : block.rows.length - 1;
@@ -1111,6 +1118,7 @@ const PreviewWorkbench = {
         // Use the row as exposed by the reactive block array so its WeakMap ID
         // matches the descriptor identity used again by later delete operations.
         insertedRow = block.rows[insertIndex];
+        addedClassifiedRows.add(insertedRow);
         const referenceData = block.rows[insertIndex + 1] || block.total_row;
         const referenceRow = referenceData
           ? table.getRows().find((item) => item.getData()?.id === rowId(referenceData))
@@ -1135,6 +1143,8 @@ const PreviewWorkbench = {
         await addedComponent.scrollTo("nearest", false);
         requireClassifiedRowInGrid(table, addedComponent, "新行未出现在表格中。");
         focusClassifiedGrid(table, insertIndex);
+        const currentHolder = table.element?.querySelector?.(".tabulator-tableholder");
+        if (currentHolder && horizontalScroll != null) currentHolder.scrollLeft = horizontalScroll;
         return { completed: true, kind: "add" };
       } catch (locationError) {
         return { completed: true, kind: "add", locationError };
@@ -1148,6 +1158,8 @@ const PreviewWorkbench = {
       const block = payload.value?.handover?.classified_block;
       const table = block && gridInstances.get(block.title);
       if (!block || !table || row < 0 || row >= block.rows.length) return;
+      const scrollHolder = table.element?.querySelector?.(".tabulator-tableholder");
+      const horizontalScroll = scrollHolder?.scrollLeft;
       if (block.rows.length <= 1) { error.value = "分类收款明细至少需要保留一行。"; return; }
       if (!(await commitActiveEditor())) return;
       const snapshot = captureClassifiedStructure(block);
@@ -1175,6 +1187,8 @@ const PreviewWorkbench = {
         requireClassifiedRowInGrid(table, adjacentComponent, "相邻行未出现在表格中。");
         selectGridRow(table, nextSelected);
         focusClassifiedGrid(table, nextSelected);
+        const currentHolder = table.element?.querySelector?.(".tabulator-tableholder");
+        if (currentHolder && horizontalScroll != null) currentHolder.scrollLeft = horizontalScroll;
         return { completed: true, kind: "remove" };
       } catch (locationError) {
         return { completed: true, kind: "remove", locationError };
@@ -1885,6 +1899,7 @@ const PreviewWorkbench = {
       const hasGroupedRows = groupMetadata.size > 0;
       container.classList.toggle("preview-grid-wide", isWideBlock);
       container.classList.toggle("preview-grid-grouped", hasGroupedRows);
+      container.classList.toggle("preview-grid-classified", isClassifiedBlock);
       container.style.setProperty("--preview-grid-row-height", `${tableRowHeight}px`);
       const data = cells.map((row, rowIndex) => {
         const record = { id: rowId(row), __rowIndex: rowIndex, __total: rowIndex === totalIndex, __descriptors: row, __groups: {} };
@@ -1908,7 +1923,7 @@ const PreviewWorkbench = {
         const { descriptor, row, col, record } = descriptorFor(cell);
         const element = cell.getElement();
         clearCellStateClasses(element);
-        cellClass(descriptor, row === totalIndex ? -1 : row).split(" ").filter(Boolean).forEach((name) => element.classList.add(name));
+        cellClass(descriptor, row === totalIndex ? -1 : row).split(" ").filter((name) => name && !(record.__added && name === "preview-dirty-cell")).forEach((name) => element.classList.add(name));
         const group = record.__groups?.[`c${col}`];
         if (group) element.classList.add(group.role === "first" ? "preview-group-first" : "preview-group-continuation");
         const editableHint = descriptor.editable && group?.role !== "continuation" ? "；可编辑，输入后按 Enter 确认" : "；系统派生值，只读";
@@ -2031,8 +2046,9 @@ const PreviewWorkbench = {
         }
         const group = record.__groups?.[`c${col}`];
         const affectedRows = group?.role === "first" ? group.rowIndexes : [row];
+        const currentRows = [...(block.rows || []), ...(block.total_row ? [block.total_row] : [])];
         affectedRows.forEach((rowIndex) => {
-          const affected = cells[rowIndex]?.[col];
+          const affected = currentRows[rowIndex]?.[col];
           if (!affected?.editable) return;
           const affectedWasPending = Boolean(affected.pending);
           affected.value = parsed;
@@ -2135,6 +2151,9 @@ const PreviewWorkbench = {
         const row = record.__rowIndex;
         const element = cell.getElement();
         element.classList.add("preview-insert-row-header");
+        element.classList.toggle("preview-added-row-header", Boolean(record.__added));
+        if (record.__added) element.title = "新增行";
+        else element.removeAttribute("title");
         if (record.__total) {
           element.classList.add("preview-insert-row-total");
           element.setAttribute("aria-label", "合计行");
@@ -2240,6 +2259,7 @@ const PreviewWorkbench = {
       const table = new Tabulator(container, {
         data,
         columns,
+        ...(isClassifiedBlock ? { minHeight: 0, maxHeight: "clamp(260px, calc(100vh - 360px), 640px)" } : {}),
         index: "id",
         layout: "fitColumns",
         ...(hasGroupedRows ? { rowHeight: tableRowHeight } : {}),
@@ -2278,6 +2298,7 @@ const PreviewWorkbench = {
         } : false,
         rowFormatter(rowComponent) {
           rowComponent.getElement().classList.toggle("preview-grid-total-row", Boolean(rowComponent.getData().__total));
+          rowComponent.getElement().classList.toggle("preview-grid-added-row", Boolean(rowComponent.getData().__added));
         },
       });
       table.on("rowClick", (event, rowComponent) => {

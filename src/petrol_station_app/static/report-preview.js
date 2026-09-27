@@ -41839,6 +41839,7 @@ ${codeFrame}` : message);
           derived(0, "money", "\u6E20\u9053\u5347\u6570\xD7\u5355\u4EF7")
         ];
       }
+      const addedClassifiedRows = /* @__PURE__ */ new WeakSet();
       function markClassifiedStructureChange(label) {
         const key = "classified.structure";
         const entry = { key, label: "\u5206\u7C7B\u6536\u6B3E\u660E\u7EC6 \xB7 \u4EF7\u6863\u884C", before: "\u539F\u8868\u7ED3\u6784", after: label };
@@ -41852,7 +41853,8 @@ ${codeFrame}` : message);
           __rowIndex: rowIndex,
           __total: rowIndex === totalIndex,
           __descriptors: row,
-          __groups: {}
+          __groups: {},
+          __added: addedClassifiedRows.has(row)
         };
         row.forEach((cell, colIndex) => {
           record[`c${colIndex}`] = cell.value;
@@ -41904,6 +41906,9 @@ ${codeFrame}` : message);
           if (record.__total) return;
           const element = classifiedRowHeaderElement(rowComponent);
           if (!element) return;
+          element.classList.toggle("preview-added-row-header", Boolean(record.__added));
+          if (record.__added) element.title = "\u65B0\u589E\u884C";
+          else element.removeAttribute("title");
           const rowIndex = record.__rowIndex;
           const insertButton = element.querySelector(".preview-row-insert-button");
           const removeButton = element.querySelector(".preview-row-remove-button");
@@ -41969,7 +41974,8 @@ ${codeFrame}` : message);
             __rowIndex: record.__rowIndex,
             __total: record.__total,
             __descriptors: record.__descriptors,
-            __groups: record.__groups
+            __groups: record.__groups,
+            __added: record.__added
           }) : Promise.resolve();
         });
         await Promise.all(updates);
@@ -42040,10 +42046,12 @@ ${codeFrame}` : message);
         }
       }
       async function insertClassifiedRowAfter(rowIndex) {
-        var _a, _b;
+        var _a, _b, _c, _d, _e, _f;
         const block = (_b = (_a = payload.value) == null ? void 0 : _a.handover) == null ? void 0 : _b.classified_block;
         const table = block && gridInstances.get(block.title);
         if (!block || !table) return;
+        const scrollHolder = (_d = (_c = table.element) == null ? void 0 : _c.querySelector) == null ? void 0 : _d.call(_c, ".tabulator-tableholder");
+        const horizontalScroll = scrollHolder == null ? void 0 : scrollHolder.scrollLeft;
         const afterRow = Number.isInteger(rowIndex) && rowIndex >= 0 && rowIndex < block.rows.length ? rowIndex : block.rows.length - 1;
         const insertIndex = afterRow + 1;
         if (!await commitActiveEditor()) return;
@@ -42052,6 +42060,7 @@ ${codeFrame}` : message);
         try {
           block.rows.splice(insertIndex, 0, classifiedRowDescriptor(`new-${++nextRowId}`));
           insertedRow = block.rows[insertIndex];
+          addedClassifiedRows.add(insertedRow);
           const referenceData = block.rows[insertIndex + 1] || block.total_row;
           const referenceRow = referenceData ? table.getRows().find((item) => {
             var _a2;
@@ -42080,6 +42089,8 @@ ${codeFrame}` : message);
           await addedComponent.scrollTo("nearest", false);
           requireClassifiedRowInGrid(table, addedComponent, "\u65B0\u884C\u672A\u51FA\u73B0\u5728\u8868\u683C\u4E2D\u3002");
           focusClassifiedGrid(table, insertIndex);
+          const currentHolder = (_f = (_e = table.element) == null ? void 0 : _e.querySelector) == null ? void 0 : _f.call(_e, ".tabulator-tableholder");
+          if (currentHolder && horizontalScroll != null) currentHolder.scrollLeft = horizontalScroll;
           return { completed: true, kind: "add" };
         } catch (locationError) {
           return { completed: true, kind: "add", locationError };
@@ -42091,10 +42102,12 @@ ${codeFrame}` : message);
         return runClassifiedRowOperation(() => insertClassifiedRowAfter(rows2.length - 1));
       }
       async function removeClassifiedRowAt(row) {
-        var _a, _b;
+        var _a, _b, _c, _d, _e, _f;
         const block = (_b = (_a = payload.value) == null ? void 0 : _a.handover) == null ? void 0 : _b.classified_block;
         const table = block && gridInstances.get(block.title);
         if (!block || !table || row < 0 || row >= block.rows.length) return;
+        const scrollHolder = (_d = (_c = table.element) == null ? void 0 : _c.querySelector) == null ? void 0 : _d.call(_c, ".tabulator-tableholder");
+        const horizontalScroll = scrollHolder == null ? void 0 : scrollHolder.scrollLeft;
         if (block.rows.length <= 1) {
           error.value = "\u5206\u7C7B\u6536\u6B3E\u660E\u7EC6\u81F3\u5C11\u9700\u8981\u4FDD\u7559\u4E00\u884C\u3002";
           return;
@@ -42128,6 +42141,8 @@ ${codeFrame}` : message);
           requireClassifiedRowInGrid(table, adjacentComponent, "\u76F8\u90BB\u884C\u672A\u51FA\u73B0\u5728\u8868\u683C\u4E2D\u3002");
           selectGridRow(table, nextSelected);
           focusClassifiedGrid(table, nextSelected);
+          const currentHolder = (_f = (_e = table.element) == null ? void 0 : _e.querySelector) == null ? void 0 : _f.call(_e, ".tabulator-tableholder");
+          if (currentHolder && horizontalScroll != null) currentHolder.scrollLeft = horizontalScroll;
           return { completed: true, kind: "remove" };
         } catch (locationError) {
           return { completed: true, kind: "remove", locationError };
@@ -42933,6 +42948,7 @@ ${codeFrame}` : message);
         const hasGroupedRows = groupMetadata.size > 0;
         container.classList.toggle("preview-grid-wide", isWideBlock);
         container.classList.toggle("preview-grid-grouped", hasGroupedRows);
+        container.classList.toggle("preview-grid-classified", isClassifiedBlock);
         container.style.setProperty("--preview-grid-row-height", `${tableRowHeight}px`);
         const data = cells.map((row, rowIndex) => {
           const record = { id: rowId(row), __rowIndex: rowIndex, __total: rowIndex === totalIndex, __descriptors: row, __groups: {} };
@@ -42957,7 +42973,7 @@ ${codeFrame}` : message);
           const { descriptor, row, col, record } = descriptorFor(cell);
           const element = cell.getElement();
           clearCellStateClasses(element);
-          cellClass(descriptor, row === totalIndex ? -1 : row).split(" ").filter(Boolean).forEach((name) => element.classList.add(name));
+          cellClass(descriptor, row === totalIndex ? -1 : row).split(" ").filter((name) => name && !(record.__added && name === "preview-dirty-cell")).forEach((name) => element.classList.add(name));
           const group = (_a2 = record.__groups) == null ? void 0 : _a2[`c${col}`];
           if (group) element.classList.add(group.role === "first" ? "preview-group-first" : "preview-group-continuation");
           const editableHint = descriptor.editable && (group == null ? void 0 : group.role) !== "continuation" ? "\uFF1B\u53EF\u7F16\u8F91\uFF0C\u8F93\u5165\u540E\u6309 Enter \u786E\u8BA4" : "\uFF1B\u7CFB\u7EDF\u6D3E\u751F\u503C\uFF0C\u53EA\u8BFB";
@@ -43068,9 +43084,10 @@ ${codeFrame}` : message);
           }
           const group = (_a2 = record.__groups) == null ? void 0 : _a2[`c${col}`];
           const affectedRows = (group == null ? void 0 : group.role) === "first" ? group.rowIndexes : [row];
+          const currentRows = [...block.rows || [], ...block.total_row ? [block.total_row] : []];
           affectedRows.forEach((rowIndex) => {
             var _a3;
-            const affected = (_a3 = cells[rowIndex]) == null ? void 0 : _a3[col];
+            const affected = (_a3 = currentRows[rowIndex]) == null ? void 0 : _a3[col];
             if (!(affected == null ? void 0 : affected.editable)) return;
             const affectedWasPending = Boolean(affected.pending);
             affected.value = parsed;
@@ -43177,6 +43194,9 @@ ${codeFrame}` : message);
           const row = record.__rowIndex;
           const element = cell.getElement();
           element.classList.add("preview-insert-row-header");
+          element.classList.toggle("preview-added-row-header", Boolean(record.__added));
+          if (record.__added) element.title = "\u65B0\u589E\u884C";
+          else element.removeAttribute("title");
           if (record.__total) {
             element.classList.add("preview-insert-row-total");
             element.setAttribute("aria-label", "\u5408\u8BA1\u884C");
@@ -43279,12 +43299,13 @@ ${codeFrame}` : message);
             cellEdited
           };
         });
-        const table = new TabulatorFull$1(container, __spreadProps(__spreadValues({
+        const table = new TabulatorFull$1(container, __spreadProps(__spreadValues(__spreadProps(__spreadValues({
           data,
-          columns,
+          columns
+        }, isClassifiedBlock ? { minHeight: 0, maxHeight: "clamp(260px, calc(100vh - 360px), 640px)" } : {}), {
           index: "id",
           layout: "fitColumns"
-        }, hasGroupedRows ? { rowHeight: tableRowHeight } : {}), {
+        }), hasGroupedRows ? { rowHeight: tableRowHeight } : {}), {
           // Tabulator's basic renderer clears the scrollable body for row API
           // updates; its virtual renderer keeps the table's scroll anchor in place.
           renderVertical: isClassifiedBlock ? "virtual" : "basic",
@@ -43321,6 +43342,7 @@ ${codeFrame}` : message);
           } : false,
           rowFormatter(rowComponent) {
             rowComponent.getElement().classList.toggle("preview-grid-total-row", Boolean(rowComponent.getData().__total));
+            rowComponent.getElement().classList.toggle("preview-grid-added-row", Boolean(rowComponent.getData().__added));
           }
         }));
         table.on("rowClick", (event, rowComponent) => {

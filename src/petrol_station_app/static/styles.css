@@ -6882,6 +6882,12 @@ button.customer-lookup-result:hover:not([disabled]) { border-color: #285f45; box
   overflow-anchor: none;
 }
 
+/* 分类表由 Tabulator 的固定高度容器滚动，表头和数据共用横向滚动状态。 */
+.preview-grid-classified .tabulator-tableholder {
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+}
+
 .preview-grid .tabulator-tableholder .tabulator-table,
 .preview-grid .tabulator-row {
   overflow: visible;
@@ -6942,6 +6948,25 @@ button.customer-lookup-result:hover:not([disabled]) { border-color: #285f45; box
   background: #f8fbf9;
   font-size: 12px;
   line-height: normal;
+}
+
+.preview-grid .tabulator-row-header.preview-added-row-header {
+  position: relative;
+}
+
+.preview-grid .tabulator-row-header.preview-added-row-header::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 3px;
+  background: var(--green-dark);
+  pointer-events: none;
+}
+
+.preview-grid .preview-grid-added-row .tabulator-cell.preview-dirty-cell::before {
+  content: none;
 }
 
 .preview-row-insert-wrap {

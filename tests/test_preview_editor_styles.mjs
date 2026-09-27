@@ -19,3 +19,9 @@ test('preview editor relies on Tabulator cell focus border without nested input 
   assert.match(styles, /\.preview-group-input[\s\S]*?text-align: right;/);
   assert.match(styles, /\.preview-grid \.tabulator-cell\.preview-group-host-editing[\s\S]*?z-index: 20;/);
 });
+
+test('classified rows use a fixed row header marker and Tabulator body scrolling', () => {
+  assert.match(styles, /\.preview-grid-classified \.tabulator-tableholder\s*\{[^}]*overflow-y: auto;/);
+  assert.match(styles, /\.preview-grid \.tabulator-row-header\.preview-added-row-header::before\s*\{[^}]*width: 3px;/);
+  assert.match(styles, /\.preview-grid \.preview-grid-added-row \.tabulator-cell\.preview-dirty-cell::before\s*\{[^}]*content: none;/);
+});

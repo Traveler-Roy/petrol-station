@@ -118,12 +118,15 @@ function installClassifiedGrid(api, options = {}) {
       add: (value) => values.add(value),
       remove: (value) => values.delete(value),
       contains: (value) => values.has(value),
+      toggle: (value, force) => { if (force) values.add(value); else values.delete(value); return Boolean(force); },
     };
   };
   const makeRow = (data) => {
     const element = {
       isConnected: true,
       classList: classSet(),
+      removeAttribute() {},
+      setAttribute() {},
       scrollIntoView(options) { element.lastScrollOptions = options; },
       querySelector() { return null; },
     };
@@ -230,7 +233,11 @@ test('classified row insertion uses Tabulator row APIs and reindexes moved descr
   assert.equal(api.changes.value.find((change) => change.key === 'classified.3.cash')?.after, 77);
   assert.equal(api.baselineValues.get('classified.3.cash'), 62);
   assert.equal(block.rows[1][5].key, 'classified.1.cash');
+  assert.equal(table.getRows()[1].getData().__added, true);
+  assert.equal(table.getRows()[0].getData().__added, false);
   assert.equal(block.total_row[5].value, 198);
+  api.updateChange(block.rows[1][5], 'cash', 12);
+  assert.equal(table.getRows()[1].getData().__added, true);
   assert.deepEqual(table.getRows().map((row) => row.getData().__rowIndex), [0, 1, 2, 3, 4]);
   assert.equal(table.getRows()[4].getData().__total, true);
   assert.equal(table.getRows()[1].getElement().lastScrollTo.position, 'nearest');

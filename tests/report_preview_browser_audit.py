@@ -176,6 +176,16 @@ def fixture_html(price_detail_choice="later", hold_price_resolution=False, hold_
           window.PetrolAppBridge.reportPreviewRequests.push(url);
           return JSON.parse(JSON.stringify(previewPayload));
         }}
+        if (url.endsWith("/supplements/classified_sales") && options.method === "PUT") {{
+          const fields = ["oil", "unit_price", "walk_volume", "returned", null, "cash", "ic_card", "bank_card", "third_party", "other"];
+          const saved = JSON.parse(options.body);
+          previewPayload.handover.classified_block.rows = saved.data.rows.map((row, index) => fields.map((field, column) => ({{
+            key: field ? `classified.${{index}}.${{field}}` : null,
+            value: field ? row[field] : row.walk_volume - row.returned,
+            editable: Boolean(field), format: column === 0 ? "text" : "volume", pending: false, dirty: false,
+          }})).concat(Array.from({{ length: 5 }}, () => ({{ key: null, value: 0, editable: false, format: "money", pending: false, dirty: false }}))));
+          return {{ status: "draft" }};
+        }}
         if (url === "/api/reports/generate") {{
           window.PetrolAppBridge.reportGenerationRequests.push(JSON.parse(options.body));
           if (window.PetrolAppBridge.holdFormalReportResponse) {{
@@ -361,6 +371,13 @@ def main():
             page.get_by_role("tab", name="油交接班表", exact=True).click()
             page.get_by_role("tab", name="分类收款明细", exact=True).click()
             page.wait_for_selector(".tabulator-row")
+            short_metrics = page.locator(".preview-grid-classified").evaluate("""element => {
+              const holder = element.querySelector('.tabulator-tableholder');
+              return { tableHeight: element.clientHeight, bodyHeight: holder.clientHeight,
+                contentHeight: holder.scrollHeight, maxHeight: getComputedStyle(element).maxHeight };
+            }""")
+            assert short_metrics["tableHeight"] < 400, short_metrics
+            assert short_metrics["contentHeight"] <= short_metrics["bodyHeight"] + 1, short_metrics
             page.evaluate("document.body.style.paddingTop = '900px'")
             page.evaluate("window.__classifiedTableRoot = document.querySelector('#report-preview-app .tabulator')")
 
@@ -415,12 +432,22 @@ def main():
                 "tableWidth": page.locator("#report-preview-app .tabulator-table").evaluate("element => element.getBoundingClientRect().width"),
             }
             assert page.evaluate("window.__classifiedTableRoot === document.querySelector('#report-preview-app .tabulator')")
+            assert page.locator(".tabulator-row").nth(1).locator(".preview-added-row-header").get_attribute("title") == "新增行"
+            assert page.locator(".tabulator-row").nth(1).locator(".preview-dirty-cell").count() == 0
+            assert page.locator(".tabulator-row").nth(1).locator(".preview-added-row-header").evaluate(
+                "element => getComputedStyle(element, '::before').width"
+            ) == "3px"
             assert page.evaluate("document.activeElement?.getAttribute('aria-label')") == "分类收款明细，第 2 行已选中"
             assert page.evaluate("Boolean(document.getElementById(document.activeElement?.getAttribute('aria-activedescendant'))?.classList.contains('preview-grid-active-row'))")
             assert active_row_is_attached()
             assert value(0, 1).inner_text() == "7.00"
             assert value(2, 1).inner_text() == "8.00"
             assert value(4, 5).inner_text() == "300.00"
+            value(1, 1).click()
+            page.locator(".tabulator-editing input").fill("7.5")
+            page.keyboard.press("Enter")
+            assert page.locator(".tabulator-row").nth(1).locator(".preview-dirty-cell").count() == 0
+            assert page.locator(".tabulator-row").nth(1).locator(".preview-added-row-header").count() == 1
             inserted_box = page.locator(".tabulator-row").nth(1).bounding_box()
             assert inserted_box is not None
             assert 0 <= inserted_box["y"] and inserted_box["y"] + inserted_box["height"] <= page.viewport_size["height"]
@@ -462,6 +489,7 @@ def main():
             page.wait_for_function("document.querySelectorAll('.tabulator-row')[0]?.querySelector('[tabulator-field=\"c5\"]')?.innerText === '11.00'")
             assert value(0, 5).inner_text() == "11.00"
             assert value(0, 6).inner_text() == "22.00"
+            assert value(0, 5).get_attribute("class") and "preview-dirty-cell" in value(0, 5).get_attribute("class")
 
             value(0, 3).click()
             page.keyboard.press("Enter")
@@ -485,6 +513,70 @@ def main():
             value(0, 0).click()
             assert page.get_by_role("button", name="删除选中罐").is_enabled()
             assert not errors, errors
+
+            long_page = browser.new_page(viewport={"width": 1100, "height": 760})
+            long_page.on("dialog", lambda dialog: dialog.accept())
+            long_page.route("http://audit.test/**", route)
+            long_page.goto("http://audit.test/")
+            long_page.evaluate("""() => {
+              const block = previewPayload.handover.classified_block;
+              block.rows = Array.from({ length: 28 }, (_, index) => block.rows[index % 3].map(cell => ({ ...cell })));
+              block.rows.forEach((row, index) => row.forEach(cell => {
+                if (cell.key) cell.key = cell.key.replace(/^classified\\.\\d+/, `classified.${index}`);
+              }));
+            }""")
+            long_page.evaluate('window.dispatchEvent(new Event("petrol:report-preview-activate"))')
+            long_page.wait_for_selector(".preview-actions-rail")
+            long_page.get_by_role("tab", name="油交接班表", exact=True).click()
+            long_page.get_by_role("tab", name="分类收款明细", exact=True).click()
+            long_page.wait_for_selector(".preview-grid-classified .tabulator-row")
+            long_page.locator(".preview-grid-classified").evaluate("element => element.scrollIntoView({ block: 'start' })")
+            metrics = long_page.locator(".preview-grid-classified").evaluate("""element => {
+              const holder = element.querySelector('.tabulator-tableholder');
+              const header = element.querySelector('.tabulator-header');
+              return { height: element.clientHeight, viewport: innerHeight, scrollHeight: holder.scrollHeight,
+                bodyHeight: holder.clientHeight, headerBottom: header.getBoundingClientRect().bottom };
+            }""")
+            assert 260 <= metrics["height"] <= metrics["viewport"] - 100, metrics
+            assert metrics["scrollHeight"] > metrics["bodyHeight"], metrics
+            long_page.locator(".tabulator-tableholder").evaluate("element => element.scrollTop = element.scrollHeight")
+            long_page.wait_for_function("document.querySelector('.tabulator-tableholder').scrollTop > 0")
+            assert long_page.locator(".preview-grid-classified .tabulator-header").is_visible()
+            assert long_page.locator(".preview-grid-classified .tabulator-header").evaluate(
+                "element => element.getBoundingClientRect().bottom < innerHeight"
+            )
+            long_page.locator(".tabulator-tableholder").evaluate("element => element.scrollLeft = 180")
+            long_page.wait_for_function("document.querySelector('.tabulator-tableholder').scrollLeft > 0")
+            aligned = long_page.locator(".preview-grid-classified").evaluate("""element => {
+              const head = element.querySelector('.tabulator-header [tabulator-field="c5"]');
+              const row = element.querySelector('.tabulator-row [tabulator-field="c5"]');
+              return Math.abs(head.getBoundingClientRect().left - row.getBoundingClientRect().left);
+            }""")
+            assert aligned <= 1, aligned
+            holder = long_page.locator(".tabulator-tableholder")
+            long_page.get_by_role("button", name="在第 28 行下方插入新价档", exact=True).scroll_into_view_if_needed()
+            before = holder.evaluate("element => ({ x: element.scrollLeft, y: element.scrollTop, page: scrollY })")
+            long_page.get_by_role("button", name="在第 28 行下方插入新价档", exact=True).click()
+            long_page.wait_for_selector(".preview-added-row-header")
+            after = holder.evaluate("element => ({ x: element.scrollLeft, y: element.scrollTop, page: scrollY })")
+            assert after["x"] == before["x"] and abs(after["page"] - before["page"]) <= 2, {"before": before, "after": after}
+            assert long_page.locator(".preview-added-row-header").count() == 1
+            added_row = long_page.locator(".tabulator-row.preview-grid-added-row")
+            added_row.locator('[tabulator-field="c1"]').click()
+            long_page.locator(".tabulator-editing input").fill("7.5")
+            long_page.keyboard.press("Enter")
+            assert added_row.locator(".preview-dirty-cell").count() == 0
+            assert added_row.locator('[tabulator-field="c1"]').inner_text() == "7.50"
+            long_page.get_by_role("button", name="暂存，不采用到正式口径", exact=True).click()
+            long_page.wait_for_function("window.PetrolAppBridge.reportPreviewRequests.length >= 2")
+            long_page.wait_for_function("previewPayload.handover.classified_block.rows.length === 29")
+            assert long_page.locator(".preview-error").count() == 0, long_page.locator(".preview-error").all_inner_texts()
+            assert long_page.locator(".preview-added-row-header").count() == 0
+            assert long_page.locator(".preview-dirty-cell").count() == 0
+            long_page.set_viewport_size({"width": 900, "height": 600})
+            small_height = long_page.locator(".preview-grid-classified").evaluate("element => element.clientHeight")
+            assert 260 <= small_height <= 500, small_height
+            long_page.close()
 
             return_page = browser.new_page(viewport={"width": 1440, "height": 1000})
             return_page.on("dialog", lambda dialog: dialog.accept())
