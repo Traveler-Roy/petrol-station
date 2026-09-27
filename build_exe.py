@@ -299,6 +299,18 @@ def build_line_id(prefix: str) -> str:
     return f"{prefix}-{date}-{head}"
 
 
+def write_build_id_file(build_dir: Path, build_id: str) -> Path:
+    """把 BUILD_ID 写入构建工作目录，作为包内静态资源随包分发（固化运行时标识）。
+
+    环境变量在构建期设置不会被 PyInstaller 固化；必须落成一个数据文件随包打入，
+    运行时由 build_info 以包内资源方式读回。
+    """
+    build_dir.mkdir(parents=True, exist_ok=True)
+    target = build_dir / "_build_id"
+    target.write_text(build_id + "\n", encoding="utf-8")
+    return target
+
+
 def inject_build_id(prefix: str) -> str:
     """Inject the line-specific BUILD_ID for this build and all child processes."""
     build_id = build_line_id(prefix)
@@ -319,6 +331,8 @@ def main() -> None:
     if stale_zip.exists():
         stale_zip.unlink()
     command = pyinstaller_command()
+    id_file = write_build_id_file(BUILD_DIR, build_id)
+    command.extend(["--add-data", f"{id_file};petrol_station_app/static"])
     subprocess.run(command, check=True)
     readme = write_delivery_readme(app_dir)
     archive = package_zip(app_dir)

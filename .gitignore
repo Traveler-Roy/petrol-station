@@ -47,3 +47,6 @@ playwright-report/
 *.tmp
 nohup.out
 .DS_Store
+
+# 构建时生成的包内 BUILD_ID 资源（绝不提交，标识经 _build_id 固化入包）
+src/petrol_station_app/static/_build_id

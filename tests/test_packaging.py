@@ -58,6 +58,7 @@ def test_build_main_writes_readme_and_zips_app_folder_after_pyinstaller(monkeypa
     calls = []
     monkeypatch.setattr(build_exe, "build_frontend", lambda: calls.append(("frontend",)))
     monkeypatch.setattr(build_exe, "inject_build_id", lambda prefix: f"{prefix}-test")
+    monkeypatch.setattr(build_exe, "write_build_id_file", lambda d, b: Path("/tmp/_build_id"))
     monkeypatch.setattr(build_exe, "DIST_DIR", dist_dir)
     monkeypatch.setattr(build_exe, "BUILD_DIR", build_dir)
     monkeypatch.setattr(build_exe, "pyinstaller_command", lambda: ["pyinstaller"])
@@ -80,7 +81,7 @@ def test_build_main_writes_readme_and_zips_app_folder_after_pyinstaller(monkeypa
     build_exe.main()
 
     app_dir = dist_dir / "PetrolStationApp"
-    assert calls == [("frontend",), ("run", ["pyinstaller"], True), ("readme", app_dir), ("zip", app_dir)]
+    assert calls == [("frontend",), ("run", ["pyinstaller", "--add-data", "/tmp/_build_id;petrol_station_app/static"], True), ("readme", app_dir), ("zip", app_dir)]
 
 
 def test_build_frontend_rebuilds_and_checks_static_versions(monkeypatch):
@@ -113,6 +114,7 @@ def test_build_main_cleans_only_its_own_artifacts(monkeypatch, tmp_path):
     calls = []
     monkeypatch.setattr(build_exe, "build_frontend", lambda: calls.append(("frontend",)))
     monkeypatch.setattr(build_exe, "inject_build_id", lambda prefix: f"{prefix}-test")
+    monkeypatch.setattr(build_exe, "write_build_id_file", lambda d, b: Path("/tmp/_build_id"))
     monkeypatch.setattr(build_exe, "DIST_DIR", dist_dir)
     monkeypatch.setattr(build_exe, "BUILD_DIR", build_dir)
     monkeypatch.setattr(build_exe, "pyinstaller_command", lambda: ["pyinstaller"])
@@ -134,7 +136,7 @@ def test_build_main_cleans_only_its_own_artifacts(monkeypatch, tmp_path):
 
     build_exe.main()
 
-    assert calls == [("frontend",), ("run", ["pyinstaller"], True), ("readme", app_dir), ("zip", app_dir)]
+    assert calls == [("frontend",), ("run", ["pyinstaller", "--add-data", "/tmp/_build_id;petrol_station_app/static"], True), ("readme", app_dir), ("zip", app_dir)]
     assert not app_dir.exists()
     assert not stale_zip.exists()
     assert other_zip.read_bytes() == b"keep me"
@@ -1055,6 +1057,7 @@ def test_win7_main_cleans_only_its_build_dir_and_app_package(monkeypatch, tmp_pa
     calls = []
     monkeypatch.setattr(build_win7_x86, "build_frontend", lambda: calls.append("frontend"))
     monkeypatch.setattr(build_win7_x86, "inject_build_id", lambda prefix: f"{prefix}-test")
+    monkeypatch.setattr(build_win7_x86, "write_build_id_file", lambda d, b: Path("/tmp/_build_id"))
 
     monkeypatch.setattr(build_win7_x86, "DIST_DIR", dist_dir)
     monkeypatch.setattr(build_win7_x86, "WIN7_BUILD_DIR", build_dir)
@@ -1099,7 +1102,7 @@ def test_win7_main_cleans_only_its_build_dir_and_app_package(monkeypatch, tmp_pa
                 "binary_machine": 0x014C,
             },
         ),
-        ("run", ["pyinstaller"], True, False),
+        ("run", ["pyinstaller", "--add-data", "/tmp/_build_id;petrol_station_app/static"], True, False),
         ("pe", target),
         ("readme", app_dir),
         ("zip", app_dir),
@@ -1357,3 +1360,58 @@ def test_skip_frontend_build_requires_git(monkeypatch):
 
     with pytest.raises(RuntimeError, match="需要 git"):
         build_exe.require_committed_frontend_assets()
+
+
+def test_write_build_id_file_stores_id_for_bundling(tmp_path):
+    from build_exe import write_build_id_file
+
+    target = write_build_id_file(tmp_path / "work", "win7-x86-20260927-abc1234")
+
+    assert target == tmp_path / "work" / "_build_id"
+    assert target.read_text(encoding="utf-8") == "win7-x86-20260927-abc1234\n"
+
+
+def test_build_info_prefers_bundled_build_id(monkeypatch, tmp_path):
+    import importlib
+
+    from petrol_station_app import build_info
+
+    (tmp_path / "_build_id").write_text("win7-x86-20260927-abc1234\n", encoding="utf-8")
+    monkeypatch.setattr("petrol_station_app.paths.bundled_resource_dir", lambda *parts: tmp_path)
+    monkeypatch.setenv("PETROL_BUILD_ID", "win-x64-should-lose")
+    try:
+        importlib.reload(build_info)
+        assert build_info.BUILD_ID == "win7-x86-20260927-abc1234"
+    finally:
+        monkeypatch.undo()
+        importlib.reload(build_info)
+
+
+def test_build_info_env_fallback_without_bundled_id(monkeypatch, tmp_path):
+    import importlib
+
+    from petrol_station_app import build_info
+
+    monkeypatch.setattr("petrol_station_app.paths.bundled_resource_dir", lambda *parts: tmp_path / "absent")
+    monkeypatch.setenv("PETROL_BUILD_ID", "win7-x86-env")
+    try:
+        importlib.reload(build_info)
+        assert build_info.BUILD_ID == "win7-x86-env"
+    finally:
+        monkeypatch.undo()
+        importlib.reload(build_info)
+
+
+def test_build_info_defaults_to_dev_source_run(monkeypatch, tmp_path):
+    import importlib
+
+    from petrol_station_app import build_info
+
+    monkeypatch.setattr("petrol_station_app.paths.bundled_resource_dir", lambda *parts: tmp_path / "absent")
+    monkeypatch.delenv("PETROL_BUILD_ID", raising=False)
+    try:
+        importlib.reload(build_info)
+        assert build_info.BUILD_ID == "dev-source-run"
+    finally:
+        monkeypatch.undo()
+        importlib.reload(build_info)

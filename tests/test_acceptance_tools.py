@@ -402,3 +402,43 @@ def test_verify_release_line_injection_rejects_wrong_line(tmp_path, monkeypatch)
     assert result["status"] == "fail"
     failed = [check["name"] for check in result["checks"] if not check["passed"]]
     assert failed == ["registered_line_matches_build_id"]
+
+
+def _attach_runtime_identity(manifest_path, build_id):
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["runtime_identity"] = {
+        "build_id": build_id,
+        "source": "/api/health",
+        "checked_at": "2026-09-27T00:00:00+00:00",
+        "evidence": "docs/releases/evidence/2026-09-27/example-runtime.json",
+    }
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+
+def test_verify_release_runtime_identity_accepts_matching_build_id(tmp_path, monkeypatch):
+    tool = load_tool("verify_release")
+    archive = _build_fake_x64_package(tmp_path / "out")
+    manifest_path = _write_v3_manifest_line_injection(
+        tmp_path, archive, tool, monkeypatch, "win7-x86-20260927-abc1234"
+    )
+    _attach_runtime_identity(manifest_path, "win7-x86-20260927-abc1234")
+
+    result = tool.verify(manifest_path, package=archive)
+
+    assert result["status"] == "pass"
+    assert result["runtime_build_id"] == "win7-x86-20260927-abc1234"
+
+
+def test_verify_release_runtime_identity_rejects_mismatch(tmp_path, monkeypatch):
+    tool = load_tool("verify_release")
+    archive = _build_fake_x64_package(tmp_path / "out")
+    manifest_path = _write_v3_manifest_line_injection(
+        tmp_path, archive, tool, monkeypatch, "win7-x86-20260927-abc1234"
+    )
+    _attach_runtime_identity(manifest_path, "dev-source-run")
+
+    result = tool.verify(manifest_path, package=archive)
+
+    assert result["status"] == "fail"
+    failed = [check["name"] for check in result["checks"] if not check["passed"]]
+    assert failed == ["runtime_identity_matches_build_id"]

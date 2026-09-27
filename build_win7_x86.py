@@ -16,6 +16,7 @@ from build_exe import (
     package_zip,
     pe_machine,
     pyinstaller_command,
+    write_build_id_file,
     write_windows7_readme,
 )
 
@@ -227,6 +228,7 @@ def main() -> None:
     if stale_zip.exists():
         stale_zip.unlink()
 
+    id_file = write_build_id_file(WIN7_BUILD_DIR, build_id)
     command = pyinstaller_command(
         name=NAME,
         dist_dir=DIST_DIR,
@@ -234,6 +236,7 @@ def main() -> None:
         extra_binaries=app_local_runtime_binaries(),
         binary_machine=0x014C,
     )
+    command.extend(["--add-data", f"{id_file};petrol_station_app/static"])
     subprocess.run(command, check=True)
     validate_pe32(target)
     readme = write_windows7_readme(app_dir)

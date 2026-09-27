@@ -167,6 +167,10 @@ def verify_package(manifest, package=None):
         check("installer_sha256", installer_digest == installer["sha256"])
         check("installer_bytes", len(installer_data) == installer["bytes"])
 
+    runtime = manifest.get("runtime_identity")
+    if runtime is not None:
+        check("runtime_identity_matches_build_id", runtime.get("build_id") == manifest["build_id"])
+
     result = {"schema_version": version, "checked_at": datetime.now(timezone.utc).isoformat(),
               "status": "pass" if all(item["passed"] for item in checks) else "fail",
               "build_id": manifest["build_id"], "source_snapshot_commit": manifest["source_snapshot_commit"],
@@ -175,6 +179,8 @@ def verify_package(manifest, package=None):
               "scope": "Artifact identity and archived static assets only; not runtime/guest acceptance"}
     if installer is not None:
         result["installer_sha256"] = installer_digest
+    if runtime is not None:
+        result["runtime_build_id"] = runtime.get("build_id")
     return result
 
 
