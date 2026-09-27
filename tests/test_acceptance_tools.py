@@ -190,7 +190,7 @@ def _minimal_pe64() -> bytes:
     return bytes(image)
 
 
-def _build_fake_x64_package(root, exe_bytes=None):
+def _build_fake_x64_package(root, exe_bytes=None, bundled_build_id=None):
     import zipfile
 
     app = root / "PetrolStationApp"
@@ -200,6 +200,10 @@ def _build_fake_x64_package(root, exe_bytes=None):
     (app / "_internal" / "python312.dll").write_bytes(b"python")
     (app / "sqlite3.dll").write_bytes(_minimal_pe64())
     (app / "petrol_station_app" / "static" / "index.html").write_text("<html/>", encoding="utf-8")
+    if bundled_build_id is not None:
+        (app / "petrol_station_app" / "static" / "_build_id").write_text(
+            bundled_build_id + "\n", encoding="utf-8"
+        )
     archive = root / "PetrolStationApp.zip"
     with zipfile.ZipFile(archive, "w") as handle:
         for path in sorted(app.rglob("*")):
@@ -405,13 +409,31 @@ def test_verify_release_line_injection_rejects_wrong_line(tmp_path, monkeypatch)
     assert failed == ["registered_line_matches_build_id"]
 
 
-def _attach_runtime_identity(manifest_path, build_id):
+def _attach_runtime_identity(manifest_path, build_id, archive, tmp_path,
+                             evidence_build_id=None, zip_sha256=None):
+    import hashlib
+
+    payload = archive.read_bytes()
+    evidence = {
+        "checked_at": "2026-09-27T00:00:00+00:00",
+        "external_petrol_build_id": None,
+        "zip": {"path": "synthetic.zip", "sha256": zip_sha256 or hashlib.sha256(payload).hexdigest()},
+        "exe_sha256": "0" * 64,
+        "port": 18765,
+        "endpoint": "http://127.0.0.1:18765/api/health",
+        "response": {"status": "local-running", "build_id": evidence_build_id or build_id},
+        "build_id": evidence_build_id or build_id,
+        "expected_build_id": build_id,
+        "matches_manifest": True,
+    }
+    evidence_path = tmp_path / "runtime-evidence.json"
+    evidence_path.write_text(json.dumps(evidence), encoding="utf-8")
     manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
     manifest["runtime_identity"] = {
         "build_id": build_id,
         "source": "/api/health",
-        "checked_at": "2026-09-27T00:00:00+00:00",
-        "evidence": "docs/releases/evidence/2026-09-27/example-runtime.json",
+        "checked_at": evidence["checked_at"],
+        "evidence": str(evidence_path),
     }
     manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
 
@@ -422,7 +444,7 @@ def test_verify_release_runtime_identity_accepts_matching_build_id(tmp_path, mon
     manifest_path = _write_v3_manifest_line_injection(
         tmp_path, archive, tool, monkeypatch, "win7-x86-20260927-abc1234"
     )
-    _attach_runtime_identity(manifest_path, "win7-x86-20260927-abc1234")
+    _attach_runtime_identity(manifest_path, "win7-x86-20260927-abc1234", archive, tmp_path)
 
     result = tool.verify(manifest_path, package=archive)
 
@@ -436,10 +458,169 @@ def test_verify_release_runtime_identity_rejects_mismatch(tmp_path, monkeypatch)
     manifest_path = _write_v3_manifest_line_injection(
         tmp_path, archive, tool, monkeypatch, "win7-x86-20260927-abc1234"
     )
-    _attach_runtime_identity(manifest_path, "dev-source-run")
+    _attach_runtime_identity(
+        manifest_path, "win7-x86-20260927-abc1234", archive, tmp_path, evidence_build_id="dev-source-run"
+    )
 
     result = tool.verify(manifest_path, package=archive)
 
     assert result["status"] == "fail"
     failed = [check["name"] for check in result["checks"] if not check["passed"]]
-    assert failed == ["runtime_identity_matches_build_id"]
+    assert failed == ["runtime_evidence_build_id", "runtime_evidence_response_build_id"]
+
+
+def test_verify_release_runtime_identity_requires_evidence_file(tmp_path, monkeypatch):
+    tool = load_tool("verify_release")
+    archive = _build_fake_x64_package(tmp_path / "out")
+    manifest_path = _write_v3_manifest_line_injection(
+        tmp_path, archive, tool, monkeypatch, "win7-x86-20260927-abc1234"
+    )
+    _attach_runtime_identity(manifest_path, "win7-x86-20260927-abc1234", archive, tmp_path)
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["runtime_identity"]["evidence"] = str(tmp_path / "missing-evidence.json")
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    result = tool.verify(manifest_path, package=archive)
+
+    assert result["status"] == "fail"
+    failed = [check["name"] for check in result["checks"] if not check["passed"]]
+    assert failed == ["runtime_evidence_present"]
+
+
+def test_verify_release_runtime_identity_rejects_zip_hash_mismatch(tmp_path, monkeypatch):
+    tool = load_tool("verify_release")
+    archive = _build_fake_x64_package(tmp_path / "out")
+    manifest_path = _write_v3_manifest_line_injection(
+        tmp_path, archive, tool, monkeypatch, "win7-x86-20260927-abc1234"
+    )
+    _attach_runtime_identity(
+        manifest_path, "win7-x86-20260927-abc1234", archive, tmp_path, zip_sha256="f" * 64
+    )
+
+    result = tool.verify(manifest_path, package=archive)
+
+    assert result["status"] == "fail"
+    failed = [check["name"] for check in result["checks"] if not check["passed"]]
+    assert failed == ["runtime_evidence_zip_sha256"]
+
+
+def test_verify_release_bundled_build_id_accepts_matching_member(tmp_path, monkeypatch):
+    tool = load_tool("verify_release")
+    archive = _build_fake_x64_package(
+        tmp_path / "out", bundled_build_id="win7-x86-20260927-abc1234"
+    )
+    manifest_path = _write_v3_manifest_line_injection(
+        tmp_path, archive, tool, monkeypatch, "win7-x86-20260927-abc1234"
+    )
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["bundled_build_id"] = True
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    result = tool.verify(manifest_path, package=archive)
+
+    assert result["status"] == "pass"
+    failed = [check["name"] for check in result["checks"] if not check["passed"]]
+    assert failed == []
+
+
+def test_verify_release_bundled_build_id_rejects_mismatch(tmp_path, monkeypatch):
+    tool = load_tool("verify_release")
+    archive = _build_fake_x64_package(
+        tmp_path / "out", bundled_build_id="dev-source-run"
+    )
+    manifest_path = _write_v3_manifest_line_injection(
+        tmp_path, archive, tool, monkeypatch, "win7-x86-20260927-abc1234"
+    )
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["bundled_build_id"] = True
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    result = tool.verify(manifest_path, package=archive)
+
+    assert result["status"] == "fail"
+    failed = [check["name"] for check in result["checks"] if not check["passed"]]
+    assert failed == ["bundled_build_id_matches"]
+
+
+def test_verify_release_bundled_build_id_requires_member(tmp_path, monkeypatch):
+    tool = load_tool("verify_release")
+    archive = _build_fake_x64_package(tmp_path / "out")
+    manifest_path = _write_v3_manifest_line_injection(
+        tmp_path, archive, tool, monkeypatch, "win7-x86-20260927-abc1234"
+    )
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    manifest["bundled_build_id"] = True
+    manifest_path.write_text(json.dumps(manifest), encoding="utf-8")
+
+    result = tool.verify(manifest_path, package=archive)
+
+    assert result["status"] == "fail"
+    failed = [check["name"] for check in result["checks"] if not check["passed"]]
+    assert failed == ["bundled_build_id_matches"]
+
+
+def test_capture_tool_hashes_and_assembles_evidence(tmp_path, monkeypatch):
+    import hashlib
+    import zipfile
+
+    capture = load_tool("capture_runtime_identity")
+
+    exe = tmp_path / "app" / "PetrolStationApp.exe"
+    exe.parent.mkdir(parents=True)
+    exe.write_bytes(b"exe-bytes")
+    zip_path = tmp_path / "out" / "PetrolStationApp.zip"
+    zip_path.parent.mkdir(parents=True)
+    with zipfile.ZipFile(zip_path, "w") as handle:
+        handle.write(exe, "PetrolStationApp/PetrolStationApp.exe")
+
+    class FakeProcess:
+        pid = 4242
+
+    monkeypatch.setattr(capture.subprocess, "Popen", lambda *a, **k: FakeProcess())
+    monkeypatch.setattr(capture, "terminate_process", lambda p: None)
+    monkeypatch.setattr(
+        capture,
+        "wait_for_health",
+        lambda port, timeout: {"status": "local-running", "build_id": "win7-x86-20260927-abc1234"},
+    )
+    monkeypatch.delenv("PETROL_BUILD_ID", raising=False)
+
+    evidence = capture.capture(
+        exe, zip_path, "PetrolStationApp.exe", "win7-x86-20260927-abc1234", 18765, 5
+    )
+
+    assert evidence["zip"]["sha256"] == hashlib.sha256(zip_path.read_bytes()).hexdigest()
+    assert evidence["exe_sha256"] == hashlib.sha256(b"exe-bytes").hexdigest()
+    assert evidence["response"]["build_id"] == "win7-x86-20260927-abc1234"
+    assert evidence["matches_manifest"] is True
+    assert evidence["checked_at"]
+
+
+def test_capture_tool_flags_mismatched_health_build_id(tmp_path, monkeypatch):
+    import zipfile
+
+    capture = load_tool("capture_runtime_identity")
+
+    exe = tmp_path / "app" / "PetrolStationApp.exe"
+    exe.parent.mkdir(parents=True)
+    exe.write_bytes(b"exe-bytes")
+    zip_path = tmp_path / "out" / "PetrolStationApp.zip"
+    zip_path.parent.mkdir(parents=True)
+    with zipfile.ZipFile(zip_path, "w") as handle:
+        handle.write(exe, "PetrolStationApp/PetrolStationApp.exe")
+
+    class FakeProcess:
+        pid = 4242
+
+    monkeypatch.setattr(capture.subprocess, "Popen", lambda *a, **k: FakeProcess())
+    monkeypatch.setattr(capture, "terminate_process", lambda p: None)
+    monkeypatch.setattr(
+        capture, "wait_for_health", lambda port, timeout: {"build_id": "dev-source-run"}
+    )
+    monkeypatch.delenv("PETROL_BUILD_ID", raising=False)
+
+    evidence = capture.capture(
+        exe, zip_path, "PetrolStationApp.exe", "win7-x86-20260927-abc1234", 18765, 5
+    )
+
+    assert evidence["matches_manifest"] is False

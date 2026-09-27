@@ -170,6 +170,33 @@ def verify_package(manifest, package=None):
     runtime = manifest.get("runtime_identity")
     if runtime is not None:
         check("runtime_identity_matches_build_id", runtime.get("build_id") == manifest["build_id"])
+        evidence_path = runtime.get("evidence")
+        evidence = None
+        if evidence_path:
+            candidate = Path(evidence_path)
+            full_path = candidate if candidate.is_absolute() else ROOT / candidate
+            if full_path.is_file():
+                try:
+                    evidence = json.loads(full_path.read_text(encoding="utf-8"))
+                except (OSError, json.JSONDecodeError):
+                    evidence = None
+        check("runtime_evidence_present", evidence is not None)
+        if evidence is not None:
+            check("runtime_evidence_build_id", evidence.get("build_id") == manifest["build_id"])
+            evidence_response = evidence.get("response") or {}
+            check("runtime_evidence_response_build_id", evidence_response.get("build_id") == manifest["build_id"])
+            evidence_zip = evidence.get("zip") or {}
+            check("runtime_evidence_zip_sha256", evidence_zip.get("sha256") == artifact["sha256"])
+
+    if manifest.get("bundled_build_id"):
+        bundled_id = None
+        with zipfile.ZipFile(archive_path) as archive:
+            for member in archive.namelist():
+                normalized = member.replace("\\", "/")
+                if normalized.endswith("petrol_station_app/static/_build_id"):
+                    bundled_id = archive.read(member).decode("utf-8", "replace").strip()
+                    break
+        check("bundled_build_id_matches", bundled_id == manifest["build_id"])
 
     result = {"schema_version": version, "checked_at": datetime.now(timezone.utc).isoformat(),
               "status": "pass" if all(item["passed"] for item in checks) else "fail",
