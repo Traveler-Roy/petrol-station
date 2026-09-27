@@ -56,5 +56,20 @@ def test_older_switch_intent_stops_after_a_newer_selection_arrives():
     assert body.index("if (intentEpoch !== stationSwitchIntentEpoch) return;", cancel) > cancel
 
 
-def test_served_app_bundle_uses_the_new_cache_key():
-    assert '<script src="/app.js?v=20260925-lookup-detail-jump1"></script>' in INDEX_HTML
+def test_served_app_bundle_uses_content_hash_cache_key():
+    import re
+
+    from petrol_station_app.static_assets import asset_version
+
+    static_dir = Path(__file__).parents[1] / "src" / "petrol_station_app" / "static"
+    references = re.findall(
+        r'(?:src|href)="/([A-Za-z0-9._/-]+\.(?:js|css))\?v=([0-9a-f]{12})"',
+        INDEX_HTML,
+    )
+
+    assert "20260925-lookup-detail-jump1" not in INDEX_HTML
+    assert len(references) >= 10, "index.html 应以内容哈希键引用本地打包资源"
+    for name, version in references:
+        asset = static_dir / name
+        assert asset.is_file(), f"index.html 引用的资源未打包: {name}"
+        assert asset_version(asset.read_bytes()) == version, f"{name} 的缓存键与文件内容不匹配"
