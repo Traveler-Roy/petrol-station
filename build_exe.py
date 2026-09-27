@@ -250,16 +250,40 @@ def require_committed_frontend_assets() -> None:
         ) from exc
     if not output.strip():
         return
-    content_diff = subprocess.run(
-        ["git", "-C", str(ROOT), "diff", "--quiet", "HEAD", "--", *FRONTEND_ASSET_PATHS]
-    ).returncode
-    if content_diff == 0:
-        print("警告：git status 报告前端资源有修改，但内容级 diff 与 HEAD 一致（跨文件系统 stat 差异），继续构建")
-        return
-    raise RuntimeError(
-        "PETROL_SKIP_FRONTEND_BUILD=1 要求 frontend/、静态资源与构建脚本无未提交修改，"
-        "请先完整构建并提交静态产物：\n" + output
-    )
+    # status 依赖 stat 缓存，跨操作系统/文件系统（Windows git 访问 WSL UNC）会把
+    # 内容一致的文件报成修改；--numstat/--name-status 强制内容比对，0/0 的 M 才是
+    # 幻影修改，新增/删除/重命名/任何内容行变化都视为真实修改。
+    name_status = subprocess.run(
+        ["git", "-C", str(ROOT), "diff", "HEAD", "--name-status", "--", *FRONTEND_ASSET_PATHS],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+    numstat = subprocess.run(
+        ["git", "-C", str(ROOT), "diff", "HEAD", "--numstat", "--", *FRONTEND_ASSET_PATHS],
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
+    counts = {}
+    for line in numstat.splitlines():
+        parts = line.split("\t")
+        if len(parts) == 3:
+            counts[parts[2]] = parts[:2]
+    real_changes = []
+    for line in name_status.splitlines():
+        parts = line.split("\t")
+        status = parts[0]
+        path = parts[-1]
+        added, deleted = counts.get(path, ("-", "-"))
+        if status != "M" or added != "0" or deleted != "0":
+            real_changes.append(line)
+    if real_changes:
+        raise RuntimeError(
+            "PETROL_SKIP_FRONTEND_BUILD=1 要求 frontend/、静态资源与构建脚本无未提交修改，"
+            "请先完整构建并提交静态产物：\n" + output
+        )
+    print("警告：git status 报告前端资源有修改，但内容级 diff 与 HEAD 一致（跨文件系统 stat 差异），继续构建")
 
 
 def build_line_id(prefix: str) -> str:

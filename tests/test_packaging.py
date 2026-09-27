@@ -1278,13 +1278,44 @@ def test_skip_frontend_build_rejects_dirty_frontend_sources(monkeypatch):
         stdout = " M frontend/report-preview.js\n"
 
     def fake_run(command, *args, **kwargs):
-        if "status" in command:
+        if "--porcelain" in command:
             return StatusResult()
+        if "--name-status" in command:
+            class NameStatus:
+                stdout = "M\tfrontend/report-preview.js\n"
 
-        class DiffResult:
-            returncode = 1
+            return NameStatus()
 
-        return DiffResult()
+        class Numstat:
+            stdout = "3\t1\tfrontend/report-preview.js\n"
+
+        return Numstat()
+
+    monkeypatch.setattr(build_exe.subprocess, "run", fake_run)
+
+    with pytest.raises(RuntimeError, match="无未提交修改"):
+        build_exe.require_committed_frontend_assets()
+
+
+def test_skip_frontend_build_rejects_deleted_frontend_sources(monkeypatch):
+    import build_exe
+
+    class StatusResult:
+        stdout = " D frontend/report-preview.js\n"
+
+    def fake_run(command, *args, **kwargs):
+        if "--porcelain" in command:
+            return StatusResult()
+        if "--name-status" in command:
+            class NameStatus:
+                stdout = "D\tfrontend/report-preview.js\n"
+
+            return NameStatus()
+
+        class Numstat:
+            stdout = "0\t0\tfrontend/report-preview.js\n"
+
+        return Numstat()
 
     monkeypatch.setattr(build_exe.subprocess, "run", fake_run)
 
@@ -1299,13 +1330,18 @@ def test_skip_frontend_build_treats_stat_only_changes_as_clean(monkeypatch):
         stdout = " M src/petrol_station_app/static/app.js\n"
 
     def fake_run(command, *args, **kwargs):
-        if "status" in command:
+        if "--porcelain" in command:
             return StatusResult()
+        if "--name-status" in command:
+            class NameStatus:
+                stdout = "M\tsrc/petrol_station_app/static/app.js\n"
 
-        class DiffResult:
-            returncode = 0
+            return NameStatus()
 
-        return DiffResult()
+        class Numstat:
+            stdout = "0\t0\tsrc/petrol_station_app/static/app.js\n"
+
+        return Numstat()
 
     monkeypatch.setattr(build_exe.subprocess, "run", fake_run)
     build_exe.require_committed_frontend_assets()
