@@ -11,6 +11,7 @@ import sys
 from build_exe import (
     DIST_DIR,
     ROOT,
+    build_frontend,
     package_zip,
     pe_machine,
     pyinstaller_command,
@@ -212,6 +213,7 @@ def validate_pe32(path: Path) -> None:
 
 def main() -> None:
     validate_build_environment()
+    build_frontend()
     app_dir = DIST_DIR / NAME
     target = app_dir / f"{NAME}.exe"
     if WIN7_BUILD_DIR.exists():
