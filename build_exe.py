@@ -204,9 +204,16 @@ def package_zip(app_dir: Path) -> Path:
 
 
 def build_frontend() -> None:
-    """Bundle assets and verify content versions before packaging them."""
-    npm = "npm.cmd" if os.name == "nt" else "npm"
-    subprocess.run([npm, "run", "build:frontend"], cwd=ROOT, check=True)
+    """Bundle assets and verify content versions before packaging them.
+
+    PETROL_SKIP_FRONTEND_BUILD=1 跳过打包器重建，只核验已入库的资源内容版本
+    （用于在无法运行前端工具链的构建机上直接打包当前已构建资源）。
+    """
+    if os.environ.get("PETROL_SKIP_FRONTEND_BUILD", "").strip() == "1":
+        print("跳过前端重建（PETROL_SKIP_FRONTEND_BUILD=1），仅核验内容版本")
+    else:
+        npm = "npm.cmd" if os.name == "nt" else "npm"
+        subprocess.run([npm, "run", "build:frontend"], cwd=ROOT, check=True)
     node = "node.exe" if os.name == "nt" else "node"
     subprocess.run([node, "scripts/stamp-static-assets.mjs", "--check"], cwd=ROOT, check=True)
 
