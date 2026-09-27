@@ -318,3 +318,20 @@ def test_win7_harness_never_terminates_by_image_name():
     assert "Copy-Item -LiteralPath $SourceDir -Destination $LocalAppDir -Recurse" in source
     assert "Split-Path -Parent $Exe" in source
     assert "$Home =" not in source
+
+
+def test_current_win7_manifest_registers_the_head_build():
+    manifest = json.loads((ROOT / "docs/releases/win7-x86-20260927-current-test4.json").read_text())
+    assert manifest["schema_version"] == 2
+    assert manifest["build_id"] == "win7-x86-20260927-a27bdd8-current-test4"
+    assert len(manifest["source_snapshot_commit"]) == 40
+    assert manifest["artifact"]["bytes"] == 29543025
+    assert len(manifest["artifact"]["sha256"]) == 64
+    assert len(manifest["artifact"]["exe_sha256"]) == 64
+    assert set(manifest["dependency_files"]) == {
+        "requirements.txt",
+        "requirements-win7-x86.txt",
+        "package.json",
+        "package-lock.json",
+    }
+    assert all(len(value) == 64 for value in manifest["dependency_files"].values())
