@@ -8,12 +8,12 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
-from fastapi.staticfiles import StaticFiles
 
 from .database import ensure_runtime_dirs
 from .paths import bundled_resource_dir
 from .routers import analytics, business_days, customers, imports, reports, system
 from .routers.context import bind_request_station, reset_request_station
+from .static_assets import VersionedStaticFiles
 
 
 @asynccontextmanager
@@ -49,4 +49,4 @@ app.include_router(customers.router)
 
 STATIC_DIR = bundled_resource_dir("static")
 if STATIC_DIR.exists():
-    app.mount("/", StaticFiles(directory=STATIC_DIR, html=True), name="static")
+    app.mount("/", VersionedStaticFiles(directory=STATIC_DIR, html=True), name="static")

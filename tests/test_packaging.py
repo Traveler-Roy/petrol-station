@@ -56,6 +56,7 @@ def test_build_main_writes_readme_and_zips_app_folder_after_pyinstaller(monkeypa
     dist_dir = tmp_path / "deliverable"
     build_dir = tmp_path / "build"
     calls = []
+    monkeypatch.setattr(build_exe, "build_frontend", lambda: calls.append(("frontend",)))
     monkeypatch.setattr(build_exe, "DIST_DIR", dist_dir)
     monkeypatch.setattr(build_exe, "BUILD_DIR", build_dir)
     monkeypatch.setattr(build_exe, "pyinstaller_command", lambda: ["pyinstaller"])
@@ -78,7 +79,20 @@ def test_build_main_writes_readme_and_zips_app_folder_after_pyinstaller(monkeypa
     build_exe.main()
 
     app_dir = dist_dir / "PetrolStationApp"
-    assert calls == [("run", ["pyinstaller"], True), ("readme", app_dir), ("zip", app_dir)]
+    assert calls == [("frontend",), ("run", ["pyinstaller"], True), ("readme", app_dir), ("zip", app_dir)]
+
+
+def test_build_frontend_rebuilds_and_checks_static_versions(monkeypatch):
+    import build_exe
+
+    calls = []
+    monkeypatch.setattr(build_exe.subprocess, "run", lambda command, **kwargs: calls.append((command, kwargs)))
+    build_exe.build_frontend()
+
+    assert calls == [
+        (["npm.cmd" if build_exe.os.name == "nt" else "npm", "run", "build:frontend"], {"cwd": build_exe.ROOT, "check": True}),
+        (["node.exe" if build_exe.os.name == "nt" else "node", "scripts/stamp-static-assets.mjs", "--check"], {"cwd": build_exe.ROOT, "check": True}),
+    ]
 
 
 def test_build_main_cleans_only_its_own_artifacts(monkeypatch, tmp_path):
@@ -96,6 +110,7 @@ def test_build_main_cleans_only_its_own_artifacts(monkeypatch, tmp_path):
     other_file = dist_dir / "notes.txt"
     other_file.write_text("keep me", encoding="utf-8")
     calls = []
+    monkeypatch.setattr(build_exe, "build_frontend", lambda: calls.append(("frontend",)))
     monkeypatch.setattr(build_exe, "DIST_DIR", dist_dir)
     monkeypatch.setattr(build_exe, "BUILD_DIR", build_dir)
     monkeypatch.setattr(build_exe, "pyinstaller_command", lambda: ["pyinstaller"])
@@ -117,7 +132,7 @@ def test_build_main_cleans_only_its_own_artifacts(monkeypatch, tmp_path):
 
     build_exe.main()
 
-    assert calls == [("run", ["pyinstaller"], True), ("readme", app_dir), ("zip", app_dir)]
+    assert calls == [("frontend",), ("run", ["pyinstaller"], True), ("readme", app_dir), ("zip", app_dir)]
     assert not app_dir.exists()
     assert not stale_zip.exists()
     assert other_zip.read_bytes() == b"keep me"
@@ -534,7 +549,20 @@ def test_desktop_launcher_browser_waits_for_current_build(monkeypatch):
     url = "http://127.0.0.1:8765"
     desktop_launcher.open_browser_when_ready(url)
 
-    assert opened_urls == [url]
+    assert opened_urls == [desktop_launcher.browser_entry_url(url)]
+
+
+def test_desktop_launcher_navigation_url_changes_with_asset_content(monkeypatch, tmp_path):
+    import desktop_launcher
+
+    (tmp_path / "index.html").write_text('<script src="/app.js?v=old"></script>', encoding="utf-8")
+    asset = tmp_path / "app.js"
+    asset.write_text("first", encoding="utf-8")
+    monkeypatch.setattr(desktop_launcher, "bundled_resource_dir", lambda *_parts: tmp_path)
+    first = desktop_launcher.browser_entry_url("http://127.0.0.1:8765")
+    asset.write_text("second", encoding="utf-8")
+    second = desktop_launcher.browser_entry_url("http://127.0.0.1:8765")
+    assert first != second
 
 
 def test_desktop_launcher_selects_next_port_when_old_build_occupies_base(monkeypatch):

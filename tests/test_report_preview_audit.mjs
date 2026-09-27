@@ -979,3 +979,75 @@ test('save failure keeps navigation blocked, shows the backend error, and asks o
   assert.match(api.error.value, /分类收款明细保存失败：磁盘只读。/);
   assert.equal(api.changes.value.length, 1, 'the failed save retains the draft on the current page');
 });
+
+test('preview distinguishes a failed PUT and preserves backend detail and the draft', async () => {
+  const { api, calls } = harness(fixture(), async (_url, options) => options?.method === 'PUT'
+    ? { ok: false, status: 409, statusText: 'Conflict', json: async () => ({ detail: { message: '修订冲突：请重新核对。' } }), headers: new Headers({ 'content-type': 'application/json' }) }
+    : null, { getStationName: () => '乙站' });
+  await api.loadPreview('2026-06-25');
+  api.findCell('split.油品销售.现金').cell.value = 99;
+  api.changes.value = [{ key: 'split.油品销售.现金' }];
+  await assert.rejects(api.persistChanges(), /修订冲突：请重新核对。/);
+  assert.equal(api.reportStateLabel.value, '保存失败');
+  assert.equal(api.error.value, '修订冲突：请重新核对。');
+  assert.equal(api.hasUnsaved.value, true);
+  assert.equal(calls.find((call) => call.options?.method === 'PUT').headers.get('X-Station'), encodeURIComponent('乙站'));
+});
+
+test('initial GET failure is identified as a read failure', async () => {
+  const { api } = harness(fixture(), async (url) => url.endsWith('/report-preview')
+    ? { ok: false, status: 503, statusText: 'Unavailable', json: async () => ({ detail: '预览暂不可用。' }), headers: new Headers({ 'content-type': 'application/json' }) }
+    : null);
+  await api.loadPreview('2026-06-25');
+  assert.equal(api.reportStateLabel.value, '数据读取失败');
+  assert.equal(api.error.value, '预览暂不可用。');
+});
+
+test('successful PUT followed by failed reload keeps the draft and reports the saved state', async () => {
+  let saved = false;
+  const { api } = harness(fixture(), async (_url, options) => {
+    if (options?.method === 'PUT') { saved = true; return null; }
+    if (saved && !options?.method) return { ok: false, status: 503, statusText: 'Unavailable', json: async () => ({ detail: '重新读取暂不可用' }), headers: new Headers({ 'content-type': 'application/json' }) };
+    return null;
+  });
+  await api.loadPreview('2026-06-25');
+  api.findCell('split.油品销售.现金').cell.value = 99;
+  api.changes.value = [{ key: 'split.油品销售.现金' }];
+  await assert.rejects(api.persistChanges(), /重新读取暂不可用/);
+  assert.equal(api.reportStateLabel.value, '修改已保存，但重新读取失败');
+  assert.equal(api.error.value, '重新读取暂不可用');
+  assert.equal(api.hasUnsaved.value, true);
+  assert.ok(api.model.value, 'the existing preview remains visible');
+});
+
+test('a new direct save PUT failure replaces a previous post-save reload failure', async () => {
+  let writes = 0;
+  const { api } = harness(fixture(), async (url, options) => {
+    if (options?.method === 'PUT') {
+      writes += 1;
+      if (writes === 2) return { ok: false, status: 409, statusText: 'Conflict', json: async () => ({ detail: '修订冲突：数据已变更。' }), headers: new Headers({ 'content-type': 'application/json' }) };
+    }
+    if (writes === 1 && url.endsWith('/report-preview')) return { ok: false, status: 503, statusText: 'Unavailable', json: async () => ({ detail: '重新读取暂不可用' }), headers: new Headers({ 'content-type': 'application/json' }) };
+    return null;
+  });
+  await api.loadPreview('2026-06-25');
+  await api.saveClassifiedDraft();
+  assert.equal(api.reportStateLabel.value, '修改已保存，但重新读取失败');
+  await api.saveClassifiedDraft();
+  assert.equal(writes, 2);
+  assert.equal(api.reportStateLabel.value, '保存失败');
+  assert.equal(api.error.value, '修订冲突：数据已变更。');
+});
+
+test('successful save and reload clears the draft and error state', async () => {
+  const { api, calls } = harness(fixture());
+  await api.loadPreview('2026-06-25');
+  api.findCell('split.油品销售.现金').cell.value = 99;
+  api.changes.value = [{ key: 'split.油品销售.现金' }];
+  await api.persistChanges();
+  assert.equal(calls.filter((call) => call.options?.method === 'PUT').length, 1);
+  assert.equal(calls.filter((call) => !call.options?.method && call.url.endsWith('/report-preview')).length, 2);
+  assert.equal(api.error.value, '');
+  assert.equal(api.hasUnsaved.value, false);
+  assert.notEqual(api.reportStateLabel.value, '数据读取失败');
+});

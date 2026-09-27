@@ -192,7 +192,16 @@ def package_zip(app_dir: Path) -> Path:
     return archive_path
 
 
+def build_frontend() -> None:
+    """Bundle assets and verify content versions before packaging them."""
+    npm = "npm.cmd" if os.name == "nt" else "npm"
+    subprocess.run([npm, "run", "build:frontend"], cwd=ROOT, check=True)
+    node = "node.exe" if os.name == "nt" else "node"
+    subprocess.run([node, "scripts/stamp-static-assets.mjs", "--check"], cwd=ROOT, check=True)
+
+
 def main() -> None:
+    build_frontend()
     app_dir = DIST_DIR / "PetrolStationApp"
     stale_zip = DIST_DIR / "PetrolStationApp.zip"
     # 只清理本构建自己的产物；PETROL_DELIVERY_DIR 可能是多产物共用的交付目录
