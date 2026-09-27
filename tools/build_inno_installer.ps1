@@ -23,7 +23,7 @@ if ($LASTEXITCODE -ne 0) {
     throw "Inno Setup compilation failed with exit code $LASTEXITCODE."
 }
 
-$Installer = Join-Path $ProjectRoot 'deliverable\PetrolStationApp-Setup-3.0.0-test.2.exe'
+$Installer = Join-Path $ProjectRoot 'deliverable\PetrolStationApp-Setup-3.0.0-test.3.exe'
 if (-not (Test-Path $Installer)) {
     throw "Installer output was not created: $Installer"
 }
