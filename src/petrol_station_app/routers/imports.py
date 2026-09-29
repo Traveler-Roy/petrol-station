@@ -17,6 +17,7 @@ from ..order_import_application_service import (
     StagedUpload,
 )
 from ..paths import uploads_dir
+from ..file_utils import strict_business_date
 from ..smart_import_workflow_service import (
     SmartImportUpload,
     SmartImportWorkflowError,
@@ -29,6 +30,20 @@ history_router = APIRouter()
 _imports = OrderImportApplicationService()
 _smart_imports = SmartImportWorkflowService()
 UPLOAD_CHUNK_SIZE = 1024 * 1024
+
+
+def _import_station(station: Optional[str] = None) -> str:
+    explicit = requested_station()
+    supplied = (station or "").strip()
+    if supplied and explicit and supplied != explicit:
+        raise HTTPException(status_code=409, detail="请求头与导入表单的站点不一致。")
+    if supplied and not explicit:
+        from .context import station_candidates
+        stations, _ = station_candidates()
+        if supplied not in stations:
+            raise HTTPException(status_code=409, detail="导入站点不存在或已停用，请刷新页面。")
+        return supplied
+    return active_station(require_explicit=True)
 
 
 class SmartImportSelection(BaseModel):
@@ -65,7 +80,7 @@ async def _spool_upload(file: UploadFile, suffix: str) -> tuple[Path, str, int]:
                     break
                 digest.update(chunk)
                 byte_count += len(chunk)
-                stream.write(chunk)
+                await run_in_threadpool(stream.write, chunk)
         completed = True
         return target, digest.hexdigest(), byte_count
     finally:
@@ -110,8 +125,8 @@ def _raise_smart_import_error(exc: SmartImportWorkflowError) -> None:
 @router.post("/api/orders/validate")
 async def validate_order_upload(file: UploadFile = File(...)) -> dict:
     try:
-        upload = await _staged_upload(file)
         station_name = active_station()
+        upload = await _staged_upload(file)
         return await run_in_threadpool(_imports.validate_order, upload, station_name)
     except ImportApplicationError as exc:
         _raise_import_error(exc)
@@ -126,12 +141,12 @@ async def import_order_files(
     replacement_reason: str = Form(""),
 ) -> dict:
     try:
-        station_name = (station or "").strip() or active_station(require_explicit=True)
         _imports.validate_order_import_request(
             replace_conflicts=replace_order_conflicts,
             confirm_replacement_impact=confirm_replacement_impact,
             replacement_reason=replacement_reason,
         )
+        station_name = _import_station(station)
         uploads = await _stage_upload_batch(files)
         return await run_in_threadpool(
             _imports.import_orders,
@@ -152,10 +167,10 @@ async def import_shift_report_files(
     business_date: Optional[str] = Form(None),
 ) -> dict:
     try:
-        station_name = (station or "").strip() or active_station(require_explicit=True)
+        station_name = _import_station(station)
         uploads = await _stage_upload_batch(files)
-        return _imports.import_shift_reports(
-            station_name, uploads, (business_date or "").strip() or None
+        return await run_in_threadpool(
+            _imports.import_shift_reports, station_name, uploads, (business_date or "").strip() or None
         )
     except ImportApplicationError as exc:
         _raise_import_error(exc)
@@ -167,8 +182,12 @@ async def import_customer_references(
 ) -> dict:
     try:
         station_name = active_station(require_explicit=True)
+        try:
+            business_date = strict_business_date(business_date)
+        except ValueError as exc:
+            raise HTTPException(status_code=422, detail=str(exc)) from exc
         uploads = await _stage_upload_batch(files)
-        return _imports.import_references(station_name, business_date, uploads)
+        return await run_in_threadpool(_imports.import_references, station_name, business_date, uploads)
     except ImportApplicationError as exc:
         _raise_import_error(exc)
 
@@ -180,8 +199,8 @@ async def smart_import_preview(
     expected_business_date: Optional[str] = Form(None),
 ) -> dict:
     try:
-        station_name = (station or "").strip() or active_station(require_explicit=True)
         expected_date = _smart_imports.validate_preview_request(expected_business_date)
+        station_name = _import_station(station)
         uploads = await _stage_upload_batch(files)
         smart_uploads = [
             SmartImportUpload(
@@ -203,7 +222,7 @@ async def smart_import_preview(
 def smart_import_commit(request: SmartImportCommitRequest) -> dict:
     payload = {
         "preview_id": request.preview_id,
-        "selections": [item.dict() for item in request.selections],
+        "selections": [item.model_dump() if hasattr(item, "model_dump") else item.dict() for item in request.selections],
         "confirm_date_mismatch": request.confirm_date_mismatch,
         "confirm_expected_date_mismatch": request.confirm_expected_date_mismatch,
         "replace_order_conflicts": request.replace_order_conflicts,

@@ -1,7 +1,9 @@
-const { createApp } = window.PetrolVue || {};
 
-const AnalyticsTrendDetails = {
-  data() { return { mode: "loading", model: null, message: "" }; },
+import { reactive } from "vue";
+const panelState = reactive({ mode: "loading", model: null, message: "" });
+
+export const AnalyticsTrendDetails = {
+  data: () => panelState,
   methods: {
     render(model) { this.model = model || null; this.message = ""; this.mode = "ready"; },
     setLoading() { this.mode = "loading"; this.message = ""; },
@@ -19,18 +21,6 @@ const AnalyticsTrendDetails = {
     <div v-else class="analytics-comparison-grid empty-state"><strong>{{ mode === 'loading' ? '正在加载' : (mode === 'error' ? '加载失败' : ((model && model.comparisonTitle) || '暂不计算区间对比')) }}</strong><span>{{ mode === 'error' ? message : ((model && model.comparisonNote) || '至少需要 14 个有订单业务日。') }}</span></div>
   `,
 };
-
-let mounted = false;
-let app = null;
-function mountAnalyticsTrendDetails() {
-  const mount = document.getElementById("analytics-trend-details-app");
-  if (!mount || mounted || !createApp) return;
-  app = createApp(AnalyticsTrendDetails).mount(mount);
-  mounted = true;
-}
-window.PetrolAnalyticsTrendDetails = {
-  render(model) { mountAnalyticsTrendDetails(); if (app) app.render(model); },
-  setLoading() { mountAnalyticsTrendDetails(); if (app) app.setLoading(); },
-  setError(message) { mountAnalyticsTrendDetails(); if (app) app.setError(message); },
-};
-mountAnalyticsTrendDetails();
+export const PetrolAnalyticsTrendDetails = { render: function(model) { panelState.model = model || null; panelState.message = ""; panelState.mode = "ready"; },
+setLoading: function() { panelState.mode = "loading"; panelState.message = ""; },
+setError: function(message) { panelState.mode = "error"; panelState.message = message || "请稍后重试"; } };

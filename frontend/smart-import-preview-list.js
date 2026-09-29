@@ -1,7 +1,8 @@
+
 // 智能导入预览的唯一局部状态 owner。app.js 只负责 API 编排、对话框外壳和
 // 成功后的业务日刷新；预览会话、文件选择和提交代次必须经本模块公共接口访问。
-const { createApp } = window.PetrolVue || {};
-const reactive = (window.PetrolVue && window.PetrolVue.reactive) || ((value) => value);
+import { importsActions } from "./imports-state.js";
+import { reactive } from "vue";
 
 const state = reactive({
   items: [],
@@ -19,7 +20,7 @@ function currentSession(station, token) {
   return state.stationKey === (station || "") && state.session === token;
 }
 function notifySelectionChanged() {
-  window.dispatchEvent?.(new CustomEvent("petrol:smart-import-selection-changed"));
+  importsActions.updateSmartImportConfirmState?.();
 }
 function cloneItems(items) {
   return (items || []).map((item) => ({
@@ -30,7 +31,7 @@ function cloneItems(items) {
   }));
 }
 
-const SmartImportPreviewList = {
+export const SmartImportPreviewList = {
   data() { return { state }; },
   methods: {
     setItems(items) { state.items = cloneItems(items); },
@@ -57,27 +58,7 @@ const SmartImportPreviewList = {
   `,
 };
 
-let record = null;
-
-function dispose(recordToDispose) {
-  if (!recordToDispose) return null;
-  if (recordToDispose.target.__vue_app__ === recordToDispose.app) recordToDispose.app.unmount();
-  return null;
-}
-
-function renderItems(items) {
-  state.items = cloneItems(items);
-  const target = document.getElementById("smart-import-preview-list");
-  if (!target || !createApp) return false;
-  if (record && (record.target !== target || target.__vue_app__ !== record.app)) record = dispose(record);
-  if (!record) {
-    target.textContent = "";
-    const app = createApp(SmartImportPreviewList);
-    record = { target, app, instance: app.mount(target) };
-  }
-  record.instance.setItems(state.items);
-  return true;
-}
+function renderItems(items) { state.items = cloneItems(items); return true; }
 
 function applyResults(files) {
   const byId = {};
@@ -102,12 +83,11 @@ function applyResults(files) {
       initialState: imported ? "已导入" : (conflict ? (replacementAllowed ? "待确认替换" : "源文件需修正") : "已跳过"),
     };
   });
-  if (record) record.instance.setItems(state.items);
   notifySelectionChanged();
   return true;
 }
 
-window.PetrolSmartImportPreviewList = {
+export const PetrolSmartImportPreviewList = {
   // 会话 API：调用方永远不能直接写 preview/mode/提交标志。
   preparePicker(trigger, mode) {
     if (state.committing) return false;
@@ -182,10 +162,6 @@ window.PetrolSmartImportPreviewList = {
   applyResults,
   clear() {
     state.items = [];
-    const target = document.getElementById("smart-import-preview-list");
-    if (!target || !createApp) return false;
-    if (record) record = dispose(record);
-    target.textContent = "";
     return true;
   },
 };

@@ -110,3 +110,27 @@ def test_fact_tags_do_not_change_the_primary_segment():
     assert complete["rfm_segment"] == incomplete["rfm_segment"]
     assert "profile_complete" in complete["fact_tags"]
     assert "profile_incomplete" in incomplete["fact_tags"]
+
+
+def test_precomputed_quintiles_match_scalar_tie_and_rank_rules():
+    import random
+    from petrol_station_app.customer_intelligence import _quintile_scores
+    import math
+
+    def _quintile(value: float, values: list[float], higher_is_better: bool = True) -> int:
+        """Return a stable 1–5 station-relative score, with ties kept neutral."""
+        if not values or max(values) == min(values):
+            return 3
+        lower = sum(1 for item in values if item < value)
+        equal = sum(1 for item in values if item == value)
+        percentile = (lower + (equal + 1) / 2) / len(values)
+        score = max(1, min(5, int(math.ceil(percentile * 5))))
+        return score if higher_is_better else 6 - score
+
+    randomizer = random.Random(20260928)
+    samples = [[], [7], [7] * 10, list(range(101)),
+               [randomizer.randrange(25) / 4 for _ in range(301)]]
+    for values in samples:
+        for higher in (False, True):
+            result = _quintile_scores(values, higher)
+            assert result == {value: _quintile(value, values, higher) for value in set(values)}

@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from station_client import provision_station
+
 import io
 from pathlib import Path
 from uuid import uuid4
@@ -36,6 +38,7 @@ def _order_bytes(times: list[str]) -> bytes:
 
 def test_order_batch_keeps_valid_file_when_another_needs_business_date():
     station = f"订单部分失败-{uuid4().hex}"
+    provision_station(station)
     response = TestClient(app).post(
         "/api/orders/import", data={"station": station},
         files=[
@@ -51,6 +54,7 @@ def test_order_batch_keeps_valid_file_when_another_needs_business_date():
 
 def test_shift_batch_keeps_valid_file_when_another_is_invalid():
     station = f"班报部分失败-{uuid4().hex}"
+    provision_station(station)
     response = TestClient(app).post(
         "/api/shift-reports/import", data={"station": station},
         files=[

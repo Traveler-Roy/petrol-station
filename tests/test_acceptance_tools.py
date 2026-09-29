@@ -665,3 +665,11 @@ def test_verify_release_runtime_identity_rejects_missing_checked_at(tmp_path, mo
     assert result["status"] == "fail"
     failed = [check["name"] for check in result["checks"] if not check["passed"]]
     assert failed == ["runtime_evidence_checked_at"]
+
+
+def test_win7_acceptance_preserves_explicit_station_for_requests_and_downloads():
+    source = (ROOT / "tools/accept_win7.ps1").read_text(encoding="utf-8-sig")
+    assert source.count('$Request.Headers.Add("X-Station", $StationHeader)') == 2
+    assert '$Web.Headers.Add("X-Station", $StationHeader)' in source
+    assert "[Uri]::EscapeDataString" in source
+    assert source.index("$StationHeader = [Uri]::EscapeDataString") < source.index("$null = Upload $Order")

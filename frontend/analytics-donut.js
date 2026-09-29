@@ -1,9 +1,13 @@
-const { createApp } = window.PetrolVue || {};
 
-const AnalyticsDonut = {
-  props: ["model"],
-  data() { return { current: this.model }; },
-  methods: { setModel(model) { this.current = model; } },
+import { reactive } from "vue";
+const models = reactive({});
+
+export const AnalyticsDonut = {
+  props: ["targetId"],
+  computed: { current() { return models[this.targetId] || { empty: true }; } },
+
+
+  methods: {  },
   template: `
     <div v-if="current.empty" class="empty-state"><strong>{{ current.title || '暂无数据' }}</strong><span>{{ current.emptyNote }}</span></div>
     <template v-else>
@@ -19,26 +23,4 @@ const AnalyticsDonut = {
     </template>
   `,
 };
-
-const records = new Map();
-
-window.PetrolAnalyticsDonut = {
-  render(targetId, model) {
-    const target = document.getElementById(targetId);
-    if (!target || !createApp) return false;
-    let record = records.get(target);
-    if (record && target.__vue_app__ !== record.app) record = null;
-    if (!record) {
-      target.textContent = "";
-      const app = createApp(AnalyticsDonut, { model });
-      record = { app, instance: app.mount(target) };
-      records.set(target, record);
-    }
-    target.className = model.empty ? "analytics-large-donut empty-state" : "analytics-large-donut";
-    record.instance.setModel(model);
-    return true;
-  },
-  setState(targetId, title, note) {
-    return this.render(targetId, { empty: true, title, emptyNote: note, unit: "", total: "", ariaLabel: title, slices: [], items: [] });
-  },
-};
+export const PetrolAnalyticsDonut = { render(targetId, model) { models[targetId] = model; return true; }, clear(targetId) { delete models[targetId]; return true; }, dispose(targetId) { delete models[targetId]; return true; }, setState(targetId, title, note) { models[targetId] = { empty: true, title, emptyNote: note }; return true; } };

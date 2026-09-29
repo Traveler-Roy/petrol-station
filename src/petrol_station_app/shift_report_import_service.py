@@ -7,6 +7,7 @@ from typing import Any, Callable
 from uuid import uuid4
 
 from .business_day_repository import BusinessDayRepository
+from .station_write_service import begin_station_write
 from .database import connect, now_text
 from .file_utils import business_date_text, relative_path
 from .operation_log_repository import OperationLogRepository
@@ -135,10 +136,13 @@ class ShiftReportImportService:
         report: Any,
         business_date: str | None,
         station_name: str,
+        require_active_station: bool = False,
     ) -> dict[str, Any]:
         business_date = business_date_text(business_date or report.shift_date)
         created_at = self.now()
         with self.connection_factory() as connection:
+            if require_active_station:
+                begin_station_write(connection, station_name)
             repository = ShiftReportImportRepository(connection)
             duplicate = repository.duplicate(station_name, file_hash)
             if duplicate:

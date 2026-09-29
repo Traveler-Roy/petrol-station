@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync } from './frontend-fixture-source.mjs';
 import test from 'node:test';
 
 const styles = readFileSync(new URL('../src/petrol_station_app/static/styles.css', import.meta.url), 'utf8');

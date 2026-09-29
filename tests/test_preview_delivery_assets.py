@@ -10,8 +10,8 @@ STATIC = ROOT / "src" / "petrol_station_app" / "static"
 
 def test_preview_assets_referenced_by_index_are_local_and_present():
     html = (STATIC / "index.html").read_text(encoding="utf-8")
-    paths = re.findall(r'(?:src|href)="(/report-preview\.(?:js|css))(?:\?[^" ]*)?"', html)
-    assert set(paths) == {"/report-preview.js", "/report-preview.css"}
+    paths = re.findall(r'(?:src|href)="(/app\.(?:js|css))(?:\?[^" ]*)?"', html)
+    assert set(paths) == {"/app.js", "/app.css"}
     for path in paths:
         asset = STATIC / path.lstrip("/")
         assert asset.is_file()
@@ -26,7 +26,7 @@ def test_tabulator_license_is_included_with_preview_assets():
 
 
 def test_built_preview_downloads_the_selected_report_type():
-    bundle = (STATIC / "report-preview.js").read_text(encoding="utf-8")
+    bundle = (STATIC / "app.js").read_text(encoding="utf-8")
     assert 'const PREVIEW_DOWNLOAD_TYPES = {' in bundle
     assert 'sales: "sales_daily"' in bundle
     assert 'payment: "payment_detail"' in bundle

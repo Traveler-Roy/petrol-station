@@ -5,6 +5,7 @@ import sqlite3
 from typing import Any, Callable
 
 from .business_day_repository import BusinessDayRepository
+from .station_write_service import begin_station_write
 from .database import connect, now_text
 from .file_utils import business_date_text
 from .operation_log_repository import OperationLogRepository
@@ -132,7 +133,9 @@ class ManualSupplementWriteService:
         self,
         connection_factory: Callable[[], sqlite3.Connection] | None = None,
         now: Callable[[], str] | None = None,
+        *, require_active_station: bool = False,
     ):
+        self.require_active_station = require_active_station
         self.connection_factory = connection_factory or connect
         self.now = now or now_text
         self.revisions = RevisionService(self.connection_factory, self.now)
@@ -156,6 +159,8 @@ class ManualSupplementWriteService:
         clean_recorded_by = str(recorded_by).strip()
         clean_reason = str(reason).strip()
         with self.connection_factory() as connection:
+            if self.require_active_station:
+                begin_station_write(connection, station_name)
             business_day_id = BusinessDayRepository(connection).ensure_day(station_name, business_date, current)
             repository = ManualSupplementWriteRepository(connection)
             existing = repository.payload_for_category(business_day_id, category_text)

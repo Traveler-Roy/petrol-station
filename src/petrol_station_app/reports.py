@@ -7,10 +7,10 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font
 from openpyxl.utils import get_column_letter
 
-from .analytics import build_dashboard_summary, normalize_oil_name
+from .analytics import normalize_oil_name
 from .models import OrderWorkbook
-from .shift import calculate_gun_rows, calculate_tank_rows
-from .report_models import build_payment_model
+from .shift import calculate_tank_rows
+from .report_models import build_payment_model, build_sales_model
 from . import report_calculations as calculations
 from . import excel_renderer
 from .excel_renderer import (
@@ -22,65 +22,36 @@ from .excel_renderer import (
     summary_card as _summary_card, title as _title,
 )
 from .report_calculations import (
-    CLASSIFIED_PAYMENT_CHANNELS, HISTORY_PENDING, date_text as _date_text,
+    CLASSIFIED_PAYMENT_CHANNELS, date_text as _date_text,
     number as _num,
 )
 
 def _write_sales_report(order_workbook: OrderWorkbook, shift_input: dict[str, Any], output_dir: Path) -> Path:
-    summary = build_dashboard_summary(order_workbook)
+    model = build_sales_model(order_workbook, shift_input)
     date = _date_text(order_workbook, shift_input.get("business_date"))
     station_name = str(shift_input.get("station_name") or "盈曦建北加油站")
     density = shift_input.get("density") or {"92#": 0.75, "95#": 0.75, "0#": 0.835}
-    # 销售日报主表始终是订单口径；泵码口径只在下方对照区出现，避免同一列跨业务日变义。
-    oil_breakdown = summary.oil_breakdown
-    total_volume = summary.total_volume_liters
-    order_counts_by_oil = {item["name"]: int(item.get("orders", 0)) for item in summary.oil_breakdown}
-    total_orders = summary.total_fuel_orders
-    volume_source = "订单销量（销售主口径）"
     shift_report = calculations.shift_report_data(shift_input)
-    comparison_values = calculations.shift_volume_comparison(shift_input, shift_report, summary) if shift_report else []
+    comparison_values = [[cell["value"] for cell in row] for row in model["comparison_block"]["rows"]] if shift_report else []
 
     wb = Workbook()
     ws = wb.active
     ws.title = "销售快报"
     _title(ws, f"{date} {station_name}销售日报", 8)
 
-    _summary_card(ws, 3, 1, 2, "订单销量(L)", total_volume, VOLUME_FORMAT)
-    _summary_card(ws, 3, 3, 2, "油品销售额", summary.fuel_paid_amount)
-    _summary_card(ws, 3, 5, 2, "充值本金", calculations.recharge_totals(order_workbook)["principal"])
-    _summary_card(ws, 3, 7, 2, "有效订单", summary.total_fuel_orders, COUNT_FORMAT)
+    for index, card in enumerate(model["summary_cards"]):
+        label = "订单销量(L)" if index == 0 else card["label"]
+        number_format = VOLUME_FORMAT if index == 0 else COUNT_FORMAT if index == 3 else MONEY_FORMAT
+        _summary_card(ws, 3, 1 + index * 2, 2, label, card["value"], number_format)
 
     _section(ws, 7, "订单口径销售明细", 1, 8)
-    _header_row(ws, 8, ["品名", "订单销量/L", "订单口径吨数/T", "前日订单销量/L", "订单销量较前日/L", "订单口径累计吨数/T", "有效订单数", "口径说明"])
-    row_idx = 9
-    history_rows: list[tuple[Any, Any, Any]] = []
-    for item in oil_breakdown:
-        oil = item["name"]
-        volume = _num(item.get("volume"))
-        tons = round(volume * density.get(oil, 0.75) / 1000, 4)
-        previous, change, cumulative = calculations.sales_history_values(shift_input, oil, volume, tons)
-        history_rows.append((previous, change, cumulative))
-        ws.append([
-            oil,
-            volume,
-            tons,
-            previous,
-            change,
-            cumulative,
-            order_counts_by_oil.get(oil, int(item.get("orders", 0))),
-            volume_source,
-        ])
-        row_idx += 1
-    ws.append([
-        "合计",
-        total_volume,
-        round(sum(_num(item.get("volume")) * density.get(item["name"], 0.75) / 1000 for item in oil_breakdown), 4),
-        round(sum(_num(value) for value, _, _ in history_rows), 2) if history_rows and all(value != HISTORY_PENDING for value, _, _ in history_rows) else HISTORY_PENDING,
-        round(sum(_num(value) for _, value, _ in history_rows), 2) if history_rows and all(value != HISTORY_PENDING for _, value, _ in history_rows) else HISTORY_PENDING,
-        round(sum(_num(value) for _, _, value in history_rows), 4) if history_rows and all(value != HISTORY_PENDING for _, _, value in history_rows) else HISTORY_PENDING,
-        total_orders,
-        volume_source,
-    ])
+    block = model["summary_block"]
+    # Workbook keeps its established column order; values come from the shared model.
+    column_order = (0, 1, 2, 3, 4, 6, 5, 7)
+    _header_row(ws, 8, [block["headers"][index] for index in column_order])
+    for row in block["rows"] + [block["total_row"]]:
+        ws.append([row[index]["value"] for index in column_order])
+    row_idx = 9 + len(block["rows"])
     _style_table(ws, 8, row_idx, 1, 8)
     for row in range(9, row_idx + 1):
         ws.cell(row, 2).number_format = VOLUME_FORMAT
@@ -147,97 +118,15 @@ def _write_sales_report(order_workbook: OrderWorkbook, shift_input: dict[str, An
         for row in (shift_report or {}).get("oils") or []
         if _num(row.get("volume")) or _num(row.get("receivable_amount"))
     ]
-    price_detail_rows = calculations.shift_price_detail_rows(shift_input, density)
-    classified_detail_rows = (
-        []
-        if price_detail_rows
-        else calculations.classified_price_detail_rows(order_workbook, shift_input, density)
-    )
-    auto_tier_rows = (
-        []
-        if price_detail_rows or classified_detail_rows
-        else calculations.auto_price_tier_rows(order_workbook, shift_input, density)
-    )
-    active_tier_rows = price_detail_rows or classified_detail_rows or auto_tier_rows
-    traffic_by_oil: dict[str, int] = {}
-    for item in active_tier_rows:
-        oil = str(item.get("oil", ""))
-        count = int(item.get("traffic_count") or 0)
-        if auto_tier_rows:
-            traffic_by_oil[oil] = traffic_by_oil.get(oil, 0) + count
-        else:
-            traffic_by_oil[oil] = max(traffic_by_oil.get(oil, 0), count)
-    traffic_seen: set[str] = set()
-
-    def tier_traffic_value(oil: str) -> Any:
-        if oil in traffic_seen:
-            return ""
-        traffic_seen.add(oil)
-        return traffic_by_oil.get(oil, 0)
-
-    tier_totals = calculations.price_detail_totals(active_tier_rows, traffic_by_oil) if active_tier_rows else None
-
-    def append_tier_total() -> None:
-        if not tier_totals:
-            return
-        detail.append([
-            "合计", "", tier_totals["today_volume"], tier_totals["tons"],
-            tier_totals["previous_volume"], tier_totals["change"], tier_totals["traffic_count"],
-            tier_totals["cumulative_tons"], "前日与累计按已导入历史计算",
-        ])
-
-    if price_detail_rows:
-        # 人工补录优先：快报单价明细是优惠折扣/多单价的人工修正入口
+    price_block = model["price_block"]
+    active_tier_rows = price_block["rows"]
+    if active_tier_rows:
         _header_row(detail, 3, ["项目", "单价", "今日销量/L", "吨数/T", "前日销量/L", "较前日增减", "订单数", "累计吨数", "口径说明"])
-        for item in price_detail_rows:
-            detail.append(
-                [
-                    item["oil"],
-                    item["unit_price"],
-                    item["today_volume"],
-                    item["tons"],
-                    item["previous_volume"],
-                    item["change"],
-                    tier_traffic_value(str(item["oil"])),
-                    "",
-                    "人工补录",
-                ]
-            )
-        append_tier_total()
-    elif classified_detail_rows:
-        # 分类收款明细已确认：快报明细与分类明细联动，车流量按油品汇总。
-        _header_row(detail, 3, ["项目", "单价", "今日销量/L", "吨数/T", "前日销量/L", "较前日增减", "订单数", "累计吨数", "口径说明"])
-        for item in classified_detail_rows:
-            detail.append([
-                item["oil"],
-                item["unit_price"],
-                item["today_volume"],
-                item["tons"],
-                item["previous_volume"],
-                item["change"],
-                tier_traffic_value(str(item["oil"])),
-                "",
-                "分类收款明细联动",
-            ])
-        append_tier_total()
-    elif auto_tier_rows:
-        # 客户版快报明细：订单明细按 油品×本次优惠价 自动归档，前日/累计来自已导入历史
-        _header_row(detail, 3, ["项目", "单价", "今日销量/L", "吨数/T", "前日销量/L", "较前日增减", "订单数", "累计吨数", "口径说明"])
-        for item in auto_tier_rows:
-            detail.append(
-                [
-                    item["oil"],
-                    item["unit_price"],
-                    item["today_volume"],
-                    item["tons"],
-                    item["previous_volume"],
-                    item["change"],
-                    tier_traffic_value(str(item["oil"])),
-                    "",
-                    "订单明细·相近单价归并（≤0.02元）",
-                ]
-            )
-        append_tier_total()
+        sources = {"人工快报明细": "人工补录", "分类收款明细联动": "分类收款明细联动", "订单单价档": "订单明细·相近单价归并（≤0.02元）"}
+        for row in active_tier_rows:
+            detail.append([cell["value"] for cell in row] + [sources.get(row[0].get("source"), "")])
+        if price_block["total_row"]:
+            detail.append([cell["value"] for cell in price_block["total_row"]] + ["前日与累计按已导入历史计算"])
     elif oil_sales_rows:
         # 无人工补录：快报明细来自“油品销售统计表”（油品×油机价×合计升数×应收×优惠×实收）
         _header_row(detail, 3, ["油品", "油机价", "合计升数/L", "吨数/T", "应收总额", "优惠总额", "实收总额", "口径说明"])
@@ -296,12 +185,7 @@ def _write_sales_report(order_workbook: OrderWorkbook, shift_input: dict[str, An
             if group_end > traffic_row:
                 detail.merge_cells(start_row=traffic_row, start_column=7, end_row=group_end, end_column=7)
             traffic_row = group_end + 1
-    uses_shift_oil_rows = (
-        bool(oil_sales_rows)
-        and not price_detail_rows
-        and not classified_detail_rows
-        and not auto_tier_rows
-    )
+    uses_shift_oil_rows = bool(oil_sales_rows) and not active_tier_rows
     if uses_shift_oil_rows and shift_report.get("oil_total"):
         for cell in detail[detail.max_row]:
             cell.fill = TOTAL_FILL
@@ -455,38 +339,9 @@ def _write_shift_report(order_workbook: OrderWorkbook, shift_input: dict[str, An
     ws.row_dimensions[2].height = 30
 
     cursor = 4
-    if shift_report:
-        gun_headers = ["品种", "枪号", "油价", "接班字码", "交班字码", "走字数"]
-        gun_warnings = [
-            f"{row.get('gun_no')}号枪漏传油量 {row.get('missed_volume')} 升，请核对油机采集。"
-            for row in shift_report.get("guns", []) if _num(row.get("missed_volume")) > 0
-        ]
-        gun_rows = []
-        saved_guns = {
-            int(item["gun_no"]): item
-            for item in shift_input.get("gun_rows", [])
-            if item.get("gun_no") is not None
-        }
-        for row in shift_report.get("guns", []):
-            gun_no = row.get("gun_no")
-            saved = saved_guns.get(int(gun_no), {}) if gun_no is not None else {}
-            gun_label = f"{gun_no or '未知'}号枪"
-            oil = saved.get("oil") or row.get("oil")
-            start = saved.get("start_meter") if saved.get("start_meter") not in (None, "") else row.get("start_volume")
-            end = saved.get("end_meter") if saved.get("end_meter") not in (None, "") else row.get("end_volume")
-            start_number = calculations.report_number(start, f"{gun_label}接班字码", gun_warnings)
-            end_number = calculations.report_number(end, f"{gun_label}交班字码", gun_warnings)
-            gun_rows.append({
-                "oil": oil,
-                "gun_no": gun_no,
-                "price": calculations.report_number(row.get("price"), f"{gun_label}油价", gun_warnings),
-                "start_meter": start_number,
-                "end_meter": end_number,
-                "walk_liters": round(_num(end_number) - _num(start_number), 2),
-            })
-    else:
-        gun_headers = ["品种", "枪号", "接班字码", "交班字码", "走字数"]
-        gun_rows, gun_warnings = calculate_gun_rows(shift_input.get("gun_rows", []))
+    gun_headers = (["品种", "枪号", "油价", "接班字码", "交班字码", "走字数"]
+                   if shift_report else ["品种", "枪号", "接班字码", "交班字码", "走字数"])
+    gun_rows, gun_warnings = calculations.handover_gun_rows(shift_input)
     block_width = len(gun_headers)
     gun_blocks = [gun_rows[index:index + 11] for index in range(0, max(len(gun_rows), 1), 11)]
     _section(ws, cursor, "油枪走字", 1, table_width)
@@ -514,30 +369,16 @@ def _write_shift_report(order_workbook: OrderWorkbook, shift_input: dict[str, An
             else:
                 for col_offset in (2, 3, 4):
                     ws.cell(row, start_col + col_offset).number_format = VOLUME_FORMAT
-    original_total = _num(((shift_report or {}).get("gun_total") or {}).get("volume"))
-    revised_total = round(sum(_num(row.get("walk_liters")) for row in gun_rows), 2)
+    gun_totals = calculations.handover_gun_totals([row.get("walk_liters") for row in gun_rows], shift_input)
+    original_total, revised_total = gun_totals["original_volume"], gun_totals["revised_volume"]
     ws.cell(gun_last_row + 1, 1, f"原始班报毛走字 {original_total:.2f} L；修订后油枪合计 {revised_total:.2f} L；修订差异 {revised_total - original_total:+.2f} L（不改写原始订单）")
     cursor = gun_last_row + 3
 
-    suggested_classified_rows, classified_warnings, suggested_classified_totals = calculations.classified_payment_rows(order_workbook, shift_input)
-    customer_classified_rows, customer_classified_totals, classified_confirmed = calculations.classified_customer_rows(
-        shift_input, meter_volume=suggested_classified_totals["meter_volume"],
-    )
-    classified_draft = bool(customer_classified_rows) and not classified_confirmed
-    if classified_confirmed or classified_draft:
-        classified_rows = customer_classified_rows
-        classified_totals = customer_classified_totals
-    else:
-        # 未确认时按订单推导预填价档与渠道升数，客户逐行核对修订；预填值不冒充人工数据。
-        classified_rows = [
-            {
-                "oil": row["oil"], "unit_price": row["unit_price"],
-                "walk_volume": row["walk_volume"], "returned": row["returned"],
-                "net_volume": row["net_volume"], "channels": row["channels"],
-            }
-            for row in suggested_classified_rows
-        ]
-        classified_totals = dict(suggested_classified_totals)
+    classified = calculations.classified_report_data(order_workbook, shift_input)
+    classified_rows, classified_totals = classified["rows"], classified["totals"]
+    customer_classified_rows = classified["customer"]
+    classified_confirmed, classified_draft = classified["confirmed"], classified["draft"]
+    classified_warnings = classified["warnings"]
     classified_section_title = (
         "分类收款明细（客户口径已人工确认；金额=渠道升数×单价）"
         if classified_confirmed
@@ -575,8 +416,9 @@ def _write_shift_report(order_workbook: OrderWorkbook, shift_input: dict[str, An
         for col, value in enumerate(values, 1):
             ws.cell(data_row, col, value)
         data_row += 1
-    channel_volume_totals = [round(sum(row["channels"][name]["volume"] for row in classified_rows), 2) for name in CLASSIFIED_PAYMENT_CHANNELS]
-    channel_amount_totals = [round(sum(row["channels"][name]["amount"] for row in classified_rows), 2) for name in CLASSIFIED_PAYMENT_CHANNELS]
+    channel_volume_totals, channel_amount_totals = calculations.classified_channel_totals(
+        classified_rows, derive_amounts=classified_confirmed or classified_draft,
+    )
     total_values: list[Any] = ["合计", classified_totals["walk_volume"], classified_totals["returned"], classified_totals["net_volume"], *channel_volume_totals, "", *channel_amount_totals]
     for col, value in enumerate(total_values, 1):
         ws.cell(data_row, col, value)

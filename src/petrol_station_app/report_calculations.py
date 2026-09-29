@@ -31,6 +31,7 @@ _OIL_SORT = ["92#", "95#", "98#", "0#", "-10#"]
 # service, preview models and workbook writers.  Helpers prefixed with an
 # underscore only support these calculations and are not report boundaries.
 __all__ = [
+    "handover_gun_rows", "handover_gun_totals", "classified_report_data", "classified_channel_totals",
     "HISTORY_PENDING", "CLASSIFIED_PAYMENT_CHANNELS", "number", "report_number",
     "pending_supplement_rows", "report_date", "date_text", "report_filename",
     "effective_fuel", "shift_report_data", "sales_by_oil", "resolved_returns",
@@ -465,3 +466,71 @@ def return_oil_and_cash_values(workbook: OrderWorkbook, shift_input: dict[str, A
     elif resolved and not liters: amount = 0.0
     cash = supplement.get("cash_actual"); cash = shift_input.get("cash_actual") if cash in (None, "") else cash
     return amount, "待录入" if cash in (None, "") else number(cash)
+
+
+def handover_gun_rows(shift_input: dict[str, Any]) -> tuple[list[dict[str, Any]], list[str]]:
+    """Resolve imported meters and saved revisions for report output."""
+    from .shift import calculate_gun_rows
+    shift_report = shift_report_data(shift_input)
+    if shift_report:
+        gun_warnings = [
+            f"{row.get('gun_no')}号枪漏传油量 {row.get('missed_volume')} 升，请核对油机采集。"
+            for row in shift_report.get("guns", []) if number(row.get("missed_volume")) > 0
+        ]
+        gun_rows = []
+        saved_guns = {
+            int(item["gun_no"]): item
+            for item in shift_input.get("gun_rows", [])
+            if item.get("gun_no") is not None
+        }
+        for row in shift_report.get("guns", []):
+            gun_no = row.get("gun_no")
+            saved = saved_guns.get(int(gun_no), {}) if gun_no is not None else {}
+            gun_label = f"{gun_no or '未知'}号枪"
+            oil = saved.get("oil") or row.get("oil")
+            start = saved.get("start_meter") if saved.get("start_meter") not in (None, "") else row.get("start_volume")
+            end = saved.get("end_meter") if saved.get("end_meter") not in (None, "") else row.get("end_volume")
+            start_number = report_number(start, f"{gun_label}接班字码", gun_warnings)
+            end_number = report_number(end, f"{gun_label}交班字码", gun_warnings)
+            gun_rows.append({
+                "oil": oil,
+                "gun_no": gun_no,
+                "price": report_number(row.get("price"), f"{gun_label}油价", gun_warnings),
+                "start_meter": start_number,
+                "end_meter": end_number,
+                "walk_liters": round(number(end_number) - number(start_number), 2),
+            })
+    else:
+        gun_rows, gun_warnings = calculate_gun_rows(shift_input.get("gun_rows", []))
+    return gun_rows, gun_warnings
+
+
+def classified_report_data(workbook: OrderWorkbook, shift_input: dict[str, Any]) -> dict[str, Any]:
+    """Choose confirmed, draft or inferred rows once for every report format."""
+    suggested, warnings, suggested_totals = classified_payment_rows(workbook, shift_input)
+    customer, customer_totals, confirmed = classified_customer_rows(
+        shift_input, meter_volume=suggested_totals["meter_volume"],
+    )
+    draft = bool(customer) and not confirmed
+    return {"suggested": suggested, "suggested_totals": suggested_totals,
+            "customer": customer, "confirmed": confirmed, "draft": draft,
+            "rows": customer if confirmed or draft else suggested,
+            "totals": customer_totals if confirmed or draft else suggested_totals,
+            "warnings": warnings}
+
+
+def classified_channel_totals(rows: list[dict[str, Any]], *, derive_amounts: bool) -> tuple[list[float], list[float]]:
+    volumes = [round(sum(row["channels"][name]["volume"] for row in rows), 2)
+               for name in CLASSIFIED_PAYMENT_CHANNELS]
+    amounts = [round(sum(round(row["channels"][name]["volume"] * (row["unit_price"] or 0), 2)
+                        if derive_amounts else row["channels"][name]["amount"] for row in rows), 2)
+               for name in CLASSIFIED_PAYMENT_CHANNELS]
+    return volumes, amounts
+
+
+def handover_gun_totals(walk_values: list[Any], shift_input: dict[str, Any]) -> dict[str, float]:
+    report = shift_report_data(shift_input) or {}
+    original = number((report.get("gun_total") or {}).get("volume"))
+    revised = round(sum(number(value) for value in walk_values), 2)
+    return {"original_volume": original, "revised_volume": revised,
+            "revision_delta": round(revised - original, 2)}

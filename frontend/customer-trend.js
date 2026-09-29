@@ -1,6 +1,4 @@
-const { createApp } = window.PetrolVue || {};
-
-const CustomerTrend = {
+export const CustomerTrend = {
   props: ["model"],
   template: `
     <section class="customer-detail-card customer-trend-card">
@@ -19,19 +17,4 @@ const CustomerTrend = {
       </template>
     </section>
   `,
-};
-
-let app = null;
-function dispose() { if (app) { app.unmount(); app = null; } }
-
-window.PetrolCustomerTrend = {
-  render(parent, model) {
-    if (!parent || !createApp) return;
-    dispose();
-    const mount = document.createElement("div");
-    parent.appendChild(mount);
-    app = createApp(CustomerTrend, { model: model || { items: [], singleSummary: "" } });
-    app.mount(mount);
-  },
-  dispose,
 };

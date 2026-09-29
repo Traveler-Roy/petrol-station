@@ -8,6 +8,7 @@ customer distribution.
 
 from __future__ import annotations
 
+from collections import Counter
 from datetime import date
 import math
 from statistics import median
@@ -94,16 +95,20 @@ def _percentile(values: list[float], fraction: float) -> float:
     return ordered[lower] + (ordered[upper] - ordered[lower]) * (position - lower)
 
 
-def _quintile(value: float, values: list[float], higher_is_better: bool = True) -> int:
-    """Return a stable 1–5 station-relative score, with ties kept neutral."""
-    if not values or max(values) == min(values):
-        return 3
-    lower = sum(1 for item in values if item < value)
-    equal = sum(1 for item in values if item == value)
-    percentile = (lower + (equal + 1) / 2) / len(values)
-    score = max(1, min(5, int(math.ceil(percentile * 5))))
-    return score if higher_is_better else 6 - score
-
+def _quintile_scores(values: list[float], higher_is_better: bool = True) -> dict[float, int]:
+    """Precompute the same tie-aware scores in O(n + u log u), for u unique values."""
+    counts = Counter(values)
+    if len(counts) <= 1:
+        return {value: 3 for value in counts}
+    scores = {}
+    lower = 0
+    total = len(values)
+    for value, equal in sorted(counts.items()):
+        percentile = (lower + (equal + 1) / 2) / total
+        score = max(1, min(5, int(math.ceil(percentile * 5))))
+        scores[value] = score if higher_is_better else 6 - score
+        lower += equal
+    return scores
 
 def _latest_identity(rows: list[dict[str, Any]]) -> dict[str, str]:
     latest = max(rows, key=lambda item: (str(item.get("last_payment_time", "")), str(item["business_date"])))
@@ -199,11 +204,14 @@ def build_customer_intelligence(daily_metrics: list[dict[str, Any]], cutoff: str
     high_frequency_cutoff = _percentile(frequency_values, 0.80)
     high_value_cutoff = _percentile(paid_values, 0.80)
 
+    recency_scores = _quintile_scores(recency_values, higher_is_better=False)
+    frequency_scores = _quintile_scores(frequency_values)
+    monetary_scores = _quintile_scores(paid_values)
     for item in personal:
         recency = (current_date - item["last_active_date"]).days if current_date else 0
-        r_score = _quintile(recency, recency_values, higher_is_better=False)
-        f_score = _quintile(item["orders"], frequency_values)
-        m_score = _quintile(item["fuel_paid_amount"], paid_values)
+        r_score = recency_scores.get(recency, 3)
+        f_score = frequency_scores[item["orders"]]
+        m_score = monetary_scores[item["fuel_paid_amount"]]
         segment = classify_rfm(r_score, f_score, m_score)
         tags: list[str] = []
         if item["active_days"] == 1 and recency <= 7:

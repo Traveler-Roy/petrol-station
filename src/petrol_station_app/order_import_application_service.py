@@ -14,7 +14,7 @@ from .business_day_query_service import BusinessDayQueryService
 from .business_days import AmbiguousBusinessDateError, split_order_workbook
 from .database import ensure_runtime_dirs
 from .diagnostics import log_order_import_diagnostics
-from .file_utils import order_upload_dir, rejected_upload_dir, safe_filename
+from .file_utils import contained_path, strict_business_date, order_upload_dir, rejected_upload_dir, safe_filename
 from .order_import_query_service import OrderImportQueryService
 from .order_import_workflow_service import (
     OrderConflictError,
@@ -211,6 +211,7 @@ class OrderImportApplicationService:
                         station_name,
                         replace_conflicts=replace_conflicts,
                         replacement_reason=replacement_reason,
+                        require_active_station=True,
                     )
                 except OrderConflictError as exc:
                     order_conflicts.extend(exc.conflicts)
@@ -319,6 +320,7 @@ class OrderImportApplicationService:
                         report,
                         business_date=business_date,
                         station_name=station_name,
+                        require_active_station=True,
                     )
                 except ValueError as exc:
                     outcomes.append(
@@ -352,18 +354,21 @@ class OrderImportApplicationService:
         self, station_name: str, business_date: str, uploads: list[StagedUpload]
     ) -> dict:
         try:
+            try:
+                business_date = strict_business_date(business_date)
+            except ValueError as exc:
+                raise ImportApplicationError(str(exc), 422) from exc
             ensure_runtime_dirs()
             imported: list[dict] = []
             outcomes: list[dict] = []
             for upload in uploads:
                 suffix = upload.path.suffix or ".xlsx"
-                target_dir = (
-                    uploads_dir() / "references" / business_date / upload.file_hash[:16]
-                )
+                try:
+                    target_dir = contained_path(uploads_dir(), "references", business_date, upload.file_hash[:16])
+                    target = contained_path(uploads_dir(), "references", business_date, upload.file_hash[:16], safe_filename(upload.filename, f"reference{suffix}"))
+                except ValueError as exc:
+                    raise ImportApplicationError(str(exc), 422) from exc
                 target_dir.mkdir(parents=True, exist_ok=True)
-                target = target_dir / safe_filename(
-                    upload.filename, f"reference{suffix}"
-                )
                 self._move(upload.path, target)
                 try:
                     reference = parse_customer_reference(target)
@@ -386,6 +391,7 @@ class OrderImportApplicationService:
                     target,
                     reference,
                     station_name,
+                    require_active_station=True,
                 )
                 result = {
                     "filename": upload.filename,

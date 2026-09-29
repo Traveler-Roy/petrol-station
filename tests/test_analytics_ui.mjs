@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync } from "./frontend-fixture-source.mjs";
 import test from "node:test";
 import vm from "node:vm";
 
-const source = readFileSync(new URL("../src/petrol_station_app/static/analytics-ui.js", import.meta.url), "utf8");
-function loadModule() { const context = { globalThis: {} }; vm.createContext(context); vm.runInContext(source, context); return context.globalThis.PetrolAnalyticsUI; }
+import { PetrolAnalyticsUI } from "../frontend/analytics-ui.js";
+function loadModule() { return PetrolAnalyticsUI; }
 
 test("customer workbench waits for overview before selecting a recommended group", () => {
   const state = loadModule().createState();

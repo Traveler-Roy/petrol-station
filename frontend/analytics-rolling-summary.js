@@ -1,4 +1,6 @@
-const { createApp } = window.PetrolVue || {};
+
+import { reactive } from "vue";
+const panelState = reactive({ mode: "loading", payload: null, message: "" });
 
 const formatter = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 2 });
 
@@ -18,10 +20,8 @@ function changeText(entry) {
   return `较前 30 日 ${percent > 0 ? "+" : ""}${percent.toFixed(1)}%`;
 }
 
-const AnalyticsRollingSummary = {
-  data() {
-    return { mode: "loading", payload: null, message: "" };
-  },
+export const AnalyticsRollingSummary = {
+  data: () => panelState,
   computed: {
     summary() {
       return (this.payload && this.payload.rolling_30_summary) || {};
@@ -90,30 +90,16 @@ const AnalyticsRollingSummary = {
     </section>
   `,
 };
-
-let mounted = false;
-let app = null;
-
-function mountAnalyticsRollingSummary() {
-  const mount = document.getElementById("analytics-rolling-summary-app");
-  if (!mount || mounted || !createApp) return;
-  app = createApp(AnalyticsRollingSummary).mount(mount);
-  mounted = true;
-}
-
-window.PetrolAnalyticsRolling = {
-  render(payload) {
-    mountAnalyticsRollingSummary();
-    if (app) app.applyPayload(payload);
-  },
-  setLoading() {
-    mountAnalyticsRollingSummary();
-    if (app) app.setLoading();
-  },
-  setError(message) {
-    mountAnalyticsRollingSummary();
-    if (app) app.setError(message);
-  },
-};
-
-mountAnalyticsRollingSummary();
+export const PetrolAnalyticsRolling = { render: function(payload) {
+      panelState.payload = payload || {};
+      panelState.message = "";
+      panelState.mode = "ready";
+    },
+setLoading: function() {
+      panelState.mode = "loading";
+      panelState.message = "";
+    },
+setError: function(message) {
+      panelState.mode = "error";
+      panelState.message = message || "请稍后重试";
+    } };

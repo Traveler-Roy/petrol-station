@@ -1,16 +1,16 @@
-import { computed, createApp, nextTick, ref, watch } from "vue";
+import { PetrolAppBridge } from "./app-context.js";
+import { PetrolStationAPI } from "./api.js";
+import { computed, nextTick, ref, watch, onBeforeUnmount } from "vue";
 import { TabulatorFull as Tabulator } from "tabulator-tables";
 import "tabulator-tables/dist/css/tabulator.min.css";
 
-const reportMount = document.getElementById("report-preview-app");
-const todayMount = document.getElementById("today-handover-app");
 
 function currentBusinessDate() {
-  return window.PetrolAppBridge?.getBusinessDate?.() || document.getElementById("business-day-select")?.value || "";
+  return PetrolAppBridge?.getBusinessDate?.() || document.getElementById("business-day-select")?.value || "";
 }
 
 function currentStationName() {
-  return window.PetrolAppBridge?.getStationName?.() || "";
+  return PetrolAppBridge?.getStationName?.() || "";
 }
 
 function isEditorMountActive(mountId) {
@@ -33,7 +33,7 @@ function formatValue(value, format) {
   return new Intl.NumberFormat("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
 }
 
-const PreviewWorkbench = {
+export const PreviewWorkbench = {
   props: { todayMode: { type: Boolean, default: false } },
   template: `
     <div class="preview-shell" :class="{ 'actions-open': actionsOpen, 'today-handover-shell': todayMode }">
@@ -301,6 +301,18 @@ const PreviewWorkbench = {
     </div>
   `,
   setup(props) {
+    const removeListeners = [];
+    function listen(type, handler) {
+      window.addEventListener(type, handler);
+      removeListeners.push(() => window.removeEventListener(type, handler));
+    }
+    onBeforeUnmount(() => {
+      removeListeners.forEach(remove => remove());
+      unregisterDraftGuard?.();
+      groupedEditor?.cancel();
+      gridInstances.forEach(table => table.destroy());
+    });
+
     const todayMode = props.todayMode;
     const actionsOpen = ref(false);
     const loading = ref(false);
@@ -432,7 +444,7 @@ const PreviewWorkbench = {
     async function guardNavigation() {
       if (busy.value || !(await commitActiveEditor())) return false;
       if (!hasUnsaved.value) return true;
-      const choice = await window.PetrolAppBridge?.askUnsaved?.();
+      const choice = await PetrolAppBridge?.askUnsaved?.();
       if (choice === "save") {
         try {
           await persistChanges();
@@ -453,7 +465,7 @@ const PreviewWorkbench = {
     let registeredDraftBridge = null;
     let unregisterDraftGuard = null;
     function ensureDraftGuardRegistered() {
-      const bridge = window.PetrolAppBridge;
+      const bridge = PetrolAppBridge;
       if (!bridge?.registerDraftGuard || bridge === registeredDraftBridge) return;
       unregisterDraftGuard?.();
       unregisterDraftGuard = bridge.registerDraftGuard(guardNavigation, {
@@ -725,7 +737,7 @@ const PreviewWorkbench = {
       await switchSection("classified");
     }
     function openTodayPriceDetail() {
-      window.PetrolAppBridge?.openTodayPriceDetail?.();
+      PetrolAppBridge?.openTodayPriceDetail?.();
     }
     async function saveHandoverRequirement(kind) {
       if (busy.value) return; // 保存期间忽略重复提交
@@ -829,7 +841,7 @@ const PreviewWorkbench = {
       busy.value = true;
       try {
         saveInFlight = saveContext;
-        const okBody = await window.PetrolStationAPI.request(`/api/shifts/${encodeURIComponent(selectedDate.value)}/draft`, {
+        const okBody = await PetrolStationAPI.request(`/api/shifts/${encodeURIComponent(selectedDate.value)}/draft`, {
           method: "PUT",
           headers: { "Content-Type": "application/json", "X-Station": encodeURIComponent(saveContext.station) },
           body: JSON.stringify({ payload: { tank_rows: rows }, expected_revision: shiftRevision.value }),
@@ -880,7 +892,7 @@ const PreviewWorkbench = {
       busy.value = true;
       try {
         const rows = normalizedPriceDetailRows();
-        await window.PetrolStationAPI.request(`/api/business-days/${encodeURIComponent(selectedDate.value)}/supplements/price_detail`, {
+        await PetrolStationAPI.request(`/api/business-days/${encodeURIComponent(selectedDate.value)}/supplements/price_detail`, {
           method: "PUT",
           headers: { "Content-Type": "application/json", "X-Station": encodeURIComponent(currentStationName()) },
           body: JSON.stringify({
@@ -1291,7 +1303,7 @@ const PreviewWorkbench = {
       busy.value = true;
       clearOperationError();
       try {
-        await window.PetrolStationAPI.request(`/api/business-days/${encodeURIComponent(selectedDate.value)}/supplements/classified_sales`, { method: "DELETE", headers: { "X-Station": encodeURIComponent(currentStationName()) }, fallback: "清除分类收款明细失败。" });
+        await PetrolStationAPI.request(`/api/business-days/${encodeURIComponent(selectedDate.value)}/supplements/classified_sales`, { method: "DELETE", headers: { "X-Station": encodeURIComponent(currentStationName()) }, fallback: "清除分类收款明细失败。" });
         generationState.value = "stale";
         await loadPreview(selectedDate.value, { fromSave: true });
         successNotice.value = "已清除保存的分类收款明细，本表已恢复为订单推导预填。";
@@ -1316,7 +1328,7 @@ const PreviewWorkbench = {
       setGridContainer(node.dataset.blockTitle, node);
     }
     function goTo(view) {
-      window.PetrolAppBridge?.showView?.(view);
+      PetrolAppBridge?.showView?.(view);
     }
     function cellClass(cell, rowIndex) {
       const classes = [];
@@ -1397,7 +1409,7 @@ const PreviewWorkbench = {
       const knownRevision = payload.value?.supplements?.[category]?.revision;
       // 首次创建的读取修订号为 0，不得因记录尚不存在而绕过 CAS。
       body.expected_revision = Number(knownRevision ?? 0);
-      const okBody = await window.PetrolStationAPI.request(url, {
+      const okBody = await PetrolStationAPI.request(url, {
         method: "PUT",
         headers: { "Content-Type": "application/json", "X-Station": encodeURIComponent(saveContext.station) },
         body: JSON.stringify(body),
@@ -1481,7 +1493,7 @@ const PreviewWorkbench = {
             start_meter: Number(row[3]?.value),
             end_meter: Number(row[4]?.value),
           })).filter((row) => row.gun_no != null && Number.isFinite(row.start_meter) && Number.isFinite(row.end_meter));
-          const okBody = await window.PetrolStationAPI.request(`/api/shifts/${date}/draft`, {
+          const okBody = await PetrolStationAPI.request(`/api/shifts/${date}/draft`, {
             method: "PUT", headers: { "Content-Type": "application/json", "X-Station": encodeURIComponent(saveContext.station) },
             body: JSON.stringify({ payload: { gun_rows: gunRows, tank_rows: tankRows.value }, expected_revision: shiftRevision.value }),
             fallback: "油交接班表保存失败。",
@@ -1541,7 +1553,7 @@ const PreviewWorkbench = {
     }
     async function triggerDownload(href, filename, requestOptions = {}) {
       // 下载也必须经过统一 API 层，普通链接不会携带 X-Station。
-      return window.PetrolStationAPI.download(href, { filename, ...requestOptions });
+      return PetrolStationAPI.download(href, { filename, ...requestOptions });
     }
     async function postReport(mode, businessDate = selectedDate.value, stationNameOverride) {
       const options = {
@@ -1551,7 +1563,7 @@ const PreviewWorkbench = {
         fallback: mode === "formal" ? "正式报表生成失败。" : "预览报表生成失败。",
       };
       if (stationNameOverride !== undefined) options.stationName = stationNameOverride;
-      return window.PetrolStationAPI.request("/api/reports/generate", options);
+      return PetrolStationAPI.request("/api/reports/generate", options);
     }
     async function downloadPreview() {
       if (previewDownloadPending || busy.value || !(await commitActiveEditor())) return;
@@ -1584,7 +1596,7 @@ const PreviewWorkbench = {
     }
     async function generateFormal(event) {
       if (busy.value || formalActionPending.value || !selectedDate.value || !canGenerateFormal.value) return;
-      const appBridge = window.PetrolAppBridge;
+      const appBridge = PetrolAppBridge;
       let releaseAction = null;
       if (typeof appBridge?.beginTodayWorkflowAction === "function") {
         releaseAction = appBridge.beginTodayWorkflowAction();
@@ -2419,7 +2431,7 @@ const PreviewWorkbench = {
       if (!selectedDate.value) { model.value = null; return; }
       loading.value = true;
       try {
-        const nextPayload = await window.PetrolStationAPI.request(
+        const nextPayload = await PetrolStationAPI.request(
           `/api/business-days/${encodeURIComponent(selectedDate.value)}/report-preview`,
           { fallback: "无法读取该业务日的预览数据。" },
         );
@@ -2545,7 +2557,7 @@ const PreviewWorkbench = {
     }
     async function loadDays() {
       try {
-        const body = await window.PetrolStationAPI.request("/api/business-days");
+        const body = await PetrolStationAPI.request("/api/business-days");
         businessDays.value = body.days || [];
       } catch {
         businessDays.value = [];
@@ -2566,27 +2578,27 @@ const PreviewWorkbench = {
       await loadPreview();
     }
     if (todayMode) {
-      window.addEventListener("petrol:today-handover-activate", activate);
+      listen("petrol:today-handover-activate", activate);
     } else {
-      window.addEventListener("petrol:report-preview-activate", activate);
+      listen("petrol:report-preview-activate", activate);
     }
-    window.addEventListener("petrol:business-day-changed", (event) => loadPreview(event.detail?.businessDate));
-    window.addEventListener("petrol:station-changed", resetPreviewForStation);
-    window.addEventListener("petrol:station-context-ready", activate);
+    listen("petrol:business-day-changed", (event) => loadPreview(event.detail?.businessDate));
+    listen("petrol:station-changed", resetPreviewForStation);
+    listen("petrol:station-context-ready", activate);
     // 侧栏开合会改变表格可用宽度，显式触发 Tabulator 重排。
     watch(actionsOpen, async () => {
       await nextTick();
       requestAnimationFrame(resizeGridInstances);
     });
-    window.addEventListener("resize", resizeGridInstances);
-        window.addEventListener("keydown", (event) => {
+    listen("resize", resizeGridInstances);
+        listen("keydown", (event) => {
           if (event.key !== "Escape") return;
           groupedEditor?.cancel();
           actionsOpen.value = false;
           cellInputError.value = "";
         });
     // 离开页面前有未保存草稿时提醒，避免误以为已生效
-        window.addEventListener("beforeunload", (event) => {
+        listen("beforeunload", (event) => {
           const editing = Boolean(groupedEditor) || [...gridInstances.values()].some((table) => Boolean(table.modules.edit?.currentCell));
       if (!hasUnsaved.value && !editing) return;
       event.preventDefault();
@@ -2601,22 +2613,3 @@ const PreviewWorkbench = {
     };
   },
 };
-
-function mountWorkbench(mount, todayMode) {
-  if (!mount) return;
-  const app = createApp(PreviewWorkbench, { todayMode });
-  app.config.errorHandler = (error) => {
-    const panel = document.createElement("div");
-    const title = document.createElement("strong");
-    const detail = document.createElement("span");
-    panel.className = "preview-error";
-    title.textContent = "预览界面加载失败";
-    detail.textContent = String(error?.message || error);
-    panel.append(title, detail);
-    mount.replaceChildren(panel);
-  };
-  app.mount(mount);
-}
-
-mountWorkbench(reportMount, false);
-mountWorkbench(todayMount, true);

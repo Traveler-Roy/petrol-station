@@ -41,7 +41,7 @@ test('every bundled JS and CSS reference carries its content version', () => {
   const html = readFileSync(new URL('index.html', dir), 'utf8');
   const references = [...html.matchAll(/(?:src|href)="(\/[A-Za-z0-9._/-]+\.(?:js|css))\?v=([a-f0-9]{12})"/g)];
   const allAssets = [...html.matchAll(/(?:src|href)="(\/[A-Za-z0-9._/-]+\.(?:js|css))(?:\?[^\"]*)?"/g)];
-  assert.ok(references.length > 30);
+  assert.equal(references.length, 3);
   assert.equal(references.length, allAssets.length, 'every local JS/CSS reference is versioned');
   for (const [, path, version] of references) {
     assert.equal(version, assetVersion(readFileSync(new URL(path.slice(1), dir))), path);

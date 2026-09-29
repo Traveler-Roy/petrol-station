@@ -1,7 +1,7 @@
 from pathlib import Path
 import json
 
-from fastapi.testclient import TestClient
+from station_client import StationAwareTestClient as TestClient
 
 from petrol_station_app import paths
 from petrol_station_app.app import app
@@ -59,14 +59,13 @@ def test_health_endpoint_reports_local_status():
     assert response.status_code == 200
     assert response.json()["status"] == "local-running"
     assert response.json()["build_id"] == BUILD_ID
-    assert BUILD_ID.startswith(("win7-x86-", "win-x64-")), "BUILD_ID 必须标明受支持的 Windows 交付架构"
+    assert BUILD_ID == "dev-source-run" or BUILD_ID.startswith(("win7-x86-", "win-x64-")), "BUILD_ID 必须标明受支持的 Windows 交付架构"
 
 
 def test_station_settings_api_persists_business_day_boundary():
     original = StationSettingsService().get()
     try:
-        response = client.put(
-            "/api/settings/station",
+        response = client.configure_station_settings(
             json={"settings": {"business_day_boundary": "07:30"}},
         )
 
@@ -101,6 +100,7 @@ def test_order_import_boundary_change_only_affects_future_imports():
 
     original = StationSettingsService().get()
     station_name = f"业务日边界回归-{uuid4().hex}"
+    StationSettingsService().ensure_station(station_name)
 
     def workbook_bytes(rows: list[dict]) -> bytes:
         fuel = pd.DataFrame(rows)
@@ -134,9 +134,8 @@ def test_order_import_boundary_change_only_affects_future_imports():
         }
 
     try:
-        assert client.put(
-            "/api/settings/station",
-            json={"settings": {**original, "business_day_boundary": "08:00"}},
+        assert client.configure_station_settings(
+            json={"settings": {**original, "active_station": station_name, "business_day_boundary": "08:00"}},
         ).status_code == 200
 
         first = client.post(
@@ -151,9 +150,8 @@ def test_order_import_boundary_change_only_affects_future_imports():
         assert first.status_code == 200
         assert {item["business_date"] for item in first.json()["business_days"]} == {"2026-07-02"}
 
-        assert client.put(
-            "/api/settings/station",
-            json={"settings": {**original, "business_day_boundary": "06:00"}},
+        assert client.configure_station_settings(
+            json={"settings": {**original, "active_station": station_name, "business_day_boundary": "06:00"}},
         ).status_code == 200
         later = client.post(
             "/api/orders/import",
@@ -181,6 +179,7 @@ def test_rebuild_order_business_days_moves_only_orders_after_explicit_confirmati
 
     original = StationSettingsService().get()
     station_name = f"订单重算回归-{uuid4().hex}"
+    StationSettingsService().ensure_station(station_name)
     fuel = pd.DataFrame([{
         "订单号": f"F-{uuid4().hex}",
         "支付时间": "2026-07-24 07:59:43",
@@ -220,7 +219,7 @@ def test_rebuild_order_business_days_moves_only_orders_after_explicit_confirmati
             "active_station": station_name,
             "business_day_boundary": "09:00",
         }
-        assert client.put("/api/settings/station", json={"settings": initial_settings}).status_code == 200
+        assert client.configure_station_settings(json={"settings": initial_settings}).status_code == 200
         imported = client.post(
             "/api/orders/import",
             data={"station": station_name},
@@ -237,7 +236,7 @@ def test_rebuild_order_business_days_moves_only_orders_after_explicit_confirmati
         assert [item["business_date"] for item in client.get("/api/business-days").json()["days"]] == ["2026-07-23"]
 
         saved = {**initial_settings, "business_day_boundary": "08:00"}
-        assert client.put("/api/settings/station", json={"settings": saved}).status_code == 200
+        assert client.configure_station_settings(json={"settings": saved}).status_code == 200
         rebuilt = client.post("/api/settings/rebuild-order-business-days", json={"confirm": True})
 
         assert rebuilt.status_code == 200
@@ -290,8 +289,7 @@ def test_legacy_upload_report_entry_is_retired_but_archives_date():
         recharge.to_excel(writer, sheet_name="加油卡充值", index=False)
 
     try:
-        assert client.put(
-            "/api/settings/station",
+        assert client.configure_station_settings(
             json={"settings": {**original, "business_day_boundary": "08:00"}},
         ).status_code == 200
         upload = client.post(
@@ -302,8 +300,7 @@ def test_legacy_upload_report_entry_is_retired_but_archives_date():
         assert upload.json()["upload_id"]
         assert UploadRecordService().for_business_date("2025-01-01")["upload_id"] == upload.json()["upload_id"]
 
-        assert client.put(
-            "/api/settings/station",
+        assert client.configure_station_settings(
             json={"settings": {**original, "business_day_boundary": "06:00"}},
         ).status_code == 200
         reports = client.post(
@@ -412,9 +409,11 @@ def test_one_order_file_is_never_split_across_multiple_business_days():
         recharge.to_excel(writer, sheet_name="加油卡充值", index=False)
         store.to_excel(writer, sheet_name="便利店", index=False)
 
+    import_station = f"跨日空便利店-{uuid4().hex}"
+    StationSettingsService().ensure_station(import_station)
     response = client.post(
         "/api/orders/import",
-        data={"station": f"跨日空便利店-{uuid4().hex}"},
+        data={"station": import_station},
         files=[("files", ("two-days.xlsx", buffer.getvalue(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))],
     )
 
@@ -431,6 +430,7 @@ def test_order_import_persists_when_diagnostic_environment_collection_fails(monk
     from uuid import uuid4
 
     station_name = f"诊断失败不阻断-{uuid4().hex}"
+    StationSettingsService().ensure_station(station_name)
 
     def fail_platform_collection():
         raise RuntimeError("simulated platform failure")
@@ -877,6 +877,7 @@ def test_business_day_payload_exposes_previous_day_summary_for_delta_badges(tmp_
         return buffer.getvalue()
 
     station = f"环比站-{uuid4().hex[:6]}"
+    StationSettingsService().ensure_station(station)
     for tag, payment_time, fuel_paid, volume in [
         ("d1", "2026-06-25 10:00:00", 200.0, 20.0),
         ("d2", "2026-06-26 10:00:00", 400.0, 40.0),
@@ -892,7 +893,7 @@ def test_business_day_payload_exposes_previous_day_summary_for_delta_badges(tmp_
     original = StationSettingsService().get()
     settings = {**original, "stations": [*original["stations"], station], "active_station": station}
     try:
-        assert client.put("/api/settings/station", json={"settings": settings}).status_code == 200
+        assert client.configure_station_settings(json={"settings": settings}).status_code == 200
 
         first_day = client.get("/api/business-days/2026-06-25")
         assert first_day.status_code == 200
@@ -965,6 +966,7 @@ def test_business_day_history_api_is_single_pass_and_skips_operational_analytics
 
     app_module = importlib.import_module("petrol_station_app.business_day_application_service")
     station = f"历史接口站-{uuid4().hex}"
+    StationSettingsService().ensure_station(station)
     original = StationSettingsService().get()
     try:
         for index, business_date in enumerate(["2026-07-27", "2026-07-28"]):
@@ -1032,6 +1034,7 @@ def test_business_day_detail_light_mode_preserves_fields_without_loading_history
 
     app_module = importlib.import_module("petrol_station_app.business_day_application_service")
     station = f"轻量详情站-{uuid4().hex}"
+    StationSettingsService().ensure_station(station)
     original = StationSettingsService().get()
     try:
         for index, business_date in enumerate(["2026-07-27", "2026-07-28"]):

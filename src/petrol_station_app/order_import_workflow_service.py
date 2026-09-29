@@ -7,6 +7,7 @@ from uuid import uuid4
 
 from .business_day_repository import BusinessDayRepository
 from .customer_metrics_service import CustomerMetricsService
+from .station_write_service import begin_station_write
 from .database import connect, now_text
 from .file_utils import relative_path
 from .operation_log_repository import OperationLogRepository
@@ -279,11 +280,14 @@ class OrderImportWorkflowService:
         replace_conflicts: bool = False,
         replacement_reason: str = "",
         excluded_rows: list[dict[str, Any]] | None = None,
+        require_active_station: bool = False,
     ) -> list[dict[str, Any]]:
         import_batch_id = f"import_{file_hash[:16]}_{uuid4().hex[:8]}"
         created_at = self.now()
         results: list[dict[str, Any]] = []
         with self.connection_factory() as connection:
+            if require_active_station:
+                begin_station_write(connection, station_name)
             repository = OrderImportWorkflowRepository(connection)
             existing = repository.existing_file(station_name, file_hash)
             operation_logs = OperationLogRepository(connection)

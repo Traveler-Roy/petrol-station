@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync } from "./frontend-fixture-source.mjs";
 import test from "node:test";
 import vm from "node:vm";
 
@@ -59,9 +59,10 @@ function fixture({ reset = true } = {}) {
     },
   };
   const decisions = [];
-  const context = { window, document, AbortController };
+  const context = { window, document, AbortController, showToast: (type, text) => toasts.push(text) };
   vm.createContext(context);
-  vm.runInContext(source, context);
+  vm.runInContext(source + "\nglobalThis.component = SupplementEditor; SupplementEditor.mounted.call(SupplementEditor.data());", context);
+  component = context.component;
   const api = window.PetrolSupplementEditor;
   if (reset) api.resetForStation(station);
   const methods = Object.fromEntries(Object.entries(component.methods).map(([name, fn]) => [name, fn.bind(component.data())]));
@@ -88,7 +89,7 @@ async function open(f, date = "2026-09-18") {
 test("Vue mounts once, date change loads GET, and rows and status reflect the loaded record", async () => {
   const f = fixture();
   assert.equal(f.api.mounted, true);
-  assert.equal(f.api.mount(), true);
+  assert.equal(typeof f.component.beforeUnmount, "function");
   assert.equal(f.api.getState().canSave, false);
   f.methods.onDateChange({ target: { value: "2026-09-18" } });
   assert.match(get(f, 0).url, /\/api\/business-days\/2026-09-18\/supplements$/);
@@ -473,7 +474,7 @@ test("app.js saved-hook propagates a rejected dashboard refresh to the editor", 
   const f = fixture();
   await open(f);
   const start = appSource.indexOf('if (window.PetrolSupplementEditor && typeof window.PetrolSupplementEditor.setOnSaved');
-  const end = appSource.indexOf('\nupdateClock();', start);
+  const end = appSource.indexOf('\ncheckHealth();', start);
   assert.ok(start > 0 && end > start);
   vm.runInContext(`const activeBusinessDate = "2026-09-18"; async function loadDashboardDay() { throw new Error("实际刷新拒绝"); }\n${appSource.slice(start, end)}`, f.context);
   f.methods.saveNonOil();
@@ -518,7 +519,7 @@ test("failed station switch after discard refreshes the original supplement cont
   f.context.__stationRequests = stationRequests;
   const switchCode = appSource.slice(
     appSource.indexOf("async function switchActiveStation(name)"),
-    appSource.indexOf("async function loadDashboardDay(value"),
+    appSource.indexOf("function escapeAttribute(value"),
   );
   const switching = vm.runInContext(`
     let stationSettings = { active_station: "甲站", stations: ["甲站", "乙站"] };
@@ -536,6 +537,7 @@ test("failed station switch after discard refreshes the original supplement cont
     function setStationSwitchStatus(type, text) { __stationStatuses.push({ type, text }); }
     async function guardPreviewNavigation() { return __editorGuard(); }
     function invalidateTodayPriceDetailResolution() {}
+    async function prepareStationDashboard() { return { days: [], payload: null }; }
     async function fetchJson(url, options = {}) {
       __stationRequests.push({ url, method: options.method || "GET" });
       if (options.method === "PUT") throw new Error("保存失败");
@@ -547,7 +549,7 @@ test("failed station switch after discard refreshes the original supplement cont
   await switching;
   assert.deepEqual(stationRequests.map((request) => ({ url: request.url, method: request.method })), [
     { url: "/api/settings/station", method: "GET" },
-    { url: "/api/settings/station", method: "PUT" },
+    { url: "/api/settings/active-station", method: "PUT" },
   ]);
   assert.equal(stationSelect.value, "甲站");
   assert.equal(stationSelect.disabled, false);

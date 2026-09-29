@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync } from "./frontend-fixture-source.mjs";
 import test from "node:test";
 import vm from "node:vm";
 
@@ -8,6 +8,25 @@ const historySource = readFileSync(new URL("../frontend/history-page.js", import
 const previewSource = readFileSync(new URL("../frontend/report-preview.js", import.meta.url), "utf8");
 const appSource = readFileSync(new URL("../src/petrol_station_app/static/app.js", import.meta.url), "utf8");
 const navSource = readFileSync(new URL("../frontend/global-navigation.js", import.meta.url), "utf8");
+
+test("confirmer draft survives same-day refresh but clears when the business day changes", () => {
+  const start = appSource.indexOf("function renderDashboardPayload");
+  const end = appSource.indexOf("function formatNumber", start);
+  const context = {
+    confirmedByDraft: "值班员", latestBusinessDayPayload: { business_date: "2026-09-20" },
+    activeBusinessDate: "2026-09-20", window: {},
+    renderShiftReportPanel() {}, renderTodayWorkspace() {}, setMessage() {}, updateGlobalNav() {},
+  };
+  vm.createContext(context);
+  vm.runInContext(appSource.slice(start, end), context);
+  context.renderDashboardPayload({ business_date: "2026-09-20" });
+  assert.equal(context.confirmedByDraft, "值班员");
+  context.renderDashboardPayload({ business_date: "2026-09-21" });
+  assert.equal(context.confirmedByDraft, "");
+  context.confirmedByDraft = "另一值班员";
+  context.renderDashboardPayload(null);
+  assert.equal(context.confirmedByDraft, "");
+});
 
 function importFixture() {
   const events = [];
@@ -70,10 +89,13 @@ test("station reset invalidates history, delegates Vue state resets, and publish
     "history-correction-tools": { hidden: false },
   };
   const context = {
+    confirmedByDraft: "甲站确认人",
+    shiftConfirmedBy: { "2026-09-20": "甲站确认人" },
     CustomEvent: class CustomEvent {
       constructor(type, options) { this.type = type; this.detail = options?.detail; }
     },
     window: {
+      PetrolHistoryPage: { resetForStation() {} },
       PetrolSupplementEditor: { resetForStation: (station) => calls.push(["supplement", station]) },
       dispatchEvent: (event) => events.push(event),
     },
@@ -91,8 +113,10 @@ test("station reset invalidates history, delegates Vue state resets, and publish
 
   assert.equal(context.snapshot.historicalBusinessDayPayload, null);
   assert.equal(context.snapshot.historyDetailRequestToken, 5);
-  assert.equal(nodes["history-day-detail"].hidden, true);
-  assert.equal(nodes["history-correction-tools"].hidden, true);
+  assert.equal(context.detailOpen, false);
+  assert.equal(context.section, "");
+  assert.equal(context.confirmedByDraft, "");
+  assert.equal(Object.keys(context.shiftConfirmedBy).length, 0);
   assert.deepEqual(calls, [["supplement", "乙站"], ["analytics"]]);
   assert.deepEqual(events.map((event) => [event.type, event.detail.stationName]), [["petrol:station-changed", "乙站"]]);
 });
@@ -107,12 +131,12 @@ test("history page owns its list visibility and resets through the station event
     },
   };
   vm.createContext(context);
-  vm.runInContext(historySource, context, { filename: "history-page.js" });
+  vm.runInContext(historySource + "\nglobalThis.historyModel = panelState;", context, { filename: "history-page.js" });
 
   context.window.PetrolHistoryPage.hideForDetail();
-  assert.equal(mount.hidden, true);
-  listeners.get("petrol:station-changed")({ type: "petrol:station-changed" });
-  assert.equal(mount.hidden, false);
+  assert.equal(context.historyModel.visible, false);
+  context.window.PetrolHistoryPage.resetForStation();
+  assert.equal(context.historyModel.visible, true);
 });
 
 test("report preview discards station-scoped editor state without treating an ordinary day change as a reset", () => {
@@ -135,6 +159,7 @@ test("report preview discards station-scoped editor state without treating an or
     var model = ref({ dirty: true });
     var loading = ref(true);
     var error = ref("旧错误");
+    var errorStage = ref("load");
     var notice = ref("旧提示");
     var successNotice = ref("已保存");
     var generationState = ref("failed");
@@ -204,8 +229,8 @@ test("report preview discards station-scoped editor state without treating an or
   assert.equal(snapshot.baselineForms, "");
   assert.equal(snapshot.loadedDate, "");
   assert.equal(snapshot.loadedStation, "");
-  assert.match(previewSource, /window\.addEventListener\("petrol:station-changed", resetPreviewForStation\)/);
-  assert.match(previewSource, /window\.addEventListener\("petrol:business-day-changed", \(event\) => loadPreview/);
+  assert.match(previewSource, /listen\("petrol:station-changed", resetPreviewForStation\)/);
+  assert.match(previewSource, /listen\("petrol:business-day-changed", \(event\) => loadPreview/);
 });
 
 test("global navigation reports selection intent without pre-writing global station or business-day state", () => {

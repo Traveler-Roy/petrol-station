@@ -1,4 +1,4 @@
-# PowerShell 2-compatible, isolated acceptance of an existing EXE. No build step.
+﻿# PowerShell 2-compatible, isolated acceptance of an existing EXE. No build step.
 param(
     [Parameter(Mandatory=$true)][string]$Exe,
     [Parameter(Mandatory=$true)][string]$Order,
@@ -24,6 +24,7 @@ $AcceptanceHome = Join-Path $Root ('data ' + [char]0x4E2D + [char]0x6587)
 $LocalAppDir = Join-Path $Root 'App'
 $LocalExe = Join-Path $LocalAppDir (Split-Path -Leaf $Exe)
 $Base = "http://127.0.0.1:$Port"
+$StationHeader = $null
 $Checks = New-Object System.Collections.ArrayList
 $Process = $null
 $PreviousHome = $env:PETROL_STATION_HOME
@@ -43,6 +44,7 @@ function Check([string]$Name, [bool]$Okay) {
 }
 function Request([string]$Method, [string]$Endpoint, $Payload, [int]$Expected=200) {
     $Request = [Net.HttpWebRequest]::Create($Base + $Endpoint)
+    if ($StationHeader) { $Request.Headers.Add("X-Station", $StationHeader) }
     $Request.Method = $Method
     $Request.Timeout = 180000
     if ($null -ne $Payload) {
@@ -69,6 +71,7 @@ function Upload([string]$Path, [string]$Endpoint) {
     }
     $Body = $Memory.ToArray(); $Memory.Close()
     $Request = [Net.HttpWebRequest]::Create($Base + $Endpoint)
+    if ($StationHeader) { $Request.Headers.Add("X-Station", $StationHeader) }
     $Request.Method = 'POST'; $Request.Timeout = 180000
     $Request.ContentType = "multipart/form-data; boundary=$Boundary"; $Request.ContentLength = $Body.Length
     $Stream = $Request.GetRequestStream()
@@ -118,6 +121,9 @@ try {
     $Health = Start-OwnApp
     Check 'chinese_and_space_paths_start' ($Health['build_id'] -eq $ExpectedBuild)
     Check 'isolated_database_created' (Test-Path -LiteralPath (Join-Path $AcceptanceHome 'runtime\data\petrol_station.db'))
+    $Settings = Request 'GET' '/api/settings/station' $null
+    $StationHeader = [Uri]::EscapeDataString([string]$Settings['settings']['active_station'])
+    Check 'explicit_station_context' (-not [string]::IsNullOrEmpty($StationHeader))
     $null = Upload $Order '/api/orders/import'
     $null = Request 'GET' "/api/business-days/$BusinessDate" $null
     $null = Request 'POST' '/api/reports/generate' @{ business_date=$BusinessDate; mode='formal' } 409
@@ -131,6 +137,7 @@ try {
     Check 'formal_three_files_with_missing_input' ($Formal['files'].Count -eq 3)
     $Downloads = @{}
     $Web = New-Object Net.WebClient
+    $Web.Headers.Add("X-Station", $StationHeader)
     try {
         foreach ($Item in $Formal['files']) {
             $Target = Join-Path $Output ($Item['type'] + '.xlsx')

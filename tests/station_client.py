@@ -20,11 +20,41 @@ class StationAwareTestClient(TestClient):
         headers = dict(kwargs.pop("headers", None) or {})
         if "X-Station" not in headers:
             try:
-                station = str(StationSettingsService().get().get("active_station") or "")
+                station = str((kwargs.get("data") or {}).get("station") or StationSettingsService().get().get("active_station") or "")
             except Exception:
                 station = ""
             if station:
                 headers["X-Station"] = quote(station, safe="")
+        if method.upper() in {"PUT", "POST", "DELETE"} and str(url).startswith("/api/settings/") and "If-Match" not in headers:
+            headers["If-Match"] = str(StationSettingsService().snapshot()["revision"])
         if headers:
             kwargs["headers"] = headers
         return super().request(method, url, **kwargs)
+
+    def configure_station_settings(self, *, json):
+        """Set up a test through the explicit directory/preference/config APIs."""
+        payload = dict(json["settings"])
+        current = StationSettingsService().get()
+        for name in payload.get("stations", current["stations"]):
+            if name not in current["stations"]:
+                response = self.post("/api/settings/stations", json={"name": name})
+                if response.status_code != 200:
+                    return response
+        target = payload.get("active_station", current["active_station"])
+        if target != current["active_station"]:
+            response = self.put("/api/settings/active-station", json={"name": target})
+            if response.status_code != 200:
+                return response
+        # Test setup can omit preexisting stations; removal itself is exercised
+        # explicitly by delete tests, never hidden in a business-config PUT.
+        payload.pop("stations", None)
+        return self.put("/api/settings/station", json={"settings": payload})
+
+
+def provision_station(name):
+    """Explicit directory setup for import fixtures; imports never create stations."""
+    from petrol_station_app.station_settings_service import StationSettingsService
+    service = StationSettingsService()
+    snapshot = service.snapshot()
+    if name not in snapshot["settings"]["stations"]:
+        service.mutate_configuration("add", name, snapshot["revision"])

@@ -42,7 +42,7 @@ def test_settings_save_audits_only_changed_fields_with_before_and_after(station_
         "payment_mapping": {**before["payment_mapping"], "微信": "微信收款"},
     }
 
-    response = put_station_settings(StationSettingsRequest(settings=updated))
+    response = put_station_settings(StationSettingsRequest(settings=updated), str(get_station_settings()["revision"]))
 
     assert response["settings"]["business_day_boundary"] == "07:30"
     logs = list_operation_logs()["operations"]

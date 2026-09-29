@@ -6,6 +6,7 @@ from pathlib import Path
 from typing import Any, Callable
 
 from .business_day_repository import BusinessDayRepository
+from .station_write_service import begin_station_write
 from .database import connect, now_text
 from .file_utils import business_date_text, relative_path
 from .operation_log_repository import OperationLogRepository
@@ -79,11 +80,14 @@ class ReferenceImportService:
         stored_path: Path,
         reference: dict[str, Any],
         station_name: str,
+        require_active_station: bool = False,
     ) -> None:
         report_type = str(reference["report_type"])
         summary = dict(reference["summary"])
         business_date = business_date_text(business_date)
         with self.connection_factory() as connection:
+            if require_active_station:
+                begin_station_write(connection, station_name)
             business_day_id = BusinessDayRepository(connection).ensure_day(station_name, business_date, self.now())
             ReferenceImportRepository(connection).upsert(
                 business_day_id,

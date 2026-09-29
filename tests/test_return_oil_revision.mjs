@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync } from "./frontend-fixture-source.mjs";
 import test from "node:test";
 import vm from "node:vm";
 
@@ -89,6 +89,7 @@ function buildHarness() {
     ref: (value) => ({ value }),
     computed: (fn) => ({ get value() { return fn(); } }),
     watch: () => {},
+    onBeforeUnmount: () => {},
     nextTick: (fn) => Promise.resolve().then(() => (typeof fn === "function" ? fn() : undefined)),
     createApp: () => ({ config: {}, mount() {} }),
     Tabulator: class Tabulator {},

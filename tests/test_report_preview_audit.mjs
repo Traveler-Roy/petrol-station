@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync } from './frontend-fixture-source.mjs';
 import vm from 'node:vm';
 import test from 'node:test';
 
@@ -55,7 +55,7 @@ function harness(data, responder, bridgeOverrides = {}, todayMode = false) {
   };
   const context = vm.createContext({
     console, Intl, Map, Set, WeakMap, AbortController, Headers, KeyboardEvent: class {},
-    computed: (f) => ({ get value() { return f(); } }), ref: (value) => ({ value }), watch() {},
+    computed: (f) => ({ get value() { return f(); } }), ref: (value) => ({ value }), watch() {}, onBeforeUnmount() {},
     nextTick: async (fn) => fn?.(), requestAnimationFrame() {},
     document: { getElementById: () => null },
     window,

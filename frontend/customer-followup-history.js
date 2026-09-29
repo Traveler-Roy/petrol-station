@@ -1,6 +1,4 @@
-const { createApp } = window.PetrolVue || {};
-
-const CustomerFollowupHistory = {
+export const CustomerFollowupHistory = {
   props: ["items"],
   template: `
     <section class="customer-detail-card customer-followup-card">
@@ -14,19 +12,4 @@ const CustomerFollowupHistory = {
       </div>
     </section>
   `,
-};
-
-let app = null;
-function dispose() { if (app) { app.unmount(); app = null; } }
-
-window.PetrolCustomerFollowupHistory = {
-  render(parent, items) {
-    if (!parent || !createApp) return;
-    dispose();
-    const mount = document.createElement("div");
-    parent.appendChild(mount);
-    app = createApp(CustomerFollowupHistory, { items: items || [] });
-    app.mount(mount);
-  },
-  dispose,
 };

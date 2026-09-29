@@ -13,6 +13,7 @@ from .shift import calculate_tank_rows
 from .supplement_requirements import shift_report_cash_sales_amount
 from .report_calculations import (
     auto_price_tier_rows, classified_balance_warnings, classified_customer_rows,
+    classified_report_data, classified_channel_totals, handover_gun_totals,
     classified_payment_rows, classified_price_detail_rows, number,
     payment_columns_from_orders, payment_columns_with_review,
     pending_supplement_rows, price_detail_freshness, price_detail_totals, recharge_totals,
@@ -379,28 +380,13 @@ def build_handover_model(order_workbook: OrderWorkbook, shift_input: dict[str, A
                          _cell(start if start not in (None, "") else "待录入", format="volume"),
                          _cell(end if end not in (None, "") else "待录入", format="volume"), _cell(walk, format="volume"), _cell("—", format="volume")])
 
-    suggested_rows, classified_warnings, suggested_totals = classified_payment_rows(order_workbook, shift_input)
-    customer_rows, customer_totals, classified_confirmed = classified_customer_rows(
-        shift_input, meter_volume=suggested_totals["meter_volume"],
-    )
+    data = classified_report_data(order_workbook, shift_input)
+    suggested_rows, suggested_totals = data["suggested"], data["suggested_totals"]
+    customer_rows = data["customer"]
+    classified_confirmed, classified_draft = data["confirmed"], data["draft"]
+    classified_warnings = data["warnings"]
+    classified, totals = data["rows"], data["totals"]
     channels = ("现金", "IC卡", "银行卡", "第三方", "其他/待核对")
-    classified_draft = bool(customer_rows) and not classified_confirmed
-    if classified_confirmed or classified_draft:
-        classified = customer_rows
-        totals = customer_totals
-    else:
-        # 未确认时用订单推导的价档与渠道升数预填整张表，客户只需逐行核对修订，
-        # 不再从三行空白骨架逐行新增；确认前这些预填值仍是待核对状态。
-        classified = [
-            {
-                "oil": row["oil"], "unit_price": row["unit_price"],
-                "walk_volume": row["walk_volume"], "returned": row["returned"],
-                "net_volume": row["net_volume"], "orders": row["orders"],
-                "channels": row["channels"],
-            }
-            for row in suggested_rows
-        ]
-        totals = dict(suggested_totals)
 
     def classified_cells(items, *, editable: bool, prefix: str):
         model = []
@@ -440,11 +426,9 @@ def build_handover_model(order_workbook: OrderWorkbook, shift_input: dict[str, A
             _cell("合计"), _cell(""), _cell(item_totals["walk_volume"], format="volume"),
             _cell(item_totals["returned"], format="volume"), _cell(item_totals["net_volume"], format="volume"),
         ]
-        row.extend(_cell(round(sum(item["channels"][name]["volume"] for item in items), 2), format="volume") for name in channels)
-        row.extend(_cell(round(sum(
-            round(item["channels"][name]["volume"] * (item["unit_price"] or 0), 2) if derive_amounts else item["channels"][name]["amount"]
-            for item in items
-        ), 2), format="money") for name in channels)
+        volumes, amounts = classified_channel_totals(items, derive_amounts=derive_amounts)
+        row.extend(_cell(value, format="volume") for value in volumes)
+        row.extend(_cell(value, format="money") for value in amounts)
         for cell in row:
             cell["fill"] = "total"
         return row
@@ -492,9 +476,8 @@ def build_handover_model(order_workbook: OrderWorkbook, shift_input: dict[str, A
     notes = report_business_notes(shift_input)
     balance_warnings = classified_balance_warnings(customer_rows)
     warnings = list((shift_report or {}).get("warnings") or []) + classified_warnings + tank_warnings + balance_warnings + notes
-    original_total = number(((shift_report or {}).get("gun_total") or {}).get("volume"))
-    revised_total = round(sum(number(row[5]["value"]) for row in guns), 2)
-    gun_totals = {"original_volume": original_total, "revised_volume": revised_total, "revision_delta": round(revised_total - original_total, 2)}
+    gun_totals = handover_gun_totals([row[5]["value"] for row in guns], shift_input)
+    revised_total = gun_totals["revised_volume"]
     return {
         "summary_cards": [{"label": "油枪毛走字", "value": totals["meter_volume"] or totals["walk_volume"], "format": "volume"},
                           {"label": "分类明细净销量", "value": totals["net_volume"] if classified_confirmed else "待确认", "format": "volume"},

@@ -23,7 +23,7 @@ from .context import active_station
 overview_router = APIRouter()
 router = APIRouter()
 _business_days = BusinessDayApplicationService()
-_supplements = ManualSupplementService()
+_supplements = ManualSupplementService(require_active_station=True)
 
 
 class ShiftRequest(BaseModel):

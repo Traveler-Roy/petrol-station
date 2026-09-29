@@ -1,4 +1,4 @@
-const { createApp } = window.PetrolVue || {};
+
 
 const workflowSteps = [
   { title: "上传订单", description: "选择当天导出的订单明细，系统根据表内支付时间识别日期。" },
@@ -22,7 +22,7 @@ const helpSections = [
   { title: "Windows 7 使用前准备", parts: [{ text: "需要 Windows 7 SP1，并安装系统更新 KB3063858。推荐使用 Firefox 115 ESR。" }] },
 ];
 
-const HelpPage = {
+export const HelpPage = {
   data() {
     return { workflowSteps, helpSections };
   },
@@ -42,13 +42,3 @@ const HelpPage = {
     </div>
   `,
 };
-
-export function mountHelpPage() {
-  const mount = document.getElementById("help-app");
-  if (!mount || mount.dataset.vueMounted === "true" || !createApp) return;
-  createApp(HelpPage).mount(mount);
-  mount.dataset.vueMounted = "true";
-}
-
-window.PetrolHelpPage = { mount: mountHelpPage };
-mountHelpPage();

@@ -21,7 +21,7 @@ from .paths import application_root
 from .station_configuration import validate_station_settings
 
 
-CURRENT_SCHEMA_VERSION = 9
+CURRENT_SCHEMA_VERSION = 10
 
 _MIGRATION_1_SECURITY_TABLES = """
 CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -215,6 +215,22 @@ _MIGRATION_9_REPORT_CONFIGURATION_BINDING = """
 SELECT 1;
 """
 
+_MIGRATION_10_CONFIGURATION_REVISION = """
+CREATE TABLE IF NOT EXISTS configuration_revision (
+    id INTEGER PRIMARY KEY CHECK(id = 1), revision INTEGER NOT NULL DEFAULT 0
+);
+INSERT OR IGNORE INTO configuration_revision VALUES (1, 0);
+""" + "\n".join(
+    f"CREATE TRIGGER IF NOT EXISTS config_revision_{table}_{event.lower()} AFTER {event} ON {table} "
+    "BEGIN UPDATE configuration_revision SET revision = revision + 1 WHERE id = 1; END;"
+    for table in (
+        "stations", "application_preferences", "station_config_versions",
+        "station_business_rules", "station_fuel_parameters", "station_gun_mappings",
+        "station_tank_mappings", "station_payment_mappings",
+    )
+    for event in ("INSERT", "UPDATE", "DELETE")
+)
+
 # (目标版本, 描述, 在工作副本上执行的 SQL)
 MIGRATIONS: list[tuple[int, str, str]] = [
     (1, "安全能力：站长 PIN 凭据、安全审计事件、迁移版本表", _MIGRATION_1_SECURITY_TABLES),
@@ -226,6 +242,7 @@ MIGRATIONS: list[tuple[int, str, str]] = [
     (7, "业务追溯：人工补录与班报确认追加式修订链", _MIGRATION_7_BUSINESS_FACT_REVISIONS),
     (8, "站点配置：站点隔离、版本化业务规则与生效时间", _MIGRATION_8_STATION_CONFIGURATION_NORMALIZATION),
     (9, "报表追溯：绑定生成时站点配置版本并在读取时校验", _MIGRATION_9_REPORT_CONFIGURATION_BINDING),
+    (10, "配置并发保护：目录、偏好及业务配置统一修订号", _MIGRATION_10_CONFIGURATION_REVISION),
 ]
 
 
@@ -237,6 +254,10 @@ def _apply_version_specific_schema(connection: sqlite3.Connection, version: int)
     if version == 9:
         _add_station_retirement_column(connection)
         _bind_report_batches_to_config_versions(connection)
+        return
+    if version == 10:
+        if connection.execute("SELECT 1 FROM stations LIMIT 1").fetchone() is None:
+            _backfill_legacy_station_settings(connection, initialize_empty=True)
         return
     if version != 5:
         return
@@ -274,7 +295,7 @@ def _legacy_created_at(value: object) -> str:
         return datetime.now().strftime("%Y-%m-%d %H:%M:%S")
 
 
-def _backfill_legacy_station_settings(connection: sqlite3.Connection) -> None:
+def _backfill_legacy_station_settings(connection: sqlite3.Connection, initialize_empty: bool = False) -> None:
     """Populate v8 tables from the single retained legacy JSON row.
 
     The legacy JSON had no history. Its one value therefore becomes version 1
@@ -285,13 +306,15 @@ def _backfill_legacy_station_settings(connection: sqlite3.Connection) -> None:
     has_legacy_table = connection.execute(
         "SELECT 1 FROM sqlite_master WHERE type = 'table' AND name = 'station_settings'"
     ).fetchone()
-    if not has_legacy_table:
+    if not has_legacy_table and not initialize_empty:
         return
     row = connection.execute(
         "SELECT payload_json, updated_at FROM station_settings WHERE id = 1"
-    ).fetchone()
-    if row is None:
+    ).fetchone() if has_legacy_table else None
+    if row is None and not initialize_empty:
         return
+    if row is None:
+        row = ("{}", datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
     try:
         settings = validate_station_settings(json.loads(str(row[0])))
     except (json.JSONDecodeError, TypeError, ValueError):

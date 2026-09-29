@@ -3,6 +3,7 @@ from __future__ import annotations
 import sqlite3
 from typing import Any, Callable
 
+from .station_write_service import begin_station_write
 from .database import connect, now_text
 from .operation_log_repository import OperationLogRepository
 
@@ -73,7 +74,9 @@ class CustomerFollowupService:
         self,
         connection_factory: Callable[[], sqlite3.Connection] | None = None,
         now: Callable[[], str] | None = None,
+        *, require_active_station: bool = False,
     ):
+        self.require_active_station = require_active_station
         self.connection_factory = connection_factory or connect
         self.now = now or now_text
 
@@ -127,6 +130,8 @@ class CustomerFollowupService:
         )
         created_at = self.now()
         with self.connection_factory() as connection:
+            if self.require_active_station:
+                begin_station_write(connection, station_name)
             repository = CustomerFollowupRepository(connection)
             record_id = repository.add(
                 station_name,

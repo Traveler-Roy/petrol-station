@@ -1,9 +1,12 @@
+import { PetrolAppBridge } from "./app-context.js";
+import { PetrolStationAPI } from "./api.js";
+import { notify as showToast } from "./notifications.js";
 // 补录编辑器：历史业务日“修正与补充数据”区域的唯一状态所有者。
 // app.js 只通过 setMainBusinessDate/selectDate/resetForStation 通知上下文事件；
 // 日期、表单、修订号、加载、失败与保存全部由本模块管理，使用统一 API 层 PetrolStationAPI。
-const { createApp, reactive } = window.PetrolVue || {};
+import { reactive } from "vue";
 
-const API = () => window.PetrolStationAPI || {};
+const API = () => PetrolStationAPI || {};
 const currentStation = () => {
   try { return API().currentStationName?.() || ""; } catch { return ""; }
 };
@@ -84,28 +87,6 @@ function clearData() {
   state.revisions = { non_oil: 0, price_detail: 0 };
 }
 
-function showToast(kind, message) {
-  let root = document.getElementById("toast-root");
-  if (!root) {
-    root = document.createElement("div");
-    root.id = "toast-root";
-    root.className = "toast-root";
-    root.setAttribute("role", "status");
-    root.setAttribute("aria-live", "polite");
-    document.body.appendChild(root);
-  }
-  while (root.children.length >= 3) root.firstElementChild.remove();
-  const icons = { success: "✓", error: "✕", warning: "!", info: "i" };
-  const item = document.createElement("div");
-  item.className = `toast ${kind || "info"}`;
-  item.innerHTML = `<span class="toast-icon" aria-hidden="true">${icons[kind] || icons.info}</span><span class="toast-text"></span>`;
-  item.querySelector(".toast-text").textContent = message || "";
-  root.appendChild(item);
-  window.setTimeout(() => {
-    item.classList.add("leaving");
-    window.setTimeout(() => item.remove(), 260);
-  }, 3500);
-}
 
 async function loadSupplements(date) {
   if (!date) return false;
@@ -265,7 +246,7 @@ function guardNavigation() {
   if (!state.dirty) return true;
   if (guardPending) return guardPending;
   guardPending = (async () => {
-    const choice = await window.PetrolAppBridge?.askUnsaved?.();
+    const choice = await PetrolAppBridge?.askUnsaved?.();
     if (choice === "save") {
       for (const category of Array.from(dirtyKinds)) {
         if (!(await saveSupplement(category))) return false;
@@ -296,7 +277,7 @@ function isSupplementEditorActive() {
 }
 
 function registerDraftGuard() {
-  const bridge = window.PetrolAppBridge;
+  const bridge = PetrolAppBridge;
   if (bridge?.registerDraftGuard && registeredBridge !== bridge) {
     unregisterDraftGuard?.();
     unregisterDraftGuard = bridge.registerDraftGuard(guardNavigation, {
@@ -308,7 +289,9 @@ function registerDraftGuard() {
   }
 }
 
-const SupplementEditor = {
+export const SupplementEditor = {
+  mounted() { mountedApp = this; registerDraftGuard(); window.addEventListener("petrol:app-bridge-ready", registerDraftGuard); window.addEventListener("beforeunload", beforeUnload); },
+  beforeUnmount() { mountedApp = null; unregisterDraftGuard?.(); window.removeEventListener("petrol:app-bridge-ready", registerDraftGuard); window.removeEventListener("beforeunload", beforeUnload); },
   data: () => ({ state }),
   computed: {
     canSave() { return canSave() && !state.saving; },
@@ -412,24 +395,8 @@ function apiSelectDate(date, input) {
   return allowed.then((ok) => ok ? select() : restore());
 }
 
-window.PetrolSupplementEditor = {
+export const PetrolSupplementEditor = {
   get mounted() { return Boolean(mountedApp); },
-  mount() {
-    if (mountedApp) return true;
-    if (!createApp) return false;
-    const target = document.getElementById("supplement-editor-app");
-    if (!target) return false;
-    target.textContent = "";
-    mountedApp = createApp(SupplementEditor).mount(target);
-    registerDraftGuard();
-    window.addEventListener?.("petrol:app-bridge-ready", registerDraftGuard);
-    window.addEventListener?.("beforeunload", (event) => {
-      if (!state.dirty && !state.saving) return;
-      event.preventDefault();
-      event.returnValue = "";
-    });
-    return true;
-  },
   syncInitialStation,
   guardNavigation,
   selectDate(date) { return apiSelectDate(date); },
@@ -479,4 +446,4 @@ window.PetrolSupplementEditor = {
   },
 };
 
-window.PetrolSupplementEditor.mount();
+function beforeUnload(event) { if (!state.dirty && !state.saving) return; event.preventDefault(); event.returnValue = ""; }

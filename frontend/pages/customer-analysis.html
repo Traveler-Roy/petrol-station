@@ -1,0 +1,39 @@
+<section class="view-panel customer-analysis-view" data-view="customer-analysis" :class="{ active: navigation.view === 'customer-analysis' }" v-show="navigation.view === 'customer-analysis'" aria-label="客户运营">
+          <div class="customer-analysis-shell">
+            <div id="customer-operations-header-app"><CustomerOperationsHeader /></div>
+            <p id="customer-sample-note" class="customer-sample-note" aria-live="polite">{{ analysis.sampleNote }}</p>
+            <section class="customer-action-workspace" aria-labelledby="customer-action-title">
+              <div class="customer-section-heading customer-workspace-heading"><div><h2 id="customer-action-title">推荐名单</h2><span id="analytics-customers-status" class="analytics-customers-status">{{ analysis.customersStatus }}</span></div></div>
+              <div id="customer-action-tabs" class="customer-action-tabs" role="tablist" aria-label="切换客户分群"><CustomerActionTabs /></div>
+              <div class="customer-action-context"><div id="customer-action-intro" class="customer-action-intro"><strong>{{ analysis.actionGoal }}</strong><span>{{ analysis.actionNote }}</span></div><details class="customer-action-rules"><summary>查看分群依据</summary><p id="customer-action-rule">{{ analysis.actionRule }}</p></details></div>
+              <div id="customer-master-detail" :class="{ 'mobile-detail-open': analyticsV2.mobileDetailOpen }" class="customer-master-detail">
+                <aside class="customer-list-pane" aria-label="客户名单">
+                  <div id="analytics-customer-list" @keydown="analysisActions.moveCustomer($event)" class="analytics-customer-list" role="listbox" aria-label="选择客户" aria-live="polite"><CustomerList /></div>
+                </aside>
+                <section id="customer-detail-pane" tabindex="-1" class="customer-detail-pane" aria-label="客户详情">
+                  <header class="customer-detail-toolbar"><button id="customer-mobile-back" @click="analyticsV2.mobileDetailOpen = false" class="text-button customer-mobile-back" type="button">返回推荐名单</button></header>
+                  <div id="customer-detail-content" class="customer-detail-content"><CustomerDetail /></div>
+                </section>
+              </div>
+            </section>
+            <div id="customer-lookup-backdrop" @click="analysisActions.closeCustomerLookup($event)" class="customer-lookup-backdrop" :hidden="!analysis.lookupOpen"></div>
+            <section id="customer-lookup-panel" class="customer-lookup-panel" role="dialog" aria-modal="true" aria-labelledby="customer-lookup-title" :hidden="!analysis.lookupOpen">
+              <header><div><h2 id="customer-lookup-title">客户查询</h2><p>点击查询结果可打开对应客户详情；结果独立展示，不会加入推荐名单或自动标记跟进状态。</p></div><button id="customer-lookup-close" @click="analysisActions.closeCustomerLookup($event)" class="text-button" type="button">关闭</button></header>
+              <form id="customer-lookup-form" @submit.prevent="analysisActions.loadCustomerLookup($event)" class="customer-lookup-form" novalidate><label for="customer-lookup-input">查询内容</label><div><input id="customer-lookup-input" v-model="analysis.lookupQuery" @input="analysis.lookupError = ''" type="text" placeholder="客户编号、手机号、卡号或车牌" autocomplete="off" /><button class="primary-button" type="submit" @click="runAction($event)">查询</button></div><p id="customer-lookup-error" class="customer-lookup-error" role="alert" :hidden="!analysis.lookupError">{{ analysis.lookupError }}</p></form>
+              <div class="customer-lookup-result-region"><span id="customer-lookup-status" class="analytics-customers-status" role="status" aria-live="polite">{{ analysis.lookupStatus }}</span><div id="customer-lookup-results" class="customer-lookup-results" aria-live="polite"><CustomerLookupResults target-id="customer-lookup-results" /></div></div>
+            </section>
+            <div id="customer-platform-backdrop" @click="analysisActions.closeCustomerPlatformAccounts($event)" class="customer-platform-backdrop" :hidden="!analysis.platformOpen"></div>
+            <section id="customer-platform-panel" class="customer-platform-panel" role="dialog" aria-modal="true" aria-labelledby="customer-platform-title" :hidden="!analysis.platformOpen"><div class="customer-section-heading"><div><span class="analytics-eyebrow">独立核对</span><h2 id="customer-platform-title">疑似平台账户</h2></div><button id="customer-platform-close" @click="analysisActions.closeCustomerPlatformAccounts($event)" class="text-button" type="button">关闭</button></div><p>这些账户不参与个人客户 RFM 和行动名单。点击账户可展开完整识别依据与资料。</p><div id="customer-platform-list" class="analytics-customer-list"><CustomerLookupResults target-id="customer-platform-list" /></div></section>
+            <div id="customer-operation-backdrop" @click="analysisActions.closeCustomerOperationDialog($event)" class="customer-operation-backdrop" :hidden="!analysis.operationOpen"></div>
+            <section id="customer-operation-dialog" class="customer-operation-dialog" role="dialog" aria-modal="true" aria-labelledby="customer-operation-title" :hidden="!analysis.operationOpen">
+              <header><div><span class="analytics-eyebrow">客户运营</span><h2 id="customer-operation-title">{{ analysis.operationTitle }}</h2></div><button id="customer-operation-close" @click="analysisActions.closeCustomerOperationDialog($event)" class="text-button" type="button">关闭</button></header>
+              <p id="customer-operation-customer" class="customer-operation-customer">客户：{{ analyticsV2.selectedCustomerId }}</p>
+              <form id="customer-operation-form" @submit="analysisActions.saveCustomerOperation($event)">
+                <label id="customer-operation-note-label">{{ analysis.operationNoteLabel }}<textarea id="customer-operation-note" v-model="analysis.operationNote" maxlength="500" rows="5" placeholder="记录联系结果、客户反馈或下一步"></textarea></label>
+                <label id="customer-operation-reminder-label" :hidden="analysis.operationAction !== 'reminder'">提醒时间<input id="customer-operation-reminder" v-model="analysis.operationReminder" type="datetime-local" /></label>
+                <p id="customer-operation-hint">记录将保存到当前站点的本地数据库。</p>
+                <div><button id="customer-operation-cancel" @click="analysisActions.closeCustomerOperationDialog($event)" class="secondary-button" type="button">取消</button><button id="customer-operation-submit" class="primary-button" type="submit" :disabled="actionBusy('customer-operation-submit') || (analysis.operationBusy)" @click="runAction($event)">{{ analysis.operationBusy ? '正在保存…' : analysis.operationTitle }}</button></div>
+              </form>
+            </section>
+          </div>
+        </section>

@@ -182,10 +182,11 @@ def test_versions_are_append_only_and_resolve_at_time_boundaries(tmp_path):
         assert service.get_for_business_date("盈曦建北加油站", "2026-01-31")["density"]["92#"] == 0.71
         history = service.version_history("盈曦建北加油站")
         assert [(row["version_no"], row["effective_at"]) for row in history] == [
-            (2, "2026-02-01 10:00:00"),
-            (1, "2026-01-01 00:00:00"),
+            (3, "2026-02-01 10:00:00"),
+            (2, "2026-01-01 00:00:00"),
+            (1, "0001-01-01 00:00:00"),
         ]
-        assert verification.execute("SELECT COUNT(*) FROM station_config_versions").fetchone()[0] == 2
+        assert verification.execute("SELECT COUNT(*) FROM station_config_versions").fetchone()[0] == 3
         with pytest.raises(ValueError, match="同一站点"):
             service.save({**second, "business_day_boundary": "05:00"}, effective_at="2026-02-01 10:00:00")
     finally:
@@ -265,12 +266,12 @@ def test_v9_report_batches_bind_generation_version_and_expire_when_scheduled_ver
         # Simulate a v8 batch and prove v9 fills the immutable generation binding
         # once, then recognizes the migration as already applied on recheck.
         verification.execute("UPDATE report_batches SET station_config_version_id = NULL WHERE id = ?", (batch_id,))
-        verification.execute("DELETE FROM schema_migrations WHERE version = 9")
+        verification.execute("DELETE FROM schema_migrations WHERE version >= 9")
         verification.commit()
     finally:
         verification.close()
 
-    assert migrations.ensure_schema_current(database_path, tmp_path / "backups") == [9]
+    assert migrations.ensure_schema_current(database_path, tmp_path / "backups") == list(range(9, migrations.CURRENT_SCHEMA_VERSION + 1))
     assert migrations.ensure_schema_current(database_path, tmp_path / "backups") == []
     connection = connection_factory()
     try:

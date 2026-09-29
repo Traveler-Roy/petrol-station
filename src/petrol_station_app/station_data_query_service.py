@@ -15,7 +15,7 @@ class StationDataQueryRepository:
         self.connection = connection
 
     def has_data(self, station_name: str) -> bool:
-        for table in ("order_import_batches", "shift_report_imports", "report_batches"):
+        for table in ("order_import_batches", "shift_report_imports", "report_batches", "customer_followups"):
             if self.connection.execute(
                 f"SELECT 1 FROM {table} WHERE station_name = ? LIMIT 1", (station_name,)
             ).fetchone():

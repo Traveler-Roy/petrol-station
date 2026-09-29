@@ -14,7 +14,7 @@ def test_index_revalidates_and_versioned_assets_are_immutable():
     assert index.status_code == 200
     assert index.headers["cache-control"] == "no-store, max-age=0"
     references = re.findall(r'(?:src|href)="(/[\w./-]+\.(?:js|css))\?v=([a-f0-9]{12})"', index.text)
-    assert len(references) > 30
+    assert len(references) == 3
 
     for path, version in references:
         response = client.get(f"{path}?v={version}")

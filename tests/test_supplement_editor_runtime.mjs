@@ -1,6 +1,7 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
-import { existsSync, readFileSync } from "node:fs";
+import { existsSync } from "node:fs";
+import { build } from "esbuild";
 import { createServer } from "node:http";
 import { networkInterfaces } from "node:os";
 import { resolve } from "node:path";
@@ -15,7 +16,7 @@ function firstExternalIpv4() {
 }
 
 const fixture = `<!doctype html><meta charset="utf-8"><title>Supplement editor runtime regression</title>
-<div id="supplement-editor-app"></div><pre id="regression-result"></pre>
+<div id="app"></div><pre id="regression-result"></pre>
 <script>
 window.__diagnostics = [];
 window.addEventListener('error', event => window.__diagnostics.push('pageerror: ' + event.message));
@@ -40,7 +41,7 @@ window.PetrolStationAPI = {
   },
 };
 </script>
-<script src="/static/vue-runtime.js"></script><script src="/static/supplement-editor.js"></script>
+<script src="/fixture.js"></script>
 <script>
 setTimeout(async () => {
   const snapshots = {};
@@ -184,20 +185,34 @@ setTimeout(async () => {
 }, 50);
 </script>`;
 
-function startFixtureServer() {
+async function startFixtureServer() {
+  const result = await build({
+    stdin: { contents: `import { createApp } from 'vue';
+      import { SupplementEditor, PetrolSupplementEditor } from './supplement-editor.js';
+      createApp({ components: { SupplementEditor }, template: '<div id="supplement-editor-app"><SupplementEditor /></div>' }).mount('#app'); window.PetrolSupplementEditor = PetrolSupplementEditor;`,
+      resolveDir: resolve(staticDir, '../../../frontend') },
+    bundle: true, write: false, format: 'iife', target: 'es2017',
+    alias: { vue: 'vue/dist/vue.esm-bundler.js' },
+    define: { __VUE_OPTIONS_API__: 'true', __VUE_PROD_DEVTOOLS__: 'false', __VUE_PROD_HYDRATION_MISMATCH_DETAILS__: 'false' },
+    plugins: [{ name: 'isolated-api-fixture', setup(builder) {
+      builder.onLoad({ filter: /frontend\/api\.js$/ }, () => ({ contents: 'export const PetrolStationAPI = window.PetrolStationAPI;' }));
+      builder.onLoad({ filter: /frontend\/app-context\.js$/ }, () => ({ contents: 'export const PetrolAppBridge = new Proxy({}, {get: (_, key) => window.PetrolAppBridge?.[key]});' }));
+      builder.onLoad({ filter: /shell\.html$/ }, () => ({ contents: '<div id="supplement-editor-app"></div>', loader: 'text' }));
+    }}],
+  });
   const server = createServer((request, response) => {
     if (request.url === "/") {
       response.writeHead(200, { "content-type": "text/html; charset=utf-8" });
       response.end(fixture);
       return;
     }
-    if (!["/static/vue-runtime.js", "/static/supplement-editor.js"].includes(request.url)) {
+    if (request.url !== "/fixture.js") {
       response.writeHead(404);
       response.end();
       return;
     }
     response.writeHead(200, { "content-type": "application/javascript; charset=utf-8" });
-    response.end(readFileSync(resolve(staticDir, request.url.slice("/static/".length))));
+    response.end(result.outputFiles[0].contents);
   });
   return new Promise((done, fail) => {
     server.once("error", fail);
@@ -214,7 +229,7 @@ test("built supplement editor renders real Vue DOM and isolates asynchronous nav
   assert.ok(existsSync(chrome), `Configured Chromium executable was not found: ${chrome}`);
   const server = await startFixtureServer();
   t.after(() => server.close());
-  const browser = spawn(chrome, ["--headless=new", "--no-first-run", "--disable-gpu", "--virtual-time-budget=3000", "--dump-dom", `http://${firstExternalIpv4()}:${server.address().port}/`], { stdio: ["ignore", "pipe", "pipe"] });
+  const browser = spawn(chrome, ["--headless=new", "--no-sandbox", "--no-first-run", "--disable-gpu", "--virtual-time-budget=3000", "--dump-dom", `http://${firstExternalIpv4()}:${server.address().port}/`], { stdio: ["ignore", "pipe", "pipe"] });
   const output = [];
   const errors = [];
   browser.stdout.on("data", chunk => output.push(chunk));
@@ -237,7 +252,7 @@ test("built supplement editor renders real Vue DOM and isolates asynchronous nav
   assert.match(s.loading.nonOilStatus, /正在读取/);
   assert.equal(s.loaded.amount, "16");
   assert.equal(s.loaded.payment, "富友");
-  assert.deepEqual(s.loaded.rows, [["95#", "7.5", "10", "9", "3", "2"]]);
+  assert.deepEqual(s.loaded.rows, [["95#", "7.5", "10", "9", "3"]]);
   assert.match(s.loaded.nonOilStatus, /已保存/);
   assert.match(s.loaded.priceStatus, /已保存 1 条/);
   assert.equal(s.loaded.nonOilDisabled, false);

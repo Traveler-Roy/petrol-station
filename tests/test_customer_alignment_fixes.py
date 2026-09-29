@@ -249,7 +249,7 @@ def test_formal_report_includes_local_sales_history(monkeypatch, tmp_path):
     settings = StationSettingsService().get()
     settings["stations"] = [*settings["stations"], station]
     settings["active_station"] = station
-    assert client.put("/api/settings/station", json={"settings": settings}).status_code == 200
+    assert client.configure_station_settings(json={"settings": settings}).status_code == 200
 
     history = {
         "previous_by_oil": {"92#": 12345.0, "95#": 6000.0, "0#": 300.0},
@@ -520,8 +520,8 @@ def test_payment_report_annotates_manual_review_in_status(tmp_path):
 
 def test_payment_report_real_customer_review_mirrors_manual_fuel_total(tmp_path):
     root = Path("/mnt/c/Users/Roy/Desktop/ps-win7/data/bug picture")
-    order = next(root.glob("石家庄建北加油站-订单明细-2026-08-15*.xlsx"))
-    if not order.exists():
+    order = next(root.glob("石家庄建北加油站-订单明细-2026-08-15*.xlsx"), None)
+    if order is None or not order.exists():
         import pytest
 
         pytest.skip("客户 8-14 证据文件不在本机")

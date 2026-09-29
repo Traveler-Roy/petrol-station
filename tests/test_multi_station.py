@@ -273,6 +273,7 @@ def test_legacy_database_migration_adds_station_columns_and_rescopes_dedup(monke
 
 def test_import_with_station_form_field_lands_on_that_station():
     station = f"多站导入-{uuid4().hex[:8]}"
+    StationSettingsService().ensure_station(station)
     order_no, content = _unique_order_file_bytes("form")
 
     response = client.post(
@@ -294,6 +295,8 @@ def test_import_with_station_form_field_lands_on_that_station():
 def test_same_file_content_is_importable_into_a_second_station_via_api():
     station_a = f"同文甲-{uuid4().hex[:6]}"
     station_b = f"同文乙-{uuid4().hex[:6]}"
+    StationSettingsService().ensure_station(station_a)
+    StationSettingsService().ensure_station(station_b)
     _, content = _unique_order_file_bytes("twins")
 
     first = client.post(
@@ -328,6 +331,7 @@ def test_active_station_switch_isolates_business_days_and_imports(tmp_path, monk
     monkeypatch.setattr(paths, "runtime_dir", lambda: Path(tmp_path) / "runtime")
     original = StationSettingsService().get()
     station = f"多站切换-{uuid4().hex[:8]}"
+    StationSettingsService().ensure_station(station)
     _, content = _unique_order_file_bytes("switch")
     imported = client.post(
         "/api/orders/import",
@@ -340,7 +344,7 @@ def test_active_station_switch_isolates_business_days_and_imports(tmp_path, monk
     settings = StationSettingsService().get()
     settings["stations"] = [*settings["stations"], station]
     settings["active_station"] = station
-    switched = client.put("/api/settings/station", json={"settings": settings})
+    switched = client.configure_station_settings(json={"settings": settings})
     assert switched.status_code == 200
 
     days = client.get("/api/business-days")
@@ -367,6 +371,7 @@ def test_delete_station_guards_unknown_active_and_station_with_data(tmp_path, mo
     monkeypatch.setattr(paths, "runtime_dir", lambda: Path(tmp_path) / "runtime")
     empty_station = f"空站-{uuid4().hex[:6]}"
     data_station = f"有数据站-{uuid4().hex[:6]}"
+    StationSettingsService().ensure_station(data_station)
     _, content = _unique_order_file_bytes("guard")
     imported = client.post(
         "/api/orders/import",
@@ -377,10 +382,10 @@ def test_delete_station_guards_unknown_active_and_station_with_data(tmp_path, mo
 
     settings = StationSettingsService().get()
     settings["stations"] = [*settings["stations"], empty_station, data_station]
-    assert client.put("/api/settings/station", json={"settings": settings}).status_code == 200
+    assert client.configure_station_settings(json={"settings": settings}).status_code == 200
 
-    assert client.delete("/api/settings/stations/不存在站点").status_code == 404
-    assert client.delete(f"/api/settings/stations/{settings['active_station']}").status_code == 400
+    assert client.delete("/api/settings/stations/不存在站点").status_code == 409
+    assert client.delete(f"/api/settings/stations/{settings['active_station']}").status_code == 409
 
     conflict = client.delete(f"/api/settings/stations/{data_station}")
     assert conflict.status_code == 409
@@ -396,6 +401,7 @@ def test_active_station_cannot_delete_another_stations_import_batch(tmp_path, mo
     monkeypatch.setattr(paths, "runtime_dir", lambda: Path(tmp_path) / "runtime")
     station_a = f"删除隔离甲-{uuid4().hex[:6]}"
     station_b = f"删除隔离乙-{uuid4().hex[:6]}"
+    StationSettingsService().ensure_station(station_b)
     _, content = _unique_order_file_bytes("delete-isolation")
     imported = client.post(
         "/api/orders/import",
@@ -408,7 +414,7 @@ def test_active_station_cannot_delete_another_stations_import_batch(tmp_path, mo
     settings = StationSettingsService().get()
     settings["stations"] = list(dict.fromkeys([*settings["stations"], station_a, station_b]))
     settings["active_station"] = station_a
-    assert client.put("/api/settings/station", json={"settings": settings}).status_code == 200
+    assert client.configure_station_settings(json={"settings": settings}).status_code == 200
     with database.connect() as connection:
         orders_before = connection.execute(
             "SELECT COUNT(*) FROM order_records WHERE import_batch_id = ?", (batch_id,)
@@ -426,7 +432,7 @@ def test_active_station_cannot_delete_another_stations_import_batch(tmp_path, mo
         ).fetchone()[0] == orders_before
 
     settings["active_station"] = station_b
-    assert client.put("/api/settings/station", json={"settings": settings}).status_code == 200
+    assert client.configure_station_settings(json={"settings": settings}).status_code == 200
     assert client.delete(f"/api/imports/{batch_id}").status_code == 200
 
 
@@ -434,6 +440,7 @@ def test_station_deletable_after_all_import_batches_removed(tmp_path, monkeypatc
     monkeypatch.setattr(paths, "runtime_dir", lambda: Path(tmp_path) / "runtime")
     original = StationSettingsService().get()
     station = f"删空站-{uuid4().hex[:6]}"
+    StationSettingsService().ensure_station(station)
     _, content = _unique_order_file_bytes("drain")
     imported = client.post(
         "/api/orders/import",
@@ -445,21 +452,21 @@ def test_station_deletable_after_all_import_batches_removed(tmp_path, monkeypatc
 
     settings = StationSettingsService().get()
     settings["stations"] = [*settings["stations"], station]
-    assert client.put("/api/settings/station", json={"settings": settings}).status_code == 200
+    assert client.configure_station_settings(json={"settings": settings}).status_code == 200
 
     counts = {item["station_name"]: item["business_day_count"] for item in client.get("/api/settings/stations").json()["stations"]}
     assert counts[station] == 1
     assert client.delete(f"/api/settings/stations/{station}").status_code == 409
 
     settings["active_station"] = station
-    assert client.put("/api/settings/station", json={"settings": settings}).status_code == 200
+    assert client.configure_station_settings(json={"settings": settings}).status_code == 200
     assert client.delete(f"/api/imports/{batch_id}").status_code == 200
 
     counts = {item["station_name"]: item["business_day_count"] for item in client.get("/api/settings/stations").json()["stations"]}
     assert counts[station] == 0
 
     settings["active_station"] = original["active_station"]
-    assert client.put("/api/settings/station", json={"settings": settings}).status_code == 200
+    assert client.configure_station_settings(json={"settings": settings}).status_code == 200
     deleted = client.delete(f"/api/settings/stations/{station}")
     assert deleted.status_code == 200
     assert station not in deleted.json()["settings"]["stations"]

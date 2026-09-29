@@ -357,7 +357,7 @@ class CustomerApplicationService:
         if customer_id not in intelligence["customer_index"]:
             raise CustomerApplicationError("没有找到该客户。", 404)
         try:
-            item = CustomerFollowupService().record(
+            item = CustomerFollowupService(require_active_station=True).record(
                 station_name, customer_id, action_type, note, reminder_at
             )
         except ValueError as exc:

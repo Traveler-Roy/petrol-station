@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from station_client import provision_station
+
 from pathlib import Path
 from uuid import uuid4
 import io
@@ -70,6 +72,7 @@ def _order_bytes_with_invalid_row(day: str) -> bytes:
 
 def test_smart_import_preview_recognizes_order_without_store_and_keeps_data_uncommitted():
     station = f"智能导入预览-{uuid4().hex}"
+    provision_station(station)
     with (FIXTURES / "order_details.xlsx").open("rb") as source:
         response = client.post(
             "/api/smart-import/preview",
@@ -86,6 +89,7 @@ def test_smart_import_preview_recognizes_order_without_store_and_keeps_data_unco
 
 def test_smart_import_commits_order_without_store_and_ignores_flash_sheet():
     station = f"智能导入提交-{uuid4().hex}"
+    provision_station(station)
     preview = client.post(
         "/api/smart-import/preview", data={"station": station},
         files=[("files", ("客户订单.xlsx", _order_bytes(), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))],
@@ -105,6 +109,7 @@ def test_smart_import_commits_order_without_store_and_ignores_flash_sheet():
 
 def test_smart_import_discloses_invalid_rows_and_requires_exclusion_confirmation():
     station = f"异常行确认-{uuid4().hex}"
+    provision_station(station)
     preview = client.post(
         "/api/smart-import/preview", data={"station": station},
         files=[("files", ("部分异常.xlsx", _order_bytes_with_invalid_row("2026-07-21"), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))],
@@ -147,6 +152,7 @@ def test_smart_import_discloses_invalid_rows_and_requires_exclusion_confirmation
 
 def test_smart_import_conflict_requires_second_reasoned_confirmation_and_retains_preview():
     station = f"受控替换-{uuid4().hex}"
+    provision_station(station)
     original = client.post(
         "/api/smart-import/preview", data={"station": station},
         files=[("files", ("原订单.xlsx", _order_bytes("2026-07-23"), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))],
@@ -191,6 +197,7 @@ def test_smart_import_conflict_requires_second_reasoned_confirmation_and_retains
 
 def test_smart_import_assigns_boundary_outlier_to_majority_day():
     station = f"多数业务日-{uuid4().hex}"
+    provision_station(station)
     preview = client.post(
         "/api/smart-import/preview",
         data={"station": station},
@@ -228,6 +235,7 @@ def test_smart_import_assigns_boundary_outlier_to_majority_day():
 
 def test_smart_import_tie_requires_and_accepts_explicit_order_business_date():
     station = f"并列业务日-{uuid4().hex}"
+    provision_station(station)
     content = _order_bytes_with_times(["2026-07-28 07:59:43", "2026-07-28 10:00:00"])
     preview = client.post(
         "/api/smart-import/preview",
@@ -261,6 +269,7 @@ def test_successful_commit_survives_locked_preview_cleanup(monkeypatch):
 
     app_module = importlib.import_module("petrol_station_app.smart_import_workflow_service")
     station = f"清理锁-{uuid4().hex}"
+    provision_station(station)
     preview = client.post(
         "/api/smart-import/preview",
         data={"station": station},
@@ -295,6 +304,7 @@ def test_successful_commit_survives_locked_preview_cleanup(monkeypatch):
 
 def test_smart_import_preview_skips_unknown_and_batch_duplicate_without_blocking_order():
     station = f"智能导入混批-{uuid4().hex}"
+    provision_station(station)
     content = _order_bytes("2026-07-26")
     response = client.post(
         "/api/smart-import/preview", data={"station": station},
@@ -312,6 +322,7 @@ def test_smart_import_preview_skips_unknown_and_batch_duplicate_without_blocking
 
 def test_smart_import_reference_requires_selected_existing_business_day():
     station = f"智能导入参考-{uuid4().hex}"
+    provision_station(station)
     order = client.post(
         "/api/smart-import/preview", data={"station": station}, files=[("files", ("订单.xlsx", _order_bytes("2026-07-22"), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))]).json()
     item = order["files"][0]
@@ -329,6 +340,7 @@ def test_smart_import_reference_requires_selected_existing_business_day():
 
 def test_smart_import_requires_explicit_acknowledgement_for_mismatched_order_and_shift_dates():
     station = f"智能导入错日-{uuid4().hex}"
+    provision_station(station)
     with (FIXTURES / "shift_report_2026-06-25.xlsx").open("rb") as shift:
         preview_response = client.post(
             "/api/smart-import/preview", data={"station": station},
@@ -349,6 +361,7 @@ def test_smart_import_requires_explicit_acknowledgement_for_mismatched_order_and
 
 def test_shift_preview_requires_confirmation_when_report_differs_from_current_business_day():
     station = f"班报错日提示-{uuid4().hex}"
+    provision_station(station)
     content = (FIXTURES / "shift_report_2026-06-25.xlsx").read_bytes()
     preview_response = client.post(
         "/api/smart-import/preview",
@@ -387,6 +400,7 @@ def test_shift_preview_requires_confirmation_when_report_differs_from_current_bu
 
 def test_smart_import_partial_historical_overlap_skips_duplicate_and_imports_new_file():
     station = f"部分重叠-{uuid4().hex}"
+    provision_station(station)
     old_content = _order_bytes("2026-08-01")
     new_content = _order_bytes("2026-08-02")
     first = client.post(
@@ -434,6 +448,7 @@ def test_smart_import_partial_historical_overlap_skips_duplicate_and_imports_new
 
 def test_smart_import_all_duplicates_returns_normal_skip_result():
     station = f"全部重复-{uuid4().hex}"
+    provision_station(station)
     content = _order_bytes("2026-08-03")
     first = client.post(
         "/api/smart-import/preview", data={"station": station},
@@ -460,6 +475,7 @@ def test_smart_import_all_duplicates_returns_normal_skip_result():
 
 def test_smart_import_duplicate_shift_preview_preserves_business_date_for_workflow_recovery():
     station = f"重复班报恢复-{uuid4().hex}"
+    provision_station(station)
     content = (FIXTURES / "shift_report_2026-06-25.xlsx").read_bytes()
     first_preview = client.post(
         "/api/smart-import/preview",
@@ -489,6 +505,7 @@ def test_smart_import_duplicate_shift_preview_preserves_business_date_for_workfl
 
 def test_smart_import_rejects_invalid_preview_id_and_cleans_only_expired_uuid_directory():
     station = f"智能导入清理-{uuid4().hex}"
+    provision_station(station)
     preview = client.post("/api/smart-import/preview", data={"station": station}, files=[("files", ("订单.xlsx", _order_bytes("2026-07-21"), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))]).json()
     with pytest.raises(ValueError):
         load_preview("../not-a-preview")
@@ -505,6 +522,7 @@ def test_locked_expired_preview_does_not_block_other_cleanup(monkeypatch):
     import petrol_station_app.smart_import as smart_import
 
     station = f"锁定过期预览-{uuid4().hex}"
+    provision_station(station)
     previews = [
         client.post(
             "/api/smart-import/preview",
@@ -544,6 +562,7 @@ def test_locked_expired_preview_does_not_block_other_cleanup(monkeypatch):
 
 def test_smart_import_commit_rejects_expired_preview_and_removes_its_directory():
     station = f"智能导入过期-{uuid4().hex}"
+    provision_station(station)
     preview = client.post("/api/smart-import/preview", data={"station": station}, files=[("files", ("订单.xlsx", _order_bytes("2026-07-20"), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))]).json()
     manifest_path = previews_dir() / preview["preview_id"] / "manifest.json"
     manifest = __import__("json").loads(manifest_path.read_text(encoding="utf-8"))
@@ -558,6 +577,7 @@ def test_smart_import_commit_rejects_expired_preview_and_removes_its_directory()
 
 def test_smart_import_commits_valid_order_when_selected_reference_has_no_date():
     station = f"智能导入部分成功-{uuid4().hex}"
+    provision_station(station)
     with (FIXTURES / "sales_daily.xls").open("rb") as source:
         preview = client.post(
             "/api/smart-import/preview", data={"station": station},
@@ -575,6 +595,7 @@ def test_smart_import_commits_valid_order_when_selected_reference_has_no_date():
 
 def test_smart_import_rejects_batch_with_only_reference_without_date_before_writing():
     station = f"智能导入参考仅无日期-{uuid4().hex}"
+    provision_station(station)
     with (FIXTURES / "sales_daily.xls").open("rb") as source:
         preview = client.post("/api/smart-import/preview", data={"station": station}, files=[("files", ("销售日报.xls", source, "application/vnd.ms-excel"))]).json()
     response = client.post("/api/smart-import/commit", json={"preview_id": preview["preview_id"], "selections": [{"file_id": preview["files"][0]["id"]}]})
@@ -585,6 +606,7 @@ def test_smart_import_rejects_batch_with_only_reference_without_date_before_writ
 
 def test_smart_import_cancel_preview_removes_only_the_selected_preview_directory():
     station = f"智能导入取消-{uuid4().hex}"
+    provision_station(station)
     first = client.post("/api/smart-import/preview", data={"station": station}, files=[("files", ("一.xlsx", _order_bytes("2026-07-18"), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))]).json()
     second = client.post("/api/smart-import/preview", data={"station": station}, files=[("files", ("二.xlsx", _order_bytes("2026-07-17"), "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"))]).json()
     first_dir = previews_dir() / first["preview_id"]

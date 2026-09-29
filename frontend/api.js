@@ -1,7 +1,8 @@
+import { PetrolAppBridge } from "./app-context.js";
 // 统一前端 API 访问层：主界面 app.js 与报表预览 bundle 共用同一实现。
 // 站点身份只来自本标签页已生效的站点状态（PetrolAppBridge.getStationName），
 // 不读取其他标签页，也绝不读取站点下拉框的暂选值。
-(function attachPetrolStationAPI(root) {
+export const PetrolStationAPI = (function attachPetrolStationAPI(root) {
   "use strict";
 
   var DOC = root.document || null;
@@ -21,7 +22,7 @@
   ApiError.prototype.constructor = ApiError;
 
   function makeTimeoutError(url, timeoutMs) {
-    var error = new Error(`请求超时（${timeoutMs}ms）：${url}`);
+    var error = new Error(`请求超时（${timeoutMs}ms），如已提交写入，结果待确认，请刷新查询后再操作：${url}`);
     error.name = "TimeoutError";
     error.url = url;
     error.timeout = timeoutMs;
@@ -37,7 +38,7 @@
 
   // 站点只从本标签页生效状态取；未加载时为空串，由服务端按当前配置安全读取。
   function currentStationName() {
-    var bridge = root.PetrolAppBridge || {};
+    var bridge = PetrolAppBridge || {};
     var getName = bridge.getStationName;
     if (typeof getName !== "function") return "";
     try {
@@ -142,7 +143,7 @@
 
   async function request(url, options) {
     var opts = options || {};
-    var timeoutMs = Number(opts.timeout) || 0;
+    var timeoutMs = opts.timeout === undefined ? (/\/api\/(?:.*\/(?:import|validate|commit|preview|generate)|settings\/rebuild-order-business-days|system\/create-full-backup|reports\/(?:file|download))/.test(url) ? 300000 : 30000) : Number(opts.timeout) || 0;
     // 超时覆盖整个请求生命周期：等待响应头、错误详情解析、成功响应体解析。
     var link = buildLink(opts.signal, timeoutMs);
     try {
@@ -191,7 +192,7 @@
   // 下载必须带站点头走同一通道；普通 <a href> 无法携带 X-Station，不允许绕过。
   async function download(url, options) {
     var opts = options || {};
-    var timeoutMs = Number(opts.timeout) || 0;
+    var timeoutMs = opts.timeout === undefined ? 300000 : Number(opts.timeout) || 0;
     // 超时同样覆盖整个下载：等待响应头与文件体读取。
     var link = buildLink(opts.signal, timeoutMs);
     try {
@@ -227,7 +228,7 @@
     }
   }
 
-  root.PetrolStationAPI = {
+  return {
     ApiError,
     request,
     download,

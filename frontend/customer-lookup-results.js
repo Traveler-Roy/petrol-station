@@ -1,10 +1,14 @@
-const { createApp } = window.PetrolVue || {};
 
-const CustomerLookupResults = {
-  props: ["model"],
-  data() { return { current: this.model }; },
+import { reactive } from "vue";
+const models = reactive({});
+
+export const CustomerLookupResults = {
+  props: ["targetId"],
+  computed: { current() { return models[this.targetId] || { hidden: true, items: [] }; } },
+
+
   methods: {
-    setModel(model) { this.current = model; },
+
     activate(item) {
       const handler = this.current && this.current.onSelect;
       if (typeof handler === "function" && item && item.selectable) handler(item.customerId);
@@ -22,23 +26,4 @@ const CustomerLookupResults = {
     </template>
   `,
 };
-
-const apps = new Map();
-
-window.PetrolCustomerLookupResults = {
-  render(targetId, model) {
-    const target = document.getElementById(targetId);
-    if (!target || !createApp) return false;
-    let record = apps.get(target);
-    if (record && target.__vue_app__ !== record.app) record = null;
-    if (!record) {
-      target.textContent = "";
-      const app = createApp(CustomerLookupResults, { model });
-      record = { app, instance: app.mount(target) };
-      apps.set(target, record);
-    }
-    record.instance.setModel(model);
-    return true;
-  },
-  clear(targetId) { return this.render(targetId, { hidden: true, items: [], emptyMessage: "" }); },
-};
+export const PetrolCustomerLookupResults = { render(targetId, model) { models[targetId] = model; return true; }, clear(targetId) { delete models[targetId]; return true; }, dispose(targetId) { delete models[targetId]; return true; } };

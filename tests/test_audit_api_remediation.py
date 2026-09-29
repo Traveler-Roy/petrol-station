@@ -3,7 +3,7 @@ from importlib import import_module
 from pathlib import Path
 
 import pytest
-from fastapi.testclient import TestClient
+from station_client import StationAwareTestClient as TestClient
 
 from petrol_station_app import paths, report_service
 from petrol_station_app import file_utils

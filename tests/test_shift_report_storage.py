@@ -279,7 +279,7 @@ def _activate_station(station: str) -> dict:
     settings = StationSettingsService().get()
     settings["stations"] = [*settings["stations"], station]
     settings["active_station"] = station
-    assert client.put("/api/settings/station", json={"settings": settings}).status_code == 200
+    assert client.configure_station_settings(json={"settings": settings}).status_code == 200
     return original
 
 
@@ -469,7 +469,9 @@ def test_order_deletion_keeps_shift_only_day_manageable_until_shift_is_deleted()
 
 
 def test_shift_report_import_rejects_order_details_file():
+    from station_client import provision_station
     station = f"班报拒绝-{uuid4().hex[:8]}"
+    provision_station(station)
     with ORDER_DETAILS.open("rb") as file:
         response = client.post(
             "/api/shift-reports/import",

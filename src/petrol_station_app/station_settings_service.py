@@ -6,9 +6,10 @@ import sqlite3
 from datetime import datetime
 from typing import Any, Callable
 
-from .database import begin_immediate, connect, now_text
+from .database import begin_immediate, begin_read, connect, now_text
 from .station_configuration import (
     BUSINESS_SETTING_KEYS,
+    business_setting_changes,
     DEFAULT_STATION_NAME,
     DEFAULT_STATION_SETTINGS,
     merged_station_settings,
@@ -20,6 +21,12 @@ from .station_configuration import (
 # Kept as a public compatibility name for callers that previously imported it.
 GENERATION_SETTING_KEYS = BUSINESS_SETTING_KEYS
 _EARLIEST_EFFECTIVE_AT = "0001-01-01 00:00:00"
+
+
+class ConfigurationConflict(ValueError):
+    def __init__(self, revision: int):
+        super().__init__("配置已被其他页面修改，请刷新最新配置并重新确认；当前草稿尚未保存。")
+        self.revision = revision
 
 
 class StationSettingsRepository:
@@ -38,6 +45,9 @@ class StationSettingsRepository:
     def enable_foreign_keys(self) -> None:
         """SQLite applies foreign-key enforcement per connection."""
         self.connection.execute("PRAGMA foreign_keys = ON")
+
+    def revision(self) -> int:
+        return int(self.connection.execute("SELECT revision FROM configuration_revision WHERE id = 1").fetchone()[0])
 
     # Retained only as a read/fallback adapter for pre-v8 databases. New code
     # never writes station_settings after the normalized schema is present.
@@ -587,6 +597,9 @@ class StationSettingsService:
                 raise ValueError("当前站点不可删除，请先切换到其他站点。")
             if len(repository.station_rows()) <= 1:
                 raise ValueError("至少保留一个站点。")
+            from .station_data_query_service import StationDataQueryRepository
+            if StationDataQueryRepository(connection).has_data(name):
+                raise ValueError("该站点已有业务日数据，不能删除。")
             repository.delete_station(name)
             settings = self._compatibility_settings(repository, self._lookup_now())
             if on_removed is not None:
@@ -681,3 +694,102 @@ class StationSettingsService:
             if on_saved is not None:
                 on_saved(connection, settings)
             return settings
+
+
+    def snapshot(self, station_name: str | None = None) -> dict[str, Any]:
+        """Read the configuration and its CAS revision in one SQLite snapshot."""
+        with self.connection_factory() as connection:
+            begin_read(connection)
+            repository = StationSettingsRepository(connection)
+            return self._snapshot_in_connection(repository, station_name)
+
+    def _snapshot_in_connection(self, repository: StationSettingsRepository, station_name: str | None) -> dict[str, Any]:
+        settings = self._compatibility_settings(repository, self._lookup_now())
+        if station_name:
+            if station_name not in settings["stations"]:
+                raise ValueError("站点不存在或已停用，请刷新页面。")
+            settings.update(self._business_for_station(repository, station_name, self._lookup_now()))
+            settings["active_station"] = station_name
+        return {"settings": settings, "revision": repository.revision()}
+
+    def mutate_configuration(
+        self, action: str, station_name: str, expected_revision: int,
+        payload: dict[str, Any] | None = None,
+        response_station: str | None = None,
+    ) -> dict[str, Any]:
+        """CAS-protected HTTP writes; directory changes are explicit operations."""
+        from .station_data_query_service import StationDataQueryRepository
+        from .operation_log_repository import OperationLogRepository
+        current = self._now()
+        name = str(station_name or "").strip()
+        if not name:
+            raise ValueError("站点名称不能为空。")
+        with self.connection_factory() as connection:
+            repository = StationSettingsRepository(connection)
+            repository.enable_foreign_keys()
+            begin_immediate(connection)
+            revision = repository.revision()
+            if revision != expected_revision:
+                raise ConfigurationConflict(revision)
+            before = self._compatibility_settings(repository, self._lookup_now())
+            station = repository.station(name)
+            if action == "add":
+                if station is not None and not station["retired_at"]:
+                    raise ValueError("站点已存在。")
+                station = repository.ensure_station(name, len(before["stations"]), current)
+                if repository.effective_version(int(station["id"]), self._lookup_now()) is None:
+                    self._write_business_version(repository, int(station["id"]),
+                        {key: before[key] for key in BUSINESS_SETTING_KEYS}, current, current)
+            else:
+                if station is None or station["retired_at"]:
+                    raise ValueError("站点不存在或已停用。")
+                if action == "delete":
+                    if name == before["active_station"]:
+                        raise ValueError("当前站点不可删除，请先切换到其他站点。")
+                    if len(before["stations"]) <= 1:
+                        raise ValueError("至少保留一个站点。")
+                    if StationDataQueryRepository(connection).has_data(name):
+                        raise ValueError("该站点已有业务日数据，不能删除。")
+                    repository.delete_station(name)
+                elif action == "activate":
+                    repository.set_active_station(int(station["id"]), current)
+                elif action == "save":
+                    incoming = dict(payload or {})
+                    if ("stations" in incoming and incoming["stations"] != before["stations"]) or ("active_station" in incoming and incoming["active_station"] != name):
+                        raise ValueError("请通过站点目录或站点切换接口修改站点。")
+                    business = validate_business_settings(incoming)
+                    old = self._business_for_station(repository, name, self._lookup_now())
+                    if business != old:
+                        self._write_business_version(repository, int(station["id"]), business, current, current, allow_same_second=True)
+                        repository.mark_reports_for_regeneration(name)
+                        repository.bump_lifecycle_revision()
+                else:
+                    raise ValueError("不支持的配置操作。")
+            detail = {"schema": "station-configuration-audit/v2", "action": action, "station": name,
+                      "previous_revision": revision, "revision": repository.revision()}
+            log_action = "station_configuration_" + action
+            changed = repository.revision() != revision
+            if action == "save":
+                changes = business_setting_changes(old, business)
+                categories = []
+                if "business_day_boundary" in changes:
+                    categories.append("business_day_boundary")
+                if any(key.startswith("payment_mapping.") for key in changes):
+                    categories.append("payment_mapping")
+                if any(key != "business_day_boundary" and not key.startswith("payment_mapping.") for key in changes):
+                    categories.append("other_business_settings")
+                detail.update({"schema": "station-settings-audit/v1", "changes": changes, "categories": categories})
+                log_action = "station_settings_saved"
+            elif action == "activate":
+                detail.update({"schema": "station-switch-audit/v1", "from_station": before["active_station"], "to_station": name})
+                log_action = "station_switched"
+            else:
+                detail.update({"schema": "station-directory-audit/v1", "added": [name] if action == "add" else [], "removed": [name] if action == "delete" else []})
+                log_action = "station_directory_changed"
+            if changed:
+                OperationLogRepository(connection).add(log_action,
+                    json.dumps(detail, ensure_ascii=False, sort_keys=True), "info", current)
+            selected = name if action == "activate" else response_station
+            if selected == name and action == "delete":
+                selected = None
+            return self._snapshot_in_connection(repository, selected)

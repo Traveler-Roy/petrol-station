@@ -6,7 +6,8 @@ import os
 import subprocess
 import sys
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Header, HTTPException
+from typing import Optional
 from pydantic import BaseModel
 
 from ..backup_service import BackupError, create_full_backup, validate_full_backup
@@ -14,6 +15,8 @@ from ..build_info import BUILD_ID
 from ..database import ensure_runtime_dirs
 from ..operation_log_repository import OperationLogService
 from ..paths import runtime_dir
+from .context import active_station, requested_station
+from ..station_settings_service import ConfigurationConflict
 from ..station_application_service import (
     StationApplicationError,
     StationApplicationService,
@@ -26,6 +29,29 @@ _stations = StationApplicationService()
 
 class StationSettingsRequest(BaseModel):
     settings: dict
+
+
+class StationNameRequest(BaseModel):
+    name: str
+
+
+def configuration_revision(value: Optional[str]) -> int:
+    if value is None:
+        raise HTTPException(status_code=428, detail="配置写入缺少版本号，请刷新页面后重试。")
+    candidate = value.strip().strip('"')
+    if not candidate.isdecimal():
+        raise HTTPException(status_code=422, detail="配置版本号无效。")
+    return int(candidate)
+
+
+def change_configuration(action: str, name: str, revision: Optional[str], payload: Optional[dict] = None) -> dict:
+    expected = configuration_revision(revision)
+    try:
+        return _stations.mutate_configuration(action, name, expected, payload, requested_station())
+    except ConfigurationConflict as exc:
+        raise HTTPException(status_code=409, detail={"code": "configuration_conflict", "message": str(exc), "revision": exc.revision}) from exc
+    except StationApplicationError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
 
 class RebuildOrderBusinessDaysRequest(BaseModel):
@@ -85,15 +111,22 @@ def create_full_backup_endpoint() -> dict:
 
 @router.get("/api/settings/station")
 def get_station_settings() -> dict:
-    return _stations.settings()
+    return _stations.settings(active_station())
 
 
 @router.put("/api/settings/station")
-def put_station_settings(request: StationSettingsRequest) -> dict:
-    try:
-        return _stations.save_settings(request.settings)
-    except StationApplicationError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+def put_station_settings(request: StationSettingsRequest, if_match: Optional[str] = Header(None)) -> dict:
+    return change_configuration("save", active_station(require_explicit=True), if_match, request.settings)
+
+
+@router.post("/api/settings/stations")
+def add_station(request: StationNameRequest, if_match: Optional[str] = Header(None)) -> dict:
+    return change_configuration("add", request.name, if_match)
+
+
+@router.put("/api/settings/active-station")
+def activate_station(request: StationNameRequest, if_match: Optional[str] = Header(None)) -> dict:
+    return change_configuration("activate", request.name, if_match)
 
 
 @router.post("/api/settings/rebuild-order-business-days")
@@ -101,22 +134,20 @@ def rebuild_order_business_days_endpoint(
     request: RebuildOrderBusinessDaysRequest,
 ) -> dict:
     try:
-        return _stations.rebuild_order_business_days(request.confirm)
+        return _stations.rebuild_order_business_days(request.confirm, active_station(require_explicit=True))
     except StationApplicationError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
 
 @router.get("/api/settings/stations")
 def list_stations() -> dict:
-    return _stations.stations()
+    snapshot = _stations.settings(active_station())
+    return {**_stations.stations(), "revision": snapshot["revision"]}
 
 
 @router.delete("/api/settings/stations/{name}")
-def delete_station(name: str) -> dict:
-    try:
-        return _stations.delete_station(name)
-    except StationApplicationError as exc:
-        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+def delete_station(name: str, if_match: Optional[str] = Header(None)) -> dict:
+    return change_configuration("delete", name, if_match)
 
 
 @logs_router.get("/api/logs")

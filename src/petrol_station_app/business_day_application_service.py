@@ -328,7 +328,7 @@ class BusinessDayApplicationService:
         return self.shift_payload(
             station_name,
             business_date,
-            ShiftWorkflowService().save_draft(
+            ShiftWorkflowService(require_active_station=True).save_draft(
                 business_date,
                 payload,
                 station_name,
@@ -346,7 +346,7 @@ class BusinessDayApplicationService:
         return self.shift_payload(
             station_name,
             business_date,
-            ShiftWorkflowService().save_handover(
+            ShiftWorkflowService(require_active_station=True).save_handover(
                 business_date,
                 payload,
                 station_name,

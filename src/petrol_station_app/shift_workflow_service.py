@@ -4,6 +4,7 @@ import sqlite3
 from typing import Any, Callable
 
 from .business_day_repository import BusinessDayRepository
+from .station_write_service import begin_station_write
 from .database import connect, now_text
 from .file_utils import business_date_text
 from .operation_log_repository import OperationLogRepository
@@ -320,7 +321,9 @@ class ShiftWorkflowService:
         self,
         connection_factory: Callable[[], sqlite3.Connection] | None = None,
         now: Callable[[], str] | None = None,
+        *, require_active_station: bool = False,
     ):
+        self.require_active_station = require_active_station
         self.connection_factory = connection_factory or connect
         self.now = now or now_text
         self.revisions = RevisionService(self.connection_factory, self.now)
@@ -336,6 +339,8 @@ class ShiftWorkflowService:
         business_date = business_date_text(business_date)
         current_value = self.shift_queries.for_business_day(business_date, station_name, SHIFT_OBJECT_KEY)
         with self.connection_factory() as connection:
+            if self.require_active_station:
+                begin_station_write(connection, station_name)
             repository = ShiftWorkflowRepository(connection)
             session_id = self._session_id(repository, connection, business_date, station_name)
             if repository.session_status(session_id) == "confirmed":
@@ -380,6 +385,8 @@ class ShiftWorkflowService:
         business_date = business_date_text(business_date)
         current_value = self.shift_queries.for_business_day(business_date, station_name, SHIFT_OBJECT_KEY)
         with self.connection_factory() as connection:
+            if self.require_active_station:
+                begin_station_write(connection, station_name)
             repository = ShiftWorkflowRepository(connection)
             session_id = self._session_id(repository, connection, business_date, station_name)
             self.revisions.enforce_in_connection(

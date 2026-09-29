@@ -16,7 +16,6 @@ from typing import Iterator
 from uuid import uuid4
 
 from . import database_schema, paths
-from .file_identity import file_signature
 
 
 def now_text() -> str:
@@ -26,6 +25,11 @@ def now_text() -> str:
 def begin_immediate(connection: sqlite3.Connection) -> None:
     """以写锁开启跨表事务，直到调用方 with 块提交或回滚。"""
     connection.execute("BEGIN IMMEDIATE")
+
+
+def begin_read(connection: sqlite3.Connection) -> None:
+    """Hold one consistent read snapshot across repository queries."""
+    connection.execute("BEGIN")
 
 
 def connect() -> sqlite3.Connection:
@@ -108,8 +112,31 @@ def _upgrade_lock(lock_path: Path) -> Iterator[None]:
             handle.close()
 
 
-_initialized_signatures: dict[str, tuple[int, int, int]] = {}
+_initialized_signatures: dict[str, tuple[int, int, int, int]] = {}
 _report_recovery_checked_paths: set[str] = set()
+
+
+def database_signature(path: Path) -> tuple[int, int, int, int] | None:
+    """Database identity and schema, independent of normal data writes."""
+    from .migrations import schema_version
+    try:
+        stat = path.stat()
+    except FileNotFoundError:
+        return None
+    connection = sqlite3.connect(path.resolve().as_uri() + "?mode=ro", uri=True)
+    try:
+        connection.execute("BEGIN")
+        cookie = int(connection.execute("PRAGMA schema_version").fetchone()[0])
+        return stat.st_dev, stat.st_ino, cookie, schema_version(connection)
+    finally:
+        connection.close()
+
+
+def invalidate_database_initialization(path: Path | None = None) -> None:
+    """Call after a controlled restore, with request handling stopped."""
+    key = str(path or paths.database_path())
+    _initialized_signatures.pop(key, None)
+    _report_recovery_checked_paths.discard(key)
 
 
 def init_database() -> None:
@@ -130,13 +157,13 @@ def init_database() -> None:
 
     path = paths.database_path()
     key = str(path)
-    signature = file_signature(path)
+    signature = database_signature(path)
     if signature is not None and _initialized_signatures.get(key) == signature:
         return
 
     with _upgrade_lock(paths.runtime_dir() / "schema-upgrade.lock"):
         # 锁内重读，避免与其他进程竞态。
-        signature = file_signature(path)
+        signature = database_signature(path)
         if signature is not None and _initialized_signatures.get(key) == signature:
             return
         from_version = database_schema.read_schema_version_readonly(path)
@@ -178,12 +205,12 @@ def init_database() -> None:
             database_schema.apply_base_schema(path)
             ensure_schema_current(path, paths.backups_dir())
         # Only the first initialization of this database in the current process is
-        # a startup boundary. Ordinary writes change the file signature and may
-        # re-enter init_database; they must not "recover" a live generation.
+        # a startup boundary. Schema changes can re-enter init_database; ordinary
+        # data writes reuse the initialized schema. Neither they must not "recover" a live generation.
         if key not in _report_recovery_checked_paths:
             _recover_interrupted_report_batches(path)
             _report_recovery_checked_paths.add(key)
-        _initialized_signatures[key] = file_signature(path)
+        _initialized_signatures[key] = database_signature(path)
 
 
 def _recover_interrupted_report_batches(path: Path) -> None:

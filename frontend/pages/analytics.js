@@ -1,0 +1,14 @@
+import { AnalyticsDonut } from "../analytics-donut.js";
+import { AnalyticsMonthlyChart } from "../analytics-monthly-chart.js";
+import { AnalyticsQualityPanel } from "../analytics-quality-panel.js";
+import { AnalyticsRollingSummary } from "../analytics-rolling-summary.js";
+import { AnalyticsSelectionSummary } from "../analytics-selection-summary.js";
+import { AnalyticsTemporaryObservation } from "../analytics-temporary-observation.js";
+import { AnalyticsTodaySummary } from "../analytics-today-summary.js";
+import { AnalyticsTrendChart } from "../analytics-trend-chart.js";
+import { AnalyticsTrendDetails } from "../analytics-trend-details.js";
+import { navigation } from "../navigation.js";
+import { analysisState } from "../analysis-state.js";
+import { analysisActions } from "../analysis-state.js";
+import template from "./analytics.html";
+export const AnalyticsView = { components: { AnalyticsDonut, AnalyticsMonthlyChart, AnalyticsQualityPanel, AnalyticsRollingSummary, AnalyticsSelectionSummary, AnalyticsTemporaryObservation, AnalyticsTodaySummary, AnalyticsTrendChart, AnalyticsTrendDetails }, setup: () => ({ navigation, analysis: analysisState, analysisActions }), template };

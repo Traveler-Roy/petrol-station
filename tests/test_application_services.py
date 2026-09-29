@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from station_client import provision_station
+
 from hashlib import sha256
 from io import BytesIO
 from pathlib import Path
@@ -115,6 +117,7 @@ def _order_upload(
 
 def test_business_day_service_assembles_order_backed_and_history_only_views():
     station = f"业务日服务-{uuid4().hex}"
+    provision_station(station)
     _record_order(station, "2026-07-01")
     service = BusinessDayApplicationService()
     payload = service.detail(station, "2026-07-01", include_analytics=False)
@@ -127,6 +130,7 @@ def test_business_day_service_assembles_order_backed_and_history_only_views():
 
 def test_business_day_service_returns_history_detail_when_only_a_shift_report_remains():
     station = f"班报历史服务-{uuid4().hex}"
+    provision_station(station)
     report_path = Path(__file__).parent / "fixtures" / "shift_report_2026-06-25.xlsx"
     ShiftReportImportService().record(
         "班报.xlsx",
@@ -143,6 +147,7 @@ def test_business_day_service_returns_history_detail_when_only_a_shift_report_re
 
 def test_manual_supplement_service_normalizes_rejects_nonfinite_and_propagates_cas():
     station = f"补录服务-{uuid4().hex}"
+    provision_station(station)
     service = ManualSupplementService()
     saved = service.save(
         station,
@@ -166,6 +171,7 @@ def test_manual_supplement_service_normalizes_rejects_nonfinite_and_propagates_c
 
 def test_manual_supplement_service_generates_price_basis_signature_from_order_facts():
     station = f"快报依据服务-{uuid4().hex}"
+    provision_station(station)
     _record_order(station, "2026-07-01")
     saved = ManualSupplementService().save(
         station,
@@ -189,6 +195,7 @@ def test_smart_import_service_requires_row_confirmation_and_request_station_matc
     tmp_path,
 ):
     station = f"智能服务-{uuid4().hex}"
+    provision_station(station)
     service = SmartImportWorkflowService()
     preview = service.preview(
         station,
@@ -240,6 +247,7 @@ def test_order_import_application_service_keeps_per_file_results_and_conflict_se
     tmp_path,
 ):
     station = f"普通导入服务-{uuid4().hex}"
+    provision_station(station)
     upload_path = tmp_path / "orders.xlsx"
     smart_upload = _order_upload(upload_path, "2026-07-23")
     upload = StagedUpload(
@@ -297,6 +305,7 @@ def test_order_import_service_discards_staged_files_when_request_is_rejected(tmp
 
 def test_smart_import_service_requires_date_acknowledgement_before_writing(tmp_path):
     station = f"智能日期服务-{uuid4().hex}"
+    provision_station(station)
     order = _order_upload(tmp_path / "orders.xlsx", "2026-07-24")
     shift_path = tmp_path / "shift.xlsx"
     shift_path.write_bytes(
@@ -325,6 +334,7 @@ def test_smart_import_service_requires_date_acknowledgement_before_writing(tmp_p
 
 def test_customer_application_service_filters_paginates_and_builds_detail():
     station = f"客户服务-{uuid4().hex}"
+    provision_station(station)
     _record_order(station, "2026-07-01", "客户A")
     _record_order(station, "2026-07-02", "客户A")
     _record_order(station, "2026-07-02", "客户B")
@@ -355,6 +365,7 @@ def test_report_application_service_detects_a_source_change_during_render(monkey
     import petrol_station_app.report_application_service as reports
 
     station = f"报表服务-{uuid4().hex}"
+    provision_station(station)
     _record_order(station, "2026-07-01")
     real_generate = reports.generate_reports
 

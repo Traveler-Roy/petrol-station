@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync } from "./frontend-fixture-source.mjs";
 import vm from "node:vm";
 
 const source = readFileSync(new URL("../src/petrol_station_app/static/app.js", import.meta.url), "utf8");
@@ -72,7 +72,7 @@ assert.match(detail, /业务日切点：08:00 → 07:30/);
 assert.match(detail, /支付渠道映射「微信」：易宝收款 → 微信收款/);
 
 const switchStart = source.indexOf("async function switchActiveStation(");
-const switchEnd = source.indexOf("\nasync function loadDashboardDay(", switchStart);
+const switchEnd = source.indexOf("\nfunction escapeAttribute(", switchStart);
 assert.ok(switchStart >= 0 && switchEnd > switchStart, "station switch handler must be present in app.js");
 const guardResponses = [deferred(), deferred()];
 const guards = [...guardResponses];
@@ -100,7 +100,7 @@ const switchContext = vm.createContext({
   invalidateTodayPriceDetailResolution: () => {},
   fetchJson: (url, options = {}) => {
     if (options.method === "PUT") {
-      const target = JSON.parse(options.body).settings.active_station;
+      const target = JSON.parse(options.body).name;
       putTargets.push(target);
       serverSettings = { ...serverSettings, active_station: target };
       return Promise.resolve({ settings: { ...serverSettings } });
@@ -116,6 +116,7 @@ const switchContext = vm.createContext({
   loadStationList: async () => true,
   loadOperationLogs: async () => {},
   loadCurrentDashboard: async () => true,
+  prepareStationDashboard: async () => ({ days: [], payload: null }),
   analyticsActiveView: () => "",
   loadAnalyticsDashboard: () => {},
   loadCustomerAnalysisView: () => {},
@@ -132,3 +133,26 @@ guardResponses[0].resolve(true);
 await olderSwitch;
 assert.deepEqual(putTargets, ["站点 C"], "an older switch intent must not write after a newer selection");
 assert.equal(renderedSettings && renderedSettings.active_station, "站点 C", JSON.stringify(navState));
+
+// A target read failure must not persist a preference or replace this tab's station.
+switchContext.stationSettings.active_station = '站点 C';
+switchContext.guardPreviewNavigation = async () => true;
+switchContext.prepareStationDashboard = async () => { throw new Error('target unavailable'); };
+const previousWrites = putTargets.length;
+await vm.runInContext('switchActiveStation("站点 B")', switchContext);
+assert.equal(putTargets.length, previousWrites);
+assert.equal(navState.activeStation, '站点 C');
+assert.match(navState.switchStatusText, /target unavailable/);
+
+const prepareStart = source.indexOf('async function prepareStationDashboard(');
+const prepareEnd = source.indexOf('async function loadCurrentDashboard(', prepareStart);
+const preloads = [];
+const prepareContext = vm.createContext({ fetchJson: async (url, options) => {
+  preloads.push({url, stationName: options.stationName});
+  return url === '/api/business-days' ? {days:[{business_date:'2026-09-28'}]} : {business_date:'2026-09-28'};
+}});
+vm.runInContext(source.slice(prepareStart, prepareEnd), prepareContext);
+const prepared = await vm.runInContext('prepareStationDashboard("站点 B")', prepareContext);
+assert.equal(prepared.payload.business_date, '2026-09-28');
+assert.equal(preloads.length, 2);
+assert.ok(preloads.every(request=>request.stationName === '站点 B'));

@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync } from './frontend-fixture-source.mjs';
 import vm from 'node:vm';
 import test from 'node:test';
 
@@ -38,7 +38,7 @@ function harness({ query = '', responder = null, station = '甲站' } = {}) {
   const jumps = [];
   const pane = {
     hidden: false,
-    attrs: {},
+    attrs: { tabindex: "-1" },
     setAttribute(name, value) { this.attrs[name] = value; },
     hasAttribute(name) { return Object.prototype.hasOwnProperty.call(this.attrs, name); },
     focus() { focused.push(this); },
@@ -76,6 +76,8 @@ function harness({ query = '', responder = null, station = '甲站' } = {}) {
   context.analyticsV2 = context.PetrolAnalyticsUI.createState();
   context.analyticsV2.cutoff = '2026-07-02';
   context.el = (id) => elements[id] || null;
+  context.lookupQuery = query; context.lookupOpen = true; context.lookupError = ''; context.lookupStatus = '';
+  context.nextTick = fn => Promise.resolve().then(fn);
   context.renderCustomerLookupRows = (target, items, emptyMessage, onSelect) => {
     rendered.push({ targetId: target.id, items: JSON.parse(JSON.stringify(items)), emptyMessage, onSelect });
   };
@@ -112,7 +114,7 @@ test('customer lookup sends all identifier kinds through PetrolStationAPI with t
     assert.equal(requested.searchParams.get('cutoff'), '2026-07-02');
     assert.equal(request.options.headers.get('X-Station'), encodeURIComponent('甲站'));
     assert.deepEqual(ui.rendered.at(-1).items, returned, 'render every backend result without a phone-only filter');
-    assert.match(ui.elements['customer-lookup-status'].textContent, /找到 1 位匹配客户/);
+    assert.match(ui.context.lookupStatus, /找到 1 位匹配客户/);
   }
 });
 
@@ -120,14 +122,14 @@ test('customer lookup prompts on blank input and renders no-result responses', a
   const blank = harness({ query: '  ' });
   blank.context.runCustomerLookup();
   assert.equal(blank.calls.length, 0);
-  assert.equal(blank.elements['customer-lookup-error'].hidden, false);
-  assert.match(blank.elements['customer-lookup-error'].textContent, /请输入客户编号、手机号、卡号或车牌/);
-  assert.equal(blank.elements['customer-lookup-status'].textContent, '尚未查询。');
+  assert.equal(!blank.context.lookupError, false);
+  assert.match(blank.context.lookupError, /请输入客户编号、手机号、卡号或车牌/);
+  assert.equal(blank.context.lookupStatus, '尚未查询。');
 
   const none = harness({ query: 'missing', responder: async () => jsonResponse({ items: [], total: 0 }) });
   none.context.runCustomerLookup();
   await settle();
-  assert.equal(none.elements['customer-lookup-status'].textContent, '没有找到匹配的客户');
+  assert.equal(none.context.lookupStatus, '没有找到匹配的客户');
   assert.deepEqual(none.rendered.at(-1).items, []);
   assert.equal(none.rendered.at(-1).emptyMessage, '没有找到匹配的客户');
 });
@@ -137,15 +139,15 @@ test('customer lookup reports multiple results and handles API failures', async 
   const multiple = harness({ query: 'shared', responder: async () => jsonResponse({ items, total: 2 }) });
   multiple.context.runCustomerLookup();
   await settle();
-  assert.equal(multiple.elements['customer-lookup-status'].textContent, '找到 2 位匹配客户');
+  assert.equal(multiple.context.lookupStatus, '找到 2 位匹配客户');
   assert.deepEqual(multiple.rendered.at(-1).items, items);
 
   const failed = harness({ query: 'A', responder: async () => jsonResponse({ detail: '本地服务不可用' }, 503) });
   failed.context.runCustomerLookup();
   await settle();
-  assert.equal(failed.elements['customer-lookup-status'].textContent, '客户查询失败');
-  assert.equal(failed.elements['customer-lookup-error'].hidden, false);
-  assert.equal(failed.elements['customer-lookup-error'].textContent, '本地服务不可用');
+  assert.equal(failed.context.lookupStatus, '客户查询失败');
+  assert.equal(!failed.context.lookupError, false);
+  assert.equal(failed.context.lookupError, '本地服务不可用');
   assert.deepEqual(failed.rendered.at(-1).items, []);
   assert.equal(failed.rendered.at(-1).emptyMessage, '查询未完成，请稍后重试');
 });
@@ -160,10 +162,10 @@ test('closing and reopening lookup invalidates an older in-flight response', asy
   assert.equal(ui.context.analyticsV2.requestTokens.search, 1);
 
   ui.context.closeCustomerLookup();
-  assert.equal(ui.elements['customer-lookup-panel'].hidden, true);
+  assert.equal(!ui.context.lookupOpen, true);
   assert.equal(ui.context.analyticsV2.requestTokens.search, 2);
   ui.context.openCustomerLookup();
-  assert.equal(ui.elements['customer-lookup-panel'].hidden, false);
+  assert.equal(!ui.context.lookupOpen, false);
   assert.equal(ui.context.analyticsV2.requestTokens.search, 3);
 
   resolveOldRequest(jsonResponse({
@@ -172,7 +174,7 @@ test('closing and reopening lookup invalidates an older in-flight response', asy
   }));
   await settle();
   assert.deepEqual(ui.rendered, [], 'a cancelled query must not populate the reopened panel');
-  assert.equal(ui.elements['customer-lookup-status'].textContent, '输入客户编号、手机号、卡号或车牌后查询。');
+  assert.equal(ui.context.lookupStatus, '输入客户编号、手机号、卡号或车牌后查询。');
 });
 
 test('customer lookup wires a detail jump callback into successful results', async () => {
@@ -237,9 +239,10 @@ function loadLookupComponent() {
   };
   const documentStub = { getElementById: (id) => (id === 'lookup-test-target' ? target : null) };
   const context = vm.createContext({ window, document: documentStub, console });
-  vm.runInContext(componentSource, context);
+  vm.runInContext(componentSource + "\nglobalThis.component = CustomerLookupResults;", context);
+  component = context.component;
   context.window.PetrolCustomerLookupResults.render('lookup-test-target', { hidden: true, items: [], emptyMessage: '' });
-  assert.ok(component, 'lookup results component must register through PetrolVue');
+  assert.ok(component, 'lookup results component must export a Vue definition');
   return component;
 }
 
@@ -264,7 +267,7 @@ test('lookup jump closes the panel, selects the customer, and moves focus to the
   ui.context.openCustomerDetailFromLookup('C-001');
   await settle();
   assert.deepEqual(ui.jumps, ['C-001']);
-  assert.equal(ui.elements['customer-lookup-panel'].hidden, true, 'jump closes the lookup panel');
+  assert.equal(!ui.context.lookupOpen, true, 'jump closes the lookup panel');
   assert.equal(ui.focused.length, 1, 'focus moves away from the lookup open button');
   assert.equal(ui.focused[0], ui.elements['customer-detail-pane']);
   assert.equal(ui.elements['customer-detail-pane'].attrs.tabindex, '-1', 'detail pane becomes focusable once');

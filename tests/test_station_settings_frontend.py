@@ -1,17 +1,14 @@
 from pathlib import Path
 
 
-APP_JS = (
-    Path(__file__).parents[1] / "src" / "petrol_station_app" / "static" / "app.js"
-).read_text(encoding="utf-8")
-INDEX_HTML = (
-    Path(__file__).parents[1] / "src" / "petrol_station_app" / "static" / "index.html"
-).read_text(encoding="utf-8")
+from frontend_sources import controller_source
 
+APP_JS = controller_source()
+INDEX_HTML = (Path(__file__).parents[1] / "src/petrol_station_app/static/index.html").read_text(encoding="utf-8")
 
 def _function_body(name: str, following: str) -> str:
     start = APP_JS.index(f"async function {name}")
-    end = APP_JS.index(f"\nasync function {following}", start)
+    end = APP_JS.index(f"\nexport async function {following}", start)
     return APP_JS[start:end]
 
 
@@ -39,8 +36,8 @@ def test_station_switch_refreshes_the_list_and_log_after_accepting_server_state(
 def test_station_list_drops_late_responses_and_uses_the_current_settings_state():
     body = _function_body("loadStationList", "addStation")
 
-    assert "const requestEpoch = ++stationListRequestEpoch;" in body
-    assert "if (requestEpoch !== stationListRequestEpoch) return false;" in body
+    assert "const requestEpoch = ++settingsState.stationListRequestEpoch;" in body
+    assert "if (requestEpoch !== settingsState.stationListRequestEpoch) return false;" in body
     assert "active: activeStation ? row.station_name === activeStation" in body
 
 
@@ -49,11 +46,11 @@ def test_older_switch_intent_stops_after_a_newer_selection_arrives():
         "async function loadDashboardDay", 1
     )[0]
 
-    assert "const intentEpoch = ++stationSwitchIntentEpoch;" in body
+    assert "const intentEpoch = ++shellState.stationSwitchIntentEpoch;" in body
     guard = body.index("const navigationAllowed = await guardPreviewNavigation()")
-    assert body.index("if (intentEpoch !== stationSwitchIntentEpoch) return;", guard) > guard
+    assert body.index("if (intentEpoch !== shellState.stationSwitchIntentEpoch) return;", guard) > guard
     cancel = body.index("await cancelSmartImportPreview()", guard)
-    assert body.index("if (intentEpoch !== stationSwitchIntentEpoch) return;", cancel) > cancel
+    assert body.index("if (intentEpoch !== shellState.stationSwitchIntentEpoch) return;", cancel) > cancel
 
 
 def test_served_app_bundle_uses_content_hash_cache_key():
@@ -68,7 +65,7 @@ def test_served_app_bundle_uses_content_hash_cache_key():
     )
 
     assert "20260925-lookup-detail-jump1" not in INDEX_HTML
-    assert len(references) >= 10, "index.html 应以内容哈希键引用本地打包资源"
+    assert len(references) == 3, "index.html 应以内容哈希键引用本地打包资源"
     for name, version in references:
         asset = static_dir / name
         assert asset.is_file(), f"index.html 引用的资源未打包: {name}"

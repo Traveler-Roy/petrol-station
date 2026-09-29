@@ -37,6 +37,25 @@ def business_date_text(value: str | date | datetime | None) -> str:
     return f"{year}-{month}-{day}"
 
 
+def strict_business_date(value: str) -> str:
+    """Validate an HTTP/archive date before any filesystem side effect."""
+    if not isinstance(value, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", value):
+        raise ValueError("业务日必须为 YYYY-MM-DD 格式的有效日期。")
+    try:
+        return date.fromisoformat(value).isoformat()
+    except ValueError:
+        raise ValueError("业务日必须为 YYYY-MM-DD 格式的有效日期。") from None
+
+
+def contained_path(root: Path, *parts: str) -> Path:
+    """Reject archive paths escaping the trusted root, including symlinks."""
+    root = root.resolve()
+    candidate = root.joinpath(*parts).resolve()
+    if root not in candidate.parents:
+        raise ValueError("归档路径超出允许目录。")
+    return candidate
+
+
 def order_upload_dir(value: str | date | datetime | None) -> Path:
     year, month, _ = _date_parts(value)
     return paths.uploads_dir() / "orders" / year / month

@@ -320,6 +320,9 @@ def _canonicalize_classified_sales_data(data: Any) -> dict[str, Any]:
 class ManualSupplementService:
     """Application boundary for supplement validation, persistence and views."""
 
+    def __init__(self, *, require_active_station: bool = False):
+        self.require_active_station = require_active_station
+
     def payment_preview(
         self,
         workbook: Any,
@@ -438,7 +441,7 @@ class ManualSupplementService:
                 "basis_signature": price_detail_basis_signature(workbook, shift_input),
             }
         try:
-            supplement = ManualSupplementWriteService().save(
+            supplement = ManualSupplementWriteService(require_active_station=self.require_active_station).save(
                 business_date,
                 category,
                 normalized,

@@ -155,3 +155,42 @@ def validate_station_settings(payload: dict[str, Any]) -> dict[str, Any]:
         raise ValueError("当前站点必须在站点列表中。")
     result["active_station"] = active_station
     return result
+
+
+def _mapping_changes(
+    field: str, before: dict[str, Any], after: dict[str, Any]
+) -> dict[str, dict[str, Any]]:
+    changes: dict[str, dict[str, Any]] = {}
+    for key in sorted(set(before) | set(after)):
+        old_value = before.get(key)
+        new_value = after.get(key)
+        if old_value != new_value:
+            changes[f"{field}.{key}"] = {"before": old_value, "after": new_value}
+    return changes
+
+
+def business_setting_changes(
+    before: dict[str, Any], after: dict[str, Any]
+) -> dict[str, dict[str, Any]]:
+    changes: dict[str, dict[str, Any]] = {}
+    if before["business_day_boundary"] != after["business_day_boundary"]:
+        changes["business_day_boundary"] = {
+            "before": before["business_day_boundary"],
+            "after": after["business_day_boundary"],
+        }
+
+    for field in ("payment_mapping", "density", "thresholds"):
+        changes.update(_mapping_changes(field, before[field], after[field]))
+
+    before_guns = {str(item["gun_no"]): item["oil"] for item in before["gun_map"]}
+    after_guns = {str(item["gun_no"]): item["oil"] for item in after["gun_map"]}
+    changes.update(_mapping_changes("gun_map.gun_no", before_guns, after_guns))
+
+    before_tanks = {
+        f"tank_no={item['tank_no']},oil={item['oil']}": True for item in before["tank_map"]
+    }
+    after_tanks = {
+        f"tank_no={item['tank_no']},oil={item['oil']}": True for item in after["tank_map"]
+    }
+    changes.update(_mapping_changes("tank_map", before_tanks, after_tanks))
+    return changes

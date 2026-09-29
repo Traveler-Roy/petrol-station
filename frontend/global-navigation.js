@@ -1,13 +1,15 @@
+import { uiActionMixin } from "./ui-actions.js";
+
+import { ToastRegion } from "./notifications.js";
 // 全局导航外壳：顶部栏 + 侧边导航抽屉由本模块持久挂载并响应式渲染。
-// app.js 不再直接改写这里的 DOM，而是通过 window.PetrolGlobalNavigation.setState()
+// app.js 不再直接改写这里的 DOM，而是通过 PetrolGlobalNavigation.setState()
 // 更新状态、通过 onNavigate/onBusinessDayChange/onStationChange 注册业务回调。
-// Vue 不可用时 mountShell() 返回 false，app.js 走 index.html 原生回退标记与自有事件绑定。
-const { createApp } = window.PetrolVue || {};
-const reactive = (window.PetrolVue && window.PetrolVue.reactive) || ((value) => value);
+// 外壳由 Vue 统一管理；缺失运行时属于启动错误，不提供第二套原生导航。
+import { reactive, onMounted, onBeforeUnmount, ref } from "vue";
 
 const DEFAULT_STATION_NAME = "盈曦建北加油站";
 
-const state = reactive({
+export const state = reactive({
   drawerOpen: false,
   activeView: "today",
   stationName: DEFAULT_STATION_NAME,
@@ -36,7 +38,7 @@ const NAV_LINKS = [
   { view: "history", label: "历史业务日", icon: "calendar", hint: "修订与追溯", secondary: true },
 ];
 
-const GlobalDrawer = {
+export const GlobalDrawer = {
   data: () => ({ nav: state, links: NAV_LINKS }),
   methods: {
     go(view) {
@@ -65,7 +67,16 @@ const GlobalDrawer = {
   `,
 };
 
-const TopBar = {
+export const TopBar = {
+  mixins: [uiActionMixin],
+  components: { ToastRegion },
+  setup() {
+    const root = ref(null);
+    let cleanup;
+    onMounted(() => { cleanup = trackTopbarHeight(root.value.parentElement); });
+    onBeforeUnmount(() => cleanup?.());
+    return { root };
+  },
   data: () => ({ nav: state }),
   methods: {
     openDrawer() { setDrawerOpen(true); },
@@ -77,6 +88,7 @@ const TopBar = {
     },
   },
   template: `
+    <span ref="root" hidden></span><ToastRegion />
     <button id="global-nav-toggle" class="menu-btn" type="button" aria-label="打开导航" @click="openDrawer">☰</button>
     <strong id="topbar-station-name">{{ nav.stationName }}</strong>
     <label class="top-day-switcher">业务日
@@ -85,7 +97,7 @@ const TopBar = {
         <option v-for="day in nav.businessDays" :key="day" :value="day">{{ day }}</option>
       </select>
     </label>
-    <button id="top-new-business-day" class="secondary-button top-new-business-day" type="button">导入新业务日</button>
+    <button id="top-new-business-day" class="secondary-button top-new-business-day" type="button" @click="runAction($event)" :disabled="actionBusy('top-new-business-day')">导入新业务日</button>
     <label class="top-day-switcher top-station-switcher">站点
       <select id="station-select" :value="nav.activeStation" :disabled="nav.stationSwitcherDisabled" @change="onStationChange">
         <option v-if="nav.stations === null" value="">加载中…</option>
@@ -100,29 +112,8 @@ const TopBar = {
   `,
 };
 
-let drawerApp = null;
-let topbarApp = null;
-let shellMounted = false;
+function setDrawerOpen(open) { state.drawerOpen = Boolean(open); }
 let topbarResizeObserver = null;
-
-function mount(target, component) {
-  if (!target || !createApp) return null;
-  target.textContent = "";
-  return createApp(component).mount(target);
-}
-
-function syncChrome() {
-  const drawer = document.getElementById("global-nav-drawer");
-  const backdrop = document.getElementById("global-nav-backdrop");
-  if (drawer) drawer.hidden = !state.drawerOpen;
-  if (backdrop) backdrop.hidden = !state.drawerOpen;
-}
-
-function setDrawerOpen(open) {
-  state.drawerOpen = Boolean(open);
-  syncChrome();
-}
-
 function trackTopbarHeight(topbar) {
   const update = () => {
     const height = Math.ceil(topbar.getBoundingClientRect().height);
@@ -136,33 +127,15 @@ function trackTopbarHeight(topbar) {
   } else {
     window.addEventListener("resize", update);
   }
+  return () => { topbarResizeObserver?.disconnect(); window.removeEventListener("resize", update); };
 }
 
-function mountShell() {
-  if (shellMounted) return true;
-  if (!createApp) return false;
-  const drawer = document.getElementById("global-nav-drawer");
-  const topbar = document.querySelector(".topbar");
-  if (!drawer || !topbar) return false;
-  drawerApp = mount(drawer, GlobalDrawer);
-  topbarApp = mount(topbar, TopBar);
-  shellMounted = Boolean(drawerApp && topbarApp);
-  if (shellMounted) {
-    syncChrome();
-    trackTopbarHeight(topbar);
-    const backdrop = document.getElementById("global-nav-backdrop");
-    if (backdrop) backdrop.addEventListener("click", () => setDrawerOpen(false));
-  }
-  return shellMounted;
-}
-
-window.PetrolGlobalNavigation = {
-  get mounted() { return shellMounted; },
+export const PetrolGlobalNavigation = {
+  get mounted() { return true; },
   state,
   getState() { return { ...state }; },
   setState(patch) {
     Object.assign(state, patch || {});
-    syncChrome();
   },
   openNav() { this.setState({ drawerOpen: true }); },
   closeNav() { this.setState({ drawerOpen: false }); },
@@ -170,7 +143,5 @@ window.PetrolGlobalNavigation = {
   onNavigate(handler) { handlers.navigate = handler; },
   onBusinessDayChange(handler) { handlers.businessDayChange = handler; },
   onStationChange(handler) { handlers.stationChange = handler; },
-  mount: mountShell,
-};
 
-mountShell();
+};

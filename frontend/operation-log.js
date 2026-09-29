@@ -1,7 +1,9 @@
-const { createApp } = window.PetrolVue || {};
 
-const OperationLog = {
-  data() { return { items: [] }; },
+import { reactive } from "vue";
+const panelState = reactive({ items: [] });
+
+export const OperationLog = {
+  data: () => panelState,
   methods: {
     render(items) { this.items = Array.isArray(items) ? items : []; },
     prepend(item) { this.items.unshift(item); },
@@ -11,17 +13,5 @@ const OperationLog = {
     <template v-else><div v-for="(item, index) in items" :key="item.key || index"><strong>{{ item.title }}</strong><span>{{ item.detail }}</span></div></template>
   `,
 };
-
-let instance = null;
-
-function mount() {
-  const target = document.getElementById("operation-log");
-  if (!target || instance || !createApp) return;
-  target.textContent = "";
-  instance = createApp(OperationLog).mount(target);
-}
-
-window.PetrolOperationLog = {
-  render(items) { mount(); if (instance) instance.render(items); },
-  prepend(item) { mount(); if (instance) instance.prepend(item); },
-};
+export const PetrolOperationLog = { render: function(items) { panelState.items = Array.isArray(items) ? items : []; },
+prepend: function(item) { panelState.items.unshift(item); } };

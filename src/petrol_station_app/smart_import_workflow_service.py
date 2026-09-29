@@ -381,6 +381,7 @@ class SmartImportWorkflowService:
                         excluded_rows=item.get("invalid_rows")
                         if item.get("requires_row_exclusion")
                         else None,
+                        require_active_station=True,
                     )
                     dates = {str(entry["business_date"]) for entry in result}
                     successful_orders.update(dates)
@@ -409,6 +410,7 @@ class SmartImportWorkflowService:
                         load_shift_report(target),
                         None,
                         station_name=station_name,
+                        require_active_station=True,
                     )
                     successful_shifts.add(str(result["business_date"]))
                     imported_dates.add(str(result["business_date"]))
@@ -431,6 +433,7 @@ class SmartImportWorkflowService:
                         target,
                         parse_customer_reference(target),
                         station_name,
+                        require_active_station=True,
                     )
                     imported_dates.add(date)
                     files.append(

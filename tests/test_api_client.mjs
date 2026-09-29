@@ -2,7 +2,7 @@
 // 覆盖：双标签站点隔离、未确认站点切换、409 错误详情、JSON/FormData/无内容、
 // 超时与主动取消区分、带站点头下载与 Blob 清理。
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readFileSync } from './frontend-fixture-source.mjs';
 import test from 'node:test';
 import vm from 'node:vm';
 
@@ -302,7 +302,7 @@ test('超时与主动取消可区分，且互不破坏调用方 signal 透传', 
     return jsonResponse(200, {});
   });
   const caller2 = new AbortController();
-  await tabPassthrough.api.request('/api/x', { signal: caller2.signal });
+  await tabPassthrough.api.request('/api/x', { signal: caller2.signal, timeout: 0 });
 });
 
 test('keepalive 等 fetch 选项原样透传', async () => {

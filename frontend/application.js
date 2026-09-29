@@ -1,0 +1,81 @@
+import { nextTick } from "vue";
+import { navigation, installNavigation, requestedView } from "./navigation.js";
+import { shellState, el, toastError, openGlobalNav, beginTodayWorkflowAction, guardPreviewNavigation, registerDraftGuard, requestTodayPriceDetailResolution, askUnsavedPreview, selectPreviewBusinessDate, showView, checkHealth, bindEvents } from "./controllers/shell.js";
+import { settingsState, loadStationSettings, loadOperationLogs } from "./controllers/settings.js";
+import { todayState, loadCurrentDashboard, loadDashboardDay, renderShiftReportPanel } from "./controllers/today.js";
+import { PetrolAppBridge } from "./app-context.js";
+import { PetrolSupplementEditor } from "./supplement-editor.js";
+import { notify as showToast } from "./notifications.js";
+
+// Child components must publish their DOM before controller event adapters bind.
+// This also lets page templates retire native placeholder forms entirely.
+async function initializeControllers() {
+  await nextTick();
+Object.assign(PetrolAppBridge, {
+  getBusinessDate: () => shellState.activeBusinessDate,
+  // 初始化完成前不从静态 DOM 猜站点；省略请求头后由服务端当前配置安全读取。
+  getStationName: () => settingsState.stationSettings?.active_station || "",
+  openNav: openGlobalNav,
+  registerDraftGuard,
+  requestTodayPriceDetailResolution,
+  beginTodayWorkflowAction,
+  askUnsaved: askUnsavedPreview,
+  selectBusinessDate: selectPreviewBusinessDate,
+  showView,
+  openTodayPriceDetail: async () => {
+    var currentView = navigation.view;
+    if (currentView !== "today" && (await showView("today")) === false) return false;
+    var businessDate = shellState.activeBusinessDate || el("business-day-select")?.value || "";
+    if (!businessDate) return false;
+    var shiftDetail = el("workflow-shift-detail");
+    todayState.shiftDetailOpen = true;
+    window.dispatchEvent(new CustomEvent("petrol:today-handover-activate", {
+      detail: { businessDate, section: "price" },
+    }));
+    return true;
+  },
+  closeTodayHandover: async () => {
+    if (!(await guardPreviewNavigation())) return false;
+    if (shellState.activeBusinessDate) {
+      try { await loadDashboardDay(shellState.activeBusinessDate); }
+      catch (error) { toastError("今日工作刷新失败：", error); return false; }
+    }
+    var shiftDetail = el("workflow-shift-detail");
+    todayState.shiftDetailOpen = false;
+    requestAnimationFrame(() => el("workflow-current-task")?.scrollIntoView({ block: "start", behavior: "smooth" }));
+    return true;
+  },
+});
+
+window.dispatchEvent(new CustomEvent("petrol:app-bridge-ready"));
+
+bindEvents();
+installNavigation(showView);
+
+renderShiftReportPanel();
+
+if (PetrolSupplementEditor && typeof PetrolSupplementEditor.setOnSaved === "function") {
+  PetrolSupplementEditor.setOnSaved((date) => {
+    if (date && date === shellState.activeBusinessDate) return loadDashboardDay(date);
+    return Promise.resolve();
+  });
+}
+
+
+
+
+checkHealth();
+
+loadStationSettings().then((ready) => {
+  if (!ready) {
+    showToast("error", "站点配置读取失败，请刷新页面重试。业务数据尚未加载。");
+    return;
+  }
+  loadCurrentDashboard().then(() => showView(requestedView()));
+  loadOperationLogs();
+
+});
+
+}
+
+initializeControllers().catch((error) => toastError("界面初始化失败：", error));

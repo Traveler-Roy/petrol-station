@@ -1,4 +1,6 @@
-const { createApp } = window.PetrolVue || {};
+
+import { reactive } from "vue";
+const panelState = reactive({ mode: "loading", payload: null, message: "" });
 
 const palette = ["#1677e8", "#1f9d73", "#d99a25"];
 const formatter = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 2 });
@@ -12,10 +14,8 @@ function factText(value, unit, compactMoney) {
   return `${formatter.format(number)}${unit ? ` ${unit}` : ""}`;
 }
 
-const AnalyticsTodaySummary = {
-  data() {
-    return { mode: "loading", payload: null, message: "" };
-  },
+export const AnalyticsTodaySummary = {
+  data: () => panelState,
   computed: {
     quality() {
       return (this.payload && this.payload.data_quality) || {};
@@ -111,30 +111,17 @@ const AnalyticsTodaySummary = {
     </section>
   `,
 };
-
-let mounted = false;
-let app = null;
-
-function mountAnalyticsTodaySummary() {
-  const mount = document.getElementById("analytics-today-summary-app");
-  if (!mount || mounted || !createApp) return;
-  app = createApp(AnalyticsTodaySummary).mount(mount);
-  mounted = true;
-}
-
-window.PetrolAnalyticsToday = {
-  render(payload) {
-    mountAnalyticsTodaySummary();
-    if (app) app.applyPayload(payload);
-  },
-  setLoading() {
-    mountAnalyticsTodaySummary();
-    if (app) app.setLoading();
-  },
-  setError(message) {
-    mountAnalyticsTodaySummary();
-    if (app) app.setError(message);
-  },
-};
-
-mountAnalyticsTodaySummary();
+export const PetrolAnalyticsToday = { render: function(payload) {
+      panelState.payload = payload || {};
+      panelState.message = "";
+      panelState.mode = "ready";
+    },
+setLoading: function() {
+      panelState.mode = "loading";
+      panelState.message = "";
+    },
+setError: function(message) {
+      panelState.mode = "error";
+      panelState.message = message || "请稍后重试";
+    },
+factText };

@@ -7,6 +7,8 @@
 """
 from __future__ import annotations
 
+from station_client import provision_station
+
 import hashlib
 import math
 import random
@@ -286,6 +288,7 @@ def test_commit_reuses_preview_parse(monkeypatch):
     calls = _count_inspect_calls(monkeypatch)
 
     station = f"缓存复用-{uuid4().hex}"
+    provision_station(station)
     result = _preview_and_commit(station, _order_upload_bytes("2026-08-20", 5))
     assert result["imported_count"] == 1
     # 预览解析一次；确认导入命中缓存，不再重复解析。
@@ -298,6 +301,7 @@ def test_commit_rejects_when_staged_content_changed(monkeypatch):
     calls = _count_inspect_calls(monkeypatch)
 
     station = f"哈希拒绝-{uuid4().hex}"
+    provision_station(station)
     content = _order_upload_bytes("2026-08-21", 3)
     preview_response = client.post(
         "/api/smart-import/preview",
@@ -348,7 +352,9 @@ def test_cached_workbook_frames_unchanged_after_reuse(monkeypatch):
     content = _order_upload_bytes("2026-08-22", 4)
 
     station_a = f"缓存复用A-{uuid4().hex}"
+    provision_station(station_a)
     station_b = f"缓存复用B-{uuid4().hex}"
+    provision_station(station_b)
     result_a = _preview_and_commit(station_a, content)
     assert result_a["imported_count"] == 1
     cached = parser.get_cached_order_workbook_parse(hashlib.sha256(content).hexdigest())

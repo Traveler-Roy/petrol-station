@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync } from "./frontend-fixture-source.mjs";
 import test from "node:test";
 import vm from "node:vm";
 
@@ -73,14 +73,14 @@ test("post-commit refresh selects the latest imported business day", async () =>
   assert.equal(loadedDay, "2026-06-29");
 });
 
-test("async hub badge refresh rejection is contained after a saved import", async () => {
+test("retired hub badges do not participate in saved import refresh", async () => {
   const context = loadRefreshHelper({
     refreshHubBadges: async () => { throw new Error("badge refresh failed"); },
   });
 
   const refreshed = await context.refresh([]);
 
-  assert.equal(refreshed, false);
+  assert.equal(refreshed, true);
 });
 
 test("every successful import refreshes and returns to today workspace", () => {

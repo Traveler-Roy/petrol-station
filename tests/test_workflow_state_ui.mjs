@@ -1,19 +1,10 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "node:fs";
+import { readFileSync } from "./frontend-fixture-source.mjs";
 import test from "node:test";
 import vm from "node:vm";
 
-const source = readFileSync(
-  new URL("../src/petrol_station_app/static/workflow-state.js", import.meta.url),
-  "utf8",
-);
-
-function loadWorkflow() {
-  const context = { globalThis: {} };
-  vm.createContext(context);
-  vm.runInContext(source, context);
-  return context.globalThis.PetrolWorkflow;
-}
+import { PetrolWorkflow } from "../frontend/workflow-state.js";
+function loadWorkflow() { return PetrolWorkflow; }
 
 test("empty day starts at order upload", () => {
   const state = loadWorkflow().derive(null);
@@ -248,6 +239,17 @@ function loadPriceDetailGate() {
     click() { for (const listener of this.listeners.click || []) listener(); }
   }
   const context = {
+    requestDecision(options) {
+      let resolve;
+      const promise = new Promise(done => { resolve = done; });
+      const dialog = new FakeElement('dialog');
+      const finish = value => { dialog.close(); dialog.remove(); resolve(value); };
+      for (const item of options.buttons) {
+        const button = new FakeElement('button'); button.className = item.className;
+        button.addEventListener('click', () => finish(item.value)); dialog.append(button);
+      }
+      dialogs.push(dialog); dialog.showModal(); return { promise, finish };
+    },
     activeBusinessDate: "2026-06-25",
     latestBusinessDayPayload: { business_date: "2026-06-25", supplement_requirements: [{ key: "price_detail", status: "missing" }] },
     stationSettings: { active_station: "甲站" },
@@ -301,7 +303,7 @@ test("navigation runs only the current owner's draft guard and ignores hidden st
   const registryStart = appSource.indexOf("const previewDraftGuards = new Set();");
   const registryEnd = appSource.indexOf("function askUnsavedPreview", registryStart);
   const navigationStart = appSource.indexOf("async function showView", registryEnd);
-  const navigationEnd = appSource.indexOf("\nwindow.PetrolAppBridge =", navigationStart);
+  const navigationEnd = appSource.indexOf("\nfunction reportHistoryRows", navigationStart);
   assert.ok(registryStart >= 0 && registryEnd > registryStart && navigationStart > registryEnd && navigationEnd > navigationStart);
   const panels = ["today", "report-preview", "help"].map((view) => ({
     dataset: { view },
@@ -315,6 +317,9 @@ test("navigation runs only the current owner's draft guard and ignores hidden st
   const navUpdates = [];
   const context = {
     validViews: new Set(["today", "report-preview", "help"]),
+    navigation: { view: "report-preview" },
+    nextTick: async () => {},
+    commitView: (view) => { context.navigation.view = view; for (const key of panelsState.keys()) panelsState.set(key, key === view); },
     activeBusinessDate: "",
     document: {
       querySelector(selector) {
@@ -336,7 +341,7 @@ test("navigation runs only the current owner's draft guard and ignores hidden st
   };
   vm.createContext(context);
   vm.runInContext(`${appSource.slice(registryStart, registryEnd)}\n${appSource.slice(navigationStart, navigationEnd)}\n` +
-    "globalThis.navigation = { registerDraftGuard, showView, guards: previewDraftGuards };", context);
+    "globalThis.navigation = { view: \"report-preview\", registerDraftGuard, showView, guards: previewDraftGuards };", context);
 
   let reportHasUnsaved = true;
   let hiddenTodayHasUnsaved = true;
@@ -383,7 +388,7 @@ test("并发班报确认入口共享同一动作锁，且只发送一次 POST", 
   const lockStart = appSource.indexOf("const previewDraftGuards = new Set();");
   const lockEnd = appSource.indexOf("async function guardPreviewNavigation", lockStart);
   const confirmStart = appSource.indexOf("async function confirmShiftReport", lockEnd);
-  const confirmEnd = appSource.indexOf("function bindEvents", confirmStart);
+  const confirmEnd = appSource.indexOf("\nfunction historyStatusLabel", confirmStart);
   assert.ok(lockStart >= 0 && lockEnd > lockStart && confirmStart > lockEnd && confirmEnd > confirmStart);
   let resolvePriceDetail;
   let resolutionCalls = 0;
@@ -395,7 +400,7 @@ test("并发班报确认入口共享同一动作锁，且只发送一次 POST", 
     stationSwitchEpoch: 0,
     dayRequestEpoch: 0,
     viewedWorkflowStep: 3,
-    shiftConfirmedBy: {},
+    shiftConfirmedBy: {}, pendingActions: {}, confirmedByDraft: "值班员",
     el: () => ({ value: "值班员" }),
     requestTodayPriceDetailResolution: () => {
       resolutionCalls += 1;
@@ -412,17 +417,17 @@ test("并发班报确认入口共享同一动作锁，且只发送一次 POST", 
   vm.runInContext(`${appSource.slice(lockStart, lockEnd)}
     ${appSource.slice(confirmStart, confirmEnd)}
     globalThis.confirm = confirmShiftReport;`, context);
-  const button = { disabled: false, isConnected: true };
+  const button = { id: "confirm-test", disabled: false, isConnected: true };
   const first = context.confirm(button);
   const second = context.confirm({ disabled: false, isConnected: true });
   assert.equal(resolutionCalls, 1);
-  assert.equal(button.disabled, true);
+  assert.equal(context.pendingActions[button.id], true);
   assert.equal(posts.length, 0);
   resolvePriceDetail("later");
   await Promise.all([first, second]);
   assert.equal(posts.length, 1);
   assert.match(posts[0].url, /2026-06-25\/confirm-shift-report$/);
-  assert.equal(button.disabled, false);
+  assert.equal(context.pendingActions[button.id], false);
 });
 
 test("班报确认 POST 发出后切站/切日，晚到响应不改写当前界面", async () => {
@@ -430,7 +435,7 @@ test("班报确认 POST 发出后切站/切日，晚到响应不改写当前界�
   const lockStart = appSource.indexOf("const previewDraftGuards = new Set();");
   const lockEnd = appSource.indexOf("async function guardPreviewNavigation", lockStart);
   const confirmStart = appSource.indexOf("async function confirmShiftReport", lockEnd);
-  const confirmEnd = appSource.indexOf("function bindEvents", confirmStart);
+  const confirmEnd = appSource.indexOf("\nfunction historyStatusLabel", confirmStart);
   let resolvePriceDetail;
   let resolvePost;
   let signalPostStarted;
@@ -447,7 +452,7 @@ test("班报确认 POST 发出后切站/切日，晚到响应不改写当前界�
     stationSwitchEpoch: 0,
     dayRequestEpoch: 0,
     viewedWorkflowStep: 3,
-    shiftConfirmedBy: {},
+    shiftConfirmedBy: {}, pendingActions: {}, confirmedByDraft: "值班员",
     el: () => ({ value: "值班员" }),
     requestTodayPriceDetailResolution: () => new Promise((resolve) => { resolvePriceDetail = resolve; }),
     window: { PetrolAppBridge: { openTodayPriceDetail: async () => {} } },

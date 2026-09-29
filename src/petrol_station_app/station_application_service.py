@@ -9,48 +9,9 @@ from typing import Any
 from .business_day_workflow_service import BusinessDayWorkflowService
 from .database import now_text
 from .operation_log_repository import OperationLogRepository
-from .station_configuration import BUSINESS_SETTING_KEYS, validate_station_settings
+from .station_configuration import BUSINESS_SETTING_KEYS, validate_station_settings, business_setting_changes as _business_setting_changes
 from .station_data_query_service import StationDataQueryService
-from .station_settings_service import StationSettingsService
-
-
-def _mapping_changes(
-    field: str, before: dict[str, Any], after: dict[str, Any]
-) -> dict[str, dict[str, Any]]:
-    changes: dict[str, dict[str, Any]] = {}
-    for key in sorted(set(before) | set(after)):
-        old_value = before.get(key)
-        new_value = after.get(key)
-        if old_value != new_value:
-            changes[f"{field}.{key}"] = {"before": old_value, "after": new_value}
-    return changes
-
-
-def _business_setting_changes(
-    before: dict[str, Any], after: dict[str, Any]
-) -> dict[str, dict[str, Any]]:
-    changes: dict[str, dict[str, Any]] = {}
-    if before["business_day_boundary"] != after["business_day_boundary"]:
-        changes["business_day_boundary"] = {
-            "before": before["business_day_boundary"],
-            "after": after["business_day_boundary"],
-        }
-
-    for field in ("payment_mapping", "density", "thresholds"):
-        changes.update(_mapping_changes(field, before[field], after[field]))
-
-    before_guns = {str(item["gun_no"]): item["oil"] for item in before["gun_map"]}
-    after_guns = {str(item["gun_no"]): item["oil"] for item in after["gun_map"]}
-    changes.update(_mapping_changes("gun_map.gun_no", before_guns, after_guns))
-
-    before_tanks = {
-        f"tank_no={item['tank_no']},oil={item['oil']}": True for item in before["tank_map"]
-    }
-    after_tanks = {
-        f"tank_no={item['tank_no']},oil={item['oil']}": True for item in after["tank_map"]
-    }
-    changes.update(_mapping_changes("tank_map", before_tanks, after_tanks))
-    return changes
+from .station_settings_service import ConfigurationConflict, StationSettingsService
 
 
 def _audit_detail(payload: dict[str, Any]) -> str:
@@ -65,8 +26,18 @@ class StationApplicationError(ValueError):
 
 
 class StationApplicationService:
-    def settings(self) -> dict:
-        return {"settings": StationSettingsService().get()}
+    def settings(self, station_name: str | None = None) -> dict:
+        return StationSettingsService().snapshot(station_name)
+
+    def mutate_configuration(self, action: str, station_name: str, expected_revision: int,
+                             payload: dict | None = None, response_station: str | None = None) -> dict:
+        try:
+            return StationSettingsService().mutate_configuration(
+                action, station_name, expected_revision, payload, response_station)
+        except ConfigurationConflict:
+            raise
+        except ValueError as exc:
+            raise StationApplicationError(str(exc), 409 if action == "delete" else 422) from exc
 
     def save_settings(self, payload: dict[str, Any]) -> dict:
         service = StationSettingsService()
@@ -169,13 +140,13 @@ class StationApplicationService:
             raise StationApplicationError(str(exc), 422) from exc
         return {"settings": settings}
 
-    def rebuild_order_business_days(self, confirm: bool) -> dict:
+    def rebuild_order_business_days(self, confirm: bool, station_name: str) -> dict:
         if not confirm:
             raise StationApplicationError("请确认后再重新分析已导入订单。", 422)
-        settings = StationSettingsService().get()
+        settings = StationSettingsService().get_for_station(station_name)
         try:
             return BusinessDayWorkflowService().rebuild_order_business_days(
-                str(settings["active_station"]), str(settings["business_day_boundary"])
+                station_name, str(settings["business_day_boundary"])
             )
         except ValueError as exc:
             raise StationApplicationError(str(exc), 409) from exc
@@ -210,5 +181,8 @@ class StationApplicationService:
                 now_text(),
             )
 
-        settings = StationSettingsService().remove_station(name, on_removed=write_audit)
+        try:
+            settings = StationSettingsService().remove_station(name, on_removed=write_audit)
+        except ValueError as exc:
+            raise StationApplicationError(str(exc), 409) from exc
         return {"settings": settings}
