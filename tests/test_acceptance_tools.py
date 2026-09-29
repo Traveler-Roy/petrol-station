@@ -53,17 +53,19 @@ def test_missing_numeric_cells_are_explicit_not_skipped():
 
 def test_registered_artifact_has_full_source_and_dependency_identity():
     manifest = json.loads(
-        (ROOT / "docs/releases/win-x64-20260925-fc4e7d3-ui-fixes-test2.json").read_text()
+        (ROOT / "docs/releases/win-x64-20260929-0ed650f-current-test4.json").read_text()
     )
+    assert manifest["line"] == "win-x64"
     assert len(manifest["source_snapshot_commit"]) == 40
-    assert len(manifest["business_source_commit"]) == 40
-    assert manifest["artifact"]["bytes"] == 41158249
+    assert manifest["artifact"]["bytes"] == 41009800
     assert len(manifest["artifact"]["sha256"]) == 64
     assert len(manifest["artifact"]["exe_sha256"]) == 64
     assert set(manifest["dependency_files"]) == {"requirements.txt", "package.json", "package-lock.json"}
     assert all(len(value) == 64 for value in manifest["dependency_files"].values())
-    assert manifest["installer"]["bytes"] == 31646974
+    assert manifest["installer"]["bytes"] == 31657556
     assert len(manifest["installer"]["sha256"]) == 64
+    assert manifest["runtime_identity"]["build_id"] == manifest["build_id"]
+    assert manifest["bundled_build_id"] is True
 
 
 def _minimal_pe32() -> bytes:

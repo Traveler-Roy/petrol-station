@@ -18,7 +18,7 @@ import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_MANIFEST = ROOT / "docs/releases/win-x64-20260927-a27bdd8-current-test3.json"
+DEFAULT_MANIFEST = ROOT / "docs/releases/win-x64-20260929-0ed650f-current-test4.json"
 
 CUSTOMER_FILE_SUFFIXES = (".xls", ".xlsx", ".mp4", ".mov", ".db")
 
