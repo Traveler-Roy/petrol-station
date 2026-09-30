@@ -214,7 +214,8 @@ def assemble_report_input(
     shift_input["supplement_requirements"] = requirements
     shift_input["business_date"] = business_date
     shift_input["report_mode"] = mode
-    shift_input['financial_snapshot'] = financial_snapshot_model(FinancialFactService().view(station, business_date))
+    shift_input['confirmed_financial'] = FinancialFactService().view(station, business_date)
+    shift_input['financial_snapshot'] = financial_snapshot_model(shift_input['confirmed_financial'])
     return shift_input
 
 

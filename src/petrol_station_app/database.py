@@ -84,6 +84,16 @@ class _BorrowedConnection:
 _ACTIVE_WRITE = ContextVar("petrol_atomic_write", default=None)
 
 
+def borrow_transaction(connection):
+    """Nested services may read/write an existing transaction without committing it."""
+    if isinstance(connection, _BorrowedConnection):
+        return connection
+    if not connection.in_transaction:
+        raise RuntimeError("借用连接必须已有事务，调用方负责提交或回滚。")
+    active = _ACTIVE_WRITE.get()
+    return _BorrowedConnection(active if active and active.connection is connection else _WriteScope(connection))
+
+
 @contextlib.contextmanager
 def atomic_write_scope():
     """Share one write transaction across synchronous application services.
