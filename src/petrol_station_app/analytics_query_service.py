@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 from datetime import date, datetime
+from copy import copy
+
+from .customer_identity_repository import identity_text
 import re
 from typing import Any
 
@@ -80,11 +83,23 @@ class AnalyticsQueryService:
         latest_available = max((item["business_date"] for item in usable_meta), default=None)
         effective_cutoff = min(requested_cutoff, latest_available) if latest_available else requested_cutoff
 
+        metrics = CustomerMetricsService().daily_metrics(station, cutoff=requested_cutoff)
+        identities = {(row['latest_phone'], row['customer_id']): row for row in metrics}
+        def identity_key(row):
+            identity = identities.get((identity_text(row.get('手机号')), identity_text(row.get('客户子编号'))))
+            if not identity or identity['identity_status'] != 'identified' or identity['manually_excluded']:
+                return ''
+            return identity['customer_key']
         order_days: list[tuple[str, Any]] = []
         for item in usable_meta:
             if item["business_date"] > requested_cutoff:
                 continue
             workbook = OrderRecordQueryService().load_business_day_workbook(station, item["business_date"])
             if workbook is not None:
+                workbook = copy(workbook)
+                for name in ('fuel', 'recharge'):
+                    frame = getattr(workbook, name).copy()
+                    frame['customer_key'] = [identity_key(row) for row in frame.to_dict('records')]
+                    setattr(workbook, name, frame)
                 order_days.append((item["business_date"], workbook))
         return build_analytics_v2(order_days, [], effective_cutoff, requested_cutoff=requested_cutoff)

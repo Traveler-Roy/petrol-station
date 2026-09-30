@@ -401,6 +401,8 @@ class StationSettingsService:
         repository.insert_gun_mappings(version_id, settings["gun_map"])
         repository.insert_tank_mappings(version_id, settings["tank_map"])
         repository.insert_payment_mappings(version_id, settings["payment_mapping"])
+        from .financial_fact_repository import FinancialFactRepository
+        FinancialFactRepository(repository.connection).seed_station_channels(station_id,settings['payment_mapping'])
         return version_id
 
     def get(self) -> dict[str, Any]:

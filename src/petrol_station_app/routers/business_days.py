@@ -18,12 +18,15 @@ from ..manual_supplement_service import (
     SupplementValidationError,
 )
 from ..revision_service import RevisionConflictError
-from .context import active_station
+from ..financial_fact_service import FinancialFactService
+from ..settlement_calculator import FinancialValidationError
+from .context import active_station, requested_station
 
 overview_router = APIRouter()
 router = APIRouter()
 _business_days = BusinessDayApplicationService()
 _supplements = ManualSupplementService(require_active_station=True)
+_financial = FinancialFactService()
 
 
 class ShiftRequest(BaseModel):
@@ -36,6 +39,23 @@ class SupplementRequest(BaseModel):
     recorded_by: str = ""
     reason: str = ""
     expected_revision: Optional[int] = None
+
+
+class FinancialFactRequest(BaseModel):
+    data: dict
+    expected_revision: int
+    reason: str
+
+
+def _financial_write(operation):
+    try:
+        if not requested_station():
+            raise HTTPException(status_code=409, detail='财务维护必须明确提供站点。')
+        return operation()
+    except RevisionConflictError as exc:
+        return _revision_conflict_response(exc)
+    except FinancialValidationError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 class ConfirmShiftReportRequest(BaseModel):
@@ -242,3 +262,50 @@ def get_report_preview(business_date: str) -> dict:
         return _business_days.report_preview(active_station(), business_date)
     except BusinessDayNotFoundError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
+
+
+@router.get("/api/business-days/{business_date}/mutation-permissions")
+def get_business_day_mutation_permissions(business_date: str) -> dict:
+    try:
+        return _business_days.mutation_permissions(active_station(), business_date)
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+@router.get('/api/business-days/{business_date}/report-readiness')
+def get_report_readiness(business_date: str) -> dict:
+    return _financial.readiness(active_station(), business_date)
+
+
+@router.get('/api/business-days/{business_date}/financial-facts')
+def get_financial_facts(business_date: str) -> dict:
+    return _financial.view(active_station(), business_date)
+
+
+@router.put('/api/business-days/{business_date}/financial-facts')
+def put_financial_facts(business_date: str, request: FinancialFactRequest) -> dict:
+    return _financial_write(lambda: _financial.save(active_station(require_explicit=True), business_date,
+        request.data, request.expected_revision, request.reason))
+
+
+@router.get('/api/settlement-channels')
+def get_settlement_channels() -> dict:
+    return _financial.channels(active_station())
+
+
+@router.put('/api/settlement-channels/{channel_id}')
+def put_settlement_channel(channel_id: str, request: FinancialFactRequest) -> dict:
+    return _financial_write(lambda: _financial.save_channel(active_station(require_explicit=True), channel_id,
+        request.data, request.expected_revision, request.reason))
+
+
+@router.post('/api/business-days/{business_date}/refund-events')
+def create_refund_event(business_date: str, request: FinancialFactRequest) -> dict:
+    return _financial_write(lambda: _financial.save_refund(active_station(require_explicit=True), business_date,
+        request.data, request.expected_revision, request.reason))
+
+
+@router.put('/api/business-days/{business_date}/refund-events/{event_key}')
+def update_refund_event(business_date: str, event_key: str, request: FinancialFactRequest) -> dict:
+    return _financial_write(lambda: _financial.save_refund(active_station(require_explicit=True), business_date,
+        request.data, request.expected_revision, request.reason, event_key=event_key))

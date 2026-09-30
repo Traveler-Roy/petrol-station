@@ -5,6 +5,7 @@ from typing import Any, Callable
 
 from .business_day_repository import BusinessDayRepository
 from .station_write_service import begin_station_write
+from .business_date_policy import assert_business_dates_writable
 from .database import connect, now_text
 from .file_utils import business_date_text
 from .operation_log_repository import OperationLogRepository
@@ -503,6 +504,7 @@ class ShiftWorkflowService:
         business_date: str,
         station_name: str,
     ) -> int:
+        assert_business_dates_writable(connection, station_name, [business_date])
         business_day_id = BusinessDayRepository(connection).ensure_day(station_name, business_date, self.now())
         return repository.ensure_session(business_day_id, self.now())
 

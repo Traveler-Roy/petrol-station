@@ -12,6 +12,8 @@ from .analytics import build_dashboard_summary
 from .business_day_query_service import BusinessDayQueryService
 from .database import backup_database, ensure_runtime_dirs
 from .file_utils import report_output_dir
+from .financial_rules import GENERATED_FINANCIAL_RULE_VERSION
+from .financial_fact_service import FinancialFactService
 from .manual_supplement_query_service import ManualSupplementQueryService
 from .operation_log_repository import OperationLogService
 from .order_record_query_service import OrderRecordQueryService
@@ -32,8 +34,8 @@ from .upload_record_service import UploadRecordService
 
 
 class ReportApplicationError(ValueError):
-    def __init__(self, detail: str, status_code: int):
-        super().__init__(detail)
+    def __init__(self, detail: str | dict, status_code: int):
+        super().__init__(detail.get('message', str(detail)) if isinstance(detail, dict) else detail)
         self.detail = detail
         self.status_code = status_code
 
@@ -46,6 +48,7 @@ class ReportApplicationService:
         mode: str,
         shift_input: dict[str, Any],
         upload_id: str | None,
+        expected_source_revision: int | None = None,
     ) -> dict:
         ensure_runtime_dirs()
         if not business_date:
@@ -59,6 +62,13 @@ class ReportApplicationService:
             )
         if not station_name:
             raise ReportApplicationError("当前请求缺少站点。", 422)
+        readiness = FinancialFactService().readiness(station_name, business_date)
+        report_mode = mode if mode in {"preview", "formal"} else "preview"
+        if report_mode == 'formal' and not readiness['can_generate']:
+            raise ReportApplicationError({'code':'report_not_ready', **readiness}, 409)
+        if expected_source_revision is not None and expected_source_revision != readiness['source_revision']:
+            raise ReportApplicationError({'code':'report_source_changed', 'message':'报表来源已变化，请重新核对后生成。',
+                                          'source_revision':readiness['source_revision']},409)
         configuration_snapshot = (
             StationSettingsService().runtime_configuration_snapshot_for_station(
                 station_name
@@ -66,13 +76,12 @@ class ReportApplicationService:
         )
         station_settings = configuration_snapshot["settings"]
         station_config_version_id = configuration_snapshot["version_id"]
-        source_revision = ReportBatchQueryService().source_revision()
+        source_revision = readiness['source_revision']
         workbook = OrderRecordQueryService().load_business_day_workbook(
             station_name, business_date
         )
         if workbook is None:
             raise ReportApplicationError("该业务日没有可用订单数据。", 404)
-        report_mode = mode if mode in {"preview", "formal"} else "preview"
         saved_shift = ShiftQueryService().for_business_day(
             business_date, station_name, SHIFT_OBJECT_KEY
         )
@@ -143,6 +152,8 @@ class ReportApplicationService:
             database_backup = backup_database()
             generated = generate_reports(workbook, assembled, staging_dir)
             manifest = {
+                "financial_rule_version": GENERATED_FINANCIAL_RULE_VERSION,
+                "report_readiness": readiness,
                 "business_date": business_date,
                 "station_name": station_name,
                 "mode": report_mode,
@@ -182,6 +193,8 @@ class ReportApplicationService:
             f"{'正式' if report_mode == 'formal' else '预览'}报表",
         )
         return {
+            "financial_rule_version": GENERATED_FINANCIAL_RULE_VERSION,
+            "report_readiness": readiness,
             "batch_id": output_dir.name,
             "mode": report_mode,
             "report_basis": report_basis,

@@ -24,6 +24,17 @@ from .report_calculations import (
 
 PAYMENT_CHANNELS = ["现金", "本站会员卡消费", "富友收款", "易宝收款", "电汇", "滴滴", "团油", "抖音", "交行", "北国", "充值返利", "充值退款", "其他"]
 PAYMENT_CHANNEL_HEADERS = ["类别", "现金", "会员卡", "富友", "易宝", "电汇", "滴滴", "团油", "抖音", "交行", "北国", "充值返利", "充值退款", "其他"]
+CUSTOMER_PAYMENT_HEADERS = ["类别", "销售数量", "应收金额", "现金", "本站会员卡消费", "富友收款", "易宝收款", "充值返利", "电汇", "充值卡退款（扣值）", "北国", "滴滴", "团油", "抖音", "交行", "实收金额", "差额(优惠金额）", "回罐油", "交班表现金", "备注"]
+# (source block, source column). The first sheet and the preview both use this
+# map, so customer-facing columns and editable source cells cannot drift apart.
+CUSTOMER_PAYMENT_BINDINGS = [
+    ("summary", 0), ("summary", 2), ("summary", 4),
+    ("split", 1), ("split", 2), ("split", 3), ("split", 4),
+    ("split", 11), ("split", 5), ("split", 12), ("split", 10),
+    ("split", 6), ("split", 7), ("split", 8), ("split", 9),
+    ("summary", 5), ("summary", 6), ("summary", 7),
+    ("summary", 9), ("summary", 10),
+]
 SUMMARY_HEADERS = ["类别", "订单销量/L", "泵码净销量/L", "差异/L", "应收金额", "实收金额", "差额", "回罐油金额", "班报现金销售合计", "交班表现金", "状态"]
 STORE_HEADERS = ["订单号", "商品名称", "数量", "单价/积分", "支付方式", "订单状态", "实付金额", "口径说明"]
 
@@ -204,6 +215,14 @@ def build_payment_model(order_workbook: OrderWorkbook, shift_input: dict[str, An
     for cell in split_total:
         cell["fill"] = "total"
 
+    def customer_row(summary_source, split_source):
+        return [summary_source[col] if source == "summary" else split_source[col]
+                for source, col in CUSTOMER_PAYMENT_BINDINGS]
+
+    customer_rows = [customer_row(summary_row, split_row)
+                     for summary_row, split_row in zip(summary_rows, split_rows)]
+    customer_total = customer_row(total_row, split_total)
+
     store_rows = []
     for item in store_items:
         store_rows.append([_cell(item["order_no"]), _cell(item["name"]), _cell(item["quantity"], format="count"),
@@ -212,6 +231,8 @@ def build_payment_model(order_workbook: OrderWorkbook, shift_input: dict[str, An
     if not store_rows:
         store_rows.append([_cell("无便利店记录"), _cell(""), _cell(0, format="count"), _cell("", fill="input"), _cell(""), _cell(""), _cell(0, format="money"), _cell("当前订单明细未提供非油品记录", fill="input")])
     pending_rows = [[_cell(str(col)) for col in row] for row in pending_supplement_rows(shift_input)]
+    customer_block = _block("客户原表对照", CUSTOMER_PAYMENT_HEADERS, customer_rows, customer_total)
+    customer_block["bindings"] = CUSTOMER_PAYMENT_BINDINGS
     return {
         "summary_cards": [
             {"label": "油品销售", "value": fuel_split_total, "format": "money"},
@@ -221,6 +242,7 @@ def build_payment_model(order_workbook: OrderWorkbook, shift_input: dict[str, An
         ],
         "summary_block": _block("订单收款汇总", SUMMARY_HEADERS, summary_rows, total_row),
         "split_block": _block("支付方式拆分", PAYMENT_CHANNEL_HEADERS, split_rows, split_total),
+        "customer_block": customer_block,
         "store_block": _block("非油品/便利店明细", STORE_HEADERS, store_rows),
         "pending_block": _block("待补录数据", ["项目", "来源", "影响"], pending_rows),
         "notes": report_business_notes(shift_input),

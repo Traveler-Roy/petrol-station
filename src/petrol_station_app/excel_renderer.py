@@ -8,8 +8,9 @@ from __future__ import annotations
 
 from pathlib import Path
 from typing import Any
+from decimal import Decimal
 
-from openpyxl import Workbook
+from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.worksheet.worksheet import Worksheet
 
@@ -114,8 +115,14 @@ def finish_sheet(ws, landscape: bool = True) -> None:
 
 def save_workbook(workbook: Workbook, path: Path) -> Path:
     """Save a printable workbook without inherited hidden/filter state."""
+    from .financial_rules import GENERATED_FINANCIAL_RULE_VERSION, LEGACY_FINANCIAL_RULE_VERSION
+
+    version = GENERATED_FINANCIAL_RULE_VERSION
+    label = "旧口径（订单）" if version == LEGACY_FINANCIAL_RULE_VERSION else version
+    workbook.properties.subject = f"财务规则版本：{version}；{label}"
     path.parent.mkdir(parents=True, exist_ok=True)
     for ws in workbook.worksheets:
+        ws.oddFooter.left.text = f"财务规则：{version} · {label}"
         ws.freeze_panes = None
         ws.auto_filter.ref = None
         for dimension in ws.row_dimensions.values():
@@ -128,3 +135,45 @@ def save_workbook(workbook: Workbook, path: Path) -> Path:
             dimension.collapsed = False
     workbook.save(path)
     return path
+
+
+def append_financial_snapshot(path: Path, model: dict) -> None:
+    """Render supplied descriptors; never recompute financial facts or totals."""
+    workbook = load_workbook(path)
+    ws = workbook.create_sheet('确认财务复算')
+    title(ws, f"{model['business_date']} {model['station_name']} · {model['title']}", 8)
+    ws.merge_cells('A2:H2')
+    ws['A2'] = f"计算版本 {model['calculation_version']}；来源修订 {model['source_revision']}；确认事实修订 {model['financial_revision']}。本页仅作复算参考。"
+    header_row(ws,3,model['headers'])
+    for row_index, descriptors in enumerate(model['rows'],4):
+        for column, descriptor in enumerate(descriptors,1):
+            value = descriptor.get('value')
+            if descriptor.get('format') in ('money','volume') and value is not None:
+                numeric = Decimal(value)
+                # Excel can represent only 15 significant digits. Preserve
+                # higher-precision volumes as exact text rather than truncate.
+                significant = len(''.join(str(digit) for digit in numeric.as_tuple().digits).rstrip('0'))
+                value = 0 if numeric == 0 else numeric if significant <= 15 else value
+            ws.cell(row_index,column,value)
+        ws.cell(row_index,2).number_format = MONEY_FORMAT if descriptors[2]['value']=='元' else '0.############'
+    style_table(ws,3,3+len(model['rows']),1,5)
+    for row_index, descriptors in enumerate(model['rows'],4):
+        ws.cell(row_index,2).number_format = MONEY_FORMAT if descriptors[2]['value']=='元' else '0.############'
+    cursor = 5+len(model['rows'])
+    for note in model['notes']:
+        ws.merge_cells(start_row=cursor,start_column=1,end_row=cursor,end_column=8)
+        ws.cell(cursor,1,note).alignment = Alignment(wrap_text=True,vertical='center')
+        ws.row_dimensions[cursor].height = 40
+        cursor += 1
+    cursor += 1
+    ws.cell(cursor,1,'复核签字：')
+    ws.merge_cells(start_row=cursor,start_column=2,end_row=cursor+1,end_column=4)
+    ws.cell(cursor,5,'日期：')
+    ws.merge_cells(start_row=cursor,start_column=6,end_row=cursor+1,end_column=8)
+    ws.row_dimensions[cursor].height = 32
+    ws.row_dimensions[cursor+1].height = 32
+    set_widths(ws,{'A':32,'B':24,'C':8,'D':18,'E':44,'F':8,'G':8,'H':8})
+    finish_sheet(ws)
+    ws.print_title_rows='1:3'
+    ws.print_area=f'A1:H{cursor+1}'
+    save_workbook(workbook,path)

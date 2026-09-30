@@ -165,7 +165,8 @@ export function currentTodayHandoverScopeKey() {
 
 export function beginTodayWorkflowAction(triggerButton) {
   if (shellState.activeTodayWorkflowAction) return null;
-  const token = {};
+  // A primitive keeps its identity when stored in Vue's reactive shell state.
+  const token = Symbol("today-workflow-action");
   const triggerId = triggerButton?.id;
   shellState.activeTodayWorkflowAction = token;
   if (triggerId) pendingActions[triggerId] = true;
@@ -233,7 +234,7 @@ export function askTodayPriceDetailLater(businessDate) {
   entry.finish = (choice) => {
     if (entry.settled) return;
     entry.settled = true;
-    if (shellState.pendingTodayPriceDetailResolution === entry) shellState.pendingTodayPriceDetailResolution = null;
+    if (shellState.pendingTodayPriceDetailResolution?.promise === entry.promise) shellState.pendingTodayPriceDetailResolution = null;
     const scopedChoice = choice === "stale" || currentTodayHandoverScopeKey() !== acknowledgementKey ? "stale" : choice;
     if (scopedChoice === "later" && businessDate) todayPriceDetailLaterChoices.add(acknowledgementKey);
     decision.finish(scopedChoice);

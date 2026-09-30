@@ -7,6 +7,7 @@ from typing import Any, Callable
 
 from .business_day_repository import BusinessDayRepository
 from .station_write_service import begin_station_write
+from .business_date_policy import assert_business_dates_writable
 from .database import connect, now_text
 from .file_utils import business_date_text, relative_path
 from .operation_log_repository import OperationLogRepository
@@ -88,6 +89,7 @@ class ReferenceImportService:
         with self.connection_factory() as connection:
             if require_active_station:
                 begin_station_write(connection, station_name)
+            assert_business_dates_writable(connection, station_name, [business_date], allow_initial=not require_active_station)
             business_day_id = BusinessDayRepository(connection).ensure_day(station_name, business_date, self.now())
             ReferenceImportRepository(connection).upsert(
                 business_day_id,

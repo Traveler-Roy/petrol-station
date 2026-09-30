@@ -33,7 +33,7 @@ export const CustomerDetail = {
     latest() { const item = (this.detail.followups || [])[0]; return item ? { hasFollowup: true, label: ({ followup: "跟进", reminder: "提醒", postpone: "暂缓" })[item.action_type] || "跟进", createdAt: item.created_at || "时间未记录", note: item.note || (item.reminder_at ? `提醒时间 ${String(item.reminder_at).replace("T", " ")}` : "未填写补充说明") } : { hasFollowup: false }; },
   },
   template: `<template v-if="detail"><CustomerProfile :detail="detail"/><CustomerRecommendation :detail="detail"/><CustomerRfm :model="rfm"/><CustomerFollowupSummary :model="latest"/>
-    <details :key="detail.customer_id" class="customer-expanded-details"><summary>查看完整消费与跟进详情</summary><div class="customer-expanded-content">
+    <details :key="detail.customer_key || detail.customer_id" class="customer-expanded-details"><summary>查看完整消费与跟进详情</summary><div class="customer-expanded-content">
       <DetailRows title="完整身份信息" :rows="contacts" class-name="customer-contact-card"/><CustomerTrend :model="trend"/><DetailRows title="关键数据" :rows="stats" class-name="customer-key-data"/>
       <ScoreNote :text="detail.rfm_reason || 'R、F、M 为本站客户范围内的相对五档评分。'"/><CustomerFollowupHistory :items="followups"/>
     </div></details></template><div v-else class="analytics-customer-empty empty-state"><strong>{{ state.title }}</strong><span>{{ state.note }}</span></div>`,

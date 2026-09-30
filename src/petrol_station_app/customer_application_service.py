@@ -7,6 +7,8 @@ from datetime import datetime
 from .analytics_query_service import V2_SEGMENTS, V2_SORT_KEYS, AnalyticsQueryService
 from .customer_followup_service import CustomerFollowupService
 from .customer_metrics_service import CustomerMetricsService
+from .customer_identity_service import CustomerIdentityService, CustomerIdentityError
+from .customer_identity_repository import CustomerIdentityConflict
 
 
 class CustomerApplicationError(ValueError):
@@ -152,7 +154,7 @@ class CustomerApplicationService:
                     for field in ("customer_id", "phone", "card", "plate")
                 )
             ]
-        states = CustomerFollowupService().latest_by_customer(station_name)
+        states = CustomerFollowupService().latest_by_customer(station_name, requested)
         analysis_to = requested or result["model"].get("analysis_to") or ""
         ninety_day_from = None
         try:
@@ -176,21 +178,21 @@ class CustomerApplicationService:
                         continue
                 except ValueError:
                     continue
-                customer_id = str(row.get("customer_id") or "")
+                customer_id = str(row.get("customer_key") or row.get("customer_id") or "")
                 aggregate = metrics.setdefault(
                     customer_id, {"orders": 0.0, "amount": 0.0}
                 )
                 aggregate["orders"] += float(row.get("order_count") or 0)
                 aggregate["amount"] += float(row.get("paid_amount") or 0)
         for customer in items:
-            latest = states.get(str(customer["customer_id"]))
+            latest = states.get(str(customer["customer_key"]))
             customer["followup_state"] = (
                 latest.get("action_type") if latest else "untracked"
             )
             customer["followup_updated_at"] = (
                 latest.get("created_at", "") if latest else ""
             )
-            recent = metrics.get(str(customer["customer_id"]), {})
+            recent = metrics.get(str(customer["customer_key"]), {})
             customer["orders_90d"] = int(recent.get("orders", 0))
             customer["amount_90d"] = round(float(recent.get("amount", 0)), 2)
         if followup_state:
@@ -238,8 +240,19 @@ class CustomerApplicationService:
             "platform_account_count": result["model"]["platform_account_count"],
         }
 
+    def _identity_key(self, station_name, identifier, cutoff=None):
+        try:
+            CustomerMetricsService().daily_metrics(station_name, cutoff)
+            identity = CustomerIdentityService().resolve(station_name, identifier, cutoff)
+        except (CustomerIdentityConflict, CustomerIdentityError) as exc:
+            raise CustomerApplicationError(exc.detail, exc.status_code) from exc
+        if identity is None:
+            raise CustomerApplicationError("没有找到该客户。", 404)
+        return identity['customer_key']
+
     def detail(self, station_name: str, customer_id: str, cutoff: str | None) -> dict:
         requested = self._cutoff(cutoff)
+        customer_id = self._identity_key(station_name, customer_id, requested)
         result = self.queries.load_v2(station_name, requested)
         intelligence = self.queries.load_customer_intelligence(station_name, requested)
         customers = result["_customers"]
@@ -285,10 +298,13 @@ class CustomerApplicationService:
                 "order_count": int(row.get("order_count") or 0),
             }
             for row in CustomerMetricsService().daily_metrics(station_name, requested)
-            if str(row.get("customer_id") or "") == customer_id
+            if str(row.get("customer_key") or row.get("customer_id") or "") == customer_id
         ][-18:]
         return {
-            "customer_id": target["business_id"],
+            "customer_id": profile.get("customer_id", ""),
+            "customer_key": target["business_id"],
+            "identity_status": "identified",
+            "exclusion_reason": "",
             "account_type": "platform" if platform else "personal",
             "phone": target.get("latest_phone") or "",
             "card": target.get("latest_card") or "",
@@ -341,7 +357,7 @@ class CustomerApplicationService:
             "possible_identity_links": links,
             "consumption_series": series,
             "followups": CustomerFollowupService().list_for_customer(
-                station_name, customer_id
+                station_name, customer_id, cutoff=requested
             ),
         }
 
@@ -353,6 +369,7 @@ class CustomerApplicationService:
         note: str,
         reminder_at: str,
     ) -> dict:
+        customer_id = self._identity_key(station_name, customer_id)
         intelligence = self.queries.load_customer_intelligence(station_name, None)
         if customer_id not in intelligence["customer_index"]:
             raise CustomerApplicationError("没有找到该客户。", 404)

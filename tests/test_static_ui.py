@@ -1569,24 +1569,20 @@ def test_report_preview_workbench_shell_and_local_assets():
     assert "workflow-open-report-preview" in js
     assert 'PetrolAppBridge' in js
     assert "/report-preview`" in preview_js
-    assert "preview-actions-rail" in css
+    assert "preview-top-actions" in css
+    assert "preview-actions-rail" not in css
     assert ".nav-drawer" in css
 
 
-def test_report_preview_keeps_saved_changes_relative_to_system_baseline():
+def test_report_preview_exposes_primary_actions_without_a_drawer():
     preview_js = (STATIC.parents[2] / "frontend" / "report-preview.js").read_text(encoding="utf-8")
 
-    assert "已保存的修改（{{ savedChanges.length }} 处 · 相对系统初始值）" in preview_js
-    assert "与系统初始值不同的修改会记录在这里" in preview_js
-    saved = preview_js.split("const savedChanges = computed", 1)[1].split(
-        "const formalBlockedText", 1
-    )[0]
-    assert "cell.dirty" in saved
-    assert "cell.system_value" in saved
-    assert "Number(cell.value) !== Number(system)" in saved
-    assert "payload.value?.payment" in saved
-    assert "payload.value?.sales" in saved
-    assert "payload.value?.handover" in saved
+    assert 'class="preview-top-actions"' in preview_js
+    assert '撤销上一步修改' in preview_js
+    assert '撤销全部修改' in preview_js
+    assert '生成报表' in preview_js
+    assert 'class="preview-pending-details"' in preview_js
+    assert "actionsOpen" not in preview_js
 
 
 def test_sales_preview_explains_fixed_order_caliber_and_meter_reconciliation():
@@ -1688,9 +1684,8 @@ def test_report_preview_pending_card_jump_switch_to_payment_split():
     jump = preview_js.split("async function jumpToSplit", 1)[1].split("async function", 1)[0]
     assert 'activeReport.value = "payment"' in jump
     assert 'await switchSection("split")' in jump
-    assert "actionsOpen.value = false" in jump
-    assert "await nextTick()" in jump
-    assert jump.index("actionsOpen.value = false") < jump.index('await switchSection("split")')
+    assert "actionsOpen" not in preview_js
+    assert '<summary>待补录与待确认' in preview_js
 
     # 现金·富友与对账单一致时可直接确认，无需编造修改
     assert "confirmPaymentReview" in preview_js
@@ -1775,14 +1770,12 @@ def test_report_preview_wide_tables_stay_readable_and_scroll_sanely():
     assert '<select v-model="selectedDate"' not in preview_js
 
 
-def test_report_preview_narrow_action_drawer_has_bounded_scroll_height():
+def test_report_preview_narrow_actions_wrap_without_a_drawer():
     css = (STATIC / "styles.css").read_text(encoding="utf-8")
     narrow = css.split("@media (max-width: 1100px)", 1)[1].split("@media", 1)[0]
 
-    assert "height: calc(100vh - 58px)" in narrow
-    assert "max-height: calc(100vh - 58px)" in narrow
-    assert "overflow-y: auto" in narrow
-    assert "bottom: auto" in narrow
+    assert ".preview-top-actions { width: 100%; justify-content: flex-start; }" in narrow
+    assert ".preview-actions-drawer" not in css
 
 
 def test_formal_generation_lives_in_preview_and_auto_saves_drafts():

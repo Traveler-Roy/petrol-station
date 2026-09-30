@@ -23,6 +23,7 @@ class ReportRequest(BaseModel):
     business_date: Optional[str] = None
     mode: str = "preview"
     shift_input: dict = {}
+    expected_source_revision: Optional[int] = None
 
 
 def _raise_report_error(exc: ReportApplicationError) -> None:
@@ -39,6 +40,7 @@ def generate_report_files(request: ReportRequest) -> dict:
             request.mode,
             request.shift_input,
             request.upload_id,
+            request.expected_source_revision,
         )
     except ReportApplicationError as exc:
         _raise_report_error(exc)

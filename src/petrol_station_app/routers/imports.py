@@ -8,7 +8,7 @@ from typing import Optional
 from uuid import uuid4
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 from starlette.concurrency import run_in_threadpool
 
 from ..order_import_application_service import (
@@ -54,9 +54,18 @@ class SmartImportSelection(BaseModel):
     confirm_exclude_invalid_rows: bool = False
 
 
+class SmartImportSupplement(BaseModel):
+    business_date: str
+    category: str
+    data: dict
+    reason: str = ""
+    expected_revision: Optional[int] = None
+
+
 class SmartImportCommitRequest(BaseModel):
     preview_id: str
     selections: list[SmartImportSelection]
+    manual_supplements: list[SmartImportSupplement] = Field(default_factory=list)
     confirm_date_mismatch: bool = False
     confirm_expected_date_mismatch: bool = False
     replace_order_conflicts: bool = False
@@ -228,6 +237,7 @@ def smart_import_commit(request: SmartImportCommitRequest) -> dict:
         "replace_order_conflicts": request.replace_order_conflicts,
         "confirm_replacement_impact": request.confirm_replacement_impact,
         "replacement_reason": request.replacement_reason,
+        "manual_supplements": [item.model_dump() if hasattr(item, "model_dump") else item.dict() for item in request.manual_supplements],
     }
     try:
         return _smart_imports.commit(payload, requested_station())

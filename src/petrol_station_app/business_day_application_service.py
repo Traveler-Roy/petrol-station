@@ -9,6 +9,8 @@ from typing import Any
 from .analytics import build_dashboard_summary, build_operational_analytics
 from .analytics_query_service import AnalyticsQueryService
 from .business_day_query_service import BusinessDayQueryService
+from .business_date_policy import BusinessDatePolicy
+from .financial_fact_service import FinancialFactService
 from .business_day_workflow_service import BusinessDayWorkflowService
 from .file_utils import business_date_text
 from .manual_supplement_query_service import ManualSupplementQueryService
@@ -47,6 +49,9 @@ class BusinessDayApplicationService:
     def __init__(self, analytics_queries: AnalyticsQueryService | None = None):
         self.analytics_queries = analytics_queries or AnalyticsQueryService()
         self.supplements = ManualSupplementService()
+
+    def mutation_permissions(self, station_name: str, business_date: str) -> dict:
+        return {"station_name": station_name, **BusinessDatePolicy().permissions(business_date_text(business_date))}
 
     @staticmethod
     def report_payload(
@@ -185,6 +190,8 @@ class BusinessDayApplicationService:
         return {
             "business_date": business_date,
             "business_day_status": state["status"],
+            "mutation_permissions": state["mutation_permissions"],
+            "report_readiness": FinancialFactService().readiness(station_name, business_date),
             "shift_report_mode": state["shift_report_mode"],
             "summary": summary,
             "previous_summary": previous_summary,
@@ -249,6 +256,7 @@ class BusinessDayApplicationService:
         return {
             "business_date": business_date,
             "business_day_status": state["status"],
+            "mutation_permissions": state["mutation_permissions"],
             "shift_report_mode": state["shift_report_mode"],
             "summary": None,
             "previous_summary": None,
@@ -480,13 +488,16 @@ class BusinessDayApplicationService:
             "business_date": business_date,
             "station_name": station_name,
             "data_status": "latest",
+            "report_readiness": FinancialFactService().readiness(station_name, business_date),
             "business_day_status": state["status"],
+            "mutation_permissions": state["mutation_permissions"],
             "shift_report_mode": state["shift_report_mode"],
             "supplements": supplements,
             "supplement_requirements": requirements,
             "shift_revision": int((saved or {}).get("revision", 0)),
             "tank_rows": shift_input.get("tank_rows") or [],
             "payment": payment_preview_model(workbook, shift_input),
+            "financial_snapshot": shift_input['financial_snapshot'],
             "sales": sales_preview_model(workbook, shift_input),
             "handover": handover_preview_model(workbook, shift_input),
         }

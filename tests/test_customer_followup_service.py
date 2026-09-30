@@ -4,6 +4,7 @@ import pytest
 
 from petrol_station_app.customer_followup_service import CustomerFollowupRepository, CustomerFollowupService
 from petrol_station_app.operation_log_repository import OperationLogRepository
+from petrol_station_app.customer_identity_repository import IDENTITY_SCHEMA, CustomerIdentityRepository
 
 
 class RecordingConnection:
@@ -69,7 +70,9 @@ def test_customer_followup_service_rolls_back_record_when_operation_log_fails(tm
             action_type TEXT NOT NULL,
             note TEXT NOT NULL,
             reminder_at TEXT NOT NULL,
-            created_at TEXT NOT NULL
+            created_at TEXT NOT NULL,
+            customer_key TEXT,
+            identity_status TEXT
         );
         CREATE TABLE operation_logs(
             id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -84,6 +87,9 @@ def test_customer_followup_service_rolls_back_record_when_operation_log_fails(tm
         END;
         """
     )
+    connection.executescript(IDENTITY_SCHEMA)
+    CustomerIdentityRepository(connection).ensure("站点甲", "001", "C-1")
+    connection.commit()
     connection.close()
 
     def connect():

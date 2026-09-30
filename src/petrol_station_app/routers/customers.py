@@ -5,7 +5,7 @@ from __future__ import annotations
 from typing import Optional
 
 from fastapi import APIRouter, HTTPException, Query
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from ..customer_application_service import (
     CustomerApplicationError,
@@ -100,3 +100,55 @@ def create_customer_followup(
         )
     except CustomerApplicationError as exc:
         _raise_customer_error(exc)
+
+
+class CustomerIdentityLinkRequest(BaseModel):
+    customer_key: str
+    revision: int = Field(..., ge=0)
+    reason: str
+
+
+@router.get("/api/customer-identities/pending")
+def pending_customer_identities(q: str = "") -> dict:
+    from ..customer_identity_service import CustomerIdentityService
+    return CustomerIdentityService().pending(active_station(require_explicit=True), q)
+
+
+@router.post("/api/customer-identities/followups/{followup_id}/link")
+def link_customer_followup(followup_id: int, request: CustomerIdentityLinkRequest) -> dict:
+    from ..customer_identity_service import CustomerIdentityError, CustomerIdentityService
+    from ..customer_identity_repository import CustomerIdentityConflict
+    from .context import requested_station
+    if not requested_station():
+        raise HTTPException(status_code=422, detail="关联操作必须明确指定站点。")
+    try:
+        return CustomerIdentityService().link_followup(
+            active_station(require_explicit=True), followup_id, request.customer_key,
+            request.revision, request.reason,
+        )
+    except (CustomerIdentityError, CustomerIdentityConflict) as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+
+class CustomerIdentityFlagsRequest(BaseModel):
+    revision: int = Field(..., ge=0)
+    reason: str
+    manually_excluded: bool
+    suspected_platform: bool
+    identity_verified: bool
+
+
+@router.put("/api/customer-identities/{customer_key}/flags")
+def update_customer_identity_flags(customer_key: str, request: CustomerIdentityFlagsRequest) -> dict:
+    from ..customer_identity_service import CustomerIdentityError, CustomerIdentityService
+    from ..customer_identity_repository import CustomerIdentityConflict
+    from .context import requested_station
+    if not requested_station():
+        raise HTTPException(status_code=422, detail="修改身份标记必须明确指定站点。")
+    try:
+        return CustomerIdentityService().update_flags(
+            active_station(require_explicit=True), customer_key, request.revision, request.reason,
+            request.manually_excluded, request.suspected_platform, request.identity_verified,
+        )
+    except (CustomerIdentityError, CustomerIdentityConflict) as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc

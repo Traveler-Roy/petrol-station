@@ -486,7 +486,7 @@ def _v2_day_orders(workbook: OrderWorkbook) -> tuple[list[dict[str, Any]], list[
         hour_match = re.search(r"(\d{1,2}):\d{2}", time_text)
         orders.append(
             {
-                "customer": _v2_clean_token(row.get("客户子编号")),
+                "customer": row.get("customer_key") if "customer_key" in row else _v2_clean_token(row.get("客户子编号")),
                 "paid": paid,
                 "gross": gross,
                 "discount": _v2_num(row.get("优惠金额")),
@@ -494,7 +494,7 @@ def _v2_day_orders(workbook: OrderWorkbook) -> tuple[list[dict[str, Any]], list[
                 "oil": normalize_oil_name(row.get("油号", "未知油品")),
                 "payment": normalize_payment_name(row.get("支付方式", "未标记")),
                 "hour": int(hour_match.group(1)) if hour_match else None,
-                "phone": _v2_clean_token(row.get("手机号")),
+                "phone": str(row.get("手机号") or "").strip() if "customer_key" in row else _v2_clean_token(row.get("手机号")),
                 "card": _v2_clean_token(row.get("加油卡号")),
                 "plate": _v2_clean_token(row.get("客户车牌号")),
             }
@@ -504,7 +504,7 @@ def _v2_day_orders(workbook: OrderWorkbook) -> tuple[list[dict[str, Any]], list[
         for row in effective_recharge(workbook.recharge).to_dict("records"):
             recharges.append(
                 {
-                    "customer": _v2_clean_token(row.get("客户子编号")),
+                    "customer": row.get("customer_key") if "customer_key" in row else _v2_clean_token(row.get("客户子编号")),
                     "amount": _v2_num(row.get("实付金额")) + _v2_num(row.get("优惠金额")),
                 }
             )

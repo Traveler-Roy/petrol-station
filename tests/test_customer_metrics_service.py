@@ -2,6 +2,7 @@ import json
 import sqlite3
 
 from petrol_station_app.customer_metrics_service import CustomerMetricsService
+from petrol_station_app.customer_identity_repository import IDENTITY_SCHEMA
 
 
 def _connect(database):
@@ -12,6 +13,7 @@ def _connect(database):
 
 def _create_schema(database):
     with _connect(database) as connection:
+        connection.executescript(IDENTITY_SCHEMA)
         connection.executescript(
             """
             CREATE TABLE business_days(
@@ -78,8 +80,8 @@ def _seed(database):
         connection.executemany(
             "INSERT INTO order_records VALUES (?, ?, 'fuel', ?, ?)",
             [
-                (1, 1, "2026-09-14 08:00:00", _payload("C-1.0", "20", "10", phone="13800000000")),
-                (2, 1, "2026-09-14 09:00:00", _payload("C-1", 30, 12, card="CARD-1", plate="A12345")),
+                (1, 1, "2026-09-14 08:00:00", _payload("C-1", "20", "10", phone="13800000000")),
+                (2, 1, "2026-09-14 09:00:00", _payload("C-1", 30, 12, phone="13800000000", card="CARD-1", plate="A12345")),
                 (3, 1, "2026-09-14 10:00:00", _payload("C-ignored", 999, 99, cancelled=True)),
                 (4, 2, "2026-09-15 11:00:00", _payload("C-2", 40, 20, phone="13900000000")),
             ],
@@ -101,7 +103,7 @@ def test_refresh_aggregates_effective_orders_and_incrementally_replaces_affected
     service = _service(database)
     service.refresh("站点甲")
 
-    assert service.daily_metrics("站点甲", "2026-09-14") == [
+    assert [{k: v for k, v in row.items() if k not in {"customer_key", "identity_status", "manually_excluded", "exclusion_reason", "suspected_platform", "platform_reason", "identity_verified"}} for row in service.daily_metrics("站点甲", "2026-09-14")] == [
         {
             "station_name": "站点甲",
             "business_date": "2026-09-14",
@@ -144,13 +146,13 @@ def test_daily_metrics_self_heals_and_refresh_in_connection_does_not_commit(tmp_
     connection.rollback()
     connection.close()
     with _connect(database) as connection:
-        assert connection.execute("SELECT COUNT(*) FROM customer_daily_metrics").fetchone()[0] == 0
+        assert connection.execute("SELECT COUNT(*) FROM customer_daily_metrics_v2").fetchone()[0] == 0
 
     metrics = service.daily_metrics("站点甲")
     assert len(metrics) == 2
     with _connect(database) as connection:
         connection.execute(
             "INSERT INTO order_records VALUES (5, 2, 'fuel', ?, ?)",
-            ("2026-09-15 12:00:00", _payload("C-3", 80, 40)),
+            ("2026-09-15 12:00:00", _payload("C-3", 80, 40, phone="13700000000")),
         )
     assert {row["customer_id"] for row in service.daily_metrics("站点甲")} == {"C-1", "C-2", "C-3"}

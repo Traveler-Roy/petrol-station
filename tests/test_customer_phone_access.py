@@ -51,7 +51,7 @@ def local_customer_station(tmp_path):
     })
     try:
         for index, (day, rows) in enumerate([
-            ("2026-07-01", [{"customer_id": "客户/A", "amount": 100, "phone": "13800000001"}]),
+            ("2026-07-01", [{"customer_id": "客户/A", "amount": 100, "phone": "13800000002"}]),
             ("2026-07-02", [{
                 "customer_id": "客户/A", "amount": 200, "phone": "13800000002",
                 "card": "CARD-001", "plate": "渝A12345",
@@ -88,7 +88,7 @@ def test_local_customer_detail_returns_raw_contact_identity(local_customer_stati
     assert detail["plate"] == "渝A12345"
 
 
-def test_numeric_customer_and_phone_are_normalized_in_local_mode(tmp_path):
+def test_numeric_source_identity_is_preserved_as_text_in_local_mode(tmp_path):
     station = f"数字客户-{uuid4().hex}"
     original = StationSettingsService().get()
     StationSettingsService().save({
@@ -109,7 +109,7 @@ def test_numeric_customer_and_phone_are_normalized_in_local_mode(tmp_path):
         assert response.status_code == 200
         (customer,) = response.json()["items"]
         assert customer["customer_id"] == "76296603"
-        assert customer["phone"] == "13785180791"
+        assert customer["phone"] == "13785180791.0"
     finally:
         analytics_cache.clear_cache()
         StationSettingsService().save(original)

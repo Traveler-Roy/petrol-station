@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from contextvars import ContextVar
+
 import hashlib
 import re
 import shutil
@@ -11,7 +13,7 @@ from typing import Any
 
 from .analytics_query_service import AnalyticsQueryService
 from .business_days import split_order_workbook
-from .database import ensure_runtime_dirs
+from .database import ensure_runtime_dirs, atomic_write_scope
 from .diagnostics import log_order_import_diagnostics
 from .file_utils import safe_filename
 from .operation_log_repository import OperationLogService
@@ -28,6 +30,8 @@ from .parser import (
     load_order_workbook,
 )
 from .paths import uploads_dir
+from .manual_supplement_service import ManualSupplementService
+from .business_date_policy import BusinessDateImportPolicy, BusinessDateLockedError, BusinessDatePolicy, bind_initial_import, reset_initial_import
 from .reference_import_service import ReferenceImportService
 from .references import parse_customer_reference
 from .shift_report_import_service import ShiftReportImportService
@@ -40,6 +44,9 @@ from .smart_import import (
     staged_path,
 )
 from .station_settings_service import StationSettingsService
+
+
+_CREATED_IMPORT_SOURCES = ContextVar("petrol_created_import_sources", default=None)
 
 
 class SmartImportWorkflowError(ValueError):
@@ -161,10 +168,11 @@ class SmartImportWorkflowService:
             ),
         }
 
-    @staticmethod
     def _copy_source(
-        source: Path, kind: str, business_date: str, file_hash: str, filename: str
+        self, source: Path, kind: str, business_date: str, file_hash: str, filename: str
     ) -> Path:
+        if self._file_sha256(source) != file_hash:
+            raise ValueError("文件内容已变化，与预览结果不一致，请重新预览后再导入。")
         suffix = source.suffix or ".xlsx"
         if kind == "order":
             target_dir = uploads_dir() / "incoming" / file_hash[:16]
@@ -174,7 +182,15 @@ class SmartImportWorkflowService:
             target_dir = uploads_dir() / "references" / business_date / file_hash[:16]
         target_dir.mkdir(parents=True, exist_ok=True)
         target = target_dir / safe_filename(filename, f"{kind}{suffix}")
+        # An existing registered source is immutable, including rollback paths.
+        if target.exists():
+            if self._file_sha256(target) != self._file_sha256(source):
+                raise ValueError("目标原始资料已存在且内容不同，不能覆盖。")
+            return target
         shutil.copy2(source, target)
+        created = _CREATED_IMPORT_SOURCES.get()
+        if created is not None:
+            created.append(target)
         return target
 
     @staticmethod
@@ -185,7 +201,96 @@ class SmartImportWorkflowService:
                 digest.update(chunk)
         return digest.hexdigest()
 
-    def commit(
+    def commit(self, request: dict[str, Any], requested_station_name: str | None) -> dict:
+        """Publish selected facts together, retaining preview and sources on failure."""
+        initial_token = None
+        copied_sources = []
+        copy_token = _CREATED_IMPORT_SOURCES.set(copied_sources)
+        preview_id = str(request.get("preview_id") or "")
+        try:
+            with atomic_write_scope() as connection:
+                # Evaluate all selected dates under the same write lock before
+                # saving any file. Duplicate-only entries perform no mutation.
+                try:
+                    _, manifest = load_preview(preview_id)
+                except PreviewExpiredError as exc:
+                    raise SmartImportWorkflowError(str(exc), 410) from exc
+                except ValueError as exc:
+                    raise SmartImportWorkflowError(str(exc), 404) from exc
+                selected_by_id = {str(item.get('file_id')): item for item in request.get('selections') or [] if item.get('selected', True)}
+                affected_dates = set()
+                for item in manifest['files']:
+                    choice = selected_by_id.get(item['id'])
+                    if choice is None or item['kind'] in ('duplicate', 'skipped', 'unknown'):
+                        continue
+                    if item['kind'] == 'reference':
+                        chosen = str(choice.get('reference_business_date') or '')
+                        if chosen:
+                            affected_dates.add(chosen)
+                    elif item['kind'] == 'order' and choice.get('order_business_date'):
+                        affected_dates.add(str(choice['order_business_date']))
+                    else:
+                        affected_dates.update(item.get('business_dates') or [])
+                affected_dates.update(str(item.get('business_date')) for item in request.get('manual_supplements') or [])
+                initial_history_dates = BusinessDateImportPolicy().validate(connection, str(manifest['station']), affected_dates)
+                initial_token = bind_initial_import(connection, str(manifest["station"]), initial_history_dates)
+                result = self._commit_items(request, requested_station_name)
+                selected = {str(item.get('file_id')) for item in request.get('selections') or [] if item.get('selected', True)}
+                failures = [item for item in result['files'] if item['id'] in selected and (
+                    item['status'] == 'conflict'
+                    or any(str(message).startswith('导入失败：') for message in item.get('messages') or [])
+                    or (item.get('kind') == 'reference' and item['status'] == 'skipped')
+                )]
+                if failures:
+                    raise SmartImportWorkflowError({
+                        'code': 'batch_import_rolled_back', 'message': '整批保存失败，所有业务写入已回滚，预览已保留。',
+                        'files': [{**item, 'status': 'rolled_back'} if item['status'] == 'imported' else item for item in result['files']],
+                        'imported_count': 0, 'business_dates': [], 'order_business_dates': [],
+                        'replacement_required': any(item['status'] == 'conflict' for item in failures), 'preview_id': preview_id,
+                    }, 409)
+                _, manifest = load_preview(preview_id)
+                station = str(manifest['station'])
+                result['initial_history_dates'] = initial_history_dates
+                for entry in request.get('manual_supplements') or []:
+                    if str(entry.get('business_date')) not in result['business_dates']:
+                        raise SmartImportWorkflowError('整批补录必须属于本次导入业务日。', 422)
+                    BusinessDatePolicy().validate(affected_dates - set(initial_history_dates))
+                    ManualSupplementService(require_active_station=True).save(
+                        station, str(entry['business_date']), str(entry.get('category') or ''), entry.get('data'),
+                        reason=str(entry.get('reason') or ''), expected_revision=entry.get('expected_revision'),
+                    )
+                # Re-evaluate before publication: an existing date that became
+                # locked across midnight rolls back the entire batch.
+                BusinessDatePolicy().validate(affected_dates - set(initial_history_dates))
+        except BaseException as exc:
+            # Only files created by this attempt are removed; the staged preview
+            # and previously registered original source files are preserved.
+            for target in copied_sources:
+                try:
+                    target.unlink()
+                except OSError:
+                    pass
+            if isinstance(exc, BusinessDateLockedError):
+                raise SmartImportWorkflowError(exc.detail, 409) from exc
+            if isinstance(exc, SmartImportWorkflowError) or not isinstance(exc, Exception):
+                raise
+            raise SmartImportWorkflowError({
+                'code': 'batch_import_rolled_back', 'message': '整批保存失败，所有业务写入已回滚，预览已保留。',
+                'reason': str(exc).splitlines()[0][:300], 'preview_id': preview_id,
+            }, 409) from exc
+        finally:
+            if initial_token is not None:
+                reset_initial_import(initial_token)
+            _CREATED_IMPORT_SOURCES.reset(copy_token)
+        if result['imported_count']:
+            self.analytics_queries.warm_v2(station)
+        try:
+            remove_preview(preview_id)
+        except PermissionError as exc:
+            OperationLogService().add('smart_import_preview_cleanup_deferred', f'导入已完成，临时预览文件稍后清理：{exc}', 'warn')
+        return result
+
+    def _commit_items(
         self,
         request: dict[str, Any],
         requested_station_name: str | None,
@@ -472,18 +577,7 @@ class SmartImportWorkflowService:
             is None
         )
         imported_count = sum(1 for item in files if item["status"] == "imported")
-        if imported_count:
-            self.analytics_queries.warm_v2(station_name)
         has_conflict = any(item["status"] == "conflict" for item in files)
-        try:
-            if not has_conflict:
-                remove_preview(preview_id)
-        except PermissionError as exc:
-            OperationLogService().add(
-                "smart_import_preview_cleanup_deferred",
-                f"导入已完成，临时预览文件稍后清理：{exc}",
-                "warn",
-            )
         return {
             "files": files,
             "imported_count": imported_count,

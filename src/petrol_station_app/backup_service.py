@@ -121,6 +121,71 @@ def create_full_backup(destination_dir: Path | None = None, *, attempts: int = 3
     raise BackupError(last_error)
 
 
+def create_pre_upgrade_backup(database_path: Path, destination_dir: Path) -> Path:
+    """Back up an old schema without calling database initialization recursively.
+
+    The caller holds the schema upgrade lock. A reserved SQLite write lock also
+    prevents an older running process from changing registered facts while the
+    recovery point is assembled. Missing registered files abort the upgrade.
+    """
+    root = paths.application_root().resolve()
+    runtime = paths.runtime_dir().resolve()
+    parent = Path(destination_dir)
+    parent.mkdir(parents=True, exist_ok=True)
+    name = f"pre_upgrade_{datetime.now().strftime('%Y%m%d_%H%M%S_%f')}_{uuid4().hex[:8]}"
+    staging, final = parent / f".{name}.creating", parent / name
+    guard = sqlite3.connect(database_path)
+    try:
+        guard.execute("BEGIN IMMEDIATE")
+        version = migrations.schema_version(guard)
+        snapshot = staging / "runtime/data/petrol_station.db"
+        snapshot.parent.mkdir(parents=True)
+        migrations.consistent_snapshot(database_path, snapshot)
+        registered = _registered_paths(snapshot)
+        retained = {
+            item.relative_to(root).as_posix()
+            for directory in (paths.uploads_dir(), paths.reports_dir())
+            for item in directory.rglob("*") if item.is_file()
+        }
+        # Include manifests and retained legacy files even if no SQL row points
+        # to them. Backups themselves are deliberately outside this traversal.
+        for relative in sorted(set(registered) | retained):
+            source = (root / relative).resolve()
+            if runtime not in source.parents or not source.is_file():
+                raise BackupError(f"登记文件缺失或越界，升级前完整备份已中止：{relative}")
+            # Always use a normalized relative path; absolute legacy paths must
+            # never cause a copy to escape the recovery point.
+            target = staging / source.relative_to(root)
+            target.parent.mkdir(parents=True, exist_ok=True)
+            before = _hash(source)
+            shutil.copy2(source, target)
+            if _hash(target) != before or _hash(source) != before:
+                raise BackupError(f"备份期间来源文件发生变化：{relative}")
+        manifest = {
+            "format": "petrol-station-full-backup-v1",
+            "purpose": "before-schema-upgrade",
+            "created_at": datetime.now().isoformat(timespec="seconds"),
+            "build_id": BUILD_ID,
+            "schema_version": version,
+            "files": [
+                {"path": item.relative_to(staging).as_posix(),
+                 "size": item.stat().st_size, "sha256": _hash(item)}
+                for item in sorted(staging.rglob("*")) if item.is_file()
+            ],
+        }
+        (staging / "manifest.json").write_text(
+            json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8",
+        )
+        validate_full_backup(staging)
+        os.replace(staging, final)
+        return final
+    finally:
+        guard.rollback()
+        guard.close()
+        if staging.exists():
+            shutil.rmtree(staging)
+
+
 def validate_full_backup(backup_dir: Path) -> dict:
     """Validate manifest, every payload hash, database integrity/version and file links."""
     root = Path(backup_dir).resolve()
@@ -155,6 +220,8 @@ def validate_full_backup(backup_dir: Path) -> dict:
         raise BackupError(f"备份数据库完整性失败：{integrity}")
     if version > migrations.CURRENT_SCHEMA_VERSION:
         raise BackupError(f"备份数据库版本 v{version} 高于当前支持版本。")
+    if manifest.get("schema_version") != version:
+        raise BackupError("备份清单的数据库版本与实际快照不一致。")
     missing_links = [path for path in _registered_paths(database) if path not in listed]
     if missing_links:
         raise BackupError(f"备份缺少数据库登记文件：{missing_links[0]}")

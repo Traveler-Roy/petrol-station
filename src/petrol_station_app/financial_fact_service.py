@@ -1,0 +1,186 @@
+"""Station-scoped financial maintenance, audit, and shared readiness checks."""
+from __future__ import annotations
+
+from datetime import datetime, timedelta
+import re
+from uuid import uuid4
+
+from .business_date_policy import BusinessDatePolicy, assert_business_dates_writable
+from .business_day_repository import BusinessDayRepository
+from .database import begin_read, connect, now_text
+from .financial_fact_repository import FinancialFactRepository
+from .financial_rules import GENERATED_FINANCIAL_RULE_VERSION, TARGET_FINANCIAL_RULE_VERSION
+from .file_utils import business_date_text
+from .revision_service import RevisionConflictError, RevisionService
+from .settlement_calculator import FinancialValidationError, calculate_settlement, canonical_facts, decimal_text
+from .station_settings_service import StationSettingsService
+from .station_write_service import begin_station_write
+
+
+class FinancialFactService:
+    def __init__(self, connection_factory=None, now=None):
+        self.connection_factory = connection_factory or connect
+        self.now = now or now_text
+        self.revisions = RevisionService(self.connection_factory, self.now)
+
+    @staticmethod
+    def _reason(reason):
+        reason = str(reason or '').strip()
+        if not reason or len(reason) > 500:
+            raise FinancialValidationError('维护财务事实必须填写原因，且不超过500字。')
+        return reason
+
+    @staticmethod
+    def _revision(before, expected):
+        if expected is None:
+            raise FinancialValidationError('维护接口必须提供修订号。')
+        if expected != before['revision']:
+            raise RevisionConflictError('事实已被其他窗口修改，请刷新；保留你的未保存内容。', current_revision=before['revision'], current_value=before)
+
+    def view(self, station, day):
+        day = business_date_text(day)
+        with self.connection_factory() as connection:
+            begin_read(connection)
+            repo = FinancialFactRepository(connection)
+            day_id = repo.day(station, day)
+            facts = repo.facts(day_id)
+            channels = repo.channels(station)
+            refunds = repo.refunds(day_id)
+            calculated = calculate_settlement(facts['data'], refunds, {r['channel_id']:r for r in channels}, order_count=repo.order_count(day_id))
+            source_revision = repo.source_revision()
+        return {'station_name':station, 'business_date':day, **facts, 'channels':channels, 'refunds':refunds,
+                'mutation_permissions':BusinessDatePolicy().permissions(day), 'settlement':calculated,
+                'source_revision':source_revision}
+
+    def readiness(self, station, day):
+        view = self.view(station, day)
+        result = view['settlement']
+        enabled = GENERATED_FINANCIAL_RULE_VERSION == TARGET_FINANCIAL_RULE_VERSION
+        missing = list(result['missing_items'])
+        if not enabled:
+            missing.append({'code':'financial_rule_not_enabled', 'message':'新版正式口径尚未启用；当前旧订单报表仅供参考。'})
+        return {'station_name':station, 'business_date':view['business_date'], **result,
+                'financial_inputs_complete':result['can_generate'], 'can_generate':result['can_generate'] and enabled,
+                'missing_items':missing,
+                'generated_financial_rule_version':GENERATED_FINANCIAL_RULE_VERSION,
+                'source_revision':view['source_revision'], 'financial_revision':view['revision'],
+                'message':('数据缺失，无法进入下一步骤' if not result['can_generate'] else '' if enabled else '新版正式口径尚未启用；当前可查看参考预览。'),
+                'reference_label':'旧订单口径仅供参考',
+                'sources':{'facts':view['revision'], 'refunds':{r['event_key']:r['revision'] for r in view['refunds']}}}
+
+    def save(self, station, day, data, expected_revision, reason):
+        day = business_date_text(day)
+        data = canonical_facts(data)
+        reason = self._reason(reason)
+        with self.connection_factory() as connection:
+            begin_station_write(connection, station)
+            assert_business_dates_writable(connection, station, [day])
+            repo = FinancialFactRepository(connection)
+            day_id = repo.day(station, day)
+            before = repo.facts(day_id)
+            self._revision(before, expected_revision)
+            channels = {r['channel_id']:r for r in repo.channels(station)}
+            for row in data['settlements']:
+                if row['channel_id'] not in channels:
+                    raise FinancialValidationError('请选择已登记渠道；未知来源应归其他／待核对。')
+                if not channels[row['channel_id']]['active'] and not any(r['channel_id'] == row['channel_id'] for r in (before['data'] or {}).get('settlements', [])):
+                    raise FinancialValidationError('已停用渠道不能新增交易；历史渠道身份保留。')
+            day_id = BusinessDayRepository(connection).ensure_day(station,day,self.now())
+            revision = before['revision'] + 1
+            repo.save_facts(day_id,data,revision,self.now())
+            self.revisions.append_fact_in_connection(connection,station,day,'financial_facts','daily','updated' if before['data'] else 'created',
+                {'before':before['data'], 'after':data},source_id=data['source'],reason=reason,revision=revision)
+        return self.view(station,day)
+
+    def channels(self, station):
+        with self.connection_factory() as connection:
+            return {'station_name':station, 'channels':FinancialFactRepository(connection).channels(station)}
+
+    def save_channel(self, station, channel_id, data, expected_revision, reason):
+        reason = self._reason(reason)
+        if not re.fullmatch(r'[a-zA-Z0-9_-]{1,64}', channel_id):
+            raise FinancialValidationError('渠道编号必须是1至64位字母、数字、下划线或短横线。')
+        kind = data.get('kind')
+        label = str(data.get('label') or '').strip()
+        keywords = data.get('keywords', [])
+        order = data.get('display_order')
+        if not label or len(label) > 100 or kind not in ('receipt','member','other') or type(data.get('active')) is not bool or type(order) is not int or order < 0 or order > 10000 or not isinstance(keywords,list) or any(not isinstance(k,str) or not k.strip() for k in keywords):
+            raise FinancialValidationError('渠道名称、资金类型、排序、启用状态或关键词格式不正确。')
+        clean = {'label':label, 'kind':kind, 'active':data['active'], 'display_order':order, 'keywords':sorted(set(k.strip() for k in keywords))}
+        with self.connection_factory() as connection:
+            begin_station_write(connection,station)
+            repo = FinancialFactRepository(connection)
+            channels = repo.channels(station)
+            before = next((r for r in channels if r['channel_id']==channel_id),None)
+            self._revision(before or {'revision':0},expected_revision)
+            if before and before['kind'] != kind:
+                raise FinancialValidationError('渠道资金类型不可更改；请登记新渠道编号以保留历史口径。')
+            if any(set(clean['keywords']) & set(r['keywords']) for r in channels if r['channel_id']!=channel_id and r['active'] and clean['active']):
+                raise FinancialValidationError('启用渠道的关键词不能重复映射。')
+            revision = (before or {'revision':0})['revision']+1
+            repo.save_channel(station,channel_id,clean,revision)
+            self.revisions.append_fact_in_connection(connection,station,'0001-01-01','settlement_channel',channel_id,'updated' if before else 'created',
+                                                     {'before':before, 'after':clean},reason=reason,revision=revision)
+        return self.channels(station)
+
+    def map_channel(self, station, source):
+        matches = [r for r in self.channels(station)['channels'] if r['active'] and any(k in source for k in r['keywords'])]
+        return matches[0]['channel_id'] if len(matches)==1 else 'other'
+
+    def save_refund(self, station, day, data, expected_revision, reason, *, event_key=None):
+        """Missing event identity stays pending; manual confirmation requires reason."""
+        reason = self._reason(reason)
+        day = business_date_text(day)
+        source = str(data.get('source') or '').strip()
+        source_id = str(data.get('source_event_id') or '').strip() or None
+        amount = decimal_text(data.get('amount'),'实际退款金额',optional=True)
+        timestamp = data.get('refunded_at') or None
+        if timestamp:
+            try:
+                moment = datetime.strptime(timestamp, '%Y-%m-%d %H:%M:%S')
+            except (ValueError,TypeError) as exc:
+                raise FinancialValidationError('实际退款时间需使用YYYY-MM-DD HH:MM:SS。') from exc
+            settings = StationSettingsService(self.connection_factory).configuration_snapshot_for_station(station,timestamp)['settings']
+            hours, minutes = map(int, settings['business_day_boundary'].split(':'))
+            actual_day = (moment - timedelta(hours=hours,minutes=minutes)).date().isoformat()
+            if day != actual_day:
+                raise FinancialValidationError(f'退款按实际时间及站点切点应归入{actual_day}，不能归入原消费日。')
+        if not source:
+            raise FinancialValidationError('退款必须记录来源。')
+        channel_id = str(data.get('channel_id') or '').strip() or None
+        original_id = data.get('original_order_record_id')
+        if original_id is not None and (type(original_id) is not int or original_id <= 0):
+            raise FinancialValidationError('原订单记录编号不正确。')
+        manually_confirmed = data.get('manually_confirmed') is True
+        original_fact_source = str(data.get('original_fact_source') or '').strip()
+        status = 'confirmed' if timestamp and amount is not None and channel_id and original_id and original_fact_source and (source_id or manually_confirmed) else 'pending_confirmation'
+        clean = {'source':source,'source_event_id':source_id, 'original_order_record_id':original_id,
+                 'refunded_at':timestamp, 'amount':amount, 'channel_id':channel_id, 'original_fact_source':original_fact_source, 'status':status}
+        with self.connection_factory() as connection:
+            begin_station_write(connection,station)
+            repo = FinancialFactRepository(connection)
+            before = repo.refund(station,event_key) if event_key else None
+            if event_key and before is None:
+                raise FinancialValidationError('没有找到当前站点的退款事件。')
+            if source_id:
+                existing = repo.refund_by_source(station,source,source_id)
+                for event in existing:
+                    if not event_key or event['event_key'] != event_key:
+                        if all(event.get(k)==v for k,v in clean.items()) and event['business_date']==day:
+                            return {'event_key':event['event_key'],'revision':event['revision'],'duplicate':True,'business_date':day}
+                        raise FinancialValidationError('来源退款流水号已存在且内容不一致，请按原事件修订，不能重复记账。')
+            assert_business_dates_writable(connection,station,[day]+([before['business_date']] if before else []))
+            self._revision(before or {'revision':0},expected_revision)
+            if original_id and not repo.order(station,original_id):
+                raise FinancialValidationError('原订单缺失或属于其他站点；不能从订单最终状态推造原消费事实。')
+            channels = {r['channel_id']:r for r in repo.channels(station)}
+            if channel_id and (channel_id not in channels or channels[channel_id]['kind']!='receipt'):
+                raise FinancialValidationError('实际资金退款必须选择已登记资金渠道。')
+            event_key = event_key or uuid4().hex
+            day_id = BusinessDayRepository(connection).ensure_day(station,day,self.now())
+            revision = (before or {'revision':0})['revision']+1
+            repo.save_refund(station,event_key,day_id,clean,revision,self.now())
+            for audit_day in sorted({day, (before or {}).get('business_date',day)}):
+                self.revisions.append_fact_in_connection(connection,station,audit_day,'refund_event',event_key,'updated' if before else 'created',
+                    {'before':before,'after':clean},source_id=source_id or source,reason=reason)
+        return {'event_key':event_key,'revision':revision,'duplicate':False,'business_date':day,'data':clean}

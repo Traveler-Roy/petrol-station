@@ -1,4 +1,5 @@
 from pathlib import Path
+import sqlite3
 
 import pandas as pd
 import pytest
@@ -64,6 +65,9 @@ def test_full_backup_validation_rejects_same_size_tampering(tmp_path):
 
 
 def test_full_backup_retries_when_source_revision_changes(tmp_path, monkeypatch):
+    from datetime import date
+    from petrol_station_app.business_date_policy import BusinessDatePolicy
+    monkeypatch.setattr(BusinessDatePolicy, '__init__', lambda self, today=None: setattr(self, 'today', today or (lambda: date(2026, 8, 1))))
     _seed()
     real_backup = backup_service._database_backup
     calls = 0
@@ -100,3 +104,55 @@ def test_full_backup_endpoint_creates_a_valid_default_recovery_point():
     assert payload["file_count"] >= 3
     assert backup.parent == paths.backups_dir() / "full"
     assert backup_service.validate_full_backup(backup)["valid"] is True
+
+
+def _downgrade_marker():
+    from petrol_station_app.migrations import CURRENT_SCHEMA_VERSION
+    with sqlite3.connect(paths.database_path()) as connection:
+        connection.execute("DELETE FROM schema_migrations WHERE version = ?", (CURRENT_SCHEMA_VERSION,))
+    database.invalidate_database_initialization()
+
+
+def test_startup_upgrade_preserves_original_files_and_old_schema():
+    from petrol_station_app import migrations
+    source, report = _seed()
+    manifest = report.parent / "manifest.json"
+    manifest.write_text('{"legacy": true}', encoding="utf-8")
+    _downgrade_marker()
+    database.init_database()
+    backups = list((paths.backups_dir() / "full").glob("pre_upgrade_*"))
+    assert len(backups) == 1
+    result = backup_service.validate_full_backup(backups[0])
+    assert result["schema_version"] == migrations.CURRENT_SCHEMA_VERSION - 1
+    for original in (source, report, manifest):
+        assert (backups[0] / original.relative_to(paths.application_root())).read_bytes() == original.read_bytes()
+    database.init_database()
+    assert len(list((paths.backups_dir() / "full").glob("pre_upgrade_*"))) == 1
+
+
+def test_missing_source_aborts_upgrade_without_touching_database():
+    from petrol_station_app import migrations
+    source, _ = _seed()
+    source.unlink()
+    _downgrade_marker()
+    original = paths.database_path().read_bytes()
+    with pytest.raises(migrations.MigrationError, match="完整恢复点创建失败"):
+        database.init_database()
+    assert paths.database_path().read_bytes() == original
+    assert not list((paths.backups_dir() / "full").iterdir())
+
+
+def test_failed_migration_retains_complete_recovery_point(monkeypatch):
+    from petrol_station_app import migrations
+    source, _ = _seed()
+    _downgrade_marker()
+    original = paths.database_path().read_bytes()
+    monkeypatch.setattr(migrations, "MIGRATIONS", [
+        (migrations.CURRENT_SCHEMA_VERSION, "broken", "INSERT INTO missing_table VALUES (1)")
+    ])
+    with pytest.raises(migrations.MigrationError):
+        database.init_database()
+    assert paths.database_path().read_bytes() == original
+    backup = next((paths.backups_dir() / "full").glob("pre_upgrade_*"))
+    assert backup_service.validate_full_backup(backup)["valid"]
+    assert (backup / source.relative_to(paths.application_root())).exists()

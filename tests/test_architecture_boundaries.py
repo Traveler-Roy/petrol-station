@@ -563,6 +563,14 @@ _API_ROUTE_BASELINE = (
     ("/api/dashboard/days", "GET", "dashboard_days"),
     ("/api/dashboard/day/{business_date}", "GET", "dashboard_day"),
     ("/api/business-days/{business_date}/report-preview", "GET", "get_report_preview"),
+    ("/api/business-days/{business_date}/mutation-permissions", "GET", "get_business_day_mutation_permissions"),
+    ("/api/business-days/{business_date}/report-readiness", "GET", "get_report_readiness"),
+    ("/api/business-days/{business_date}/financial-facts", "GET", "get_financial_facts"),
+    ("/api/business-days/{business_date}/financial-facts", "PUT", "put_financial_facts"),
+    ("/api/settlement-channels", "GET", "get_settlement_channels"),
+    ("/api/settlement-channels/{channel_id}", "PUT", "put_settlement_channel"),
+    ("/api/business-days/{business_date}/refund-events", "POST", "create_refund_event"),
+    ("/api/business-days/{business_date}/refund-events/{event_key}", "PUT", "update_refund_event"),
     ("/api/reports/generate", "POST", "generate_report_files"),
     ("/api/reports/download/{upload_id}/{filename}", "GET", "download_report"),
     ("/api/reports/file/{batch_id}/{filename}", "GET", "download_report_file"),
@@ -574,6 +582,9 @@ _API_ROUTE_BASELINE = (
     ("/api/analytics/customers", "GET", "analytics_v2_customers"),
     ("/api/analytics/customers/{customer_id:path}", "GET", "analytics_v2_customer_detail"),
     ("/api/analytics/customers/{customer_id:path}/followups", "POST", "create_customer_followup"),
+    ("/api/customer-identities/pending", "GET", "pending_customer_identities"),
+    ("/api/customer-identities/followups/{followup_id}/link", "POST", "link_customer_followup"),
+    ("/api/customer-identities/{customer_key}/flags", "PUT", "update_customer_identity_flags"),
 )
 
 

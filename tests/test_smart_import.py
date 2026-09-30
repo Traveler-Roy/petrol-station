@@ -150,7 +150,10 @@ def test_smart_import_discloses_invalid_rows_and_requires_exclusion_confirmation
     assert exclusion["reason"] == "用户确认排除已展示的异常订单行"
 
 
-def test_smart_import_conflict_requires_second_reasoned_confirmation_and_retains_preview():
+def test_smart_import_conflict_requires_second_reasoned_confirmation_and_retains_preview(monkeypatch):
+    from petrol_station_app.business_date_policy import BusinessDatePolicy
+    from datetime import date
+    monkeypatch.setattr(BusinessDatePolicy, "__init__", lambda self, today=None: setattr(self, "today", today or (lambda: date(2026, 7, 23))))
     station = f"受控替换-{uuid4().hex}"
     provision_station(station)
     original = client.post(
@@ -171,9 +174,9 @@ def test_smart_import_conflict_requires_second_reasoned_confirmation_and_retains
         "/api/smart-import/commit",
         json={"preview_id": changed["preview_id"], "selections": selection},
     )
-    assert first.status_code == 200
-    assert first.json()["replacement_required"] is True
-    assert first.json()["files"][0]["status"] == "conflict"
+    assert first.status_code == 409
+    assert first.json()["detail"]["replacement_required"] is True
+    assert first.json()["detail"]["files"][0]["status"] == "conflict"
     assert (previews_dir() / changed["preview_id"]).exists()
 
     missing_confirmation = client.post(
@@ -320,7 +323,10 @@ def test_smart_import_preview_skips_unknown_and_batch_duplicate_without_blocking
     assert [item["kind"] for item in items] == ["order", "duplicate", "unknown"]
 
 
-def test_smart_import_reference_requires_selected_existing_business_day():
+def test_smart_import_reference_requires_selected_existing_business_day(monkeypatch):
+    from petrol_station_app.business_date_policy import BusinessDatePolicy
+    from datetime import date
+    monkeypatch.setattr(BusinessDatePolicy, "__init__", lambda self, today=None: setattr(self, "today", today or (lambda: date(2026, 7, 22))))
     station = f"智能导入参考-{uuid4().hex}"
     provision_station(station)
     order = client.post(
@@ -575,7 +581,7 @@ def test_smart_import_commit_rejects_expired_preview_and_removes_its_directory()
     assert OrderRecordQueryService().load_business_day_workbook(station, "2026-07-20") is None
 
 
-def test_smart_import_commits_valid_order_when_selected_reference_has_no_date():
+def test_smart_import_rolls_back_order_when_selected_reference_has_no_date():
     station = f"智能导入部分成功-{uuid4().hex}"
     provision_station(station)
     with (FIXTURES / "sales_daily.xls").open("rb") as source:
@@ -587,10 +593,10 @@ def test_smart_import_commits_valid_order_when_selected_reference_has_no_date():
             ],
         ).json()
     response = client.post("/api/smart-import/commit", json={"preview_id": preview["preview_id"], "selections": [{"file_id": item["id"]} for item in preview["files"]]})
-    assert response.status_code == 200
-    assert response.json()["imported_count"] == 1
-    assert any(item["kind"] == "reference" and item["status"] == "skipped" for item in response.json()["files"])
-    assert OrderRecordQueryService().load_business_day_workbook(station, "2026-07-19") is not None
+    assert response.status_code == 409
+    assert response.json()["detail"]["code"] == "batch_import_rolled_back"
+    assert OrderRecordQueryService().load_business_day_workbook(station, "2026-07-19") is None
+    assert load_preview(preview["preview_id"])[1]["station"] == station
 
 
 def test_smart_import_rejects_batch_with_only_reference_without_date_before_writing():
@@ -618,3 +624,52 @@ def test_smart_import_cancel_preview_removes_only_the_selected_preview_directory
     invalid = client.delete("/api/smart-import/previews/not-a-uuid")
     assert invalid.status_code == 422
     assert second_dir.exists()
+
+
+def test_atomic_smart_import_rolls_back_first_file_when_second_file_fails(monkeypatch):
+    from petrol_station_app import database
+    from petrol_station_app.shift_report_import_service import ShiftReportImportService
+    station = f'整批回滚-{uuid4().hex}'
+    provision_station(station)
+    with (FIXTURES / 'shift_report_2026-06-25.xlsx').open('rb') as shift:
+        preview = client.post('/api/smart-import/preview', data={'station': station}, files=[
+            ('files', ('订单.xlsx', _order_bytes('2026-06-25'), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')),
+            ('files', ('班报.xlsx', shift, 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')),
+        ]).json()
+    assert [item['kind'] for item in preview['files']] == ['order', 'shift_report']
+    def fail(*args, **kwargs):
+        raise ValueError('模拟第二份班报保存失败')
+    monkeypatch.setattr(ShiftReportImportService, 'record', fail)
+    response = client.post('/api/smart-import/commit', json={
+        'preview_id': preview['preview_id'], 'selections': [{'file_id': item['id']} for item in preview['files']],
+    })
+    assert response.status_code == 409
+    assert response.json()['detail']['code'] == 'batch_import_rolled_back'
+    assert OrderRecordQueryService().load_business_day_workbook(station, '2026-06-25') is None
+    with database.connect() as connection:
+        assert connection.execute('SELECT COUNT(*) FROM order_import_batches WHERE station_name=?', (station,)).fetchone()[0] == 0
+        assert connection.execute('SELECT COUNT(*) FROM shift_report_imports WHERE station_name=?', (station,)).fetchone()[0] == 0
+    root, manifest = load_preview(preview['preview_id'])
+    assert manifest['station'] == station
+    assert root.exists()
+    monkeypatch.undo()
+    retry = client.post('/api/smart-import/commit', json={
+        'preview_id': preview['preview_id'], 'selections': [{'file_id': item['id']} for item in preview['files']],
+    })
+    assert retry.status_code == 200, retry.text
+    assert retry.json()['imported_count'] == 2
+
+
+def test_atomic_smart_import_keeps_preview_when_staged_supplement_is_invalid():
+    station = f'补录整批回滚-{uuid4().hex}'
+    provision_station(station)
+    preview = client.post('/api/smart-import/preview', data={'station': station}, files=[
+        ('files', ('订单.xlsx', _order_bytes('2026-07-19'), 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')),
+    ]).json()
+    response = client.post('/api/smart-import/commit', json={
+        'preview_id': preview['preview_id'], 'selections': [{'file_id': preview['files'][0]['id']}],
+        'manual_supplements': [{'business_date': '2026-07-19', 'category': 'unsupported', 'data': {}}],
+    })
+    assert response.status_code == 409
+    assert OrderRecordQueryService().load_business_day_workbook(station, '2026-07-19') is None
+    assert load_preview(preview['preview_id'])[1]['station'] == station

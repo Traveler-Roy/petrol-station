@@ -89,10 +89,10 @@ export const PetrolAnalyticsUI = (function attachAnalyticsUI(root) {
   }
   function adjacentCustomerId(items, selectedCustomerId, direction) {
     if (!items || !items.length) return "";
-    var current = items.findIndex(function find(item) { return String(item.customer_id) === String(selectedCustomerId || ""); });
+    var current = items.findIndex(function find(item) { return String(item.customer_key || item.customer_id) === String(selectedCustomerId || ""); });
     if (current < 0) current = 0;
     var next = Math.min(items.length - 1, Math.max(0, current + (direction < 0 ? -1 : 1)));
-    return String(items[next].customer_id || "");
+    return String(items[next].customer_key || items[next].customer_id || "");
   }
   return {
     ACTIONS: ACTIONS, DASHBOARD_TABS: DASHBOARD_TABS, createState: createState, actionLabel: actionLabel,

@@ -218,7 +218,7 @@ export function renderSmartImportResults(payload) {
   const resultModel = {
     items: (payload.files || []).map((item, index) => {
       const message = (item.messages || []).join("；");
-      const statusText = item.status === "imported" ? "已导入" : (item.status === "conflict" ? "发现订单冲突，尚未替换" : "已跳过");
+      const statusText = item.status === "imported" ? "已导入" : (item.status === "conflict" ? "发现订单冲突，尚未替换" : (item.status === "rolled_back" ? "整批回滚，尚未保存" : "已跳过"));
       return { key: `${item.id || item.filename || "file"}-${index}`, className: item.status === "imported" ? "smart-import-result-success" : "smart-import-result-skip", text: `${item.filename || "文件"}：${statusText}${message ? `（${message}）` : ""}` };
     }),
     conflict: conflictItems.length ? {
@@ -307,6 +307,19 @@ export async function commitSmartImportPreview() {
     showToast(messageType, message);
     logOperation("智能导入", message);
     if (payload.replacement_required) updateSmartImportConfirmState();
+  } catch (error) {
+    const detail = error && error.detail;
+    if (detail && detail.code === "batch_import_rolled_back" && detail.replacement_required && owner.isCurrent(commit.station, commit.token)) {
+      updateSmartImportPreviewResults(detail);
+      renderSmartImportResults(detail);
+      owner.markCommitted(true);
+      const message = "整批导入已回滚。请核对冲突影响、填写原因后再次确认。";
+      setMessage("warning", message);
+      showToast("warning", message);
+      updateSmartImportConfirmState();
+      return;
+    }
+    throw error;
   } finally {
     owner.finishCommit(commit.token);
     setSmartImportCommittingState(false);

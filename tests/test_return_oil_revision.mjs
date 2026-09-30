@@ -44,6 +44,7 @@ function buildHarness() {
   const server = { revisions: {} };
   let station = "甲站";
   const window = {
+    setInterval() { return 1; }, clearInterval() {},
     addEventListener(type, fn) { (listeners[type] ||= []).push(fn); },
     removeEventListener() {},
     confirm: () => true,
@@ -81,6 +82,7 @@ function buildHarness() {
     createElement: () => ({ style: { setProperty() {} }, classList: { add() {}, remove() {}, toggle() {} }, setAttribute() {}, append() {}, appendChild() {} }),
   };
   const context = {
+    FinancialFactEditor: {},
     window,
     document: documentStub,
     console,

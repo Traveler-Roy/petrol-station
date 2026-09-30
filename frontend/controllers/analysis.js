@@ -550,10 +550,10 @@ export function renderAnalyticsCustomers(payload) {
   analysisState.customersStatus = summary.available === false ? `${viewLabel} · 暂不可判断` : `${viewLabel} · 推荐 ${items.length} 位${total > items.length ? `（候选 ${total} 位）` : ""}`;
   const listModel = {
     items: items.map((item) => ({
-      customerId: item.customer_id,
-      selected: analyticsV2.selectedCustomerId === item.customer_id,
+      customerId: item.customer_key || item.customer_id,
+      selected: analyticsV2.selectedCustomerId === (item.customer_key || item.customer_id),
       identity: item.customer_id || "未命名客户",
-      plate: item.plate || "车牌未记录",
+      phone: maskCustomerPhone(item.phone) || "手机号未记录",
       tags: (item.fact_tag_labels || []).slice(0, 2).join(" · ") || item.rfm_segment_label || "分群待判断",
       lastVisit: `最近到站 ${item.last_business_date || "—"}`,
       total: `累计 ${Number(item.orders || 0)} 次 · ${money.format(Number(item.fuel_paid_amount || 0))} 元`,
@@ -581,7 +581,7 @@ export function loadAnalyticsCustomers() {
       }
       let selectedDefaultCustomer = false;
       if (items.length && !analyticsV2.selectedCustomerId) {
-        PetrolAnalyticsUI.selectCustomer(analyticsV2, items[0].customer_id);
+        PetrolAnalyticsUI.selectCustomer(analyticsV2, items[0].customer_key || items[0].customer_id);
         analyticsV2.mobileDetailOpen = false;
         selectedDefaultCustomer = true;
       }
@@ -601,11 +601,11 @@ export function renderCustomerLookupRows(target, items, emptyMessage, onSelect) 
     emptyMessage,
     onSelect: selectable ? onSelect : null,
     items: (Array.isArray(items) ? items : []).map((item, index) => ({
-      key: `${item.customer_id || item.phone || "customer"}-${index}`,
-      customerId: item.customer_id || "",
+      key: `${item.customer_key || item.customer_id || item.phone || "customer"}-${index}`,
+      customerId: item.customer_key || item.customer_id || "",
       selectable: selectable && Boolean(item.customer_id),
       identity: item.customer_id || maskCustomerPhone(item.phone) || "未命名客户",
-      contact: `${maskCustomerPhone(item.phone) || "手机号未记录"}${item.plate ? ` · ${item.plate}` : ""}`,
+      contact: maskCustomerPhone(item.phone) || "手机号未记录",
       facts: `最近到站 ${item.last_business_date || "—"} · 累计 ${Number(item.orders || 0)} 次 · ${money.format(Number(item.fuel_paid_amount || 0))} 元`,
     })),
   };
@@ -802,8 +802,8 @@ export function loadAnalyticsCustomerDetail(customerId) {
   return fetchJson(`/api/analytics/customers/${encodeURIComponent(customerId)}${query}`, scope.options)
     .then((payload) => {
       if (!PetrolAnalyticsUI.isCurrentRequest(analyticsV2, "detail", scope.token)) return;
-      if (payload.customer_id !== analyticsV2.selectedCustomerId) return;
-      PetrolAnalyticsUI.markCustomerViewed(analyticsV2, payload.customer_id);
+      if ((payload.customer_key || payload.customer_id) !== analyticsV2.selectedCustomerId) return;
+      PetrolAnalyticsUI.markCustomerViewed(analyticsV2, payload.customer_key || payload.customer_id);
       renderAnalyticsCustomerDetail(payload);
       if (analysisState.analyticsCustomersPayload) renderAnalyticsCustomers(analysisState.analyticsCustomersPayload);
     })
@@ -852,6 +852,7 @@ export function resetAnalyticsForStationSwitch() {
 }
 
 Object.assign(analysisActions, {
+  reloadCustomers: loadCustomerAnalysisView,
   showAnalyticsDashboardTab, openCustomerLookup, closeCustomerLookup, loadCustomerLookup,
   loadCustomerPlatformAccounts, closeCustomerPlatformAccounts, closeCustomerOperationDialog, saveCustomerOperation,
   moveCustomer(event) {

@@ -12,6 +12,7 @@ from dataclasses import asdict
 from typing import Any
 
 from .analytics import build_dashboard_summary
+from .business_date_policy import BusinessDatePolicy
 from .manual_supplement_query_service import (
     ManualSupplementQueryService,
     ManualSupplementWriteService,
@@ -379,6 +380,7 @@ class ManualSupplementService:
         return {
             "business_date": business_date,
             "supplements": supplements,
+            "mutation_permissions": BusinessDatePolicy().permissions(business_date),
             "supplement_requirements": requirements,
             "payment_preview": payment_preview,
         }

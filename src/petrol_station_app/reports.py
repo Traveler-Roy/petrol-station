@@ -229,8 +229,42 @@ def _write_payment_report(order_workbook: OrderWorkbook, shift_input: dict[str, 
 
     wb = Workbook()
     ws = wb.active
-    ws.title = "收款明细"
+    ws.title = "客户收款对照"
     station_name = str(shift_input.get("station_name") or "盈曦建北加油站")
+    customer_block = model["customer_block"]
+    ws.merge_cells(start_row=1, start_column=1, end_row=1, end_column=20)
+    ws.cell(1, 1, f"{date}{station_name}班结收款明细")
+    ws.cell(1, 1).fill = SECTION_FILL
+    ws.cell(1, 1).font = SECTION_FONT
+    ws.row_dimensions[1].height = 32
+    for col in (1, 2, 3):
+        ws.merge_cells(start_row=2, start_column=col, end_row=3, end_column=col)
+        ws.cell(2, col, customer_block["headers"][col - 1])
+    ws.merge_cells(start_row=2, start_column=4, end_row=2, end_column=18)
+    ws.cell(2, 4, "实收金额")
+    for col in range(4, 21):
+        ws.cell(3, col, customer_block["headers"][col - 1])
+    _style_table(ws, 2, 8, 1, 20)
+    for row_index, cells in enumerate(customer_block["rows"] + [customer_block["total_row"]], 4):
+        for col, cell in enumerate(cells, 1):
+            ws.cell(row_index, col, cell["value"])
+            if col == 2:
+                ws.cell(row_index, col).number_format = VOLUME_FORMAT
+            elif 3 <= col <= 19:
+                ws.cell(row_index, col).number_format = MONEY_FORMAT
+            if cell.get("editable"):
+                ws.cell(row_index, col).fill = INPUT_FILL
+    for cell in ws[7]:
+        cell.fill = TOTAL_FILL
+        cell.font = HEADER_FONT
+    ws.merge_cells(start_row=9, start_column=1, end_row=9, end_column=20)
+    ws.cell(9, 1, "销售数量采用班报泵码净销量；应收金额采用订单口径。现金等渠道可在报表工作台修订，差额=应收金额−实收金额。")
+    ws.cell(9, 1).alignment = Alignment(wrap_text=True, vertical="center")
+    ws.row_dimensions[9].height = 32
+    _set_widths(ws, {"A": 16, "B": 14, "C": 15, "D": 13, "E": 18, "F": 13, "G": 13, "H": 13, "I": 13, "J": 20, "K": 12, "L": 12, "M": 12, "N": 12, "O": 12, "P": 15, "Q": 19, "R": 14, "S": 16, "T": 40})
+    _finish_sheet(ws)
+
+    ws = wb.create_sheet("收款明细")
     table_width = len(split_block["headers"])
     _title(ws, f"{date} {station_name}班结收款明细", table_width)
 
@@ -515,8 +549,12 @@ def _write_shift_report(order_workbook: OrderWorkbook, shift_input: dict[str, An
 
 def generate_reports(order_workbook: OrderWorkbook, shift_input: dict[str, Any], output_dir: str | Path) -> dict[str, Path]:
     target_dir = Path(output_dir)
-    return {
+    generated = {
         "sales_daily": _write_sales_report(order_workbook, shift_input, target_dir),
         "payment_detail": _write_payment_report(order_workbook, shift_input, target_dir),
         "shift_handover": _write_shift_report(order_workbook, shift_input, target_dir),
     }
+    if shift_input.get('financial_snapshot'):
+        for path in generated.values():
+            excel_renderer.append_financial_snapshot(path, shift_input['financial_snapshot'])
+    return generated

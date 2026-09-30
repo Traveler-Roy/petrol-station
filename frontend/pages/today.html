@@ -3,7 +3,9 @@
             <div><p id="today-business-date">{{ today.dateLabel }}</p><h1 id="today-title">完成今天的工作</h1></div>
             <p id="today-completion-status" role="status" aria-live="polite">{{ today.completionStatus }}</p>
           </header>
+          <p v-if="today.latestBusinessDayPayload?.mutation_permissions?.can_modify === false" class="dashboard-status-text warning" role="status">该业务日只读。可修改范围：{{ today.latestBusinessDayPayload.mutation_permissions.allowed_from }} 至 {{ today.latestBusinessDayPayload.mutation_permissions.allowed_to }}；仍可查询、下载和按已保存资料重新生成。</p>
           <p v-if="today.message" id="upload-result" :class="['dashboard-status-text', today.messageType]" role="status">{{ today.message }}</p>
+          <details v-if="today.latestBusinessDayPayload?.report_readiness?.can_generate === false" class="preview-notice"><summary>{{ today.latestBusinessDayPayload.report_readiness.message }}</summary><ul><li v-for="(item,index) in today.latestBusinessDayPayload.report_readiness.missing_items" :key="index">{{ item.message }}</li></ul><p v-if="!today.latestBusinessDayPayload.report_readiness.financial_inputs_complete">请打开班结录入或报表预览，填写并确认泵码、挂牌价与收款事实。</p></details>
           <ol id="workflow-steps" class="workflow-steps" aria-label="今日工作进度" :hidden="!today.workflowVisible"><WorkflowProgress /></ol>
           <section id="workflow-current-task" class="workflow-current-task" :hidden="!today.workflowVisible"><WorkflowTask /></section>
           <aside id="workflow-context" class="workflow-context" aria-label="已完成步骤摘要" :hidden="!today.workflowVisible || today.workflowStep !== 2"><h2>已导入的订单文件</h2><p>{{ today.orderFilename }}</p></aside>

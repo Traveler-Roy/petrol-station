@@ -5,6 +5,7 @@ import sqlite3
 from typing import Any, Callable
 
 from .database import connect
+from .business_date_policy import BusinessDatePolicy
 from .file_utils import business_date_text
 
 
@@ -116,6 +117,7 @@ class BusinessDayQueryService:
         return {
             "status": str(row["status"]) if row else "open",
             "shift_report_mode": str(row["shift_report_mode"]) if row else "pending",
+            "mutation_permissions": BusinessDatePolicy().permissions(business_date_text(business_date)),
         }
 
     def days_with_orders(self, station_name: str, limit: int) -> list[dict[str, Any]]:

@@ -7,7 +7,8 @@ from typing import Any, Callable
 from .business_day_repository import BusinessDayRepository
 from .business_days import business_date_for
 from .customer_metrics_service import CustomerMetricsService
-from .database import connect, now_text
+from .business_date_policy import assert_business_dates_writable
+from .database import connect, now_text, begin_immediate
 from .file_utils import business_date_text
 from .operation_log_repository import OperationLogRepository
 
@@ -112,12 +113,15 @@ class BusinessDayWorkflowService:
     def skip_shift_report(self, station_name: str, business_date: str) -> dict[str, str]:
         business_date = business_date_text(business_date)
         with self.connection_factory() as connection:
+            if not connection.in_transaction:
+                begin_immediate(connection)
             repository = BusinessDayWorkflowRepository(connection)
             business_day_id = repository.day_id_with_orders(station_name, business_date)
             if business_day_id is None:
                 raise ValueError("该业务日没有可用订单数据，不能跳过班报。")
             if repository.has_shift_report(business_day_id):
                 raise ValueError("该业务日已导入综合班报，无需跳过。")
+            assert_business_dates_writable(connection, station_name, [business_date])
             repository.mark_shift_report_skipped(business_day_id, self.now())
             OperationLogRepository(connection).add(
                 "shift_report_skipped",
@@ -129,6 +133,8 @@ class BusinessDayWorkflowService:
 
     def rebuild_order_business_days(self, station_name: str, boundary: str) -> dict[str, Any]:
         with self.connection_factory() as connection:
+            if not connection.in_transaction:
+                begin_immediate(connection)
             repository = BusinessDayWorkflowRepository(connection)
             batches: dict[str, list[sqlite3.Row]] = {}
             for row in repository.order_rows(station_name):
@@ -168,6 +174,7 @@ class BusinessDayWorkflowService:
 
             moved = [plan for plan in plans if plan["from"] != plan["to"]]
             affected_dates = sorted({value for plan in moved for value in (plan["from"], plan["to"])})
+            assert_business_dates_writable(connection, station_name, affected_dates)
             moves: dict[tuple[str, str], int] = {}
             for plan in moved:
                 key = (plan["from"], plan["to"])

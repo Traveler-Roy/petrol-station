@@ -8,7 +8,8 @@ from uuid import uuid4
 from .business_day_repository import BusinessDayRepository
 from .customer_metrics_service import CustomerMetricsService
 from .station_write_service import begin_station_write
-from .database import connect, now_text
+from .business_date_policy import assert_business_dates_writable
+from .database import connect, now_text, begin_immediate
 from .file_utils import relative_path
 from .operation_log_repository import OperationLogRepository
 from .report_batch_repository import ReportBatchRepository
@@ -77,6 +78,14 @@ class OrderImportWorkflowRepository:
             """,
             (batch_id, station_name),
         )
+
+    def refund_dependencies(self, batch_id: str, station_name: str) -> list[dict]:
+        if not self.connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='refund_events'").fetchone():
+            return []
+        return [dict(row) for row in self.connection.execute('''SELECT f.event_key,d.business_date
+            FROM refund_events f JOIN order_records r ON r.id=f.original_order_record_id
+            JOIN business_days d ON d.id=f.business_day_id
+            WHERE r.import_batch_id=? AND d.station_name=?''',(batch_id,station_name))]
 
     def delete_batch(self, batch_id: str, station_name: str) -> None:
         self.connection.execute(
@@ -207,6 +216,8 @@ class OrderImportWorkflowService:
 
     def delete(self, batch_id: str, station_name: str) -> dict[str, Any] | None:
         with self.connection_factory() as connection:
+            if not connection.in_transaction:
+                begin_immediate(connection)
             repository = OrderImportWorkflowRepository(connection)
             batch = repository.batch(batch_id, station_name)
             if batch is None:
@@ -214,6 +225,10 @@ class OrderImportWorkflowService:
 
             affected = repository.affected_business_days(batch_id, station_name)
             business_dates = [str(row["business_date"]) for row in affected]
+            dependencies = repository.refund_dependencies(batch_id, station_name)
+            assert_business_dates_writable(connection, station_name, business_dates + [r['business_date'] for r in dependencies])
+            if dependencies:
+                raise ValueError('原订单已关联实际退款事件，必须保留原消费事实，不能删除该批次。')
             repository.delete_orders(batch_id, station_name)
             repository.delete_batch(batch_id, station_name)
             remaining_by_date = repository.remaining_orders(station_name, business_dates)
@@ -286,6 +301,8 @@ class OrderImportWorkflowService:
         created_at = self.now()
         results: list[dict[str, Any]] = []
         with self.connection_factory() as connection:
+            if not connection.in_transaction:
+                begin_immediate(connection)
             if require_active_station:
                 begin_station_write(connection, station_name)
             repository = OrderImportWorkflowRepository(connection)
@@ -302,9 +319,9 @@ class OrderImportWorkflowService:
                             "file_duplicate": True,
                         }
                     )
-                operation_logs.add("orders_import_duplicate", f"订单文件已导入：{filename}", "info", self.now())
                 return results
 
+            assert_business_dates_writable(connection, station_name, business_workbooks.keys(), allow_initial=not require_active_station)
             prepared: dict[str, list[tuple[Any, ...]]] = {}
             replacements: dict[str, list[dict[str, Any]]] = {}
             conflicts: list[dict[str, Any]] = []

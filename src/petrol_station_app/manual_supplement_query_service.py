@@ -6,6 +6,7 @@ from typing import Any, Callable
 
 from .business_day_repository import BusinessDayRepository
 from .station_write_service import begin_station_write
+from .business_date_policy import assert_business_dates_writable
 from .database import connect, now_text
 from .file_utils import business_date_text
 from .operation_log_repository import OperationLogRepository
@@ -161,6 +162,7 @@ class ManualSupplementWriteService:
         with self.connection_factory() as connection:
             if self.require_active_station:
                 begin_station_write(connection, station_name)
+            assert_business_dates_writable(connection, station_name, [business_date])
             business_day_id = BusinessDayRepository(connection).ensure_day(station_name, business_date, current)
             repository = ManualSupplementWriteRepository(connection)
             existing = repository.payload_for_category(business_day_id, category_text)
@@ -211,6 +213,7 @@ class ManualSupplementWriteService:
         with self.connection_factory() as connection:
             repository = ManualSupplementWriteRepository(connection)
             existing = repository.existing_for_delete(station_name, business_date, category_text)
+            assert_business_dates_writable(connection, station_name, [business_date])
             deleted = repository.delete(station_name, business_date, category_text)
             if deleted:
                 revision = self.revisions.bump_in_connection(

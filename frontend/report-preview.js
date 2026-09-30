@@ -2,6 +2,7 @@ import { PetrolAppBridge } from "./app-context.js";
 import { PetrolStationAPI } from "./api.js";
 import { computed, nextTick, ref, watch, onBeforeUnmount } from "vue";
 import { TabulatorFull as Tabulator } from "tabulator-tables";
+import { FinancialFactEditor } from './financial-fact-editor.js';
 import "tabulator-tables/dist/css/tabulator.min.css";
 
 
@@ -34,9 +35,11 @@ function formatValue(value, format) {
 }
 
 export const PreviewWorkbench = {
+  components: { FinancialFactEditor },
   props: { todayMode: { type: Boolean, default: false } },
   template: `
-    <div class="preview-shell" :class="{ 'actions-open': actionsOpen, 'today-handover-shell': todayMode }">
+    <div class="preview-shell" :class="{ 'today-handover-shell': todayMode }">
+      <p v-if="readOnly" class="preview-status-message" role="status">该业务日只读；允许修改 {{ payload?.mutation_permissions?.allowed_from }} 至 {{ payload?.mutation_permissions?.allowed_to }}。可查询、下载和按已保存资料重新生成。</p>
       <template v-if="todayMode">
         <header class="today-handover-heading"><span class="analytics-eyebrow">今日工作 · 第 3 步</span><h2>填写班结信息</h2><p>先按油交接班记录填写快报单价明细；订单自动提供车流量。需要时再核对油枪走字、分类收款明细和实体油罐库存。</p></header>
       </template>
@@ -44,6 +47,11 @@ export const PreviewWorkbench = {
         <header class="preview-context-bar">
           <h1>报表预览</h1>
           <span class="preview-data-status" :class="{ warning: error }">● {{ reportStateLabel }}</span>
+          <div class="preview-top-actions" aria-label="报表操作">
+            <button type="button" :disabled="!changes.length || busy || formalActionPending" @click="undoChange(changes[0].key)">撤销上一步修改</button>
+            <button type="button" :disabled="!hasUnsaved || busy || formalActionPending" @click="undoAll">撤销全部修改</button>
+            <button type="button" class="primary" :disabled="!canGenerateFormal || busy || formalActionPending" @click="generateFormal($event)">{{ formalActionPending ? '正在生成…' : '生成报表' }}</button>
+          </div>
         </header>
         <div class="preview-navigation">
           <nav class="preview-tabs" role="tablist" aria-label="报表类型">
@@ -62,8 +70,10 @@ export const PreviewWorkbench = {
         </div>
       </div>
 
-      <div class="preview-body" @click.self="actionsOpen = false">
-        <main class="preview-workspace" @click="actionsOpen = false">
+      <div class="preview-body">
+        <main class="preview-workspace">
+      <FinancialFactEditor v-if="payload && selectedDate" :business-date="selectedDate" :station-name="payload.station_name" @saved="financialFactsSaved" />
+      <div v-if="payload?.report_readiness && !payload.report_readiness.can_generate" class="preview-notice" role="status"><strong>{{ payload.report_readiness.message }}</strong><ul><li v-for="(item,index) in payload.report_readiness.missing_items" :key="index">{{ item.message }}</li></ul><p>下方旧订单报表为参考口径。</p></div>
           <nav v-if="todayMode && activeReportModel" class="today-work-tabs" role="tablist" aria-label="班结录入项目">
             <button v-for="tab in todayWorkflowTabs" :key="tab.key" type="button" role="tab"
               :class="{ active: activeReport === tab.report && activeSection === tab.section }"
@@ -92,24 +102,24 @@ export const PreviewWorkbench = {
                   <strong>快报单价明细</strong>
                   <p>按油交接班记录逐条填写单价档和销量。吨数、增减和车流量由系统计算；这里是当天的正式录入入口。</p>
                 </div>
-                <button type="button" :disabled="busy" @click="addPriceDetailRow">新增价档</button>
+                <button type="button" :disabled="busy || readOnly" @click="addPriceDetailRow">新增价档</button>
               </header>
               <div v-if="priceRows.length" class="today-price-entry-table">
                 <div class="today-price-entry-head"><span>油品</span><span>单价</span><span>今日销量/L</span><span>前日销量/L</span><span>车流量</span><span>吨数/T</span><span></span></div>
                 <div v-for="(row, index) in priceRows" :key="'today-price-' + index" class="today-price-entry-row">
-                  <label><span class="sr-only">油品</span><select v-model="row.oil"><option value="92#">92#</option><option value="95#">95#</option><option value="0#">0#</option></select></label>
-                  <label><span class="sr-only">单价</span><input v-model="row.unit_price" type="number" min="0" step="0.01" inputmode="decimal" placeholder="单价" /></label>
-                  <label><span class="sr-only">今日销量</span><input v-model="row.today_volume" type="number" min="0" step="0.01" inputmode="decimal" placeholder="今日销量" /></label>
-                  <label><span class="sr-only">前日销量</span><input v-model="row.previous_volume" type="number" min="0" step="0.01" inputmode="decimal" placeholder="前日销量" /></label>
+                  <label><span class="sr-only">油品</span><select v-model="row.oil" :disabled="readOnly"><option value="92#">92#</option><option value="95#">95#</option><option value="0#">0#</option></select></label>
+                  <label><span class="sr-only">单价</span><input v-model="row.unit_price" type="number" min="0" step="0.01" inputmode="decimal" placeholder="单价" :disabled="readOnly" /></label>
+                  <label><span class="sr-only">今日销量</span><input v-model="row.today_volume" type="number" min="0" step="0.01" inputmode="decimal" placeholder="今日销量" :disabled="readOnly" /></label>
+                  <label><span class="sr-only">前日销量</span><input v-model="row.previous_volume" type="number" min="0" step="0.01" inputmode="decimal" placeholder="前日销量" :disabled="readOnly" /></label>
                   <output>{{ display(orderTrafficForOil(row.oil), 'count') }}</output>
                   <output>{{ display(priceRowTons(row), 'tons') }}</output>
-                  <button type="button" class="today-price-remove" :aria-label="'删除第 ' + (index + 1) + ' 条价档'" @click="removePriceDetailRow(index)">删除</button>
+                  <button type="button" class="today-price-remove" :aria-label="'删除第 ' + (index + 1) + ' 条价档'" :disabled="readOnly" @click="removePriceDetailRow(index)">删除</button>
                 </div>
               </div>
               <div v-else class="today-price-entry-empty"><strong>尚未录入价档</strong><span>请依据当天油交接班记录新增首条价档。</span></div>
               <div class="today-price-detail-meta">
-                <label>录入人<input v-model="priceDetailRecordedBy" type="text" placeholder="姓名或工号（选填）" /></label>
-                <label>录入依据<input v-model="priceDetailReason" type="text" placeholder="油交接班记录、班结说明（选填）" /></label>
+                <label>录入人<input v-model="priceDetailRecordedBy" type="text" placeholder="姓名或工号（选填）" :disabled="readOnly" /></label>
+                <label>录入依据<input v-model="priceDetailReason" type="text" placeholder="油交接班记录、班结说明（选填）" :disabled="readOnly" /></label>
               </div>
               <section class="today-price-check" aria-label="快报明细销量核对">
                 <header><strong>按油品核对</strong><span>差异只提示，不会自动改写人工班结数据。</span></header>
@@ -118,7 +128,7 @@ export const PreviewWorkbench = {
               </section>
               <footer class="today-price-detail-actions">
                 <span>{{ priceRows.length ? '已填写 ' + priceRows.length + ' 条价档；保存后销售日报会立即使用此口径。' : '新增价档后即可保存。' }}</span>
-                <button type="button" class="primary" :disabled="busy || !priceRows.length" @click="saveTodayPriceDetail">{{ busy ? '正在保存…' : '保存快报明细' }}</button>
+                <button type="button" class="primary" :disabled="busy || readOnly || !priceRows.length" @click="saveTodayPriceDetail">{{ busy ? '正在保存…' : '保存快报明细' }}</button>
               </footer>
             </section>
             <section v-if="!todayMode && activeReport === 'sales' && activeSection === 'price'" class="preview-price-source" :class="{ 'is-missing': priceDetailRequirement?.status === 'missing' }" aria-label="快报明细来源说明">
@@ -132,20 +142,20 @@ export const PreviewWorkbench = {
                   <strong>非油品收款</strong>
                   <p>{{ nonOilRequirement?.status === 'missing' ? '订单未提供实际非油品收款，请按实际收款渠道补录；不要将缺失数据当作零元销售。' : '本日已保存人工非油品收款；可在此按实际渠道调整。' }}</p>
                 </div>
-                <button v-if="!nonOilFormOpen" type="button" :disabled="busy" @click="openNonOilEditor">{{ nonOilRequirement?.status === 'missing' ? '补录非油品收款' : '调整非油品收款' }}</button>
+                <button v-if="!nonOilFormOpen" type="button" :disabled="busy || readOnly" @click="openNonOilEditor">{{ nonOilRequirement?.status === 'missing' ? '补录非油品收款' : '调整非油品收款' }}</button>
               </header>
               <div v-if="nonOilFormOpen" class="preview-non-oil-form">
                 <div class="preview-non-oil-inputs">
                   <label v-for="channel in nonOilChannels" :key="channel.key">{{ channel.label }}/元
-                    <input type="number" min="0" step="0.01" inputmode="decimal" v-model="nonOilAmounts[channel.key]" />
+                    <input type="number" min="0" step="0.01" inputmode="decimal" v-model="nonOilAmounts[channel.key]" :disabled="readOnly" />
                   </label>
                 </div>
                 <div class="preview-non-oil-actions">
                   <p>合计 <strong>{{ display(nonOilTotal, 'money') }}</strong> 元。保存后会同步更新支付方式拆分与正式收款明细。</p>
                   <div>
                     <button type="button" @click="cancelNonOilEditor">取消</button>
-                    <button type="button" :disabled="busy || !hasNonOilDraft" class="primary" @click="saveNonOilFromSummary">{{ busy ? '正在保存…' : '保存非油品收款' }}</button>
-                    <button type="button" :disabled="busy" @click="confirmNoNonOil">确认本日无非油品销售</button>
+                    <button type="button" :disabled="busy || readOnly || !hasNonOilDraft" class="primary" @click="saveNonOilFromSummary">{{ busy ? '正在保存…' : '保存非油品收款' }}</button>
+                    <button type="button" :disabled="busy || readOnly" @click="confirmNoNonOil">确认本日无非油品销售</button>
                   </div>
                 </div>
               </div>
@@ -183,66 +193,56 @@ export const PreviewWorkbench = {
                 <span v-for="(delta, i) in classifiedCaliber.row_channel_deltas || []" :key="i" v-show="Math.abs(delta) > 0.01">；第 {{ i + 1 }} 行差异 {{ display(delta, 'volume') }} L</span>
               </div>
               <div class="preview-business-notes">
-                <label>差异原因（不平衡确认必填）<input v-model="classifiedImbalanceNote" placeholder="渠道合计与净销量差异的业务原因"></label>
-                <label>交接 / 回罐备注<input v-model="classifiedNote" placeholder="备注将保留到预览与 Excel"></label>
-                <label>修订原因<input v-model="classifiedRevisionReason" placeholder="说明此次修订依据"></label>
+                <label>差异原因（不平衡确认必填）<input v-model="classifiedImbalanceNote" placeholder="渠道合计与净销量差异的业务原因" :disabled="readOnly"></label>
+                <label>交接 / 回罐备注<input v-model="classifiedNote" placeholder="备注将保留到预览与 Excel" :disabled="readOnly"></label>
+                <label>修订原因<input v-model="classifiedRevisionReason" placeholder="说明此次修订依据" :disabled="readOnly"></label>
               </div>
               <div class="preview-classified-actions">
                 <span>每行左侧的“＋/－”可直接在该行下方插入或删除该行；黄底格可编辑，净销量由总走字数−回罐自动计算。</span>
                 <button type="button" @click="addClassifiedRow">在末尾新增价档</button>
                 <button type="button" :disabled="classifiedSelectedRow < 0" @click="removeClassifiedRow">删除选中行</button>
-                <button type="button" :disabled="busy" @click="saveClassifiedDraft">暂存，不采用到正式口径</button>
-                <button type="button" class="primary" :disabled="busy" @click="saveClassifiedCaliber">{{ classifiedCaliber.status === 'confirmed' ? '保存分类明细' : '确认并采用分类明细' }}</button>
-                <button v-if="classifiedCaliber.status === 'confirmed'" type="button" :disabled="busy" @click="clearClassifiedCaliber">清除已保存明细，恢复订单推导</button>
+                <button type="button" :disabled="busy || readOnly" @click="saveClassifiedDraft">暂存，不采用到正式口径</button>
+                <button type="button" class="primary" :disabled="busy || readOnly" @click="saveClassifiedCaliber">{{ classifiedCaliber.status === 'confirmed' ? '保存分类明细' : '确认并采用分类明细' }}</button>
+                <button v-if="classifiedCaliber.status === 'confirmed'" type="button" :disabled="busy || readOnly" @click="clearClassifiedCaliber">清除已保存明细，恢复订单推导</button>
               </div>
             </section>
             <section v-if="activeBlock && !showTodayPriceDetailEditor" :key="activeBlock.title" class="preview-sheet-block">
               <header>{{ activeBlock.title }}</header>
+              <div v-if="activeReport === 'payment' && activeSection === 'customer'" class="preview-cell-legend"><b>按客户班结收款明细列序展示</b>；黄底的现金、富友等金额可直接修订，保存后实收金额和差额（应收－实收）会联动。销售数量采用班报泵码净销量，应收金额采用订单口径。</div>
               <div v-if="activeSection === 'split'" class="preview-cell-legend"><b>黄底虚线格 = 可直接修改</b>；白底格为系统派生值；修改后合计与差额即时联动。</div>
               <div v-if="activeReport === 'handover' && activeSection === 'guns'" class="preview-cell-legend"><b>综合班报共 {{ activeReportModel.meta?.gun_count || activeBlock.rows.length }} 把枪</b>；数据已自动带入，黄底品种、接班/交班字码可编辑，走字数自动计算；油枪行数不与下方客户分类价档行数相等。</div>
               <div v-if="activeReport === 'handover' && activeSection === 'guns' && activeReportModel.gun_totals" class="preview-cell-legend"><b>班报原始 {{ display(activeReportModel.gun_totals.original_volume, 'volume') }} L</b> · 修订后 {{ display(activeReportModel.gun_totals.revised_volume, 'volume') }} L · 差异 {{ display(activeReportModel.gun_totals.revision_delta, 'volume') }} L</div>
               <div v-if="activeReport === 'handover' && activeSection === 'classified'" class="preview-cell-legend"><b>油品、单价、总走字数、回罐与各渠道升数可编辑</b>；净销量=总走字数−回罐，白底只读并自动计算；未确认时为订单推导预填，可整表清空后按客户实际表手工填写。</div>
-              <div v-if="activeReport === 'handover' && activeSection === 'tanks'" class="preview-classified-actions"><span>罐号、品种和库存读数均可修订；品种从 92#、95#、0# 中选择。</span><button type="button" @click="addTankRow">新增实体罐</button><button type="button" :disabled="tankSelectedRow < 0" @click="removeTankRow">删除选中罐</button></div>
-              <div v-if="activeReport === 'payment' && activeSection === 'split'" class="preview-cell-legend"><button type="button" :disabled="busy" @click="jumpToNonOilSummary">在订单收款汇总补录非油品收款</button><button type="button" :disabled="busy" @click="confirmNoNonOil">确认本日无非油品销售</button><span>零金额记录不代表人工确认；有销售可在订单收款汇总就地补录，保存后会同步本表。</span></div>
+              <div v-if="activeReport === 'handover' && activeSection === 'tanks'" class="preview-classified-actions"><span>罐号、品种和库存读数均可修订；品种从 92#、95#、0# 中选择。</span><button type="button" :disabled="readOnly" @click="addTankRow">新增实体罐</button><button type="button" :disabled="readOnly || tankSelectedRow < 0" @click="removeTankRow">删除选中罐</button></div>
+              <div v-if="activeReport === 'payment' && activeSection === 'split'" class="preview-cell-legend"><button type="button" :disabled="busy || readOnly" @click="jumpToNonOilSummary">在订单收款汇总补录非油品收款</button><button type="button" :disabled="busy || readOnly" @click="confirmNoNonOil">确认本日无非油品销售</button><span>零金额记录不代表人工确认；有销售可在订单收款汇总就地补录，保存后会同步本表。</span></div>
               <div v-if="cellInputError" class="preview-input-error" role="alert">{{ cellInputError }}</div>
               <div class="preview-grid-scroll"><div :data-block-title="activeBlock.title" :ref="setActiveGridContainer" class="preview-grid"></div></div>
               <div v-if="!todayMode && activeReport === 'payment' && activeSection === 'split'" class="preview-inline-savebar" :class="{ 'has-changes': changes.length }">
                 <span>{{ changes.length ? '本次有 ' + changes.length + ' 处未保存修改；保存后才会更新对应待补录状态。' : '黄底格修改后，请在这里保存；非油品收款与油品/会员充值对账是两项独立口径。' }}</span>
-                <button type="button" class="primary" :disabled="!hasUnsaved || busy" @click="saveChanges">{{ busy ? '正在保存…' : '保存拆分表修改' }}</button>
+                <button type="button" class="primary" :disabled="!hasUnsaved || busy || readOnly" @click="saveChanges">{{ busy ? '正在保存…' : '保存拆分表修改' }}</button>
+              </div>
+              <div v-if="!todayMode && activeReport === 'payment' && activeSection === 'customer'" class="preview-inline-savebar" :class="{ 'has-changes': changes.length }">
+                <span>{{ changes.length ? '本次有 ' + changes.length + ' 处未保存修改；保存后重新计算客户对照页。' : '黄底金额可直接修订，差额随实收金额即时更新。' }}</span>
+                <button type="button" class="primary" :disabled="!hasUnsaved || busy || readOnly" @click="saveChanges">{{ busy ? '正在保存…' : '保存收款修订' }}</button>
+              </div>
+              <div v-if="!todayMode && (activeReport !== 'payment' || !['customer', 'split'].includes(activeSection)) && hasUnsaved" class="preview-inline-savebar has-changes">
+                <span>本次修改尚未保存。</span><button type="button" class="primary" :disabled="busy || readOnly" @click="saveChanges">{{ busy ? '正在保存…' : '保存修改' }}</button>
               </div>
               <div v-if="todayMode && activeSection !== 'classified'" class="today-handover-savebar">
                 <span>{{ changes.length ? '本次有 ' + changes.length + ' 处未保存修改' : '系统数据已带入，可直接核对；只有修改后才需要保存。' }}</span>
-                <button type="button" class="primary" :disabled="!hasUnsaved || busy" @click="saveChanges">{{ busy ? '正在保存…' : '保存全部修改' }}</button>
+                <button type="button" class="primary" :disabled="!hasUnsaved || busy || readOnly" @click="saveChanges">{{ busy ? '正在保存…' : '保存全部修改' }}</button>
               </div>
             </section>
           </template>
-        </main>
-
-        <aside v-if="actionsOpen && !todayMode" class="preview-actions-drawer" @click.stop>
-          <header><h2>修改与操作</h2><button type="button" @click="actionsOpen = false" aria-label="收起修改与操作">×</button></header>
-          <p class="preview-draft-title">本次修改 {{ changes.length }} 处{{ changes.length ? '（草稿 · 未保存）' : '' }}</p>
-          <div v-if="!changes.length && !savedChanges.length" class="preview-actions-empty">点击表格中的黄底格开始修改。与系统初始值不同的修改会记录在这里。</div>
-          <div v-for="change in changes" :key="change.key" class="preview-change-card"><small>{{ change.label }}</small><strong>{{ change.before === '待录入' ? change.before : display(change.before, 'money') }} → {{ display(change.after, 'money') }}</strong><button type="button" @click="undoChange(change.key)">撤销本次修改</button></div>
-          <div class="preview-action-buttons"><button type="button" :disabled="!hasUnsaved || busy" @click="undoAll">撤销全部</button><button type="button" class="primary" :disabled="!hasUnsaved || busy" @click="saveChanges">{{ busy ? '处理中…' : '保存修改' }}</button></div>
-          <template v-if="savedChanges.length">
-            <hr />
-            <h3>已保存的修改（{{ savedChanges.length }} 处 · 相对系统初始值）</h3>
-            <div v-for="item in savedChanges" :key="'saved-' + item.key" class="preview-change-card preview-change-saved">
-              <small>{{ item.label }}</small>
-              <strong>{{ typeof item.before === 'number' ? display(item.before, 'money') : item.before }} → {{ typeof item.after === 'number' ? display(item.after, 'money') : item.after }}</strong>
-              <small>已保存；改为其他值并保存即可更新，恢复系统值请在历史业务日清除对应补录</small>
-            </div>
-          </template>
-          <template v-if="missingRequirements.length">
-            <hr />
-            <h3>待补录（{{ missingRequirements.length }} 项，在此直接填写）</h3>
-            <div v-for="req in missingRequirements.filter((item) => !['tank_inventory', 'price_detail'].includes(item.key))" :key="req.key" class="preview-req-card">
+          <details v-if="!todayMode && inlineRequirements.length" class="preview-pending-details">
+            <summary>待补录与待确认（{{ inlineRequirements.length }} 项）</summary>
+            <div v-for="req in inlineRequirements" :key="req.key" class="preview-req-card">
               <header><strong>{{ requirementLabel(req) }}</strong><small>{{ req.value_summary }}</small></header>
               <p v-if="requirementImpact(req)" class="preview-req-impact">{{ requirementImpact(req) }}</p>
               <template v-if="['payment_review', 'non_oil'].includes(req.key)">
                 <button v-if="req.key === 'non_oil'" type="button" class="preview-req-jump" @click="jumpToNonOilSummary">在订单收款汇总补录</button>
                 <button v-else type="button" class="preview-req-jump" @click="jumpToSplit">去拆分表黄底格直接修改</button>
-                <button v-if="req.key === 'payment_review'" type="button" class="preview-req-jump" :disabled="busy" @click="confirmPaymentReview">我已核对，系统参考值正确</button>
+                <button v-if="req.key === 'payment_review'" type="button" class="preview-req-jump" :disabled="busy || readOnly" @click="confirmPaymentReview">我已核对，系统参考值正确</button>
               </template>
               <template v-else-if="req.key === 'classified_sales'">
                 <button type="button" class="preview-req-jump" @click="jumpToClassified">去分类收款明细表核对并确认</button>
@@ -250,53 +250,47 @@ export const PreviewWorkbench = {
               <template v-else-if="req.key === 'return_oil' || req.key === 'shift_cash'">
                 <div class="preview-req-form">
                   <label v-if="req.key === 'return_oil'" v-for="oil in returnOilRows" :key="oil.oil">{{ oil.oil }} 回罐/L
-                    <input type="number" min="0" step="0.01" inputmode="decimal" v-model="oil.liters" placeholder="没有回罐填 0" />
+                    <input type="number" min="0" step="0.01" inputmode="decimal" v-model="oil.liters" placeholder="没有回罐填 0" :disabled="readOnly" />
                   </label>
                   <label v-if="req.key === 'shift_cash'">交班表现金/元
-                    <input type="number" min="0" step="0.01" inputmode="decimal" v-model="shiftCashInput" placeholder="按交班表实际现金填写" />
+                    <input type="number" min="0" step="0.01" inputmode="decimal" v-model="shiftCashInput" placeholder="按交班表实际现金填写" :disabled="readOnly" />
                   </label>
-                  <label>交班人<input type="text" v-model="handoverPerson" placeholder="选填" /></label>
-                  <button type="button" class="primary" :disabled="busy" @click="saveHandoverRequirement(req.key)">保存{{ req.label }}</button>
+                  <label>交班人<input type="text" v-model="handoverPerson" placeholder="选填" :disabled="readOnly" /></label>
+                  <button type="button" class="primary" :disabled="busy || readOnly" @click="saveHandoverRequirement(req.key)">保存{{ req.label }}</button>
                 </div>
               </template>
               <template v-else-if="req.key === 'tank_inventory'">
                 <div class="preview-req-form">
                   <div v-for="tank in tankRows" :key="tank.tank_no + tank.oil" class="preview-tank-row">
                     <strong>{{ tank.tank_no }}号罐·{{ tank.oil }}</strong>
-                    <label>接班升数<input type="number" min="0" step="0.01" inputmode="decimal" v-model="tank.opening_liters" /></label>
-                    <label>交班升数<input type="number" min="0" step="0.01" inputmode="decimal" v-model="tank.closing_liters" /></label>
+                    <label>接班升数<input type="number" min="0" step="0.01" inputmode="decimal" v-model="tank.opening_liters" :disabled="readOnly" /></label>
+                    <label>交班升数<input type="number" min="0" step="0.01" inputmode="decimal" v-model="tank.closing_liters" :disabled="readOnly" /></label>
                   </div>
-                  <button type="button" class="primary" :disabled="busy" @click="saveTankReadings">保存油罐库存</button>
+                  <button type="button" class="primary" :disabled="busy || readOnly" @click="saveTankReadings">保存油罐库存</button>
                 </div>
               </template>
               <template v-else-if="req.key === 'price_detail'">
                 <div class="preview-req-form">
                   <div v-for="(row, i) in priceRows" :key="i" class="preview-price-row">
-                    <label>油品<input type="text" v-model="row.oil" /></label>
-                    <label>单价<input type="number" min="0" step="0.01" v-model="row.unit_price" /></label>
-                    <label>今日销量/L<input type="number" min="0" step="0.01" v-model="row.today_volume" /></label>
-                    <label>前日销量/L<input type="number" min="0" step="0.01" v-model="row.previous_volume" /></label>
-                    <label>车流量<input type="number" min="0" step="1" v-model="row.traffic_count" /></label>
+                    <label>油品<input type="text" v-model="row.oil" :disabled="readOnly" /></label>
+                    <label>单价<input type="number" min="0" step="0.01" v-model="row.unit_price" :disabled="readOnly" /></label>
+                    <label>今日销量/L<input type="number" min="0" step="0.01" v-model="row.today_volume" :disabled="readOnly" /></label>
+                    <label>前日销量/L<input type="number" min="0" step="0.01" v-model="row.previous_volume" :disabled="readOnly" /></label>
+                    <label>车流量<input type="number" min="0" step="1" v-model="row.traffic_count" :disabled="readOnly" /></label>
                     <button type="button" class="preview-req-remove" @click="priceRows.splice(i, 1)">删除</button>
                   </div>
                   <div class="preview-req-actions">
                     <button type="button" @click="priceRows.push({ oil: '92#', unit_price: '', today_volume: '', previous_volume: '', traffic_count: '' })">新增一行</button>
-                    <button type="button" class="primary" :disabled="busy || !priceRows.length" @click="savePriceDetail">保存快报明细</button>
+                    <button type="button" class="primary" :disabled="busy || readOnly || !priceRows.length" @click="savePriceDetail">保存快报明细</button>
                   </div>
                 </div>
               </template>
             </div>
-          </template>
-          <hr />
-          <h3>导出</h3>
-          <div class="preview-action-buttons"><button type="button" :disabled="!selectedDate || busy" @click="downloadPreview">下载预览版</button><button type="button" class="primary-dark" :disabled="!canGenerateFormal || busy || formalActionPending" @click="generateFormal($event)">生成正式报表</button></div>
-          <p v-if="missingCount" class="preview-pending">⚠ {{ formalBlockedText }}</p>
-          <p v-if="successNotice" class="preview-success" role="status">✓ {{ successNotice }}</p>
-          <p class="preview-hint">保存会写入对应补录；正式报表使用服务端完整口径生成并进入报表历史。生成后如发现错误，可继续修改并再次生成。</p>
-        </aside>
-        <button v-else-if="!todayMode" class="preview-actions-rail" type="button" @click.stop="actionsOpen = true" aria-label="展开修改与操作">
-          <span>{{ changes.length }}</span><b>修改与操作</b><i>◀</i>
-        </button>
+          </details>
+          <p v-if="!todayMode && successNotice" class="preview-success" role="status">✓ {{ successNotice }}</p>
+          <div v-if="!todayMode && selectedDate" class="preview-secondary-actions"><button type="button" :disabled="busy || formalActionPending" @click="downloadPreview">下载预览版</button><span v-if="missingCount">{{ formalBlockedText }}</span></div>
+        </main>
+
       </div>
     </div>
   `,
@@ -314,7 +308,6 @@ export const PreviewWorkbench = {
     });
 
     const todayMode = props.todayMode;
-    const actionsOpen = ref(false);
     const loading = ref(false);
     const error = ref("");
     const errorStage = ref(null);
@@ -323,6 +316,7 @@ export const PreviewWorkbench = {
     const stationName = ref("");
     const businessDays = ref([]);
     const payload = ref(null);
+    const readOnly = computed(() => payload.value?.mutation_permissions?.can_modify === false);
     const model = ref(null);
     const activeReport = ref(todayMode ? "sales" : "payment");
     const notice = ref("");
@@ -349,7 +343,7 @@ export const PreviewWorkbench = {
     const classifiedSelectedRow = ref(-1);
     const tankSelectedRow = ref(-1);
     const shiftRevision = ref(0);
-    const activeSection = ref(todayMode ? "price" : "summary");
+    const activeSection = ref(todayMode ? "price" : "customer");
     const gridContainers = new Map();
     const gridInstances = new Map();
     const baselineValues = new Map();
@@ -494,7 +488,7 @@ export const PreviewWorkbench = {
     const classifiedCaliber = computed(() => payload.value?.handover?.classified_caliber || null);
     const REPORT_SECTIONS = {
       sales: [{ key: "summary", blockKey: "summary_block" }, { key: "comparison", blockKey: "comparison_block" }, { key: "price", blockKey: "price_block" }],
-      payment: [{ key: "summary", blockKey: "summary_block" }, { key: "split", blockKey: "split_block" }, { key: "store", blockKey: "store_block" }, { key: "pending", blockKey: "pending_block" }],
+      payment: [{ key: "customer", blockKey: "customer_block" }, { key: "summary", blockKey: "summary_block" }, { key: "split", blockKey: "split_block" }, { key: "store", blockKey: "store_block" }, { key: "pending", blockKey: "pending_block" }],
       handover: [{ key: "guns", blockKey: "gun_block" }, { key: "classified", blockKey: "classified_block" }, { key: "tanks", blockKey: "tank_block" }],
     };
     const TODAY_HANDOVER_SECTIONS = [
@@ -567,9 +561,17 @@ export const PreviewWorkbench = {
       await nextTick();
       renderBlocks();
     }
-    const canGenerateFormal = computed(() => Boolean(selectedDate.value));
+    const canGenerateFormal = computed(() => Boolean(selectedDate.value) && payload.value?.report_readiness?.can_generate !== false);
+    async function financialFactsSaved() {
+      const date = selectedDate.value, station = currentStationName();
+      await loadPreview();
+      if (date === selectedDate.value && station === currentStationName() && PetrolAppBridge?.getBusinessDate?.() === date) {
+        await PetrolAppBridge?.refreshBusinessDay?.(date);
+      }
+    }
     const missingRequirements = computed(() =>
       (payload.value?.supplement_requirements || []).filter((item) => item.status === "missing"));
+    const inlineRequirements = computed(() => missingRequirements.value.filter((item) => !["tank_inventory", "price_detail"].includes(item.key)));
     const nonOilRequirement = computed(() =>
       (payload.value?.supplement_requirements || []).find((item) => item.key === "non_oil") || null);
     const priceDetailRequirement = computed(() =>
@@ -614,61 +616,18 @@ export const PreviewWorkbench = {
       if (requirement?.key === "non_oil") return "在订单收款汇总中按现金、富友、易宝、会员卡、电汇补录并保存后，会自动同步支付方式拆分。";
       return requirement?.impact || "";
     }
-    // 已保存的人工修改：基准线是原始订单+班报算出的系统初始值（system_value），
-    // 人工值与它不同即视为修改并留痕，不随"保存修改"清空。
-    const savedChanges = computed(() => {
-      const entries = [];
-      const models = [payload.value?.payment, payload.value?.sales, payload.value?.handover];
-      models.forEach((m) => {
-        if (!m) return;
-        Object.keys(m).filter((key) => key.endsWith("_block")).forEach((blockKey) => {
-          const block = m[blockKey];
-          const rows = [...(block.rows || []), ...(block.total_row ? [block.total_row] : [])];
-          rows.forEach((row) => row.forEach((cell, colIndex) => {
-            if (!cell?.key || !cell.dirty || cell.key.startsWith("price.") || cell.key.startsWith("classified.")) return;
-            const system = cell.system_value;
-            const empty = cell.value === null || cell.value === undefined || cell.value === "" || cell.value === "待录入";
-            const differs = system === null || system === undefined
-              ? !empty
-              : Number(cell.value) !== Number(system);
-            if (!differs) return;
-            entries.push({
-              key: cell.key,
-              label: `${block.title} · ${row[0]?.value ?? ""} · ${block.headers?.[colIndex] ?? ""}`,
-              before: system === null || system === undefined ? "无系统值" : system,
-              after: cell.value,
-            });
-          }));
-        });
-      });
-      const returnRows = payload.value?.supplements?.return_oil?.data?.rows || [];
-      const returnedTotal = returnRows.reduce((sum, row) => sum + (Number(row.liters) || 0), 0);
-      if (returnedTotal > 0) entries.push({ key: "return_oil", label: "回罐油修订", before: "系统班报口径 0 升", after: `${returnedTotal} 升` });
-      if (payload.value?.sales?.meta?.price_detail_manual) {
-        entries.push({ key: "price_detail", label: "销售日报 · 快报单价明细", before: "系统按订单单价档生成", after: "人工补录明细" });
-      }
-      const classifiedRows = payload.value?.supplements?.classified_sales?.data?.rows || [];
-      if (classifiedRows.length) {
-        entries.push({ key: "classified_sales", label: "油交接班表 · 分类收款明细", before: "订单推导参考", after: `客户已确认 ${classifiedRows.length} 个价档` });
-      }
-      return entries;
-    });
-    const formalBlockedText = computed(() => missingCount.value
+    const formalBlockedText = computed(() => payload.value?.report_readiness?.can_generate === false
+      ? payload.value.report_readiness.message
+      : missingCount.value
       ? `还有 ${missingCount.value} 项待补录或待确认；不阻止生成，报表会保留提醒，补齐后可再次生成`
       : "");
     // 待补录卡片在任意报表页签都可见；拆分表只属于班结收款明细，
     // 必须先切到 payment 再定位 split，否则会把工作区清成空白。
     async function jumpToSplit() {
-      // 先关闭抽屉，让主工作区恢复完整宽度后再创建表格，避免初始宽度
-      // 按抽屉打开时的窄工作区计算。
-      actionsOpen.value = false;
-      await nextTick();
       if (activeReport.value !== "payment") activeReport.value = "payment";
       await switchSection("split");
     }
     async function jumpToNonOilSummary() {
-      actionsOpen.value = false;
-      await nextTick();
       if (activeReport.value !== "payment") activeReport.value = "payment";
       await switchSection("summary");
       await nextTick();
@@ -731,7 +690,6 @@ export const PreviewWorkbench = {
       }
     }
     async function jumpToClassified() {
-      actionsOpen.value = false;
       await nextTick();
       activeReport.value = "handover";
       await switchSection("classified");
@@ -798,6 +756,7 @@ export const PreviewWorkbench = {
       }));
     }
     async function addTankRow() {
+      if (readOnly.value) return;
       const block = payload.value?.handover?.tank_block;
       if (!block) return;
       const aggregateIndex = block.rows.findIndex((row) => row[0]?.value === "品种合计");
@@ -811,6 +770,7 @@ export const PreviewWorkbench = {
       await nextTick(); renderBlocks();
     }
     async function removeTankRow() {
+      if (readOnly.value) return;
       const block = payload.value?.handover?.tank_block;
       const editableRows = block?.rows?.filter((row) => row[0]?.value !== "品种合计") || [];
       if (!block || tankSelectedRow.value < 0 || block.rows[tankSelectedRow.value]?.[0]?.value === "品种合计") return;
@@ -861,10 +821,12 @@ export const PreviewWorkbench = {
       return { oil, unit_price: "", today_volume: "", previous_volume: "", traffic_count: "" };
     }
     function addPriceDetailRow() {
+      if (readOnly.value) return;
       const previous = priceRows.value[priceRows.value.length - 1];
       priceRows.value.push(emptyPriceDetailRow(previous?.oil || "92#"));
     }
     function removePriceDetailRow(index) {
+      if (readOnly.value) return;
       priceRows.value.splice(index, 1);
     }
     function normalizedPriceDetailRows() {
@@ -1184,6 +1146,7 @@ export const PreviewWorkbench = {
       return runClassifiedRowOperation(() => insertClassifiedRowAfter(rows.length - 1));
     }
     async function removeClassifiedRowAt(row) {
+      if (readOnly.value) return;
       const block = payload.value?.handover?.classified_block;
       const table = block && gridInstances.get(block.title);
       if (!block || !table || row < 0 || row >= block.rows.length) return;
@@ -1559,7 +1522,7 @@ export const PreviewWorkbench = {
       const options = {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-Station": encodeURIComponent(stationNameOverride ?? currentStationName()) },
-        body: JSON.stringify({ business_date: businessDate, mode }),
+        body: JSON.stringify({ business_date: businessDate, mode, expected_source_revision: payload.value?.report_readiness?.source_revision }),
         fallback: mode === "formal" ? "正式报表生成失败。" : "预览报表生成失败。",
       };
       if (stationNameOverride !== undefined) options.stationName = stationNameOverride;
@@ -1628,6 +1591,7 @@ export const PreviewWorkbench = {
         }
         if (!isCurrentReportScope()) return;
         const unsaved = changes.value.length + (hasFormDraft() ? 1 : 0) + (hasNonOilDraft.value ? 1 : 0);
+        if (readOnly.value && unsaved) throw new Error("该业务日已只读，请先撤销未保存草稿，再按已保存资料重新生成。");
         const reviewMissing = missingRequirements.value.some((item) => item.key === "payment_review");
         const otherMissing = missingRequirements.value.filter((item) => item.key !== "payment_review").length;
         const lines = ["请确认所有修改已核对完毕，即将生成正式报表。"];
@@ -1809,6 +1773,15 @@ export const PreviewWorkbench = {
       if (!payment?.split_block || !payment?.summary_block) return;
       const splitRows = payment.split_block.rows || [];
       const summaryRows = payment.summary_block.rows || [];
+      const customer = payment.customer_block;
+      if (customer) {
+        const bindings = customer.bindings || [];
+        const connect = (target, summarySource, splitSource) => bindings.forEach(([source, index], column) => {
+          target[column] = source === "summary" ? summarySource[index] : splitSource[index];
+        });
+        customer.rows.forEach((row, index) => connect(row, summaryRows[index], splitRows[index]));
+        if (customer.total_row) connect(customer.total_row, payment.summary_block.total_row, payment.split_block.total_row);
+      }
       const refundIndex = payment.split_block.headers?.indexOf("充值退款") ?? -1;
       splitRows.forEach((splitRow, index) => {
         const total = splitRow.slice(1).reduce((sum, cell, offset) => {
@@ -1848,6 +1821,9 @@ export const PreviewWorkbench = {
       }
       if (gridInstances.has(payment.split_block.title) && splitTotal) {
         updateGridCells(payment.split_block.title, splitTotal.map((cell, colIndex) => [splitRows.length, colIndex, cell.value]));
+      }
+      if (customer && gridInstances.has(customer.title)) {
+        updateGridCells(customer.title, [...customer.rows, customer.total_row].flatMap((row, rowIndex) => row.map((cell, column) => [rowIndex, column, cell.value])));
       }
     }
     function isOilDescriptor(descriptor) {
@@ -2108,6 +2084,7 @@ export const PreviewWorkbench = {
         return true;
       };
       const openGroupedEditor = async (event, cell, output, descriptor, row, col, record) => {
+        if (readOnly.value) return;
         event.preventDefault();
         event.stopPropagation();
         if (groupedEditor?.output === output) return;
@@ -2203,6 +2180,7 @@ export const PreviewWorkbench = {
         button.type = "button";
         button.className = "preview-row-insert-button";
         button.textContent = "+";
+        button.disabled = readOnly.value;
         button.title = `在第 ${row + 1} 行下方插入新价档`;
         button.setAttribute("aria-label", button.title);
         // Keep focus in the editor until the click handler commits explicitly.
@@ -2221,7 +2199,7 @@ export const PreviewWorkbench = {
         removeButton.type = "button";
         removeButton.className = "preview-row-remove-button";
         removeButton.textContent = "−";
-        removeButton.disabled = block.rows.length <= 1;
+        removeButton.disabled = readOnly.value || block.rows.length <= 1;
         removeButton.title = removeButton.disabled ? "分类收款明细至少保留一行" : `删除第 ${row + 1} 行价档`;
         removeButton.setAttribute("aria-label", removeButton.title);
         removeButton.addEventListener("mousedown", (event) => {
@@ -2276,7 +2254,7 @@ export const PreviewWorkbench = {
           formatter,
           editable: (cell) => {
             const { descriptor, record } = descriptorFor(cell);
-            return Boolean(descriptor.editable && !record.__groups?.[`c${col}`]);
+            return Boolean(!readOnly.value && descriptor.editable && !record.__groups?.[`c${col}`]);
           },
           // 数值列使用 Tabulator 的 input editor，而不是浏览器 number 控件；
           // 这样没有突兀的上下步进箭头，合法性仍由 blocking validator 保证。
@@ -2457,6 +2435,9 @@ export const PreviewWorkbench = {
           : (reportSections[0]?.key || "summary");
         baselineValues.clear();
         baselinePayload = JSON.parse(JSON.stringify(nextPayload));
+        // Reconnect the customer-facing cells to the same editable descriptors
+        // as the detailed split table after JSON transport breaks object sharing.
+        if (nextPayload.payment?.customer_block) recomputePaymentModel();
         loadedDate = selectedDate.value;
         loadedStation = currentStationName();
         allBlocks().forEach((block) => [...(block.rows || []), ...(block.total_row ? [block.total_row] : [])].flat().forEach((cell) => {
@@ -2585,16 +2566,21 @@ export const PreviewWorkbench = {
     listen("petrol:business-day-changed", (event) => loadPreview(event.detail?.businessDate));
     listen("petrol:station-changed", resetPreviewForStation);
     listen("petrol:station-context-ready", activate);
-    // 侧栏开合会改变表格可用宽度，显式触发 Tabulator 重排。
-    watch(actionsOpen, async () => {
-      await nextTick();
-      requestAnimationFrame(resizeGridInstances);
-    });
+    async function refreshMutationPermissions() {
+      if (!payload.value || !selectedDate.value || loadedDate !== selectedDate.value || loadedStation !== currentStationName()) return;
+      const date = selectedDate.value, station = currentStationName();
+      try {
+        const info = await PetrolStationAPI.request(`/api/business-days/${encodeURIComponent(date)}/mutation-permissions`, { stationName: station });
+        if (selectedDate.value === date && currentStationName() === station && payload.value) payload.value.mutation_permissions = info;
+      } catch { /* The server still rechecks every write when refresh is unavailable. */ }
+    }
+    const permissionTimer = window.setInterval(refreshMutationPermissions, 30000);
+    onBeforeUnmount(() => window.clearInterval(permissionTimer));
+    listen("focus", refreshMutationPermissions);
     listen("resize", resizeGridInstances);
         listen("keydown", (event) => {
           if (event.key !== "Escape") return;
           groupedEditor?.cancel();
-          actionsOpen.value = false;
           cellInputError.value = "";
         });
     // 离开页面前有未保存草稿时提醒，避免误以为已生效
@@ -2605,9 +2591,9 @@ export const PreviewWorkbench = {
       event.returnValue = "";
     });
     return {
-      reportStateLabel, reportWarnings, reportNotes, classifiedImbalanceNote, classifiedNote, classifiedRevisionReason, saveClassifiedDraft, cancelNonOilEditor, confirmNoNonOil, hasNonOilDraft, hasUnsaved, todayMode, actionsOpen, activeBlock, activeReport, activeReportModel, activeSection, addClassifiedRow, addPriceDetailRow, addTankRow, blocks, businessDays, busy, formalActionPending, canGenerateFormal, cellInputError, changes,
+      financialFactsSaved, readOnly, reportStateLabel, reportWarnings, reportNotes, classifiedImbalanceNote, classifiedNote, classifiedRevisionReason, saveClassifiedDraft, cancelNonOilEditor, confirmNoNonOil, hasNonOilDraft, hasUnsaved, todayMode, activeBlock, activeReport, activeReportModel, activeSection, addClassifiedRow, addPriceDetailRow, addTankRow, blocks, businessDays, busy, formalActionPending, canGenerateFormal, cellInputError, changes,
       classifiedCaliber, classifiedSelectedRow, clearClassifiedCaliber, confirmPaymentReview, display, downloadPreview, error, formalBlockedText, generateFormal, goTo, handoverPerson, jumpToClassified, jumpToSplit, loadPreview, loading, missingCount, payload,
-      missingRequirements, model, nonOilAmounts, nonOilChannels, nonOilFormOpen, nonOilRequirement, nonOilTotal, notice, openNonOilEditor, openTodayPriceDetail, orderTrafficForOil, priceDetailChecks, priceDetailRecordedBy, priceDetailReason, priceDetailRequirement, priceRowTons, priceRows, removePriceDetailRow, returnOilRows, saveChanges, saveNonOilFromSummary, saveTodayPriceDetail, savedChanges, saveHandoverRequirement, savePriceDetail,
+      missingRequirements, inlineRequirements, model, nonOilAmounts, nonOilChannels, nonOilFormOpen, nonOilRequirement, nonOilTotal, notice, openNonOilEditor, openTodayPriceDetail, orderTrafficForOil, priceDetailChecks, priceDetailRecordedBy, priceDetailReason, priceDetailRequirement, priceRowTons, priceRows, removePriceDetailRow, returnOilRows, saveChanges, saveNonOilFromSummary, saveTodayPriceDetail, saveHandoverRequirement, savePriceDetail,
       removeClassifiedRow, removeTankRow, requirementImpact, requirementLabel, saveClassifiedCaliber, saveTankReadings, sectionChangeCount, sections, selectedDate, setActiveGridContainer, shiftCashInput, shiftRevision, showTodayPriceDetailEditor, stationName, successNotice,
       reportTabs, showNonOilSummaryEditor, switchReport, switchSection, switchTodayWorkTab, tankRows, tankSelectedRow, todayWorkflowTabs, undoAll, undoChange, volumeCaliber, jumpToNonOilSummary,
     };

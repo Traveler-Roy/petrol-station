@@ -409,6 +409,11 @@ export async function advanceWorkflowView(triggerButton) {
   try {
     var state = PetrolWorkflow.derive(todayState.latestBusinessDayPayload);
     var step = todayState.viewedWorkflowStep ?? state.currentStep;
+    const readiness = todayState.latestBusinessDayPayload?.report_readiness;
+    if (step >= 3 && step < 5 && readiness?.can_generate === false) {
+      setMessage('warning', readiness.message || '数据缺失，无法进入下一步骤');
+      return;
+    }
     if (step >= 5) {
       todayState.viewedWorkflowStep = null;
       renderTodayWorkspace(todayState.latestBusinessDayPayload);

@@ -73,6 +73,10 @@ function applyResults(files) {
     (result.messages || []).forEach((message) => {
       if (messages.indexOf(message) === -1) messages.push(message);
     });
+    if (result.status === "rolled_back") {
+      if (!messages.includes("整批回滚，尚未保存，可修正后重试。")) messages.push("整批回滚，尚未保存，可修正后重试。");
+      return { ...item, messages };
+    }
     return {
       ...item,
       messages,

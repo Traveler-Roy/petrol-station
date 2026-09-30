@@ -32,7 +32,7 @@ def workbook(day: str, rows: list[dict]) -> OrderWorkbook:
             "油号": row.get("oil", "92#"),
             "油量(升)": row.get("volume", amount / 10),
             "客户子编号": row.get("customer_id"),
-            "手机号": row.get("phone", "13812345678"),
+            "手机号": row.get("phone", "phone:" + str(row.get("customer_id"))),
         }
 
     fuel = pd.DataFrame([fuel_row(index, row) for index, row in enumerate(rows)])
@@ -137,7 +137,7 @@ def test_analytics_v2_customer_list_paginates_filters_sorts_and_shows_local_raw_
         assert payload["page"] == 1 and payload["page_size"] == 1
         assert len(payload["items"]) == 1
         assert payload["items"][0]["customer_id"] in {"客户/A", "C"}
-        assert payload["items"][0]["phone"] == "13812345678"
+        assert payload["items"][0]["phone"] == "phone:" + payload["items"][0]["customer_id"]
         assert "business_id" not in payload["items"][0]
         assert payload["model_summary"]["version"] == "customer-intelligence-v5-actions"
         assert len(payload["segments"]) == 7
@@ -190,7 +190,7 @@ def test_analytics_v2_customer_detail_uses_raw_encoded_business_id_and_returns_e
         assert response.status_code == 200
         payload = response.json()
         assert payload["customer_id"] == customer_id
-        assert payload["phone"] == "13812345678"
+        assert payload["phone"] == "phone:" + payload["customer_id"]
         assert payload["active_days"] == 2
         assert payload["orders"] == 2
         assert payload["fuel_paid_amount"] == 300
@@ -239,5 +239,57 @@ def test_analytics_v2_detail_only_accepts_raw_customer_id(tmp_path):
         assert_internal_fields_absent(payload)
 
         assert client.get("/api/analytics/customers/C-0000000000").status_code == 404
+    finally:
+        StationSettingsService().save(original)
+
+
+def test_r3_combination_identity_ambiguity_review_exclusion_and_followups(tmp_path):
+    station = f'组合身份-{uuid4().hex}'
+    original = activate(station)
+    headers = {'X-Station': quote(station, safe='')}
+    try:
+        seed_station(tmp_path, station, [
+            ('2026-07-01', [{'customer_id': '0001', 'phone': '00138', 'amount': 100}], 'confirmed'),
+            ('2026-07-02', [{'customer_id': '0001', 'phone': '00139', 'amount': 200},
+                            {'customer_id': 'missing', 'phone': '', 'amount': 50}], 'confirmed'),
+        ])
+        historical = client.get('/api/analytics/customers?cutoff=2026-07-01', headers=headers).json()
+        assert len(historical['items']) == 1
+        assert historical['items'][0]['phone'] == '00138'
+        assert client.get('/api/analytics/customers', headers=headers).json()['items'] == []
+        conflict = client.get('/api/analytics/customers/0001', headers=headers)
+        assert conflict.status_code == 409
+        identities = conflict.json()['detail']['candidates']
+        assert len(identities) == 2
+        assert len({item['customer_key'] for item in identities}) == 2
+        pending = client.get('/api/customer-identities/pending', headers=headers).json()
+        assert len(pending['orders']) == 1
+        for identity in identities:
+            key = identity['customer_key']
+            payload = {'revision': 0, 'reason': '逐一核实手机号', 'identity_verified': True,
+                       'manually_excluded': False, 'suspected_platform': False}
+            assert client.put(f'/api/customer-identities/{key}/flags', headers=headers, json=payload).status_code == 200
+            assert client.put(f'/api/customer-identities/{key}/flags', headers=headers, json=payload).status_code == 409
+            response = client.post(f'/api/analytics/customers/{key}/followups', headers=headers,
+                                   json={'action_type': 'followup', 'note': identity['phone']})
+            assert response.status_code == 200, response.text
+            assert [row['note'] for row in response.json()['items']] == [identity['phone']]
+        customers = client.get('/api/analytics/customers', headers=headers).json()['items']
+        assert {item['customer_key'] for item in customers} == {item['customer_key'] for item in identities}
+        assert sorted(item['fuel_paid_amount'] for item in customers) == [100, 200]
+        key = identities[0]['customer_key']
+        detail = client.get(f'/api/analytics/customers/{key}', headers=headers)
+        assert detail.status_code == 200, detail.text
+        assert detail.json()['customer_id'] == '0001'
+        assert detail.json()['customer_key'] == key
+        assert len(detail.json()['followups']) == 1
+        assert client.get('/api/analytics/customers/0001', headers=headers).status_code == 409
+        assert client.put(f'/api/customer-identities/{key}/flags', headers=headers, json={
+            'revision': 1, 'reason': '人工排除测试', 'identity_verified': True,
+            'manually_excluded': True, 'suspected_platform': False}).status_code == 200
+        assert len(client.get('/api/analytics/customers', headers=headers).json()['items']) == 1
+        with database.connect() as connection:
+            assert connection.execute('SELECT COUNT(*) FROM order_records r JOIN business_days d '
+                                      'ON d.id=r.business_day_id WHERE d.station_name=?', (station,)).fetchone()[0] == 3
     finally:
         StationSettingsService().save(original)

@@ -9,5 +9,6 @@ import { actionBusy } from "../ui-actions.js";
 import { analysisState } from "../analysis-state.js";
 import { analyticsV2 } from "../analysis-state.js";
 import { analysisActions } from "../analysis-state.js";
+import { CustomerIdentityReview } from "../customer-identity-review.js";
 import template from "./customer-analysis.html";
-export const CustomerAnalysisView = { components: { CustomerActionTabs, CustomerDetail, CustomerList, CustomerLookupResults, CustomerOperationsHeader }, setup: () => ({ navigation, runAction, actionBusy, analysis: analysisState, analyticsV2, analysisActions }), template };
+export const CustomerAnalysisView = { components: { CustomerIdentityReview, CustomerActionTabs, CustomerDetail, CustomerList, CustomerLookupResults, CustomerOperationsHeader }, setup: () => ({ navigation, runAction, actionBusy, analysis: analysisState, analyticsV2, analysisActions }), template };

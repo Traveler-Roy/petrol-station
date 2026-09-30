@@ -134,7 +134,9 @@ def build_customer_intelligence(daily_metrics: list[dict[str, Any]], cutoff: str
     parsed_dates = {value: date.fromisoformat(value) for value in dates}
     customers: dict[str, list[dict[str, Any]]] = {}
     for row in rows:
-        customer_id = str(row.get("customer_id") or "").strip()
+        if row.get("manually_excluded") or row.get("identity_status") == "pending_review":
+            continue
+        customer_id = str(row.get("customer_key") or row.get("customer_id") or "").strip()
         if customer_id:
             customers.setdefault(customer_id, []).append(row)
 
@@ -147,6 +149,9 @@ def build_customer_intelligence(daily_metrics: list[dict[str, Any]], cutoff: str
         base.append(
             {
                 "customer_id": customer_id,
+                "display_customer_id": entries[0]["customer_id"],
+                "suspected_platform": any(item.get("suspected_platform") for item in entries),
+                "platform_reason": next((item.get("platform_reason") for item in entries if item.get("platform_reason")), ""),
                 "active_days": len(active_dates),
                 "orders": orders,
                 "fuel_paid_amount": _round(paid),
@@ -174,6 +179,8 @@ def build_customer_intelligence(daily_metrics: list[dict[str, Any]], cutoff: str
         velocity = item["orders"] / max(item["active_days"], 1)
         high_volume_days = sum(count >= platform_threshold for count in item["daily_orders"])
         signals = []
+        if item.get("platform_reason"):
+            signals.append(item["platform_reason"])
         if max_daily_orders >= platform_threshold:
             signals.append(f"最高 {max_daily_orders} 单/日 ≥ 识别阈值 {platform_threshold} 单/日")
         if velocity >= platform_threshold * 0.75:
@@ -187,7 +194,7 @@ def build_customer_intelligence(daily_metrics: list[dict[str, Any]], cutoff: str
             {
                 "max_daily_orders": max_daily_orders,
                 "orders_per_active_day": _round(velocity),
-                "is_platform": max_daily_orders >= platform_threshold,
+                "is_platform": bool(item.get("suspected_platform")) or max_daily_orders >= platform_threshold,
                 "platform_signals": signals,
             }
         )
@@ -336,7 +343,10 @@ def build_customer_intelligence(daily_metrics: list[dict[str, Any]], cutoff: str
 
     def public(item: dict[str, Any]) -> dict[str, Any]:
         return {
-            "customer_id": item["customer_id"],
+            "customer_id": item["display_customer_id"],
+            "customer_key": item["customer_id"],
+            "identity_status": "identified",
+            "exclusion_reason": "",
             "phone": item["identity"]["phone"],
             "card": item["identity"]["card"],
             "plate": item["identity"]["plate"],
@@ -398,7 +408,10 @@ def build_customer_intelligence(daily_metrics: list[dict[str, Any]], cutoff: str
     }
     platform_rows = [
         {
-            "customer_id": item["customer_id"],
+            "customer_id": item["display_customer_id"],
+            "customer_key": item["customer_id"],
+            "identity_status": "identified",
+            "exclusion_reason": "",
             "phone": item["identity"]["phone"],
             "card": item["identity"]["card"],
             "plate": item["identity"]["plate"],
@@ -446,5 +459,5 @@ def build_customer_intelligence(daily_metrics: list[dict[str, Any]], cutoff: str
         "customers": {key: [public(item) for item in values] for key, values in grouped.items()},
         "platform_accounts": platform_rows,
         "customer_index": {item["customer_id"]: public(item) for item in personal},
-        "platform_index": {item["customer_id"]: item for item in platform_rows},
+        "platform_index": {item["customer_key"]: item for item in platform_rows},
     }

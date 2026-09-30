@@ -16,6 +16,8 @@ from .station_settings_service import StationSettingsService
 from .supplement_requirements import shift_report_cash_sales_amount
 from .report_models import build_handover_model, build_payment_model, build_sales_model
 from .report_calculations import number, payment_columns_from_orders, report_date
+from .financial_fact_service import FinancialFactService
+from .financial_snapshot_model import financial_snapshot_model
 
 
 def order_payment_reference(workbook: Any) -> dict:
@@ -212,6 +214,7 @@ def assemble_report_input(
     shift_input["supplement_requirements"] = requirements
     shift_input["business_date"] = business_date
     shift_input["report_mode"] = mode
+    shift_input['financial_snapshot'] = financial_snapshot_model(FinancialFactService().view(station, business_date))
     return shift_input
 
 

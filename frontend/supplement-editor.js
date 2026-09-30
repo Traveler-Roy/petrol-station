@@ -75,13 +75,15 @@ function canSave() {
     && state.selectedDate === state.loadedDate
     && !state.loading
     && !state.loadError
-    && !state.saving;
+    && !state.saving
+    && state.mutationPermissions?.can_modify !== false;
 }
 
 function clearData() {
   dirtyKinds.clear();
   state.dirty = false;
   state.saveError = "";
+  state.mutationPermissions = null;
   state.nonOil = { cash_amount: "", payment_method: "现金", recorded_by: "", reason: "", updatedAt: "" };
   state.priceDetail = { rows: [], recorded_by: "", reason: "", updatedAt: "" };
   state.revisions = { non_oil: 0, price_detail: 0 };
@@ -106,6 +108,7 @@ async function loadSupplements(date) {
       return false;
     }
     clearData();
+    state.mutationPermissions = payload.mutation_permissions || null;
     const nonOil = payload.supplements?.non_oil || null;
     state.nonOil = {
       cash_amount: nonOil?.data?.cash_amount ?? "",

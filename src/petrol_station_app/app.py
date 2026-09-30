@@ -8,6 +8,8 @@ from __future__ import annotations
 from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+from .business_date_policy import BusinessDateLockedError
 
 from .database import ensure_runtime_dirs
 from .paths import bundled_resource_dir
@@ -23,6 +25,11 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="加油站表单智能整理系统", lifespan=lifespan)
+
+
+@app.exception_handler(BusinessDateLockedError)
+async def business_date_locked_handler(request: Request, exc: BusinessDateLockedError):
+    return JSONResponse(status_code=409, content={"detail": exc.detail})
 
 
 @app.middleware("http")

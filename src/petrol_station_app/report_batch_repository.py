@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import sqlite3
 from typing import Any
+from .financial_rules import GENERATED_FINANCIAL_RULE_VERSION
 
 
 class ReportBatchRepository:
@@ -114,7 +115,9 @@ class ReportBatchRepository:
                     values[7],
                 ),
             )
-            return int(cursor.lastrowid)
+            batch_id = int(cursor.lastrowid)
+            self._bind_financial_rule(batch_id)
+            return batch_id
         cursor = self.connection.execute(
             """
             INSERT INTO report_batches(
@@ -125,7 +128,17 @@ class ReportBatchRepository:
             """,
             (*values[:5], status, *values[5:7], completed_at, values[7]),
         )
-        return int(cursor.lastrowid)
+        batch_id = int(cursor.lastrowid)
+        self._bind_financial_rule(batch_id)
+        return batch_id
+
+    def _bind_financial_rule(self, batch_id: int) -> None:
+        columns = {row[1] for row in self.connection.execute("PRAGMA table_info(report_batches)")}
+        if "financial_rule_version" in columns:
+            self.connection.execute(
+                "UPDATE report_batches SET financial_rule_version = ? WHERE id = ?",
+                (GENERATED_FINANCIAL_RULE_VERSION, batch_id),
+            )
 
     def add_files(self, batch_id: int, files: list[tuple[Any, ...]]) -> None:
         self.connection.executemany(

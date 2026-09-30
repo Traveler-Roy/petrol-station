@@ -74,6 +74,7 @@ def _seed_synthetic(station: str, total_orders: int, day_count: int) -> None:
                     "油号": "92#" if sequence % 3 else "95#",
                     "油量(升)": round(amount / 8.0, 2),
                     "客户子编号": f"PERF-C{sequence % customer_count:06d}",
+                    "手机号": f"PHONE-{sequence % customer_count:06d}",
                 }
                 records.append((
                     day_id, batch_id, "fuel", f"PERF-NO-{sequence}", payload["支付时间"],

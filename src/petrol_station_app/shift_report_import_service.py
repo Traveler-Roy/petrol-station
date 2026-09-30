@@ -8,7 +8,8 @@ from uuid import uuid4
 
 from .business_day_repository import BusinessDayRepository
 from .station_write_service import begin_station_write
-from .database import connect, now_text
+from .business_date_policy import assert_business_dates_writable
+from .database import connect, now_text, begin_immediate
 from .file_utils import business_date_text, relative_path
 from .operation_log_repository import OperationLogRepository
 from .report_batch_repository import ReportBatchRepository
@@ -141,15 +142,14 @@ class ShiftReportImportService:
         business_date = business_date_text(business_date or report.shift_date)
         created_at = self.now()
         with self.connection_factory() as connection:
+            if not connection.in_transaction:
+                begin_immediate(connection)
             if require_active_station:
                 begin_station_write(connection, station_name)
             repository = ShiftReportImportRepository(connection)
             duplicate = repository.duplicate(station_name, file_hash)
             if duplicate:
                 effective_date = str(duplicate["business_date"] or business_date)
-                OperationLogRepository(connection).add(
-                    "shift_report_import_duplicate", f"综合班报表已导入：{filename}", "info", self.now()
-                )
                 return {
                     "import_id": str(duplicate["id"]),
                     "business_date": effective_date,
@@ -160,6 +160,7 @@ class ShiftReportImportService:
                     "warnings": list(report.warnings),
                 }
 
+            assert_business_dates_writable(connection, station_name, [business_date], allow_initial=not require_active_station)
             business_day_id = BusinessDayRepository(connection).ensure_day(station_name, business_date, created_at)
             replaced = repository.current_for_day(business_day_id)
             if replaced:
@@ -249,12 +250,15 @@ class ShiftReportImportService:
 
     def delete(self, import_id: str, station_name: str) -> dict[str, Any] | None:
         with self.connection_factory() as connection:
+            if not connection.in_transaction:
+                begin_immediate(connection)
             repository = ShiftReportImportRepository(connection)
             row = repository.find_for_delete(import_id, station_name)
             if row is None:
                 return None
 
             business_date = str(row["business_date"])
+            assert_business_dates_writable(connection, station_name, [business_date])
             self.revisions.append_fact_in_connection(
                 connection,
                 station_name,
@@ -306,11 +310,14 @@ class ShiftReportImportService:
         current = self.now()
         confirmer = str(confirmed_by).strip()
         with self.connection_factory() as connection:
+            if not connection.in_transaction:
+                begin_immediate(connection)
             repository = ShiftReportImportRepository(connection)
             source_row = repository.find_for_confirmation(business_date, station_name)
             if source_row is None:
                 raise ValueError("该业务日尚未导入综合班报表，无法确认班报。")
 
+            assert_business_dates_writable(connection, station_name, [business_date])
             report = shift_report_from_row(source_row, business_date)
             repository.mark_confirmed(int(source_row["business_day_id"]), current)
             self.revisions.append_fact_in_connection(

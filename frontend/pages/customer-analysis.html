@@ -1,6 +1,7 @@
 <section class="view-panel customer-analysis-view" data-view="customer-analysis" :class="{ active: navigation.view === 'customer-analysis' }" v-show="navigation.view === 'customer-analysis'" aria-label="客户运营">
           <div class="customer-analysis-shell">
             <div id="customer-operations-header-app"><CustomerOperationsHeader /></div>
+            <CustomerIdentityReview />
             <p id="customer-sample-note" class="customer-sample-note" aria-live="polite">{{ analysis.sampleNote }}</p>
             <section class="customer-action-workspace" aria-labelledby="customer-action-title">
               <div class="customer-section-heading customer-workspace-heading"><div><h2 id="customer-action-title">推荐名单</h2><span id="analytics-customers-status" class="analytics-customers-status">{{ analysis.customersStatus }}</span></div></div>

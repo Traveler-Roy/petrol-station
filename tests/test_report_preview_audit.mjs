@@ -39,6 +39,7 @@ function harness(data, responder, bridgeOverrides = {}, todayMode = false) {
     Headers, AbortController,
     setTimeout: (fn, ms) => setTimeout(fn, ms),
     clearTimeout: (handle) => clearTimeout(handle),
+    setInterval() { return 1; }, clearInterval() {},
     fetch: baseFetch,
     URL: {
       createObjectURL: () => 'blob:fake/1',
@@ -54,6 +55,7 @@ function harness(data, responder, bridgeOverrides = {}, todayMode = false) {
     },
   };
   const context = vm.createContext({
+    FinancialFactEditor: {},
     console, Intl, Map, Set, WeakMap, AbortController, Headers, KeyboardEvent: class {},
     computed: (f) => ({ get value() { return f(); } }), ref: (value) => ({ value }), watch() {}, onBeforeUnmount() {},
     nextTick: async (fn) => fn?.(), requestAnimationFrame() {},
@@ -62,7 +64,7 @@ function harness(data, responder, bridgeOverrides = {}, todayMode = false) {
     fetch: baseFetch,
   });
   vm.runInContext(apiSource, context);
-  let code = source.replace(/^import .*;\n/gm, '').replace('todayMode, actionsOpen, activeBlock,', 'findCell, editableValues, recomputeDerived, updateChange, baselineValues, gridInstances, rowId, insertClassifiedRowAfter, removeClassifiedRowAt, removeClassifiedRow, commitActiveEditor, persistChanges, guardNavigation, nonOilAmounts, nonOilRequirement, nonOilTotal, openNonOilEditor, saveNonOilFromSummary, showNonOilSummaryEditor, todayMode, actionsOpen, activeBlock,');
+  let code = source.replace(/^import .*;\n/gm, '').replace('todayMode, activeBlock,', 'findCell, editableValues, recomputeDerived, updateChange, baselineValues, gridInstances, rowId, insertClassifiedRowAfter, removeClassifiedRowAt, removeClassifiedRow, commitActiveEditor, persistChanges, guardNavigation, nonOilAmounts, nonOilRequirement, nonOilTotal, openNonOilEditor, saveNonOilFromSummary, showNonOilSummaryEditor, todayMode, activeBlock,');
   code += `\nglobalThis.api = PreviewWorkbench.setup({ todayMode: ${todayMode ? 'true' : 'false'} });`;
   vm.runInContext(code, context);
   return { api: window.api ?? context.api, requests, calls, revoked, clicked, context, window };
@@ -535,7 +537,7 @@ test('grouped price fields edit inside their merged overlay instead of a Tabulat
   assert.match(source, /const openGroupedEditor = async/);
   assert.match(source, /output\.classList\.add\("preview-group-span-editing"\)/);
   assert.match(source, /input\.className = "preview-group-input"/);
-  assert.match(source, /return Boolean\(descriptor\.editable && !record\.__groups\?\.\[`c\$\{col\}`\]\)/);
+  assert.match(source, /return Boolean\(!readOnly\.value && descriptor\.editable && !record\.__groups\?\.\[`c\$\{col\}`\]\)/);
   assert.match(source, /host\.classList\.add\("preview-group-host-editing"\)/);
   assert.match(source, /output\.addEventListener\("mousedown", blockRangeSelection\)/);
   assert.match(source, /const setGroupedRangeOverlayHidden = \(hidden\) =>/);

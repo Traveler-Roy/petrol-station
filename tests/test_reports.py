@@ -30,7 +30,7 @@ def test_generates_three_excel_reports(tmp_path):
     shift = load_workbook(result["shift_handover"], read_only=True)
 
     assert sales.sheetnames == ["销售快报", "快报明细"]
-    assert payment.sheetnames == ["收款明细"]
+    assert payment.sheetnames == ["客户收款对照", "收款明细"]
     assert shift.sheetnames == ["油交接班表"]
 
     payment_sheet = payment["收款明细"]
@@ -40,6 +40,28 @@ def test_generates_three_excel_reports(tmp_path):
     assert payment_sheet["E9"].value == 104963.99
     assert payment_sheet["F9"].value == 104963.99
     assert payment_sheet["E10"].value == 62380
+
+
+def test_customer_payment_sheet_matches_reference_columns_and_cash_revision(tmp_path):
+    """A confirmed 787 cash count yields the customer's -0.52 difference."""
+    workbook = load_order_workbook(FIXTURES / "order_details.xlsx")
+    shift_input = {**default_shift_input(), "payment_review_supplement": {"fuel_cash": 787.0},
+                   "non_oil_supplement": {"amounts": {"富友": 891.7}}}
+    result = generate_reports(workbook, shift_input, tmp_path)
+    customer = load_workbook(result["payment_detail"], data_only=True).worksheets[0]
+    assert [customer.cell(2, col).value for col in (1, 2, 3)] == ["类别", "销售数量", "应收金额"]
+    assert [customer.cell(3, col).value for col in range(4, 21)] == [
+        "现金", "本站会员卡消费", "富友收款", "易宝收款", "充值返利", "电汇",
+        "充值卡退款（扣值）", "北国", "滴滴", "团油", "抖音", "交行",
+        "实收金额", "差额(优惠金额）", "回罐油", "交班表现金", "备注",
+    ]
+    assert customer["A4"].value == "油品销售"
+    assert customer["D4"].value == 787.0
+    assert customer["P4"].value == 104964.51
+    assert customer["Q4"].value == -0.52
+    assert customer["D7"].value == 2287.0
+    assert customer["P7"].value == 168236.21
+    assert customer["Q7"].value == -0.52
 
 
 def test_all_generated_report_worksheets_use_a4_and_keep_landscape_fit_width(tmp_path):
@@ -635,9 +657,12 @@ def test_quick_detail_auto_price_tiers_from_order_workbook(tmp_path):
     assert detail.cell(total_row, 3).value == build_dashboard_summary(workbook).total_volume_liters
 
 
-def test_quick_detail_previous_only_tier_stays_without_rolling_forward(tmp_path):
+def test_quick_detail_previous_only_tier_stays_without_rolling_forward(tmp_path, monkeypatch):
     """今日为 0、前日有量的档位要保留；前前日独有档位不能滚入前日对比（防历史污染）。"""
     from petrol_station_app.models import OrderWorkbook
+    from datetime import date
+    from petrol_station_app.business_date_policy import BusinessDatePolicy
+    monkeypatch.setattr(BusinessDatePolicy, '__init__', lambda self, today=None: setattr(self, 'today', today or (lambda: date(2031, 3, 3))))
 
     station = "测试档位站-防污染"
 
@@ -723,9 +748,12 @@ def test_quick_detail_previous_only_tier_stays_without_rolling_forward(tmp_path)
     assert detail.cell(total_row, 7).value == sum(int(detail.cell(rows[0], 7).value or 0) for rows in oil_rows.values())
 
 
-def test_quick_detail_previous_volume_requires_adjacent_previous_day(tmp_path):
+def test_quick_detail_previous_volume_requires_adjacent_previous_day(tmp_path, monkeypatch):
     """紧邻前一日未导入时，前日销量/增减为“待导入历史”，更早档位不渗入；累计吨数口径不变。"""
     from petrol_station_app.models import OrderWorkbook
+    from datetime import date
+    from petrol_station_app.business_date_policy import BusinessDatePolicy
+    monkeypatch.setattr(BusinessDatePolicy, '__init__', lambda self, today=None: setattr(self, 'today', today or (lambda: date(2031, 4, 7))))
 
     station = "测试档位站-隔日"
 

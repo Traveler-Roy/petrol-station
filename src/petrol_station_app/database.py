@@ -6,6 +6,7 @@ Service / Query Service / Repository。
 from __future__ import annotations
 
 import contextlib
+from contextvars import ContextVar
 from datetime import datetime
 import os
 import shutil
@@ -24,20 +25,91 @@ def now_text() -> str:
 
 def begin_immediate(connection: sqlite3.Connection) -> None:
     """以写锁开启跨表事务，直到调用方 with 块提交或回滚。"""
+    if isinstance(connection, _BorrowedConnection) and connection.in_transaction:
+        return
     connection.execute("BEGIN IMMEDIATE")
 
 
 def begin_read(connection: sqlite3.Connection) -> None:
     """Hold one consistent read snapshot across repository queries."""
+    if isinstance(connection, _BorrowedConnection) and connection.in_transaction:
+        return
     connection.execute("BEGIN")
 
 
 def connect() -> sqlite3.Connection:
     """Return a ready connection, initializing schema and migrations on first use."""
+    active = _ACTIVE_WRITE.get()
+    if active is not None:
+        return _BorrowedConnection(active)
     ensure_runtime_dirs()
     connection = sqlite3.connect(paths.database_path())
     connection.row_factory = sqlite3.Row
     return connection
+
+
+class _WriteScope:
+    def __init__(self, connection):
+        self.connection = connection
+        self.failed = False
+
+
+class _BorrowedConnection:
+    """A nested service may use the transaction but cannot commit or close it."""
+    def __init__(self, scope):
+        self.scope = scope
+
+    def __getattr__(self, name):
+        return getattr(self.scope.connection, name)
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, exc_type, exc_value, traceback):
+        if exc_type is not None:
+            self.scope.failed = True
+        return False
+
+    def commit(self):
+        # Services using a borrowed connection never own the commit boundary.
+        return None
+
+    def rollback(self):
+        self.scope.failed = True
+
+    def close(self):
+        return None
+
+
+_ACTIVE_WRITE = ContextVar("petrol_atomic_write", default=None)
+
+
+@contextlib.contextmanager
+def atomic_write_scope():
+    """Share one write transaction across synchronous application services.
+
+    Context-local ownership keeps concurrent requests separate. A caught nested
+    failure still marks the entire batch for rollback; it cannot be published.
+    """
+    if _ACTIVE_WRITE.get() is not None:
+        raise RuntimeError("不能嵌套创建整批写入事务。")
+    connection = connect()
+    scope = _WriteScope(connection)
+    token = None
+    try:
+        begin_immediate(connection)
+        token = _ACTIVE_WRITE.set(scope)
+        yield connection
+        if scope.failed:
+            raise RuntimeError("整批保存失败，所有写入已回滚，请修正预览后重试。")
+        connection.commit()
+    except BaseException:
+        connection.rollback()
+        raise
+    finally:
+        if token is not None:
+            _ACTIVE_WRITE.reset(token)
+        connection.close()
 
 
 def ensure_runtime_dirs() -> None:
@@ -173,6 +245,12 @@ def init_database() -> None:
                 "请使用更新版本的程序打开，已保持原库不变。"
             )
         if path.exists() and from_version < CURRENT_SCHEMA_VERSION:
+            from .backup_service import create_pre_upgrade_backup
+
+            try:
+                create_pre_upgrade_backup(path, paths.backups_dir() / "full")
+            except Exception as exc:
+                raise MigrationError(f"升级前完整恢复点创建失败，原库保持不变：{exc}") from exc
             # 备份后所有基础结构修复与版本化迁移都只作用于工作副本。
             # 任一后续步骤失败时只删除副本，原库字节不变；全部校验通过后
             # 才在同一目录原子替换，兼容 Windows 的文件替换约束。

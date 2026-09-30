@@ -21,7 +21,7 @@ from .paths import application_root
 from .station_configuration import validate_station_settings
 
 
-CURRENT_SCHEMA_VERSION = 10
+CURRENT_SCHEMA_VERSION = 13
 
 _MIGRATION_1_SECURITY_TABLES = """
 CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -243,11 +243,50 @@ MIGRATIONS: list[tuple[int, str, str]] = [
     (8, "站点配置：站点隔离、版本化业务规则与生效时间", _MIGRATION_8_STATION_CONFIGURATION_NORMALIZATION),
     (9, "报表追溯：绑定生成时站点配置版本并在读取时校验", _MIGRATION_9_REPORT_CONFIGURATION_BINDING),
     (10, "配置并发保护：目录、偏好及业务配置统一修订号", _MIGRATION_10_CONFIGURATION_REVISION),
+    (11, "财务规则身份：旧报表保留、派生指标重建", "SELECT 1;"),
+    (12, "客户组合身份与旧跟进保守关联", "SELECT 1;"),
+    (13, "确认财务事实、稳定渠道及实际退款事件", "SELECT 1;"),
 ]
 
 
 def _apply_version_specific_schema(connection: sqlite3.Connection, version: int) -> None:
     """Apply idempotent ALTERs that SQLite cannot express with IF EXISTS."""
+    if version == 13:
+        from .financial_fact_repository import install_financial_schema
+        install_financial_schema(connection)
+        return
+    if version == 12:
+        from .customer_identity_repository import IDENTITY_SCHEMA, CustomerIdentityRepository
+        connection.executescript(IDENTITY_SCHEMA)
+        columns = {row[1] for row in connection.execute("PRAGMA table_info(customer_followups)")}
+        if "customer_key" not in columns:
+            connection.execute("ALTER TABLE customer_followups ADD COLUMN customer_key TEXT REFERENCES customer_identities(customer_key)")
+        if "identity_status" not in columns:
+            connection.execute("ALTER TABLE customer_followups ADD COLUMN identity_status TEXT NOT NULL DEFAULT 'pending_confirmation'")
+        if "identity_revision" not in columns:
+            connection.execute("ALTER TABLE customer_followups ADD COLUMN identity_revision INTEGER NOT NULL DEFAULT 0")
+        CustomerIdentityRepository(connection).backfill()
+        tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        for table in ("customer_daily_metrics", "customer_intelligence_state"):
+            if table in tables:
+                connection.execute(f"DELETE FROM {table}")
+        return
+    if version == 11:
+        tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        if "report_batches" in tables:
+            columns = {row[1] for row in connection.execute("PRAGMA table_info(report_batches)")}
+            if "financial_rule_version" not in columns:
+                connection.execute(
+                    "ALTER TABLE report_batches ADD COLUMN financial_rule_version TEXT NOT NULL DEFAULT 'orders-v1'"
+                )
+            if "needs_regeneration" in columns:
+                connection.execute("UPDATE report_batches SET needs_regeneration = 1")
+        # These are disposable projections; original orders and followups are
+        # deliberately untouched. Empty state forces rebuilding on next read.
+        for table in ("customer_daily_metrics", "customer_intelligence_state"):
+            if table in tables:
+                connection.execute(f"DELETE FROM {table}")
+        return
     if version == 8:
         _backfill_legacy_station_settings(connection)
         return

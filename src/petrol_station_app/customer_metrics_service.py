@@ -6,6 +6,7 @@ import sqlite3
 from typing import Any, Callable, Iterable
 
 from .database import connect, now_text
+from .customer_identity_repository import CustomerIdentityRepository, identity_text
 from .order_status import is_effective_fuel_payload
 
 
@@ -26,17 +27,20 @@ class CustomerMetricsRepository:
             """,
             (station_name,),
         ).fetchone()
-        return f"{int(row['count'])}:{int(row['max_id'])}:{str(row['latest_day_update'])}"
+        lifecycle = 0
+        if self.connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='lifecycle_revision'").fetchone():
+            lifecycle = self.connection.execute("SELECT revision FROM lifecycle_revision WHERE id=1").fetchone()[0]
+        return f"identity-v3:{lifecycle}:{int(row['count'])}:{int(row['max_id'])}:{str(row['latest_day_update'])}"
 
     def delete_metrics(self, station_name: str, business_dates: list[str]) -> None:
         if business_dates:
             placeholders = ",".join("?" for _ in business_dates)
             self.connection.execute(
-                f"DELETE FROM customer_daily_metrics WHERE station_name = ? AND business_date IN ({placeholders})",
+                f"DELETE FROM customer_daily_metrics_v2 WHERE station_name = ? AND business_date IN ({placeholders})",
                 (station_name, *business_dates),
             )
             return
-        self.connection.execute("DELETE FROM customer_daily_metrics WHERE station_name = ?", (station_name,))
+        self.connection.execute("DELETE FROM customer_daily_metrics_v2 WHERE station_name = ?", (station_name,))
 
     def fuel_orders(self, station_name: str, business_dates: list[str]) -> list[sqlite3.Row]:
         if business_dates:
@@ -68,11 +72,11 @@ class CustomerMetricsRepository:
             return
         self.connection.executemany(
             """
-            INSERT INTO customer_daily_metrics(
-                station_name, business_date, customer_id, order_count, paid_amount,
+            INSERT INTO customer_daily_metrics_v2(
+                station_name, business_date, customer_key, customer_id, order_count, paid_amount,
                 volume_liters, max_order_amount, first_payment_time, last_payment_time,
                 latest_phone, latest_card, latest_plate
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             """,
             records,
         )
@@ -96,13 +100,28 @@ class CustomerMetricsRepository:
         )
 
     def list_metrics(self, station_name: str, cutoff: str | None) -> list[dict[str, Any]]:
-        sql = "SELECT * FROM customer_daily_metrics WHERE station_name = ?"
+        sql = ("SELECT m.*, i.manually_excluded, i.exclusion_reason, i.suspected_platform, i.platform_reason, i.identity_verified "
+               "FROM customer_daily_metrics_v2 m JOIN customer_identities i ON i.customer_key = m.customer_key "
+               "WHERE m.station_name = ?")
         params: list[Any] = [station_name]
         if cutoff:
-            sql += " AND business_date <= ?"
+            sql += " AND m.business_date <= ?"
             params.append(cutoff)
-        sql += " ORDER BY business_date, customer_id"
-        return [dict(row) for row in self.connection.execute(sql, params).fetchall()]
+        sql += " ORDER BY m.business_date, m.customer_key"
+        rows = [dict(row) for row in self.connection.execute(sql, params).fetchall()]
+        identity_rows = self.connection.execute(
+            'SELECT DISTINCT i.customer_key, i.phone, i.customer_id FROM customer_identities i '
+            'JOIN customer_identity_observations o ON o.customer_key = i.customer_key '
+            'WHERE o.station_name = ? AND (? IS NULL OR o.business_date <= ?)',
+            (station_name, cutoff, cutoff)).fetchall()
+        phones, numbers = {}, {}
+        for identity in identity_rows:
+            phones.setdefault(identity['phone'], set()).add(identity['customer_key'])
+            numbers.setdefault(identity['customer_id'], set()).add(identity['customer_key'])
+        for row in rows:
+            ambiguous = len(phones.get(row['latest_phone'], set())) > 1 or len(numbers.get(row['customer_id'], set())) > 1
+            row['identity_status'] = 'pending_review' if ambiguous and not row['identity_verified'] else 'identified'
+        return rows
 
 
 class CustomerMetricsService:
@@ -144,6 +163,8 @@ class CustomerMetricsService:
         """Refresh affected facts without committing the caller's transaction."""
         dates = self._dates(business_dates)
         repository = CustomerMetricsRepository(connection)
+        identities = CustomerIdentityRepository(connection)
+        identities.sync_orders(station_name)
         repository.delete_metrics(station_name, dates)
 
         metrics: dict[tuple[str, str], dict[str, Any]] = {}
@@ -154,20 +175,23 @@ class CustomerMetricsService:
                 continue
             if not isinstance(payload, dict) or not self.is_effective_fuel_payload(payload):
                 continue
-            customer_id = self._token(payload.get("客户子编号"))
-            if not customer_id:
+            customer_id = identity_text(payload.get("客户子编号"))
+            phone = identity_text(payload.get("手机号"))
+            customer_key = identities.ensure(station_name, phone, customer_id)
+            if not customer_key:
                 continue
             business_date = str(row["business_date"])
             item = metrics.setdefault(
-                (business_date, customer_id),
+                (business_date, customer_key),
                 {
+                    "customer_id": customer_id,
                     "orders": 0,
                     "paid": 0.0,
                     "volume": 0.0,
                     "max_order": 0.0,
                     "first_time": "",
                     "last_time": "",
-                    "phone": "",
+                    "phone": phone,
                     "card": "",
                     "plate": "",
                 },
@@ -182,7 +206,7 @@ class CustomerMetricsService:
                 item["first_time"] = payment_time
             if payment_time and payment_time >= item["last_time"]:
                 item["last_time"] = payment_time
-                item["phone"] = self._token(payload.get("手机号")) or item["phone"]
+                item["phone"] = phone
                 item["card"] = self._token(payload.get("加油卡号")) or item["card"]
                 item["plate"] = self._token(payload.get("客户车牌号")) or item["plate"]
 
@@ -191,7 +215,8 @@ class CustomerMetricsService:
                 (
                     station_name,
                     business_date,
-                    customer_id,
+                    customer_key,
+                    item["customer_id"],
                     item["orders"],
                     item["paid"],
                     item["volume"],
@@ -202,7 +227,7 @@ class CustomerMetricsService:
                     item["card"],
                     item["plate"],
                 )
-                for (business_date, customer_id), item in metrics.items()
+                for (business_date, customer_key), item in metrics.items()
             ]
         )
         repository.save_state(station_name, repository.source_signature(station_name), self.now())

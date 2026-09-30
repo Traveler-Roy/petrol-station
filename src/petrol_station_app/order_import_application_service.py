@@ -454,7 +454,10 @@ class OrderImportApplicationService:
                     }
                 ],
             }
-        result = OrderImportWorkflowService().delete(batch_id, station_name)
+        try:
+            result = OrderImportWorkflowService().delete(batch_id, station_name)
+        except ValueError as exc:
+            raise ImportApplicationError(str(exc),409) from exc
         if result is None:
             raise ImportApplicationError("导入批次不存在。", 404)
         self.analytics_queries.warm_v2(station_name)
