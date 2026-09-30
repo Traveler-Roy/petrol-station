@@ -21,7 +21,7 @@ from .paths import application_root
 from .station_configuration import validate_station_settings
 
 
-CURRENT_SCHEMA_VERSION = 13
+CURRENT_SCHEMA_VERSION = 14
 
 _MIGRATION_1_SECURITY_TABLES = """
 CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -246,11 +246,16 @@ MIGRATIONS: list[tuple[int, str, str]] = [
     (11, "财务规则身份：旧报表保留、派生指标重建", "SELECT 1;"),
     (12, "客户组合身份与旧跟进保守关联", "SELECT 1;"),
     (13, "确认财务事实、稳定渠道及实际退款事件", "SELECT 1;"),
+    (14, "未归日退款来源待确认队列", "SELECT 1;"),
 ]
 
 
 def _apply_version_specific_schema(connection: sqlite3.Connection, version: int) -> None:
     """Apply idempotent ALTERs that SQLite cannot express with IF EXISTS."""
+    if version == 14:
+        from .refund_import_repository import install_pending_refund_schema
+        install_pending_refund_schema(connection)
+        return
     if version == 13:
         from .financial_fact_repository import install_financial_schema
         install_financial_schema(connection)

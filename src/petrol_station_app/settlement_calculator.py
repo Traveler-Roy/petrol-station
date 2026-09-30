@@ -83,6 +83,8 @@ def _calculate(facts, refunds, channels, order_count):
     prices = data.get('price_tiers') or []
     settlements = data.get('settlements') or []
     volume_by_oil = {}
+    gross_by_oil = {}
+    return_by_oil = {}
     for row in pumps:
         oil = row['oil']
         if row.get('gross_liters') is None or row.get('returned_liters') is None:
@@ -90,6 +92,8 @@ def _calculate(facts, refunds, channels, order_count):
             volume_by_oil[oil] = None
             continue
         net = Decimal(row['gross_liters']) - Decimal(row['returned_liters'])
+        gross_by_oil[oil] = gross_by_oil.get(oil, Decimal(0)) + Decimal(row['gross_liters'])
+        return_by_oil[oil] = return_by_oil.get(oil, Decimal(0)) + Decimal(row['returned_liters'])
         if net < 0:
             absent('returned_exceeds_gross', '回罐量超过泵码毛走字。', oil=oil)
             volume_by_oil[oil] = None
@@ -99,6 +103,8 @@ def _calculate(facts, refunds, channels, order_count):
         absent('pumps_missing', '缺少有效确认泵码。')
     price_volumes = {}
     tier_amounts = []
+    receivable_by_oil = {}
+    invalid_price_oils = set()
     bad_prices = not prices
     if not prices:
         absent('listed_prices_missing', '缺少挂牌价档与净量分配。')
@@ -106,17 +112,20 @@ def _calculate(facts, refunds, channels, order_count):
         if row.get('unit_price') is None or row.get('net_liters') is None:
             absent('price_allocation_missing', '缺少挂牌价或价档数量分配。', row=index, oil=row['oil'])
             bad_prices = True
+            invalid_price_oils.add(row['oil'])
             tier_amounts.append(None)
             continue
         quantity = Decimal(row['net_liters'])
         price_volumes[row['oil']] = price_volumes.get(row['oil'], Decimal(0)) + quantity
         tier_amounts.append(money(quantity * Decimal(row['unit_price'])))
+        receivable_by_oil[row['oil']] = receivable_by_oil.get(row['oil'], Decimal(0)) + Decimal(tier_amounts[-1])
     for oil in sorted(set(price_volumes) | set(volume_by_oil)):
         if volume_by_oil.get(oil) is None or price_volumes.get(oil) != volume_by_oil.get(oil):
             absent('price_volume_mismatch', '价档总量与泵码净量不一致。', oil=oil,
                    pump_net_liters=str(volume_by_oil[oil]) if volume_by_oil.get(oil) is not None else None,
                    allocated_liters=str(price_volumes[oil]) if oil in price_volumes else None)
             bad_prices = True
+            invalid_price_oils.add(oil)
     volume = sum(volume_by_oil.values(), Decimal(0)) if pumps and all(v is not None for v in volume_by_oil.values()) else None
     receivable = sum((Decimal(v) for v in tier_amounts), Decimal(0)) if not bad_prices else None
     totals = {key: Decimal(0) for key in ('fuel_sales', 'non_oil_sales', 'recharge_principal', 'recharge_bonus', 'member_consumption', 'cash_sales')}
@@ -182,4 +191,10 @@ def _calculate(facts, refunds, channels, order_count):
             'unexplained_difference': cell(difference, '应收－油品结算－明确优惠；待核对'),
         },
         'tier_receivables': tier_amounts if confirmed else [None for _ in tier_amounts],
+        'oil_metrics': {oil: {
+            'net_liters': format(volume_by_oil[oil], 'f') if confirmed and volume_by_oil.get(oil) is not None else None,
+            'gross_liters': format(gross_by_oil[oil], 'f') if confirmed and volume_by_oil.get(oil) is not None else None,
+            'returned_liters': format(return_by_oil[oil], 'f') if confirmed and volume_by_oil.get(oil) is not None else None,
+            'fuel_receivable': money(receivable_by_oil[oil]) if confirmed and oil not in invalid_price_oils and oil in receivable_by_oil else None,
+        } for oil in sorted(volume_by_oil)},
     }
