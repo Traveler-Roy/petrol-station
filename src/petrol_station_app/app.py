@@ -14,6 +14,7 @@ from .business_date_policy import BusinessDateLockedError
 from .database import ensure_runtime_dirs
 from .paths import bundled_resource_dir
 from .routers import analytics, business_days, customers, imports, reports, system
+from .routers import refund_evidence
 from .routers.context import bind_request_station, reset_request_station
 from .static_assets import VersionedStaticFiles
 
@@ -53,6 +54,7 @@ app.include_router(reports.router)
 app.include_router(system.logs_router)
 app.include_router(analytics.router)
 app.include_router(customers.router)
+app.include_router(refund_evidence.router)
 
 STATIC_DIR = bundled_resource_dir("static")
 if STATIC_DIR.exists():

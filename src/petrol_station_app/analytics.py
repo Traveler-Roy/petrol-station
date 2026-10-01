@@ -96,16 +96,8 @@ def _payment_rows(frame: pd.DataFrame, label: str, warnings: list[str]) -> pd.Da
 
 
 def effective_recharge(frame: pd.DataFrame) -> pd.DataFrame:
-    """充值单与油品同一有效口径：已支付；有消单状态字段时要求已消单。
-
-    实际数据中充值单订单状态取值为 已支付/已取消/已退款，无消单状态列。
-    """
-    recharge = frame.copy()
-    if "订单状态" in recharge.columns:
-        recharge = recharge[recharge["订单状态"] == "已支付"].copy()
-    if "消单状态" in recharge.columns:
-        recharge = recharge[recharge["消单状态"] == "已消单"].copy()
-    return recharge
+    """充值本金保留原支付事实，实际退款另列资金事件。"""
+    return effective_fuel_frame(frame)
 
 
 def build_dashboard_summary(order_workbook: OrderWorkbook) -> DashboardSummary:

@@ -10,9 +10,9 @@ from .financial_fact_service import FinancialFactService
 from .refund_import_repository import RefundImportRepository
 from .settlement_calculator import FinancialValidationError, decimal_text
 from .station_settings_service import StationSettingsService
-
-
-REFUND_STATUSES = {'已退款','部分退款','已部分退款','退款成功'}
+from .order_status import REFUND_STATUSES, has_original_payment
+from .revision_service import RevisionConflictError
+from .station_write_service import begin_station_write
 
 
 class RefundImportService:
@@ -84,8 +84,35 @@ class RefundImportService:
             },0,'根据订单来源中的明确退款字段导入独立事件')
             repo.resolve(station,fingerprint,event['event_key'])
         # A later refund snapshot has no authority to replace the consumption.
-        return bool(previous and str(previous.get('订单状态') or '').strip() == '已支付')
+        return bool(previous and has_original_payment(previous) and
+                    str(previous.get('订单状态') or '').strip() in (REFUND_STATUSES | {'已支付'}))
 
     def pending(self, station):
         with connect() as connection:
             return {'station_name':station,'items':RefundImportRepository(connection).pending(station)}
+
+    def resolve(self, station, evidence_key, data, expected_revision, reason):
+        with connect() as connection:
+            begin_station_write(connection, station)
+            repo = RefundImportRepository(connection)
+            evidence = repo.evidence(station, evidence_key)
+            if not evidence:
+                raise FinancialValidationError('未找到当前站点的待确认退款来源。')
+            if expected_revision != evidence['revision']:
+                raise RevisionConflictError('退款来源已经修改，请刷新后核对。',
+                    current_revision=evidence['revision'], current_value=evidence)
+            if evidence['resolved_event_key']:
+                raise FinancialValidationError('该退款来源已关联事件，请在实际退款日修订原事件。')
+            original = repo.original(station, evidence['order_type'], evidence['order_no'])
+            if not original or not has_original_payment(json.loads(original['payload_json'])):
+                raise FinancialValidationError('原消费凭证缺失或有多个候选，不能自动关联。')
+            financial = FinancialFactService(lambda: borrow_transaction(connection), self.now)
+            event = financial.save_refund(station, data.get('business_date'), {
+                'source': '人工核对订单退款来源', 'source_event_id': evidence_key,
+                'original_order_record_id':original['id'], 'original_fact_source':str(original['import_batch_id']),
+                'refunded_at':data.get('refunded_at'), 'amount':data.get('amount'), 'channel_id':data.get('channel_id'),
+            }, 0, reason)
+            if event.get('data', {}).get('status') != 'confirmed' and not event.get('duplicate'):
+                raise FinancialValidationError('实际退款时间、金额和渠道须补齐，不能将待确认来源标为已完成。')
+            repo.resolve(station, evidence_key, event['event_key'])
+            return event

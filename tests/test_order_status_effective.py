@@ -44,17 +44,17 @@ def _workbook(rows: list[dict]) -> OrderWorkbook:
     )
 
 
-def test_missing_cancel_column_excludes_refunded_and_cancelled():
-    """审查复现：缺消单列，已支付 10L/70 元 + 已退款 10L/90 元 → 只计 1 笔。"""
+def test_refund_snapshot_keeps_original_paid_consumption():
+    """已退款但有原支付凭证时保留消费；退款资金另按实际日计算。"""
     workbook = _workbook([
         _fuel_row("F-1", "已支付", None, volume=10.0, paid=70.0),
         _fuel_row("F-2", "已退款", None, volume=10.0, paid=90.0),
     ])
     summary = build_dashboard_summary(workbook)
-    assert summary.total_fuel_orders == 1
-    assert summary.total_volume_liters == 10.0
-    assert summary.fuel_paid_amount == 70.0
-    assert summary.excluded_fuel_orders == 1
+    assert summary.total_fuel_orders == 2
+    assert summary.total_volume_liters == 20.0
+    assert summary.fuel_paid_amount == 160.0
+    assert summary.excluded_fuel_orders == 0
 
 
 @pytest.mark.parametrize(
@@ -62,13 +62,14 @@ def test_missing_cancel_column_excludes_refunded_and_cancelled():
     [
         ("已支付", None, True),
         ("已取消", None, False),
-        ("已退款", None, False),
+        ("已退款", None, True),
+        ("部分退款", None, True),
         ("", None, False),
         ("未知状态", None, False),
         ("已支付", "已消单", True),
         ("已支付", "", False),
         ("已支付", "已取消", False),
-        ("已退款", "已消单", False),
+        ("已退款", "已消单", True),
     ],
 )
 def test_status_matrix_consumers_agree(status, cancel, expected):
@@ -89,6 +90,13 @@ def test_status_matrix_consumers_agree(status, cancel, expected):
         "supplement_cash": (cash_reference > 0) is expected,
     }
     assert all(consumers.values()), consumers
+
+
+@pytest.mark.parametrize('missing', [{'支付时间':None}, {'实付金额':None}, {'实付金额':'NaN'}, {'支付时间':'bad'}, {'实付金额':-1}])
+def test_refund_without_original_payment_evidence_is_not_consumption(missing):
+    payload = _fuel_row('pending','已退款',None)
+    payload.update(missing)
+    assert not is_effective_fuel_payload(payload)
 
 
 def test_missing_status_column_is_not_treated_as_effective():
