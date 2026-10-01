@@ -1053,3 +1053,51 @@ test('successful save and reload clears the draft and error state', async () => 
   assert.equal(api.hasUnsaved.value, false);
   assert.notEqual(api.reportStateLabel.value, '数据读取失败');
 });
+
+test('adopting price references creates only an unsaved draft and save uses current revision', async () => {
+  const data = fixture();
+  data.sales = {};
+  data.sales.price_block = { title: '快报单价明细（待录入）', headers: [], rows: [] };
+  data.sales.price_reference_block = { title: '参考', headers: [], rows: [[cell(null, '92#', 'text'), cell(null, '7.01', 'price'), cell(null, '100.1234'), cell(null, '0.0751', 'tons'), cell(null, '80'), cell(null, '20.1234'), cell(null, 5, 'count')]] };
+  const { api, requests } = harness(data, null, {}, true);
+  await api.loadPreview('2026-06-25');
+  assert.equal(api.priceRows.value.length, 0);
+  api.adoptPriceReferences();
+  assert.equal(api.priceRows.value[0].unit_price, '7.01');
+  assert.equal(api.hasUnsaved.value, true);
+  assert.equal(requests.length, 0);
+  assert.match(api.successNotice.value, /未保存草稿/);
+  await api.saveTodayPriceDetail();
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].body.expected_revision, 0);
+  assert.equal(requests[0].body.data.rows[0].today_volume, 100.1234);
+});
+
+test('editing saved quick facts requires fresh reason and keeps draft on missing reason', async () => {
+  const data = fixture();
+  data.supplements.price_detail = { revision: 8, reason: '上次原因不得复用', data: { rows: [{ oil:'92#', unit_price:7, today_volume:100, previous_volume:80 }] } };
+  const { api, requests } = harness(data, null, {}, true);
+  await api.loadPreview('2026-06-25');
+  assert.equal(api.priceDetailReason.value, '');
+  api.priceRows.value[0].today_volume = 110;
+  await api.saveTodayPriceDetail();
+  assert.equal(requests.length, 0);
+  assert.match(api.error.value, /必须填写本次修改原因/);
+  assert.equal(api.priceRows.value[0].today_volume, 110);
+  api.priceDetailReason.value = '核对纸质记录后修订';
+  await api.saveTodayPriceDetail();
+  assert.equal(requests[0].body.expected_revision, 8);
+  assert.equal(requests[0].body.reason, '核对纸质记录后修订');
+});
+
+test('confirmed payment finance is not recalculated by old float channel logic', async () => {
+  const data = fixture();
+  data.payment.meta = { ...data.payment.meta, financial_confirmed:true };
+  data.payment.summary_block = { title:'确认财务',headers:['指标','数值'],rows:[[cell(null,'销售结算','text'),cell(null,'123.45','money')]] };
+  const { api } = harness(data);
+  await api.loadPreview('2026-06-25');
+  assert.doesNotThrow(() => api.recomputeDerived());
+  assert.equal(api.payload.value.payment.summary_block.rows[0][1].value, '123.45');
+  assert.equal(api.display('0.1234', 'tons'), '0.1234');
+  assert.equal(api.display('0.00', 'money'), '0.00');
+});

@@ -13,6 +13,8 @@ from decimal import Decimal
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
 from openpyxl.worksheet.worksheet import Worksheet
+from openpyxl.worksheet.pagebreak import Break
+from openpyxl.utils import get_column_letter
 
 GREEN = "FF0F6B3D"
 DARK_GREEN = "FF0B3F2D"
@@ -103,6 +105,66 @@ def summary_card(ws, row: int, start_col: int, width: int, label: str, value: An
             ws.cell(row_index, column).alignment = Alignment(horizontal="center", vertical="center")
 
 
+def numeric_value(descriptor: dict) -> Any:
+    """Keep missing numeric cells blank and actual zero numeric in Excel."""
+    value = descriptor.get('value')
+    if descriptor.get('format') not in ('money', 'volume', 'tons', 'price', 'count'):
+        return value
+    if descriptor.get('missing') or value in (None, '', '待录入', '待导入历史', '无班报', '未补录', '—'):
+        return None
+    try:
+        numeric = Decimal(str(value))
+    except Exception:
+        return None
+    if not numeric.is_finite():
+        return None
+    significant = len(''.join(str(digit) for digit in numeric.as_tuple().digits).rstrip('0'))
+    return 0 if numeric == 0 else numeric if significant <= 15 else str(value)
+
+
+def model_block(ws, start_row: int, model: dict) -> int:
+    """Write supplied cell descriptors without recalculating business values."""
+    width = len(model['headers'])
+    section(ws, start_row, model['title'], 1, width)
+    header_row(ws, start_row + 1, model['headers'])
+    rows = model['rows'] + ([model['total_row']] if model.get('total_row') else [])
+    for row_index, descriptors in enumerate(rows, start_row + 2):
+        for column, descriptor in enumerate(descriptors, 1):
+            item = ws.cell(row_index, column, numeric_value(descriptor))
+            item.number_format = ('0.0000' if descriptor.get('format') == 'tons' else
+                                  COUNT_FORMAT if descriptor.get('format') == 'count' else
+                                  MONEY_FORMAT if descriptor.get('format') in ('money', 'volume', 'price') else TEXT_FORMAT)
+            item.border, item.font = BORDER, BODY_FONT
+            item.alignment = Alignment(wrap_text=True, vertical='center', horizontal='left' if descriptor.get('format') == 'text' else 'right')
+            if descriptor.get('missing') or descriptor.get('pending'):
+                item.fill = INPUT_FILL
+            if descriptor.get('fill') == 'total' or (model.get('total_row') and row_index == start_row + 1 + len(rows)):
+                item.fill, item.font = TOTAL_FILL, HEADER_FONT
+        ws.row_dimensions[row_index].height = 36
+    return start_row + len(rows) + 3
+
+
+def signature_space(ws, start_row: int, width: int) -> int:
+    """Reserve two writable rows per signature, kept together on a fresh page."""
+    section(ws, start_row, '签字确认（打印后手写）', 1, width)
+    for index, label in enumerate(('交班班长', '接班班长', '收银员', '记账员')):
+        first = 1 + index * width // 4
+        last = max(first, (index + 1) * width // 4)
+        ws.merge_cells(start_row=start_row+1, start_column=first, end_row=start_row+1, end_column=last)
+        ws.cell(start_row+1,first,label).font=HEADER_FONT
+        ws.merge_cells(start_row=start_row+2,start_column=first,end_row=start_row+3,end_column=last)
+        for row in range(start_row+2,start_row+4):
+            for column in range(first,last+1):
+                ws.cell(row,column).border=BORDER
+        ws.row_dimensions[start_row+2].height=32
+        ws.row_dimensions[start_row+3].height=32
+    ws.row_dimensions[start_row+1].height=28
+    # Do not split the section heading from its writing space on long tables.
+    if start_row > 22:
+        ws.row_breaks.append(Break(id=start_row-1))
+    return start_row+3
+
+
 def finish_sheet(ws, landscape: bool = True) -> None:
     ws.sheet_view.showGridLines = False
     ws.page_margins.left, ws.page_margins.right = 0.25, 0.25
@@ -111,6 +173,9 @@ def finish_sheet(ws, landscape: bool = True) -> None:
     ws.page_setup.orientation = "landscape" if landscape else "portrait"
     ws.page_setup.fitToWidth, ws.page_setup.fitToHeight = 1, 0
     ws.sheet_properties.pageSetUpPr.fitToPage = True
+    ws.print_area = f"A1:{get_column_letter(ws.max_column)}{ws.max_row}"
+    if not ws.print_title_rows:
+        ws.print_title_rows = "1:3"
 
 
 def save_workbook(workbook: Workbook, path: Path) -> Path:

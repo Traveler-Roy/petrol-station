@@ -7,6 +7,8 @@ from __future__ import annotations
 
 from typing import Any
 
+from .confirmed_report_models import confirmed_payment, confirmed_sales, confirmed_handover
+
 from .analytics import build_dashboard_summary, normalize_oil_name
 from .models import OrderWorkbook
 from .shift import calculate_tank_rows
@@ -61,6 +63,8 @@ def _cell(value: Any, *, key: str | None = None, editable: bool = False, pending
         "allow_negative": allow_negative,
         # 系统初始值：仅由订单+班报算出的原始结果；人工值与它不同即视为修改，用于留痕
         "system_value": system_value,
+        "missing": format != "text" and (value in (None, "", "待录入", "待导入历史", "未补录", "无班报", "—")),
+        "status": "missing" if format != "text" and value in (None, "", "待录入", "待导入历史", "未补录", "无班报", "—") else "confirmed" if dirty else "reference",
     }
 
 
@@ -233,7 +237,7 @@ def build_payment_model(order_workbook: OrderWorkbook, shift_input: dict[str, An
     pending_rows = [[_cell(str(col)) for col in row] for row in pending_supplement_rows(shift_input)]
     customer_block = _block("客户原表对照", CUSTOMER_PAYMENT_HEADERS, customer_rows, customer_total)
     customer_block["bindings"] = CUSTOMER_PAYMENT_BINDINGS
-    return {
+    model = {
         "summary_cards": [
             {"label": "油品销售", "value": fuel_split_total, "format": "money"},
             {"label": "实收合计", "value": round(fuel_split_total + recharge_split_total + non_oil_amount, 2), "format": "money"},
@@ -249,6 +253,10 @@ def build_payment_model(order_workbook: OrderWorkbook, shift_input: dict[str, An
         "meta": {"recharge_principal": recharge["principal"], "recharge_rebate": recharge["rebate"], "recharge_credited": recharge["credited"], "payment_reviewed": payment_review_meta["reviewed"], "confirmed_without_changes": payment_review_meta["confirmed_without_changes"],
                  "fuel_amount_delta": fuel_amount_delta, "handover_status": handover_status, "total_status": total_status},
     }
+    if "confirmed_financial" in shift_input:
+        return confirmed_payment(model, shift_input["confirmed_financial"])
+    model["meta"]["reference_only"] = True
+    return model
 
 
 def build_sales_model(order_workbook: OrderWorkbook, shift_input: dict[str, Any]) -> dict[str, Any]:
@@ -318,8 +326,29 @@ def build_sales_model(order_workbook: OrderWorkbook, shift_input: dict[str, Any]
 
     manual_rows = shift_price_detail_rows(shift_input, density)
     classified_rows = classified_price_detail_rows(order_workbook, shift_input, density) if classified_price_detail_rows else []
-    price_rows = manual_rows or classified_rows or auto_price_tier_rows(order_workbook, shift_input, density)
-    classified_source = not manual_rows and bool(classified_rows)
+    reference_price_rows = classified_rows or auto_price_tier_rows(order_workbook, shift_input, density)
+    price_rows = manual_rows
+    reference_price_detail_rows = []
+    for item in reference_price_rows:
+        reference_price_detail_rows.append([_cell("" if field == "cumulative_tons" else item.get(field), format=fmt, source="订单／分类参考", system_value=item.get(field))
+                                            for field,fmt in (("oil","text"),("unit_price","price"),("today_volume","volume"),("tons","tons"),("previous_volume","volume"),("change","volume"),("traffic_count","count"),("cumulative_tons","tons"))])
+    reference_traffic = {}
+    for item in reference_price_rows:
+        oil = str(item.get('oil', ''))
+        count = int(item.get('traffic_count') or 0)
+        reference_traffic[oil] = max(reference_traffic.get(oil, 0), count) if classified_rows else reference_traffic.get(oil, 0) + count
+    reference_totals = price_detail_totals(reference_price_rows, reference_traffic) if reference_price_rows else None
+    reference_shown = set()
+    for row in reference_price_detail_rows:
+        oil = row[0]['value']
+        row[6]['value'] = reference_traffic.get(oil, 0) if oil not in reference_shown else ''
+        row[6]['missing'] = False
+        reference_shown.add(oil)
+    reference_total_row = [_cell('合计'), _cell('')] + [
+        _cell(reference_totals.get(field), format=fmt, source='参考合计')
+        for field,fmt in (('today_volume','volume'),('tons','tons'),('previous_volume','volume'),('change','volume'),('traffic_count','count'),('cumulative_tons','tons'))
+    ] if reference_totals else None
+    classified_source = False
     price_detail_rows = []
     dirty = bool(manual_rows)
     traffic_by_oil: dict[str, int] = {}
@@ -360,17 +389,22 @@ def build_sales_model(order_workbook: OrderWorkbook, shift_input: dict[str, Any]
         ]
         for cell in price_total_row:
             cell["fill"] = "total"
-    return {
+    model = {
         "summary_cards": [{"label": "订单销量", "value": total_volume, "format": "volume"}, {"label": "油品销售额", "value": summary.fuel_paid_amount, "format": "money"},
                           {"label": "充值本金", "value": recharge_totals(order_workbook)["principal"], "format": "money"}, {"label": "有效订单", "value": summary.total_fuel_orders, "format": "count"}],
         "volume_caliber": volume_caliber,
         "summary_block": _block("订单口径销售明细", ["品名", "订单销量/L", "订单口径吨数/T", "前日订单销量/L", "订单销量较前日/L", "有效订单数", "订单口径累计吨数/T", "口径说明"], summary_rows, total_row),
         "comparison_block": _block("销量口径对照", ["油品", "泵码毛走字/L", "回罐修订/L", "泵码净销量/L", "订单销量/L", "差异(毛-订单)/L", "差异(净-订单)/L", "口径说明"], comparison_rows),
-        "price_block": _block("快报单价明细", ["项目", "单价", "今日销量/L", "吨数/T", "前日销量/L", "较前日增减", "车流量", "累计吨数/T"], price_detail_rows, price_total_row),
+        "price_reference_block": _block("订单／分类价档参考（采用后需保存确认）", ["项目", "参考单价", "参考销量/L", "参考吨数/T", "前日参考销量/L", "较前日参考增减", "订单数", "参考累计吨数/T"], reference_price_detail_rows, reference_total_row),
+        "price_block": _block("快报单价明细" if manual_rows else "快报单价明细（待录入）", ["项目", "单价", "今日销量/L", "吨数/T", "前日销量/L", "较前日增减", "车流量", "累计吨数/T"], price_detail_rows, price_total_row),
         "notes": report_business_notes(shift_input),
         "warnings": freshness["warnings"] + report_business_notes(shift_input),
         "meta": {"volume_source": source, "price_detail_manual": dirty, **freshness},
     }
+    if "confirmed_financial" in shift_input:
+        return confirmed_sales(model, shift_input["confirmed_financial"], shift_input)
+    model["meta"]["reference_only"] = True
+    return model
 
 
 def build_handover_model(order_workbook: OrderWorkbook, shift_input: dict[str, Any]) -> dict[str, Any]:
@@ -500,7 +534,7 @@ def build_handover_model(order_workbook: OrderWorkbook, shift_input: dict[str, A
     warnings = list((shift_report or {}).get("warnings") or []) + classified_warnings + tank_warnings + balance_warnings + notes
     gun_totals = handover_gun_totals([row[5]["value"] for row in guns], shift_input)
     revised_total = gun_totals["revised_volume"]
-    return {
+    model = {
         "summary_cards": [{"label": "油枪毛走字", "value": totals["meter_volume"] or totals["walk_volume"], "format": "volume"},
                           {"label": "分类明细净销量", "value": totals["net_volume"] if classified_confirmed else "待确认", "format": "volume"},
                           {"label": "回罐修订", "value": totals["returned"], "format": "volume"},
@@ -536,3 +570,7 @@ def build_handover_model(order_workbook: OrderWorkbook, shift_input: dict[str, A
             "classified_reference_row_count": len(suggested_rows),
         },
     }
+    if "confirmed_financial" in shift_input:
+        return confirmed_handover(model, shift_input["confirmed_financial"])
+    model["meta"]["reference_only"] = True
+    return model
