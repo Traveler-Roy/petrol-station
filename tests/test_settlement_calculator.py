@@ -78,7 +78,36 @@ def test_unknown_discount_and_unexplained_balance_are_separate():
     data.update(discount_amount='0.10',discount_source='明确优惠行')
     result=calculate(data)
     assert result['metrics']['unexplained_difference']['value']=='-0.10'
-    assert result['warnings'][0]['code']=='unexplained_balance'
+    assert {'discount_type_pending','unexplained_balance'} <= {row['code'] for row in result['warnings']}
+
+
+def test_sourced_discount_items_are_classified_without_counting_summary_again():
+    data=facts()
+    data.update(discount_amount=None,discount_source='',discount_items=[
+        {'source_key':'coupon-1','coverage_key':'order-1','kind':'platform','amount':'0.10','source':'订单明确券额'},
+        {'source_key':'member-1','coverage_key':'order-1','kind':'member','amount':'0.05','source':'订单明确会员折扣'},
+    ])
+    confirmed=canonical_facts(data)
+    result=calculate(confirmed)
+    assert result['metrics']['discount']['value']=='0.15'
+    assert [row['kind'] for row in result['discount_breakdown']]==['platform','member']
+    assert result['metrics']['unexplained_difference']['value']=='-0.15'
+    data.update(discount_amount='0.15',discount_source='来源汇总')
+    assert calculate(canonical_facts(data))['metrics']['discount']['value']=='0.15'
+    data['discount_items'].append({'source_key':'summary-1','coverage_key':'order-1','level':'summary','kind':'other','amount':'0.15','source':'同范围汇总'})
+    with pytest.raises(FinancialValidationError,match='重叠汇总'):
+        canonical_facts(data)
+
+
+def test_repeated_discount_voucher_and_summary_mismatch_are_rejected():
+    data=facts()
+    item={'source_key':'same','kind':'unclassified','source':'明确字段','amount':'0.10'}
+    data.update(discount_amount=None,discount_source='',discount_items=[item,item.copy()])
+    with pytest.raises(FinancialValidationError,match='重复优惠'):
+        canonical_facts(data)
+    data.update(discount_items=[item],discount_amount='0.20',discount_source='汇总')
+    with pytest.raises(FinancialValidationError,match='不一致'):
+        canonical_facts(data)
 
 
 @pytest.mark.parametrize('value', [0, 1.005, 'NaN', 'Infinity', '-1', '0.0000000000001', '1e100'])

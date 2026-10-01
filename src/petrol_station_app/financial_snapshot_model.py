@@ -13,6 +13,7 @@ METRIC_LABELS = (
     ('actual_refunds', '当日实际资金退款', '元'),
     ('net_cash_inflow', '资金净流入', '元'),
     ('discount', '明确来源优惠', '元'),
+    ('gross_difference', '应收与油品结算差额', '元'),
     ('unexplained_difference', '待核对差额', '元'),
 )
 

@@ -57,7 +57,9 @@ def finance_block(view):
          cell('待录入／不完整' if view['settlement']['metrics'][key]['missing'] else '已确认'),
          cell(view['settlement']['metrics'][key]['source'])]
         for key, label, unit in METRIC_LABELS
-    ])
+    ] + [[cell({'platform':'平台优惠','member':'会员优惠','other':'其他明确优惠','unclassified':'优惠类型待确认'}[row['kind']]+'（已含于明确优惠）'),
+          cell(row.get('amount'),'money',row.get('source','')),cell('元'),cell('待录入' if row.get('amount') is None else '已确认金额'),
+          cell(row.get('source',''))] for row in view['settlement'].get('discount_breakdown',[])])
 
 
 def _facts(view):

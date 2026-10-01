@@ -58,6 +58,31 @@ def canonical_facts(data):
     result['discount_source'] = str(data.get('discount_source') or '').strip()
     if result['discount_amount'] is not None and not result['discount_source']:
         raise FinancialValidationError('优惠金额必须有明确来源；不能将待核对余额归入优惠。')
+    items = data.get('discount_items') or []
+    if not isinstance(items,list) or len(items)>1000:
+        raise FinancialValidationError('优惠项目必须是明细列表，最多1000行。')
+    result['discount_items'] = []
+    seen, levels = set(), {}
+    for row in items:
+        if not isinstance(row,dict):
+            raise FinancialValidationError('优惠项目格式不正确。')
+        key, source = str(row.get('source_key') or '').strip(), str(row.get('source') or '').strip()
+        kind = row.get('kind','unclassified')
+        coverage = str(row.get('coverage_key') or key).strip()
+        level = row.get('level','detail')
+        if not key or not source or kind not in ('platform','member','other','unclassified') or level not in ('detail','summary'):
+            raise FinancialValidationError('优惠项目需凭证编号、来源和有效分类。')
+        if key in seen or (coverage in levels and (level=='summary' or levels[coverage]=='summary')):
+            raise FinancialValidationError('重复优惠凭证或重叠汇总与明细不能重复计入。')
+        seen.add(key); levels[coverage]=level
+        result['discount_items'].append({'source_key':key,'source':source,'kind':kind,'coverage_key':coverage,
+            'level':level,'amount':decimal_text(row.get('amount'),'优惠项目金额')})
+    if result['discount_items']:
+        amount = sum((Decimal(money(Decimal(row['amount']))) for row in result['discount_items']),Decimal(0))
+        if result['discount_amount'] is not None and Decimal(result['discount_amount']) != amount:
+            raise FinancialValidationError('优惠汇总与明确项目合计不一致，请核对；不能同时叠加汇总和明细。')
+        result['discount_amount'] = money(amount)
+        result['discount_source'] = '；'.join(sorted({row['source'] for row in result['discount_items']}))
     return result
 
 
@@ -166,6 +191,8 @@ def _calculate(facts, refunds, channels, order_count):
             refund_total += Decimal(event['amount'])
     if data.get('discount_amount') is None:
         warnings.append({'code': 'discount_pending', 'message': '优惠缺少明确来源，保留待确认。'})
+    elif not data.get('discount_items') or any(row['kind']=='unclassified' for row in data['discount_items']):
+        warnings.append({'code':'discount_type_pending','message':'有来源优惠金额已单列，优惠类型待确认。'})
     paid = totals['fuel_sales'] if complete_payments else None
     discount = Decimal(data['discount_amount']) if data.get('discount_amount') is not None else None
     difference = receivable - paid - discount if receivable is not None and paid is not None and discount is not None else None
@@ -203,9 +230,14 @@ def _calculate(facts, refunds, channels, order_count):
             'actual_refunds': cell(refund_total if complete_refunds else None, '当日实际资金退款事件'),
             'net_cash_inflow': cell(totals['cash_sales'] + totals['recharge_principal'] - refund_total if complete_payments and complete_refunds else None, '资金渠道销售＋充值本金－当日实际退款'),
             'discount': cell(discount, data.get('discount_source', '')),
+            'gross_difference': cell(receivable-paid if receivable is not None and paid is not None else None,
+                                     '优惠前应收－油品销售结算；尚需按明确优惠及待核对原因拆分'),
             'unexplained_difference': cell(difference, '应收－油品结算－明确优惠；待核对'),
         },
         'tier_receivables': tier_amounts if confirmed else [None for _ in tier_amounts],
+        'discount_breakdown': [{**row,'amount':money(Decimal(row['amount'])) if confirmed else None}
+            for row in data.get('discount_items', [])] or ([{'kind':'unclassified','source':data.get('discount_source',''),
+                'amount':money(discount) if confirmed else None}] if discount is not None else []),
         'channel_metrics': channel_metrics,
         'oil_metrics': {oil: {
             'net_liters': format(volume_by_oil[oil], 'f') if confirmed and volume_by_oil.get(oil) is not None else None,
