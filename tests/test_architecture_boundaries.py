@@ -532,6 +532,7 @@ _API_ROUTE_BASELINE = (
     ("/api/settings/station", "PUT", "put_station_settings"),
     ("/api/settings/stations", "POST", "add_station"),
     ("/api/settings/active-station", "PUT", "activate_station"),
+    ("/api/settings/rebuild-order-business-days-preview", "GET", "preview_rebuild_order_business_days"),
     ("/api/settings/rebuild-order-business-days", "POST", "rebuild_order_business_days_endpoint"),
     ("/api/settings/stations", "GET", "list_stations"),
     ("/api/settings/stations/{name}", "DELETE", "delete_station"),

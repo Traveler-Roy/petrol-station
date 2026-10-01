@@ -17,8 +17,6 @@ from ..operation_log_repository import OperationLogService
 from ..paths import runtime_dir
 from .context import active_station, requested_station
 from ..station_settings_service import ConfigurationConflict
-from ..business_day_workflow_service import BusinessDayWorkflowService
-from ..station_settings_service import StationSettingsService
 from ..station_application_service import (
     StationApplicationError,
     StationApplicationService,
@@ -137,10 +135,9 @@ def activate_station(request: StationNameRequest, if_match: Optional[str] = Head
 def preview_rebuild_order_business_days() -> dict:
     station = active_station(require_explicit=True)
     try:
-        return BusinessDayWorkflowService().rebuild_order_business_days(station,
-            str(StationSettingsService().get_for_station(station)["business_day_boundary"]), preview=True)
-    except ValueError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
+        return _stations.preview_rebuild_order_business_days(station)
+    except StationApplicationError as exc:
+        raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 
 
 @router.post("/api/settings/rebuild-order-business-days")

@@ -140,6 +140,14 @@ class StationApplicationService:
             raise StationApplicationError(str(exc), 422) from exc
         return {"settings": settings}
 
+    def preview_rebuild_order_business_days(self, station_name: str) -> dict:
+        settings = StationSettingsService().get_for_station(station_name)
+        try:
+            return BusinessDayWorkflowService().rebuild_order_business_days(
+                station_name, str(settings["business_day_boundary"]), preview=True)
+        except ValueError as exc:
+            raise StationApplicationError(str(exc), 409) from exc
+
     def rebuild_order_business_days(self, confirm: bool, station_name: str,
                                     reason: str = "", expected_revisions: dict[str, int] | None = None) -> dict:
         if not confirm:

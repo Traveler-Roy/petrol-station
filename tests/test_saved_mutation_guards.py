@@ -114,7 +114,7 @@ def test_replacement_is_guarded_and_refund_snapshot_preserves_original(station, 
     with connect() as connection:
         original = connection.execute('SELECT payload_json FROM order_records r JOIN business_days d ON d.id=r.business_day_id WHERE d.station_name=?', (station,)).fetchone()[0]
         assert '已支付' in original
-        pending = connection.execute('SELECT COUNT(*) FROM refund_import_queue WHERE station_name=?', (station,)).fetchone()[0]
+        pending = connection.execute('SELECT COUNT(*) FROM pending_refund_evidence WHERE station_name=?', (station,)).fetchone()[0]
         assert pending == 1
 
 

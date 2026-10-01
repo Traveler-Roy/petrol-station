@@ -26,7 +26,7 @@ from ..smart_import_workflow_service import (
 )
 from .context import active_station, requested_station
 from ..revision_service import RevisionConflictError
-from .business_days import _revision_conflict_response
+from .error_responses import revision_conflict_response as _revision_conflict_response
 
 router = APIRouter()
 history_router = APIRouter()

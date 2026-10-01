@@ -71,6 +71,11 @@ class OrderImportWorkflowRepository:
             (batch_id, station_name),
         ).fetchall()
 
+    def batch_orders_for_day(self, batch_id: str, station_name: str, business_date: str) -> list[dict[str, Any]]:
+        return [dict(row) for row in self.connection.execute(
+            "SELECT r.* FROM order_records r JOIN business_days d ON d.id=r.business_day_id WHERE r.import_batch_id=? AND d.station_name=? AND d.business_date=?",
+            (batch_id, station_name, business_date))]
+
     def delete_orders(self, batch_id: str, station_name: str) -> None:
         self.connection.execute(
             """
@@ -233,9 +238,7 @@ class OrderImportWorkflowService:
             if dependencies:
                 raise ValueError('原订单已关联实际退款事件，必须保留原消费事实，不能删除该批次。')
             for business_date in business_dates:
-                before = [dict(row) for row in connection.execute(
-                    "SELECT r.* FROM order_records r JOIN business_days d ON d.id=r.business_day_id WHERE r.import_batch_id=? AND d.station_name=? AND d.business_date=?",
-                    (batch_id, station_name, business_date))]
+                before = repository.batch_orders_for_day(batch_id, station_name, business_date)
                 require_saved_edit(connection, self.revisions, station_name, business_date, "orders",
                     (expected_revisions or {}).get(business_date), reason, before)
                 revision = self.revisions.bump_in_connection(connection, station_name, business_date, "orders")
@@ -476,6 +479,13 @@ class OrderImportWorkflowService:
             for business_date, records in prepared.items():
                 inserted = repository.insert_orders(records)
                 revision = self.revisions.bump_in_connection(connection, station_name, business_date, "orders") if business_date in modified_dates else self.revisions.object_revision_in_connection(connection, station_name, business_date, "orders")
+                if inserted and existing_values[business_date]:
+                    self.revisions.append_fact_in_connection(connection, station_name, business_date,
+                        "orders", "current", "augmented",
+                        {"before": [item["payload"] for item in existing_values[business_date]],
+                         "after": [item["payload"] for item in existing_values[business_date]] +
+                                  [json.loads(item[5]) for item in records]},
+                        source_id=import_batch_id, reason=replacement_reason, revision=revision)
                 replaced = 0
                 for replacement in replacements[business_date]:
                     repository.replace_order(
