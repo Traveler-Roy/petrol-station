@@ -71,7 +71,7 @@ class FinancialFactService:
                     calculated['missing_items'].append({'code':'pump_for_order_oil_missing', 'oil':oil,
                         'message':f'{oil}已有消费订单，但缺少该油品的已确认泵码及挂牌价档。'})
                     calculated['oil_metrics'][oil] = {key:None for key in ('net_liters','gross_liters','returned_liters','fuel_receivable')}
-                for key in ('net_liters','fuel_receivable','unexplained_difference'):
+                for key in ('net_liters','fuel_receivable','unexplained_difference','gross_difference'):
                     calculated['metrics'][key].update(value=None,missing=True,status='missing')
             for oil in sorted(set(order_volumes) | set(calculated['oil_metrics']) | incomplete_oils):
                 pump = calculated['oil_metrics'].get(oil, {}).get('net_liters')
