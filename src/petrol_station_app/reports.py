@@ -10,7 +10,7 @@ from openpyxl.utils import get_column_letter
 from .analytics import normalize_oil_name
 from .models import OrderWorkbook
 from .shift import calculate_tank_rows
-from .report_models import build_payment_model, build_sales_model
+from .report_models import build_payment_model, build_sales_model, build_handover_model
 from . import report_calculations as calculations
 from . import excel_renderer
 from .excel_renderer import (
@@ -26,7 +26,56 @@ from .report_calculations import (
     number as _num,
 )
 
+
+def _write_confirmed_report(kind, order_workbook, shift_input, output_dir):
+    """Original report sheets consume the same models as the preview."""
+    builders = {'sales_daily': build_sales_model, 'payment_detail': build_payment_model, 'shift_handover': build_handover_model}
+    names = {'sales_daily': ('销售快报', '销售日报'), 'payment_detail': ('客户收款对照', '收款明细'), 'shift_handover': ('油交接班表', '油交接班表')}
+    model = builders[kind](order_workbook, shift_input)
+    sheet_name, file_name = names[kind]
+    wb = Workbook()
+    ws = wb.active
+    ws.title = sheet_name
+    date = _date_text(order_workbook, shift_input.get('business_date'))
+    main = model['customer_block'] if kind == 'payment_detail' else model['summary_block'] if kind == 'sales_daily' else model['pump_block']
+    width = max(len(main['headers']), 8)
+    _title(ws, f"{date} {shift_input.get('station_name', '')} {file_name}", width)
+    ws.merge_cells(start_row=2,start_column=1,end_row=2,end_column=width)
+    ws.cell(2,1,'确认财务规则：'+model['meta']['financial_rule_version']+'；缺失数值留空，真实零值保留0。')
+    cursor = excel_renderer.model_block(ws, 3, main)
+    ws.print_title_rows='1:4'
+    for note in model.get('notes',[]):
+        ws.merge_cells(start_row=cursor,start_column=1,end_row=cursor,end_column=width)
+        ws.cell(cursor,1,note).alignment=Alignment(wrap_text=True,vertical='center')
+        ws.row_dimensions[cursor].height=38
+        cursor+=1
+    last=excel_renderer.signature_space(ws,cursor+1,width)
+    _set_widths(ws,{get_column_letter(column):18 if column>1 else 26 for column in range(1,max(width,ws.max_column)+1)})
+    if kind=='payment_detail':
+        ws.column_dimensions[get_column_letter(len(main['headers']))].width=48
+    _finish_sheet(ws)
+    ws.print_area=f'A1:{get_column_letter(ws.max_column)}{last}'
+    supporting = [('tier_block','确认挂牌价档'),('financial_block','收款明细' if kind=='payment_detail' else '确认财务汇总')]
+    supporting += [('comparison_block','销量对照'),('price_block','快报明细')] if kind=='sales_daily' else [('split_block','确认渠道明细')] if kind=='payment_detail' else [('gun_block','油枪走字'),('classified_block','分类收款辅助资料'),('tank_block','现场实体油罐库存')]
+    supporting += [(key, name) for key,name in [('order_reference_block','订单参考（非正式指标）'),('order_split_reference_block','订单渠道参考'),('price_reference_block','订单价档参考')]]
+    for key,name in supporting:
+        item=model.get(key)
+        if not item:
+            continue
+        sheet=wb.create_sheet(name)
+        item_width=max(8,len(item['headers']))
+        _title(sheet,f"{date} {shift_input.get('station_name','')} {item['title']}",item_width)
+        excel_renderer.model_block(sheet,3,item)
+        if not item['rows']:
+            sheet.cell(5,1,'待录入；缺失不以参考值替代。')
+        _set_widths(sheet,{get_column_letter(i):22 for i in range(1,item_width+1)})
+        _finish_sheet(sheet)
+        sheet.print_title_rows='1:4'
+    return _save(wb,output_dir/calculations.report_filename(file_name,order_workbook,shift_input))
+
 def _write_sales_report(order_workbook: OrderWorkbook, shift_input: dict[str, Any], output_dir: Path) -> Path:
+    if "confirmed_financial" in shift_input:
+        return _write_confirmed_report("sales_daily", order_workbook, shift_input, output_dir)
     model = build_sales_model(order_workbook, shift_input)
     date = _date_text(order_workbook, shift_input.get("business_date"))
     station_name = str(shift_input.get("station_name") or "盈曦建北加油站")
@@ -127,50 +176,9 @@ def _write_sales_report(order_workbook: OrderWorkbook, shift_input: dict[str, An
             detail.append([cell["value"] for cell in row] + [sources.get(row[0].get("source"), "")])
         if price_block["total_row"]:
             detail.append([cell["value"] for cell in price_block["total_row"]] + ["前日与累计按已导入历史计算"])
-    elif oil_sales_rows:
-        # 无人工补录：快报明细来自“油品销售统计表”（油品×油机价×合计升数×应收×优惠×实收）
-        _header_row(detail, 3, ["油品", "油机价", "合计升数/L", "吨数/T", "应收总额", "优惠总额", "实收总额", "口径说明"])
-        for row in oil_sales_rows:
-            oil = str(row.get("oil", ""))
-            volume = round(_num(row.get("volume")), 2)
-            detail.append([
-                oil,
-                row.get("machine_price"),
-                volume,
-                round(volume * density.get(normalize_oil_name(oil), 0.75) / 1000, 4),
-                row.get("receivable_amount"),
-                row.get("discount_total"),
-                row.get("paid_amount"),
-                "油机班报·油品销售统计表",
-            ])
-        oil_total = shift_report.get("oil_total") or {}
-        if oil_total:
-            total_liters = round(_num(oil_total.get("volume")), 2)
-            detail.append([
-                "合计",
-                "",
-                total_liters,
-                round(sum(round(_num(row.get("volume")), 2) * density.get(normalize_oil_name(str(row.get("oil", ""))), 0.75) / 1000 for row in oil_sales_rows), 4),
-                oil_total.get("receivable_amount"),
-                oil_total.get("discount_total"),
-                oil_total.get("paid_amount"),
-                "",
-            ])
     else:
         _header_row(detail, 3, ["项目", "单价", "今日销量/L", "吨数/T", "前日销量/L", "较前日增减", "订单数", "累计吨数", "口径说明"])
-        detail.append(
-            [
-                "待录入",
-                "交接班单价明细",
-                "",
-                "",
-                "待导入历史",
-                "待导入历史",
-                "",
-                "",
-                "客户快报明细可按订单“本次优惠价”自动归档；当前订单缺少单价字段，请人工补录单价明细。",
-            ]
-        )
+        detail.append(["待录入", None, None, None, None, None, None, None, "人工快报尚未保存确认；订单价档仅供参考。"])
     _style_table(detail, 3, detail.max_row, 1, 9)
     if active_tier_rows:
         traffic_start = 4
@@ -216,9 +224,30 @@ def _write_sales_report(order_workbook: OrderWorkbook, shift_input: dict[str, An
         ws.append([text])
     _finish_sheet(ws)
     _finish_sheet(detail)
+    reference = wb.create_sheet('订单价档参考')
+    block = model['price_reference_block']
+    _title(reference, block['title'], 8)
+    # Keep reference layout separate from the missing manual quick report.
+    excel_renderer.header_row(reference, 3, block['headers'])
+    for index,row in enumerate(block['rows'] + ([block['total_row']] if block.get('total_row') else []),4):
+        for column,descriptor in enumerate(row,1):
+            reference.cell(index,column,excel_renderer.numeric_value(descriptor))
+    _style_table(reference,3,reference.max_row,1,8)
+    start = 4
+    while start <= 3 + len(block['rows']):
+        end = start
+        while end < 3 + len(block['rows']) and reference.cell(end+1,1).value == reference.cell(start,1).value:
+            end += 1
+        if end > start:
+            reference.merge_cells(start_row=start,start_column=7,end_row=end,end_column=7)
+        start=end+1
+    _set_widths(reference,{get_column_letter(i):20 for i in range(1,9)})
+    _finish_sheet(reference)
     return _save(wb, output_dir / calculations.report_filename("销售日报", order_workbook, shift_input))
 
 def _write_payment_report(order_workbook: OrderWorkbook, shift_input: dict[str, Any], output_dir: Path) -> Path:
+    if "confirmed_financial" in shift_input:
+        return _write_confirmed_report("payment_detail", order_workbook, shift_input, output_dir)
     model = build_payment_model(order_workbook, shift_input)
     summary_cards = model["summary_cards"]
     summary_block = model["summary_block"]
@@ -353,6 +382,8 @@ def _write_payment_report(order_workbook: OrderWorkbook, shift_input: dict[str, 
     return _save(wb, output_dir / calculations.report_filename("收款明细", order_workbook, shift_input))
 
 def _write_shift_report(order_workbook: OrderWorkbook, shift_input: dict[str, Any], output_dir: Path) -> Path:
+    if "confirmed_financial" in shift_input:
+        return _write_confirmed_report("shift_handover", order_workbook, shift_input, output_dir)
     wb = Workbook()
     ws = wb.active
     ws.title = "油交接班表"

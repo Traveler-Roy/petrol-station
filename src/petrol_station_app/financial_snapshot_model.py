@@ -30,6 +30,6 @@ def financial_snapshot_model(view):
              {'value':result['metrics'][key]['source'], 'format':'text'}]
             for key,label,unit in METRIC_LABELS
         ],
-        'notes':['本页为确认事实复算；旧订单表另作参考，正式口径须待新版三表和看板统一验收启用。']
+        'notes':['本页展示与三表主表共用的确认事实复算；订单参考资料不替代正式财务指标。']
                  + [r['message'] for r in result['missing_items']] + [r['message'] for r in result['warnings']],
     }

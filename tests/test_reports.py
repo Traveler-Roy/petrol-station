@@ -29,7 +29,7 @@ def test_generates_three_excel_reports(tmp_path):
     payment = load_workbook(result["payment_detail"], read_only=True)
     shift = load_workbook(result["shift_handover"], read_only=True)
 
-    assert sales.sheetnames == ["销售快报", "快报明细"]
+    assert sales.sheetnames == ["销售快报", "快报明细", "订单价档参考"]
     assert payment.sheetnames == ["客户收款对照", "收款明细"]
     assert shift.sheetnames == ["油交接班表"]
 
@@ -313,9 +313,9 @@ def test_quick_detail_requires_shift_price_detail_when_missing(tmp_path):
 
     detail = load_workbook(result["sales_daily"])["快报明细"]
     assert detail["A4"].value == "待录入"
-    assert detail["B4"].value == "交接班单价明细"
+    assert detail["B4"].value is None
     assert detail["H4"].value is None
-    assert "人工补录单价明细" in detail["I4"].value
+    assert "人工快报尚未保存确认" in detail["I4"].value
 
 
 def test_quick_detail_uses_shift_price_detail_rows(tmp_path):
@@ -519,7 +519,7 @@ def test_shift_handover_formats_large_numbers_and_quarantines_excel_errors(tmp_p
 def test_quick_detail_uses_shift_report_oil_sales(tmp_path):
     from petrol_station_app.models import OrderWorkbook
 
-    # 订单缺少单价字段时，快报明细回退为班报“油品销售统计表”口径
+    # 班报统计不是人工快报：未录入时不得自动回填
     workbook = load_order_workbook(FIXTURES / "order_details.xlsx")
     fuel = workbook.fuel.drop(columns=["本次优惠价(元/升)", "挂牌价(元/升)"])
     workbook = OrderWorkbook(
@@ -529,14 +529,9 @@ def test_quick_detail_uses_shift_report_oil_sales(tmp_path):
     result = generate_reports(workbook, _shift_report_input(), tmp_path)
     detail = load_workbook(result["sales_daily"])["快报明细"]
 
-    assert [detail.cell(3, col).value for col in range(1, 9)] == ["油品", "油机价", "合计升数/L", "吨数/T", "应收总额", "优惠总额", "实收总额", "口径说明"]
-    assert [detail.cell(4, col).value for col in range(1, 8)] == ["92#", 7.93, 10761.97, 8.0715, 85326.97, 0.0, 85326.97]
-    assert detail["A5"].value == "95#"
-    assert detail["B5"].value == 8.38
-    # 销量和应收都为 0 的未启用油品（-10#）被过滤，合计行随之上移
-    assert detail["A7"].value == "合计"
-    assert detail["C7"].value == 17124.09
-    assert detail["E7"].value == 138343.4
+    assert detail['A4'].value == '待录入'
+    assert all(detail.cell(4,col).value is None for col in range(2,9))
+    assert '人工快报尚未保存确认' in detail['I4'].value
 
 
 def test_sales_report_shows_dual_volume_calibers_from_shift_report(tmp_path):
@@ -638,23 +633,17 @@ def test_quick_detail_auto_price_tiers_from_order_workbook(tmp_path):
         tmp_path,
     )
 
-    detail = load_workbook(result["sales_daily"])["快报明细"]
-    assert [detail.cell(3, col).value for col in range(1, 10)] == [
-        "项目", "单价", "今日销量/L", "吨数/T", "前日销量/L", "较前日增减", "订单数", "累计吨数", "口径说明",
-    ]
-    # 92# 最低档位销量 60.62 升；车流量按整个 92# 汇总并纵向合并。
-    assert detail["A4"].value == "92#"
-    assert detail["B4"].value == 5.93
-    assert detail["C4"].value == 60.62
-    assert detail["G4"].value == 346
-    assert any(str(merged).startswith("G4:G") for merged in detail.merged_cells.ranges)
-    assert detail["E4"].value == "待导入历史"
-    assert detail["F4"].value == "待导入历史"
-    assert detail["I4"].value == "订单明细·相近单价归并（≤0.02元）"
-    # 合计行销量与经营摘要口径一致
-    total_row = detail.max_row
-    assert detail.cell(total_row, 1).value == "合计"
-    assert detail.cell(total_row, 3).value == build_dashboard_summary(workbook).total_volume_liters
+    detail = load_workbook(result["sales_daily"])["订单价档参考"]
+    manual=load_workbook(result['sales_daily'])['快报明细']
+    assert manual['A4'].value=='待录入'
+    assert manual['C4'].value is None
+    assert detail['A4'].value=='92#'
+    assert detail['B4'].value==5.93
+    assert detail['C4'].value==60.62
+    assert detail['E4'].value is None
+    assert detail['F4'].value is None
+    assert detail.cell(detail.max_row,1).value=='合计'
+    assert detail.cell(detail.max_row,3).value==build_dashboard_summary(workbook).total_volume_liters
 
 
 def test_quick_detail_previous_only_tier_stays_without_rolling_forward(tmp_path, monkeypatch):
@@ -685,7 +674,7 @@ def test_quick_detail_previous_only_tier_stays_without_rolling_forward(tmp_path,
         {**default_shift_input(), "station_name": station, "business_date": "2031-03-03", "price_tier_history": BusinessDayQueryService().fuel_price_tier_history(station)},
         tmp_path,
     )
-    detail = load_workbook(result["sales_daily"])["快报明细"]
+    detail = load_workbook(result["sales_daily"])["订单价档参考"]
     tiers = {detail.cell(row, 2).value: row for row in range(4, detail.max_row)}
     assert set(tiers) == {6.88, 6.77}, "只保留当日与上一有效业务日档位的并集"
     today_row = tiers[6.88]
@@ -705,7 +694,7 @@ def test_quick_detail_previous_only_tier_stays_without_rolling_forward(tmp_path,
         {**default_shift_input(), "station_name": station, "business_date": "2031-03-02", "price_tier_history": BusinessDayQueryService().fuel_price_tier_history(station)},
         tmp_path,
     )
-    detail = load_workbook(result["sales_daily"])["快报明细"]
+    detail = load_workbook(result["sales_daily"])["订单价档参考"]
     tiers = {detail.cell(row, 2).value: row for row in range(4, detail.max_row)}
     assert set(tiers) == {6.77, 6.66}
     prev_row = tiers[6.66]
@@ -724,7 +713,7 @@ def test_quick_detail_previous_only_tier_stays_without_rolling_forward(tmp_path,
         tmp_path,
     )
 
-    detail = load_workbook(result["sales_daily"])["快报明细"]
+    detail = load_workbook(result["sales_daily"])["订单价档参考"]
     # 前一日同档位 92# 5.93 卖了 60.62 升，今日同量 → 增减 0
     assert detail["A4"].value == "92#"
     assert detail["B4"].value == 5.93
@@ -735,7 +724,7 @@ def test_quick_detail_previous_only_tier_stays_without_rolling_forward(tmp_path,
     assert detail.cell(detail.max_row, 8).value is not None
     total_row = detail.max_row
     assert detail.cell(total_row, 5).value == 16115.68
-    assert detail.cell(total_row, 9).value == "前日与累计按已导入历史计算"
+    assert detail.cell(total_row, 8).value is not None
     # 同一油品多个价档只展示一次整块车流量，合计不重复累计。
     oil_rows: dict[str, list[int]] = {}
     for row in range(4, total_row):
@@ -776,11 +765,11 @@ def test_quick_detail_previous_volume_requires_adjacent_previous_day(tmp_path, m
         {**default_shift_input(), "station_name": station, "business_date": "2031-04-07", "price_tier_history": BusinessDayQueryService().fuel_price_tier_history(station)},
         tmp_path,
     )
-    detail = load_workbook(result["sales_daily"])["快报明细"]
+    detail = load_workbook(result["sales_daily"])["订单价档参考"]
     tiers = {detail.cell(row, 2).value: row for row in range(4, detail.max_row)}
     assert set(tiers) == {6.88}, "前日未导入，更早档位不得冒充前日渗入"
-    assert detail["E4"].value == "待导入历史"
-    assert detail["F4"].value == "待导入历史"
+    assert detail["E4"].value is None
+    assert detail["F4"].value is None
     # 累计吨数仍自本地最早业务日起算：04-01 50 + 04-05 60 + 当日 70 = 180 × 0.75 / 1000
     assert detail["H4"].value is None
     assert detail.cell(detail.max_row, 8).value == round(180 * 0.75 / 1000, 4)

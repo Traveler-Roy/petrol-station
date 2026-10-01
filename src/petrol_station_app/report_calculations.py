@@ -302,25 +302,32 @@ def auto_price_tier_rows(workbook: OrderWorkbook, shift_input: dict[str, Any], d
 
 
 def shift_price_detail_rows(shift_input: dict[str, Any], density: dict[str, float]) -> list[dict[str, Any]]:
+    """Manual quick facts remain missing; preserve source quantity precision."""
     sources = shift_input.get("price_detail_rows", []) or []
-    today_by_oil: dict[str, float] = {}
+    today_by_oil = {}
+    def quantity(source):
+        raw = source.get("today_volume", source.get("net_volume", source.get("sold_liters")))
+        return None if raw in (None, "") else number(raw)
     for source in sources:
         oil = normalize_oil_name(source.get("oil", ""))
-        volume = number(source.get("today_volume", source.get("net_volume", source.get("sold_liters"))))
-        today_by_oil[oil] = round(today_by_oil.get(oil, 0) + volume, 2)
+        volume = quantity(source)
+        today_by_oil[oil] = None if volume is None or (oil in today_by_oil and today_by_oil[oil] is None) else today_by_oil.get(oil, 0) + volume
     history = shift_input.get("sales_history") or {}
     previous_cumulative = history.get("previous_cumulative_tons_by_oil") or {}
     cumulative_by_oil = {
-        oil: HISTORY_PENDING
-        if history.get("history_incomplete")
+        oil: None if volume is None else HISTORY_PENDING if history.get("history_incomplete")
         else round(number(previous_cumulative.get(oil)) + volume * density.get(oil, .75) / 1000, 4)
         for oil, volume in today_by_oil.items()
     }
     result = []
     for source in sources:
-        oil = normalize_oil_name(source.get("oil", "")); volume = number(source.get("today_volume", source.get("net_volume", source.get("sold_liters")))); previous = source.get("previous_volume", HISTORY_PENDING)
-        change = round(volume - number(previous), 2) if previous not in ("", None, HISTORY_PENDING) else source.get("change", HISTORY_PENDING)
-        result.append({"oil": oil, "unit_price": source.get("unit_price", source.get("price", "")), "today_volume": round(volume, 2), "tons": round(volume * density.get(oil, .75) / 1000, 4), "previous_volume": previous, "change": change, "traffic_count": source.get("traffic_count", source.get("orders", "")), "cumulative_tons": cumulative_by_oil.get(oil, HISTORY_PENDING)})
+        oil = normalize_oil_name(source.get("oil", ""))
+        volume, previous = quantity(source), source.get("previous_volume", HISTORY_PENDING)
+        change = round(volume - number(previous), 2) if volume is not None and previous not in ("", None, HISTORY_PENDING) else None
+        result.append({"oil":oil,"unit_price":source.get("unit_price",source.get("price")),
+                       "today_volume":volume,"tons":round(volume*density.get(oil,.75)/1000,4) if volume is not None else None,
+                       "previous_volume":previous,"change":change,"traffic_count":source.get("traffic_count",source.get("orders")),
+                       "cumulative_tons":cumulative_by_oil.get(oil,HISTORY_PENDING)})
     return result
 
 
@@ -363,8 +370,8 @@ def price_detail_totals(rows: list[dict[str, Any]], traffic_by_oil: dict[str, in
         return round(sum(number(value) for value in values), digits) if complete else HISTORY_PENDING
 
     return {
-        "today_volume": round(sum(number(row.get("today_volume")) for row in rows), 2),
-        "tons": round(sum(number(row.get("tons")) for row in rows), 4),
+        "today_volume": total_or_pending([row.get("today_volume") for row in rows], 2),
+        "tons": total_or_pending([row.get("tons") for row in rows], 4),
         "previous_volume": total_or_pending(previous_values, 2),
         "change": total_or_pending(change_values, 2),
         "traffic_count": sum(traffic_by_oil.values()),

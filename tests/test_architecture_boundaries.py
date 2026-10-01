@@ -74,7 +74,7 @@ def test_preview_and_service_use_public_report_calculations_not_report_internals
 def test_report_writer_has_no_duplicated_calculation_or_storage_dependency():
     tree = ast.parse((ROOT / "src/petrol_station_app/reports.py").read_text(encoding="utf-8"))
     definitions = {node.name for node in tree.body if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))}
-    assert definitions <= {"_write_sales_report", "_write_payment_report", "_write_shift_report", "generate_reports"}
+    assert definitions <= {"_write_sales_report", "_write_payment_report", "_write_shift_report", "_write_confirmed_report", "generate_reports"}
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom):
             assert node.module not in {"storage", "business_days", "order_status"}
