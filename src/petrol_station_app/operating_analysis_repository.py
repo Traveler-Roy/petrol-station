@@ -30,18 +30,26 @@ ON attendant_team_mappings(station_name, attendant, effective_from);
 """
 
 
+class OperatingAnalysisSchemaRepository:
+    def __init__(self, connection):
+        self.connection = connection
+
+    def install(self):
+        connection = self.connection
+        connection.executescript(OPERATING_ANALYSIS_SCHEMA)
+        tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        if {'lifecycle_revision', 'report_batches'} <= tables:
+            for table in ('monthly_operating_targets', 'attendant_team_mappings'):
+                for event in ('INSERT', 'UPDATE', 'DELETE'):
+                    refs = ('OLD', 'NEW') if event == 'UPDATE' else (('OLD',) if event == 'DELETE' else ('NEW',))
+                    statements = ['UPDATE lifecycle_revision SET revision=revision+1 WHERE id=1;']
+                    for ref in refs:
+                        statements.append(f'UPDATE report_batches SET needs_regeneration=1 WHERE station_name={ref}.station_name;')
+                    connection.execute(f"CREATE TRIGGER IF NOT EXISTS lifecycle_{table}_{event.lower()} AFTER {event} ON {table} BEGIN {' '.join(statements)} END")
+
 def install_operating_analysis_schema(connection):
     """Called only by versioned database migration, never by a read/write service."""
-    connection.executescript(OPERATING_ANALYSIS_SCHEMA)
-    tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-    if {'lifecycle_revision', 'report_batches'} <= tables:
-        for table in ('monthly_operating_targets', 'attendant_team_mappings'):
-            for event in ('INSERT', 'UPDATE', 'DELETE'):
-                refs = ('OLD', 'NEW') if event == 'UPDATE' else (('OLD',) if event == 'DELETE' else ('NEW',))
-                statements = ['UPDATE lifecycle_revision SET revision=revision+1 WHERE id=1;']
-                for ref in refs:
-                    statements.append(f'UPDATE report_batches SET needs_regeneration=1 WHERE station_name={ref}.station_name;')
-                connection.execute(f"CREATE TRIGGER IF NOT EXISTS lifecycle_{table}_{event.lower()} AFTER {event} ON {table} BEGIN {' '.join(statements)} END")
+    OperatingAnalysisSchemaRepository(connection).install()
 
 
 class OperatingAnalysisRepository:

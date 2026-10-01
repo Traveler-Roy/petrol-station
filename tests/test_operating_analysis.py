@@ -280,3 +280,11 @@ def test_refunded_store_requires_valid_original_payment_evidence(context):
     result=service.compare(station,'2026-09-30','2026-09-30','2026-09-30','2026-09-30')
     assert result['current']['missing_dates']==['2026-09-30']
     assert result['current']['observed_order_count']==0
+
+
+def test_team_start_date_is_required_not_silently_today(context):
+    station,service=context
+    with pytest.raises(ValueError):
+        service.save_mapping(station,{**mapping(),'effective_from':''},0,'缺开始日')
+    with pytest.raises(ValueError):
+        service.compare(station,'','2026-09-30','2025-09-30','2025-09-30')
