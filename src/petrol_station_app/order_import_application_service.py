@@ -13,6 +13,7 @@ from .analytics_query_service import AnalyticsQueryService
 from .business_day_query_service import BusinessDayQueryService
 from .business_days import AmbiguousBusinessDateError, split_order_workbook
 from .database import ensure_runtime_dirs
+from .revision_service import RevisionService, RevisionConflictError
 from .diagnostics import log_order_import_diagnostics
 from .file_utils import contained_path, strict_business_date, order_upload_dir, rejected_upload_dir, safe_filename
 from .order_import_query_service import OrderImportQueryService
@@ -141,6 +142,7 @@ class OrderImportApplicationService:
         replace_conflicts: bool = False,
         replacement_reason: str = "",
         confirm_replacement_impact: bool = False,
+        expected_revisions: dict[str, int] | None = None,
     ) -> dict:
         try:
             ensure_runtime_dirs()
@@ -212,6 +214,7 @@ class OrderImportApplicationService:
                         replace_conflicts=replace_conflicts,
                         replacement_reason=replacement_reason,
                         require_active_station=True,
+                        expected_revisions=expected_revisions,
                     )
                 except OrderConflictError as exc:
                     order_conflicts.extend(exc.conflicts)
@@ -227,6 +230,10 @@ class OrderImportApplicationService:
                         }
                     )
                     continue
+                except RevisionConflictError:
+                    raise
+                except ValueError as exc:
+                    raise ImportApplicationError(str(exc), 409) from exc
                 imported_days.update(str(item["business_date"]) for item in results)
                 outcomes.append(
                     {
@@ -283,6 +290,7 @@ class OrderImportApplicationService:
         station_name: str,
         uploads: list[StagedUpload],
         business_date: str | None = None,
+        reason: str = "", expected_revision: int | None = None,
     ) -> dict:
         try:
             ensure_runtime_dirs()
@@ -321,7 +329,10 @@ class OrderImportApplicationService:
                         business_date=business_date,
                         station_name=station_name,
                         require_active_station=True,
+                        reason=reason, expected_revision=expected_revision,
                     )
+                except RevisionConflictError:
+                    raise
                 except ValueError as exc:
                     outcomes.append(
                         {
@@ -431,11 +442,19 @@ class OrderImportApplicationService:
         )
         for batch in merged:
             batch["day_flags"] = {day: flags[day] for day in batch["business_dates"]}
+            object_key = "shift_report" if batch["kind"] == "shift_report" else "orders"
+            batch["expected_revisions"] = {day: RevisionService().object_revision(station_name, day, object_key) for day in batch["business_dates"]}
         return {"batches": merged}
 
-    def delete_batch(self, station_name: str, batch_id: str) -> dict:
+    def delete_batch(self, station_name: str, batch_id: str, reason: str = "",
+                     expected_revisions: dict[str, int] | None = None, expected_revision: int | None = None) -> dict:
         if batch_id.startswith("shiftreport_"):
-            result = ShiftReportImportService().delete(batch_id, station_name)
+            try:
+                result = ShiftReportImportService().delete(batch_id, station_name, reason, expected_revision)
+            except RevisionConflictError:
+                raise
+            except ValueError as exc:
+                raise ImportApplicationError(str(exc), 409) from exc
             if result is None:
                 raise ImportApplicationError("导入批次不存在。", 404)
             flags = BusinessDayQueryService().data_flags(
@@ -455,7 +474,9 @@ class OrderImportApplicationService:
                 ],
             }
         try:
-            result = OrderImportWorkflowService().delete(batch_id, station_name)
+            result = OrderImportWorkflowService().delete(batch_id, station_name, reason, expected_revisions)
+        except RevisionConflictError:
+            raise
         except ValueError as exc:
             raise ImportApplicationError(str(exc),409) from exc
         if result is None:

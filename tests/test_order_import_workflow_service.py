@@ -1,4 +1,5 @@
 import sqlite3
+from mutation_schema import add_mutation_schema
 from types import SimpleNamespace
 
 import pandas as pd
@@ -60,6 +61,7 @@ def _create_schema(database):
         );
         """
     )
+    add_mutation_schema(connection)
     connection.close()
 
 
@@ -115,7 +117,7 @@ def test_order_import_workflow_service_deletes_batch_and_invalidates_reports_in_
     _create_schema(database)
     _seed(database)
 
-    deleted = _service(database, monkeypatch).delete("import_1", "站点甲")
+    deleted = _service(database, monkeypatch).delete("import_1", "站点甲", "删除错误来源", {"2026-09-15": 0})
 
     assert deleted == {
         "batch_id": "import_1",
@@ -160,7 +162,7 @@ def test_order_import_delete_rolls_back_when_audit_logging_fails(tmp_path, monke
     connection.close()
 
     with pytest.raises(sqlite3.IntegrityError, match="injected operation-log failure"):
-        _service(database, monkeypatch).delete("import_1", "站点甲")
+        _service(database, monkeypatch).delete("import_1", "站点甲", "删除错误来源", {"2026-09-15": 0})
 
     connection = sqlite3.connect(database)
     counts = [

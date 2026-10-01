@@ -10,6 +10,7 @@ from .analytics import build_dashboard_summary, build_operational_analytics
 from .analytics_query_service import AnalyticsQueryService
 from .business_day_query_service import BusinessDayQueryService
 from .business_date_policy import BusinessDatePolicy
+from .business_days import order_workbook_handover_hints
 from .financial_fact_service import FinancialFactService
 from .business_day_workflow_service import BusinessDayWorkflowService
 from .file_utils import business_date_text
@@ -191,6 +192,10 @@ class BusinessDayApplicationService:
             "business_date": business_date,
             "business_day_status": state["status"],
             "mutation_permissions": state["mutation_permissions"],
+            "shift_report_revision": RevisionService().object_revision(station_name, business_date, "shift_report"),
+            "handover_matching_hints": order_workbook_handover_hints(workbook,
+                StationSettingsService().get_for_station(station_name)["business_day_boundary"],
+                [str((shift_report or shift or {}).get(key) or "") for key in ("shift_start", "shift_end")]),
             "report_readiness": FinancialFactService().readiness(station_name, business_date),
             "shift_report_mode": state["shift_report_mode"],
             "summary": summary,
@@ -202,9 +207,7 @@ class BusinessDayApplicationService:
                 workbook, summary, shift_report, supplements
             ),
             "shift_report": shift_report,
-            "source_batches": OrderImportQueryService().source_batches(
-                business_date, station_name
-            ),
+            "source_batches": self._source_batches(station_name, business_date),
             "latest_report": self.latest_report(station_name, business_date),
             "reconciliation": build_reconciliation(
                 summary, references, shift, supplements, shift_report
@@ -241,6 +244,17 @@ class BusinessDayApplicationService:
             "days": days,
         }
 
+    @staticmethod
+    def _source_batches(station_name: str, business_date: str) -> list[dict]:
+        sources = OrderImportQueryService().source_batches(business_date, station_name)
+        batches = {str(item["id"]): item for item in OrderImportQueryService().list_batches(station_name)}
+        for source in sources:
+            days = batches.get(str(source["id"]), {}).get("business_dates") or [business_date]
+            key = "shift_report" if source["kind"] == "shift_report" else "orders"
+            source["business_dates"] = days
+            source["expected_revisions"] = {day: RevisionService().object_revision(station_name, day, key) for day in days}
+        return sources
+
     def history_detail(self, station_name: str, business_date: str) -> dict:
         if (
             OrderRecordQueryService().load_business_day_workbook(
@@ -249,7 +263,7 @@ class BusinessDayApplicationService:
             is not None
         ):
             return self.detail(station_name, business_date, include_analytics=False)
-        sources = OrderImportQueryService().source_batches(business_date, station_name)
+        sources = self._source_batches(station_name, business_date)
         if not sources:
             raise BusinessDayNotFoundError("该业务日已没有订单或班报来源。")
         state = BusinessDayQueryService().state(station_name, business_date)
@@ -257,6 +271,8 @@ class BusinessDayApplicationService:
             "business_date": business_date,
             "business_day_status": state["status"],
             "mutation_permissions": state["mutation_permissions"],
+            "shift_report_revision": RevisionService().object_revision(station_name, business_date, "shift_report"),
+            "handover_matching_hints": [],
             "shift_report_mode": state["shift_report_mode"],
             "summary": None,
             "previous_summary": None,
@@ -286,17 +302,19 @@ class BusinessDayApplicationService:
         return {"days": BusinessDayQueryService().days_with_orders(station_name, 120)}
 
     def confirm_shift_report(
-        self, station_name: str, business_date: str, confirmed_by: str
+        self, station_name: str, business_date: str, confirmed_by: str,
+        reason: str = "", expected_revision: int | None = None
     ) -> dict:
         result = ShiftReportImportService().confirm(
-            business_date, confirmed_by, station_name
+            business_date, confirmed_by, station_name, reason, expected_revision
         )
         self.analytics_queries.warm_v2(station_name)
         return result
 
-    def skip_shift_report(self, station_name: str, business_date: str) -> dict:
+    def skip_shift_report(self, station_name: str, business_date: str,
+                          reason: str = "", expected_revision: int | None = None) -> dict:
         return BusinessDayWorkflowService().skip_shift_report(
-            station_name, business_date
+            station_name, business_date, reason, expected_revision
         )
 
     def shift_payload(
@@ -491,6 +509,10 @@ class BusinessDayApplicationService:
             "report_readiness": FinancialFactService().readiness(station_name, business_date),
             "business_day_status": state["status"],
             "mutation_permissions": state["mutation_permissions"],
+            "shift_report_revision": RevisionService().object_revision(station_name, business_date, "shift_report"),
+            "handover_matching_hints": order_workbook_handover_hints(workbook,
+                StationSettingsService().get_for_station(station_name)["business_day_boundary"],
+                [str((shift_report or shift or {}).get(key) or "") for key in ("shift_start", "shift_end")]),
             "shift_report_mode": state["shift_report_mode"],
             "supplements": supplements,
             "supplement_requirements": requirements,

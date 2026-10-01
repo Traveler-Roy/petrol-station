@@ -1,4 +1,5 @@
 import sqlite3
+from mutation_schema import add_mutation_schema
 
 import pytest
 
@@ -75,6 +76,7 @@ def _create_schema(database):
         );
         """
     )
+    add_mutation_schema(connection)
     connection.close()
 
 

@@ -11,6 +11,8 @@ from .business_date_policy import assert_business_dates_writable
 from .database import connect, now_text, begin_immediate
 from .file_utils import business_date_text
 from .operation_log_repository import OperationLogRepository
+from .revision_service import RevisionService
+from .mutation_guard import require_saved_edit
 
 
 class BusinessDayWorkflowRepository:
@@ -109,8 +111,10 @@ class BusinessDayWorkflowService:
         self.connection_factory = connection_factory or connect
         self.now = now or now_text
         self.customer_metrics = CustomerMetricsService(self.connection_factory, self.now)
+        self.revisions = RevisionService(self.connection_factory, self.now)
 
-    def skip_shift_report(self, station_name: str, business_date: str) -> dict[str, str]:
+    def skip_shift_report(self, station_name: str, business_date: str,
+                          reason: str = "", expected_revision: int | None = None) -> dict[str, str]:
         business_date = business_date_text(business_date)
         with self.connection_factory() as connection:
             if not connection.in_transaction:
@@ -122,7 +126,15 @@ class BusinessDayWorkflowService:
             if repository.has_shift_report(business_day_id):
                 raise ValueError("该业务日已导入综合班报，无需跳过。")
             assert_business_dates_writable(connection, station_name, [business_date])
+            before = dict(connection.execute("SELECT status, shift_report_mode FROM business_days WHERE id=?", (business_day_id,)).fetchone())
+            require_saved_edit(connection, self.revisions, station_name, business_date,
+                "shift_report", expected_revision, reason, before)
             repository.mark_shift_report_skipped(business_day_id, self.now())
+            revision = self.revisions.bump_in_connection(connection, station_name, business_date, "shift_report")
+            self.revisions.append_fact_in_connection(connection, station_name, business_date,
+                "shift_report", "current", "skipped",
+                {"before": before, "after": {**before, "shift_report_mode": "skipped"}},
+                source_id=str(business_day_id), reason=reason, revision=revision)
             OperationLogRepository(connection).add(
                 "shift_report_skipped",
                 f"{business_date} 确认暂不上传综合班报，报表将仅使用订单数据。",
@@ -131,7 +143,9 @@ class BusinessDayWorkflowService:
             )
         return {"business_date": business_date, "shift_report_mode": "skipped"}
 
-    def rebuild_order_business_days(self, station_name: str, boundary: str) -> dict[str, Any]:
+    def rebuild_order_business_days(self, station_name: str, boundary: str,
+                                    reason: str = "", expected_revisions: dict[str, int] | None = None,
+                                    preview: bool = False) -> dict[str, Any]:
         with self.connection_factory() as connection:
             if not connection.in_transaction:
                 begin_immediate(connection)
@@ -174,7 +188,16 @@ class BusinessDayWorkflowService:
 
             moved = [plan for plan in plans if plan["from"] != plan["to"]]
             affected_dates = sorted({value for plan in moved for value in (plan["from"], plan["to"])})
+            if preview:
+                return {"station_name": station_name, "boundary": boundary,
+                    "affected_dates": affected_dates, "moved_orders": len(moved),
+                    "expected_revisions": {day: self.revisions.object_revision_in_connection(
+                        connection, station_name, day, "orders") for day in affected_dates}}
             assert_business_dates_writable(connection, station_name, affected_dates)
+            for affected_date in affected_dates:
+                require_saved_edit(connection, self.revisions, station_name, affected_date, "orders",
+                    (expected_revisions or {}).get(affected_date), reason,
+                    [plan for plan in moved if affected_date in (plan["from"], plan["to"])])
             moves: dict[tuple[str, str], int] = {}
             for plan in moved:
                 key = (plan["from"], plan["to"])
@@ -187,6 +210,12 @@ class BusinessDayWorkflowService:
             for plan in moved:
                 repository.move_order(plan["id"], day_ids[plan["to"]])
 
+            for affected_date in affected_dates:
+                revision = self.revisions.bump_in_connection(connection, station_name, affected_date, "orders")
+                self.revisions.append_fact_in_connection(connection, station_name, affected_date,
+                    "orders", "current", "reassigned",
+                    {"moves": [plan for plan in moved if affected_date in (plan["from"], plan["to"])], "boundary": boundary},
+                    source_id="business-day-rebuild", reason=reason, revision=revision)
             non_order_data = repository.non_order_data(station_name, affected_dates)
             if affected_dates:
                 self.customer_metrics.refresh_in_connection(connection, station_name, affected_dates)

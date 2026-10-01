@@ -146,11 +146,18 @@ export async function deleteHistoricalSourceBatch(batchId) {
   if (!source) return;
   var businessDate = historyState.historicalBusinessDayPayload.business_date;
   var batch = Object.assign({}, source, {
-    business_dates: [businessDate],
+    business_dates: source.business_dates || [businessDate],
     day_flags: {},
   });
   if (!confirmBatchDeletion(batch)) return;
-  var payload = await fetchJson("/api/imports/" + encodeURIComponent(batchId), { method: "DELETE" });
+  const reason = window.prompt("请填写本次删除来源的原因：", "");
+  if (!reason?.trim()) return;
+  const revisions = source.expected_revisions || {};
+  var payload = await fetchJson("/api/imports/" + encodeURIComponent(batchId), {
+    method: "DELETE", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ reason: reason.trim(), expected_revisions: revisions,
+      expected_revision: source.kind === "shift_report" ? revisions[businessDate] : undefined }),
+  });
   var message = payload.kind === "shift_report"
     ? "已删除班报导入记录“" + payload.filename + "”。" + shiftReportDeletionStatus(payload)
     : "已删除来源记录“" + payload.filename + "”。";

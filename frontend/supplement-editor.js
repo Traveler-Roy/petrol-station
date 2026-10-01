@@ -114,7 +114,7 @@ async function loadSupplements(date) {
       cash_amount: nonOil?.data?.cash_amount ?? "",
       payment_method: nonOil?.data?.payment_method || "现金",
       recorded_by: nonOil?.recorded_by || "",
-      reason: nonOil?.reason || "",
+      reason: "",
       updatedAt: nonOil?.updated_at || "",
     };
     state.revisions.non_oil = Number(nonOil?.revision) || 0;
@@ -123,7 +123,7 @@ async function loadSupplements(date) {
     state.priceDetail = {
       rows: rows.map((row) => ({ ...emptyRow(), ...row })),
       recorded_by: priceDetail?.recorded_by || "",
-      reason: priceDetail?.reason || "",
+      reason: "",
       updatedAt: priceDetail?.updated_at || "",
     };
     state.revisions.price_detail = Number(priceDetail?.revision) || 0;
@@ -206,7 +206,7 @@ async function saveSupplement(category) {
           cash_amount: supplement.data?.cash_amount ?? "",
           payment_method: supplement.data?.payment_method || "现金",
           recorded_by: supplement.recorded_by || "",
-          reason: supplement.reason || "",
+          reason: "",
           updatedAt: supplement.updated_at || "",
         };
       }
@@ -217,7 +217,7 @@ async function saveSupplement(category) {
         state.priceDetail = {
           rows: rows.map((row) => ({ ...emptyRow(), ...row })),
           recorded_by: supplement.recorded_by || "",
-          reason: supplement.reason || "",
+          reason: "",
           updatedAt: supplement.updated_at || "",
         };
       }

@@ -1,4 +1,5 @@
 import sqlite3
+from mutation_schema import add_mutation_schema
 
 import pytest
 
@@ -50,6 +51,8 @@ def _initialize(database, reject_log=False, with_shift_report=False):
         INSERT INTO order_records VALUES (1, 1);
         """
     )
+    add_mutation_schema(connection)
+    connection.execute("ALTER TABLE business_days ADD COLUMN status TEXT NOT NULL DEFAULT 'open'")
     if with_shift_report:
         connection.execute("INSERT INTO shift_report_imports VALUES (1, 1)")
     if reject_log:
@@ -78,7 +81,7 @@ def test_skip_shift_report_records_workflow_and_audit_log_in_one_transaction(tmp
     _initialize(database)
     service = BusinessDayWorkflowService(lambda: _connect(database), lambda: "2026-09-15 12:00:00")
 
-    assert service.skip_shift_report("站点甲", "2026-09-15") == {
+    assert service.skip_shift_report("站点甲", "2026-09-15", "缺少班报来源", 0) == {
         "business_date": "2026-09-15",
         "shift_report_mode": "skipped",
     }
@@ -100,7 +103,7 @@ def test_skip_shift_report_rolls_back_state_when_audit_log_fails(tmp_path):
     service = BusinessDayWorkflowService(lambda: _connect(database), lambda: "2026-09-15 12:00:00")
 
     with pytest.raises(sqlite3.IntegrityError, match="injected failure"):
-        service.skip_shift_report("站点甲", "2026-09-15")
+        service.skip_shift_report("站点甲", "2026-09-15", "缺少班报来源", 0)
 
     verification = _connect(database)
     try:
@@ -119,4 +122,4 @@ def test_skip_shift_report_rejects_existing_shift_report(tmp_path):
     service = BusinessDayWorkflowService(lambda: _connect(database), lambda: "2026-09-15 12:00:00")
 
     with pytest.raises(ValueError, match="已导入综合班报"):
-        service.skip_shift_report("站点甲", "2026-09-15")
+        service.skip_shift_report("站点甲", "2026-09-15", "缺少班报来源", 0)
