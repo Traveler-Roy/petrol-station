@@ -64,6 +64,10 @@ class ShiftReportImportRepository:
             (business_date, station_name, station_name),
         ).fetchone()
 
+    def day_state(self, business_day_id: int) -> dict[str, Any]:
+        return dict(self.connection.execute("SELECT status, shift_report_mode FROM business_days WHERE id=?",
+            (business_day_id,)).fetchone())
+
     def delete(self, import_id: str) -> None:
         self.connection.execute("DELETE FROM shift_report_imports WHERE id = ?", (import_id,))
 
@@ -326,8 +330,7 @@ class ShiftReportImportService:
 
             assert_business_dates_writable(connection, station_name, [business_date])
             report = shift_report_from_row(source_row, business_date)
-            before = dict(connection.execute("SELECT status, shift_report_mode FROM business_days WHERE id=?",
-                (source_row["business_day_id"],)).fetchone())
+            before = repository.day_state(int(source_row["business_day_id"]))
             require_saved_edit(connection, self.revisions, station_name, business_date,
                 "shift_report", expected_revision, reason, {"report": report, **before})
             revision = self.revisions.bump_in_connection(connection, station_name, business_date, "shift_report")

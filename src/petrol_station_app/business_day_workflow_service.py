@@ -45,6 +45,10 @@ class BusinessDayWorkflowRepository:
             (updated_at, business_day_id),
         )
 
+    def day_state(self, business_day_id: int) -> dict[str, Any]:
+        return dict(self.connection.execute("SELECT status, shift_report_mode FROM business_days WHERE id=?",
+            (business_day_id,)).fetchone())
+
     def order_rows(self, station_name: str) -> list[sqlite3.Row]:
         return self.connection.execute(
             """
@@ -126,7 +130,7 @@ class BusinessDayWorkflowService:
             if repository.has_shift_report(business_day_id):
                 raise ValueError("该业务日已导入综合班报，无需跳过。")
             assert_business_dates_writable(connection, station_name, [business_date])
-            before = dict(connection.execute("SELECT status, shift_report_mode FROM business_days WHERE id=?", (business_day_id,)).fetchone())
+            before = repository.day_state(business_day_id)
             require_saved_edit(connection, self.revisions, station_name, business_date,
                 "shift_report", expected_revision, reason, before)
             repository.mark_shift_report_skipped(business_day_id, self.now())

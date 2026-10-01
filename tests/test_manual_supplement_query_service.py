@@ -174,7 +174,7 @@ def test_manual_supplement_write_service_coordinates_save_update_and_delete(tmp_
     assert updated["data"] == {"amount": 20}
     assert updated["recorded_by"] == "财务B"
     assert updated["revision"] == 2
-    assert service.delete("2026-09-15", "non_oil", "站点甲") is True
+    assert service.delete("2026-09-15", "non_oil", "站点甲", "撤销本次错录", 2) is True
     assert service.delete("2026-09-15", "non_oil", "站点甲") is False
 
     connection = sqlite3.connect(database)
