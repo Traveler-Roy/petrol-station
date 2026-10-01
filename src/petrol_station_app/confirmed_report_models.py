@@ -115,7 +115,7 @@ CANONICAL_CHANNELS = [
 def channels_for_customer(view):
     slots = {label: None for label, _ in CANONICAL_CHANNELS}
     extras = []
-    seen = {row['channel_id'] for row in _facts(view).get('settlements', [])}
+    seen = {row['channel_id'] for row in _facts(view).get('settlements', [])} | {row.get('channel_id') for row in view.get('refunds', [])}
     channels = sorted(view.get('channels') or [], key=lambda c: (c['display_order'], c['channel_id']))
     for channel in channels:
         if not channel['active'] and channel['channel_id'] not in seen:
@@ -126,6 +126,11 @@ def channels_for_customer(view):
             slots[candidate] = channel
         else:
             extras.append(channel)
+    used_labels = {label for label, _ in CANONICAL_CHANNELS}
+    for index, channel in enumerate(extras):
+        label = channel['label']
+        extras[index] = {**channel, 'display_label': label if label not in used_labels else f"{label} [{channel['channel_id']}]"}
+        used_labels.add(label)
     return slots, extras
 
 
@@ -157,7 +162,7 @@ def confirmed_payment(model, view):
     slots, extras = channels_for_customer(view)
     base_headers = ['类别', '销售数量', '应收金额', '现金', '本站会员卡消费', '富友收款', '易宝收款',
                     '充值返利', '电汇', '充值卡退款（扣值）', '北国', '滴滴', '团油', '抖音', '交行']
-    headers = base_headers + [c['label'] for c in extras] + ['实收金额', '差额（优惠及待核对）', '回罐油', '交班表现金', '备注']
+    headers = base_headers + [c.get('display_label',c['label']) for c in extras] + ['实收金额', '差额（优惠及待核对）', '回罐油', '交班表现金', '备注']
     details = [('油品销售', 'fuel_sales', 'fuel_settlement'), ('会员充值', 'recharge_principal', 'recharge_principal'),
                ('非油品销售', 'non_oil_sales', None)]
     rows = []
@@ -199,7 +204,7 @@ def confirmed_payment(model, view):
     customer = block('客户原表对照（确认财务）', headers, rows, total_row)
     customer['bindings'] = []  # Confirmed facts are edited in the financial editor, not legacy payment-review.
     channel_list = [slots[label] for label, _ in CANONICAL_CHANNELS if slots[label] is not None] + extras
-    split_headers = ['类别'] + [c['label'] for c in channel_list] + ['合计/元']
+    split_headers = ['类别'] + [c.get('display_label',c['label']) for c in channel_list] + ['合计/元']
     split_rows = [[cell(label)] + [cell(channel_value(view,c,field), 'money','确认渠道明细',channel_id=c['channel_id']) for c in channel_list] + [rows[i][-5]]
                   for i,(label,field,_) in enumerate(details)]
     split_rows += [[cell(label)] + [cell(channel_value(view,c,field), 'money','确认渠道明细',channel_id=c['channel_id']) for c in channel_list] + [metric(view,key)]

@@ -139,3 +139,50 @@ def test_missing_previous_day_never_uses_order_history_or_zero():
     assert row[3]['value'] is None
     assert row[4]['value'] is None
     assert row[6]['value'] is None
+
+
+def test_real_service_view_missing_oil_blocks_aggregates_and_original_exports(tmp_path, monkeypatch):
+    from datetime import date
+    from uuid import uuid4
+    from petrol_station_app.business_date_policy import BusinessDatePolicy
+    from petrol_station_app.financial_fact_service import FinancialFactService
+    from petrol_station_app.order_import_workflow_service import OrderImportWorkflowService
+    from petrol_station_app.report_service import assemble_report_input
+    from station_client import provision_station
+
+    monkeypatch.setenv('PETROL_STATION_HOME',str(tmp_path/'application'))
+    monkeypatch.setattr(BusinessDatePolicy,'__init__',lambda self,today=None:setattr(self,'today',today or (lambda:date(2026,6,25))))
+    name='报表集成-'+uuid4().hex
+    provision_station(name)
+    source=workbook()
+    OrderImportWorkflowService().record('fixture.xlsx',uuid4().hex,tmp_path/'fixture.xlsx',{'2026-06-25':source},name)
+    service=FinancialFactService()
+    inherited_cash=next(c for c in service.channels(name)['channels'] if c['label']=='现金')
+    facts=deepcopy(report_input()['confirmed_financial']['data'])
+    facts['settlements']=[{'channel_id':inherited_cash['channel_id'],'fuel_sales':'680','non_oil_sales':'0','recharge_principal':'0','recharge_bonus':'0'}]
+    service.save(name,'2026-06-25',facts,0,'确认测试资料')
+    shared=assemble_report_input('2026-06-25',name,'preview',source,None,None,{},[])
+    view=shared['confirmed_financial']
+    assert any(item['code']=='pump_for_order_oil_missing' for item in view['settlement']['missing_items'])
+    assert view['settlement']['metrics']['net_liters']['missing']
+    payment=build_payment_model(source,shared)
+    assert payment['customer_block']['total_row'][1]['value'] is None
+    comparison=build_sales_model(source,shared)['comparison_block']['rows']
+    assert any(r[0]['value']=='95#' and r[3]['value'] is None for r in comparison)
+    files=generate_reports(source,shared,tmp_path/'reports')
+    original=load_workbook(files['payment_detail'],data_only=True)['客户收款对照']
+    assert original['B8'].value is None
+    assert original['C8'].value is None
+
+
+def test_same_display_label_keeps_distinct_stable_channel_columns():
+    value=report_input()
+    view=value['confirmed_financial']
+    view['channels'].append({'channel_id':'second_cash','label':'现金','kind':'receipt','display_order':4,'active':True,'keywords':['cash2']})
+    view['data']['settlements'].append({'channel_id':'second_cash','fuel_sales':'1','non_oil_sales':'0','recharge_principal':'0','recharge_bonus':'0'})
+    view['settlement']=calculate_settlement(view['data'],view['refunds'],{c['channel_id']:c for c in view['channels']},order_count=1)
+    block=build_payment_model(workbook(),value)['customer_block']
+    assert '现金 [second_cash]' in block['headers']
+    cell=block['rows'][0][block['headers'].index('现金 [second_cash]')]
+    assert cell['channel_id']=='second_cash'
+    assert Decimal(cell['value'])==1
