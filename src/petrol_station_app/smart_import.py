@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from .business_days import AmbiguousBusinessDateError, infer_order_workbook_business_date
+from .business_days import AmbiguousBusinessDateError, infer_order_workbook_business_date, order_workbook_handover_hints
 from .order_import_query_service import OrderImportQueryService
 from .parser import (
     cache_order_workbook_parse,
@@ -103,6 +103,7 @@ def classify_file(path: Path, boundary: str, file_hash: str | None = None) -> di
                 "business_date_counts": exc.candidate_counts,
                 "invalid_rows": invalid_rows,
                 "requires_row_exclusion": bool(invalid_rows),
+                "handover_hints": order_workbook_handover_hints(candidate,boundary),
             }
         messages = list(validation.warnings)
         if invalid_rows:
@@ -119,6 +120,7 @@ def classify_file(path: Path, boundary: str, file_hash: str | None = None) -> di
             "business_dates": [inference.business_date],
             "business_date_counts": inference.candidate_counts,
             "reassigned_order_count": inference.reassigned_orders,
+            "handover_hints": inference.handover_hints,
             "invalid_rows": invalid_rows,
             "requires_row_exclusion": bool(invalid_rows),
         }

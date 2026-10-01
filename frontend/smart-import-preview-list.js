@@ -1,7 +1,7 @@
 
 // 智能导入预览的唯一局部状态 owner。app.js 只负责 API 编排、对话框外壳和
 // 成功后的业务日刷新；预览会话、文件选择和提交代次必须经本模块公共接口访问。
-import { importsActions } from "./imports-state.js";
+import { importsActions, importsState } from "./imports-state.js";
 import { reactive } from "vue";
 import { FinancialFactEditor } from './financial-fact-editor.js';
 
@@ -29,13 +29,14 @@ function cloneItems(items) {
     ...item,
     checked: Boolean(item.checked),
     excludeInvalidRowsConfirmed: Boolean(item.excludeInvalidRowsConfirmed),
+    handoverHintsConfirmed: Boolean(item.handoverHintsConfirmed),
     orderBusinessDate: item.orderBusinessDate || "",
   }));
 }
 
 export const SmartImportPreviewList = {
   components: { FinancialFactEditor },
-  data() { return { state }; },
+  data() { return { state, imports: importsState }; },
   computed: {
     historicalDates() { return (state.preview?.historical_initial_dates || []).filter(day => state.items.some(item => item.checked && (item.orderBusinessDate ? item.orderBusinessDate === day : item.dates.split(',').includes(day)))); },
   },
@@ -44,6 +45,7 @@ export const SmartImportPreviewList = {
     stageFinancial(entry) { state.financialFacts[entry.business_date]=entry; },
     setSelected(item, checked) { item.checked = Boolean(checked); notifySelectionChanged(); },
     setExcludedRowsConfirmed(item, checked) { item.excludeInvalidRowsConfirmed = Boolean(checked); notifySelectionChanged(); },
+    setHandoverHintsConfirmed(item, checked) { item.handoverHintsConfirmed=Boolean(checked); notifySelectionChanged(); },
     setOrderBusinessDate(item, date) {
       item.orderBusinessDate = date || "";
       if (item.orderBusinessDate) item.dates = item.orderBusinessDate;
@@ -51,6 +53,7 @@ export const SmartImportPreviewList = {
     },
   },
   template: `
+    <section v-if="state.preview?.saved_business_dates?.length" class="smart-import-saved-reason"><p>本批涉及已有资料：{{ state.preview.saved_business_dates.join('、') }}。若补充或修改已有资料，必须填写本次原因；完全重复资料保持幂等。</p><label>本次补充或修订原因<input v-model="imports.replacementReason" maxlength="500" placeholder="按本次实际核对情况填写" /></label></section>
     <section v-if="historicalDates.length" aria-label="首次历史资料确认"><h3>首次历史资料：补齐后整批确认</h3>
       <article v-for="day in historicalDates" :key="day"><h4>{{ day }}</h4><FinancialFactEditor :business-date="day" :station-name="state.stationKey" :staged="true" :staged-channels="state.preview.settlement_channels" @staged-change="stageFinancial" /></article>
     </section>
@@ -59,6 +62,8 @@ export const SmartImportPreviewList = {
       <div class="smart-import-file-content">
         <strong>{{ item.filename }}</strong><span class="smart-import-file-meta">{{ item.kindLabel }} · {{ item.dateLabel }}</span>
         <small v-for="(message, index) in item.messages" :key="index" class="smart-import-file-message">{{ message }}</small>
+        <details v-if="item.handoverHints?.length"><summary>交班前后10分钟：人工匹配提示（{{ item.handoverHints.length }}）</summary><ul><li v-for="(hint,index) in item.handoverHints" :key="index">订单 {{ hint.order_no }}：支付 {{ hint.payment_time }}，距交接 {{ hint.offset_minutes }} 分钟；候选业务日 {{ hint.candidate_business_date }}。</li></ul><p>这些提示用于核对；不会拆分整份工作簿。</p></details>
+        <label v-if="item.handoverHints?.length"><input type="checkbox" :checked="item.handoverHintsConfirmed" @change="setHandoverHintsConfirmed(item,$event.target.checked)" />已人工核对交班时间及本工作簿归属日期</label>
         <template v-if="item.requiresRowExclusion"><details class="smart-import-row-errors"><summary>查看 {{ item.invalidRows.length }} 行异常明细</summary><ul><li v-for="issue in item.invalidRows" :key="issue.key">{{ issue.text }}</li></ul></details><label class="smart-import-row-exclusion"><input type="checkbox" class="smart-import-row-exclusion-confirm" :checked="item.excludeInvalidRowsConfirmed" @change="setExcludedRowsConfirmed(item, $event.target.checked)"><span>我已核对上述行，确认仅排除这些异常记录后导入其余订单。</span></label></template>
         <label v-if="item.needsBusinessDate" class="smart-import-reference-date"><span>整张表归入</span><select class="smart-import-order-date" :value="item.orderBusinessDate" @change="setOrderBusinessDate(item, $event.target.value)"><option value="">请选择业务日</option><option v-for="option in item.dateOptions" :key="option.value" :value="option.value">{{ option.label }}</option></select></label>
         <small v-if="item.wrongEntryMessage" class="smart-import-file-message">{{ item.wrongEntryMessage }}</small><small v-if="item.hiddenReference" class="smart-import-file-message">该文件不属于日常导入内容，已跳过。</small>
@@ -161,6 +166,7 @@ export const PetrolSmartImportPreviewList = {
       selected: Boolean(item.checked),
       order_business_date: item.needsBusinessDate ? item.orderBusinessDate || null : null,
       confirm_exclude_invalid_rows: Boolean(item.excludeInvalidRowsConfirmed),
+      confirm_handover_hints: Boolean(item.handoverHintsConfirmed),
     }));
   },
   getFinancialFacts() {

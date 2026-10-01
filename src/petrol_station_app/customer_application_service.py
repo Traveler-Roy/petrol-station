@@ -9,6 +9,7 @@ from .customer_followup_service import CustomerFollowupService
 from .customer_metrics_service import CustomerMetricsService
 from .customer_identity_service import CustomerIdentityService, CustomerIdentityError
 from .customer_identity_repository import CustomerIdentityConflict
+from .operating_analysis_service import OperatingAnalysisService
 
 
 class CustomerApplicationError(ValueError):
@@ -45,6 +46,9 @@ class CustomerApplicationService:
         output["customer_intelligence"] = self._overview_intelligence(
             self.queries.load_customer_intelligence(station_name, requested)
         )
+        output['order_reference'] = True
+        output['order_reference_label'] = '原消费订单参考分析；确认泵码财务单独展示'
+        output['operating_analysis'] = OperatingAnalysisService().overview(station_name, requested)
         return output
 
     def actions(self, station_name: str, action: str, cutoff: str | None) -> dict:

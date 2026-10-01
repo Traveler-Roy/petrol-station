@@ -71,6 +71,7 @@ class SmartImportSelection(BaseModel):
     reference_business_date: str | None = None
     order_business_date: str | None = None
     confirm_exclude_invalid_rows: bool = False
+    confirm_handover_hints: bool = False
 
 
 class SmartImportSupplement(BaseModel):
@@ -79,6 +80,13 @@ class SmartImportSupplement(BaseModel):
     data: dict
     reason: str = ""
     expected_revision: Optional[int] = None
+
+
+class SmartImportFinancialFacts(BaseModel):
+    business_date: str
+    data: dict
+    reason: str
+    expected_revision: int = 0
 
 
 class SmartImportCommitRequest(BaseModel):
@@ -90,6 +98,9 @@ class SmartImportCommitRequest(BaseModel):
     replace_order_conflicts: bool = False
     confirm_replacement_impact: bool = False
     replacement_reason: str = ""
+    expected_revisions: dict[str, int] = Field(default_factory=dict)
+    financial_facts: list[SmartImportFinancialFacts] = Field(default_factory=list)
+    shift_report_revisions: dict[str, int] = Field(default_factory=dict)
 
 
 async def _spool_upload(file: UploadFile, suffix: str) -> tuple[Path, str, int]:
@@ -268,6 +279,9 @@ def smart_import_commit(request: SmartImportCommitRequest) -> dict:
         "replace_order_conflicts": request.replace_order_conflicts,
         "confirm_replacement_impact": request.confirm_replacement_impact,
         "replacement_reason": request.replacement_reason,
+        "expected_revisions":request.expected_revisions,
+        "shift_report_revisions":request.shift_report_revisions,
+        "financial_facts": [item.model_dump() if hasattr(item,"model_dump") else item.dict() for item in request.financial_facts],
         "manual_supplements": [item.model_dump() if hasattr(item, "model_dump") else item.dict() for item in request.manual_supplements],
     }
     try:

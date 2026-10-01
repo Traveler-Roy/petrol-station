@@ -110,11 +110,12 @@ export function updateSmartImportConfirmState() {
   const rows = selectedSmartImportRows();
   const missingOrderDate = rows.some(row => row.needsBusinessDate && !row.orderBusinessDate);
   const missingRowExclusionConfirmation = rows.some(row => row.requiresRowExclusion && !row.excludeInvalidRowsConfirmed);
+  const missingHandoverConfirmation = rows.some(row => row.handoverHints?.length && !row.handoverHintsConfirmed);
   const replacementIncomplete = importsState.replacement && (importsState.replacementBlocked || !importsState.replacementReason.trim() || !importsState.replacementImpact);
   importsState.mismatchReason = smartImportSelectionMismatchReason();
   if (!importsState.mismatchReason) importsState.acknowledged = false;
-  importsState.validation = missingRowExclusionConfirmation ? "请确认排除已列出的异常订单行。" : (missingOrderDate ? "请选择整张订单表归属的业务日。" : "");
-  importsState.confirmDisabled = !rows.length || missingOrderDate || missingRowExclusionConfirmation || replacementIncomplete || Boolean(importsState.mismatchReason && !importsState.acknowledged);
+  importsState.validation = missingRowExclusionConfirmation ? "请确认排除已列出的异常订单行。" : (missingOrderDate ? "请选择整张订单表归属的业务日。" : missingHandoverConfirmation ? "请人工核对交班前后10分钟提示。" : "");
+  importsState.confirmDisabled = !rows.length || missingOrderDate || missingRowExclusionConfirmation || missingHandoverConfirmation || replacementIncomplete || Boolean(importsState.mismatchReason && !importsState.acknowledged);
 
 }
 
@@ -149,6 +150,7 @@ export function renderSmartImportPreview(payload) {
       businessDateMismatch: Boolean(item.business_date_mismatch), filename: item.filename || "未命名文件",
       kindLabel: kindNames[item.kind] || "不支持的文件", dateLabel: (item.business_dates || []).join("、") || "未识别业务日",
       messages: item.messages || [], status: item.status || "", hiddenReference: item.kind === "reference",
+      handoverHints: item.handover_hints || [],
       checked: Boolean(isCurrentMode && (item.status === "ready" || (item.kind === "order" && (item.status === "needs_business_date" || item.status === "needs_row_exclusion")))),
       disabled: item.status === "skipped" || !isCurrentMode, requiresRowExclusion: Boolean(isCurrentMode && item.kind === "order" && item.requires_row_exclusion),
       invalidRows: (item.invalid_rows || []).map((issue, index) => ({ key: `${issue.sheet}-${issue.excel_row}-${index}`, text: `${issue.sheet} 第 ${issue.excel_row} 行：${(issue.errors || []).join("；")}` })),
@@ -288,6 +290,7 @@ export async function commitSmartImportPreview() {
         confirm_replacement_impact: importsState.replacementImpact,
         replacement_reason: importsState.replacementReason.trim(),
         expected_revisions: commit.preview.expected_revisions || {},
+        shift_report_revisions: commit.preview.shift_report_revisions || {},
         financial_facts: owner.getFinancialFacts?.() || [],
       }),
     });

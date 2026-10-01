@@ -140,7 +140,8 @@ class BusinessDayApplicationService:
         previous_summary = None
         analytics = None
         if include_analytics:
-            all_days = BusinessDayQueryService().days_with_orders(station_name, 120)
+            all_days = [item for item in BusinessDayQueryService().days_with_orders(station_name, 120)
+                        if str(item['business_date']) <= business_date]
             confirmed = [item for item in all_days if item.get("status") == "confirmed"]
             workbooks: dict[str, Any] = {business_date: workbook}
             summaries: dict[str, dict] = {business_date: summary}
@@ -199,6 +200,8 @@ class BusinessDayApplicationService:
             "report_readiness": FinancialFactService().readiness(station_name, business_date),
             "shift_report_mode": state["shift_report_mode"],
             "summary": summary,
+            "order_reference":True,
+            "confirmed_financial":FinancialFactService().view(station_name,business_date),
             "previous_summary": previous_summary,
             "references": references,
             "supplements": supplements,
