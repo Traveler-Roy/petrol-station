@@ -3,7 +3,8 @@
             <button type="button" role="tab" id="analytics-tab-today" data-analytics-dashboard-tab="today" aria-controls="analytics-today-panel" :aria-selected="analysis.analyticsDashboardTab === 'today'" :tabindex="analysis.analyticsDashboardTab === 'today' ? 0 : -1" @click="analysisActions.showAnalyticsDashboardTab('today', false)" @keydown="analysisActions.tabKey($event)">今日数据</button>
             <button type="button" role="tab" id="analytics-tab-trends" data-analytics-dashboard-tab="trends" aria-controls="analytics-trends-panel" :aria-selected="analysis.analyticsDashboardTab === 'trends'" :tabindex="analysis.analyticsDashboardTab === 'trends' ? 0 : -1" @click="analysisActions.showAnalyticsDashboardTab('trends', false)" @keydown="analysisActions.tabKey($event)">趋势总览</button>
           </nav>
-          <p class="analytics-dashboard-note">有订单的业务日直接纳入统计，不以班报确认或正式报表为前置条件。</p>
+          <p class="analytics-dashboard-note">下方历史订单图表为参考口径；正式财务与经营分析采用已确认泵码、价档及销售结算。</p>
+          <OperatingAnalysis />
           <div class="analytics-scope-strip" aria-live="polite"><span id="analytics-scope-text">{{ analysis.scopeText }}</span><strong id="analytics-scope-status" :class="{ warning: analysis.scopeWarning }">{{ analysis.scopeStatus }}</strong></div>
           <div class="analytics-workspace">
             <section id="analytics-today-panel" :hidden="analysis.analyticsDashboardTab !== 'today'" class="analytics-dashboard-panel" role="tabpanel" aria-labelledby="analytics-tab-today">
