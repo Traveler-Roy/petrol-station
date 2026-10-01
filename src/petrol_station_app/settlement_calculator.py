@@ -212,6 +212,10 @@ def _calculate(facts, refunds, channels, order_count):
         values = {field: cell(Decimal(rows[0][field]) if known and len(rows) == 1 and rows[0].get(field) is not None else None,
                               '确认渠道结算明细')
                   for field in ('fuel_sales', 'non_oil_sales', 'recharge_principal', 'recharge_bonus')}
+        values['sales_settlement'] = cell(
+            Decimal(rows[0]['fuel_sales']) + Decimal(rows[0]['non_oil_sales'])
+            if known and len(rows) == 1 and all(rows[0].get(field) is not None for field in ('fuel_sales', 'non_oil_sales')) else None,
+            '确认渠道油品及非油品原值汇总后四舍五入到分')
         values['actual_refunds'] = cell(sum((Decimal(event['amount']) for event in events), Decimal(0))
                                         if event_complete else None, '当日实际退款流水')
         channel_metrics[identifier] = values

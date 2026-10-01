@@ -224,3 +224,52 @@ def test_incomplete_confirmed_rule_export_is_explicitly_reference_preview(tmp_pa
         assert '参考预览／数据不完整' in exported.properties.subject
         assert '参考预览（确认数据不完整）' in exported.worksheets[0]['A2'].value
         assert all('参考预览／数据不完整' in sheet.oddFooter.left.text for sheet in exported)
+
+
+def test_customer_channel_and_received_totals_use_raw_settlement_not_displayed_categories(tmp_path):
+    value = report_input()
+    view = value['confirmed_financial']
+    view['data']['settlements'] = [{'channel_id':'cash','fuel_sales':'0.005','non_oil_sales':'0.005',
+                                  'recharge_principal':'100','recharge_bonus':'20'}]
+    view['settlement'] = calculate_settlement(view['data'],view['refunds'],{c['channel_id']:c for c in view['channels']},order_count=1)
+    customer = build_payment_model(workbook(),value)['customer_block']
+    cash, received = customer['headers'].index('现金'), customer['headers'].index('实收金额')
+    assert customer['rows'][0][cash]['value'] == '0.01'
+    assert customer['rows'][2][cash]['value'] == '0.01'
+    assert customer['total_row'][cash]['value'] == '0.01'
+    assert customer['total_row'][received]['value'] == '0.01'
+    assert customer['total_row'][cash]['source'] == view['settlement']['channel_metrics']['cash']['sales_settlement']['source']
+    exported = load_workbook(generate_reports(workbook(),value,tmp_path)['payment_detail'],data_only=True)['客户收款对照']
+    assert exported.cell(8,cash+1).value == 0.01
+    assert exported.cell(8,received+1).value == 0.01
+
+
+def test_sales_current_and_cumulative_tons_sum_raw_before_display_rounding(tmp_path):
+    value = report_input()
+    view = value['confirmed_financial']
+    view['data']['pumps'] = [{'oil':oil,'gross_liters':'1','returned_liters':'0'} for oil in ('92#','95#')]
+    view['data']['price_tiers'] = [{'oil':oil,'unit_price':'7','net_liters':'1'} for oil in ('92#','95#')]
+    view['settlement'] = calculate_settlement(view['data'],view['refunds'],{c['channel_id']:c for c in view['channels']},order_count=1)
+    value['density'] = {'92#':0.75,'95#':0.75}
+    value['confirmed_sales_history'] = {'previous_by_oil':{'92#':'1','95#':'1'},
+                                      'cumulative_tons_by_oil':{'92#':'0.00075','95#':'0.00075'}}
+    source = workbook()
+    source.fuel = source.fuel.iloc[:2].copy()
+    source.fuel['油号'] = ['92#','95#']
+    summary = build_sales_model(source,value)['summary_block']
+    assert len(summary['rows']) == 2
+    assert [row[2]['value'] for row in summary['rows']] == ['0.0008','0.0008']
+    assert summary['total_row'][2]['value'] == '0.0015'
+    assert [row[6]['value'] for row in summary['rows']] == ['0.0008','0.0008']
+    assert summary['total_row'][6]['value'] == '0.0015'
+    assert value['confirmed_sales_history']['cumulative_tons_by_oil']['92#'] == '0.00075'
+    exported = load_workbook(generate_reports(source,value,tmp_path)['sales_daily'],data_only=True)['销售快报']
+    assert exported['C5'].value == 0.0008
+    assert exported['C7'].value == 0.0015
+    assert exported['G7'].value == 0.0015
+
+    value['density'].pop('95#')
+    value['confirmed_sales_history']['cumulative_tons_by_oil']['95#'] = None
+    summary = build_sales_model(source,value)['summary_block']
+    assert summary['total_row'][2]['value'] is None
+    assert summary['total_row'][6]['value'] is None

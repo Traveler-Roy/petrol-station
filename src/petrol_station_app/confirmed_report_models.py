@@ -5,7 +5,7 @@ Decimal strings remain exact through the preview boundary.
 """
 from __future__ import annotations
 
-from decimal import Decimal, ROUND_HALF_UP
+from decimal import Decimal, ROUND_HALF_UP, localcontext
 from copy import deepcopy
 
 
@@ -22,8 +22,10 @@ def cell(value=None, fmt='text', source='', *, status='confirmed', **extra):
 def total(values, places=2):
     if not values or any(value in (None, '') for value in values):
         return None
-    value = sum((Decimal(str(v)) for v in values), Decimal(0))
-    return format(value.quantize(Decimal(1).scaleb(-places), rounding=ROUND_HALF_UP), 'f')
+    with localcontext() as context:
+        context.prec = 50
+        value = sum((Decimal(str(v)) for v in values), Decimal(0))
+        return format(value.quantize(Decimal(1).scaleb(-places), rounding=ROUND_HALF_UP), 'f')
 
 
 def difference(left, right, places=2):
@@ -156,6 +158,8 @@ def channel_value(view, channel, field):
         return '0.00'
     if len(rows) != 1:
         return None
+    if field == 'sales_settlement':
+        return total([rows[0].get(key) for key in ('fuel_sales', 'non_oil_sales')])
     return rows[0].get(field)
 
 
@@ -195,9 +199,17 @@ def confirmed_payment(model, view):
                      '仅充值本金，不含赠金，不混入销售结算' if label == '会员充值' else '确认渠道非油品结算')]
         rows.append(row)
     total_row = [cell('合计'), metric(view, 'net_liters', 'volume'), metric(view, 'fuel_receivable')]
+    channel_columns = {**slots, **{c.get('display_label', c['label']): c for c in extras}}
     for col in range(3, len(headers) - 5):
-        values = [rows[i][col]['value'] for i in (0, 2)]
-        total_row.append(cell(total(values), 'money', '确认分项合计', fill='total'))
+        if headers[col] in channel_columns:
+            channel = channel_columns[headers[col]]
+            descriptor = view['settlement'].get('channel_metrics', {}).get(channel['channel_id'], {}).get('sales_settlement') if channel else None
+            total_row.append(cell(channel_value(view, channel, 'sales_settlement'), 'money',
+                                  descriptor['source'] if descriptor else '确认渠道油品及非油品原值汇总后四舍五入到分',
+                                  channel_id=channel['channel_id'] if channel else None, fill='total'))
+        else:
+            values = [rows[i][col]['value'] for i in (0, 2)]
+            total_row.append(cell(total(values), 'money', '确认分项合计', fill='total'))
     # Recharge principal is separate from sales settlement; no combined income total.
     total_row += [metric(view, 'sales_settlement'), rows[0][-4], rows[0][-3], rows[0][-2], cell('本行渠道及实收为销售合计，不含充值本金；赠金与退款另列')]
     total_row[len(headers)-5]['source'] = '销售结算合计（不含充值本金）；充值另列'
@@ -233,29 +245,33 @@ def confirmed_sales(model, view, shift_input):
     oils = oil_values(view)
     density = shift_input.get('density') or {}
     history = shift_input.get('confirmed_sales_history') or {}
-    rows, comparisons = [], []
+    rows, comparisons, raw_tons, raw_cumulative_tons = [], [], [], []
     order_rows = {row[0]['value']:row for row in legacy['summary_block']['rows']}
     order_oils = {row[0]['value']:row for row in legacy['summary_block']['rows']}
     shared_comparisons = {row['oil']:row for row in view['settlement'].get('order_comparison', [])}
     for oil in sorted(set(oils) | set(order_oils)):
         values = oils.get(oil) or {}
         net = values.get('net_liters') if _confirmed(view) else None
-        tons = format((Decimal(str(net))*Decimal(str(density[oil]))/1000).quantize(Decimal('.0001'),rounding=ROUND_HALF_UP),'f') if net is not None and density.get(oil) is not None else None
+        with localcontext() as context:
+            context.prec = 50
+            tons = Decimal(str(net))*Decimal(str(density[oil]))/1000 if net is not None and density.get(oil) is not None else None
         previous = (history.get('previous_by_oil') or {}).get(oil)
         cumulative = (history.get('cumulative_tons_by_oil') or {}).get(oil)
-        rows.append([cell(oil),cell(net,'volume','确认泵码毛走字－回罐'),cell(tons,'tons','确认净量×密度'),
+        raw_tons.append(tons)
+        raw_cumulative_tons.append(cumulative)
+        rows.append([cell(oil),cell(net,'volume','确认泵码毛走字－回罐'),cell(total([tons],4),'tons','确认净量×密度'),
                      cell(previous,'volume','前日确认泵码净量'),cell(difference(net,previous),'volume','本日－前日确认净量',allow_negative=True),
                      cell(order_rows[oil][5]['value'] if oil in order_rows else None,'count','订单明细（仅订单数）',status='reference'),
-                     cell(cumulative,'tons','历史确认净量×各业务日密度'),cell('确认泵码净销量；缺日不补零')])
+                     cell(total([cumulative],4),'tons','历史确认净量×各业务日密度'),cell('确认泵码净销量；缺日不补零')])
         order = shared_comparisons[oil]['order_liters'] if oil in shared_comparisons else order_rows[oil][1]['value'] if oil in order_rows else '0'
         gross, returned = values.get('gross_liters'), values.get('returned_liters')
         delta = shared_comparisons[oil]['difference_liters'] if oil in shared_comparisons else difference(net, order)
         status = '待录入确认泵码' if delta is None else '风险：净销量差异超过1L' if abs(Decimal(delta)) > 1 else '差额保留；在1L以内'
         comparisons.append([cell(oil),cell(gross,'volume','确认泵码毛走字'),cell(returned,'volume','确认回罐'),cell(net,'volume','确认泵码净量'),
                             cell(order,'volume','订单参考',status='reference'),cell(difference(gross,order),'volume',allow_negative=True),cell(delta,'volume',allow_negative=True),cell(status)])
-    total_row = [cell('合计'),metric(view,'net_liters','volume'),cell(total([r[2]['value'] for r in rows],4),'tons'),
+    total_row = [cell('合计'),metric(view,'net_liters','volume'),cell(total(raw_tons,4),'tons','各油品确认净量×密度原值汇总后四舍五入到四位'),
                  cell(total([r[3]['value'] for r in rows]),'volume'),cell(total([r[4]['value'] for r in rows]),'volume',allow_negative=True),
-                 cell(total([r[5]['value'] for r in rows],0),'count',status='reference'),cell(total([r[6]['value'] for r in rows],4),'tons'),cell('确认财务；缺项合计不完整')]
+                 cell(total([r[5]['value'] for r in rows],0),'count',status='reference'),cell(total(raw_cumulative_tons,4),'tons','各油品历史确认吨数原值汇总后四舍五入到四位'),cell('确认财务；缺项合计不完整')]
     for item in total_row:
         item['fill']='total'
     net = view['settlement']['metrics']['net_liters']['value']

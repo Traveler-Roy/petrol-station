@@ -130,3 +130,28 @@ def test_calculator_does_not_modify_confirmed_sources():
     before=deepcopy(data)
     calculate(data)
     assert data==before
+
+
+def test_channel_sales_total_rounds_raw_components_once_and_keeps_missing():
+    data = facts()
+    data['settlements'] = [{'channel_id':'cash','fuel_sales':'0.005','non_oil_sales':'0.005',
+                            'recharge_principal':'100','recharge_bonus':'20'}]
+    data = canonical_facts(data)
+    result = calculate(data)
+    cash = result['channel_metrics']['cash']
+    assert result['can_generate']
+    assert cash['fuel_sales']['value'] == '0.01'
+    assert cash['non_oil_sales']['value'] == '0.01'
+    assert cash['sales_settlement']['value'] == '0.01'
+    assert result['metrics']['sales_settlement']['value'] == '0.01'
+    assert data['settlements'][0]['fuel_sales'] == '0.005'
+
+    data['settlements'][0]['non_oil_sales'] = None
+    cash = calculate(data)['channel_metrics']['cash']
+    assert cash['sales_settlement']['value'] is None
+    assert cash['sales_settlement']['missing']
+    data['settlements'][0]['non_oil_sales'] = '0'
+    data['settlements'][0]['fuel_sales'] = '0'
+    cash = calculate(data)['channel_metrics']['cash']
+    assert cash['sales_settlement']['value'] == '0.00'
+    assert not cash['sales_settlement']['missing']
