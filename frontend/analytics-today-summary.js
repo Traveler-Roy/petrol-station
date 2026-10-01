@@ -83,8 +83,8 @@ export const AnalyticsTodaySummary = {
   template: `
     <section class="analytics-core-panel" aria-labelledby="analytics-current-day-title">
       <div class="analytics-section-heading">
-        <div><span class="analytics-eyebrow">最新有订单业务日</span><h2 id="analytics-current-day-title"><span>{{ mode === 'ready' ? currentDate : '—' }}</span> 经营结果</h2></div>
-        <span>{{ mode === 'loading' ? '正在加载…' : (mode === 'error' ? '加载失败' : (hasBusinessDay ? '订单数据' : '暂无订单业务日')) }}</span>
+        <div><span class="analytics-eyebrow">最新有订单业务日</span><h2 id="analytics-current-day-title"><span>{{ mode === 'ready' ? currentDate : '—' }}</span> 订单参考结果</h2></div>
+        <span>{{ mode === 'loading' ? '正在加载…' : (mode === 'error' ? '加载失败' : (hasBusinessDay ? '订单参考口径' : '暂无订单业务日')) }}</span>
       </div>
       <div v-if="mode === 'ready' && hasBusinessDay" class="analytics-kpi-strip analytics-today-kpi-strip">
         <div v-for="metric in kpis" :key="metric[0]" class="analytics-kpi"><span>{{ metric[0] }}</span><strong>{{ metric[1] }}</strong></div>
@@ -98,7 +98,7 @@ export const AnalyticsTodaySummary = {
       <div v-else class="analytics-efficiency-grid empty-state"><strong>{{ mode === 'loading' ? '正在加载' : (mode === 'error' ? '加载失败' : '暂无效率指标') }}</strong><span>{{ mode === 'error' ? message : (mode === 'loading' ? '' : '当前范围没有有订单业务日') }}</span></div>
     </section>
     <section class="analytics-revenue-card" aria-labelledby="analytics-revenue-title">
-      <div class="analytics-section-heading"><div><span class="analytics-eyebrow">当日收入</span><h2 id="analytics-revenue-title">收入构成</h2></div><strong>{{ mode === 'ready' && revenueTotal ? factText(revenueTotal, '元', false) : '—' }}</strong></div>
+      <div class="analytics-section-heading"><div><span class="analytics-eyebrow">当日收入</span><h2 id="analytics-revenue-title">订单金额构成（参考）</h2></div><strong>{{ mode === 'ready' && revenueTotal ? factText(revenueTotal, '元', false) : '—' }}</strong></div>
       <div v-if="mode === 'ready' && revenueRows.length" class="analytics-revenue-mix">
         <div class="analytics-revenue-track" role="img" :aria-label="'当日收入构成，总计 ' + factText(revenueTotal, '元', false)">
           <span v-for="row in revenueRows" :key="row.label" class="analytics-revenue-segment" :style="{ width: row.share + '%', backgroundColor: row.color }" :title="row.label + ' ' + factText(row.value, '元', false)"></span>

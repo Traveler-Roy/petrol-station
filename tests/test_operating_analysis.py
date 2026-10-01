@@ -251,3 +251,32 @@ def test_http_requires_station_and_preserves_revision_detail(context):
     assert response.json()['detail']['code']=='revision_conflict'
     response=client.get('/api/analytics/compare?start=2026-09-30&end=2026-09-29&previous_start=2025-09-29&previous_end=2025-09-30',headers=headers)
     assert response.status_code==422
+
+
+def test_recharge_only_confirmed_zero_fuel_day_is_complete_sample(context):
+    station,service=context
+    day_id=seed(station,'2026-09-30',quantity='0',paid='0',discount='0')
+    with database.connect() as connection:
+        connection.execute("UPDATE order_records SET order_type='recharge' WHERE business_day_id=?",(day_id,))
+    result=service.compare(station,'2026-09-30','2026-09-30','2026-09-30','2026-09-30')
+    assert result['current']['missing_dates']==[]
+    assert result['current']['order_count']==0  # Recharge excluded from sales orders.
+    assert result['current']['metrics']['net_liters']['value']=='0'
+    assert result['current']['metrics']['sales_settlement']['value']=='0.00'
+    assert result['current']['complete']
+
+
+def test_refunded_store_requires_valid_original_payment_evidence(context):
+    station,service=context
+    day_id=seed(station,'2026-09-30',**{'订单状态':'已部分退款'})
+    with database.connect() as connection:
+        connection.execute("UPDATE order_records SET order_type='store' WHERE business_day_id=?",(day_id,))
+    result=service.compare(station,'2026-09-30','2026-09-30','2026-09-30','2026-09-30')
+    assert result['current']['order_count']==1
+    with database.connect() as connection:
+        row=connection.execute('SELECT id,payload_json FROM order_records WHERE business_day_id=?',(day_id,)).fetchone()
+        payload=json.loads(row['payload_json']);payload['支付时间']='来源日期缺失'
+        connection.execute('UPDATE order_records SET payload_json=? WHERE id=?',(json.dumps(payload,ensure_ascii=False),row['id']))
+    result=service.compare(station,'2026-09-30','2026-09-30','2026-09-30','2026-09-30')
+    assert result['current']['missing_dates']==['2026-09-30']
+    assert result['current']['observed_order_count']==0
