@@ -38,14 +38,15 @@ class OperatingAnalysisSchemaRepository:
         connection = self.connection
         connection.executescript(OPERATING_ANALYSIS_SCHEMA)
         tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
-        if {'lifecycle_revision', 'report_batches'} <= tables:
+        if 'lifecycle_revision' in tables:
+            # Targets/team membership feed only analytics. Three financial report
+            # outputs do not consume this configuration, so their batches stay valid.
             for table in ('monthly_operating_targets', 'attendant_team_mappings'):
                 for event in ('INSERT', 'UPDATE', 'DELETE'):
-                    refs = ('OLD', 'NEW') if event == 'UPDATE' else (('OLD',) if event == 'DELETE' else ('NEW',))
-                    statements = ['UPDATE lifecycle_revision SET revision=revision+1 WHERE id=1;']
-                    for ref in refs:
-                        statements.append(f'UPDATE report_batches SET needs_regeneration=1 WHERE station_name={ref}.station_name;')
-                    connection.execute(f"CREATE TRIGGER IF NOT EXISTS lifecycle_{table}_{event.lower()} AFTER {event} ON {table} BEGIN {' '.join(statements)} END")
+                    name = f'lifecycle_{table}_{event.lower()}'
+                    connection.execute(f'DROP TRIGGER IF EXISTS {name}')
+                    connection.execute(f'CREATE TRIGGER {name} AFTER {event} ON {table} BEGIN UPDATE lifecycle_revision SET revision=revision+1 WHERE id=1; END')
+
 
 def install_operating_analysis_schema(connection):
     """Called only by versioned database migration, never by a read/write service."""
