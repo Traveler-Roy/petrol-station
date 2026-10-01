@@ -17,12 +17,12 @@ class RefundEvidenceResolution(BaseModel):
 
 
 @router.get('/api/refund-evidence')
-def list_pending_refund_evidence():
+def list_pending_refund_evidence() -> dict:
     return RefundImportService().pending(active_station())
 
 
 @router.put('/api/refund-evidence/{evidence_key}')
-def reconcile_refund_evidence(evidence_key: str, request: RefundEvidenceResolution):
+def reconcile_refund_evidence(evidence_key: str, request: RefundEvidenceResolution) -> dict:
     try:
         return RefundImportService().resolve(active_station(require_explicit=True), evidence_key,
             request.data, request.expected_revision, request.reason)

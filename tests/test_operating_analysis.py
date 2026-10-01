@@ -33,7 +33,7 @@ def seed(station,day,quantity='10',price='8',paid='75',discount='5',attendant='0
         day_id = BusinessDayRepository(connection).ensure_day(station,day,'2026-09-30 12:00:00')
         batch = uuid4().hex
         connection.execute('INSERT INTO order_import_batches(id,filename,file_hash,station_name,stored_path,created_at) VALUES (?,?,?,?,?,?)',(batch,'isolated.xlsx',batch,station,'/tmp/isolated.xlsx','2026-09-30 12:00:00'))
-        payload = {'订单号':batch,'支付时间':day+' 12:00:00','订单状态':'已支付','消单状态':'已消单','油量(升)':quantity,'实付金额':paid,'加油员':attendant,**payload_changes}
+        payload = {'订单号':batch,'支付时间':day+' 12:00:00','订单状态':'已支付','消单状态':'已消单','油号':'92#','油量(升)':quantity,'实付金额':paid,'加油员':attendant,**payload_changes}
         connection.execute('INSERT INTO order_records(business_day_id,import_batch_id,order_type,order_no,payment_time,payload_json,created_at) VALUES (?,?,?,?,?,?,?)',(day_id,batch,'fuel',batch,day+' 12:00:00',json.dumps(payload,ensure_ascii=False),'2026-09-30 12:00:00'))
         facts = {'confirmed':True,'source':'确认测试班报','pumps':[{'oil':'92#','gross_liters':quantity,'returned_liters':'0'}],
             'price_tiers':[{'oil':'92#','net_liters':quantity,'unit_price':price}],

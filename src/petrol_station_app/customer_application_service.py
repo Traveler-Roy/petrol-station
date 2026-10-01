@@ -10,6 +10,8 @@ from .customer_metrics_service import CustomerMetricsService
 from .customer_identity_service import CustomerIdentityService, CustomerIdentityError
 from .customer_identity_repository import CustomerIdentityConflict
 from .operating_analysis_service import OperatingAnalysisService
+from .settlement_calculator import FinancialValidationError
+from .revision_service import RevisionConflictError
 
 
 class CustomerApplicationError(ValueError):
@@ -48,7 +50,12 @@ class CustomerApplicationService:
         )
         output['order_reference'] = True
         output['order_reference_label'] = '原消费订单参考分析；确认泵码财务单独展示'
-        output['operating_analysis'] = OperatingAnalysisService().overview(station_name, requested)
+        try:
+            output['operating_analysis'] = OperatingAnalysisService().overview(station_name, requested or (result.get('data_quality') or {}).get('cutoff'))
+        except RevisionConflictError as exc:
+            raise CustomerApplicationError(str(exc),409) from exc
+        except FinancialValidationError as exc:
+            raise CustomerApplicationError(str(exc),422) from exc
         return output
 
     def actions(self, station_name: str, action: str, cutoff: str | None) -> dict:
