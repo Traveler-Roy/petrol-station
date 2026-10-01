@@ -5,8 +5,8 @@ const empty = () => ({ source: '', confirmed: false, pumps: [], price_tiers: [],
 const copy = value => JSON.parse(JSON.stringify(value));
 
 export const FinancialFactEditor = {
-  props: { businessDate: String, stationName: String },
-  emits: ['saved'],
+  props: { businessDate: String, stationName: String, staged: Boolean, stagedChannels: Array },
+  emits: ['saved', 'staged-change'],
   data: () => ({ open: false, busy: false, error: '', notice: '', document: empty(), baseline: '', revision: 0, channels: [], permissions: null, settlement: null, reason: '', epoch: 0, unregister: null, permissionTimer: null }),
   computed: {
     dirty() { return Boolean(this.baseline && (JSON.stringify(this.document) !== this.baseline || this.reason.trim())); },
@@ -15,8 +15,11 @@ export const FinancialFactEditor = {
   },
   watch: {
     businessDate() { this.reset(); }, stationName() { this.reset(); },
+    document: { deep: true, handler() { if (this.staged) this.emitStaged(); } },
+    reason() { if (this.staged) this.emitStaged(); },
   },
   mounted() {
+    if (this.staged) { this.load(); return; }
     this.unregister = PetrolAppBridge?.registerDraftGuard?.(() => this.guard(), {
       owner: `confirmed-financial-facts-${this.$.uid}`, scope: 'global',
       isActive: () => Boolean(this.$el?.closest('.view-panel')?.classList.contains('active') && !this.$el?.closest('[hidden]')),
@@ -27,6 +30,7 @@ export const FinancialFactEditor = {
   },
   beforeUnmount() { this.epoch++; this.unregister?.(); window.clearInterval(this.permissionTimer); window.removeEventListener('focus', this.refreshPermissions); window.removeEventListener('beforeunload', this.beforeUnload); },
   methods: {
+    emitStaged() { this.$emit('staged-change', {business_date:this.businessDate,data:copy(this.document),reason:this.reason,expected_revision:0}); },
     beforeUnload(event) { if (this.dirty || this.busy) { event.preventDefault(); event.returnValue = ''; } },
     reset() { this.epoch++; this.busy = false; this.baseline = ''; this.document = empty(); this.permissions = null; this.settlement = null; this.error = ''; this.notice = ''; this.reason = ''; if (this.open) this.load(); },
     scope() { return `${this.stationName}|${this.businessDate}`; },
@@ -40,6 +44,7 @@ export const FinancialFactEditor = {
     },
     async load() {
       if (!this.businessDate || !this.stationName) return;
+      if (this.staged) { this.document=empty(); this.baseline=JSON.stringify(this.document); this.channels=this.stagedChannels || []; this.permissions=null; this.emitStaged(); return; }
       const epoch = ++this.epoch, scope = this.scope();
       this.busy = true; this.error = '';
       try {
@@ -59,6 +64,7 @@ export const FinancialFactEditor = {
       if (group === 'settlements') this.document.settlements.push({ channel_id: '', fuel_sales: '', non_oil_sales: '', recharge_principal: '', recharge_bonus: '' });
     },
     async save() {
+      if (this.staged) return false;
       if (this.busy || this.readOnly || !this.baseline) return false;
       if (!this.reason.trim()) { this.error = '请填写本次确认或修订原因。'; return false; }
       const scope = this.scope(), epoch = this.epoch;
@@ -87,6 +93,7 @@ export const FinancialFactEditor = {
   template: `<details class="financial-fact-editor" @toggle="toggle">
     <summary>确认泵码、挂牌价与收款事实</summary>
     <p>依据已核对资料填写。金额与升数保留原精度；无发生填0，缺失留空。会员消费计入销售结算，充值赠金单列。</p>
+    <p v-if="staged">首次历史导入：本页资料将随本批确认一并保存。确认前不落库；保存后该历史日期只读。</p>
     <p v-if="readOnly" role="status">该日期只读；允许修改 {{ permissions.allowed_from }} 至 {{ permissions.allowed_to }}。</p>
     <p v-if="error" role="alert">{{ error }}</p><p v-if="notice" role="status">{{ notice }}</p>
     <form v-if="baseline" @submit.prevent="save">
@@ -107,7 +114,7 @@ export const FinancialFactEditor = {
         <div class="financial-form-row"><label>明确优惠金额/元<input v-model="document.discount_amount" inputmode="decimal" /></label><label>优惠来源<input v-model="document.discount_source" /></label></div>
         <label class="financial-confirm"><input type="checkbox" v-model="document.confirmed" />已核对上述资料，确认作为财务事实</label>
         <label>确认或修订原因<input v-model="reason" maxlength="500" /></label>
-        <button class="primary" type="submit">保存财务事实</button>
+        <button v-if="!staged" class="primary" type="submit">保存财务事实</button>
       </fieldset>
     </form>
     <p v-if="busy" role="status">正在读取或保存…</p>
