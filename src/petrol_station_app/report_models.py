@@ -8,6 +8,7 @@ from __future__ import annotations
 from typing import Any
 
 from .confirmed_report_models import confirmed_payment, confirmed_sales, confirmed_handover
+from .financial_rules import LEGACY_FINANCIAL_RULE_VERSION
 
 from .analytics import build_dashboard_summary, normalize_oil_name
 from .models import OrderWorkbook
@@ -256,6 +257,7 @@ def build_payment_model(order_workbook: OrderWorkbook, shift_input: dict[str, An
     if "confirmed_financial" in shift_input:
         return confirmed_payment(model, shift_input["confirmed_financial"])
     model["meta"]["reference_only"] = True
+    model["meta"]["financial_rule_version"] = LEGACY_FINANCIAL_RULE_VERSION
     return model
 
 
@@ -404,6 +406,7 @@ def build_sales_model(order_workbook: OrderWorkbook, shift_input: dict[str, Any]
     if "confirmed_financial" in shift_input:
         return confirmed_sales(model, shift_input["confirmed_financial"], shift_input)
     model["meta"]["reference_only"] = True
+    model["meta"]["financial_rule_version"] = LEGACY_FINANCIAL_RULE_VERSION
     return model
 
 
@@ -573,4 +576,5 @@ def build_handover_model(order_workbook: OrderWorkbook, shift_input: dict[str, A
     if "confirmed_financial" in shift_input:
         return confirmed_handover(model, shift_input["confirmed_financial"])
     model["meta"]["reference_only"] = True
+    model["meta"]["financial_rule_version"] = LEGACY_FINANCIAL_RULE_VERSION
     return model

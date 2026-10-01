@@ -216,7 +216,7 @@ def confirmed_payment(model, view):
                                    for label,key in [('销售结算','sales_settlement'),('资金净流入','net_cash_inflow'),('充值本金','recharge_principal'),('当日实际退款','actual_refunds')]],
                   'notes':notes(view) + legacy['notes'],
                   'meta':{**legacy['meta'], 'financial_rule_version':view['settlement']['financial_rule_version'],
-                          'financial_confirmed':True, 'financial_complete':view['settlement']['can_generate']}})
+                          'financial_confirmed':True, 'reference_only':not view['settlement']['can_generate'], 'financial_complete':view['settlement']['can_generate']}})
     model['order_reference_block']['title'] = '订单收款参考（不替代确认财务）'
     model['order_split_reference_block']['title'] = '订单支付渠道参考（不替代确认财务）'
     for reference in (model['order_reference_block'], model['order_split_reference_block']):
@@ -271,7 +271,7 @@ def confirmed_sales(model, view, shift_input):
                                     'meter_net':net,'net_delta':delta,'status':'待录入' if delta is None else '风险' if abs(Decimal(delta))>1 else '差额保留',
                                     'note':'订单销量单列参考；差异超过1L提示风险，1L以内仍保留差额。'},
                   'notes':notes(view)+legacy['notes'],
-                  'meta':{**legacy['meta'],'volume_source':'确认泵码净销量','financial_confirmed':True,'financial_rule_version':view['settlement']['financial_rule_version']}})
+                  'meta':{**legacy['meta'],'volume_source':'确认泵码净销量','financial_confirmed':True,'reference_only':not view['settlement']['can_generate'],'financial_rule_version':view['settlement']['financial_rule_version']}})
     model['order_reference_block']['title']='订单销量与历史参考（不替代确认泵码）'
     return model
 
@@ -291,5 +291,5 @@ def confirmed_handover(model, view):
     model['summary_cards']=[{'label':label,'value':view['settlement']['metrics'][key]['value'],'format':fmt}
                             for label,key,fmt in [('泵码净销量','net_liters','volume'),('优惠前应收','fuel_receivable','money'),('销售结算','sales_settlement','money'),('资金净流入','net_cash_inflow','money')]]
     model['notes']=notes(view)+model['notes']
-    model['meta'].update({'financial_confirmed':True,'financial_rule_version':view['settlement']['financial_rule_version']})
+    model['meta'].update({'financial_confirmed':True,'reference_only':not view['settlement']['can_generate'],'financial_rule_version':view['settlement']['financial_rule_version']})
     return model

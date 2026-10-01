@@ -65,7 +65,8 @@ def test_workbooks_identify_actual_financial_rule_in_properties_and_print_footer
     workbook.create_sheet("第二页")
     path = save_workbook(workbook, tmp_path / "report.xlsx")
     saved = load_workbook(path)
-    assert GENERATED_FINANCIAL_RULE_VERSION in saved.properties.subject
+    assert "orders-v1" in saved.properties.subject
     assert "旧口径" in saved.properties.subject
+    assert "仅供参考" in saved.properties.subject
     assert saved.active["A1"].value == 0
-    assert all(GENERATED_FINANCIAL_RULE_VERSION in sheet.oddFooter.left.text for sheet in saved)
+    assert all("orders-v1" in sheet.oddFooter.left.text and "仅供参考" in sheet.oddFooter.left.text for sheet in saved)
