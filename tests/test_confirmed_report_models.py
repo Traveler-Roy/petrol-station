@@ -186,3 +186,41 @@ def test_same_display_label_keeps_distinct_stable_channel_columns():
     cell=block['rows'][0][block['headers'].index('现金 [second_cash]')]
     assert cell['channel_id']=='second_cash'
     assert Decimal(cell['value'])==1
+
+
+def test_rule_labels_follow_actual_main_models_even_when_global_rule_is_enabled(tmp_path, monkeypatch):
+    from petrol_station_app import financial_rules
+    from petrol_station_app.financial_snapshot_model import financial_snapshot_model
+
+    # Enabling the application rule must not relabel legacy direct helper output.
+    monkeypatch.setattr(financial_rules, 'GENERATED_FINANCIAL_RULE_VERSION', financial_rules.TARGET_FINANCIAL_RULE_VERSION)
+    confirmed = report_input()
+    confirmed['financial_snapshot'] = financial_snapshot_model(confirmed['confirmed_financial'])
+    legacy = default_shift_input()
+    legacy['financial_snapshot'] = confirmed['financial_snapshot']
+    for inputs, label, version in [(legacy, '旧口径（订单）；仅供参考', financial_rules.LEGACY_FINANCIAL_RULE_VERSION),
+                                    (confirmed, '确认泵码财务', financial_rules.TARGET_FINANCIAL_RULE_VERSION)]:
+        results = generate_reports(workbook(), inputs, tmp_path/version)
+        for path in results.values():
+            exported = load_workbook(path)
+            assert exported.properties.subject == f'财务规则版本：{version}；{label}'
+            assert all(sheet.oddFooter.left.text == f'财务规则：{version} · {label}' for sheet in exported)
+            assert '确认财务复算' in exported.sheetnames
+            # Appending the v2 snapshot preserved the ORIGINAL sheet's label.
+        for builder in (build_payment_model, build_sales_model, build_handover_model):
+            meta=builder(workbook(), inputs)['meta']
+            assert meta['financial_rule_version']==version
+            assert meta['reference_only']==(version==financial_rules.LEGACY_FINANCIAL_RULE_VERSION)
+
+
+def test_incomplete_confirmed_rule_export_is_explicitly_reference_preview(tmp_path):
+    value=report_input()
+    view=value['confirmed_financial']
+    view['data']=None
+    view['settlement']=calculate_settlement(None,[],{c['channel_id']:c for c in view['channels']},order_count=1)
+    for path in generate_reports(workbook(),value,tmp_path).values():
+        exported=load_workbook(path)
+        assert 'pump-settlement-v2' in exported.properties.subject
+        assert '参考预览／数据不完整' in exported.properties.subject
+        assert '参考预览（确认数据不完整）' in exported.worksheets[0]['A2'].value
+        assert all('参考预览／数据不完整' in sheet.oddFooter.left.text for sheet in exported)

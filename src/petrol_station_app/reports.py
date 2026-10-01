@@ -41,7 +41,8 @@ def _write_confirmed_report(kind, order_workbook, shift_input, output_dir):
     width = max(len(main['headers']), 8)
     _title(ws, f"{date} {shift_input.get('station_name', '')} {file_name}", width)
     ws.merge_cells(start_row=2,start_column=1,end_row=2,end_column=width)
-    ws.cell(2,1,'确认财务规则：'+model['meta']['financial_rule_version']+'；缺失数值留空，真实零值保留0。')
+    rule_label = '参考预览（确认数据不完整）' if model['meta'].get('reference_only', True) else '确认泵码财务'
+    ws.cell(2,1,rule_label+'；财务规则：'+model['meta']['financial_rule_version']+'；缺失数值留空，真实零值保留0。')
     cursor = excel_renderer.model_block(ws, 3, main)
     ws.print_title_rows='1:4'
     for note in model.get('notes',[]):
@@ -71,7 +72,8 @@ def _write_confirmed_report(kind, order_workbook, shift_input, output_dir):
         _set_widths(sheet,{get_column_letter(i):22 for i in range(1,item_width+1)})
         _finish_sheet(sheet)
         sheet.print_title_rows='1:4'
-    return _save(wb,output_dir/calculations.report_filename(file_name,order_workbook,shift_input))
+    return _save(wb,output_dir/calculations.report_filename(file_name,order_workbook,shift_input),
+                 financial_rule_version=model["meta"]["financial_rule_version"], reference_only=model["meta"].get("reference_only", True))
 
 def _write_sales_report(order_workbook: OrderWorkbook, shift_input: dict[str, Any], output_dir: Path) -> Path:
     if "confirmed_financial" in shift_input:
@@ -243,7 +245,8 @@ def _write_sales_report(order_workbook: OrderWorkbook, shift_input: dict[str, An
         start=end+1
     _set_widths(reference,{get_column_letter(i):20 for i in range(1,9)})
     _finish_sheet(reference)
-    return _save(wb, output_dir / calculations.report_filename("销售日报", order_workbook, shift_input))
+    return _save(wb, output_dir / calculations.report_filename("销售日报", order_workbook, shift_input),
+                 financial_rule_version=model["meta"]["financial_rule_version"], reference_only=model["meta"].get("reference_only", True))
 
 def _write_payment_report(order_workbook: OrderWorkbook, shift_input: dict[str, Any], output_dir: Path) -> Path:
     if "confirmed_financial" in shift_input:
@@ -379,11 +382,13 @@ def _write_payment_report(order_workbook: OrderWorkbook, shift_input: dict[str, 
         ws.append([text])
     _set_widths(ws, {"A": 20, "B": 14, "C": 13, "D": 12, "E": 13, "F": 13, "G": 12, "H": 13, "I": 13, "J": 24, "K": 11, "L": 12, "M": 13, "N": 11})
     _finish_sheet(ws)
-    return _save(wb, output_dir / calculations.report_filename("收款明细", order_workbook, shift_input))
+    return _save(wb, output_dir / calculations.report_filename("收款明细", order_workbook, shift_input),
+                 financial_rule_version=model["meta"]["financial_rule_version"], reference_only=model["meta"].get("reference_only", True))
 
 def _write_shift_report(order_workbook: OrderWorkbook, shift_input: dict[str, Any], output_dir: Path) -> Path:
     if "confirmed_financial" in shift_input:
         return _write_confirmed_report("shift_handover", order_workbook, shift_input, output_dir)
+    model = build_handover_model(order_workbook, shift_input)
     wb = Workbook()
     ws = wb.active
     ws.title = "油交接班表"
@@ -575,7 +580,8 @@ def _write_shift_report(order_workbook: OrderWorkbook, shift_input: dict[str, An
     ws.sheet_view.showGridLines = False
     ws.freeze_panes = None
     _finish_sheet(ws)
-    return _save(wb, output_dir / calculations.report_filename("油交接班表", order_workbook, shift_input))
+    return _save(wb, output_dir / calculations.report_filename("油交接班表", order_workbook, shift_input),
+                 financial_rule_version=model["meta"]["financial_rule_version"], reference_only=model["meta"].get("reference_only", True))
 
 
 def generate_reports(order_workbook: OrderWorkbook, shift_input: dict[str, Any], output_dir: str | Path) -> dict[str, Path]:

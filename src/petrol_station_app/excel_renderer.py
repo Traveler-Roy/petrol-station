@@ -178,12 +178,15 @@ def finish_sheet(ws, landscape: bool = True) -> None:
         ws.print_title_rows = "1:3"
 
 
-def save_workbook(workbook: Workbook, path: Path) -> Path:
-    """Save a printable workbook without inherited hidden/filter state."""
-    from .financial_rules import GENERATED_FINANCIAL_RULE_VERSION, LEGACY_FINANCIAL_RULE_VERSION
+def save_workbook(workbook: Workbook, path: Path, *, financial_rule_version: str | None = None,
+                  reference_only: bool = True) -> Path:
+    """Label the supplied report model; the enabled global rule is not evidence."""
+    from .financial_rules import LEGACY_FINANCIAL_RULE_VERSION, TARGET_FINANCIAL_RULE_VERSION
 
-    version = GENERATED_FINANCIAL_RULE_VERSION
-    label = "旧口径（订单）" if version == LEGACY_FINANCIAL_RULE_VERSION else version
+    version = financial_rule_version or LEGACY_FINANCIAL_RULE_VERSION
+    label = ('旧口径（订单）；仅供参考' if version == LEGACY_FINANCIAL_RULE_VERSION else
+             '确认泵码财务' + ('（参考预览／数据不完整）' if reference_only else '')
+             if version == TARGET_FINANCIAL_RULE_VERSION else '参考口径；仅供参考')
     workbook.properties.subject = f"财务规则版本：{version}；{label}"
     path.parent.mkdir(parents=True, exist_ok=True)
     for ws in workbook.worksheets:
@@ -205,6 +208,11 @@ def save_workbook(workbook: Workbook, path: Path) -> Path:
 def append_financial_snapshot(path: Path, model: dict) -> None:
     """Render supplied descriptors; never recompute financial facts or totals."""
     workbook = load_workbook(path)
+    # A v2 supplemental calculation never changes the original main-sheet rule.
+    subject = workbook.properties.subject or ''
+    prefix = '财务规则版本：'
+    version = subject[len(prefix):].split('；',1)[0] if subject.startswith(prefix) else None
+    reference_only = not subject.startswith(prefix) or '仅供参考' in subject or '参考预览' in subject
     ws = workbook.create_sheet('确认财务复算')
     title(ws, f"{model['business_date']} {model['station_name']} · {model['title']}", 8)
     ws.merge_cells('A2:H2')
@@ -241,4 +249,4 @@ def append_financial_snapshot(path: Path, model: dict) -> None:
     finish_sheet(ws)
     ws.print_title_rows='1:3'
     ws.print_area=f'A1:H{cursor+1}'
-    save_workbook(workbook,path)
+    save_workbook(workbook,path,financial_rule_version=version,reference_only=reference_only)
