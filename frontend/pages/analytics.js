@@ -1,3 +1,4 @@
+import { OperatingAnalysis } from "../operating-analysis.js";
 import { AnalyticsDonut } from "../analytics-donut.js";
 import { AnalyticsMonthlyChart } from "../analytics-monthly-chart.js";
 import { AnalyticsQualityPanel } from "../analytics-quality-panel.js";
@@ -11,4 +12,4 @@ import { navigation } from "../navigation.js";
 import { analysisState } from "../analysis-state.js";
 import { analysisActions } from "../analysis-state.js";
 import template from "./analytics.html";
-export const AnalyticsView = { components: { AnalyticsDonut, AnalyticsMonthlyChart, AnalyticsQualityPanel, AnalyticsRollingSummary, AnalyticsSelectionSummary, AnalyticsTemporaryObservation, AnalyticsTodaySummary, AnalyticsTrendChart, AnalyticsTrendDetails }, setup: () => ({ navigation, analysis: analysisState, analysisActions }), template };
+export const AnalyticsView = { components: { OperatingAnalysis, AnalyticsDonut, AnalyticsMonthlyChart, AnalyticsQualityPanel, AnalyticsRollingSummary, AnalyticsSelectionSummary, AnalyticsTemporaryObservation, AnalyticsTodaySummary, AnalyticsTrendChart, AnalyticsTrendDetails }, setup: () => ({ navigation, analysis: analysisState, analysisActions }), template };
