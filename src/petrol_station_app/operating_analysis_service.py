@@ -10,7 +10,7 @@ from .database import connect, now_text
 from .financial_fact_service import FinancialFactService
 from .file_utils import business_date_text
 from .operating_analysis_repository import OperatingAnalysisRepository
-from .order_status import is_effective_fuel_payload
+from .order_status import REFUND_STATUSES, has_original_payment, is_effective_fuel_payload
 from .revision_service import RevisionConflictError, RevisionService
 from .settlement_calculator import FinancialValidationError, decimal_text, money
 from .station_write_service import begin_station_write
@@ -76,7 +76,7 @@ class OperatingAnalysisService:
         payload = row['payload']
         if row['order_type'] == 'fuel':
             return is_effective_fuel_payload(payload)
-        return row['order_type'] == 'store' and str(payload.get('订单状态') or '').strip() in ('已支付','已退款','部分退款','部分已退款') and bool(payload.get('支付时间')) and _number(payload.get('实付金额')) is not None
+        return row['order_type'] == 'store' and (str(payload.get('订单状态') or '').strip() == '已支付' or (str(payload.get('订单状态') or '').strip() in REFUND_STATUSES and has_original_payment(payload)))
 
     def _period(self, station, dates):
         dates = sorted(set(dates))
@@ -85,7 +85,12 @@ class OperatingAnalysisService:
             available = repo.days(station,dates)
             orders = repo.orders(station,dates)
         effective = [row for row in orders if self._effective(row)]
-        order_days = {row['business_date'] for row in effective}
+        # A recharge-only day with confirmed zero fuel facts is a real sample.
+        # Sales-order counts remain fuel/store only; recharge is funding, not sales.
+        order_days = {row['business_date'] for row in orders if self._effective(row) or
+                      (row['order_type'] == 'recharge' and
+                       (str(row['payload'].get('订单状态') or '').strip() == '已支付' or
+                        (str(row['payload'].get('订单状态') or '').strip() in REFUND_STATUSES and has_original_payment(row['payload']))))}
         missing_dates = [day for day in dates if day not in available or day not in order_days]
         views = {day:self.financial.view(station,day) for day in dates if day in available}
         metrics = {}
