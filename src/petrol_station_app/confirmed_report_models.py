@@ -231,7 +231,7 @@ def confirmed_payment(model, view):
 def confirmed_sales(model, view, shift_input):
     legacy = deepcopy(model)
     oils = oil_values(view)
-    density = shift_input.get('density') or {'92#':0.75,'95#':0.75,'0#':0.835}
+    density = shift_input.get('density') or {}
     history = shift_input.get('confirmed_sales_history') or {}
     rows, comparisons = [], []
     order_rows = {row[0]['value']:row for row in legacy['summary_block']['rows']}
@@ -240,7 +240,7 @@ def confirmed_sales(model, view, shift_input):
     for oil in sorted(set(oils) | set(order_oils)):
         values = oils.get(oil) or {}
         net = values.get('net_liters') if _confirmed(view) else None
-        tons = format((Decimal(str(net))*Decimal(str(density.get(oil,.75)))/1000).quantize(Decimal('.0001'),rounding=ROUND_HALF_UP),'f') if net is not None else None
+        tons = format((Decimal(str(net))*Decimal(str(density[oil]))/1000).quantize(Decimal('.0001'),rounding=ROUND_HALF_UP),'f') if net is not None and density.get(oil) is not None else None
         previous = (history.get('previous_by_oil') or {}).get(oil)
         cumulative = (history.get('cumulative_tons_by_oil') or {}).get(oil)
         rows.append([cell(oil),cell(net,'volume','确认泵码毛走字－回罐'),cell(tons,'tons','确认净量×密度'),
@@ -260,7 +260,9 @@ def confirmed_sales(model, view, shift_input):
         item['fill']='total'
     net = view['settlement']['metrics']['net_liters']['value']
     order_total = legacy['volume_caliber']['primary_value']
-    delta = difference(net,order_total)
+    if 'order_comparison' in view['settlement']:
+        order_total=total([item['order_liters'] for item in view['settlement']['order_comparison']],12)
+    delta = difference(net,order_total,12)
     model.update({'summary_block':block('确认泵码口径销售明细',['品名','泵码净销量/L','确认销量吨数/T','前日确认销量/L','较前日增减/L','订单数','确认累计吨数/T','口径说明'],rows,total_row),
                   'comparison_block':block('销量口径对照',legacy['comparison_block']['headers'],comparisons),
                   'financial_block':finance_block(view),'tier_block':price_tier_block(view),'order_reference_block':legacy['summary_block'],

@@ -5,6 +5,7 @@ from __future__ import annotations
 from contextvars import ContextVar
 
 import hashlib
+import json
 import re
 import shutil
 from dataclasses import dataclass
@@ -21,7 +22,10 @@ from .order_import_query_service import OrderImportQueryService
 from .order_import_workflow_service import (
     OrderConflictError,
     OrderImportWorkflowService,
+    records_from_frame,
 )
+from .refund_import_repository import RefundImportRepository
+from .order_status import REFUND_STATUSES, has_original_payment
 from .order_record_query_service import OrderRecordQueryService
 from .parser import (
     exclude_invalid_order_rows,
@@ -220,13 +224,14 @@ class SmartImportWorkflowService:
                 # Evaluate all selected dates under the same write lock before
                 # saving any file. Duplicate-only entries perform no mutation.
                 try:
-                    _, manifest = load_preview(preview_id)
+                    preview_root, manifest = load_preview(preview_id)
                 except PreviewExpiredError as exc:
                     raise SmartImportWorkflowError(str(exc), 410) from exc
                 except ValueError as exc:
                     raise SmartImportWorkflowError(str(exc), 404) from exc
                 selected_by_id = {str(item.get('file_id')): item for item in request.get('selections') or [] if item.get('selected', True)}
                 affected_dates = set()
+                non_order_dates = set()
                 for item in manifest['files']:
                     choice = selected_by_id.get(item['id'])
                     if choice is None or item['kind'] in ('duplicate', 'skipped', 'unknown'):
@@ -235,16 +240,23 @@ class SmartImportWorkflowService:
                         chosen = str(choice.get('reference_business_date') or '')
                         if chosen:
                             affected_dates.add(chosen)
+                            non_order_dates.add(chosen)
                     elif item['kind'] == 'order' and choice.get('order_business_date'):
                         affected_dates.add(str(choice['order_business_date']))
                     else:
                         affected_dates.update(item.get('business_dates') or [])
+                        if item['kind'] != 'order':
+                            non_order_dates.update(item.get('business_dates') or [])
                 affected_dates.update(str(item.get('business_date')) for item in request.get('manual_supplements') or [])
                 # A staged document is tied to a selected file day, never a
                 # request-controlled exception for an unrelated historical day.
                 for entry in request.get('financial_facts') or []:
                     if str(entry.get('business_date')) not in affected_dates:
                         raise SmartImportWorkflowError('财务补录必须属于本批所选资料的业务日。',422)
+                non_order_dates.update(str(item.get('business_date')) for item in
+                    (request.get('manual_supplements') or []) + (request.get('financial_facts') or []))
+                safe_evidence = self._locked_order_evidence_dates(connection,manifest,preview_root,selected_by_id)
+                affected_dates -= safe_evidence - non_order_dates
                 initial_history_dates = BusinessDateImportPolicy().validate(connection, str(manifest['station']), affected_dates)
                 initial_token = bind_initial_import(connection, str(manifest["station"]), initial_history_dates)
                 result = self._commit_items(request, requested_station_name)
@@ -316,6 +328,47 @@ class SmartImportWorkflowService:
         except PermissionError as exc:
             OperationLogService().add('smart_import_preview_cleanup_deferred', f'导入已完成，临时预览文件稍后清理：{exc}', 'warn')
         return result
+
+    @staticmethod
+    def _locked_order_evidence_dates(connection, manifest, preview_root, choices):
+        """Exact duplicates and refund evidence cannot mutate locked consumption.
+
+        The underlying services still check every actual mutation and the
+        actual refund date under this same transaction.
+        """
+        repo = RefundImportRepository(connection)
+        states = {}
+        station = str(manifest['station'])
+        for item in manifest['files']:
+            choice = choices.get(item['id'])
+            if not choice or item['kind'] != 'order':
+                continue
+            candidates = item.get('business_dates') or []
+            day = str(choice.get('order_business_date') or (candidates[0] if len(candidates)==1 else ''))
+            if not day or BusinessDatePolicy().permissions(day)['read_only_reason'] != 'outside_30_day_window':
+                continue
+            validation,workbook=inspect_order_workbook(staged_path(preview_root,item))
+            if workbook is None or not (validation.ok or validation.row_errors):
+                states[day]=False; continue
+            if validation.row_errors:
+                if not choice.get('confirm_exclude_invalid_rows'):
+                    states[day]=False; continue
+                workbook=exclude_invalid_order_rows(workbook,validation.row_errors)
+            safe,seen=True,False
+            for kind,frame in (('fuel',workbook.fuel),('recharge',workbook.recharge),('store',workbook.store)):
+                for payload in records_from_frame(frame):
+                    seen=True
+                    original=repo.original(station,kind,str(payload.get('订单号') or '').strip())
+                    if not original:
+                        safe=False; break
+                    previous=json.loads(original['payload_json'])
+                    if original['business_date']==day and previous==payload:
+                        continue
+                    if str(payload.get('订单状态') or '').strip() in REFUND_STATUSES and has_original_payment(previous):
+                        continue
+                    safe=False; break
+            states[day]=states.get(day,True) and safe and seen
+        return {day for day,safe in states.items() if safe}
 
     def _commit_items(
         self,

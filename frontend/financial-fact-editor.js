@@ -32,7 +32,9 @@ export const FinancialFactEditor = {
   },
   beforeUnmount() { this.epoch++; this.unregister?.(); window.clearInterval(this.permissionTimer); window.removeEventListener('focus', this.refreshPermissions); window.removeEventListener('beforeunload', this.beforeUnload); },
   methods: {
-    emitStaged() { this.$emit('staged-change', {business_date:this.businessDate,data:copy(this.document),reason:this.reason,expected_revision:0}); },
+    saveDocument() { const data=copy(this.document); if (data.discount_items?.length) { data.discount_amount=null; data.discount_source=''; } return data; },
+    emitStaged() { this.$emit('staged-change', {business_date:this.businessDate,data:this.saveDocument(),reason:this.reason,expected_revision:0}); },
+    removeDiscount(index) { this.document.discount_items.splice(index,1); if (!this.document.discount_items.length) { this.document.discount_amount=''; this.document.discount_source=''; } },
     beforeUnload(event) { if (this.dirty || this.busy) { event.preventDefault(); event.returnValue = ''; } },
     reset() { this.epoch++; this.busy = false; this.baseline = ''; this.document = empty(); this.pendingRefunds=[]; this.refundDrafts={}; this.permissions = null; this.settlement = null; this.error = ''; this.notice = ''; this.reason = ''; if (this.open) this.load(); },
     scope() { return `${this.stationName}|${this.businessDate}`; },
@@ -75,9 +77,12 @@ export const FinancialFactEditor = {
           body:JSON.stringify({data:{business_date:draft.business_date,refunded_at:draft.refunded_at.replace('T',' ').padEnd(19,':00'),amount:draft.amount,channel_id:draft.channel_id},expected_revision:row.revision,reason:draft.reason})});
         if (scope!==this.scope() || epoch!==this.epoch) return false;
         this.pendingRefunds=this.pendingRefunds.filter(item => item.evidence_key!==row.evidence_key); delete this.refundDrafts[row.evidence_key];
-        const updated=await api.request(`/api/business-days/${encodeURIComponent(this.businessDate)}/financial-facts`,{stationName:this.stationName});
-        if (scope!==this.scope() || epoch!==this.epoch) return false;
-        this.settlement=updated.settlement; this.notice='已关联实际退款事件；原消费记录保留。'; this.$emit('saved'); return true;
+        this.notice='已关联实际退款事件；原消费记录保留。'; this.$emit('saved');
+        try {
+          const updated=await api.request(`/api/business-days/${encodeURIComponent(this.businessDate)}/financial-facts`,{stationName:this.stationName});
+          if (scope===this.scope() && epoch===this.epoch) this.settlement=updated.settlement;
+        } catch { if (scope===this.scope() && epoch===this.epoch) this.notice+='复算显示未刷新，请重新打开查看。'; }
+        return true;
       } catch(error) { if (scope===this.scope() && epoch===this.epoch) this.error=error.message; return false; }
       finally { if (epoch===this.epoch) this.busy=false; }
     },
@@ -97,7 +102,7 @@ export const FinancialFactEditor = {
       try {
         const response = await api.request(`/api/business-days/${encodeURIComponent(this.businessDate)}/financial-facts`, {
           method: 'PUT', stationName: this.stationName, headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ data: this.document, expected_revision: this.revision, reason: this.reason }),
+          body: JSON.stringify({ data: this.saveDocument(), expected_revision: this.revision, reason: this.reason }),
         });
         if (scope !== this.scope() || epoch !== this.epoch) return false;
         this.document = copy(response.data); this.baseline = JSON.stringify(this.document); this.revision = response.revision;
@@ -143,7 +148,7 @@ export const FinancialFactEditor = {
         <div class="financial-form-row"><label>明确优惠汇总/元<input v-model="document.discount_amount" inputmode="decimal" :disabled="document.discount_items.length > 0" /></label><label>优惠汇总来源<input v-model="document.discount_source" :disabled="document.discount_items.length > 0" /></label></div>
         <details><summary>按明确来源分类优惠</summary><p>采用明细时，汇总只由明细计算。相同凭证或同一范围的汇总与明细不能重复计入；无法可靠分类选择“优惠类型待确认”。</p>
           <div class="financial-table"><table><thead><tr><th>凭证编号</th><th>分类</th><th>金额/元</th><th>来源依据</th><th>覆盖范围编号</th><th>汇总或明细</th><th>操作</th></tr></thead><tbody>
-            <tr v-for="(row,index) in document.discount_items" :key="index"><td><input v-model="row.source_key" aria-label="优惠凭证编号" /></td><td><select v-model="row.kind" aria-label="优惠分类"><option value="unclassified">优惠类型待确认</option><option value="platform">平台优惠</option><option value="member">会员优惠</option><option value="other">其他明确优惠</option></select></td><td><input v-model="row.amount" inputmode="decimal" aria-label="优惠金额" /></td><td><input v-model="row.source" aria-label="优惠来源依据" /></td><td><input v-model="row.coverage_key" aria-label="优惠覆盖范围" placeholder="同一订单或同一汇总范围" /></td><td><select v-model="row.level" aria-label="优惠层级"><option value="detail">明细</option><option value="summary">汇总</option></select></td><td><button type="button" @click="document.discount_items.splice(index,1)">删除</button></td></tr>
+            <tr v-for="(row,index) in document.discount_items" :key="index"><td><input v-model="row.source_key" aria-label="优惠凭证编号" /></td><td><select v-model="row.kind" aria-label="优惠分类"><option value="unclassified">优惠类型待确认</option><option value="platform">平台优惠</option><option value="member">会员优惠</option><option value="other">其他明确优惠</option></select></td><td><input v-model="row.amount" inputmode="decimal" aria-label="优惠金额" /></td><td><input v-model="row.source" aria-label="优惠来源依据" /></td><td><input v-model="row.coverage_key" aria-label="优惠覆盖范围" placeholder="同一订单或同一汇总范围" /></td><td><select v-model="row.level" aria-label="优惠层级"><option value="detail">明细</option><option value="summary">汇总</option></select></td><td><button type="button" @click="removeDiscount(index)">删除</button></td></tr>
           </tbody></table></div><button type="button" @click="add('discount_items')">新增来源优惠项目</button>
         </details>
         <label class="financial-confirm"><input type="checkbox" v-model="document.confirmed" />已核对上述资料，确认作为财务事实</label>
