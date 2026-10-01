@@ -8,7 +8,7 @@ import sys
 
 from fastapi import APIRouter, Header, HTTPException
 from typing import Optional
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 
 from ..backup_service import BackupError, create_full_backup, validate_full_backup
 from ..build_info import BUILD_ID
@@ -17,6 +17,8 @@ from ..operation_log_repository import OperationLogService
 from ..paths import runtime_dir
 from .context import active_station, requested_station
 from ..station_settings_service import ConfigurationConflict
+from ..business_day_workflow_service import BusinessDayWorkflowService
+from ..station_settings_service import StationSettingsService
 from ..station_application_service import (
     StationApplicationError,
     StationApplicationService,
@@ -56,6 +58,8 @@ def change_configuration(action: str, name: str, revision: Optional[str], payloa
 
 class RebuildOrderBusinessDaysRequest(BaseModel):
     confirm: bool = False
+    reason: str = ""
+    expected_revisions: dict[str, int] = Field(default_factory=dict)
 
 
 class ConfirmShiftReportRequest(BaseModel):
@@ -129,12 +133,23 @@ def activate_station(request: StationNameRequest, if_match: Optional[str] = Head
     return change_configuration("activate", request.name, if_match)
 
 
+@router.get("/api/settings/rebuild-order-business-days-preview")
+def preview_rebuild_order_business_days() -> dict:
+    station = active_station(require_explicit=True)
+    try:
+        return BusinessDayWorkflowService().rebuild_order_business_days(station,
+            str(StationSettingsService().get_for_station(station)["business_day_boundary"]), preview=True)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
 @router.post("/api/settings/rebuild-order-business-days")
 def rebuild_order_business_days_endpoint(
     request: RebuildOrderBusinessDaysRequest,
 ) -> dict:
     try:
-        return _stations.rebuild_order_business_days(request.confirm, active_station(require_explicit=True))
+        return _stations.rebuild_order_business_days(request.confirm, active_station(require_explicit=True),
+            request.reason, request.expected_revisions)
     except StationApplicationError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 

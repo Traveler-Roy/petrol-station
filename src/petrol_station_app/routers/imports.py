@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from hashlib import sha256
 from pathlib import Path
 from typing import Optional
@@ -24,6 +25,8 @@ from ..smart_import_workflow_service import (
     SmartImportWorkflowService,
 )
 from .context import active_station, requested_station
+from ..revision_service import RevisionConflictError
+from .business_days import _revision_conflict_response
 
 router = APIRouter()
 history_router = APIRouter()
@@ -44,6 +47,22 @@ def _import_station(station: Optional[str] = None) -> str:
             raise HTTPException(status_code=409, detail="导入站点不存在或已停用，请刷新页面。")
         return supplied
     return active_station(require_explicit=True)
+
+
+class DeleteImportRequest(BaseModel):
+    reason: str = ""
+    expected_revision: Optional[int] = None
+    expected_revisions: dict[str, int] = Field(default_factory=dict)
+
+
+def _expected_revisions(value: str) -> dict[str, int]:
+    try:
+        parsed = json.loads(value or "{}")
+        if not isinstance(parsed, dict):
+            raise ValueError()
+        return {strict_business_date(key): int(revision) for key, revision in parsed.items()}
+    except (TypeError, ValueError) as exc:
+        raise HTTPException(status_code=422, detail="业务日修订号格式无效。") from exc
 
 
 class SmartImportSelection(BaseModel):
@@ -137,6 +156,8 @@ async def validate_order_upload(file: UploadFile = File(...)) -> dict:
         station_name = active_station()
         upload = await _staged_upload(file)
         return await run_in_threadpool(_imports.validate_order, upload, station_name)
+    except RevisionConflictError as exc:
+        return _revision_conflict_response(exc)
     except ImportApplicationError as exc:
         _raise_import_error(exc)
 
@@ -148,6 +169,7 @@ async def import_order_files(
     replace_order_conflicts: bool = Form(False),
     confirm_replacement_impact: bool = Form(False),
     replacement_reason: str = Form(""),
+    expected_revisions: str = Form("{}"),
 ) -> dict:
     try:
         _imports.validate_order_import_request(
@@ -164,7 +186,10 @@ async def import_order_files(
             replace_conflicts=replace_order_conflicts,
             confirm_replacement_impact=confirm_replacement_impact,
             replacement_reason=replacement_reason,
+            expected_revisions=_expected_revisions(expected_revisions),
         )
+    except RevisionConflictError as exc:
+        return _revision_conflict_response(exc)
     except ImportApplicationError as exc:
         _raise_import_error(exc)
 
@@ -174,13 +199,17 @@ async def import_shift_report_files(
     files: list[UploadFile] = File(...),
     station: Optional[str] = Form(None),
     business_date: Optional[str] = Form(None),
+    reason: str = Form(""), expected_revision: Optional[int] = Form(None),
 ) -> dict:
     try:
         station_name = _import_station(station)
         uploads = await _stage_upload_batch(files)
         return await run_in_threadpool(
-            _imports.import_shift_reports, station_name, uploads, (business_date or "").strip() or None
+            _imports.import_shift_reports, station_name, uploads, (business_date or "").strip() or None,
+            reason, expected_revision
         )
+    except RevisionConflictError as exc:
+        return _revision_conflict_response(exc)
     except ImportApplicationError as exc:
         _raise_import_error(exc)
 
@@ -197,6 +226,8 @@ async def import_customer_references(
             raise HTTPException(status_code=422, detail=str(exc)) from exc
         uploads = await _stage_upload_batch(files)
         return await run_in_threadpool(_imports.import_references, station_name, business_date, uploads)
+    except RevisionConflictError as exc:
+        return _revision_conflict_response(exc)
     except ImportApplicationError as exc:
         _raise_import_error(exc)
 
@@ -259,8 +290,12 @@ def list_imports() -> dict:
 
 
 @history_router.delete("/api/imports/{batch_id}")
-def delete_import(batch_id: str) -> dict:
+def delete_import(batch_id: str, request: DeleteImportRequest | None = None) -> dict:
     try:
-        return _imports.delete_batch(active_station(require_explicit=True), batch_id)
+        return _imports.delete_batch(active_station(require_explicit=True), batch_id,
+            request.reason if request else "", request.expected_revisions if request else None,
+            request.expected_revision if request else None)
+    except RevisionConflictError as exc:
+        return _revision_conflict_response(exc)
     except ImportApplicationError as exc:
         _raise_import_error(exc)

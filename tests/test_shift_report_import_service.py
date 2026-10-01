@@ -1,5 +1,6 @@
 import json
 import sqlite3
+from mutation_schema import add_mutation_schema
 
 import pytest
 
@@ -72,6 +73,7 @@ def _create_schema(database):
         );
         """
     )
+    add_mutation_schema(connection)
     connection.close()
 
 
@@ -107,7 +109,7 @@ def test_shift_report_import_service_deletes_source_and_invalidates_reports_in_o
     _create_schema(database)
     _seed_shift_report(database)
 
-    deleted = _service(database).delete("shiftreport_1", "站点甲")
+    deleted = _service(database).delete("shiftreport_1", "站点甲", "用户删除班报来源", 0)
 
     assert deleted == {
         "import_id": "shiftreport_1",
@@ -144,7 +146,7 @@ def test_shift_report_import_service_confirms_current_source_in_one_transaction(
     _create_schema(database)
     _seed_shift_report(database)
 
-    confirmed = _service(database).confirm("2026-09-15", "站长", "站点甲")
+    confirmed = _service(database).confirm("2026-09-15", "站长", "站点甲", "核对来源完整", 0)
 
     assert confirmed["business_day_status"] == "confirmed"
     assert confirmed["confirmed_by"] == "站长"
@@ -179,7 +181,7 @@ def test_shift_report_delete_rolls_back_when_audit_logging_fails(tmp_path):
     connection.close()
 
     with pytest.raises(sqlite3.IntegrityError, match="injected operation-log failure"):
-        _service(database).delete("shiftreport_1", "站点甲")
+        _service(database).delete("shiftreport_1", "站点甲", "用户删除班报来源", 0)
 
     connection = sqlite3.connect(database)
     source_count = connection.execute("SELECT COUNT(*) FROM shift_report_imports").fetchone()[0]

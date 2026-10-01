@@ -444,7 +444,12 @@ export async function skipShiftReport() {
     "确认暂不上传班报？\n\n该业务日将跳过订单与班报核对，生成的报表仅基于订单数据。以后补传班报后，需要重新核对并重新生成报表。",
   );
   if (!confirmed) return;
-  await fetchJson("/api/business-days/" + encodeURIComponent(shellState.activeBusinessDate) + "/skip-shift-report", { method: "POST" });
+  const reason = window.prompt("请填写本次暂不上传班报的原因（正式出报仍需确认泵码及财务资料）：", "");
+  if (!reason?.trim()) return;
+  await fetchJson("/api/business-days/" + encodeURIComponent(shellState.activeBusinessDate) + "/skip-shift-report", {
+    method: "POST", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ reason: reason.trim(), expected_revision: todayState.latestBusinessDayPayload?.shift_report_revision ?? 0 }),
+  });
   todayState.viewedWorkflowStep = null;
   await loadDashboardDay(shellState.activeBusinessDate);
   setMessage("success", shellState.activeBusinessDate + " 已设置为仅订单数据出报。");
@@ -574,7 +579,9 @@ export function renderShiftReportPanel() {
     stationName: report.report_station_name || "--",
     confirmed,
     confirmedBy,
-    warnings: report.warnings || [],
+    warnings: [...(report.warnings || []), ...(payload.handover_matching_hints?.length
+      ? [`交班前后10分钟内有 ${payload.handover_matching_hints.length} 条订单需人工核对，文件保持整份归日。`] : [])],
+    matchingHints: payload.handover_matching_hints || [],
     gunTable: renderShiftGunTable(report),
     caliberNote,
     cards: [
@@ -612,11 +619,16 @@ export async function confirmShiftReport(triggerButton) {
       return;
     }
     if (resolution === "stale" || !isCurrentScope()) return;
+    const hints = todayState.latestBusinessDayPayload?.handover_matching_hints || [];
+    if (hints.length && !window.confirm(`交班前后10分钟内有 ${hints.length} 条订单，请核对其业务日归属后确认。订单文件保持整份归日。`)) return;
+    const confirmationReason = window.prompt("请填写本次班报确认依据：", "");
+    if (!confirmationReason?.trim() || !isCurrentScope()) return;
     const confirmedBy = todayState.confirmedByDraft?.trim() || "";
     const result = await fetchJson(`/api/business-days/${encodeURIComponent(businessDate)}/confirm-shift-report`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ confirmed_by: confirmedBy }),
+      body: JSON.stringify({ confirmed_by: confirmedBy, reason: confirmationReason.trim(),
+        expected_revision: todayState.latestBusinessDayPayload?.shift_report_revision ?? 0 }),
       stationName,
     });
     // 请求已写入原站点/业务日；晚到响应不得改写新作用域的确认态或刷新日期。

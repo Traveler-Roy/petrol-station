@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from collections import Counter
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, time, timedelta
 
 import pandas as pd
@@ -40,6 +40,7 @@ class BusinessDateInference:
     candidate_counts: dict[str, int]
     total_orders: int
     reassigned_orders: int
+    handover_hints: list[dict] = field(default_factory=list)
 
 
 class AmbiguousBusinessDateError(ValueError):
@@ -98,6 +99,31 @@ def order_workbook_business_date_counts(
     return dict(sorted(counts.items()))
 
 
+def order_workbook_handover_hints(workbook: OrderWorkbook, boundary: str | time | None = None,
+                                  handover_times: list[str] | None = None) -> list[dict]:
+    """Show nearby cut-point orders for manual matching; never reassign or split."""
+    cut = parse_shift_boundary(boundary)
+    hints = []
+    points = [pd.to_datetime(value, errors="coerce") for value in (handover_times or [])]
+    points = [point.to_pydatetime() for point in points if not pd.isna(point)]
+    for order_type, frame in (("fuel", workbook.fuel), ("recharge", workbook.recharge), ("store", workbook.store)):
+        if frame.empty or "支付时间" not in frame.columns:
+            continue
+        for row in frame.to_dict(orient="records"):
+            parsed = pd.to_datetime(row.get("支付时间"), errors="coerce")
+            if pd.isna(parsed):
+                continue
+            moment = parsed.to_pydatetime()
+            point = min(points, key=lambda value: abs((moment-value).total_seconds())) if points else datetime.combine(moment.date(), cut)
+            seconds = (moment - point).total_seconds()
+            if abs(seconds) <= 600:
+                hints.append({"order_type": order_type, "order_no": str(row.get("订单号") or ""),
+                    "payment_time": str(row["支付时间"]), "handover_time": point.strftime("%Y-%m-%d %H:%M:%S"),
+                    "offset_minutes": round(seconds / 60, 2), "candidate_business_date": business_date_for(moment, cut),
+                    "needs_manual_confirmation": True})
+    return hints
+
+
 def infer_order_workbook_business_date(
     workbook: OrderWorkbook,
     boundary: str | time | None = None,
@@ -113,6 +139,7 @@ def infer_order_workbook_business_date(
         candidate_counts=counts,
         total_orders=total,
         reassigned_orders=total - highest,
+        handover_hints=order_workbook_handover_hints(workbook, boundary),
     )
 
 

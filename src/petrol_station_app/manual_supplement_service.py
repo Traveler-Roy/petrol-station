@@ -455,16 +455,23 @@ class ManualSupplementService:
         except RevisionConflictError:
             raise
         except ValueError as exc:
-            raise SupplementNotFoundError(str(exc)) from exc
+            raise SupplementValidationError(str(exc)) from exc
         return {"business_date": business_date, "supplement": supplement}
 
     def delete(
-        self, station_name: str, business_date: str, category: str
+        self, station_name: str, business_date: str, category: str,
+        reason: str = "", expected_revision: int | None = None
     ) -> dict[str, Any]:
         if category not in SUPPLEMENT_CATEGORIES:
             raise SupplementValidationError(f"不支持的补录类别：{category}")
-        if not ManualSupplementWriteService().delete(
-            business_date, category, station_name
-        ):
+        try:
+            deleted = ManualSupplementWriteService(require_active_station=self.require_active_station).delete(
+                business_date, category, station_name, reason, expected_revision
+            )
+        except RevisionConflictError:
+            raise
+        except ValueError as exc:
+            raise SupplementValidationError(str(exc)) from exc
+        if not deleted:
             raise SupplementNotFoundError("该补录不存在，无需删除。")
         return {"business_date": business_date, "deleted": category}

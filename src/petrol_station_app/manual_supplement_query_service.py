@@ -7,7 +7,8 @@ from typing import Any, Callable
 from .business_day_repository import BusinessDayRepository
 from .station_write_service import begin_station_write
 from .business_date_policy import assert_business_dates_writable
-from .database import connect, now_text
+from .database import connect, now_text, begin_immediate
+from .mutation_guard import require_saved_edit
 from .file_utils import business_date_text
 from .operation_log_repository import OperationLogRepository
 from .revision_service import RevisionService
@@ -160,6 +161,8 @@ class ManualSupplementWriteService:
         clean_recorded_by = str(recorded_by).strip()
         clean_reason = str(reason).strip()
         with self.connection_factory() as connection:
+            if not connection.in_transaction:
+                begin_immediate(connection)
             if self.require_active_station:
                 begin_station_write(connection, station_name)
             assert_business_dates_writable(connection, station_name, [business_date])
@@ -167,6 +170,9 @@ class ManualSupplementWriteService:
             repository = ManualSupplementWriteRepository(connection)
             existing = repository.payload_for_category(business_day_id, category_text)
             current_value = json.loads(str(existing["payload_json"])) if existing else None
+            if existing:
+                clean_reason = require_saved_edit(connection, self.revisions, station_name, business_date,
+                    object_key, expected_revision, clean_reason, current_value)
             self.revisions.enforce_in_connection(
                 connection,
                 station_name,
@@ -191,7 +197,7 @@ class ManualSupplementWriteService:
                 "supplement",
                 category_text,
                 "updated" if existing else "created",
-                {"data": data, "recorded_by": clean_recorded_by, "reason": clean_reason},
+                {"before": current_value, "after": data, "data": data, "recorded_by": clean_recorded_by, "reason": clean_reason},
                 actor=recorded_by,
                 reason=reason,
                 revision=revision,
@@ -207,13 +213,22 @@ class ManualSupplementWriteService:
             business_date,
         )[category_text]
 
-    def delete(self, business_date: str, category: str, station_name: str) -> bool:
+    def delete(self, business_date: str, category: str, station_name: str,
+               reason: str = "", expected_revision: int | None = None) -> bool:
         category_text = str(category).strip()
         business_date = business_date_text(business_date)
         with self.connection_factory() as connection:
+            if not connection.in_transaction:
+                begin_immediate(connection)
+            if self.require_active_station:
+                begin_station_write(connection, station_name)
             repository = ManualSupplementWriteRepository(connection)
             existing = repository.existing_for_delete(station_name, business_date, category_text)
             assert_business_dates_writable(connection, station_name, [business_date])
+            if existing:
+                require_saved_edit(connection, self.revisions, station_name, business_date,
+                    f"supplement:{category_text}", expected_revision, reason,
+                    json.loads(str(existing["payload_json"])))
             deleted = repository.delete(station_name, business_date, category_text)
             if deleted:
                 revision = self.revisions.bump_in_connection(
@@ -230,12 +245,14 @@ class ManualSupplementWriteService:
                     category_text,
                     "deleted",
                     {
+                        "before": json.loads(str(existing["payload_json"])),
+                        "after": None,
                         "data": json.loads(str(existing["payload_json"])),
                         "recorded_by": str(existing["recorded_by"]),
                         "reason": str(existing["reason"]),
                     },
                     actor=str(existing["recorded_by"]),
-                    reason=str(existing["reason"]),
+                    reason=reason,
                     revision=revision,
                 )
                 OperationLogRepository(connection).add(

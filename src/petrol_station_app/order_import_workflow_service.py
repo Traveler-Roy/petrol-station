@@ -14,6 +14,8 @@ from .file_utils import relative_path
 from .operation_log_repository import OperationLogRepository
 from .report_batch_repository import ReportBatchRepository
 from .revision_service import RevisionService
+from .mutation_guard import require_saved_edit
+from .refund_import_service import RefundImportService
 
 
 REPORT_INVALIDATION_REASON = "报表来源已删除，原批次仅保留审计记录，必须重新生成。"
@@ -214,7 +216,8 @@ class OrderImportWorkflowService:
         self.customer_metrics = CustomerMetricsService(self.connection_factory, self.now)
         self.revisions = RevisionService(self.connection_factory, self.now)
 
-    def delete(self, batch_id: str, station_name: str) -> dict[str, Any] | None:
+    def delete(self, batch_id: str, station_name: str, reason: str = "",
+               expected_revisions: dict[str, int] | None = None) -> dict[str, Any] | None:
         with self.connection_factory() as connection:
             if not connection.in_transaction:
                 begin_immediate(connection)
@@ -229,6 +232,16 @@ class OrderImportWorkflowService:
             assert_business_dates_writable(connection, station_name, business_dates + [r['business_date'] for r in dependencies])
             if dependencies:
                 raise ValueError('原订单已关联实际退款事件，必须保留原消费事实，不能删除该批次。')
+            for business_date in business_dates:
+                before = [dict(row) for row in connection.execute(
+                    "SELECT r.* FROM order_records r JOIN business_days d ON d.id=r.business_day_id WHERE r.import_batch_id=? AND d.station_name=? AND d.business_date=?",
+                    (batch_id, station_name, business_date))]
+                require_saved_edit(connection, self.revisions, station_name, business_date, "orders",
+                    (expected_revisions or {}).get(business_date), reason, before)
+                revision = self.revisions.bump_in_connection(connection, station_name, business_date, "orders")
+                self.revisions.append_fact_in_connection(connection, station_name, business_date,
+                    "orders", "current", "deleted", {"before": before, "after": None},
+                    source_id=batch_id, reason=reason, revision=revision)
             repository.delete_orders(batch_id, station_name)
             repository.delete_batch(batch_id, station_name)
             remaining_by_date = repository.remaining_orders(station_name, business_dates)
@@ -296,6 +309,7 @@ class OrderImportWorkflowService:
         replacement_reason: str = "",
         excluded_rows: list[dict[str, Any]] | None = None,
         require_active_station: bool = False,
+        expected_revisions: dict[str, int] | None = None,
     ) -> list[dict[str, Any]]:
         import_batch_id = f"import_{file_hash[:16]}_{uuid4().hex[:8]}"
         created_at = self.now()
@@ -321,10 +335,12 @@ class OrderImportWorkflowService:
                     )
                 return results
 
-            assert_business_dates_writable(connection, station_name, business_workbooks.keys(), allow_initial=not require_active_station)
             prepared: dict[str, list[tuple[Any, ...]]] = {}
             replacements: dict[str, list[dict[str, Any]]] = {}
             conflicts: list[dict[str, Any]] = []
+            duplicate_counts: dict[str, int] = {}
+            existing_values: dict[str, list[dict[str, Any]]] = {}
+            refund_sources: list[tuple[str, str, str, dict[str, Any]]] = []
             for business_date, workbook in sorted(business_workbooks.items()):
                 day_id = BusinessDayRepository(connection).ensure_day(station_name, business_date, created_at)
                 existing_by_key = {
@@ -335,6 +351,8 @@ class OrderImportWorkflowService:
                     }
                     for row in repository.orders_for_business_day(day_id)
                 }
+                existing_values[business_date] = list(existing_by_key.values())
+                duplicate_counts[business_date] = 0
                 incoming_by_key: dict[tuple[str, str], dict[str, Any]] = {}
                 records: list[tuple[Any, ...]] = []
                 day_replacements: list[dict[str, Any]] = []
@@ -364,6 +382,14 @@ class OrderImportWorkflowService:
                         incoming_by_key[key] = payload
                         persisted = existing_by_key.get(key)
                         previous = persisted["payload"] if persisted is not None else None
+                        if str(payload.get("订单状态") or "").strip() in {"已退款", "部分退款", "已部分退款", "退款成功"}:
+                            refund_sources.append((business_date, order_type, order_no, payload))
+                        if RefundImportService(connection, self.now).consume(station_name, business_date,
+                            order_type, order_no, payload, previous=previous,
+                            original_record_id=persisted["id"] if persisted else None,
+                            source=filename, source_signature=file_hash):
+                            duplicate_counts[business_date] += 1
+                            continue
                         if previous is not None and previous != payload:
                             conflicts.append(
                                 {
@@ -384,6 +410,9 @@ class OrderImportWorkflowService:
                                     "after": payload,
                                 }
                             )
+                            continue
+                        if previous is not None:
+                            duplicate_counts[business_date] += 1
                             continue
                         records.append(
                             (
@@ -412,6 +441,13 @@ class OrderImportWorkflowService:
                 if not replacement_reason.strip():
                     raise ValueError("受控替换必须填写替换原因。")
 
+            modified_dates = [day for day in prepared if prepared[day] or replacements[day]]
+            # Purely repeated facts remain idempotent even on locked dates.
+            assert_business_dates_writable(connection, station_name, modified_dates)
+            for modified_date in modified_dates:
+                if existing_values[modified_date]:
+                    require_saved_edit(connection, self.revisions, station_name, modified_date, "orders",
+                        (expected_revisions or {}).get(modified_date), replacement_reason, existing_values[modified_date])
             repository.insert_batch(
                 import_batch_id,
                 filename,
@@ -439,6 +475,7 @@ class OrderImportWorkflowService:
                     )
             for business_date, records in prepared.items():
                 inserted = repository.insert_orders(records)
+                revision = self.revisions.bump_in_connection(connection, station_name, business_date, "orders") if business_date in modified_dates else self.revisions.object_revision_in_connection(connection, station_name, business_date, "orders")
                 replaced = 0
                 for replacement in replacements[business_date]:
                     repository.replace_order(
@@ -458,19 +495,24 @@ class OrderImportWorkflowService:
                         },
                         source_id=import_batch_id,
                         reason=replacement_reason,
+                        revision=revision,
                     )
                     replaced += 1
                 results.append(
                     {
                         "business_date": business_date,
                         "inserted_orders": inserted,
-                        "duplicate_orders": len(records) - inserted,
+                        "duplicate_orders": duplicate_counts[business_date] + len(records) - inserted,
+                        "revision": revision,
                         "replaced_orders": replaced,
                         "excluded_rows": len(excluded_rows or []),
                         "import_batch_id": import_batch_id,
                         "file_duplicate": False,
                     }
                 )
+            for refund_date, refund_type, refund_no, refund_payload in refund_sources:
+                RefundImportService(connection, self.now).consume(station_name, refund_date,
+                    refund_type, refund_no, refund_payload, source=filename, source_signature=file_hash)
             self.customer_metrics.refresh_in_connection(connection, station_name, list(business_workbooks))
             replacement_total = sum(int(item.get("replaced_orders", 0)) for item in results)
             action = "orders_import_replaced" if replacement_total else "orders_imported"

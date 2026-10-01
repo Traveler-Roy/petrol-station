@@ -58,7 +58,12 @@ def _financial_write(operation):
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
-class ConfirmShiftReportRequest(BaseModel):
+class MutationRequest(BaseModel):
+    reason: str = ""
+    expected_revision: Optional[int] = None
+
+
+class ConfirmShiftReportRequest(MutationRequest):
     confirmed_by: str = ""
 
 
@@ -116,17 +121,23 @@ def confirm_shift_report_endpoint(
             active_station(require_explicit=True),
             business_date,
             request.confirmed_by if request else "",
+            request.reason if request else "", request.expected_revision if request else None,
         )
+    except RevisionConflictError as exc:
+        return _revision_conflict_response(exc)
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
 
 @router.post("/api/business-days/{business_date}/skip-shift-report")
-def skip_shift_report_endpoint(business_date: str) -> dict:
+def skip_shift_report_endpoint(business_date: str, request: MutationRequest | None = None) -> dict:
     try:
         return _business_days.skip_shift_report(
-            active_station(require_explicit=True), business_date
+            active_station(require_explicit=True), business_date,
+            request.reason if request else "", request.expected_revision if request else None
         )
+    except RevisionConflictError as exc:
+        return _revision_conflict_response(exc)
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
@@ -159,11 +170,14 @@ def put_manual_supplement(
 
 
 @router.delete("/api/business-days/{business_date}/supplements/{category}")
-def delete_manual_supplement_endpoint(business_date: str, category: str) -> dict:
+def delete_manual_supplement_endpoint(business_date: str, category: str, request: MutationRequest | None = None) -> dict:
     try:
         return _supplements.delete(
-            active_station(require_explicit=True), business_date, category
+            active_station(require_explicit=True), business_date, category,
+            request.reason if request else "", request.expected_revision if request else None
         )
+    except RevisionConflictError as exc:
+        return _revision_conflict_response(exc)
     except SupplementValidationError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except SupplementNotFoundError as exc:

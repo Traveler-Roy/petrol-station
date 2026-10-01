@@ -441,10 +441,13 @@ export async function rebuildOrderBusinessDays() {
   const close = el("rebuild-business-days-close");
   let payload;
   try {
+    const preview = await fetchJson("/api/settings/rebuild-order-business-days-preview");
+    const reason = window.prompt("请填写本次重新归日的原因：", "");
+    if (!reason?.trim()) { settingsState.rebuildBusinessDaysBusy = false; return; }
     payload = await fetchJson("/api/settings/rebuild-order-business-days", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ confirm: true }),
+      body: JSON.stringify({ confirm: true, reason: reason.trim(), expected_revisions: preview.expected_revisions || {} }),
     });
     const message = rebuildBusinessDaysSummary(payload);
     const result = el("rebuild-business-days-result");

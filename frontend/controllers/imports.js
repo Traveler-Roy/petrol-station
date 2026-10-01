@@ -140,7 +140,8 @@ export function renderSmartImportPreview(payload) {
   const kindNames = { order: "订单明细", shift_report: "综合班报", duplicate: "重复文件", unknown: "无法识别" };
   const previewItems = (payload.files || []).map((item) => {
     const effectiveKind = item.kind === "duplicate" ? item.original_kind : item.kind;
-    const isCurrentMode = effectiveKind === mode;
+    const historicalInitial = Boolean(payload.historical_initial_dates?.length);
+    const isCurrentMode = effectiveKind === mode || (historicalInitial && ["order", "shift_report"].includes(effectiveKind));
     const wrongEntry = !isCurrentMode && (effectiveKind === "order" || effectiveKind === "shift_report");
     return {
       id: item.id, kind: item.kind || "unknown", originalKind: item.original_kind || item.kind || "unknown",
@@ -286,6 +287,8 @@ export async function commitSmartImportPreview() {
         replace_order_conflicts: importsState.replacement && !importsState.replacementBlocked,
         confirm_replacement_impact: importsState.replacementImpact,
         replacement_reason: importsState.replacementReason.trim(),
+        expected_revisions: commit.preview.expected_revisions || {},
+        financial_facts: owner.getFinancialFacts?.() || [],
       }),
     });
     // 提交期间不会允许切站；仍复核会话以防其他入口替换了预览上下文。
