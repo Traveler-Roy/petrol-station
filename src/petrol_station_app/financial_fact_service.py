@@ -64,6 +64,15 @@ class FinancialFactService:
                 except InvalidOperation:
                     incomplete_oils.add(oil)
             comparison = []
+            missing_pump_oils = (set(order_volumes) | incomplete_oils) - set(calculated['oil_metrics'])
+            if missing_pump_oils:
+                calculated['can_generate'] = False
+                for oil in sorted(missing_pump_oils):
+                    calculated['missing_items'].append({'code':'pump_for_order_oil_missing', 'oil':oil,
+                        'message':f'{oil}已有消费订单，但缺少该油品的已确认泵码及挂牌价档。'})
+                    calculated['oil_metrics'][oil] = {key:None for key in ('net_liters','gross_liters','returned_liters','fuel_receivable')}
+                for key in ('net_liters','fuel_receivable','unexplained_difference'):
+                    calculated['metrics'][key].update(value=None,missing=True,status='missing')
             for oil in sorted(set(order_volumes) | set(calculated['oil_metrics']) | incomplete_oils):
                 pump = calculated['oil_metrics'].get(oil, {}).get('net_liters')
                 orders = order_volumes.get(oil) if oil not in incomplete_oils else None
