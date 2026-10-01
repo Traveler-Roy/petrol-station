@@ -3,12 +3,13 @@ from __future__ import annotations
 
 import calendar
 from datetime import date, datetime, timedelta
-from decimal import Decimal, InvalidOperation
+from decimal import Decimal, InvalidOperation, localcontext
+from functools import wraps
 from uuid import uuid4
 
 from .database import connect, now_text
 from .financial_fact_service import FinancialFactService
-from .file_utils import business_date_text
+from .file_utils import strict_business_date
 from .operating_analysis_repository import OperatingAnalysisRepository
 from .order_status import REFUND_STATUSES, has_original_payment, is_effective_fuel_payload
 from .revision_service import RevisionConflictError, RevisionService
@@ -18,8 +19,18 @@ from .station_write_service import begin_station_write
 METRICS = ('sales_settlement', 'net_liters', 'fuel_receivable', 'net_cash_inflow', 'actual_refunds', 'discount', 'unexplained_difference')
 
 
+
+def precise_calculation(function):
+    @wraps(function)
+    def wrapped(*args, **kwargs):
+        with localcontext() as context:
+            context.prec = 50
+            return function(*args, **kwargs)
+    return wrapped
+
+
 def dates_between(start, end):
-    first, last = date.fromisoformat(business_date_text(start)), date.fromisoformat(business_date_text(end))
+    first, last = date.fromisoformat(strict_business_date(start)), date.fromisoformat(strict_business_date(end))
     if first > last or (last-first).days > 730:
         raise FinancialValidationError('日期区间需按先后排列，且最多731天。')
     return [(first+timedelta(days=i)).isoformat() for i in range((last-first).days+1)]
@@ -58,7 +69,7 @@ class OperatingAnalysisService:
         self.revisions = RevisionService(self.connection_factory,self.now)
 
     def _cutoff(self, cutoff):
-        cutoff = business_date_text(cutoff or self.today().isoformat())
+        cutoff = strict_business_date(cutoff or self.today().isoformat())
         if date.fromisoformat(cutoff) > self.today():
             raise FinancialValidationError('分析截止日不能晚于本机今天。')
         return cutoff
@@ -174,6 +185,7 @@ class OperatingAnalysisService:
                 'order_change':change(current['order_count'],previous['order_count']),
                 'oil_price_factors':self._price_factors(current,previous),'reference':False}
 
+    @precise_calculation
     def compare(self, station, start, end, previous_start, previous_end, cutoff=None):
         cutoff = self._cutoff(cutoff)
         current_dates,previous_dates = dates_between(start,end),dates_between(previous_start,previous_end)
@@ -184,6 +196,7 @@ class OperatingAnalysisService:
         self._check_snapshot(revision)
         return {**result,'cutoff':cutoff,'source_revision':revision}
 
+    @precise_calculation
     def year_over_year(self, station, start, end, cutoff=None):
         cutoff = self._cutoff(cutoff)
         dates = dates_between(start,end)
@@ -248,8 +261,8 @@ class OperatingAnalysisService:
         clean = {key:str(data.get(key) or '').strip() for key in ('attendant','team_name')}
         if any(not value or len(value)>100 for value in clean.values()):
             raise FinancialValidationError('加油员和班组名称必填且最多100字。')
-        clean['effective_from'] = business_date_text(data.get('effective_from'))
-        clean['effective_to'] = business_date_text(data['effective_to']) if data.get('effective_to') else None
+        clean['effective_from'] = strict_business_date(data.get('effective_from'))
+        clean['effective_to'] = strict_business_date(data['effective_to']) if data.get('effective_to') else None
         clean['source'] = source
         if clean['effective_to'] and clean['effective_to'] < clean['effective_from']:
             raise FinancialValidationError('生效结束日期不能早于开始日期。')
@@ -302,6 +315,7 @@ class OperatingAnalysisService:
                 'reference':True,'source':'原消费订单加油员、业务日、生效班组；订单结算含会员消费，不含充值及当日退款，不分摊泵码量',
                 'missing_dates':period['missing_dates'],'reason':'存在未分配班组或订单字段缺失' if any(row['team_name'] is None or row['missing_order_ids'] for row in rows) else ''}
 
+    @precise_calculation
     def overview(self, station, cutoff=None):
         cutoff = self._cutoff(cutoff)
         revision = self._revision()
