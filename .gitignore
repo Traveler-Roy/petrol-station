@@ -19,6 +19,7 @@ dist/
 deliverable/
 deliverables/
 node_modules/
+node_modules
 *.exe
 *.log
 npm-debug.log*

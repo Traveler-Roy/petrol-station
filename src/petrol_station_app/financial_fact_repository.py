@@ -88,6 +88,22 @@ def install_financial_schema(connection):
     FinancialSchemaRepository(connection).install()
 
 
+class FinancialRuleActivationRepository:
+    """Invalidate projections without rewriting authoritative source evidence."""
+    def __init__(self, connection):
+        self.connection = connection
+
+    def install(self):
+        tables = {row[0] for row in self.connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        if 'report_batches' in tables:
+            columns = {row[1] for row in self.connection.execute('PRAGMA table_info(report_batches)')}
+            if {'needs_regeneration', 'financial_rule_version'} <= columns:
+                self.connection.execute("UPDATE report_batches SET needs_regeneration=1 WHERE financial_rule_version!='pump-settlement-v2'")
+        for table in ('customer_daily_metrics', 'customer_intelligence_state'):
+            if table in tables:
+                self.connection.execute(f'DELETE FROM {table}')
+
+
 class FinancialFactRepository:
     def __init__(self, connection):
         self.connection = connection
