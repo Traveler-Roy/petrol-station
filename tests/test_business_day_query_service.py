@@ -1,4 +1,7 @@
 import sqlite3
+from datetime import date
+
+from petrol_station_app.business_date_policy import BusinessDatePolicy
 
 from petrol_station_app.business_day_query_service import BusinessDayQueryRepository, BusinessDayQueryService
 
@@ -26,7 +29,8 @@ def test_business_day_query_repository_only_executes_sql():
     assert len(connection.statements) == 1
 
 
-def test_business_day_query_service_preserves_read_model_shapes(tmp_path):
+def test_business_day_query_service_preserves_read_model_shapes(tmp_path,monkeypatch):
+    monkeypatch.setattr(BusinessDatePolicy,"__init__",lambda self,today=None:setattr(self,"today",today or (lambda:date(2026,9,15))))
     database = tmp_path / "business-days.db"
     connection = sqlite3.connect(database)
     connection.executescript(
@@ -68,8 +72,10 @@ def test_business_day_query_service_preserves_read_model_shapes(tmp_path):
 
     service = BusinessDayQueryService(connect)
 
-    assert service.state("站点甲", "2026-09-16") == {"status": "open", "shift_report_mode": "pending"}
-    assert service.state("站点甲", "2026-09-14") == {"status": "confirmed", "shift_report_mode": "available"}
+    assert service.state("站点甲", "2026-09-16") == {"status": "open", "shift_report_mode": "pending",
+        "mutation_permissions":{"business_date":"2026-09-16","can_modify":False,"allowed_from":"2026-08-17","allowed_to":"2026-09-15","read_only_reason":"future_business_date"}}
+    assert service.state("站点甲", "2026-09-14") == {"status": "confirmed", "shift_report_mode": "available",
+        "mutation_permissions":{"business_date":"2026-09-14","can_modify":True,"allowed_from":"2026-08-17","allowed_to":"2026-09-15","read_only_reason":""}}
     assert service.days_with_orders("站点甲", 120) == [
         {"business_date": "2026-09-14", "status": "confirmed", "updated_at": "2026-09-15 09:00:00"}
     ]
