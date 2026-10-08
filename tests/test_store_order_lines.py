@@ -172,3 +172,20 @@ def test_fuel_and_recharge_order_number_conflicts_still_reject_whole_file(scenar
         commit(scenario,p)
     assert error.value.detail['files'][0]['conflicts'][0]['source'] == 'same_file'
     assert raw_orders(scenario[0]) == []
+
+
+def test_identical_sku_rows_without_source_line_id_are_not_silently_dropped(scenario):
+    same = item('001','同商品')
+    p = preview(scenario,[('无法区分明细.xlsx',excel([same,same]))])
+    with pytest.raises(SmartImportWorkflowError) as error:
+        commit(scenario,p)
+    conflict = error.value.detail['files'][0]['conflicts'][0]
+    assert conflict['source'] == 'same_file'
+    assert conflict['differences'][0]['field'] == '商品行身份'
+    assert raw_orders(scenario[0]) == []
+
+
+def test_identical_explicit_source_line_is_idempotent(scenario):
+    same = item('001','同商品',商品行号='0001')
+    import_items(scenario,[same,same])
+    assert saved(scenario).store.to_dict('records') == [same]

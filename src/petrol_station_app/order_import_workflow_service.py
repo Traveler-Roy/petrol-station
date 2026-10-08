@@ -16,7 +16,7 @@ from .report_batch_repository import ReportBatchRepository
 from .revision_service import RevisionService
 from .mutation_guard import require_saved_edit
 from .refund_import_service import RefundImportService
-from .store_line_identity import order_record_key
+from .store_line_identity import order_record_key, explicit_store_line_identity
 
 
 REPORT_INVALIDATION_REASON = "报表来源已删除，原批次仅保留审计记录，必须重新生成。"
@@ -374,13 +374,16 @@ class OrderImportWorkflowService:
                         key = (order_type, order_no)
                         incoming_previous = incoming_by_key.get(key)
                         if incoming_previous is not None:
-                            if incoming_previous != payload:
+                            ambiguous_item = order_type == "store" and not explicit_store_line_identity(payload)
+                            if incoming_previous != payload or ambiguous_item:
                                 conflicts.append(
                                     {
                                         "business_date": business_date,
                                         "order_type": order_type,
                                         "order_no": source_order_no,
-                                        "differences": self._differences(incoming_previous, payload),
+                                        "differences": self._differences(incoming_previous, payload) or [
+                                            {"field": "商品行身份", "before": "缺少唯一来源行号",
+                                             "after": "同一商品身份重复，需核对源明细行"}],
                                         "source": "same_file",
                                     }
                                 )
