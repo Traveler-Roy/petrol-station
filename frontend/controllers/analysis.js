@@ -340,16 +340,21 @@ export function renderAnalyticsOverviewError(error) {
 
 export function renderAnalyticsQuality(payload) {
   const quality = payload.data_quality || {};
-  const recentDates = Array.isArray(quality.recent_dates) ? quality.recent_dates : [];
+  const uniqueDates = dates => Array.isArray(dates) ? [...new Set(dates)] : [];
+  const recentDates = uniqueDates(quality.recent_dates);
+  const completeness = payload.recent_summary?.completeness;
+  const financialMissingDates = uniqueDates(completeness?.missing_days);
+  const financialUnconfirmedDates = uniqueDates(completeness?.unconfirmed_days);
+  const financialStatus = financialMissingDates.length || financialUnconfirmedDates.length
+    ? `财务缺失 ${financialMissingDates.length} 天 · 财务未确认 ${financialUnconfirmedDates.length} 天`
+    : (completeness?.complete === true && Array.isArray(completeness.missing_days) && Array.isArray(completeness.unconfirmed_days)
+      ? "财务完整" : "财务完整性待核验");
   if (el("analytics-scope-text")) {
     analysisState.scopeText = `分析范围：最近 ${recentDates.length} 个有订单业务日 · 截至 ${quality.cutoff || "—"}`;
   }
   if (el("analytics-scope-status")) {
-    const recentMissing = Number(quality.recent_missing_count || 0);
-    analysisState.scopeStatus = recentMissing
-      ? `${recentDates.length} 个业务日 · 缺失 ${recentMissing} 天`
-      : `${recentDates.length} 个业务日 · 无缺失`;
-    analysisState.scopeWarning = recentMissing > 0;
+    analysisState.scopeStatus = `${recentDates.length} 个有订单业务日 · ${financialStatus}`;
+    analysisState.scopeWarning = financialStatus !== "财务完整";
   }
   if (!quality.confirmed_day_count) {
     if (PetrolAnalyticsToday) PetrolAnalyticsToday.render(payload);
@@ -359,22 +364,25 @@ export function renderAnalyticsQuality(payload) {
   }
   const qualityItems = [
     ["截止业务日", quality.cutoff || "—"],
-    ["纳入统计业务日", `${quality.confirmed_day_count} 天`],
-    ["统计口径", "有订单即纳入"],
+    ["有订单业务日", `${quality.confirmed_day_count} 天`],
+    ["正式财务口径", "仅确认事实"],
+    ["近期财务完整性", financialStatus],
     ["近期自然日跨度", `${Number(quality.recent_natural_span_days || 0)} 天`],
-    ["近期缺失业务日", `${Number(quality.recent_missing_count || 0)} 天`],
+    ["近期无订单日期", `${Number(quality.recent_missing_count || 0)} 天`],
     ["客户识别覆盖率", quality.identified_coverage_rate == null ? "—" : `${(Number(quality.identified_coverage_rate) * 100).toFixed(2)}%`],
   ];
   const attentionItems = [
-      ["统计范围", "有订单即纳入", ""],
-      ["近期缺失业务日", Number(quality.recent_missing_count || 0), "天"],
+      ["订单参考范围", "有订单即纳入", ""],
+      ["近期无订单日期", Number(quality.recent_missing_count || 0), "天"],
       ["区间对比", quality.sample_sufficient ? "可用" : "数据不足", ""],
     ].map(([label, value, unit]) => ({ label, value: `${value}${unit}`, warning: (typeof value === "number" && value > 0) || value === "数据不足" }));
   if (PetrolAnalyticsQualityPanel) PetrolAnalyticsQualityPanel.render({
     hasData: true,
     qualityItems: qualityItems.map(([label, value]) => ({ label, value })),
-    attentionItems,
-    missingDates: (quality.recent_missing_dates || []).join("、"),
+    attentionItems: [...attentionItems, { label: "近期财务完整性", value: financialStatus, warning: financialStatus !== "财务完整" }],
+    missingDates: uniqueDates(quality.recent_missing_dates).join("、"),
+    financialMissingDates: financialMissingDates.join("、"),
+    financialUnconfirmedDates: financialUnconfirmedDates.join("、"),
     sampleWarning: !quality.sample_sufficient,
   });
 }
