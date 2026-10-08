@@ -411,7 +411,7 @@ export function bindEvents() {
   registerAction("#workflow-skip-shift-report", async (event) => {
     if (event.currentTarget) {
       withButtonLoading(el("workflow-skip-shift-report"), skipShiftReport).catch(function handle(error) {
-        toastError("设置仅订单数据出报失败：", error);
+        toastError("暂不上传班报的设置保存失败：", error);
       });
     }
   });

@@ -137,6 +137,7 @@ function buildWorkflowTask(step, payload, state) {
     payload,
     state,
     money: { format: (value) => String(value) },
+    formatNumber: (value) => String(value ?? '—'),
     todayWorkflowAction: (id, label, className) => ({ id, label, className: className || "primary-button" }),
   };
   vm.createContext(context);
@@ -206,6 +207,47 @@ test("completed shift upload shows its source and can continue without re-upload
   assert.ok(task.recap.some((item) => item.label === "来源文件" && item.value === "shift-0625.xlsx"));
   assert.ok(task.actions.some((item) => item.id === "workflow-continue-next-step"));
   assert.ok(task.actions.some((item) => item.id === "workflow-shift-upload"));
+});
+
+test("skipping a shift report keeps the confirmed-pump financial requirement visible", () => {
+  const payload = {summary:{},shift_report:null,shift_report_mode:'skipped'};
+  for (const step of [2,3,4,5]) {
+    const task = buildWorkflowTask(step,payload,{currentStep:5,complete:false,orderOnly:true});
+    assert.match(task.description,/正式.*确认泵码|正式.*已确认泵码/);
+    assert.doesNotMatch(task.description,/仅基于订单|仅使用订单数据出报/);
+    assert.ok(task.actions.some(action=>action.id==='workflow-upload-shift-report'));
+  }
+});
+
+test("missing formal facts retain a direct preview entry on every blocked review step", () => {
+  const missing = {can_generate:false,message:'数据缺失，无法进入下一步骤',missing_items:[{code:'pumps_missing',message:'确认泵码缺失'}]};
+  for (const skipped of [false,true]) {
+    const payload = {summary:{},shift_report:skipped?null:{},shift_report_mode:skipped?'skipped':'uploaded',report_readiness:missing};
+    for (const step of [3,4,5]) {
+      const task = buildWorkflowTask(step,payload,{currentStep:step,complete:false,orderOnly:skipped});
+      assert.equal(task.status,missing.message);
+      assert.equal(task.actions.filter(action=>action.id==='workflow-open-supplements').length,1);
+    }
+  }
+});
+
+test("missing formal readiness continues to prevent advancing a review step", async () => {
+  const source = readFileSync(new URL('../src/petrol_station_app/static/app.js',import.meta.url),'utf8');
+  const start = source.indexOf('async function advanceWorkflowView');
+  const end = source.indexOf('async function skipShiftReport',start);
+  const messages = []; let releases = 0;
+  const context = {
+    latestBusinessDayPayload:{report_readiness:{can_generate:false,message:'缺少确认泵码'}},
+    viewedWorkflowStep:3,window:{PetrolWorkflow:{derive:()=>({currentStep:3})}},
+    beginTodayWorkflowAction:()=>()=>{releases++;},currentTodayHandoverScopeKey:()=> '甲站|2026-10-08',
+    setMessage:(...args)=>messages.push(args),
+    renderTodayWorkspace:()=>{throw new Error('must not advance');},
+    requestTodayPriceDetailResolution:()=>{throw new Error('missing finance gate must run first');},
+  };
+  vm.createContext(context); vm.runInContext(source.slice(start,end),context);
+  await context.advanceWorkflowView({});
+  assert.equal(context.viewedWorkflowStep,3);
+  assert.equal(messages[0][1],'缺少确认泵码');assert.equal(releases,1);
 });
 
 function loadPriceDetailGate() {

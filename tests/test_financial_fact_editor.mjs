@@ -139,3 +139,56 @@ test('responses from a previous date or station cannot replace the current edito
   assert.equal(state.revision, 0); assert.equal(state.document.source, ''); assert.equal(state.pendingRefunds.length, 0);
   assert.equal(state.baseline, ''); assert.equal(state.busy, false);
 });
+
+test('old documents and initial historical staging leave unprovided bonus totals blank', async () => {
+  const { state, calls, events } = harness();
+  await state.load();
+  assert.equal(state.document.recharge_bonus_total, '');
+  assert.equal(state.document.recharge_bonus_source, '');
+  assert.equal(state.saveDocument().recharge_bonus_total, '');
+  state.staged = true; await state.load();
+  assert.equal(calls.length, 1, 'historical staged facts remain local');
+  assert.equal(events.at(-1)[1].data.recharge_bonus_total, '');
+});
+
+test('staged historical bonus total retains original precision and provenance without allocating channels', async () => {
+  const { state, calls, events } = harness(); state.staged = true;
+  await state.load();
+  state.document.recharge_bonus_total = '12.005123456789'; state.document.recharge_bonus_source = '原始充值表赠金合计';
+  state.document.settlements = [{channel_id:'cash',recharge_principal:'100',recharge_bonus:''}];
+  state.emitStaged();
+  const data = events.at(-1)[1].data;
+  assert.equal(data.recharge_bonus_total, '12.005123456789');
+  assert.equal(data.recharge_bonus_source, '原始充值表赠金合计');
+  assert.equal(data.settlements[0].recharge_principal, '100');
+  assert.equal(data.settlements[0].recharge_bonus, '');
+  assert.equal(calls.length, 0);
+});
+
+test('bonus save validation failure preserves aggregate and source for correction', async () => {
+  const { state, calls } = harness(async (_url, options) => {
+    if (options.method === 'PUT') throw new Error('赠金合计必须提供来源');
+    return response();
+  });
+  await state.load(); state.document.recharge_bonus_total = '20.50'; state.reason = '核对赠金资料';
+  assert.equal(await state.save(), false);
+  assert.equal(state.document.recharge_bonus_total, '20.50'); assert.equal(state.document.recharge_bonus_source, '');
+  assert.equal(state.revision, 3); assert.equal(state.reason, '核对赠金资料');
+  assert.match(state.error, /必须提供来源/);
+  const data = JSON.parse(calls[1][1].body).data;
+  assert.equal(data.recharge_bonus_total, '20.50'); assert.equal(data.recharge_bonus_source, '');
+});
+
+test('an explicit zero bonus remains zero through save and later reload', async () => {
+  let saved;
+  const { state } = harness(async (_url, options) => {
+    if (options.method === 'PUT') {saved = JSON.parse(options.body).data; return {...response(4), data:saved};}
+    return saved ? {...response(4),data:saved} : response();
+  });
+  await state.load(); state.document.recharge_bonus_total = '0'; state.document.recharge_bonus_source = '明确无赠金的充值表'; state.reason = '核对零值';
+  assert.equal(await state.save(), true);
+  assert.equal(saved.recharge_bonus_total, '0'); assert.equal(state.document.recharge_bonus_total, '0');
+  assert.equal(state.financeDirty, false);
+  await state.load(); assert.equal(state.document.recharge_bonus_total, '0');
+  assert.equal(state.document.recharge_bonus_source, '明确无赠金的充值表');
+});
