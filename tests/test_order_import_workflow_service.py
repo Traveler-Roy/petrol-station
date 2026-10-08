@@ -1,4 +1,7 @@
 import sqlite3
+from datetime import date
+
+from petrol_station_app.business_date_policy import BusinessDatePolicy
 from mutation_schema import add_mutation_schema
 from types import SimpleNamespace
 
@@ -7,6 +10,11 @@ import pytest
 
 from petrol_station_app.customer_metrics_service import CustomerMetricsService
 from petrol_station_app.order_import_workflow_service import OrderImportWorkflowService
+
+
+@pytest.fixture(autouse=True)
+def isolated_business_clock(monkeypatch):
+    monkeypatch.setattr(BusinessDatePolicy,'__init__',lambda self,today=None:setattr(self,'today',today or (lambda:date(2026,9,15))))
 
 
 def _create_schema(database):
