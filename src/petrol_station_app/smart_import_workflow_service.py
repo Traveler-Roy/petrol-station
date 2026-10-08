@@ -6,6 +6,7 @@ from contextvars import ContextVar
 
 import hashlib
 import json
+import logging
 import re
 import shutil
 from dataclasses import dataclass
@@ -331,7 +332,15 @@ class SmartImportWorkflowService:
                 reset_initial_import(initial_token)
             _CREATED_IMPORT_SOURCES.reset(copy_token)
         if result['imported_count']:
-            self.analytics_queries.warm_v2(station)
+            try:
+                self.analytics_queries.warm_v2(station)
+            except Exception as exc:  # Cache warming cannot undo the committed batch.
+                result['analytics_refresh_pending'] = True
+                message = f'导入已完成，分析缓存预热失败，查询时会按已保存资料重新计算：{str(exc).splitlines()[0][:300]}'
+                try:
+                    OperationLogService().add('smart_import_analytics_refresh_deferred', message, 'warn')
+                except Exception:
+                    logging.getLogger(__name__).warning(message, exc_info=True)
         try:
             remove_preview(preview_id)
         except PermissionError as exc:
