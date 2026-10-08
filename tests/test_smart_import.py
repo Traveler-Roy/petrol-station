@@ -1,11 +1,12 @@
 from __future__ import annotations
 
-from station_client import provision_station
+from station_client import provision_station as provision_station_directory
+from urllib.parse import quote
 
 from pathlib import Path
 from uuid import uuid4
 import io
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 
 import pytest
 
@@ -17,12 +18,30 @@ from petrol_station_app.app import app
 from petrol_station_app.business_day_query_service import BusinessDayQueryService
 from petrol_station_app.order_record_query_service import OrderRecordQueryService
 from petrol_station_app.revision_service import RevisionService
+from petrol_station_app.business_date_policy import BusinessDatePolicy
 from petrol_station_app.analytics import build_dashboard_summary
 from petrol_station_app.smart_import import cleanup_previews, load_preview, previews_dir
 
 
 FIXTURES = Path(__file__).parent / "fixtures"
 client = TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def fixture_clock_and_home(monkeypatch, tmp_path):
+    monkeypatch.setenv("PETROL_STATION_HOME", str(tmp_path/"application"))
+    clock = {"today": date(2026, 7, 24)}
+    monkeypatch.setattr(BusinessDatePolicy, "__init__", lambda self, today=None:
+                        setattr(self, "today", today or (lambda: clock["today"])))
+    client.headers.pop("X-Station", None)
+    return clock
+
+
+def provision_station(station):
+    provision_station_directory(station)
+    # The preview's selected station and every subsequent HTTP mutation use
+    # the same explicit tab scope; directory creation never switches stations.
+    client.headers["X-Station"] = quote(station, safe="")
 
 
 def _order_bytes(day: str = "2026-07-24", include_store: bool = False, paid_amount: int = 10) -> bytes:
@@ -185,11 +204,21 @@ def test_smart_import_conflict_requires_second_reasoned_confirmation_and_retains
               "replace_order_conflicts": True, "replacement_reason": "已核对原流水"},
     )
     assert missing_confirmation.status_code == 422
+    stale_revision = client.post(
+        "/api/smart-import/commit",
+        json={"preview_id": changed["preview_id"], "selections": selection,
+              "replace_order_conflicts": True, "confirm_replacement_impact": True,
+              "replacement_reason": "按原流水核对修订号",
+              "expected_revisions": {"2026-07-23": changed["expected_revisions"]["2026-07-23"] - 1}},
+    )
+    assert stale_revision.status_code == 409
+    assert build_dashboard_summary(OrderRecordQueryService().load_business_day_workbook(station, "2026-07-23")).paid_amount == 15
+    assert (previews_dir() / changed["preview_id"]).exists()
     replaced = client.post(
         "/api/smart-import/commit",
         json={"preview_id": changed["preview_id"], "selections": selection,
               "replace_order_conflicts": True, "confirm_replacement_impact": True,
-              "replacement_reason": "已核对原流水"},
+              "replacement_reason": "已核对原流水", "expected_revisions": changed["expected_revisions"]},
     )
     assert replaced.status_code == 200
     assert replaced.json()["replacement_required"] is False
@@ -198,7 +227,8 @@ def test_smart_import_conflict_requires_second_reasoned_confirmation_and_retains
     assert build_dashboard_summary(OrderRecordQueryService().load_business_day_workbook(station, "2026-07-23")).paid_amount == 17
 
 
-def test_smart_import_assigns_boundary_outlier_to_majority_day():
+def test_smart_import_assigns_boundary_outlier_to_majority_day(fixture_clock_and_home):
+    fixture_clock_and_home["today"] = date(2026, 7, 28)
     station = f"多数业务日-{uuid4().hex}"
     provision_station(station)
     preview = client.post(
@@ -223,10 +253,17 @@ def test_smart_import_assigns_boundary_outlier_to_majority_day():
     assert item["business_dates"] == ["2026-07-28"]
     assert item["business_date_counts"] == {"2026-07-27": 1, "2026-07-28": 2}
     assert any("1 条跨界时间记录" in message for message in item["messages"])
+    assert item["handover_hints"][0]["payment_time"] == "2026-07-28 07:59:43"
+    unconfirmed = client.post(
+        "/api/smart-import/commit",
+        json={"preview_id": preview["preview_id"], "selections": [{"file_id": item["id"]}]},
+    )
+    assert unconfirmed.status_code == 422
+    assert OrderRecordQueryService().load_business_day_workbook(station, "2026-07-28") is None
 
     response = client.post(
         "/api/smart-import/commit",
-        json={"preview_id": preview["preview_id"], "selections": [{"file_id": item["id"]}]},
+        json={"preview_id": preview["preview_id"], "selections": [{"file_id": item["id"], "confirm_handover_hints": True}]},
     )
 
     assert response.status_code == 200
@@ -236,7 +273,8 @@ def test_smart_import_assigns_boundary_outlier_to_majority_day():
     assert len(workbook.fuel) == 3
 
 
-def test_smart_import_tie_requires_and_accepts_explicit_order_business_date():
+def test_smart_import_tie_requires_and_accepts_explicit_order_business_date(fixture_clock_and_home):
+    fixture_clock_and_home["today"] = date(2026, 7, 28)
     station = f"并列业务日-{uuid4().hex}"
     provision_station(station)
     content = _order_bytes_with_times(["2026-07-28 07:59:43", "2026-07-28 10:00:00"])
@@ -259,7 +297,7 @@ def test_smart_import_tie_requires_and_accepts_explicit_order_business_date():
         "/api/smart-import/commit",
         json={
             "preview_id": preview["preview_id"],
-            "selections": [{"file_id": item["id"], "order_business_date": "2026-07-28"}],
+            "selections": [{"file_id": item["id"], "order_business_date": "2026-07-28", "confirm_handover_hints": True}],
         },
     )
     assert accepted.status_code == 200
@@ -267,7 +305,8 @@ def test_smart_import_tie_requires_and_accepts_explicit_order_business_date():
     assert len(OrderRecordQueryService().load_business_day_workbook(station, "2026-07-28").fuel) == 2
 
 
-def test_successful_commit_survives_locked_preview_cleanup(monkeypatch):
+def test_successful_commit_survives_locked_preview_cleanup(monkeypatch, fixture_clock_and_home):
+    fixture_clock_and_home["today"] = date(2026, 7, 30)
     import importlib
 
     app_module = importlib.import_module("petrol_station_app.smart_import_workflow_service")
@@ -404,7 +443,8 @@ def test_shift_preview_requires_confirmation_when_report_differs_from_current_bu
     assert accepted.json()["waiting_for_order_dates"] == ["2026-06-25"]
 
 
-def test_smart_import_partial_historical_overlap_skips_duplicate_and_imports_new_file():
+def test_smart_import_partial_historical_overlap_skips_duplicate_and_imports_new_file(fixture_clock_and_home):
+    fixture_clock_and_home["today"] = date(2026, 8, 2)
     station = f"部分重叠-{uuid4().hex}"
     provision_station(station)
     old_content = _order_bytes("2026-08-01")
@@ -452,7 +492,8 @@ def test_smart_import_partial_historical_overlap_skips_duplicate_and_imports_new
     assert OrderRecordQueryService().load_business_day_workbook(station, "2026-08-02") is not None
 
 
-def test_smart_import_all_duplicates_returns_normal_skip_result():
+def test_smart_import_all_duplicates_returns_normal_skip_result(fixture_clock_and_home):
+    fixture_clock_and_home["today"] = date(2026, 8, 3)
     station = f"全部重复-{uuid4().hex}"
     provision_station(station)
     content = _order_bytes("2026-08-03")
@@ -639,6 +680,7 @@ def test_atomic_smart_import_rolls_back_first_file_when_second_file_fails(monkey
     assert [item['kind'] for item in preview['files']] == ['order', 'shift_report']
     def fail(*args, **kwargs):
         raise ValueError('模拟第二份班报保存失败')
+    original_record = ShiftReportImportService.record
     monkeypatch.setattr(ShiftReportImportService, 'record', fail)
     response = client.post('/api/smart-import/commit', json={
         'preview_id': preview['preview_id'], 'selections': [{'file_id': item['id']} for item in preview['files']],
@@ -652,7 +694,7 @@ def test_atomic_smart_import_rolls_back_first_file_when_second_file_fails(monkey
     root, manifest = load_preview(preview['preview_id'])
     assert manifest['station'] == station
     assert root.exists()
-    monkeypatch.undo()
+    monkeypatch.setattr(ShiftReportImportService, 'record', original_record)
     retry = client.post('/api/smart-import/commit', json={
         'preview_id': preview['preview_id'], 'selections': [{'file_id': item['id']} for item in preview['files']],
     })
