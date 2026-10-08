@@ -2,7 +2,7 @@
 
 from __future__ import annotations
 
-from datetime import datetime
+from datetime import date, datetime
 
 from .analytics_query_service import V2_SEGMENTS, V2_SORT_KEYS, AnalyticsQueryService
 from .customer_followup_service import CustomerFollowupService
@@ -51,7 +51,8 @@ class CustomerApplicationService:
         output['order_reference'] = True
         output['order_reference_label'] = '原消费订单参考分析；确认泵码财务单独展示'
         try:
-            output['operating_analysis'] = OperatingAnalysisService().overview(station_name, requested or (result.get('data_quality') or {}).get('cutoff'))
+            effective_cutoff = min((result.get('data_quality') or {}).get('cutoff') or requested or date.today().isoformat(), date.today().isoformat())
+            output['operating_analysis'] = OperatingAnalysisService().overview(station_name, effective_cutoff)
         except RevisionConflictError as exc:
             raise CustomerApplicationError(str(exc),409) from exc
         except FinancialValidationError as exc:

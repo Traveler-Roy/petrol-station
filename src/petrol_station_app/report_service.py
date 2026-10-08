@@ -211,7 +211,8 @@ def assemble_report_input(
     shift_input["price_detail_basis_signature"] = price_detail_data.get("basis_signature")
     # 分类明细的前日/累计字段和人工明细的依据签名都依赖同一历史价档事实。
     # 装配必须始终加载：缺历史会让前日/累计失真，也会让未变化的依据被误判为需复核。
-    shift_input["price_tier_history"] = BusinessDayQueryService().fuel_price_tier_history(station)
+    shift_input["price_tier_history"] = [row for row in BusinessDayQueryService().fuel_price_tier_history(station)
+                                       if row["business_date"] <= business_date]
     shift_input["supplement_requirements"] = requirements
     shift_input["business_date"] = business_date
     shift_input["report_mode"] = mode

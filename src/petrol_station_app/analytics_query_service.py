@@ -81,9 +81,9 @@ class AnalyticsQueryService:
             latest = max((item["business_date"] for item in usable_meta), default=None)
             requested_cutoff = latest or date.today().isoformat()
         latest_available = max((item["business_date"] for item in usable_meta), default=None)
-        effective_cutoff = min(requested_cutoff, latest_available) if latest_available else requested_cutoff
+        effective_cutoff = min(requested_cutoff, latest_available or requested_cutoff, date.today().isoformat())
 
-        metrics = CustomerMetricsService().daily_metrics(station, cutoff=requested_cutoff)
+        metrics = CustomerMetricsService().daily_metrics(station, cutoff=effective_cutoff)
         identities = {(row['latest_phone'], row['customer_id']): row for row in metrics}
         def identity_key(row):
             identity = identities.get((identity_text(row.get('手机号')), identity_text(row.get('客户子编号'))))
@@ -92,7 +92,7 @@ class AnalyticsQueryService:
             return identity['customer_key']
         order_days: list[tuple[str, Any]] = []
         for item in usable_meta:
-            if item["business_date"] > requested_cutoff:
+            if item["business_date"] > effective_cutoff:
                 continue
             workbook = OrderRecordQueryService().load_business_day_workbook(station, item["business_date"])
             if workbook is not None:

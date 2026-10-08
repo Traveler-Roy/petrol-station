@@ -188,6 +188,31 @@ def test_same_display_label_keeps_distinct_stable_channel_columns():
     assert Decimal(cell['value'])==1
 
 
+def test_dynamic_channel_never_duplicates_reserved_non_channel_headers():
+    value=report_input()
+    view=value['confirmed_financial']
+    view['channels'].append({'channel_id':'bonus-source','label':'充值返利','kind':'receipt','display_order':5,'active':True,'keywords':[]})
+    model=build_payment_model(workbook(),value)
+    headers=model['customer_block']['headers']
+    assert len(headers)==len(set(headers))
+    assert headers.count('充值返利')==1
+    assert '充值返利 [bonus-source]' in headers
+
+
+def test_document_confirmation_is_independent_of_projection_format():
+    value=report_input()
+    for builder in (build_payment_model,build_sales_model,build_handover_model):
+        assert builder(workbook(),value)['meta']['document_confirmed']
+    view=value['confirmed_financial']
+    view['data']['confirmed']=False
+    view['settlement']=calculate_settlement(view['data'],view['refunds'],{c['channel_id']:c for c in view['channels']},order_count=1)
+    for builder in (build_payment_model,build_sales_model,build_handover_model):
+        meta=builder(workbook(),value)['meta']
+        assert meta['financial_confirmed']  # identifies the shared projection format
+        assert meta['document_confirmed'] is False
+        assert meta['reference_only']
+
+
 def test_rule_labels_follow_actual_main_models_even_when_global_rule_is_enabled(tmp_path, monkeypatch):
     from petrol_station_app import financial_rules
     from petrol_station_app.financial_snapshot_model import financial_snapshot_model

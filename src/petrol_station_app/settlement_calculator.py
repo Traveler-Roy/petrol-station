@@ -55,6 +55,16 @@ def canonical_facts(data):
                 item[field] = decimal_text(row.get(field), f'{group}第{index+1}行{field}', optional=True)
             result[group].append(item)
     result['discount_amount'] = decimal_text(data.get('discount_amount'), '明确优惠金额', optional=True)
+    result['recharge_bonus_total'] = decimal_text(data.get('recharge_bonus_total'), '来源充值赠金合计', optional=True)
+    result['recharge_bonus_source'] = str(data.get('recharge_bonus_source') or '').strip()
+    if result['recharge_bonus_total'] is not None and not result['recharge_bonus_source']:
+        raise FinancialValidationError('充值赠金合计必须填写独立来源，不能推定资金渠道。')
+    bonuses = [row.get('recharge_bonus') for row in result['settlements']]
+    if result['recharge_bonus_total'] is not None and bonuses:
+        supplied = sum((Decimal(value) for value in bonuses if value is not None), Decimal(0))
+        aggregate = Decimal(result['recharge_bonus_total'])
+        if supplied > aggregate or (all(value is not None for value in bonuses) and supplied != aggregate):
+            raise FinancialValidationError('充值赠金来源合计与渠道赠金明细不一致；不能重复相加。')
     result['discount_source'] = str(data.get('discount_source') or '').strip()
     if result['discount_amount'] is not None and not result['discount_source']:
         raise FinancialValidationError('优惠金额必须有明确来源；不能将待核对余额归入优惠。')
@@ -112,13 +122,16 @@ def _calculate(facts, refunds, channels, order_count):
     return_by_oil = {}
     for row in pumps:
         oil = row['oil']
+        for field, grouped in (('gross_liters', gross_by_oil), ('returned_liters', return_by_oil)):
+            if row.get(field) is None:
+                grouped[oil] = None
+            elif oil not in grouped or grouped[oil] is not None:
+                grouped[oil] = grouped.get(oil, Decimal(0)) + Decimal(row[field])
         if row.get('gross_liters') is None or row.get('returned_liters') is None:
             absent('pump_or_return_missing', '缺少有效确认泵码或回罐量。', oil=oil)
             volume_by_oil[oil] = None
             continue
         net = Decimal(row['gross_liters']) - Decimal(row['returned_liters'])
-        gross_by_oil[oil] = gross_by_oil.get(oil, Decimal(0)) + Decimal(row['gross_liters'])
-        return_by_oil[oil] = return_by_oil.get(oil, Decimal(0)) + Decimal(row['returned_liters'])
         if net < 0:
             absent('returned_exceeds_gross', '回罐量超过泵码毛走字。', oil=oil)
             volume_by_oil[oil] = None
@@ -155,6 +168,7 @@ def _calculate(facts, refunds, channels, order_count):
     receivable = sum((Decimal(v) for v in tier_amounts), Decimal(0)) if not bad_prices else None
     totals = {key: Decimal(0) for key in ('fuel_sales', 'non_oil_sales', 'recharge_principal', 'recharge_bonus', 'member_consumption', 'cash_sales')}
     complete_payments = bool(settlements)
+    complete_bonuses = bool(settlements)
     if not settlements:
         absent('received_missing', '缺少已确认实收渠道明细。')
     seen = set()
@@ -167,11 +181,15 @@ def _calculate(facts, refunds, channels, order_count):
         if not channel or channel['kind'] == 'other':
             absent('channel_unresolved', '未知渠道需核对。', channel_id=row['channel_id'])
             complete_payments = False
-        if any(row.get(field) is None for field in ('fuel_sales', 'non_oil_sales', 'recharge_principal', 'recharge_bonus')):
+        if row.get('recharge_bonus') is None:
+            complete_bonuses = False
+        else:
+            totals['recharge_bonus'] += Decimal(row['recharge_bonus'])
+        if any(row.get(field) is None for field in ('fuel_sales', 'non_oil_sales', 'recharge_principal')):
             absent('received_component_missing', '实收必要分项缺失，合计不完整。', channel_id=row['channel_id'])
             complete_payments = False
             continue
-        for field in ('fuel_sales', 'non_oil_sales', 'recharge_principal', 'recharge_bonus'):
+        for field in ('fuel_sales', 'non_oil_sales', 'recharge_principal'):
             totals[field] += Decimal(row[field])
         consumed = Decimal(row['fuel_sales']) + Decimal(row['non_oil_sales'])
         if channel and channel['kind'] == 'member':
@@ -182,6 +200,10 @@ def _calculate(facts, refunds, channels, order_count):
         else:
             totals['cash_sales'] += consumed
     refund_total = Decimal(0)
+    bonus_total = Decimal(data['recharge_bonus_total']) if data.get('recharge_bonus_total') is not None else totals['recharge_bonus'] if complete_bonuses else None
+    bonus_source = data.get('recharge_bonus_source') or '确认渠道充值赠金明细'
+    if bonus_total is None:
+        warnings.append({'code':'recharge_bonus_pending', 'message':'充值赠金缺少完整明细或有来源合计，保持待录入，不计资金收入。'})
     complete_refunds = True
     for event in refunds:
         if event.get('status') != 'confirmed' or event.get('amount') is None or not event.get('refunded_at') or not channels.get(event.get('channel_id')) or channels[event['channel_id']]['kind'] != 'receipt':
@@ -230,7 +252,7 @@ def _calculate(facts, refunds, channels, order_count):
             'sales_settlement': cell(totals['fuel_sales'] + totals['non_oil_sales'] if complete_payments else None, '确认油品及非油品销售结算'),
             'member_consumption': cell(totals['member_consumption'] if complete_payments else None, '会员卡消费'),
             'recharge_principal': cell(totals['recharge_principal'] if complete_payments else None, '充值本金'),
-            'recharge_bonus': cell(totals['recharge_bonus'] if complete_payments else None, '充值赠金'),
+            'recharge_bonus': cell(bonus_total, bonus_source),
             'actual_refunds': cell(refund_total if complete_refunds else None, '当日实际资金退款事件'),
             'net_cash_inflow': cell(totals['cash_sales'] + totals['recharge_principal'] - refund_total if complete_payments and complete_refunds else None, '资金渠道销售＋充值本金－当日实际退款'),
             'discount': cell(discount, data.get('discount_source', '')),
@@ -245,8 +267,8 @@ def _calculate(facts, refunds, channels, order_count):
         'channel_metrics': channel_metrics,
         'oil_metrics': {oil: {
             'net_liters': format(volume_by_oil[oil], 'f') if confirmed and volume_by_oil.get(oil) is not None else None,
-            'gross_liters': format(gross_by_oil[oil], 'f') if confirmed and volume_by_oil.get(oil) is not None else None,
-            'returned_liters': format(return_by_oil[oil], 'f') if confirmed and volume_by_oil.get(oil) is not None else None,
+            'gross_liters': format(gross_by_oil[oil], 'f') if confirmed and gross_by_oil.get(oil) is not None else None,
+            'returned_liters': format(return_by_oil[oil], 'f') if confirmed and return_by_oil.get(oil) is not None else None,
             'fuel_receivable': money(receivable_by_oil[oil]) if confirmed and oil not in invalid_price_oils and oil in receivable_by_oil else None,
         } for oil in sorted(volume_by_oil)},
     }

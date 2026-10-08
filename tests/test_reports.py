@@ -703,6 +703,7 @@ def test_quick_detail_previous_only_tier_stays_without_rolling_forward(tmp_path,
     assert abs(detail.cell(prev_row, 6).value - -50.0) < 0.01
 
     station = "测试档位站-历史"
+    monkeypatch.setattr(BusinessDatePolicy, '__init__', lambda self, today=None: setattr(self, 'today', today or (lambda: date(2030, 2, 10))))
     previous_workbook = load_order_workbook(FIXTURES / "order_details.xlsx")
     OrderImportWorkflowService().record("prev.xlsx", "tier-history-prev-1", tmp_path / "prev.xlsx", {"2030-02-09": previous_workbook}, station)
 

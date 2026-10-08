@@ -515,7 +515,7 @@ class BusinessDayApplicationService:
             "shift_report_revision": RevisionService().object_revision(station_name, business_date, "shift_report"),
             "handover_matching_hints": order_workbook_handover_hints(workbook,
                 StationSettingsService().get_for_station(station_name)["business_day_boundary"],
-                [str((shift_report or shift or {}).get(key) or "") for key in ("shift_start", "shift_end")]),
+                [str((shift_report or saved or {}).get(key) or "") for key in ("shift_start", "shift_end")]),
             "shift_report_mode": state["shift_report_mode"],
             "supplements": supplements,
             "supplement_requirements": requirements,

@@ -81,6 +81,49 @@ def test_unknown_discount_and_unexplained_balance_are_separate():
     assert {'discount_type_pending','unexplained_balance'} <= {row['code'] for row in result['warnings']}
 
 
+def test_missing_return_retains_known_gross_without_claiming_net_or_receivable():
+    data = facts()
+    data['pumps'][0]['returned_liters'] = None
+    result = calculate(data)
+    assert not result['can_generate']
+    assert result['oil_metrics']['92#']['gross_liters'] == '2.010'
+    assert result['oil_metrics']['92#']['returned_liters'] is None
+    assert result['oil_metrics']['92#']['net_liters'] is None
+    assert result['metrics']['fuel_receivable']['missing']
+    data['pumps'].append({'oil':'92#','gross_liters':None,'returned_liters':'0'})
+    assert calculate(data)['oil_metrics']['92#']['gross_liters'] is None
+
+
+def test_source_bonus_total_is_not_allocated_to_cash_and_never_added_twice():
+    data = facts()
+    for row in data['settlements']:
+        row['recharge_bonus'] = None
+    data.update(recharge_bonus_total='20', recharge_bonus_source='来源日合计赠金')
+    result = calculate(canonical_facts(data))
+    assert result['can_generate']
+    assert result['metrics']['recharge_bonus']['value'] == '20.00'
+    assert result['metrics']['recharge_bonus']['source'] == '来源日合计赠金'
+    assert result['channel_metrics']['cash']['recharge_bonus']['missing']
+    assert result['metrics']['net_cash_inflow']['value'] == '104.02'
+    data['settlements'][0]['recharge_bonus'] = '20'
+    data['settlements'][1]['recharge_bonus'] = '0'
+    assert calculate(canonical_facts(data))['metrics']['recharge_bonus']['value'] == '20.00'
+    data['recharge_bonus_total'] = '19'
+    with pytest.raises(FinancialValidationError, match='不一致'):
+        canonical_facts(data)
+
+
+def test_missing_bonus_does_not_replace_it_with_zero_or_block_actual_funds():
+    data = facts()
+    data['settlements'][0]['recharge_bonus'] = None
+    result = calculate(data)
+    assert result['can_generate']
+    assert result['metrics']['recharge_bonus']['missing']
+    assert result['metrics']['sales_settlement']['value'] == '7.02'
+    assert result['metrics']['net_cash_inflow']['value'] == '104.02'
+    assert 'recharge_bonus_pending' in {row['code'] for row in result['warnings']}
+
+
 def test_sourced_discount_items_are_classified_without_counting_summary_again():
     data=facts()
     data.update(discount_amount=None,discount_source='',discount_items=[
