@@ -177,7 +177,7 @@ class ShiftReportImportService:
                     station_name,
                     business_date,
                     "shift_report",
-                    "current",
+                    str(replaced["id"]),
                     "superseded",
                     shift_report_from_row(replaced, business_date),
                     source_id=str(replaced["id"]),
@@ -211,6 +211,22 @@ class ShiftReportImportService:
             revision = self.revisions.bump_in_connection(connection, station_name, business_date, "shift_report")
             repository.mark_available(business_day_id, created_at)
             repository.invalidate_reports(station_name, business_date)
+            imported_fact = {
+                "filename": filename,
+                "file_hash": file_hash,
+                "stored_path": stored_relative_path,
+                "shift_date": report.shift_date,
+                "shift_label": report.shift_label,
+                "guns": report.guns,
+                "gun_total": report.gun_total,
+                "oils": report.oils,
+                "oil_total": report.oil_total,
+                "tanks": report.tanks,
+                "tank_total": report.tank_total,
+                "finance": report.finance,
+                "finance_total": report.finance_total,
+                "warnings": list(report.warnings),
+            }
             self.revisions.append_fact_in_connection(
                 connection,
                 station_name,
@@ -218,22 +234,8 @@ class ShiftReportImportService:
                 "shift_report",
                 "current",
                 "replacement_imported" if replaced else "imported",
-                {
-                    "filename": filename,
-                    "file_hash": file_hash,
-                    "stored_path": stored_relative_path,
-                    "shift_date": report.shift_date,
-                    "shift_label": report.shift_label,
-                    "guns": report.guns,
-                    "gun_total": report.gun_total,
-                    "oils": report.oils,
-                    "oil_total": report.oil_total,
-                    "tanks": report.tanks,
-                    "tank_total": report.tank_total,
-                    "finance": report.finance,
-                    "finance_total": report.finance_total,
-                    "warnings": list(report.warnings),
-                },
+                {**imported_fact, "before": shift_report_from_row(replaced, business_date) if replaced else None,
+                 "after": imported_fact},
                 source_id=import_id, reason=reason, revision=revision,
             )
             if replaced:
