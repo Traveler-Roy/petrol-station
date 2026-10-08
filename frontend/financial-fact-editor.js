@@ -12,6 +12,7 @@ export const FinancialFactEditor = {
     financeDirty() { return Boolean(this.baseline && (JSON.stringify(this.document) !== this.baseline || this.reason.trim())); },
     dirty() { return this.financeDirty || this.dirtyRefunds.length > 0; },
     dirtyRefunds() { return this.pendingRefunds.filter(row => Object.values(this.refundDrafts[row.evidence_key] || {}).some(value => value !== '')); },
+    savedConfirmed() { return Boolean(this.baseline && JSON.parse(this.baseline).confirmed); },
     readOnly() { return this.permissions?.can_modify === false; },
     availableChannels() { return this.channels.filter(row => row.active || this.document.settlements.some(item => item.channel_id === row.channel_id)); },
   },
@@ -46,25 +47,35 @@ export const FinancialFactEditor = {
         if (scope === this.scope()) this.permissions = response;
       } catch { /* A subsequent save always checks the server policy again. */ }
     },
-    async load() {
-      if (!this.businessDate || !this.stationName) return;
+    async load(preserveDrafts = false) {
+      if (this.busy || !this.businessDate || !this.stationName) return;
       if (this.staged) { this.document=empty(); this.baseline=JSON.stringify(this.document); this.channels=this.stagedChannels || []; this.permissions=null; this.emitStaged(); return; }
       const epoch = ++this.epoch, scope = this.scope();
       this.busy = true; this.error = '';
       try {
         const response = await api.request(`/api/business-days/${encodeURIComponent(this.businessDate)}/financial-facts`, { stationName: this.stationName });
         if (epoch !== this.epoch || scope !== this.scope()) return;
-        this.document = copy(response.data || empty()); this.document.discount_items ||= []; this.baseline = JSON.stringify(this.document);
-        this.revision = response.revision; this.channels = response.channels;
-        this.setPendingRefunds(response.pending_refunds || []);
-        this.permissions = response.mutation_permissions; this.settlement = response.settlement; this.reason = '';
+        const keepFinance = preserveDrafts && this.financeDirty;
+        if (!keepFinance) {
+          this.document = copy(response.data || empty()); this.document.discount_items ||= []; this.baseline = JSON.stringify(this.document);
+          this.revision = response.revision; this.reason = '';
+        }
+        this.channels = response.channels;
+        this.setPendingRefunds(response.pending_refunds || [], preserveDrafts);
+        this.permissions = response.mutation_permissions; this.settlement = response.settlement;
+        if (preserveDrafts) this.notice = this.dirty ? '复算与来源已刷新；未保存草稿及原修订号已保留。若存在修订冲突，请核对后重新读取并处理草稿。' : '复算与来源已刷新。';
       } catch (error) { if (epoch === this.epoch) this.error = error.message; }
       finally { if (epoch === this.epoch) this.busy = false; }
     },
+    refresh() { return this.load(true); },
+    async reloadDrafts() { if (!this.busy && await this.guard()) await this.load(); },
     toggle(event) { this.open = event.target.open; if (this.open && !this.baseline) this.load(); },
-    setPendingRefunds(items) {
-      this.pendingRefunds=items;
-      this.refundDrafts=Object.fromEntries(items.map(row => [row.evidence_key,{business_date:'',refunded_at:'',amount:'',channel_id:'',reason:''}]));
+    setPendingRefunds(items, preserveDrafts = false) {
+      const kept = new Map((preserveDrafts ? this.dirtyRefunds : []).map(row => [row.evidence_key, row]));
+      const previousDrafts = this.refundDrafts;
+      this.pendingRefunds = items.map(row => kept.get(row.evidence_key) || row);
+      for (const [key, row] of kept) if (!items.some(item => item.evidence_key === key)) this.pendingRefunds.push(row);
+      this.refundDrafts=Object.fromEntries(this.pendingRefunds.map(row => [row.evidence_key, kept.has(row.evidence_key) ? previousDrafts[row.evidence_key] : {business_date:'',refunded_at:'',amount:'',channel_id:'',reason:''}]));
     },
     async saveRefund(row) {
       if (this.busy) return false;
@@ -81,7 +92,7 @@ export const FinancialFactEditor = {
         try {
           const updated=await api.request(`/api/business-days/${encodeURIComponent(this.businessDate)}/financial-facts`,{stationName:this.stationName});
           if (scope===this.scope() && epoch===this.epoch) this.settlement=updated.settlement;
-        } catch { if (scope===this.scope() && epoch===this.epoch) this.notice+='复算显示未刷新，请重新打开查看。'; }
+        } catch { if (scope===this.scope() && epoch===this.epoch) this.notice+='复算显示未刷新，请点击“刷新复算与来源”。'; }
         return true;
       } catch(error) { if (scope===this.scope() && epoch===this.epoch) this.error=error.message; return false; }
       finally { if (epoch===this.epoch) this.busy=false; }
@@ -130,6 +141,7 @@ export const FinancialFactEditor = {
     <p v-if="staged">首次历史导入：本页资料将随本批确认一并保存。确认前不落库；保存后该历史日期只读。</p>
     <p v-if="readOnly" role="status">该日期只读；允许修改 {{ permissions.allowed_from }} 至 {{ permissions.allowed_to }}。</p>
     <p v-if="error" role="alert">{{ error }}</p><p v-if="notice" role="status">{{ notice }}</p>
+    <div v-if="baseline && !staged"><button type="button" :disabled="busy" @click="refresh">刷新复算与来源</button> <button v-if="dirty" type="button" :disabled="busy" @click="reloadDrafts">重新读取并处理草稿</button><p role="status">已保存财务事实：{{ savedConfirmed ? '已确认' : '未确认' }}{{ financeDirty ? '；本页有未保存修改' : '' }}。</p></div>
     <form v-if="baseline" @submit.prevent="save">
       <fieldset :disabled="busy || readOnly">
         <label>资料来源<input v-model="document.source" maxlength="500" placeholder="已核对班报、挂牌记录、收款凭证" /></label>
@@ -151,7 +163,7 @@ export const FinancialFactEditor = {
             <tr v-for="(row,index) in document.discount_items" :key="index"><td><input v-model="row.source_key" aria-label="优惠凭证编号" /></td><td><select v-model="row.kind" aria-label="优惠分类"><option value="unclassified">优惠类型待确认</option><option value="platform">平台优惠</option><option value="member">会员优惠</option><option value="other">其他明确优惠</option></select></td><td><input v-model="row.amount" inputmode="decimal" aria-label="优惠金额" /></td><td><input v-model="row.source" aria-label="优惠来源依据" /></td><td><input v-model="row.coverage_key" aria-label="优惠覆盖范围" placeholder="同一订单或同一汇总范围" /></td><td><select v-model="row.level" aria-label="优惠层级"><option value="detail">明细</option><option value="summary">汇总</option></select></td><td><button type="button" @click="removeDiscount(index)">删除</button></td></tr>
           </tbody></table></div><button type="button" @click="add('discount_items')">新增来源优惠项目</button>
         </details>
-        <label class="financial-confirm"><input type="checkbox" v-model="document.confirmed" />已核对上述资料，确认作为财务事实</label>
+        <label class="financial-confirm"><input type="checkbox" v-model="document.confirmed" />本次草稿：已核对上述资料，保存后确认作为财务事实</label>
         <label>确认或修订原因<input v-model="reason" maxlength="500" /></label>
         <button v-if="!staged" class="primary" type="submit">保存财务事实</button>
       </fieldset>

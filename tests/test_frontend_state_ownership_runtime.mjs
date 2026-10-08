@@ -31,6 +31,7 @@ test("confirmer draft survives same-day refresh but clears when the business day
 function importFixture() {
   const events = [];
   const context = {
+    FinancialFactEditor: {},
     CustomEvent: class CustomEvent {
       constructor(type, options) { this.type = type; this.detail = options?.detail; }
     },
@@ -55,13 +56,13 @@ test("smart-import preview owner rejects stale station sessions and keeps select
   assert.equal(owner.completePreview({ preview_id: "old" }, "甲站", first), false, "old upload response must not reopen a preview after changing scope");
   assert.equal(owner.completePreview({ preview_id: "new" }, "乙站", replacement), true);
   owner.render([
-    { id: "file-1", checked: true, needsBusinessDate: true, orderBusinessDate: "2026-09-21", requiresRowExclusion: true, excludeInvalidRowsConfirmed: true },
+    { id: "file-1", checked: true, needsBusinessDate: true, orderBusinessDate: "2026-09-21", requiresRowExclusion: true, excludeInvalidRowsConfirmed: true, handoverHintsConfirmed: true },
     { id: "file-2", checked: false, needsBusinessDate: false },
   ]);
 
   assert.deepEqual(JSON.parse(JSON.stringify(owner.getSelections())), [
-    { file_id: "file-1", selected: true, order_business_date: "2026-09-21", confirm_exclude_invalid_rows: true },
-    { file_id: "file-2", selected: false, order_business_date: null, confirm_exclude_invalid_rows: false },
+    { file_id: "file-1", selected: true, order_business_date: "2026-09-21", confirm_exclude_invalid_rows: true, confirm_handover_hints: true },
+    { file_id: "file-2", selected: false, order_business_date: null, confirm_exclude_invalid_rows: false, confirm_handover_hints: false },
   ]);
   assert.equal(owner.startCommit("甲站"), null, "a preview is never committable from another station");
   const commit = owner.startCommit("乙站");

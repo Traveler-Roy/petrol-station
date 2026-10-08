@@ -395,7 +395,7 @@ test("并发班报确认入口共享同一动作锁，且只发送一次 POST", 
   const posts = [];
   const context = {
     activeBusinessDate: "2026-06-25",
-    latestBusinessDayPayload: { business_date: "2026-06-25" },
+    latestBusinessDayPayload: { business_date: "2026-06-25", shift_report_revision: 4 },
     stationSettings: { active_station: "甲站" },
     stationSwitchEpoch: 0,
     dayRequestEpoch: 0,
@@ -406,7 +406,7 @@ test("并发班报确认入口共享同一动作锁，且只发送一次 POST", 
       resolutionCalls += 1;
       return new Promise((resolve) => { resolvePriceDetail = resolve; });
     },
-    window: { PetrolAppBridge: { openTodayPriceDetail: async () => {} } },
+    window: { prompt: () => "核对班报来源后确认", PetrolAppBridge: { openTodayPriceDetail: async () => {} } },
     fetchJson: async (url, options) => { posts.push({ url, options }); return { confirmed_by: "值班员" }; },
     setMessage() {},
     showToast() {},
@@ -427,7 +427,17 @@ test("并发班报确认入口共享同一动作锁，且只发送一次 POST", 
   await Promise.all([first, second]);
   assert.equal(posts.length, 1);
   assert.match(posts[0].url, /2026-06-25\/confirm-shift-report$/);
+  assert.equal(JSON.parse(posts[0].options.body).reason, "核对班报来源后确认");
+  assert.equal(JSON.parse(posts[0].options.body).expected_revision, 4);
   assert.equal(context.pendingActions[button.id], false);
+  for (const emptyReason of [null, "", "   "]) {
+    context.window.prompt = () => emptyReason;
+    const cancelled = context.confirm(button);
+    resolvePriceDetail("later");
+    await cancelled;
+    assert.equal(posts.length, 1, "cancelled or blank reasons must never send a confirmation write");
+    assert.equal(context.pendingActions[button.id], false);
+  }
 });
 
 test("班报确认 POST 发出后切站/切日，晚到响应不改写当前界面", async () => {
@@ -455,7 +465,7 @@ test("班报确认 POST 发出后切站/切日，晚到响应不改写当前界�
     shiftConfirmedBy: {}, pendingActions: {}, confirmedByDraft: "值班员",
     el: () => ({ value: "值班员" }),
     requestTodayPriceDetailResolution: () => new Promise((resolve) => { resolvePriceDetail = resolve; }),
-    window: { PetrolAppBridge: { openTodayPriceDetail: async () => {} } },
+    window: { prompt: () => "核对当前班报", PetrolAppBridge: { openTodayPriceDetail: async () => {} } },
     fetchJson: (url, options) => {
       posts.push({ url, options });
       signalPostStarted();

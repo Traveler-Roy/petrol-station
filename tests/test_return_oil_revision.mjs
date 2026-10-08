@@ -106,6 +106,7 @@ function buildHarness() {
     load: async (date, revision) => {
       server.revisions[date] = revision;
       await instance.loadPreview(date);
+      instance.revisionReason.value = "本次核对油罐与回罐原始凭证";
     },
   };
 }
@@ -121,6 +122,7 @@ test("same-day refresh cannot overwrite the in-flight revision and duplicate sav
   assert.equal(h.instance.busy.value, true);
   assert.equal(h.puts.length, 1);
   assert.equal(h.puts[0].body.expected_revision, 5);
+  assert.equal(h.puts[0].body.payload.reason, "本次核对油罐与回罐原始凭证");
 
   // 保存飞行中，同业务日刷新被丢弃：修订基础保持 5，保存态不被解锁。
   h.server.revisions[dayA] = 99;
@@ -141,6 +143,21 @@ test("same-day refresh cannot overwrite the in-flight revision and duplicate sav
   assert.equal(h.instance.shiftRevision.value, 6);
   assert.equal(h.instance.busy.value, false);
   assert.equal(h.instance.error.value, "");
+  assert.equal(h.instance.revisionReason.value, "", "a successful save must not reuse the previous reason");
+});
+
+test("saved tank and return-oil data reject empty reasons without sending a write", async () => {
+  const h = buildHarness();
+  await h.load(dayA, 5);
+  h.instance.revisionReason.value = " ";
+  await h.instance.saveTankReadings();
+  assert.equal(h.puts.length, 0);
+  assert.match(h.instance.error.value, /必须填写本次修改原因/);
+  await h.instance.saveHandoverRequirement("return_oil");
+  assert.equal(h.puts.length, 0);
+  assert.match(h.instance.error.value, /必须填写本次修改原因/);
+  assert.equal(h.instance.shiftRevision.value, 5);
+  assert.equal(h.instance.busy.value, false);
 });
 
 test("a late save from day A cannot pollute day B", async () => {
@@ -219,6 +236,7 @@ test("409 keeps the server message, preserves revision, and allows retry after r
   assert.equal(h.puts.length, 1);
   assert.equal(h.puts[0].body.expected_revision, 5);
   assert.equal(h.puts[0].url, `/api/business-days/${dayA}/supplements/return_oil`);
+  assert.equal(h.puts[0].body.reason, "本次核对油罐与回罐原始凭证");
 
   h.puts[0].reject(Object.assign(new Error("记录已被其他会话修改"), { status: 409 }));
   await save;
