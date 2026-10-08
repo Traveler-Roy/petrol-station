@@ -133,6 +133,17 @@ class FinancialFactRepository:
     def order_count(self, day_id):
         return self.connection.execute('SELECT COUNT(*) FROM order_records WHERE business_day_id=?', (day_id,)).fetchone()[0]
 
+    def fuel_orders(self, day_id):
+        return [json.loads(row[0]) for row in self.connection.execute(
+            "SELECT payload_json FROM order_records WHERE business_day_id=? AND order_type='fuel'", (day_id,))]
+
+    def financial_days(self, station, cutoff):
+        return [row[0] for row in self.connection.execute('''SELECT DISTINCT d.business_date
+            FROM business_days d WHERE d.station_name=? AND d.business_date<=?
+            AND (EXISTS(SELECT 1 FROM order_records r WHERE r.business_day_id=d.id)
+                 OR EXISTS(SELECT 1 FROM financial_day_facts f WHERE f.business_day_id=d.id))
+            ORDER BY d.business_date''', (station, cutoff))]
+
     def refunds(self, day_id):
         return [dict(row) for row in self.connection.execute('SELECT * FROM refund_events WHERE business_day_id=? ORDER BY event_key', (day_id,))]
 

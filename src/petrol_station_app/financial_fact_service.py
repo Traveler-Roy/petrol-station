@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+from decimal import Decimal, InvalidOperation
 import re
 from uuid import uuid4
 
@@ -15,6 +16,9 @@ from .revision_service import RevisionConflictError, RevisionService
 from .settlement_calculator import FinancialValidationError, calculate_settlement, canonical_facts, decimal_text
 from .station_settings_service import StationSettingsService
 from .station_write_service import begin_station_write
+from .order_status import is_effective_fuel_payload
+from .analytics import normalize_oil_name
+from .refund_import_repository import RefundImportRepository
 
 
 class FinancialFactService:
@@ -47,8 +51,40 @@ class FinancialFactService:
             channels = repo.channels(station)
             refunds = repo.refunds(day_id)
             calculated = calculate_settlement(facts['data'], refunds, {r['channel_id']:r for r in channels}, order_count=repo.order_count(day_id))
+            order_volumes, incomplete_oils = {}, set()
+            for order in repo.fuel_orders(day_id):
+                if not is_effective_fuel_payload(order):
+                    continue
+                oil = normalize_oil_name(order.get('油号'))
+                try:
+                    quantity = Decimal(str(order.get('油量(升)')))
+                    if not quantity.is_finite() or quantity < 0:
+                        raise InvalidOperation
+                    order_volumes[oil] = order_volumes.get(oil, Decimal(0)) + quantity
+                except InvalidOperation:
+                    incomplete_oils.add(oil)
+            comparison = []
+            for oil in sorted(set(order_volumes) | set(calculated['oil_metrics']) | incomplete_oils):
+                pump = calculated['oil_metrics'].get(oil, {}).get('net_liters')
+                orders = order_volumes.get(oil) if oil not in incomplete_oils else None
+                delta = Decimal(pump) - orders if pump is not None and orders is not None else None
+                comparison.append({'oil': oil, 'pump_net_liters': pump,
+                    'order_liters': format(orders, 'f') if orders is not None else None,
+                    'difference_liters': format(delta, 'f') if delta is not None else None,
+                    'risk': abs(delta) > Decimal(1) if delta is not None else None,
+                    'source': '已确认泵码净量与原消费订单量并列核对'})
+                if delta is not None and abs(delta) > Decimal(1):
+                    calculated['warnings'].append({'code':'order_pump_difference', 'oil':oil,
+                        'message': f'{oil}订单与泵码净销量差异超过1L，请核对。', 'difference_liters':format(delta, 'f')})
+            calculated['order_comparison'] = comparison
+            pending_refunds = RefundImportRepository(connection).pending(station)
+            if pending_refunds:
+                calculated['warnings'].append({'code':'undated_refund_evidence',
+                    'message':'存在退款来源待补录，尚未归日或扣减资金，请核对实际退款时间、金额和渠道。',
+                    'count':len(pending_refunds)})
             source_revision = repo.source_revision()
         return {'station_name':station, 'business_date':day, **facts, 'channels':channels, 'refunds':refunds,
+                'pending_refunds':pending_refunds,
                 'mutation_permissions':BusinessDatePolicy().permissions(day), 'settlement':calculated,
                 'source_revision':source_revision}
 

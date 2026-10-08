@@ -68,7 +68,7 @@ def _block(title: str, headers: list[str], rows: list[list[dict[str, Any]]], tot
     return {"title": title, "headers": headers, "rows": rows, **({"total_row": total_row} if total_row else {})}
 
 
-def build_payment_model(order_workbook: OrderWorkbook, shift_input: dict[str, Any]) -> dict[str, Any]:
+def _build_legacy_payment_model(order_workbook: OrderWorkbook, shift_input: dict[str, Any]) -> dict[str, Any]:
     """Build the payment-detail model from the same helpers as the xlsx writer."""
     recharge = recharge_totals(order_workbook)
     summary = build_dashboard_summary(order_workbook)
@@ -251,7 +251,7 @@ def build_payment_model(order_workbook: OrderWorkbook, shift_input: dict[str, An
     }
 
 
-def build_sales_model(order_workbook: OrderWorkbook, shift_input: dict[str, Any]) -> dict[str, Any]:
+def _build_legacy_sales_model(order_workbook: OrderWorkbook, shift_input: dict[str, Any]) -> dict[str, Any]:
     """Build the sales daily summary, caliber comparison and editable price-detail model."""
     freshness = price_detail_freshness(order_workbook, shift_input)
     summary = build_dashboard_summary(order_workbook)
@@ -373,7 +373,7 @@ def build_sales_model(order_workbook: OrderWorkbook, shift_input: dict[str, Any]
     }
 
 
-def build_handover_model(order_workbook: OrderWorkbook, shift_input: dict[str, Any]) -> dict[str, Any]:
+def _build_legacy_handover_model(order_workbook: OrderWorkbook, shift_input: dict[str, Any]) -> dict[str, Any]:
     """Build oil-gun, classified-sales, entity-tank and reference inventory blocks."""
     shift_report = shift_report_data(shift_input)
     guns = []
@@ -536,3 +536,25 @@ def build_handover_model(order_workbook: OrderWorkbook, shift_input: dict[str, A
             "classified_reference_row_count": len(suggested_rows),
         },
     }
+
+
+def build_payment_model(order_workbook, shift_input):
+    if 'confirmed_financial' in shift_input:
+        from .confirmed_report_models import build_confirmed_payment_model
+        return build_confirmed_payment_model(order_workbook, shift_input)
+    return _build_legacy_payment_model(order_workbook, shift_input)
+
+
+def build_sales_model(order_workbook, shift_input):
+    if 'confirmed_financial' in shift_input:
+        from .confirmed_report_models import build_confirmed_sales_model
+        return build_confirmed_sales_model(order_workbook, shift_input)
+    return _build_legacy_sales_model(order_workbook, shift_input)
+
+
+def build_handover_model(order_workbook, shift_input):
+    legacy = _build_legacy_handover_model(order_workbook, shift_input)
+    if 'confirmed_financial' in shift_input:
+        from .confirmed_report_models import apply_confirmed_handover_model
+        return apply_confirmed_handover_model(legacy, shift_input)
+    return legacy

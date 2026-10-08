@@ -10,7 +10,7 @@ from openpyxl.utils import get_column_letter
 from .analytics import normalize_oil_name
 from .models import OrderWorkbook
 from .shift import calculate_tank_rows
-from .report_models import build_payment_model, build_sales_model
+from .report_models import build_payment_model, build_sales_model, build_handover_model
 from . import report_calculations as calculations
 from . import excel_renderer
 from .excel_renderer import (
@@ -549,6 +549,8 @@ def _write_shift_report(order_workbook: OrderWorkbook, shift_input: dict[str, An
 
 def generate_reports(order_workbook: OrderWorkbook, shift_input: dict[str, Any], output_dir: str | Path) -> dict[str, Path]:
     target_dir = Path(output_dir)
+    if 'confirmed_financial' in shift_input:
+        return _write_confirmed_reports(order_workbook, shift_input, target_dir)
     generated = {
         "sales_daily": _write_sales_report(order_workbook, shift_input, target_dir),
         "payment_detail": _write_payment_report(order_workbook, shift_input, target_dir),
@@ -557,4 +559,39 @@ def generate_reports(order_workbook: OrderWorkbook, shift_input: dict[str, Any],
     if shift_input.get('financial_snapshot'):
         for path in generated.values():
             excel_renderer.append_financial_snapshot(path, shift_input['financial_snapshot'])
+    return generated
+
+
+def _write_confirmed_reports(workbook, shift_input, output_dir):
+    definitions = (
+        ('sales_daily', '销售日报', build_sales_model, (
+            ('销售快报', 'summary_block'), ('销量对照', 'comparison_block'), ('快报明细', 'price_block'),
+            ('挂牌价档参考', 'price_reference_block'), ('确认财务汇总', 'financial_block'))),
+        ('payment_detail', '收款明细', build_payment_model, (
+            ('客户收款对照', 'customer_block'), ('结算分类', 'summary_block'), ('渠道拆分', 'split_block'),
+            ('非油品核对', 'store_block'), ('待确认资料', 'pending_block'), ('确认财务汇总', 'financial_block'))),
+        ('shift_handover', '油交接班表', build_handover_model, (
+            ('交接班表', 'classified_block'), ('确认价档', 'tier_block'), ('渠道拆分', 'channel_block'),
+            ('油枪核对参考', 'gun_block'), ('实体罐核对参考', 'tank_block'), ('确认财务汇总', 'financial_block'))),
+    )
+    generated = {}
+    for identifier, label, builder, sheets in definitions:
+        model = builder(workbook, shift_input)
+        document = Workbook()
+        document.remove(document.active)
+        heading = f"{shift_input['business_date']} {shift_input['station_name']} {label}（确认事实·参考预览）"
+        for name, key in sheets:
+            excel_renderer.write_model_block(document, name, heading, model[key], model['meta'])
+        notes = document.create_sheet('口径与来源')
+        for row, note in enumerate(model['notes'], 1):
+            notes.cell(row, 1, note)
+            notes.cell(row, 1).data_type = 's'
+            notes.cell(row, 1).alignment = Alignment(wrap_text=True, vertical='center')
+            notes.row_dimensions[row].height = 40
+        notes.column_dimensions['A'].width = 100
+        _finish_sheet(notes)
+        notes.print_area = f'A1:A{max(1, notes.max_row)}'
+        path = _save(document, output_dir / calculations.report_filename(label, workbook, shift_input))
+        excel_renderer.append_financial_snapshot(path, model['financial_snapshot'])
+        generated[identifier] = path
     return generated

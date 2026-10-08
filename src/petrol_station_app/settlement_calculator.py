@@ -174,6 +174,20 @@ def _calculate(facts, refunds, channels, order_count):
     def cell(value, source, fmt=money):
         return {'value': fmt(value) if confirmed and value is not None else None, 'missing': not confirmed or value is None,
                 'status': 'confirmed' if confirmed and value is not None else 'missing', 'source': source}
+    channel_metrics = {}
+    for identifier in sorted(set(seen) | {event.get('channel_id') for event in refunds if event.get('channel_id')}):
+        rows = [row for row in settlements if row['channel_id'] == identifier]
+        events = [event for event in refunds if event.get('channel_id') == identifier]
+        known = identifier in channels and channels[identifier]['kind'] != 'other'
+        event_complete = all(event.get('status') == 'confirmed' and event.get('amount') is not None
+                             and event.get('refunded_at') and known and channels[identifier]['kind'] == 'receipt'
+                             for event in events)
+        values = {field: cell(Decimal(rows[0][field]) if known and len(rows) == 1 and rows[0].get(field) is not None else None,
+                              '确认渠道结算明细')
+                  for field in ('fuel_sales', 'non_oil_sales', 'recharge_principal', 'recharge_bonus')}
+        values['actual_refunds'] = cell(sum((Decimal(event['amount']) for event in events), Decimal(0))
+                                        if event_complete else None, '当日实际退款流水')
+        channel_metrics[identifier] = values
     return {
         'financial_rule_version': TARGET_FINANCIAL_RULE_VERSION,
         'can_generate': not missing, 'missing_items': missing, 'warnings': warnings,
@@ -181,6 +195,7 @@ def _calculate(facts, refunds, channels, order_count):
             'net_liters': cell(volume, '确认泵码毛走字－确认回罐', lambda v: format(v, 'f')),
             'fuel_receivable': cell(receivable, '逐挂牌价档净量×单价，逐档四舍五入到分后汇总'),
             'fuel_settlement': cell(paid, '确认销售结算（含会员消费）'),
+            'non_oil_settlement': cell(totals['non_oil_sales'] if complete_payments else None, '确认非油品销售结算'),
             'sales_settlement': cell(totals['fuel_sales'] + totals['non_oil_sales'] if complete_payments else None, '确认油品及非油品销售结算'),
             'member_consumption': cell(totals['member_consumption'] if complete_payments else None, '会员卡消费'),
             'recharge_principal': cell(totals['recharge_principal'] if complete_payments else None, '充值本金'),
@@ -191,6 +206,7 @@ def _calculate(facts, refunds, channels, order_count):
             'unexplained_difference': cell(difference, '应收－油品结算－明确优惠；待核对'),
         },
         'tier_receivables': tier_amounts if confirmed else [None for _ in tier_amounts],
+        'channel_metrics': channel_metrics,
         'oil_metrics': {oil: {
             'net_liters': format(volume_by_oil[oil], 'f') if confirmed and volume_by_oil.get(oil) is not None else None,
             'gross_liters': format(gross_by_oil[oil], 'f') if confirmed and volume_by_oil.get(oil) is not None else None,

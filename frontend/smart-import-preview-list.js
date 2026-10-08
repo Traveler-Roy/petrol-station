@@ -3,6 +3,7 @@
 // 成功后的业务日刷新；预览会话、文件选择和提交代次必须经本模块公共接口访问。
 import { importsActions } from "./imports-state.js";
 import { reactive } from "vue";
+import { FinancialFactEditor } from './financial-fact-editor.js';
 
 const state = reactive({
   items: [],
@@ -12,6 +13,7 @@ const state = reactive({
   committing: false,
   committed: false,
   session: 0,
+  financialFacts: {},
 });
 let lastTrigger = null;
 
@@ -32,9 +34,14 @@ function cloneItems(items) {
 }
 
 export const SmartImportPreviewList = {
+  components: { FinancialFactEditor },
   data() { return { state }; },
+  computed: {
+    historicalDates() { return (state.preview?.historical_initial_dates || []).filter(day => state.items.some(item => item.checked && (item.orderBusinessDate ? item.orderBusinessDate === day : item.dates.split(',').includes(day)))); },
+  },
   methods: {
     setItems(items) { state.items = cloneItems(items); },
+    stageFinancial(entry) { state.financialFacts[entry.business_date]=entry; },
     setSelected(item, checked) { item.checked = Boolean(checked); notifySelectionChanged(); },
     setExcludedRowsConfirmed(item, checked) { item.excludeInvalidRowsConfirmed = Boolean(checked); notifySelectionChanged(); },
     setOrderBusinessDate(item, date) {
@@ -44,6 +51,9 @@ export const SmartImportPreviewList = {
     },
   },
   template: `
+    <section v-if="historicalDates.length" aria-label="首次历史资料确认"><h3>首次历史资料：补齐后整批确认</h3>
+      <article v-for="day in historicalDates" :key="day"><h4>{{ day }}</h4><FinancialFactEditor :business-date="day" :station-name="state.stationKey" :staged="true" :staged-channels="state.preview.settlement_channels" @staged-change="stageFinancial" /></article>
+    </section>
     <article v-for="item in state.items" :key="item.id" :class="['smart-import-file-row', item.status, { 'needs-attention': item.needsAttention }]" :data-smart-import-file-id="item.id" :data-smart-import-kind="item.kind" :data-smart-import-original-kind="item.originalKind" :data-smart-import-dates="item.dates" :data-smart-import-expected-date="item.expectedDate" :data-smart-import-business-date-mismatch="item.businessDateMismatch ? 'true' : 'false'">
       <input class="smart-import-selection" type="checkbox" :checked="item.checked" :disabled="item.disabled" :aria-label="'选择 ' + item.filename" @change="setSelected(item, $event.target.checked)" />
       <div class="smart-import-file-content">
@@ -104,6 +114,7 @@ export const PetrolSmartImportPreviewList = {
     state.session += 1;
     state.preview = null;
     state.items = [];
+    state.financialFacts = {};
     state.committed = false;
     state.stationKey = station || "";
     state.mode = normalizeMode(mode);
@@ -131,6 +142,7 @@ export const PetrolSmartImportPreviewList = {
     const discarded = { previewId: state.preview?.preview_id || null, lastTrigger };
     state.session += 1;
     state.items = [];
+    state.financialFacts = {};
     state.preview = null;
     state.stationKey = "";
     state.mode = "order";
@@ -150,6 +162,10 @@ export const PetrolSmartImportPreviewList = {
       order_business_date: item.needsBusinessDate ? item.orderBusinessDate || null : null,
       confirm_exclude_invalid_rows: Boolean(item.excludeInvalidRowsConfirmed),
     }));
+  },
+  getFinancialFacts() {
+    const selected = state.items.filter(item => item.checked);
+    return Object.values(state.financialFacts).filter(entry => selected.some(item => item.orderBusinessDate ? item.orderBusinessDate===entry.business_date : item.dates.split(',').includes(entry.business_date)));
   },
   getState() {
     return {

@@ -22,6 +22,15 @@ CREATE INDEX IF NOT EXISTS pending_refund_station ON pending_refund_evidence(sta
 
 def install_pending_refund_schema(connection):
     connection.executescript(PENDING_REFUND_SCHEMA)
+    tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    if {'lifecycle_revision', 'report_batches'} <= tables:
+        for event in ('INSERT', 'UPDATE', 'DELETE'):
+            ref = 'OLD' if event == 'DELETE' else 'NEW'
+            connection.execute(f'''CREATE TRIGGER IF NOT EXISTS lifecycle_pending_refund_{event.lower()}
+                AFTER {event} ON pending_refund_evidence BEGIN
+                UPDATE lifecycle_revision SET revision=revision+1 WHERE id=1;
+                UPDATE report_batches SET needs_regeneration=1 WHERE station_name={ref}.station_name;
+                END''')
 
 
 class RefundImportRepository:

@@ -12,6 +12,8 @@ from decimal import Decimal
 
 from openpyxl import Workbook, load_workbook
 from openpyxl.styles import Alignment, Border, Font, PatternFill, Side
+from openpyxl.comments import Comment
+from openpyxl.utils import get_column_letter
 from openpyxl.worksheet.worksheet import Worksheet
 
 GREEN = "FF0F6B3D"
@@ -177,3 +179,63 @@ def append_financial_snapshot(path: Path, model: dict) -> None:
     ws.print_title_rows='1:3'
     ws.print_area=f'A1:H{cursor+1}'
     save_workbook(workbook,path)
+
+
+def descriptor_value(descriptor):
+    value = descriptor.get('value')
+    if value is None or descriptor.get('missing'):
+        return None
+    if descriptor.get('format') in ('money', 'volume', 'price', 'tons', 'count'):
+        try:
+            numeric = Decimal(str(value))
+            if not numeric.is_finite():
+                return None
+            significant = len(''.join(str(digit) for digit in numeric.as_tuple().digits).rstrip('0'))
+            return 0 if numeric == 0 else numeric if significant <= 15 else str(value)
+        except Exception:
+            # Independent reference sections may contain a nonnumeric explanation.
+            return str(value)
+    return str(value)
+
+
+def write_model_block(workbook, sheet_name, report_title, model, metadata):
+    """Write cells exactly as supplied, without applying formulas or fallbacks."""
+    ws = workbook.create_sheet(sheet_name)
+    width = max(8, len(model['headers']))
+    title(ws, report_title, width)
+    ws.merge_cells(start_row=2, start_column=1, end_row=2, end_column=width)
+    ws.cell(2, 1, f"{model['title']}；计算版本 {metadata['calculation_version']}；来源修订 {metadata['source_revision']}；确认事实修订 {metadata['financial_revision']}。缺值留空，合计缺项时不完整。")
+    ws.cell(2, 1).alignment = Alignment(wrap_text=True, vertical='center')
+    ws.row_dimensions[2].height = 40
+    header_row(ws, 3, model['headers'])
+    rows = list(model.get('rows') or []) + ([model['total_row']] if model.get('total_row') else [])
+    style_table(ws, 3, 3 + len(rows), 1, len(model['headers']))
+    formats = {'money': MONEY_FORMAT, 'volume': '0.############', 'price': '0.############',
+               'tons': '0.0000', 'count': COUNT_FORMAT, 'text': TEXT_FORMAT}
+    for row_index, descriptors in enumerate(rows, 4):
+        for column, descriptor in enumerate(descriptors, 1):
+            output = ws.cell(row_index, column, descriptor_value(descriptor))
+            if isinstance(output.value, str):
+                output.data_type = 's'
+            output.number_format = formats.get(descriptor.get('format'), TEXT_FORMAT)
+            output.comment = Comment(f"状态：{descriptor.get('status', 'reference')}；来源：{descriptor.get('source', '')}", '来源')
+            if descriptor.get('fill') == 'total':
+                output.fill = TOTAL_FILL
+            elif descriptor.get('missing'):
+                output.fill = INPUT_FILL
+    cursor = 5 + len(rows)
+    if model.get('complete') is False:
+        ws.cell(cursor, 1, '合计不完整：必要分项缺失。')
+        cursor += 1
+    ws.cell(cursor, 1, '复核签字：')
+    ws.merge_cells(start_row=cursor, start_column=2, end_row=cursor + 1, end_column=4)
+    ws.cell(cursor, 5, '日期：')
+    ws.merge_cells(start_row=cursor, start_column=6, end_row=cursor + 1, end_column=8)
+    ws.row_dimensions[cursor].height = 32
+    ws.row_dimensions[cursor + 1].height = 32
+    set_widths(ws, {get_column_letter(index): 18 if index < len(model['headers']) else 34
+                   for index in range(1, width + 1)})
+    finish_sheet(ws)
+    ws.print_title_rows = '1:3'
+    ws.print_area = f'A1:{get_column_letter(width)}{cursor + 1}'
+    return ws

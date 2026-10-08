@@ -212,7 +212,7 @@ export const PreviewWorkbench = {
               <div v-if="activeSection === 'split'" class="preview-cell-legend"><b>黄底虚线格 = 可直接修改</b>；白底格为系统派生值；修改后合计与差额即时联动。</div>
               <div v-if="activeReport === 'handover' && activeSection === 'guns'" class="preview-cell-legend"><b>综合班报共 {{ activeReportModel.meta?.gun_count || activeBlock.rows.length }} 把枪</b>；数据已自动带入，黄底品种、接班/交班字码可编辑，走字数自动计算；油枪行数不与下方客户分类价档行数相等。</div>
               <div v-if="activeReport === 'handover' && activeSection === 'guns' && activeReportModel.gun_totals" class="preview-cell-legend"><b>班报原始 {{ display(activeReportModel.gun_totals.original_volume, 'volume') }} L</b> · 修订后 {{ display(activeReportModel.gun_totals.revised_volume, 'volume') }} L · 差异 {{ display(activeReportModel.gun_totals.revision_delta, 'volume') }} L</div>
-              <div v-if="activeReport === 'handover' && activeSection === 'classified'" class="preview-cell-legend"><b>油品、单价、总走字数、回罐与各渠道升数可编辑</b>；净销量=总走字数−回罐，白底只读并自动计算；未确认时为订单推导预填，可整表清空后按客户实际表手工填写。</div>
+              <div v-if="activeReport === 'handover' && activeSection === 'classified' && !activeReportModel.meta?.confirmed_financial" class="preview-cell-legend"><b>油品、单价、总走字数、回罐与各渠道升数可编辑</b>；净销量=总走字数−回罐，白底只读并自动计算；未确认时为订单推导预填，可整表清空后按客户实际表手工填写。</div>
               <div v-if="activeReport === 'handover' && activeSection === 'tanks'" class="preview-classified-actions"><span>罐号、品种和库存读数均可修订；品种从 92#、95#、0# 中选择。</span><button type="button" :disabled="readOnly" @click="addTankRow">新增实体罐</button><button type="button" :disabled="readOnly || tankSelectedRow < 0" @click="removeTankRow">删除选中罐</button></div>
               <div v-if="activeReport === 'payment' && activeSection === 'split'" class="preview-cell-legend"><button type="button" :disabled="busy || readOnly" @click="jumpToNonOilSummary">在订单收款汇总补录非油品收款</button><button type="button" :disabled="busy || readOnly" @click="confirmNoNonOil">确认本日无非油品销售</button><span>零金额记录不代表人工确认；有销售可在订单收款汇总就地补录，保存后会同步本表。</span></div>
               <div v-if="cellInputError" class="preview-input-error" role="alert">{{ cellInputError }}</div>
@@ -487,9 +487,9 @@ export const PreviewWorkbench = {
     const volumeCaliber = computed(() => payload.value?.sales?.volume_caliber || null);
     const classifiedCaliber = computed(() => payload.value?.handover?.classified_caliber || null);
     const REPORT_SECTIONS = {
-      sales: [{ key: "summary", blockKey: "summary_block" }, { key: "comparison", blockKey: "comparison_block" }, { key: "price", blockKey: "price_block" }],
-      payment: [{ key: "customer", blockKey: "customer_block" }, { key: "summary", blockKey: "summary_block" }, { key: "split", blockKey: "split_block" }, { key: "store", blockKey: "store_block" }, { key: "pending", blockKey: "pending_block" }],
-      handover: [{ key: "guns", blockKey: "gun_block" }, { key: "classified", blockKey: "classified_block" }, { key: "tanks", blockKey: "tank_block" }],
+      sales: [{ key: "summary", blockKey: "summary_block" }, { key: "comparison", blockKey: "comparison_block" }, { key: "price", blockKey: "price_block" }, { key: "price_reference", blockKey: "price_reference_block" }, { key: "financial", blockKey: "financial_block" }],
+      payment: [{ key: "customer", blockKey: "customer_block" }, { key: "summary", blockKey: "summary_block" }, { key: "split", blockKey: "split_block" }, { key: "store", blockKey: "store_block" }, { key: "pending", blockKey: "pending_block" }, { key: "financial", blockKey: "financial_block" }],
+      handover: [{ key: "guns", blockKey: "gun_block" }, { key: "classified", blockKey: "classified_block" }, { key: "tanks", blockKey: "tank_block" }, { key: "tiers", blockKey: "tier_block" }, { key: "channels", blockKey: "channel_block" }, { key: "financial", blockKey: "financial_block" }],
     };
     const TODAY_HANDOVER_SECTIONS = [
       { key: "guns", blockKey: "gun_block", title: "油枪走字" },
@@ -1770,6 +1770,7 @@ export const PreviewWorkbench = {
     }
     function recomputePaymentModel() {
       const payment = payload.value?.payment;
+      if (payment?.meta?.confirmed_financial) return;
       if (!payment?.split_block || !payment?.summary_block) return;
       const splitRows = payment.split_block.rows || [];
       const summaryRows = payment.summary_block.rows || [];
@@ -1898,6 +1899,7 @@ export const PreviewWorkbench = {
       if (!container) return;
       const isClassifiedBlock = activeReport.value === "handover"
         && activeSection.value === "classified"
+        && !activeReportModel.value?.meta?.confirmed_financial
         && block === activeReportModel.value?.classified_block;
       const cells = [...(block.rows || []), ...(block.total_row ? [block.total_row] : [])];
       cells.flat().forEach((cell) => {
