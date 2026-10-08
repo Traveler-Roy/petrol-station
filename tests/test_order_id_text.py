@@ -7,12 +7,14 @@ Excel 自身存成数字的单元格不承诺恢复前导零。
 
 from __future__ import annotations
 
+from datetime import date
 from pathlib import Path
 
 import pandas as pd
 import pytest
 from openpyxl import Workbook
 
+from petrol_station_app.business_date_policy import BusinessDatePolicy
 from petrol_station_app import database, paths
 from petrol_station_app.models import OrderWorkbook
 from petrol_station_app.order_import_workflow_service import OrderConflictError, OrderImportWorkflowService
@@ -21,6 +23,12 @@ from petrol_station_app.parser import inspect_order_workbook
 from petrol_station_app.revision_service import RevisionService
 
 DEFAULT_STATION = "盈曦建北加油站"
+
+
+@pytest.fixture(autouse=True)
+def fixture_business_clock(monkeypatch, tmp_path):
+    monkeypatch.setenv("PETROL_STATION_HOME", str(tmp_path / "application"))
+    monkeypatch.setattr(BusinessDatePolicy, "__init__", lambda self, today=None: setattr(self, "today", today or (lambda: date(2026, 6, 26))))
 
 
 def _write_workbook(path: Path) -> None:
@@ -69,7 +77,7 @@ def _workbook(order_no: str) -> OrderWorkbook:
 def test_text_and_numeric_order_numbers_are_not_deduped(tmp_path, monkeypatch):
     monkeypatch.setattr(paths, "runtime_dir", lambda: Path(tmp_path) / "runtime")
     first = OrderImportWorkflowService().record("a.xlsx", "hash-a", tmp_path / "a.xlsx", {"2026-06-25": _workbook("001")}, DEFAULT_STATION)
-    second = OrderImportWorkflowService().record("b.xlsx", "hash-b", tmp_path / "b.xlsx", {"2026-06-25": _workbook("1")}, DEFAULT_STATION)
+    second = OrderImportWorkflowService().record("b.xlsx", "hash-b", tmp_path / "b.xlsx", {"2026-06-25": _workbook("1")}, DEFAULT_STATION, replacement_reason="追加不同文本订单号", expected_revisions={"2026-06-25": 1})
     assert first[0]["inserted_orders"] == 1
     assert second[0]["inserted_orders"] == 1, "001 与 1 是不同订单号，不得误去重"
 
@@ -113,6 +121,7 @@ def test_conflicting_order_requires_reasoned_replacement_and_keeps_revision(tmp_
         "new.xlsx", "hash-new", tmp_path / "new.xlsx", {"2026-06-25": incoming},
         DEFAULT_STATION,
         replace_conflicts=True, replacement_reason="复核原始流水后更正金额",
+        expected_revisions={"2026-06-25": 1},
     )
     assert result[0]["replaced_orders"] == 1
     with database.connect() as connection:

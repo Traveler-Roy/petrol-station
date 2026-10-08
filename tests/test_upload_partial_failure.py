@@ -1,6 +1,9 @@
 from __future__ import annotations
 
-from station_client import provision_station
+from station_client import provision_station, StationAwareTestClient
+from datetime import date
+import pytest
+from petrol_station_app.business_date_policy import BusinessDatePolicy
 
 import io
 from pathlib import Path
@@ -16,6 +19,13 @@ from petrol_station_app.station_settings_service import StationSettingsService
 
 FIXTURES = Path(__file__).parent / "fixtures"
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+
+@pytest.fixture(autouse=True)
+def fixture_business_clock(monkeypatch, tmp_path, request):
+    monkeypatch.setenv("PETROL_STATION_HOME", str(tmp_path / "application"))
+    fixture_today = date(2026, 8, 6) if "order_batch" in request.node.name else date(2026, 6, 26)
+    monkeypatch.setattr(BusinessDatePolicy, "__init__", lambda self, today=None: setattr(self, "today", today or (lambda: fixture_today)))
 
 
 def _order_bytes(times: list[str]) -> bytes:
@@ -39,7 +49,7 @@ def _order_bytes(times: list[str]) -> bytes:
 def test_order_batch_keeps_valid_file_when_another_needs_business_date():
     station = f"订单部分失败-{uuid4().hex}"
     provision_station(station)
-    response = TestClient(app).post(
+    response = StationAwareTestClient(app).post(
         "/api/orders/import", data={"station": station},
         files=[
             ("files", ("需选日期.xlsx", _order_bytes(["2026-08-05 07:00:00", "2026-08-05 10:00:00"]), XLSX)),
@@ -55,7 +65,7 @@ def test_order_batch_keeps_valid_file_when_another_needs_business_date():
 def test_shift_batch_keeps_valid_file_when_another_is_invalid():
     station = f"班报部分失败-{uuid4().hex}"
     provision_station(station)
-    response = TestClient(app).post(
+    response = StationAwareTestClient(app).post(
         "/api/shift-reports/import", data={"station": station},
         files=[
             ("files", ("损坏.xlsx", b"not an excel workbook", XLSX)),
@@ -70,7 +80,7 @@ def test_shift_batch_keeps_valid_file_when_another_is_invalid():
 
 def test_reference_batch_keeps_valid_file_when_another_is_invalid():
     station = str(StationSettingsService().get()["active_station"])
-    response = TestClient(app).post(
+    response = StationAwareTestClient(app).post(
         "/api/references/import", data={"business_date": "2026-06-25"},
         headers={"X-Station": quote(station)},
         files=[

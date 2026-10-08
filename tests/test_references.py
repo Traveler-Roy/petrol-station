@@ -1,15 +1,25 @@
+from datetime import date
 from pathlib import Path
+
+import pytest
 
 import pandas as pd
 
 from petrol_station_app.references import _shift_handover
 from petrol_station_app.references import parse_customer_reference
+from petrol_station_app.business_date_policy import BusinessDatePolicy
 from petrol_station_app import paths
 from petrol_station_app.reference_import_service import ReferenceImportService
 
 
 FIXTURES = Path(__file__).parent / "fixtures"
 DEFAULT_STATION = "盈曦建北加油站"
+
+
+@pytest.fixture(autouse=True)
+def fixture_business_clock(monkeypatch, tmp_path):
+    monkeypatch.setenv("PETROL_STATION_HOME", str(tmp_path / "application"))
+    monkeypatch.setattr(BusinessDatePolicy, "__init__", lambda self, today=None: setattr(self, "today", today or (lambda: date(2026, 6, 26))))
 
 
 def test_sales_daily_reference_extracts_customer_totals():

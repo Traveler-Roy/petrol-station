@@ -1,10 +1,13 @@
 """Manual supplement persistence: business-day scoped facts and classified caliber."""
+from datetime import date
+
 
 from pathlib import Path
 
 import pytest
 
 from petrol_station_app import paths
+from petrol_station_app.business_date_policy import BusinessDatePolicy
 from petrol_station_app.manual_supplement_query_service import (
     ManualSupplementQueryService,
     ManualSupplementWriteService,
@@ -15,6 +18,17 @@ from petrol_station_app.manual_supplement_service import (
 )
 
 DEFAULT_STATION = "盈曦建北加油站"
+
+
+@pytest.fixture(autouse=True)
+def fixture_business_clock(monkeypatch, tmp_path):
+    monkeypatch.setenv("PETROL_STATION_HOME", str(tmp_path / "application"))
+    monkeypatch.setattr(
+        BusinessDatePolicy, "__init__",
+        lambda self, today=None: setattr(
+            self, "today", today or (lambda: date(2026, 6, 26))
+        ),
+    )
 
 
 def test_manual_supplements_are_saved_by_business_day_and_category(monkeypatch, tmp_path):

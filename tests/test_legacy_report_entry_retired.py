@@ -7,12 +7,14 @@
 
 from __future__ import annotations
 
+from datetime import date
 from pathlib import Path
 
 import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
+from petrol_station_app.business_date_policy import BusinessDatePolicy
 from petrol_station_app import paths
 from petrol_station_app.app import app
 from petrol_station_app.models import OrderWorkbook
@@ -28,6 +30,12 @@ from station_client import StationAwareTestClient
 client = StationAwareTestClient(app)
 
 FIXTURES = Path(__file__).parent / "fixtures"
+
+
+@pytest.fixture(autouse=True)
+def fixture_business_clock(monkeypatch, tmp_path):
+    monkeypatch.setenv("PETROL_STATION_HOME", str(tmp_path / "application"))
+    monkeypatch.setattr(BusinessDatePolicy, "__init__", lambda self, today=None: setattr(self, "today", today or (lambda: date(2026, 6, 26))))
 XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
 
 

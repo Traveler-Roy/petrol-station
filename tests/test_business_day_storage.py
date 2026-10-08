@@ -1,3 +1,8 @@
+import pytest
+
+from datetime import date
+from petrol_station_app.business_date_policy import BusinessDatePolicy
+
 from pathlib import Path
 
 import pandas as pd
@@ -16,6 +21,17 @@ DEFAULT_STATION = "盈曦建北加油站"
 DEFAULT_HISTORY_LIMIT = 120
 
 FIXTURES = Path(__file__).parent / "fixtures"
+
+
+@pytest.fixture(autouse=True)
+def fixture_business_clock(monkeypatch, tmp_path):
+    monkeypatch.setenv("PETROL_STATION_HOME", str(tmp_path / "application"))
+    monkeypatch.setattr(
+        BusinessDatePolicy, "__init__",
+        lambda self, today=None: setattr(
+            self, "today", today or (lambda: date(2026, 7, 13))
+        ),
+    )
 
 
 def _workbook() -> OrderWorkbook:
@@ -84,6 +100,7 @@ def test_business_day_picker_excludes_days_without_imported_orders(monkeypatch, 
 
 def test_business_day_history_metadata_aggregates_sources_and_keeps_boundary_assignment(monkeypatch, tmp_path):
     monkeypatch.setattr(paths, "runtime_dir", lambda: Path(tmp_path) / "runtime")
+    monkeypatch.setattr(BusinessDatePolicy,"__init__",lambda self,today=None:setattr(self,"today",today or (lambda:date(2026,7,30))))
     station = "历史聚合站"
     raw = OrderWorkbook(
         path="boundary.xlsx",
@@ -124,7 +141,8 @@ def test_business_day_history_metadata_aggregates_sources_and_keeps_boundary_ass
         sheet_names=["油品", "加油卡充值", "便利店"],
     )
     OrderImportWorkflowService().record(
-        "later.xlsx", "history-later", tmp_path / "later.xlsx", {"2026-07-27": later}, station
+        "later.xlsx", "history-later", tmp_path / "later.xlsx", {"2026-07-27": later}, station,
+        replacement_reason="补充核对同日订单",expected_revisions={"2026-07-27":1}
     )
     report = load_shift_report(FIXTURES / "shift_report_2026-06-25.xlsx")
     ShiftReportImportService().record(
@@ -135,7 +153,7 @@ def test_business_day_history_metadata_aggregates_sources_and_keeps_boundary_ass
         business_date="2026-07-27",
         station_name=station,
     )
-    ShiftReportImportService().confirm("2026-07-27", "", station)
+    ShiftReportImportService().confirm("2026-07-27", "", station,"核对班报",1)
 
     # Shift-only days remain manageable in history; reference-only days stay hidden.
     ShiftReportImportService().record(

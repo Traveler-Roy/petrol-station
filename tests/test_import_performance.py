@@ -21,6 +21,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from petrol_station_app import database, parser, smart_import, smart_import_workflow_service
+from petrol_station_app.business_date_policy import BusinessDatePolicy
 from petrol_station_app.app import app
 from petrol_station_app.business_days import (
     business_date_for,
@@ -32,6 +33,17 @@ client = TestClient(app)
 
 
 FUEL_COLUMNS = ["订单号", "支付时间", "支付方式", "应付金额", "实付金额", "订单状态", "枪号", "油号", "油量(升)", "优惠金额", "积分抵扣"]
+
+
+@pytest.fixture(autouse=True)
+def fixture_business_clock(monkeypatch, tmp_path):
+    monkeypatch.setenv("PETROL_STATION_HOME", str(tmp_path / "application"))
+    monkeypatch.setattr(
+        BusinessDatePolicy, "__init__",
+        lambda self, today=None: setattr(
+            self, "today", today or (lambda: date(2026, 8, 23))
+        ),
+    )
 
 
 def _scalar_is_blank(value) -> bool:
@@ -322,9 +334,9 @@ def test_commit_rejects_when_staged_content_changed(monkeypatch):
         "preview_id": preview["preview_id"],
         "selections": [{"file_id": item["id"], "selected": True} for item in preview["files"] if item["kind"] == "order"],
     })
-    assert commit_response.status_code == 200, commit_response.text[:300]
-    commit = commit_response.json()
-    assert commit["imported_count"] == 0
+    assert commit_response.status_code == 409, commit_response.text[:300]
+    commit = commit_response.json()["detail"]
+    assert commit["code"] == "batch_import_rolled_back"
     changed = [item for item in commit["files"] if item["id"] == manifest["files"][0]["id"]][0]
     assert changed["status"] == "skipped"
     assert "重新预览" in "、".join(changed.get("messages") or [])

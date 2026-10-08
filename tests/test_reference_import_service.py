@@ -1,9 +1,23 @@
 import sqlite3
 from pathlib import Path
+from datetime import date
+
 
 import pytest
 
+from petrol_station_app.business_date_policy import BusinessDatePolicy
 from petrol_station_app.reference_import_service import ReferenceImportRepository, ReferenceImportService
+
+
+@pytest.fixture(autouse=True)
+def fixture_business_clock(monkeypatch, tmp_path):
+    monkeypatch.setenv("PETROL_STATION_HOME", str(tmp_path / "application"))
+    monkeypatch.setattr(
+        BusinessDatePolicy, "__init__",
+        lambda self, today=None: setattr(
+            self, "today", today or (lambda: date(2026, 9, 15))
+        ),
+    )
 
 
 class RecordingConnection:

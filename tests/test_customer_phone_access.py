@@ -1,5 +1,8 @@
 from __future__ import annotations
 
+from datetime import date
+from petrol_station_app.business_date_policy import BusinessDatePolicy
+
 from urllib.parse import quote
 from uuid import uuid4
 
@@ -15,6 +18,17 @@ from petrol_station_app.station_settings_service import StationSettingsService
 
 
 client = TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def fixture_business_clock(monkeypatch, tmp_path):
+    monkeypatch.setenv("PETROL_STATION_HOME", str(tmp_path / "application"))
+    monkeypatch.setattr(
+        BusinessDatePolicy, "__init__",
+        lambda self, today=None: setattr(
+            self, "today", today or (lambda: date(2026, 7, 3))
+        ),
+    )
 
 
 def workbook(day: str, rows: list[dict]) -> OrderWorkbook:

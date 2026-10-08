@@ -36,7 +36,7 @@ def test_rebuild_uses_request_station(stations, monkeypatch):
     calls = []
     from petrol_station_app.business_day_workflow_service import BusinessDayWorkflowService
     monkeypatch.setattr(BusinessDayWorkflowService, "rebuild_order_business_days",
-                        lambda self, name, boundary: calls.append((name, boundary)) or {})
+                        lambda self, name, boundary, reason, revisions: calls.append((name, boundary)) or {})
     with TestClient(app) as client:
         response = client.post("/api/settings/rebuild-order-business-days", headers=headers(), json={"confirm": True})
     assert response.status_code == 200

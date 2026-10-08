@@ -7,6 +7,9 @@
 
 from __future__ import annotations
 
+from datetime import date
+from petrol_station_app.business_date_policy import BusinessDatePolicy
+
 from pathlib import Path
 
 import pytest
@@ -28,8 +31,19 @@ NON_OIL_URL = f"/api/business-days/{DATE}/supplements/non_oil"
 RECHARGE_URL = f"/api/business-days/{DATE}/supplements/recharge_adjustment"
 
 
+@pytest.fixture(autouse=True)
+def fixture_business_clock(monkeypatch, tmp_path):
+    monkeypatch.setenv("PETROL_STATION_HOME", str(tmp_path / "application"))
+    monkeypatch.setattr(
+        BusinessDatePolicy, "__init__",
+        lambda self, today=None: setattr(
+            self, "today", today or (lambda: date(2026, 6, 26))
+        ),
+    )
+
+
 def _save(url: str, data: dict, revision=None):
-    body = {"data": data}
+    body = {"data": data,"reason":"本次补录并发核对"}
     if revision is not None:
         body["expected_revision"] = revision
     return client.put(url, json=body)
@@ -87,7 +101,7 @@ def test_delete_then_stale_save_conflicts(tmp_path, monkeypatch):
     monkeypatch.setattr(paths, "runtime_dir", lambda: Path(tmp_path) / "runtime")
     saved = _save(NON_OIL_URL, {"amounts": {"现金": 10}})
     revision = saved.json()["supplement"]["revision"]
-    assert client.delete(NON_OIL_URL).status_code == 200
+    assert client.request("DELETE",NON_OIL_URL,json={"reason":"撤销错录","expected_revision":revision}).status_code == 200
 
     stale = _save(NON_OIL_URL, {"amounts": {"现金": 12}}, revision)
     assert stale.status_code == 409, "删除后旧修订号必须冲突，不能把已删内容写回"
@@ -102,7 +116,7 @@ def test_shift_draft_revision_conflict(tmp_path, monkeypatch):
 
     second = client.put(
         f"/api/shifts/{DATE}/draft",
-        json={"payload": {"shift_start": "09:00", "shift_end": "21:00"}, "expected_revision": revision},
+        json={"payload": {"shift_start": "09:00", "shift_end": "21:00","reason":"修改班次核对"}, "expected_revision": revision},
     )
     assert second.status_code == 200
     new_revision = second.json()["revision"]
@@ -110,7 +124,7 @@ def test_shift_draft_revision_conflict(tmp_path, monkeypatch):
 
     stale = client.put(
         f"/api/shifts/{DATE}/draft",
-        json={"payload": {"shift_start": "00:00", "shift_end": "23:59"}, "expected_revision": revision},
+        json={"payload": {"shift_start": "00:00", "shift_end": "23:59","reason":"旧标签页保存"}, "expected_revision": revision},
     )
     assert stale.status_code == 409
     assert stale.json()["detail"]["current_revision"] == new_revision

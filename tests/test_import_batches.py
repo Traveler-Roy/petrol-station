@@ -1,3 +1,6 @@
+from datetime import date
+from petrol_station_app.business_date_policy import BusinessDatePolicy
+
 from pathlib import Path
 
 import pandas as pd
@@ -13,6 +16,17 @@ from petrol_station_app.order_record_query_service import OrderRecordQueryServic
 from petrol_station_app.shift_workflow_service import ShiftWorkflowService
 
 DEFAULT_STATION = "盈曦建北加油站"
+
+
+@pytest.fixture(autouse=True)
+def fixture_business_clock(monkeypatch, tmp_path):
+    monkeypatch.setenv("PETROL_STATION_HOME", str(tmp_path / "application"))
+    monkeypatch.setattr(
+        BusinessDatePolicy, "__init__",
+        lambda self, today=None: setattr(
+            self, "today", today or (lambda: date(2026, 6, 26))
+        ),
+    )
 
 
 def _workbook(fuel_no: str = "F-1", recharge_no: str = "R-1", store_no: str = "S-1") -> OrderWorkbook:
@@ -34,6 +48,7 @@ def test_list_import_batches_reports_filename_business_days_and_order_counts(mon
         Path(tmp_path) / "second.xlsx",
         {"2026-06-26": _workbook("F-2", "R-2", "S-2")},
         DEFAULT_STATION,
+        replacement_reason="补充同日来源订单",expected_revisions={"2026-06-25":1},
     )
 
     batches = OrderImportQueryService().list_batches(DEFAULT_STATION)
@@ -58,9 +73,10 @@ def test_delete_import_batch_removes_orders_updates_days_and_logs_warning(monkey
         Path(tmp_path) / "second.xlsx",
         {"2026-06-25": _workbook("F-2", "R-2", "S-2")},
         DEFAULT_STATION,
+        replacement_reason="补充同日来源订单",expected_revisions={"2026-06-25":1},
     )
 
-    result = OrderImportWorkflowService().delete(second[0]["import_batch_id"], DEFAULT_STATION)
+    result = OrderImportWorkflowService().delete(second[0]["import_batch_id"], DEFAULT_STATION,"删除错录来源",{"2026-06-25":2})
 
     assert result is not None
     assert result["filename"] == "second.xlsx"
@@ -75,7 +91,7 @@ def test_delete_import_batch_removes_orders_updates_days_and_logs_warning(monkey
     assert deletion["level"] == "warning"
     assert "second.xlsx" in deletion["detail"]
 
-    OrderImportWorkflowService().delete(first[0]["import_batch_id"], DEFAULT_STATION)
+    OrderImportWorkflowService().delete(first[0]["import_batch_id"], DEFAULT_STATION,"删除剩余来源",{"2026-06-25":3})
     assert BusinessDayQueryService().days_with_orders(DEFAULT_STATION, 120) == []
     assert OrderImportWorkflowService().delete(first[0]["import_batch_id"], DEFAULT_STATION) is None
 
@@ -106,11 +122,11 @@ def test_delete_import_batch_keeps_earlier_batch_orders_for_duplicate_order_numb
         store=pd.DataFrame([{"订单号": "S-2", "支付时间": "2026-06-25 10:30:00", "商品名称": "矿泉水", "数量": 2}]),
         sheet_names=["油品", "加油卡充值", "便利店"],
     )
-    second = OrderImportWorkflowService().record("second.xlsx", "hash-b", Path(tmp_path) / "second.xlsx", {"2026-06-25": overlapping}, DEFAULT_STATION)
+    second = OrderImportWorkflowService().record("second.xlsx", "hash-b", Path(tmp_path) / "second.xlsx", {"2026-06-25": overlapping}, DEFAULT_STATION,replacement_reason="补充同日来源订单",expected_revisions={"2026-06-25":1})
     assert second[0]["inserted_orders"] == 2
     assert second[0]["duplicate_orders"] == 2
 
-    result = OrderImportWorkflowService().delete(second[0]["import_batch_id"], DEFAULT_STATION)
+    result = OrderImportWorkflowService().delete(second[0]["import_batch_id"], DEFAULT_STATION,"删除错录来源",{"2026-06-25":2})
 
     assert result is not None
     assert result["deleted_orders"] == 2
@@ -128,6 +144,7 @@ def test_same_order_key_with_different_content_rejects_entire_file(monkeypatch, 
         "first.xlsx", "hash-a", Path(tmp_path) / "first.xlsx",
         {"2026-06-25": _workbook()},
         DEFAULT_STATION,
+        replacement_reason="补充同日来源订单",expected_revisions={"2026-06-25":1},
     )
     changed = _workbook()
     changed.fuel.loc[0, "油量(升)"] = 99
@@ -157,12 +174,14 @@ def test_same_order_key_with_identical_content_remains_a_normal_duplicate(monkey
         "first.xlsx", "hash-a", Path(tmp_path) / "first.xlsx",
         {"2026-06-25": _workbook()},
         DEFAULT_STATION,
+        replacement_reason="补充同日来源订单",expected_revisions={"2026-06-25":1},
     )
 
     result = OrderImportWorkflowService().record(
         "same-content.xlsx", "hash-b", Path(tmp_path) / "same-content.xlsx",
         {"2026-06-25": _workbook()},
         DEFAULT_STATION,
+        replacement_reason="补充同日来源订单",expected_revisions={"2026-06-25":1},
     )
 
     assert result[0]["inserted_orders"] == 0
