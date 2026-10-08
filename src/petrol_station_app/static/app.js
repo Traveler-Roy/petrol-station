@@ -50214,7 +50214,7 @@ ${codeFrame}` : message);
           <section id="workflow-current-task" class="workflow-current-task" :hidden="!today.workflowVisible"><WorkflowTask /></section>
           <aside id="workflow-context" class="workflow-context" aria-label="\u5DF2\u5B8C\u6210\u6B65\u9AA4\u6458\u8981" :hidden="!today.workflowVisible || today.workflowStep !== 2"><h2>\u5DF2\u5BFC\u5165\u7684\u8BA2\u5355\u6587\u4EF6</h2><p>{{ today.orderFilename }}</p></aside>
           <section id="today-dashboard-entry" class="today-dashboard-entry" :hidden="!today.dashboardEntryVisible">
-            <div><strong>\u8BA2\u5355\u6570\u636E\u5DF2\u53EF\u5206\u6790</strong><span>\u6709\u8BA2\u5355\u5373\u53EF\u67E5\u770B\u5B8C\u6574\u7ECF\u8425\u6570\u636E\uFF0C\u65E0\u9700\u7B49\u5F85\u73ED\u62A5\u6838\u5BF9\u6216\u6B63\u5F0F\u62A5\u8868\u3002</span></div>
+            <div><strong>\u8BA2\u5355\u6570\u636E\u5DF2\u53EF\u5206\u6790</strong><span>\u8BA2\u5355\u6570\u636E\u53EF\u7528\u4E8E\u5BA2\u6237\u5206\u6790\uFF1B\u6B63\u5F0F\u8D22\u52A1\u9700\u586B\u5199\u5E76\u786E\u8BA4\u6CF5\u7801\u3001\u6302\u724C\u4EF7\u53CA\u6E20\u9053\u7ED3\u7B97\u3002</span></div>
             <button class="primary-button" type="button" data-target-view="analytics" @click="runAction($event)">\u67E5\u770B\u7ECF\u8425\u6570\u636E\u770B\u677F</button>
           </section>
           <section id="workflow-shift-detail" class="workflow-shift-detail" :hidden="!today.shiftDetailOpen">
@@ -50225,7 +50225,7 @@ ${codeFrame}` : message);
           <section id="completed-dashboard" class="completed-work-card" :hidden="today.workflowVisible">
             <div id="completed-summary-app"><CompletedSummary /></div>
             <section id="completed-report-band" class="report-download-band" aria-label="\u5DF2\u751F\u6210\u62A5\u8868"><div id="completed-report-list"><CompletedReportList /></div><button id="completed-regenerate" class="text-button" type="button" @click="runAction($event)" :disabled="actionBusy('completed-regenerate')">\u53BB\u62A5\u8868\u9884\u89C8\u4E0B\u8F7D\u6216\u91CD\u65B0\u751F\u6210</button></section>
-            <div class="completed-next-actions"><div><strong>\u4E0B\u4E00\u6B65\uFF1A\u67E5\u770B\u7ECF\u8425\u7ED3\u679C</strong><span>\u7ECF\u8425\u6570\u636E\u770B\u677F\u5DF2\u6839\u636E\u8BA2\u5355\u6570\u636E\u66F4\u65B0\u3002</span></div><button class="primary-button" type="button" data-target-view="analytics" @click="runAction($event)">\u67E5\u770B\u7ECF\u8425\u6570\u636E\u770B\u677F</button></div>
+            <div class="completed-next-actions"><div><strong>\u4E0B\u4E00\u6B65\uFF1A\u67E5\u770B\u7ECF\u8425\u7ED3\u679C</strong><span>\u7ECF\u8425\u6570\u636E\u770B\u677F\u5C55\u793A\u786E\u8BA4\u8D22\u52A1\u7ED3\u679C\u4E0E\u8BA2\u5355\u53C2\u8003\uFF0C\u7F3A\u9879\u4E0D\u8865\u96F6\u3002</span></div><button class="primary-button" type="button" data-target-view="analytics" @click="runAction($event)">\u67E5\u770B\u7ECF\u8425\u6570\u636E\u770B\u677F</button></div>
             <button id="return-to-workflow" class="text-button" type="button" @click="runAction($event)" :disabled="actionBusy('return-to-workflow')">\u53D1\u73B0\u4E0A\u4F20\u9519\u8BEF\uFF1F\u8FD4\u56DE\u4ECA\u65E5\u4EFB\u52A1\u8FDB\u884C\u4FEE\u6B63</button>
           </section>
         </section>
