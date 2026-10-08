@@ -48,7 +48,14 @@ def test_missing_numeric_cells_are_explicit_not_skipped():
     assert len(rows) == 2
     assert rows[0][4] == "layout_or_note"
     assert rows[1][4] == "unmapped_numeric"
-    assert rows[1][5] == 123.45
+    assert rows[1][5] == "输入缺失"
+    assert rows[1][6] == 123.45
+    assert rows[1][7:9] == [None, None]
+    assert "未算通过" in rows[1][9]
+    # Source blanks remain missing; a recorded zero is still a numeric fact.
+    assert audit.source_number(None) is None
+    assert audit.source_number("") is None
+    assert audit.source_number(0) == "0"
 
 
 def test_registered_artifact_has_full_source_and_dependency_identity():
