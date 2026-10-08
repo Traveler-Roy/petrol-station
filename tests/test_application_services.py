@@ -5,6 +5,7 @@ from __future__ import annotations
 from station_client import provision_station
 
 from hashlib import sha256
+from datetime import date
 from io import BytesIO
 from pathlib import Path
 from uuid import uuid4
@@ -13,6 +14,7 @@ import pandas as pd
 import pytest
 
 from petrol_station_app import analytics_cache, database, paths
+from petrol_station_app.business_date_policy import BusinessDatePolicy
 from petrol_station_app.business_day_application_service import (
     BusinessDayApplicationService,
     BusinessDayNotFoundError,
@@ -33,7 +35,7 @@ from petrol_station_app.report_application_service import (
     ReportApplicationError,
     ReportApplicationService,
 )
-from petrol_station_app.revision_service import RevisionConflictError
+from petrol_station_app.revision_service import RevisionConflictError, RevisionService
 from petrol_station_app.shift_report_import_service import ShiftReportImportService
 from petrol_station_app.shift_report_parser import load_shift_report
 from petrol_station_app.smart_import_workflow_service import (
@@ -45,7 +47,14 @@ from petrol_station_app.smart_import_workflow_service import (
 
 @pytest.fixture(autouse=True)
 def isolated_runtime(monkeypatch, tmp_path):
+    monkeypatch.setenv("PETROL_STATION_HOME", str(tmp_path / "application"))
     monkeypatch.setattr(paths, "runtime_dir", lambda: tmp_path / "runtime")
+    # All dated fixtures fit June 25–July 24, including both ends of the real
+    # rolling window. Keep the policy itself active at each write boundary.
+    monkeypatch.setattr(
+        BusinessDatePolicy, "__init__",
+        lambda self, today=None: setattr(self, "today", today or (lambda: date(2026, 7, 24))),
+    )
     analytics_cache.clear_cache()
     database.ensure_runtime_dirs()
 
@@ -63,7 +72,7 @@ def _workbook(day: str, customer_id: str = "客户A") -> OrderWorkbook:
                 "油号": "92#",
                 "油量(升)": 10,
                 "客户子编号": customer_id,
-                "手机号": "13800000000",
+                "手机号": "13800000001" if customer_id == "客户A" else "13800000002",
             }
         ]
     )
@@ -83,6 +92,8 @@ def _record_order(station: str, day: str, customer_id: str = "客户A") -> None:
         paths.uploads_dir() / f"{day}.xlsx",
         {day: _workbook(day, customer_id)},
         station,
+        replacement_reason="追加同业务日的客户交易夹具",
+        expected_revisions={day: RevisionService().object_revision(station, day, "orders")},
     )
 
 
@@ -155,6 +166,7 @@ def test_manual_supplement_service_normalizes_rejects_nonfinite_and_propagates_c
         "non_oil",
         {"amounts": {"现金": 10, "富友": 2}, "cash_amount": 12},
         expected_revision=0,
+        reason="首次保存补录夹具",
     )
     assert saved["supplement"]["data"]["cash_amount"] == 12
     with pytest.raises(SupplementValidationError, match="非有限"):
@@ -165,7 +177,8 @@ def test_manual_supplement_service_normalizes_rejects_nonfinite_and_propagates_c
         service.save(station, "2026-07-01", "unknown", {})
     with pytest.raises(RevisionConflictError):
         service.save(
-            station, "2026-07-01", "non_oil", {"cash_amount": 1}, expected_revision=0
+            station, "2026-07-01", "non_oil", {"cash_amount": 1},
+            expected_revision=0, reason="测试过期修订拒绝",
         )
 
 
@@ -187,6 +200,8 @@ def test_manual_supplement_service_generates_price_basis_signature_from_order_fa
                 }
             ]
         },
+        expected_revision=0,
+        reason="确认人工快报夹具",
     )
     assert saved["supplement"]["data"]["basis_signature"]
 
@@ -206,6 +221,8 @@ def test_smart_import_service_requires_row_confirmation_and_request_station_matc
     assert item["status"] == "needs_row_exclusion"
     request = {
         "preview_id": preview["preview_id"],
+        "expected_revisions": preview["expected_revisions"],
+        "shift_report_revisions": preview["shift_report_revisions"],
         "selections": [{"file_id": item["id"], "selected": True}],
     }
     with pytest.raises(SmartImportWorkflowError) as blocked:
@@ -321,6 +338,8 @@ def test_smart_import_service_requires_date_acknowledgement_before_writing(tmp_p
     preview = service.preview(station, None, [order, shift])
     request = {
         "preview_id": preview["preview_id"],
+        "expected_revisions": preview["expected_revisions"],
+        "shift_report_revisions": preview["shift_report_revisions"],
         "selections": [
             {"file_id": item["id"], "selected": True} for item in preview["files"]
         ],
@@ -368,11 +387,14 @@ def test_report_application_service_detects_a_source_change_during_render(monkey
     provision_station(station)
     _record_order(station, "2026-07-01")
     real_generate = reports.generate_reports
+    rendered = []
 
     def mutate_source(workbook, shift_input, output_dir):
         generated = real_generate(workbook, shift_input, output_dir)
+        rendered.append(output_dir)
         ManualSupplementService().save(
-            station, "2026-07-01", "recharge_adjustment", {"amount": 1}
+            station, "2026-07-01", "recharge_adjustment", {"amount": 1},
+            expected_revision=0, reason="模拟渲染期间新增来源",
         )
         return generated
 
@@ -380,3 +402,6 @@ def test_report_application_service_detects_a_source_change_during_render(monkey
     with pytest.raises(ReportApplicationError) as changed:
         ReportApplicationService().generate(station, "2026-07-01", "preview", {}, None)
     assert changed.value.status_code == 409
+    assert rendered
+    assert "生成期间来源数据已发生变化" in changed.value.detail
+    assert not rendered[0].exists()
