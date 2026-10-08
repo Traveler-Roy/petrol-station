@@ -61,7 +61,9 @@ def test_build_main_writes_readme_and_zips_app_folder_after_pyinstaller(monkeypa
     monkeypatch.setattr(build_exe, "write_build_id_file", lambda d, b: Path("/tmp/_build_id"))
     monkeypatch.setattr(build_exe, "DIST_DIR", dist_dir)
     monkeypatch.setattr(build_exe, "BUILD_DIR", build_dir)
-    monkeypatch.setattr(build_exe, "pyinstaller_command", lambda: ["pyinstaller"])
+    monkeypatch.setattr(build_exe, "require_committed_release_inputs", lambda: "a" * 40)
+    monkeypatch.setattr(build_exe, "write_source_commit_file", lambda d, c: Path("/tmp/_source_commit"))
+    monkeypatch.setattr(build_exe, "pyinstaller_command", lambda **kwargs: ["pyinstaller"] if kwargs == {"dist_dir": dist_dir, "build_dir": build_dir} else pytest.fail("wrong isolated output"))
     monkeypatch.setattr(
         build_exe.subprocess,
         "run",
@@ -81,7 +83,7 @@ def test_build_main_writes_readme_and_zips_app_folder_after_pyinstaller(monkeypa
     build_exe.main()
 
     app_dir = dist_dir / "PetrolStationApp"
-    assert calls == [("frontend",), ("run", ["pyinstaller", "--add-data", "/tmp/_build_id;petrol_station_app/static"], True), ("readme", app_dir), ("zip", app_dir)]
+    assert calls == [("frontend",), ("run", ["pyinstaller", "--add-data", "/tmp/_build_id;petrol_station_app/static", "--add-data", "/tmp/_source_commit;petrol_station_app/static"], True), ("readme", app_dir), ("zip", app_dir)]
 
 
 def test_build_frontend_rebuilds_and_checks_static_versions(monkeypatch):
@@ -117,7 +119,9 @@ def test_build_main_cleans_only_its_own_artifacts(monkeypatch, tmp_path):
     monkeypatch.setattr(build_exe, "write_build_id_file", lambda d, b: Path("/tmp/_build_id"))
     monkeypatch.setattr(build_exe, "DIST_DIR", dist_dir)
     monkeypatch.setattr(build_exe, "BUILD_DIR", build_dir)
-    monkeypatch.setattr(build_exe, "pyinstaller_command", lambda: ["pyinstaller"])
+    monkeypatch.setattr(build_exe, "require_committed_release_inputs", lambda: "a" * 40)
+    monkeypatch.setattr(build_exe, "write_source_commit_file", lambda d, c: Path("/tmp/_source_commit"))
+    monkeypatch.setattr(build_exe, "pyinstaller_command", lambda **kwargs: ["pyinstaller"])
     monkeypatch.setattr(
         build_exe.subprocess,
         "run",
@@ -136,7 +140,7 @@ def test_build_main_cleans_only_its_own_artifacts(monkeypatch, tmp_path):
 
     build_exe.main()
 
-    assert calls == [("frontend",), ("run", ["pyinstaller", "--add-data", "/tmp/_build_id;petrol_station_app/static"], True), ("readme", app_dir), ("zip", app_dir)]
+    assert calls == [("frontend",), ("run", ["pyinstaller", "--add-data", "/tmp/_build_id;petrol_station_app/static", "--add-data", "/tmp/_source_commit;petrol_station_app/static"], True), ("readme", app_dir), ("zip", app_dir)]
     assert not app_dir.exists()
     assert not stale_zip.exists()
     assert other_zip.read_bytes() == b"keep me"
@@ -1058,6 +1062,8 @@ def test_win7_main_cleans_only_its_build_dir_and_app_package(monkeypatch, tmp_pa
     monkeypatch.setattr(build_win7_x86, "build_frontend", lambda: calls.append("frontend"))
     monkeypatch.setattr(build_win7_x86, "inject_build_id", lambda prefix: f"{prefix}-test")
     monkeypatch.setattr(build_win7_x86, "write_build_id_file", lambda d, b: Path("/tmp/_build_id"))
+    monkeypatch.setattr(build_win7_x86, "require_committed_release_inputs", lambda: "a" * 40)
+    monkeypatch.setattr(build_win7_x86, "write_source_commit_file", lambda d, c: Path("/tmp/_source_commit"))
 
     monkeypatch.setattr(build_win7_x86, "DIST_DIR", dist_dir)
     monkeypatch.setattr(build_win7_x86, "WIN7_BUILD_DIR", build_dir)
@@ -1102,7 +1108,7 @@ def test_win7_main_cleans_only_its_build_dir_and_app_package(monkeypatch, tmp_pa
                 "binary_machine": 0x014C,
             },
         ),
-        ("run", ["pyinstaller", "--add-data", "/tmp/_build_id;petrol_station_app/static"], True, False),
+        ("run", ["pyinstaller", "--add-data", "/tmp/_build_id;petrol_station_app/static", "--add-data", "/tmp/_source_commit;petrol_station_app/static"], True, False),
         ("pe", target),
         ("readme", app_dir),
         ("zip", app_dir),
@@ -1231,7 +1237,10 @@ def test_win7_x86_powershell_builder_uses_local_venv_for_unc_project_paths():
 def test_build_line_id_uses_line_prefix_date_and_head(monkeypatch):
     import build_exe
 
-    monkeypatch.setattr(build_exe.subprocess, "check_output", lambda *a, **k: "abc1234\n")
+    monkeypatch.delenv("PETROL_SOURCE_COMMIT", raising=False)
+    monkeypatch.delenv("PETROL_SOURCE_MANIFEST", raising=False)
+    monkeypatch.delenv("PETROL_BUILD_ID", raising=False)
+    monkeypatch.setattr(build_exe.subprocess, "check_output", lambda *a, **k: "abc1234" + "a" * 33 + "\n")
 
     build_id = build_exe.build_line_id("win7-x86")
 
@@ -1239,21 +1248,26 @@ def test_build_line_id_uses_line_prefix_date_and_head(monkeypatch):
     assert build_id.endswith("-abc1234")
 
 
-def test_build_line_id_falls_back_when_git_unavailable(monkeypatch):
+def test_build_line_id_refuses_unidentified_source_when_git_unavailable(monkeypatch):
     import build_exe
 
     def no_git(*a, **k):
         raise OSError("no git")
 
     monkeypatch.setattr(build_exe.subprocess, "check_output", no_git)
-
-    assert build_exe.build_line_id("win-x64").endswith("-nogit")
+    monkeypatch.delenv("PETROL_SOURCE_COMMIT", raising=False)
+    monkeypatch.delenv("PETROL_SOURCE_MANIFEST", raising=False)
+    monkeypatch.delenv("PETROL_BUILD_ID", raising=False)
+    with pytest.raises(RuntimeError, match="禁止 nogit"):
+        build_exe.build_line_id("win-x64")
 
 
 def test_inject_build_id_sets_env_for_child_processes(monkeypatch):
     import build_exe
 
-    monkeypatch.setattr(build_exe.subprocess, "check_output", lambda *a, **k: "abc1234\n")
+    monkeypatch.delenv("PETROL_SOURCE_COMMIT", raising=False)
+    monkeypatch.delenv("PETROL_SOURCE_MANIFEST", raising=False)
+    monkeypatch.setattr(build_exe.subprocess, "check_output", lambda *a, **k: "abc1234" + "a" * 33 + "\n")
     old = os.environ.pop("PETROL_BUILD_ID", None)
     try:
         build_id = build_exe.inject_build_id("win7-x86")
@@ -1358,7 +1372,9 @@ def test_skip_frontend_build_requires_git(monkeypatch):
 
     monkeypatch.setattr(build_exe.subprocess, "run", no_git)
 
-    with pytest.raises(RuntimeError, match="需要 git"):
+    monkeypatch.delenv("PETROL_SOURCE_COMMIT", raising=False)
+    monkeypatch.delenv("PETROL_SOURCE_MANIFEST", raising=False)
+    with pytest.raises(RuntimeError, match="需要 Git 或完整来源清单"):
         build_exe.require_committed_frontend_assets()
 
 

@@ -11,18 +11,21 @@ import sys
 from build_exe import (
     DIST_DIR,
     ROOT,
+    BUILD_ROOT,
     build_frontend,
     inject_build_id,
+    require_committed_release_inputs,
     package_zip,
     pe_machine,
     pyinstaller_command,
     write_build_id_file,
+    write_source_commit_file,
     write_windows7_readme,
 )
 
 
 NAME = "PetrolStationApp-Win7-x86"
-WIN7_BUILD_DIR = ROOT / "build" / "pyinstaller-win7-x86"
+WIN7_BUILD_DIR = BUILD_ROOT / "pyinstaller-win7-x86"
 PYINSTALLER_VERSION = "5.13.2"
 
 UCRT_NAMES = [
@@ -218,6 +221,7 @@ def main() -> None:
     build_id = inject_build_id("win7-x86")
     print(f"BUILD_ID={build_id}")
     build_frontend()
+    source_commit = require_committed_release_inputs()
     app_dir = DIST_DIR / NAME
     target = app_dir / f"{NAME}.exe"
     if WIN7_BUILD_DIR.exists():
@@ -229,6 +233,7 @@ def main() -> None:
         stale_zip.unlink()
 
     id_file = write_build_id_file(WIN7_BUILD_DIR, build_id)
+    source_file = write_source_commit_file(WIN7_BUILD_DIR, source_commit)
     command = pyinstaller_command(
         name=NAME,
         dist_dir=DIST_DIR,
@@ -237,7 +242,10 @@ def main() -> None:
         binary_machine=0x014C,
     )
     command.extend(["--add-data", f"{id_file};petrol_station_app/static"])
+    command.extend(["--add-data", f"{source_file};petrol_station_app/static"])
     subprocess.run(command, check=True)
+    if require_committed_release_inputs() != source_commit:
+        raise RuntimeError("源码提交在打包期间变化，拒绝生成交付压缩包。")
     validate_pe32(target)
     readme = write_windows7_readme(app_dir)
     archive = package_zip(app_dir)

@@ -11,6 +11,7 @@ import ast
 from datetime import datetime, timezone
 import hashlib
 import json
+import re
 from pathlib import Path
 import struct
 import subprocess
@@ -18,7 +19,6 @@ import tempfile
 import zipfile
 
 ROOT = Path(__file__).resolve().parents[1]
-DEFAULT_MANIFEST = ROOT / "docs/releases/win-x64-20260929-0ed650f-current-test4.json"
 
 CUSTOMER_FILE_SUFFIXES = (".xls", ".xlsx", ".mp4", ".mov", ".db")
 
@@ -154,6 +154,23 @@ def verify_package(manifest, package=None):
                 check(f"runtime_dll_arch:{name}", pe_machine(match.read_bytes()) == arch["machine"])
 
         check_static_files(manifest, lambda rel: _read_optional(find_bundled(package_files, rel)), check, static)
+        source_file = find_bundled(package_files, "petrol_station_app/static/_source_commit")
+        if source_file is not None or manifest.get("bundled_source_commit"):
+            identities = ("petrol_station_app/static/_source_commit", "petrol_station_app/static/_build_id")
+            check("source_identity_files_unique", all(sum(
+                name.replace("\\", "/").lower() == identity or name.replace("\\", "/").lower().endswith("/" + identity)
+                for name in package_files) == 1 for identity in identities))
+            source = manifest["source_snapshot_commit"]
+            valid_commit = bool(re.fullmatch(r"[0-9a-f]{40}", source))
+            check("registered_full_source_commit", valid_commit)
+            check("bundled_source_commit_matches", source_file is not None and source_file.read_text(encoding="utf-8").strip() == source)
+            line = manifest.get("line")
+            check("source_identity_matches_package_architecture", line == ("win-x64" if manifest["schema_version"] == 3 else "win7-x86"))
+            check("build_id_binds_full_source_commit", valid_commit and line in ("win-x64", "win7-x86") and
+                  bool(re.fullmatch(re.escape(line) + r"-\d{8}-" + re.escape(source[:7]), manifest["build_id"])))
+            build_file = find_bundled(package_files, "petrol_station_app/static/_build_id")
+            check("source_identity_has_bundled_build_id", build_file is not None and
+                  build_file.read_text(encoding="utf-8").strip() == manifest["build_id"])
         check("no_customer_workbooks_or_media", not any(
             name.lower().endswith(CUSTOMER_FILE_SUFFIXES) for name in package_files))
         check_source_identity(manifest, check)
@@ -264,7 +281,7 @@ def verify(manifest_path, exe=None, package=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--manifest", type=Path, default=DEFAULT_MANIFEST)
+    parser.add_argument("--manifest", type=Path, required=True, help="Explicit registered source/artifact manifest; historical manifests are retained.")
     parser.add_argument("--exe", type=Path)
     parser.add_argument("--package", type=Path)
     parser.add_argument("--output", type=Path)
