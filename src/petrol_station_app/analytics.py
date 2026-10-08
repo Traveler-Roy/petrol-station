@@ -7,6 +7,7 @@ from typing import Any
 
 import pandas as pd
 
+from .store_line_identity import distinct_order_count
 from .models import DashboardSummary, OrderWorkbook
 from .order_status import effective_fuel_frame
 
@@ -150,7 +151,7 @@ def build_dashboard_summary(order_workbook: OrderWorkbook) -> DashboardSummary:
         total_fuel_orders=int(len(fuel)),
         excluded_fuel_orders=int(excluded_fuel_orders),
         recharge_orders=int(len(recharge)),
-        store_orders=int(len(store)),
+        store_orders=distinct_order_count(store),
         total_volume_liters=_round(_number(fuel.get("油量(升)", pd.Series(dtype=float))).sum()),
         gross_amount=_round(fuel_gross.sum()),
         paid_amount=_round(fuel_paid.sum() + recharge_amount + store_paid.sum()),
@@ -164,7 +165,7 @@ def build_dashboard_summary(order_workbook: OrderWorkbook) -> DashboardSummary:
         category_breakdown=[
             {"name": "油品订单", "orders": int(len(fuel)), "amount": _round(fuel_paid.sum())},
             {"name": "加油卡充值", "orders": int(len(recharge)), "amount": recharge_amount},
-            {"name": "便利店", "orders": int(len(store)), "amount": _round(store_paid.sum())},
+            {"name": "便利店", "orders": distinct_order_count(store), "amount": _round(store_paid.sum())},
         ],
         warnings=warnings,
     )

@@ -27,6 +27,7 @@ from .order_import_workflow_service import (
 )
 from .refund_import_repository import RefundImportRepository
 from .order_status import REFUND_STATUSES, has_original_payment
+from .store_line_identity import order_record_key
 from .order_record_query_service import OrderRecordQueryService
 from .parser import (
     exclude_invalid_order_rows,
@@ -376,7 +377,7 @@ class SmartImportWorkflowService:
             for kind,frame in (('fuel',workbook.fuel),('recharge',workbook.recharge),('store',workbook.store)):
                 for payload in records_from_frame(frame):
                     seen=True
-                    original=repo.original(station,kind,str(payload.get('订单号') or '').strip())
+                    original=repo.original(station,kind,order_record_key(kind,payload))
                     if not original:
                         safe=False; break
                     previous=json.loads(original['payload_json'])
