@@ -1,5 +1,7 @@
 """Lifecycle regression tests; every case owns an isolated application home."""
 import sqlite3
+from datetime import date
+from urllib.parse import quote
 
 import pandas as pd
 import pytest
@@ -7,6 +9,8 @@ from fastapi.testclient import TestClient
 
 from petrol_station_app import analytics_cache, database, file_utils, paths, smart_import
 from petrol_station_app.business_day_query_service import BusinessDayQueryService
+from petrol_station_app.business_date_policy import BusinessDatePolicy
+from petrol_station_app.revision_service import RevisionService
 from petrol_station_app.manual_supplement_query_service import ManualSupplementWriteService
 from petrol_station_app.models import OrderWorkbook
 from petrol_station_app.operation_log_repository import OperationLogService
@@ -31,9 +35,9 @@ def _save_manual_supplement(business_date, category, data, *, station_name):
         category,
         data,
         recorded_by="",
-        reason="",
+        reason="生命周期验收补录核对",
         station_name=station_name,
-        expected_revision=None,
+        expected_revision=RevisionService().object_revision(station_name,business_date,f"supplement:{category}"),
     )
 
 
@@ -46,6 +50,7 @@ def _latest_report_for_business_day(business_date, station_name):
 @pytest.fixture(autouse=True)
 def isolated_home(tmp_path, monkeypatch):
     monkeypatch.setenv('PETROL_STATION_HOME', str(tmp_path / 'app'))
+    monkeypatch.setattr(BusinessDatePolicy,'__init__',lambda self,today=None:setattr(self,'today',today or (lambda:date(2026,8,3))))
     analytics_cache.clear_cache()
     database.ensure_runtime_dirs()
 
@@ -98,7 +103,7 @@ def test_exact_lookup_outside_history_cap_and_scoped_files():
     assert not StationDataQueryService().has_data('empty')
     _save_manual_supplement('2026-08-01', 'non_oil', {'amount': 1}, station_name='shell')
     assert StationDataQueryService().has_data('shell')
-    ManualSupplementWriteService().delete('2026-08-01', 'non_oil', 'shell')
+    ManualSupplementWriteService().delete('2026-08-01', 'non_oil', 'shell', '撤销测试补录', 1)
     assert not StationDataQueryService().has_data('shell')
 
 
@@ -204,7 +209,7 @@ def test_generate_endpoint_rejects_source_mutation_during_render(monkeypatch):
     monkeypatch.setattr(app_module, 'generate_reports', mutate_after_render)
     response = TestClient(application).post(
         '/api/reports/generate',
-        json={'business_date': day, 'mode': 'preview'},
+        json={'business_date': day, 'mode': 'preview'}, headers={'X-Station':quote(station,safe='')},
     )
 
     assert response.status_code == 409
@@ -250,7 +255,7 @@ def test_generate_binds_the_snapshot_used_before_a_scheduled_version_turns_due(m
 
     monkeypatch.setattr(app_module, 'assemble_report_input', cross_scheduled_boundary)
     response = TestClient(application).post(
-        '/api/reports/generate', json={'business_date': day, 'mode': 'preview'},
+        '/api/reports/generate', json={'business_date': day, 'mode': 'preview'}, headers={'X-Station':quote(station,safe='')},
     )
 
     assert response.status_code == 200
@@ -340,11 +345,11 @@ def test_supplement_mutations_and_failed_cleanup_do_not_serve_stale_files(monkey
         ReportBatchQueryService().registered_report_file(first.name, 'A', batch_id=first.parent.name)
     assert ReportBatchQueryService().registered_report_file(first.name, 'B', batch_id=first.parent.name) is None
     second = report(day)
-    assert ManualSupplementWriteService().delete(day, 'test', 'A')
+    assert ManualSupplementWriteService().delete(day, 'test', 'A', '撤销测试补录', 1)
     assert ReportBatchQueryService().resolve_registered_file(second, 'A') is None
     third = report(day)
     later = report('2026-08-02')
-    OrderImportWorkflowService().delete(imported[0]['import_batch_id'], 'A')
+    OrderImportWorkflowService().delete(imported[0]['import_batch_id'], 'A', '删除测试来源', {day:1})
     assert third.exists() and later.exists()
     assert ReportBatchQueryService().resolve_registered_file(third, 'A') is None
     assert ReportBatchQueryService().resolve_registered_file(later, 'A') is None
