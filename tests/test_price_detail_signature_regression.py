@@ -6,6 +6,7 @@
 “需复核”；依据变化后必须提示复核。缺失依据签名的记录则保守提示复核。
 """
 
+from datetime import date
 from importlib import import_module
 import json
 from pathlib import Path
@@ -13,6 +14,7 @@ from pathlib import Path
 import pytest
 
 from petrol_station_app import database, report_service
+from petrol_station_app.business_date_policy import BusinessDatePolicy
 from petrol_station_app.analytics_query_service import AnalyticsQueryService
 from petrol_station_app.manual_supplement_query_service import (
     ManualSupplementQueryService,
@@ -31,6 +33,17 @@ from station_client import StationAwareTestClient
 api = import_module("petrol_station_app.app")
 FIXTURES = Path(__file__).parent / "fixtures"
 STATION = "签名回归站"
+
+
+@pytest.fixture(autouse=True)
+def fixture_business_clock(monkeypatch, tmp_path):
+    monkeypatch.setenv("PETROL_STATION_HOME", str(tmp_path / "application"))
+    monkeypatch.setattr(
+        BusinessDatePolicy, "__init__",
+        lambda self, today=None: setattr(
+            self, "today", today or (lambda: date(2026, 6, 26))
+        ),
+    )
 
 
 @pytest.fixture
@@ -250,6 +263,8 @@ def test_saved_signature_with_nonempty_history_stays_fresh_until_basis_changes(c
         client.put(
             url,
             json={
+                "reason": "重新核对快报价档",
+                "expected_revision": 1,
                 "data": {
                     "rows": [
                         {

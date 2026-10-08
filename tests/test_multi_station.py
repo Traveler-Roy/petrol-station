@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import io
+from datetime import date
+
 from pathlib import Path
 import sqlite3
 from uuid import uuid4
@@ -10,6 +12,8 @@ import pytest
 from fastapi.testclient import TestClient
 
 from petrol_station_app import database, paths
+from petrol_station_app.revision_service import RevisionService
+from petrol_station_app.business_date_policy import BusinessDatePolicy
 from petrol_station_app.app import app
 from petrol_station_app.business_day_query_service import BusinessDayQueryService
 from petrol_station_app.models import OrderWorkbook
@@ -30,6 +34,17 @@ client = StationAwareTestClient(app)
 
 DEFAULT_STATION = "盈曦建北加油站"
 XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+
+@pytest.fixture(autouse=True)
+def fixture_business_clock(monkeypatch, tmp_path):
+    monkeypatch.setenv("PETROL_STATION_HOME", str(tmp_path / "application"))
+    monkeypatch.setattr(
+        BusinessDatePolicy, "__init__",
+        lambda self, today=None: setattr(
+            self, "today", today or (lambda: date(2026, 6, 26))
+        ),
+    )
 
 
 def _workbook(fuel_no: str = "F-1", recharge_no: str = "R-1", store_no: str = "S-1") -> OrderWorkbook:
@@ -99,6 +114,7 @@ def test_source_batches_for_business_day_aggregates_per_batch(monkeypatch, tmp_p
         tmp_path / "b.xlsx",
         {"2026-06-25": _workbook("F-2", "R-2", "S-2")},
         DEFAULT_STATION,
+        replacement_reason="补充来源批次",expected_revisions={"2026-06-25":1},
     )
 
     batches = OrderImportQueryService().source_batches("2026-06-25", DEFAULT_STATION)
@@ -440,7 +456,8 @@ def test_active_station_cannot_delete_another_stations_import_batch(tmp_path, mo
 
     settings["active_station"] = station_b
     assert client.configure_station_settings(json={"settings": settings}).status_code == 200
-    assert client.delete(f"/api/imports/{batch_id}").status_code == 200
+    assert client.request("DELETE",f"/api/imports/{batch_id}",json={"reason":"删除测试来源",
+        "expected_revisions":{"2026-06-25":RevisionService().object_revision(StationSettingsService().get()["active_station"],"2026-06-25","orders")}}).status_code == 200
 
 
 def test_station_deletable_after_all_import_batches_removed(tmp_path, monkeypatch):
@@ -467,7 +484,8 @@ def test_station_deletable_after_all_import_batches_removed(tmp_path, monkeypatc
 
     settings["active_station"] = station
     assert client.configure_station_settings(json={"settings": settings}).status_code == 200
-    assert client.delete(f"/api/imports/{batch_id}").status_code == 200
+    assert client.request("DELETE",f"/api/imports/{batch_id}",json={"reason":"删除测试来源",
+        "expected_revisions":{"2026-06-25":RevisionService().object_revision(StationSettingsService().get()["active_station"],"2026-06-25","orders")}}).status_code == 200
 
     counts = {item["station_name"]: item["business_day_count"] for item in client.get("/api/settings/stations").json()["stations"]}
     assert counts[station] == 0
