@@ -170,16 +170,16 @@ export const PreviewWorkbench = {
             </section>
             <section v-if="activeReport === 'sales' && activeSection === 'summary' && volumeCaliber" class="preview-volume-caliber" aria-label="销售销量口径说明">
               <div class="preview-caliber-intro">
-                <strong>销售日报主表固定使用订单销量</strong>
-                <span>销售额、单价档、前日对比和历史累计都保持同一订单口径。</span>
+                <strong>{{ activeReportModel?.meta?.financial_confirmed ? (activeReportModel.meta.document_confirmed === true ? '销售日报主表使用已保存确认的泵码净销量' : '财务事实待确认，正式指标保持缺失') : '订单销量参考预览' }}</strong>
+                <span>{{ activeReportModel?.meta?.financial_confirmed ? '应收按确认挂牌价档计算；前日对比和累计使用确认泵码，订单数据单列参考。' : '本区为旧订单参考口径，不替代正式泵码与财务指标。' }}</span>
               </div>
               <dl v-if="volumeCaliber.meter_available" class="preview-caliber-facts">
                 <div><dt>泵码毛走字</dt><dd>{{ display(volumeCaliber.meter_gross, 'volume') }} L</dd></div>
                 <div><dt>回罐修订</dt><dd>{{ volumeCaliber.returned === null ? '待补录' : display(volumeCaliber.returned, 'volume') + ' L' }}</dd></div>
                 <div><dt>泵码净销量</dt><dd>{{ volumeCaliber.meter_net === null ? '待确认' : display(volumeCaliber.meter_net, 'volume') + ' L' }}</dd></div>
-                <div><dt>净差异</dt><dd :class="{ warning: volumeCaliber.status === '需核对' }">{{ volumeCaliber.net_delta === null ? '待确认' : (volumeCaliber.net_delta > 0 ? '+' : '') + display(volumeCaliber.net_delta, 'volume') + ' L' }} · {{ volumeCaliber.status }}</dd></div>
+                <div><dt>净差异</dt><dd :class="{ warning: ['需核对', '风险'].includes(volumeCaliber.status) }">{{ volumeCaliber.net_delta === null ? '待确认' : (volumeCaliber.net_delta > 0 ? '+' : '') + display(volumeCaliber.net_delta, 'volume') + ' L' }} · {{ volumeCaliber.status }}</dd></div>
               </dl>
-              <p v-else class="preview-caliber-empty">未导入综合班报，泵码口径暂不可对照。</p>
+              <p v-else class="preview-caliber-empty">{{ activeReportModel?.meta?.financial_confirmed ? '确认泵码尚未完整保存，请在本页财务事实区补齐并确认。订单仅作参考。' : '未导入综合班报，泵码参考暂不可对照。' }}</p>
               <div class="preview-caliber-footer">
                 <span>{{ volumeCaliber.note }}</span>
                 <button v-if="volumeCaliber.meter_available" type="button" @click="switchSection('comparison')">查看逐油品对照</button>
@@ -187,8 +187,8 @@ export const PreviewWorkbench = {
             </section>
             <section v-if="activeReport === 'handover' && activeSection === 'classified' && classifiedCaliber" class="preview-classified-caliber" aria-label="分类收款明细操作区">
               <div class="preview-classified-heading">
-                <div><span :class="['preview-caliber-status', classifiedCaliber.status]">{{ classifiedCaliber.status === 'confirmed' ? '已确认' : classifiedCaliber.status === 'draft' ? '已暂存 · 未确认' : '待确认' }}</span><strong>{{ classifiedCaliber.source }}</strong></div>
-                <details class="preview-help-details"><summary>口径与编辑说明</summary><p>{{ classifiedCaliber.status === 'confirmed' ? '本表为报表最终口径；修改并保存即可更新。' : '价档和渠道升数已按订单推导预填，请对照客户手工交接班表逐行核对、修正后再确认。' }}</p><p>未确认金额采用订单实付；修改草稿中的金额按渠道升数×单价试算，保存确认后采用。矩形粘贴不能跨越只读或合计格。</p></details>
+                <div><span :class="['preview-caliber-status', classifiedCaliber.status]">{{ classifiedCaliber.status === 'confirmed' ? '辅助分类已确认' : classifiedCaliber.status === 'draft' ? '已暂存 · 未确认' : '待确认' }}</span><strong>{{ classifiedCaliber.source }}</strong></div>
+                <details class="preview-help-details"><summary>口径与编辑说明</summary><p>本区为分类升数辅助核对；订单推导预填值及渠道升数×单价试算均属参考。正式报表使用本页已保存确认的泵码、挂牌价档和实际渠道收款事实。</p><p>逐行核对、保存与确认保留辅助记录；矩形粘贴不能跨越只读或合计格。</p></details>
               </div>
               <dl class="preview-classified-facts">
                 <div><dt>泵码毛走字</dt><dd>{{ display(classifiedCaliber.meter_volume, 'volume') }} L</dd></div>
@@ -210,13 +210,13 @@ export const PreviewWorkbench = {
                 <button type="button" @click="addClassifiedRow">在末尾新增价档</button>
                 <button type="button" :disabled="classifiedSelectedRow < 0" @click="removeClassifiedRow">删除选中行</button>
                 <button type="button" :disabled="busy || readOnly" @click="saveClassifiedDraft">暂存，不采用到正式口径</button>
-                <button type="button" class="primary" :disabled="busy || readOnly" @click="saveClassifiedCaliber">{{ classifiedCaliber.status === 'confirmed' ? '保存分类明细' : '确认并采用分类明细' }}</button>
+                <button type="button" class="primary" :disabled="busy || readOnly" @click="saveClassifiedCaliber">{{ classifiedCaliber.status === 'confirmed' ? '保存辅助分类明细' : '确认辅助分类明细' }}</button>
                 <button v-if="classifiedCaliber.status === 'confirmed'" type="button" :disabled="busy || readOnly" @click="clearClassifiedCaliber">清除已保存明细，恢复订单推导</button>
               </div>
             </section>
             <section v-if="activeBlock && !showTodayPriceDetailEditor" :key="activeBlock.title" class="preview-sheet-block">
               <header>{{ activeBlock.title }}</header>
-              <div v-if="activeReport === 'payment' && activeSection === 'customer'" class="preview-cell-legend"><b>按客户班结收款明细列序展示</b>；黄底的现金、富友等金额可直接修订，保存后实收金额和差额（应收－实收）会联动。销售数量采用班报泵码净销量，应收金额按确认挂牌价档计算；销售结算和资金净流入分别展示。</div>
+              <div v-if="activeReport === 'payment' && activeSection === 'customer'" class="preview-cell-legend"><b>按客户班结收款明细列序展示</b>；正式渠道收款在本页财务事实区修订并保存。销售数量采用确认泵码净销量，应收金额按确认挂牌价档计算；销售结算和资金净流入分别展示。</div>
               <div v-if="activeSection === 'split'" class="preview-cell-legend"><b>黄底虚线格 = 可直接修改</b>；白底格为系统派生值；修改后合计与差额即时联动。</div>
               <div v-if="activeReport === 'handover' && activeSection === 'guns'" class="preview-cell-legend"><b>综合班报共 {{ activeReportModel.meta?.gun_count || activeBlock.rows.length }} 把枪</b>；数据已自动带入，黄底品种、接班/交班字码可编辑，走字数自动计算；油枪行数不与下方客户分类价档行数相等。</div>
               <div v-if="activeReport === 'handover' && activeSection === 'guns' && activeReportModel.gun_totals" class="preview-cell-legend"><b>班报原始 {{ display(activeReportModel.gun_totals.original_volume, 'volume') }} L</b> · 修订后 {{ display(activeReportModel.gun_totals.revised_volume, 'volume') }} L · 差异 {{ display(activeReportModel.gun_totals.revision_delta, 'volume') }} L</div>
@@ -376,7 +376,7 @@ export const PreviewWorkbench = {
         && context.date === selectedDate.value
         && context.station === currentStationName();
     }
-    function formSnapshot() { return JSON.stringify({ returnOil: returnOilRows.value, cash: shiftCashInput.value, person: handoverPerson.value, price: priceRows.value, classifiedImbalanceNote: classifiedImbalanceNote.value, classifiedNote: classifiedNote.value, classifiedRevisionReason: classifiedRevisionReason.value }); }
+    function formSnapshot() { return JSON.stringify({ returnOil: returnOilRows.value, cash: shiftCashInput.value, person: handoverPerson.value, tank: tankRows.value, price: priceRows.value, classifiedImbalanceNote: classifiedImbalanceNote.value, classifiedNote: classifiedNote.value, classifiedRevisionReason: classifiedRevisionReason.value }); }
     function hasFormDraft() { return Boolean(baselineForms && baselineForms !== formSnapshot()); }
     const nonOilChannels = [
       { key: "现金", label: "现金", splitKey: "split.非油品销售.现金" },
@@ -460,7 +460,7 @@ export const PreviewWorkbench = {
         }
       }
       if (choice === "discard") {
-        await loadPreview(loadedDate);
+        await loadPreview(loadedDate, { discardDrafts: true });
         return !error.value;
       }
       return false;
@@ -573,7 +573,7 @@ export const PreviewWorkbench = {
     const canGenerateFormal = computed(() => Boolean(selectedDate.value) && payload.value?.report_readiness?.can_generate !== false);
     async function financialFactsSaved() {
       const date = selectedDate.value, station = currentStationName();
-      await loadPreview();
+      await loadPreview(date, { financialFactsOnly: true });
       if (date === selectedDate.value && station === currentStationName() && PetrolAppBridge?.getBusinessDate?.() === date) {
         await PetrolAppBridge?.refreshBusinessDay?.(date);
       }
@@ -621,7 +621,7 @@ export const PreviewWorkbench = {
       return requirement?.label || "待补录项目";
     }
     function requirementImpact(requirement) {
-      if (requirement?.key === "payment_review") return "仅核对油品销售与会员充值里的现金、富友金额；与非油品销售的富友收款无关。未核对时仍可生成，报表会使用系统参考值并保留提醒。";
+      if (requirement?.key === "payment_review") return "辅助核对油品销售与会员充值里的现金、富友金额；与非油品销售的富友收款无关。缺项保留提醒，正式结算仍使用已保存确认的财务事实，不用订单参考值代替。";
       if (requirement?.key === "non_oil") return "在订单收款汇总中按现金、富友、易宝、会员卡、电汇补录并保存后，会自动同步支付方式拆分。";
       return requirement?.impact || "";
     }
@@ -691,7 +691,7 @@ export const PreviewWorkbench = {
       try {
         await putJson(`/api/business-days/${encodeURIComponent(selectedDate.value)}/supplements/payment_review`, { confirmed_without_changes: true });
         await loadPreview(selectedDate.value, { fromSave: true });
-        successNotice.value = "已确认现金·富友对账：按系统参考值入账。";
+        successNotice.value = "已保存现金·富友辅助核对；正式结算仍以确认财务事实为准。";
       } catch (caught) {
         showSaveError(caught, "对账确认失败。");
       } finally {
@@ -1368,7 +1368,7 @@ export const PreviewWorkbench = {
       if (hasFormDraft()) {
         const forms = JSON.parse(baselineForms);
         returnOilRows.value = forms.returnOil; shiftCashInput.value = forms.cash;
-        handoverPerson.value = forms.person; priceRows.value = forms.price;
+        handoverPerson.value = forms.person; priceRows.value = forms.price; tankRows.value = forms.tank;
         classifiedImbalanceNote.value = forms.classifiedImbalanceNote; classifiedNote.value = forms.classifiedNote; classifiedRevisionReason.value = forms.classifiedRevisionReason;
       }
       if (hasNonOilDraft.value && nonOilFormBaseline.value) nonOilAmounts.value = JSON.parse(nonOilFormBaseline.value);
@@ -1472,8 +1472,9 @@ export const PreviewWorkbench = {
           const existing = payload.value?.supplements?.return_oil?.data || {};
           await putJson(`/api/business-days/${date}/supplements/return_oil`, { ...existing, cash_actual: cash });
         }
-        if (changes.value.some((item) => item.key.startsWith("tank.") || item.key.startsWith("gun."))) {
-          syncTankRowsFromBlock();
+        const tankBlockChanged = changes.value.some((item) => item.key.startsWith("tank.") || item.key.startsWith("gun."));
+        if (tankBlockChanged || (hasFormDraft() && JSON.stringify(JSON.parse(baselineForms).tank) !== JSON.stringify(tankRows.value))) {
+          if (tankBlockChanged) syncTankRowsFromBlock();
           const gunBlock = payload.value?.handover?.gun_block;
           const gunRows = (gunBlock?.rows || []).map((row) => ({
             gun_no: row[1]?.value,
@@ -2432,15 +2433,37 @@ export const PreviewWorkbench = {
       error.value = "";
       errorStage.value = null;
       if (!selectedDate.value) { model.value = null; return; }
-      loading.value = true;
+      const sameLoadedScope = loadedDate === nextDate && loadedStation === nextStation && Boolean(payload.value);
+      const hasEditorDraft = () => Boolean(groupedEditor) || [...gridInstances.values()].some((table) => Boolean(activeEditorCell(table)));
+      const preserveDrafts = () => sameLoadedScope && !options.fromSave && !options.discardDrafts
+        && (hasUnsaved.value || hasEditorDraft() || revisionReason.value.trim() || priceDetailReason.value.trim() || busy.value);
+      // Keep the mounted table and its active cell editor during a fact refresh.
+      if (!sameLoadedScope || (!options.financialFactsOnly && !preserveDrafts())) loading.value = true;
       try {
         const nextPayload = await PetrolStationAPI.request(
           `/api/business-days/${encodeURIComponent(selectedDate.value)}/report-preview`,
-          { fallback: "无法读取该业务日的预览数据。" },
+          { stationName: nextStation, fallback: "无法读取该业务日的预览数据。" },
         );
-        if (requestId !== previewRequestId) return;
+        if (requestId !== previewRequestId || nextDate !== selectedDate.value || nextStation !== currentStationName()) return;
         // 保存飞行中，同上下文的刷新会覆盖修订基础并丢弃表单，直接丢弃；保存完成后会自行重载。
         if (!options.fromSave && saveInFlight && isCurrentSaveContext(saveInFlight)) return;
+        if (preserveDrafts()) {
+          // Only saved financial status is refreshed. The main table, forms,
+          // baselines and every mutation revision remain the original draft.
+          const keys = ["report_readiness", "financial_snapshot", "confirmed_financial", "mutation_permissions", "business_day_status", "shift_report_mode", "latest_report", "financial_rule_version"];
+          for (const target of [payload.value, baselinePayload]) {
+            if (!target) continue;
+            for (const key of keys) if (Object.prototype.hasOwnProperty.call(nextPayload, key)) target[key] = JSON.parse(JSON.stringify(nextPayload[key]));
+            for (const report of ["payment", "sales", "handover"]) {
+              if (!target[report] || !nextPayload[report]?.meta) continue;
+              target[report].meta ||= {};
+              for (const key of ["financial_confirmed", "document_confirmed", "reference_only", "financial_rule_version", "volume_source"])
+                if (Object.prototype.hasOwnProperty.call(nextPayload[report].meta, key)) target[report].meta[key] = nextPayload[report].meta[key];
+            }
+          }
+          notice.value = "已刷新保存的财务事实与出报条件；主表草稿及原修订号保留，表格按当前草稿显示。保存或撤销草稿后重新载入完整主表。";
+          return;
+        }
         // 业务日/站点相对上次载入发生变化时前进保存代次，使晚到的旧保存响应失效；
         // 旧保存被遗弃后释放 busy，新上下文不应被旧保存锁住。
         if (loadedDate !== selectedDate.value || loadedStation !== currentStationName()) {
@@ -2502,7 +2525,7 @@ export const PreviewWorkbench = {
         renderBlocks();
       } catch (caught) {
         if (requestId !== previewRequestId) return;
-        if (!options.fromSave) model.value = null;
+        if (!options.fromSave && !preserveDrafts() && !options.financialFactsOnly) model.value = null;
         errorStage.value = options.fromSave ? "reload" : "load";
         error.value = caught?.message || "无法读取预览数据。";
         if (options.fromSave) {

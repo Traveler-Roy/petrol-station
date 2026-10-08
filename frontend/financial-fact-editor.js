@@ -1,7 +1,7 @@
 import { PetrolStationAPI as api } from './api.js';
 import { PetrolAppBridge } from './app-context.js';
 
-const empty = () => ({ source: '', confirmed: false, pumps: [], price_tiers: [], settlements: [], discount_amount: '', discount_source: '', discount_items: [] });
+const empty = () => ({ source: '', confirmed: false, pumps: [], price_tiers: [], settlements: [], discount_amount: '', discount_source: '', discount_items: [], recharge_bonus_total: '', recharge_bonus_source: '' });
 const copy = value => JSON.parse(JSON.stringify(value));
 
 export const FinancialFactEditor = {
@@ -57,7 +57,7 @@ export const FinancialFactEditor = {
         if (epoch !== this.epoch || scope !== this.scope()) return;
         const keepFinance = preserveDrafts && this.financeDirty;
         if (!keepFinance) {
-          this.document = copy(response.data || empty()); this.document.discount_items ||= []; this.baseline = JSON.stringify(this.document);
+          this.document = { ...empty(), ...copy(response.data || {}) }; this.document.discount_items ||= []; this.baseline = JSON.stringify(this.document);
           this.revision = response.revision; this.reason = '';
         }
         this.channels = response.channels;
@@ -116,7 +116,7 @@ export const FinancialFactEditor = {
           body: JSON.stringify({ data: this.saveDocument(), expected_revision: this.revision, reason: this.reason }),
         });
         if (scope !== this.scope() || epoch !== this.epoch) return false;
-        this.document = copy(response.data); this.baseline = JSON.stringify(this.document); this.revision = response.revision;
+        this.document = { ...empty(), ...copy(response.data) }; this.baseline = JSON.stringify(this.document); this.revision = response.revision;
         this.permissions = response.mutation_permissions; this.settlement = response.settlement; this.reason = '';
         this.notice = '已保存确认事实及修订记录。'; this.$emit('saved'); return true;
       } catch (error) { if (scope === this.scope() && epoch === this.epoch) this.error = error.message; return false; }
@@ -157,6 +157,8 @@ export const FinancialFactEditor = {
         <div class="financial-table"><table><thead><tr><th>渠道</th><th>油品结算</th><th>非油品结算</th><th>充值本金</th><th>充值赠金</th><th>操作</th></tr></thead><tbody>
           <tr v-for="(row,index) in document.settlements" :key="index"><td><select v-model="row.channel_id" aria-label="结算渠道"><option value="">选择渠道</option><option v-for="channel in availableChannels" :key="channel.channel_id" :value="channel.channel_id">{{ channel.label }}{{ channel.active ? '' : '（已停用）' }}</option></select></td><td><input v-model="row.fuel_sales" inputmode="decimal" aria-label="油品结算" /></td><td><input v-model="row.non_oil_sales" inputmode="decimal" aria-label="非油品结算" /></td><td><input v-model="row.recharge_principal" inputmode="decimal" aria-label="充值本金" /></td><td><input v-model="row.recharge_bonus" inputmode="decimal" aria-label="充值赠金" /></td><td><button type="button" @click="document.settlements.splice(index,1)">删除</button></td></tr>
         </tbody></table></div><button type="button" @click="add('settlements')">新增渠道收款</button>
+        <div class="financial-form-row"><label>赠金来源合计／元<input v-model="document.recharge_bonus_total" inputmode="decimal" placeholder="原始资料仅提供赠金合计时填写" /></label><label>赠金合计来源<input v-model="document.recharge_bonus_source" maxlength="500" placeholder="明确赠金合计凭证" /></label></div>
+        <p>赠金合计独立记录，不分摊到实际收款渠道，不计入充值本金或资金收入。缺失留空；真实无发生才填0。同一赠金不会与渠道明细重复累加。</p>
         <div class="financial-form-row"><label>明确优惠汇总/元<input v-model="document.discount_amount" inputmode="decimal" :disabled="document.discount_items.length > 0" /></label><label>优惠汇总来源<input v-model="document.discount_source" :disabled="document.discount_items.length > 0" /></label></div>
         <details><summary>按明确来源分类优惠</summary><p>采用明细时，汇总只由明细计算。相同凭证或同一范围的汇总与明细不能重复计入；无法可靠分类选择“优惠类型待确认”。</p>
           <div class="financial-table"><table><thead><tr><th>凭证编号</th><th>分类</th><th>金额/元</th><th>来源依据</th><th>覆盖范围编号</th><th>汇总或明细</th><th>操作</th></tr></thead><tbody>
