@@ -4,6 +4,7 @@ from decimal import Decimal
 from pathlib import Path
 
 from openpyxl import load_workbook
+import pytest
 
 from petrol_station_app.parser import load_order_workbook
 from petrol_station_app.report_models import build_payment_model, build_sales_model, build_handover_model
@@ -298,3 +299,14 @@ def test_sales_current_and_cumulative_tons_sum_raw_before_display_rounding(tmp_p
     summary = build_sales_model(source,value)['summary_block']
     assert summary['total_row'][2]['value'] is None
     assert summary['total_row'][6]['value'] is None
+@pytest.mark.parametrize('value', [None, '', '现场实测（可选）', '按品种汇总', '待导入历史', 'NaN', 'Infinity'])
+def test_numeric_cell_placeholders_are_missing_and_excel_blank(value):
+    from petrol_station_app.confirmed_report_models import cell
+    from petrol_station_app.report_models import _cell
+    from petrol_station_app.excel_renderer import numeric_value
+    for descriptor in (cell(value,'volume'),_cell(value,format='volume')):
+        assert descriptor['missing'] is True
+        assert descriptor['pending'] is True
+        assert descriptor['status'] == 'missing'
+        assert numeric_value(descriptor) is None
+    assert numeric_value(cell('0','volume')) == 0
