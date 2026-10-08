@@ -1,4 +1,6 @@
 from copy import deepcopy
+import json
+from decimal import Decimal
 from datetime import date
 from uuid import uuid4
 from urllib.parse import quote
@@ -110,6 +112,86 @@ def test_actual_partial_refunds_deduplicate_and_preserve_original_consumption(st
     response=TestClient(app).delete('/api/imports/'+batch,headers={'X-Station':quote(station,safe='')})
     assert response.status_code==409 and '保留原消费事实' in response.json()['detail']
     assert len(service.view(station,'2026-09-30')['refunds'])==2
+
+
+@pytest.mark.parametrize('changes', [
+    {'支付时间': ''}, {'实付金额': 'NaN'}, {'实付金额': '0'},
+    {'订单状态': '已取消', '实付金额': '0', '支付时间': ''},
+    {'订单状态': '待支付'},
+])
+def test_unpaid_or_invalid_original_cannot_create_manual_cash_refund(station, changes):
+    original_id = order_id(station)
+    with database.connect() as connection:
+        raw = connection.execute('SELECT payload_json FROM order_records WHERE id=?', (original_id,)).fetchone()[0]
+        payload = json.loads(raw)
+        payload.update(changes)
+        connection.execute('UPDATE order_records SET payload_json=? WHERE id=?', (json.dumps(payload), original_id))
+    with pytest.raises(FinancialValidationError, match='有效支付凭证'):
+        FinancialFactService().save_refund(station,'2026-09-30',refund(station),0,'人工核对退款')
+    assert FinancialFactService().view(station,'2026-09-30')['refunds'] == []
+
+
+def test_invalid_original_refund_import_stays_pending_without_cash_event(station):
+    from petrol_station_app.refund_import_service import RefundImportService
+    original_id = order_id(station)
+    with database.connect() as connection:
+        original = json.loads(connection.execute('SELECT payload_json FROM order_records WHERE id=?', (original_id,)).fetchone()[0])
+        original['实付金额'] = 'NaN'
+        connection.execute('UPDATE order_records SET payload_json=? WHERE id=?', (json.dumps(original), original_id))
+        snapshot = {**original, '订单状态':'已退款', '退款时间':'2026-09-30 10:00:00',
+                    '退款金额':'5', '退款流水号':'invalid-original', '退款渠道':'cash'}
+        result = RefundImportService(connection).consume(station,'2026-09-29','fuel','原始订单',snapshot,
+            previous=original,original_record_id=original_id,source='合成订单退款来源')
+        assert result is False
+    view = FinancialFactService().view(station,'2026-09-30')
+    assert view['refunds'] == []
+    assert any('原消费凭证待确认' in row['missing_items'] for row in view['pending_refunds'])
+
+
+def test_dashboard_uses_same_confirmed_facts_and_retains_separate_order_reference(station):
+    from petrol_station_app.analytics_query_service import AnalyticsQueryService
+    value = data()
+    value['pumps'][0]['gross_liters'] = '12.001'
+    value['price_tiers'][0]['net_liters'] = '11.001'
+    FinancialFactService().save(station,'2026-09-30',value,0,'看板确认资料')
+    payload = AnalyticsQueryService().build_v2(station,'2026-09-30')
+    summary = payload['current_day_summary']
+    assert summary['paid_amount'] == '100.00'
+    assert summary['net_cash_inflow'] == '180.00'
+    assert Decimal(summary['volume_liters']) == Decimal('11.001')
+    assert summary['fuel_gross_amount'] == '110.01'
+    assert summary['completeness']['complete'] is True
+    reference = payload['order_finance_reference']
+    assert reference['current_day_summary']['volume_liters'] == 10
+    reference_month = next(row for row in reference['monthly_series'] if row['month']=='2026-09')
+    confirmed_month = next(row for row in payload['monthly_series'] if row['month']=='2026-09')
+    assert reference_month['paid_amount'] == 200
+    assert confirmed_month['paid_amount'] is None  # missing September days
+    assert payload['rolling_30_summary']['paid_amount'] is None
+    assert payload['rolling_30_comparison']['paid_amount']['status'] == 'unavailable'
+
+
+def test_dashboard_missing_confirmed_finance_does_not_use_order_totals(station):
+    from petrol_station_app.analytics_query_service import AnalyticsQueryService
+    payload = AnalyticsQueryService().build_v2(station,'2026-09-30')
+    summary = payload['current_day_summary']
+    assert summary['paid_amount'] is None and summary['volume_liters'] is None
+    assert summary['metrics']['paid_amount']['missing'] is True
+    assert summary['completeness']['complete'] is False
+    assert payload['order_finance_reference']['current_day_summary']['paid_amount'] == 100
+
+
+def test_dashboard_zero_confirmed_settlement_is_zero_and_not_missing(station):
+    from petrol_station_app.analytics_query_service import AnalyticsQueryService
+    value = data()
+    for row in value['settlements']:
+        for field in ('fuel_sales','non_oil_sales','recharge_principal','recharge_bonus'):
+            row[field] = '0'
+    FinancialFactService().save(station,'2026-09-30',value,0,'确认零结算')
+    summary = AnalyticsQueryService().build_v2(station,'2026-09-30')['current_day_summary']
+    assert summary['paid_amount'] == '0.00'
+    assert summary['net_cash_inflow'] == '0.00'
+    assert summary['metrics']['paid_amount']['missing'] is False
 
 
 def test_refund_time_boundary_missing_identity_and_conflicting_repeat(station):

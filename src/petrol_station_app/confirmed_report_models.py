@@ -20,6 +20,7 @@ def cell(value=None, fmt='text', source='', *, status='confirmed', **extra):
 
 
 def total(values, places=2):
+    values = list(values)
     if not values or any(value in (None, '') for value in values):
         return None
     with localcontext() as context:

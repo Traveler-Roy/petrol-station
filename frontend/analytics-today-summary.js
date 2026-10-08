@@ -6,7 +6,8 @@ const palette = ["#1677e8", "#1f9d73", "#d99a25"];
 const formatter = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 2 });
 
 function factText(value, unit, compactMoney) {
-  const number = Number(value || 0);
+  if (value === null || value === undefined || value === "") return "—";
+  const number = Number(value);
   if (!Number.isFinite(number)) return "—";
   if (compactMoney && Math.abs(number) >= 10000) {
     return `${(number / 10000).toFixed(number >= 100000 ? 1 : 2).replace(/\.0+$/, "")} 万元`;
@@ -31,10 +32,11 @@ export const AnalyticsTodaySummary = {
     },
     kpis() {
       return [
-        ["总实收金额", factText(this.summary.paid_amount, "元", true)],
+        ["销售结算", factText(this.summary.paid_amount, "元", true)],
         ["油品销量", factText(this.summary.volume_liters, "升", false)],
         ["油品订单", factText(this.summary.fuel_order_count, "笔", false)],
-        ["充值金额", factText(this.summary.recharge_amount, "元", true)],
+        ["资金净流入", factText(this.summary.net_cash_inflow, "元", true)],
+        ["充值本金", factText(this.summary.recharge_amount, "元", true)],
       ];
     },
     efficiencyMetrics() {
@@ -47,10 +49,10 @@ export const AnalyticsTodaySummary = {
       ];
     },
     revenueRows() {
+      if ([this.summary.fuel_paid_amount, this.summary.store_amount].some(value => value == null)) return [];
       const rows = [
         ["油品实收", Number(this.summary.fuel_paid_amount || 0)],
         ["便利店实收", Number(this.summary.store_amount || 0)],
-        ["充值金额", Number(this.summary.recharge_amount || 0)],
       ].filter((row) => row[1] > 0);
       const total = rows.reduce((sum, row) => sum + row[1], 0);
       return rows.map((row, index) => ({
@@ -83,9 +85,10 @@ export const AnalyticsTodaySummary = {
   template: `
     <section class="analytics-core-panel" aria-labelledby="analytics-current-day-title">
       <div class="analytics-section-heading">
-        <div><span class="analytics-eyebrow">最新有订单业务日</span><h2 id="analytics-current-day-title"><span>{{ mode === 'ready' ? currentDate : '—' }}</span> 订单参考结果</h2></div>
-        <span>{{ mode === 'loading' ? '正在加载…' : (mode === 'error' ? '加载失败' : (hasBusinessDay ? '订单参考口径' : '暂无订单业务日')) }}</span>
+        <div><span class="analytics-eyebrow">最新有订单业务日</span><h2 id="analytics-current-day-title"><span>{{ mode === 'ready' ? currentDate : '—' }}</span> 确认财务结果</h2></div>
+        <span>{{ mode === 'loading' ? '正在加载…' : (mode === 'error' ? '加载失败' : (hasBusinessDay ? '确认泵码及渠道结算' : '暂无订单业务日')) }}</span>
       </div>
+      <p v-if="summary.completeness && !summary.completeness.complete" class="muted">财务资料不完整，缺项显示 —；订单参考不得替代。</p>
       <div v-if="mode === 'ready' && hasBusinessDay" class="analytics-kpi-strip analytics-today-kpi-strip">
         <div v-for="metric in kpis" :key="metric[0]" class="analytics-kpi"><span>{{ metric[0] }}</span><strong>{{ metric[1] }}</strong></div>
       </div>
@@ -98,7 +101,7 @@ export const AnalyticsTodaySummary = {
       <div v-else class="analytics-efficiency-grid empty-state"><strong>{{ mode === 'loading' ? '正在加载' : (mode === 'error' ? '加载失败' : '暂无效率指标') }}</strong><span>{{ mode === 'error' ? message : (mode === 'loading' ? '' : '当前范围没有有订单业务日') }}</span></div>
     </section>
     <section class="analytics-revenue-card" aria-labelledby="analytics-revenue-title">
-      <div class="analytics-section-heading"><div><span class="analytics-eyebrow">当日收入</span><h2 id="analytics-revenue-title">订单金额构成（参考）</h2></div><strong>{{ mode === 'ready' && revenueTotal ? factText(revenueTotal, '元', false) : '—' }}</strong></div>
+      <div class="analytics-section-heading"><div><span class="analytics-eyebrow">当日收入</span><h2 id="analytics-revenue-title">销售结算构成（不含充值）</h2></div><strong>{{ mode === 'ready' ? factText(summary.paid_amount, '元', false) : '—' }}</strong></div>
       <div v-if="mode === 'ready' && revenueRows.length" class="analytics-revenue-mix">
         <div class="analytics-revenue-track" role="img" :aria-label="'当日收入构成，总计 ' + factText(revenueTotal, '元', false)">
           <span v-for="row in revenueRows" :key="row.label" class="analytics-revenue-segment" :style="{ width: row.share + '%', backgroundColor: row.color }" :title="row.label + ' ' + factText(row.value, '元', false)"></span>

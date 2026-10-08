@@ -166,6 +166,15 @@ def test_price_detail_totals_never_silently_choose_conflicting_cumulative_value(
     assert price_detail_totals(rows, {"92#": 2})["cumulative_tons"] == HISTORY_PENDING
 
 
+def test_manual_quick_missing_cumulative_stays_missing_in_aggregate():
+    rows = shift_price_detail_rows({'price_detail_rows':[
+        {'oil':'92#','today_volume':800.35,'cumulative_tons':None},
+        {'oil':'95#','today_volume':100,'cumulative_tons':''},
+    ]}, {'92#':.75,'95#':.75})
+    assert all(row['cumulative_tons'] is None for row in rows)
+    assert price_detail_totals(rows, {})['cumulative_tons'] == HISTORY_PENDING
+
+
 def test_public_history_calculation_keeps_missing_history_explicit():
     assert sales_history_values({}, "92#", 120, 0.09) == (HISTORY_PENDING, HISTORY_PENDING, HISTORY_PENDING)
     assert sales_history_values(

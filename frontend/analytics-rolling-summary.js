@@ -5,7 +5,8 @@ const panelState = reactive({ mode: "loading", payload: null, message: "" });
 const formatter = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 2 });
 
 function factText(value, unit, compactMoney) {
-  const number = Number(value || 0);
+  if (value === null || value === undefined || value === "") return "—";
+  const number = Number(value);
   if (!Number.isFinite(number)) return "—";
   if (compactMoney && Math.abs(number) >= 10000) {
     return `${(number / 10000).toFixed(number >= 100000 ? 1 : 2).replace(/\.0+$/, "")} 万元`;
@@ -15,6 +16,7 @@ function factText(value, unit, compactMoney) {
 
 function changeText(entry) {
   if (!entry || entry.absolute_change === null || entry.absolute_change === undefined) return "无上期数据";
+  if (entry.status === "new") return "新增";
   if (entry.relative_change === null || entry.relative_change === undefined) return "较前 30 日 —";
   const percent = Number(entry.relative_change) * 100;
   return `较前 30 日 ${percent > 0 ? "+" : ""}${percent.toFixed(1)}%`;
@@ -37,7 +39,7 @@ export const AnalyticsRollingSummary = {
     },
     metrics() {
       return [
-        ["实收金额", "paid_amount", "元", true],
+        ["销售结算", "paid_amount", "元", true],
         ["油品销量", "volume_liters", "升", false],
         ["油品订单", "fuel_order_count", "笔", false],
       ].map(([label, key, unit, compact]) => {
@@ -56,8 +58,8 @@ export const AnalyticsRollingSummary = {
       return [
         ["平均客单", factText(this.summary.average_ticket, "元", false)],
         ["平均每单升数", factText(this.summary.average_volume_per_order, "升", false)],
-        ["日均实收", factText(Number(this.summary.paid_amount || 0) / this.dates.length, "元", true)],
-        ["日均销量", factText(Number(this.summary.volume_liters || 0) / this.dates.length, "升", false)],
+        ["日均实收", factText(this.summary.average_paid_per_business_day, "元", true)],
+        ["日均销量", factText(this.summary.average_volume_per_business_day, "升", false)],
       ];
     },
   },
@@ -78,7 +80,8 @@ export const AnalyticsRollingSummary = {
   },
   template: `
     <section class="analytics-core-panel" aria-labelledby="analytics-rolling-title">
-      <div class="analytics-section-heading"><div><span class="analytics-eyebrow">截至最新业务日</span><h2 id="analytics-rolling-title">最近 30 日订单参考总览</h2></div><span>{{ mode === 'ready' && hasData ? dates.length + ' 个有订单业务日' : '—' }}</span></div>
+      <div class="analytics-section-heading"><div><span class="analytics-eyebrow">截至最新业务日</span><h2 id="analytics-rolling-title">最近 30 日确认财务总览</h2></div><span>{{ mode === 'ready' && hasData ? dates.length + ' 个有订单业务日' : '—' }}</span></div>
+      <p v-if="summary.completeness && !summary.completeness.complete" class="muted">区间不完整：缺 {{ summary.completeness.missing_days.length }} 日资料，{{ summary.completeness.unconfirmed_days.length }} 日财务未确认。</p>
       <div v-if="mode === 'ready' && hasData" class="analytics-rolling-kpi-grid">
         <article v-for="metric in metrics" :key="metric.label" class="analytics-rolling-kpi"><span>{{ metric.label }}</span><strong>{{ metric.value }}</strong><small class="analytics-rolling-change" :class="metric.changeClass">{{ metric.change }}</small></article>
       </div>

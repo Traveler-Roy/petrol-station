@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+from decimal import Decimal
 from hashlib import sha256
 import json
 
@@ -67,7 +68,10 @@ class RefundImportService:
         channel_id = financial.map_channel(station,str(channel)) if channel else None
         if not channel_id or channel_id == 'other':
             missing.append('退款渠道待确认')
-        if not original_record_id or not previous or previous.get('支付时间') in (None,'') or previous.get('实付金额') in (None,''):
+        if (not original_record_id or not previous or not has_original_payment(previous)
+                or str(previous.get('订单状态') or '').strip() not in REFUND_STATUSES | {'已支付'}
+                or (amount is not None and Decimal(amount) > 0 and has_original_payment(previous)
+                    and Decimal(str(previous['实付金额'])) == 0)):
             missing.append('原消费凭证待确认')
         fingerprint = sha256(json.dumps([station,order_type,order_no,timestamp,amount,identity,channel],
             ensure_ascii=False,separators=(',',':')).encode('utf-8')).hexdigest()

@@ -14,6 +14,7 @@ from .business_day_query_service import BusinessDayQueryService
 from .customer_intelligence import build_customer_intelligence
 from .customer_metrics_service import CustomerMetricsService
 from .order_record_query_service import OrderRecordQueryService
+from .financial_analytics_service import FinancialAnalyticsService
 
 
 V2_SEGMENTS = {
@@ -102,4 +103,5 @@ class AnalyticsQueryService:
                     frame['customer_key'] = [identity_key(row) for row in frame.to_dict('records')]
                     setattr(workbook, name, frame)
                 order_days.append((item["business_date"], workbook))
-        return build_analytics_v2(order_days, [], effective_cutoff, requested_cutoff=requested_cutoff)
+        payload = build_analytics_v2(order_days, [], effective_cutoff, requested_cutoff=requested_cutoff)
+        return FinancialAnalyticsService().apply(station, payload)

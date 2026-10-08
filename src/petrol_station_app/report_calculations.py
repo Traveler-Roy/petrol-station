@@ -327,7 +327,8 @@ def shift_price_detail_rows(shift_input: dict[str, Any], density: dict[str, floa
         result.append({"oil":oil,"unit_price":source.get("unit_price",source.get("price")),
                        "today_volume":volume,"tons":round(volume*density.get(oil,.75)/1000,4) if volume is not None else None,
                        "previous_volume":previous,"change":change,"traffic_count":source.get("traffic_count",source.get("orders")),
-                       "cumulative_tons":cumulative_by_oil.get(oil,HISTORY_PENDING)})
+                       "cumulative_tons":None if 'cumulative_tons' in source and source['cumulative_tons'] in (None, '')
+                       else cumulative_by_oil.get(oil,HISTORY_PENDING)})
     return result
 
 

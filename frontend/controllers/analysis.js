@@ -50,7 +50,8 @@ export function analyticsMetricText(key, value) {
 }
 
 export function analyticsFactText(value, unit, compactMoney) {
-  const number = Number(value || 0);
+  if (value === null || value === undefined || value === "") return "—";
+  const number = Number(value);
   if (!Number.isFinite(number)) return "—";
   if (compactMoney && Math.abs(number) >= 10000) {
     return `${(number / 10000).toFixed(number >= 100000 ? 1 : 2).replace(/\.0+$/, "")} 万元`;
@@ -67,30 +68,31 @@ export function renderAnalyticsTrend(target, series, key) {
   if (!target) return;
   const rows = Array.isArray(series) ? series : [];
   const meta = ANALYTICS_TREND_METRICS[key] || ANALYTICS_TREND_METRICS.paid_amount;
-  const values = rows.map((row) => Number(row[key] || 0));
+  const values = rows.filter(row => row[key] != null && Number.isFinite(Number(row[key]))).map(row => Number(row[key]));
   const maximum = Math.max(...values, 1);
   const minimum = Math.min(...values);
   const average = values.reduce((total, value) => total + value, 0) / Math.max(values.length, 1);
   const trendModel = {
-    empty: !rows.length,
+    empty: !values.length,
     unit: meta.unit,
     average: money.format(average),
     averageBottom: Math.max(4, Math.min(96, (average / maximum) * 100)),
     ticks: [maximum, maximum * 0.75, maximum * 0.5, maximum * 0.25, 0].map((value) => money.format(value)),
     ariaLabel: rows.length ? `${meta.label}最近业务日柱状图，单位${meta.unit}` : "暂无趋势",
     items: rows.map((row) => {
-      const value = Number(row[key] || 0);
+      const missing = row[key] == null || !Number.isFinite(Number(row[key]));
+      const value = missing ? null : Number(row[key]);
       const marker = value === maximum ? "最高" : (value === minimum ? "最低" : "");
       const shortDate = analyticsShortDate(row.business_date);
       return {
         businessDate: row.business_date,
         selected: row.business_date === analysisState.analyticsSelectedTrendDate,
-        height: Math.max(value > 0 ? 10 : 2, Math.round((value / maximum) * 100)),
-        value: money.format(value),
+        height: missing ? 0 : Math.max(value > 0 ? 10 : 2, Math.round((value / maximum) * 100)),
+        value: missing ? "待录入" : money.format(value),
         shortDate,
         marker,
         markerClass: value === maximum ? "high" : "low",
-        title: `${shortDate}：${money.format(value)} ${meta.unit}，点击查看当日统计`,
+        title: missing ? `${shortDate}：财务资料缺失` : `${shortDate}：${money.format(value)} ${meta.unit}，点击查看当日统计`,
       };
     }),
   };
@@ -134,6 +136,10 @@ export function analyticsCollapsedRankRows(rows, valueKey, expanded, limit) {
 export function renderAnalyticsDonut(target, rows, valueKey, unit, secondaryKey, secondaryUnit) {
   if (!target) return;
   const source = Array.isArray(rows) ? rows : [];
+  if (source.some(row => row[valueKey] == null || !Number.isFinite(Number(row[valueKey])))) {
+    PetrolAnalyticsDonut.render(target.id, { empty: true, emptyNote: '分项资料不完整，无法计算构成合计' });
+    return;
+  }
   const total = source.reduce((sum, row) => sum + Number(row[valueKey] || 0), 0);
   const radius = 78;
   const circumference = 2 * Math.PI * radius;
@@ -159,7 +165,7 @@ export function renderAnalyticsDonut(target, rows, valueKey, unit, secondaryKey,
     slices,
     items: source.map((row, index) => {
       const value = Number(row[valueKey] || 0);
-      const secondaryText = secondaryKey ? ` · ${money.format(Number(row[secondaryKey] || 0))} ${secondaryUnit}` : "";
+      const secondaryText = secondaryKey ? ` · ${analyticsFactText(row[secondaryKey], secondaryUnit, false)}` : "";
       return {
         key: `${index}-${row.name || "未标记"}`,
         color: palette[index % palette.length],
@@ -226,13 +232,13 @@ export function renderAnalyticsMonthlyTrend(payload) {
   const target = el("analytics-monthly-chart");
   if (!target) return;
   const rows = Array.isArray(payload.monthly_series) ? payload.monthly_series : [];
-  const valid = rows.filter((row) => row.has_data && Number.isFinite(Number(row[analysisState.analyticsMonthlyMetric])));
+  const valid = rows.filter((row) => row.has_data && row[analysisState.analyticsMonthlyMetric] != null && Number.isFinite(Number(row[analysisState.analyticsMonthlyMetric])));
   const meta = ANALYTICS_TREND_METRICS[analysisState.analyticsMonthlyMetric] || ANALYTICS_TREND_METRICS.paid_amount;
   const maximum = Math.max(...valid.map((row) => Number(row[analysisState.analyticsMonthlyMetric])), 1);
   const points = rows.map((row, index) => ({
     row,
     x: 35 + index * (1030 / Math.max(rows.length - 1, 1)),
-    y: row.has_data ? 235 - Number(row[analysisState.analyticsMonthlyMetric] || 0) / maximum * 190 : null,
+    y: valid.includes(row) ? 235 - Number(row[analysisState.analyticsMonthlyMetric]) / maximum * 190 : null,
   }));
   let path = "";
   let drawing = false;
@@ -250,9 +256,9 @@ export function renderAnalyticsMonthlyTrend(payload) {
     labels: points.map((point) => ({
       month: point.row.month,
       label: analyticsMonthLabel(point.row.month),
-      hasData: Boolean(point.row.has_data),
+      hasData: point.y !== null,
       selected: point.row.month === analysisState.analyticsSelectedMonth,
-      title: point.row.has_data ? `${point.row.month}：${money.format(Number(point.row[analysisState.analyticsMonthlyMetric]))} ${meta.unit}` : "",
+      title: point.y !== null ? `${point.row.month}：${money.format(Number(point.row[analysisState.analyticsMonthlyMetric]))} ${meta.unit}` : "",
     })),
   };
   PetrolAnalyticsMonthlyChart.render(monthlyModel);
