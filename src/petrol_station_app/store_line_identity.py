@@ -48,3 +48,10 @@ def distinct_order_count(frame):
         return len(frame)
     identifiers = [identity_text(value) for value in frame['订单号']]
     return len({value for value in identifiers if value}) + identifiers.count('')
+
+
+def source_order_identity(row):
+    """Public order grouping is independent of the internal store item key."""
+    number = identity_text(row['payload'].get('订单号'))
+    return (row['business_date'], row['order_type'],
+            ('source',number) if number else ('record',row['id']))

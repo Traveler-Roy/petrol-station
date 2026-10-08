@@ -15,6 +15,7 @@ from .order_status import REFUND_STATUSES, has_original_payment, is_effective_fu
 from .revision_service import RevisionConflictError, RevisionService
 from .settlement_calculator import FinancialValidationError, decimal_text, money
 from .station_write_service import begin_station_write
+from .store_line_identity import source_order_identity
 
 METRICS = ('sales_settlement', 'net_liters', 'fuel_receivable', 'net_cash_inflow', 'actual_refunds', 'discount', 'unexplained_difference')
 
@@ -96,6 +97,7 @@ class OperatingAnalysisService:
             available = repo.days(station,dates)
             orders = repo.orders(station,dates)
         effective = [row for row in orders if self._effective(row)]
+        order_count = len({source_order_identity(row) for row in effective})
         # A recharge-only day with confirmed zero fuel facts is a real sample.
         # Sales-order counts remain fuel/store only; recharge is funding, not sales.
         order_days = {row['business_date'] for row in orders if self._effective(row) or
@@ -122,7 +124,7 @@ class OperatingAnalysisService:
                             'complete':not missing,'missing_dates':missing,'source':sources,'reference':False}
         missing_items = [{'business_date':day,**item} for day,view in views.items() for item in view['settlement'].get('missing_items',[])]
         return {'start':dates[0] if dates else None,'end':dates[-1] if dates else None,'dates':dates,'metrics':metrics,
-                'order_count':len(effective) if not missing_dates else None,'observed_order_count':len(effective),
+                'order_count':order_count if not missing_dates else None,'observed_order_count':order_count,
                 'order_source':'有效原消费油品及非油订单，退款事件不删除原消费',
                 'missing_dates':missing_dates,'missing_items':missing_items,'complete':not missing_dates and all(cell['complete'] for cell in metrics.values()),
                 'financial_rule_version':'pump-settlement-v2','reference':False,
@@ -285,35 +287,72 @@ class OperatingAnalysisService:
             self.revisions.append_fact_in_connection(connection,station,clean['effective_from'],'attendant_team',mapping_key,'updated' if before else 'created',{'before':before,'after':clean},source_id=source,reason=reason,revision=revision+1)
         return {**self.mappings(station),'mapping_key':mapping_key}
 
+    @staticmethod
+    def _order_payment(orders):
+        if len(orders) == 1 or orders[0]['order_type'] != 'store':
+            value = _number(orders[0]['payload'].get('实付金额'))
+            return value, '' if value is not None else '原消费订单实付金额缺失或无效'
+        totals = [row['payload']['订单实付总额'] for row in orders
+                  if row['payload'].get('订单实付总额') not in (None,'')]
+        if totals:
+            values = [_number(value) for value in totals]
+            if all(value is not None for value in values) and len(set(values)) == 1:
+                return values[0], ''
+            return None, '同一来源订单的明确实付总额无效或相互冲突'
+        amounts = [_number(row['payload'].get('实付金额')) for row in orders]
+        if all(value == Decimal(0) for value in amounts):
+            return Decimal(0), ''
+        return None, '同一非油订单含多商品行，实付金额是整单金额还是行金额缺少明确来源，无法计算订单结算'
+
     def _teams(self, station, period):
         mappings = self.mappings(station)['mappings']
-        groups = {}
+        orders_by_identity = {}
         for order in period['_orders']:
-            payload = order['payload']
-            attendant = str(payload.get('加油员') or '').strip()
+            orders_by_identity.setdefault(source_order_identity(order),[]).append(order)
+        groups = {}
+        for orders in orders_by_identity.values():
+            order = orders[0]
+            attendants = {str(item['payload'].get('加油员') or '').strip() for item in orders}
+            attendant = next(iter(attendants)) if len(attendants) == 1 else None
             candidates = [row for row in mappings if row['attendant']==attendant and row['effective_from']<=order['business_date']<=(row['effective_to'] or '9999-12-31')]
             key = candidates[0]['team_name'] if len(candidates)==1 else None
-            row = groups.setdefault(key,{'team_name':key,'order_count':0,'order_liters':Decimal(0),'sales_settlement':Decimal(0),'missing_order_ids':[], 'source_mapping_keys':set()})
+            row = groups.setdefault(key,{'team_name':key,'order_count':0,'order_liters':Decimal(0),'sales_settlement':Decimal(0),
+                'missing_order_ids':[], 'source_mapping_keys':set(),'reasons':set(),'volume_missing':False,'payment_missing':False})
             if candidates:
                 row['source_mapping_keys'].update(candidate['mapping_key'] for candidate in candidates)
             row['order_count'] += 1
-            volume = _number(payload.get('油量(升)')) if order['order_type']=='fuel' else Decimal(0)
-            paid = _number(payload.get('实付金额'))
+            volume = _number(order['payload'].get('油量(升)')) if order['order_type']=='fuel' else Decimal(0)
+            paid,reason = self._order_payment(orders)
+            if len(attendants)>1:
+                row['reasons'].add('同一来源订单有多个加油员，无法唯一归属班组')
+            if reason:
+                row['reasons'].add(reason)
             if volume is None or paid is None:
-                row['missing_order_ids'].append(order['id'])
-            if volume is not None:
+                row['missing_order_ids'].extend(item['id'] for item in orders)
+            if volume is None:
+                row['volume_missing'] = True
+                row['reasons'].add('原消费订单销量缺失或无效')
+            else:
                 row['order_liters'] += volume
-            if paid is not None:
+            if paid is None:
+                row['payment_missing'] = True
+            else:
                 row['sales_settlement'] += paid
         rows = []
         for key,row in sorted(groups.items(),key=lambda entry:entry[0] or ''):
-            rows.append({**row,'order_liters':format(row['order_liters'],'f') if not row['missing_order_ids'] else None,
-                         'sales_settlement':money(row['sales_settlement']) if not row['missing_order_ids'] else None,
-                         'source_mapping_keys':sorted(row['source_mapping_keys']),'reference':True})
+            rows.append({'team_name':key,'order_count':row['order_count'],
+                'order_liters':format(row['order_liters'],'f') if not row['volume_missing'] else None,
+                'sales_settlement':money(row['sales_settlement']) if not row['payment_missing'] else None,
+                'missing_order_ids':row['missing_order_ids'], 'reason':'；'.join(sorted(row['reasons'])),
+                'source_mapping_keys':sorted(row['source_mapping_keys']),'reference':True})
+        incomplete = any(row['team_name'] is None or row['missing_order_ids'] for row in rows)
+        reasons = {row['reason'] for row in rows if row['reason']}
+        if any(row['team_name'] is None for row in rows):
+            reasons.add('存在未分配班组')
         return {'teams':[row for row in rows if row['team_name'] is not None],
-                'unmatched':next((row for row in rows if row['team_name'] is None),{'team_name':None,'order_count':0,'order_liters':'0','sales_settlement':'0.00','missing_order_ids':[],'source_mapping_keys':[],'reference':True}),
+                'unmatched':next((row for row in rows if row['team_name'] is None),{'team_name':None,'order_count':0,'order_liters':'0','sales_settlement':'0.00','missing_order_ids':[],'source_mapping_keys':[],'reason':'','reference':True}),
                 'reference':True,'source':'原消费订单加油员、业务日、生效班组；订单结算含会员消费，不含充值及当日退款，不分摊泵码量',
-                'missing_dates':period['missing_dates'],'reason':'存在未分配班组或订单字段缺失' if any(row['team_name'] is None or row['missing_order_ids'] for row in rows) else ''}
+                'missing_dates':period['missing_dates'],'reason':'；'.join(sorted(reasons)) if incomplete else ''}
 
     @precise_calculation
     def overview(self, station, cutoff=None):

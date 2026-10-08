@@ -7,6 +7,7 @@ from typing import Any, Callable
 from .database import connect
 from .business_date_policy import BusinessDatePolicy
 from .file_utils import business_date_text
+from .store_line_identity import source_order_identity
 
 
 class BusinessDayQueryRepository:
@@ -56,7 +57,6 @@ class BusinessDayQueryRepository:
                 d.status,
                 d.shift_report_mode,
                 d.updated_at,
-                (SELECT COUNT(*) FROM order_records r WHERE r.business_day_id = d.id) AS order_count,
                 (SELECT MIN(r.payment_time) FROM order_records r WHERE r.business_day_id = d.id) AS first_payment_time,
                 (SELECT MAX(r.payment_time) FROM order_records r WHERE r.business_day_id = d.id) AS last_payment_time,
                 CASE WHEN EXISTS (
@@ -76,6 +76,17 @@ class BusinessDayQueryRepository:
             """,
             (station_name, station_name, station_name, station_name, limit),
         ).fetchall()
+
+    def order_identity_rows(self, station_name: str, business_dates: list[str]) -> list[sqlite3.Row]:
+        rows = []
+        for start in range(0,len(business_dates),400):
+            dates = business_dates[start:start+400]
+            placeholders = ','.join('?' for _ in dates)
+            rows.extend(self.connection.execute(
+                f"SELECT r.id,r.order_type,r.payload_json,d.business_date FROM order_records r "
+                f"JOIN business_days d ON d.id=r.business_day_id WHERE d.station_name=? "
+                f"AND d.business_date IN ({placeholders})", (station_name,*dates)).fetchall())
+        return rows
 
     def data_flag_dates(self, station_name: str, business_dates: list[str]) -> tuple[list[sqlite3.Row], list[sqlite3.Row]]:
         placeholders = ",".join("?" for _ in business_dates)
@@ -138,11 +149,17 @@ class BusinessDayQueryService:
 
     def history_metadata(self, station_name: str, limit: int) -> list[dict[str, Any]]:
         with self.connection_factory() as connection:
-            rows = BusinessDayQueryRepository(connection).history_metadata(station_name, limit)
+            repository = BusinessDayQueryRepository(connection)
+            rows = repository.history_metadata(station_name, limit)
+            identities = repository.order_identity_rows(station_name,[str(row['business_date']) for row in rows])
+        orders = {}
+        for record in identities:
+            identity = source_order_identity({**dict(record),'payload':json.loads(record['payload_json'])})
+            orders.setdefault(record['business_date'],set()).add(identity)
         return [
             {
                 **dict(row),
-                "order_count": int(row["order_count"]),
+                "order_count": len(orders.get(row['business_date'],set())),
                 "has_shift_report": bool(row["has_shift_report"]),
                 "source_count": int(row["source_count"]),
             }
