@@ -39,7 +39,7 @@ def interval(start, end):
 
 def comparison(current, previous):
     result = {}
-    for key in FIELDS:
+    for key in (*FIELDS, 'discount_rate', 'fuel_order_count'):
         first, second = current.get(key), previous.get(key)
         change = difference(first, second)
         ratio = None
@@ -87,6 +87,11 @@ class FinancialAnalyticsService:
             result['average_volume_per_order'] = divide(result['volume_liters'], result.get('fuel_order_count'))
             result['average_paid_per_business_day'] = divide(result['paid_amount'], len(expected_days))
             result['average_volume_per_business_day'] = divide(result['volume_liters'], len(expected_days))
+            result['discount_rate'] = None
+            if result['discount_amount'] is not None and result['fuel_gross_amount'] is not None and Decimal(result['fuel_gross_amount']) != 0:
+                with localcontext() as context:
+                    context.prec = 50
+                    result['discount_rate'] = format(Decimal(result['discount_amount']) / Decimal(result['fuel_gross_amount']), 'f')
             result['financial_rule_version'] = TARGET_FINANCIAL_RULE_VERSION
             result['completeness'] = {'complete': bool(expected_days) and not missing_days and not unavailable,
                 'missing_days': missing_days, 'unconfirmed_days': unavailable,

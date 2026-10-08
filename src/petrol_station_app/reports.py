@@ -101,7 +101,7 @@ def _write_sales_report(order_workbook: OrderWorkbook, shift_input: dict[str, An
     column_order = (0, 1, 2, 3, 4, 6, 5, 7)
     _header_row(ws, 8, [block["headers"][index] for index in column_order])
     for row in block["rows"] + [block["total_row"]]:
-        ws.append([row[index]["value"] for index in column_order])
+        ws.append([excel_renderer.numeric_value(row[index]) for index in column_order])
     row_idx = 9 + len(block["rows"])
     _style_table(ws, 8, row_idx, 1, 8)
     for row in range(9, row_idx + 1):
@@ -175,9 +175,9 @@ def _write_sales_report(order_workbook: OrderWorkbook, shift_input: dict[str, An
         _header_row(detail, 3, ["项目", "单价", "今日销量/L", "吨数/T", "前日销量/L", "较前日增减", "订单数", "累计吨数", "口径说明"])
         sources = {"人工快报明细": "人工补录", "分类收款明细联动": "分类收款明细联动", "订单单价档": "订单明细·相近单价归并（≤0.02元）"}
         for row in active_tier_rows:
-            detail.append([cell["value"] for cell in row] + [sources.get(row[0].get("source"), "")])
+            detail.append([excel_renderer.numeric_value(cell) for cell in row] + [sources.get(row[0].get("source"), "")])
         if price_block["total_row"]:
-            detail.append([cell["value"] for cell in price_block["total_row"]] + ["前日与累计按已导入历史计算"])
+            detail.append([excel_renderer.numeric_value(cell) for cell in price_block["total_row"]] + ["前日与累计按已导入历史计算"])
     else:
         _header_row(detail, 3, ["项目", "单价", "今日销量/L", "吨数/T", "前日销量/L", "较前日增减", "订单数", "累计吨数", "口径说明"])
         detail.append(["待录入", None, None, None, None, None, None, None, "人工快报尚未保存确认；订单价档仅供参考。"])
@@ -279,7 +279,7 @@ def _write_payment_report(order_workbook: OrderWorkbook, shift_input: dict[str, 
     _style_table(ws, 2, 8, 1, 20)
     for row_index, cells in enumerate(customer_block["rows"] + [customer_block["total_row"]], 4):
         for col, cell in enumerate(cells, 1):
-            ws.cell(row_index, col, cell["value"])
+            ws.cell(row_index, col, excel_renderer.numeric_value(cell))
             if col == 2:
                 ws.cell(row_index, col).number_format = VOLUME_FORMAT
             elif 3 <= col <= 19:
@@ -308,7 +308,7 @@ def _write_payment_report(order_workbook: OrderWorkbook, shift_input: dict[str, 
     _section(ws, 7, summary_block["title"], 1, table_width)
     _header_row(ws, 8, summary_block["headers"])
     for row_cells in summary_block["rows"] + [summary_block["total_row"]]:
-        ws.append([cell["value"] for cell in row_cells])
+        ws.append([excel_renderer.numeric_value(cell) for cell in row_cells])
     _style_table(ws, 8, 12, 1, 11)
     for row in range(9, 13):
         for col in [2, 3, 4]:
@@ -324,9 +324,9 @@ def _write_payment_report(order_workbook: OrderWorkbook, shift_input: dict[str, 
     _section(ws, 14, split_block["title"], 1, table_width)
     _header_row(ws, 15, split_block["headers"])
     for row_cells in split_block["rows"]:
-        ws.append([cell["value"] for cell in row_cells])
+        ws.append([excel_renderer.numeric_value(cell) for cell in row_cells])
     if split_block.get("total_row"):
-        ws.append([cell["value"] for cell in split_block["total_row"]])
+        ws.append([excel_renderer.numeric_value(cell) for cell in split_block["total_row"]])
     split_total_row = 15 + len(split_block["rows"]) + (1 if split_block.get("total_row") else 0)
     _style_table(ws, 15, split_total_row, 1, table_width)
     for row in range(16, split_total_row + 1):
@@ -341,7 +341,7 @@ def _write_payment_report(order_workbook: OrderWorkbook, shift_input: dict[str, 
     _header_row(ws, 23, store_block["headers"])
     detail_row = 24
     for row_cells in store_block["rows"]:
-        ws.append([cell["value"] for cell in row_cells])
+        ws.append([excel_renderer.numeric_value(cell) for cell in row_cells])
         detail_row += 1
     _style_table(ws, 23, detail_row - 1, 1, 8)
     for row in range(24, detail_row):
@@ -358,7 +358,7 @@ def _write_payment_report(order_workbook: OrderWorkbook, shift_input: dict[str, 
     ws.cell(pending_start + 1, 2, pending_block["headers"][1])
     ws.cell(pending_start + 1, 3, pending_block["headers"][2])
     for row_cells in pending_block["rows"]:
-        ws.append([cell["value"] for cell in row_cells])
+        ws.append([excel_renderer.numeric_value(cell) for cell in row_cells])
     pending_end = pending_start + 1 + len(pending_block["rows"])
     _style_table(ws, pending_start + 1, pending_end, 1, 3)
     impact_header_row = pending_start + 1
