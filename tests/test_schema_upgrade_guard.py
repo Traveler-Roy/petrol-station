@@ -261,3 +261,75 @@ def test_two_processes_init_serially_without_corruption(tmp_path, monkeypatch):
         connection.close()
     backups = list((tmp_path / "runtime" / "backups").glob("petrol_station_pre_v0_*.db"))
     assert len(backups) == 1, "只有抢到锁并执行迁移的进程创建升级前备份"
+
+
+def test_program_supporting_v15_rejects_activated_v16_before_business_write(tmp_path, monkeypatch):
+    monkeypatch.setenv("PETROL_STATION_HOME", str(tmp_path))
+    database.ensure_runtime_dirs()
+    db_path = tmp_path / "runtime/data/petrol_station.db"
+    with sqlite3.connect(db_path) as connection:
+        assert migrations.schema_version(connection) == 16
+        connection.execute("CREATE TABLE preserved_source(note TEXT NOT NULL)")
+        connection.execute("INSERT INTO preserved_source VALUES ('schema16 原始资料')")
+    before = db_path.read_bytes()
+    before_tables = _table_names(db_path)
+    # A separate process has no cached successful init. Its supported maximum
+    # matches the actual prior executable; a business write follows init and
+    # must be unreachable when the database has already activated v16.
+    code = """
+import sys
+from petrol_station_app import database, migrations
+migrations.CURRENT_SCHEMA_VERSION = 15
+migrations.MIGRATIONS = [step for step in migrations.MIGRATIONS if step[0] <= 15]
+try:
+    database.init_database()
+except migrations.MigrationError as exc:
+    print(str(exc))
+    sys.exit(42)
+with database.connect() as connection:
+    connection.execute("INSERT INTO preserved_source VALUES ('旧程序非法写入')")
+sys.exit(0)
+"""
+    project_src = os.path.abspath(os.path.join(os.path.dirname(__file__), "..", "src"))
+    result = subprocess.run(
+        [sys.executable, "-c", code], capture_output=True, text=True, timeout=30,
+        env={**os.environ, "PETROL_STATION_HOME": str(tmp_path), "PYTHONPATH": project_src},
+    )
+    assert result.returncode == 42, result.stderr
+    assert "数据库版本 v16 高于本程序支持的 v15" in result.stdout
+    assert db_path.read_bytes() == before
+    assert _table_names(db_path) == before_tables
+    with sqlite3.connect(db_path) as connection:
+        assert connection.execute("SELECT note FROM preserved_source").fetchall() == [("schema16 原始资料",)]
+    assert not list((tmp_path / "runtime/backups/full").glob("pre_upgrade_*"))
+
+
+def test_activation_rules_do_not_reuse_pre_v16_analysis_cache(tmp_path, monkeypatch):
+    from petrol_station_app import analytics_cache
+
+    monkeypatch.setenv("PETROL_STATION_HOME", str(tmp_path))
+    database.ensure_runtime_dirs()
+    station = "盈曦建北加油站"
+    analytics_cache.clear_cache()
+    calls = []
+
+    def build(_station, _cutoff):
+        calls.append(analytics_cache.ANALYTICS_RULES_VERSION)
+        return {"rule_version": analytics_cache.ANALYTICS_RULES_VERSION}
+
+    try:
+        signature = analytics_cache.revision_signature(station)
+        old_rules = "v2-rules-4-schema12-identities"
+        with monkeypatch.context() as old_program:
+            old_program.setattr(analytics_cache, "ANALYTICS_RULES_VERSION", old_rules)
+            old = analytics_cache.load_analytics_v2(station, "2026-08-01", build)
+            assert analytics_cache.load_analytics_v2(station, "2026-08-01", build) is old
+        assert analytics_cache.ANALYTICS_RULES_VERSION != old_rules
+        rebuilt = analytics_cache.load_analytics_v2(station, "2026-08-01", build)
+        assert rebuilt["rule_version"] == analytics_cache.ANALYTICS_RULES_VERSION
+        assert rebuilt is not old
+        assert len(calls) == 2
+        assert analytics_cache.load_analytics_v2(station, "2026-08-01", build) is rebuilt
+        assert analytics_cache.revision_signature(station) == signature
+    finally:
+        analytics_cache.clear_cache()
