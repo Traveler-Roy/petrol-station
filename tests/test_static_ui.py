@@ -683,7 +683,7 @@ def test_report_preview_owns_tank_drafts_without_app_js_shadow_state():
     for text in ["scheduleShiftDraftSave", "persistShiftDraft", "tankRecords", "saveTankEntry"]:
         assert text not in js
     assert "tankRows = ref" in preview
-    assert "payload: { tank_rows: rows }" in preview
+    assert "payload: { tank_rows: rows, reason: requireWriteReason() }" in preview
     assert "expected_revision: shiftRevision.value" in preview
 
 
@@ -848,7 +848,7 @@ def test_analytics_dashboard_separates_today_and_long_term_trends():
     navigation = dashboard.split('<nav class="analytics-dashboard-tabs"', 1)[1].split("</nav>", 1)[0]
     assert "经营数据看板" not in navigation
     assert "前往客户分析" not in dashboard
-    assert '<p class="analytics-dashboard-note">有订单的业务日直接纳入统计，不以班报确认或正式报表为前置条件。</p>' in dashboard
+    assert '<p class="analytics-dashboard-note">金额与销量采用确认泵码、价档及渠道结算；订单数采用原消费事实，缺项不补零。</p>' in dashboard
     today = dashboard.split('id="analytics-today-panel"', 1)[1].split('id="analytics-trends-panel"', 1)[0]
     trends = dashboard.split('id="analytics-trends-panel"', 1)[1]
     assert 'id="analytics-today-summary-app"' in today
@@ -950,10 +950,10 @@ def test_customer_operations_reuses_global_drawer_and_lookup_accepts_generic_ide
     assert 'String(item.phone || "").replace(/\\D/g, "") === phone' not in js
     assert 'function loadCustomerLookup()' in js
 
-def test_customer_action_left_navigation_hides_phone_but_detail_keeps_it():
+def test_customer_action_navigation_and_detail_keep_identity_phone():
     js = controller_source()
     navigation = js.split("function renderAnalyticsCustomers(payload)", 1)[1].split("function loadAnalyticsCustomers", 1)[0]
-    assert "item.phone" not in navigation
+    assert "maskCustomerPhone(item.phone)" in navigation
     assert "customer-nav-phone" not in navigation
     assert '["手机号", this.detail.phone]' in (STATIC.parents[2] / "frontend/customer-detail.js").read_text(encoding="utf-8")
 
@@ -1585,12 +1585,12 @@ def test_report_preview_exposes_primary_actions_without_a_drawer():
     assert "actionsOpen" not in preview_js
 
 
-def test_sales_preview_explains_fixed_order_caliber_and_meter_reconciliation():
+def test_sales_preview_explains_confirmed_pump_caliber_and_order_reconciliation():
     preview_js = (STATIC.parents[2] / "frontend" / "report-preview.js").read_text(encoding="utf-8")
     css = (STATIC / "styles.css").read_text(encoding="utf-8")
 
     for text in [
-        "销售日报主表固定使用订单销量",
+        "销售日报主表使用已保存确认的泵码净销量",
         "泵码毛走字",
         "回罐修订",
         "泵码净销量",
@@ -1637,7 +1637,7 @@ def test_classified_entry_derives_net_volume_and_has_direct_row_insert():
     assert 'removeButton.className = "preview-row-remove-button"' in preview_js
     assert "insertClassifiedRowAfter(cell.getRow().getData().__rowIndex)" in preview_js
     assert "removeClassifiedRowAt(cell.getRow().getData().__rowIndex)" in preview_js
-    assert "removeButton.disabled = block.rows.length <= 1" in preview_js
+    assert "removeButton.disabled = readOnly.value || block.rows.length <= 1" in preview_js
     insert_start = preview_js.index("async function insertClassifiedRowAfter")
     remove_start = preview_js.index("async function removeClassifiedRowAt", insert_start)
     remove_end = preview_js.index("function removeClassifiedRow()", remove_start)
