@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+from datetime import date
 from pathlib import Path
 from urllib.parse import quote
 
@@ -15,6 +16,7 @@ import pytest
 from fastapi.testclient import TestClient
 
 from petrol_station_app import paths
+from petrol_station_app.business_date_policy import BusinessDatePolicy
 from petrol_station_app.app import app
 from petrol_station_app.manual_supplement_query_service import ManualSupplementQueryService
 from petrol_station_app.models import OrderWorkbook
@@ -23,6 +25,18 @@ from petrol_station_app.order_import_workflow_service import OrderImportWorkflow
 from petrol_station_app.report_service import report_business_date
 from petrol_station_app.station_settings_service import StationSettingsService
 from petrol_station_app.routers import imports as imports_router
+
+
+@pytest.fixture(autouse=True)
+def fixture_business_clock(monkeypatch, tmp_path):
+    monkeypatch.setenv("PETROL_STATION_HOME", str(tmp_path / "application"))
+    monkeypatch.setattr(
+        BusinessDatePolicy, "__init__",
+        lambda self, today=None: setattr(
+            self, "today", today or (lambda: date(2026, 6, 26))
+        ),
+    )
+
 
 client = TestClient(app)
 
