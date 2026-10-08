@@ -188,7 +188,7 @@ def recharge_totals(order_workbook: OrderWorkbook) -> dict[str, float]:
 
 
 def report_business_notes(shift_input: dict[str, Any]) -> list[str]:
-    notes = []
+    notes = list(shift_input.get('report_warnings') or [])
     for label, data in [("交接班", shift_input), ("回罐", shift_input.get("return_oil_supplement") or {}), ("分类收款", shift_input.get("classified_sales_supplement") or {})]:
         for field, title in (("note", "备注"), ("revision_reason", "修订原因")):
             if str(data.get(field) or "").strip():

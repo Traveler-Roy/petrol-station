@@ -62,12 +62,12 @@ def test_confirmed_facts_persist_as_text_revision_and_raw_orders_unchanged(stati
     assert saved['data']['pumps'][0]['gross_liters']=='11'
     ready=service.readiness(station,'2026-09-30')
     assert ready['financial_inputs_complete']
-    assert not ready['can_generate']  # Three outputs must pass before enabling v2.
+    assert ready['can_generate']
     assert ready['source_revision']>before['source_revision']
     assert ready['financial_rule_version']=='pump-settlement-v2'
-    assert ready['generated_financial_rule_version']=='orders-v1'
+    assert ready['generated_financial_rule_version']=='pump-settlement-v2'
     with database.connect() as connection:
-        assert migrations.schema_version(connection)==13
+        assert migrations.schema_version(connection)==migrations.CURRENT_SCHEMA_VERSION
         assert connection.execute('SELECT COUNT(*) FROM order_records').fetchone()[0]==2
         audit=connection.execute("SELECT payload_json,reason FROM business_fact_revisions WHERE object_type='financial_facts'").fetchone()
         assert 'before' in audit[0] and 'after' in audit[0]
@@ -167,7 +167,7 @@ def test_http_revision_reason_text_amount_and_readiness(station):
     response=client.put(url,headers=headers,json={'data':data(),'expected_revision':0,'reason':'旧修订'})
     assert response.status_code==409 and response.json()['detail']['code']=='revision_conflict'
     readiness=client.get('/api/business-days/2026-09-30/report-readiness',headers=headers).json()
-    assert readiness['financial_inputs_complete'] and not readiness['can_generate']
+    assert readiness['financial_inputs_complete'] and readiness['can_generate']
 
 
 def test_readiness_shared_by_today_preview_and_formal_gate_rechecks_sources(station):
@@ -204,7 +204,7 @@ def test_three_reference_workbooks_and_preview_share_confirmed_snapshot_and_keep
     service.save(station,'2026-09-30',value,0,'隔离逐项复算')
     preview=BusinessDayApplicationService().report_preview(station,'2026-09-30')['financial_snapshot']
     generated=ReportApplicationService().generate(station,'2026-09-30','preview',{},None)
-    assert generated['financial_rule_version']=='orders-v1'
+    assert generated['financial_rule_version']=='pump-settlement-v2'
     assert len(generated['files'])==3
     for item in generated['files']:
         workbook=load_workbook(Path(item['path']))
@@ -221,8 +221,12 @@ def test_three_reference_workbooks_and_preview_share_confirmed_snapshot_and_keep
                 assert Decimal(str(actual))==Decimal(expected)
         assert sheet['B4'].value=='10000.000000000001'  # Beyond Excel's 15-digit numeric precision.
         assert any(cell.value=='复核签字：' for row in sheet for cell in row)
-        assert 'orders-v1' in workbook.properties.subject
+        assert 'pump-settlement-v2' in workbook.properties.subject
     ready=service.readiness(station,'2026-09-30')
     response=TestClient(app).post('/api/reports/generate',headers={'X-Station':quote(station,safe='')},json={'business_date':'2026-09-30','mode':'formal','expected_source_revision':ready['source_revision']})
-    assert response.status_code==409
-    assert 'financial_rule_not_enabled' in {r['code'] for r in response.json()['detail']['missing_items']}
+    assert response.status_code==200, response.text
+    assert response.json()['report_basis']=='confirmed_pump'
+    assert response.json()['financial_rule_version']=='pump-settlement-v2'
+    assert response.json()['warnings']  # Nonblocking supplements remain documented.
+    report=load_workbook(Path(response.json()['files'][0]['path']))
+    assert any('尚未补齐' in str(cell.value) for sheet in report for row in sheet for cell in row)

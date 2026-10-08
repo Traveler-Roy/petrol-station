@@ -110,7 +110,9 @@ def reference_inputs(payment, handover, shift_report, channels):
                             'recharge_bonus': None})
     facts = {'source': '隔离验收：原始班报泵码/挂牌价＋原交接表回罐＋原收款表渠道；非现场新确认',
              'confirmed': True, 'pumps': pumps, 'price_tiers': tiers, 'settlements': settlements,
-             'discount_amount': None, 'discount_source': ''}
+             'discount_amount': None, 'discount_source': '',
+             'recharge_bonus_total':source_number(recharge[7]),
+             'recharge_bonus_source':'客户原收款表会员充值行“充值返利”合计，不分摊到资金渠道' if source_number(recharge[7]) is not None else ''}
     return {'facts': facts, 'evidence': evidence,
             'unassigned_bonus': source_number(recharge[7]),
             'classification_prices_policy': '仅优惠后分类参考；不得用于优惠前挂牌价应收',

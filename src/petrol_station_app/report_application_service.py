@@ -89,20 +89,7 @@ class ReportApplicationService:
             business_date, station_name
         )
         state = BusinessDayQueryService().state(station_name, business_date)
-        report_basis = (
-            "orders_only"
-            if state["shift_report_mode"] == "skipped"
-            else "orders_and_shift"
-        )
-        if report_mode == "formal" and not (
-            bool(saved_shift and saved_shift.get("status") == "confirmed")
-            or state["status"] == "confirmed"
-            or report_basis == "orders_only"
-        ):
-            raise ReportApplicationError(
-                "正式报表需要确认班报；如当天不上传班报，请先明确选择仅订单数据出报。",
-                409,
-            )
+        report_basis = "confirmed_pump"
         supplements = ManualSupplementQueryService().supplements_for_business_day(
             station_name, business_date
         )
@@ -115,14 +102,9 @@ class ReportApplicationService:
             station_name=station_name,
             station_settings=station_settings,
         )
-        warnings: list[str] = []
-        if report_mode == "formal" and any(
-            item.get("key") == "payment_review" and item.get("status") == "missing"
-            for item in requirements
-        ):
-            warnings.append(
-                "油品销售/会员充值的现金·富友尚未人工对账，本次按系统参考值生成；非油品销售的人工补录已照常采用。"
-            )
+        warnings: list[str] = [item['message'] for item in readiness['warnings']]
+        warnings.extend(f"{item.get('label') or item.get('title') or item.get('key')}尚未补齐；保留待录入说明，正式财务指标采用确认事实。"
+                        for item in requirements if item.get('status') == 'missing')
         assembled = assemble_report_input(
             business_date,
             station_name,
@@ -135,6 +117,7 @@ class ReportApplicationService:
             shift_input,
             station_settings=station_settings,
         )
+        assembled['report_warnings'] = warnings
         output_dir = report_output_dir(business_date, station_name)
         staging_dir = output_dir.with_name(
             f".{output_dir.name}.generating_{uuid4().hex}"

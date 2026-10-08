@@ -110,7 +110,7 @@ class FinancialFactService:
                 'generated_financial_rule_version':GENERATED_FINANCIAL_RULE_VERSION,
                 'source_revision':view['source_revision'], 'financial_revision':view['revision'],
                 'message':('数据缺失，无法进入下一步骤' if not result['can_generate'] else '' if enabled else '新版正式口径尚未启用；当前可查看参考预览。'),
-                'reference_label':'旧订单口径仅供参考',
+                'reference_label':'订单资料仅供参考，正式指标采用确认泵码财务',
                 'sources':{'facts':view['revision'], 'refunds':{r['event_key']:r['revision'] for r in view['refunds']}}}
 
     def save(self, station, day, data, expected_revision, reason):

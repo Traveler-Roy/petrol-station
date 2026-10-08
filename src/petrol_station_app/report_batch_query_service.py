@@ -169,7 +169,7 @@ class ReportBatchQueryService:
         version = str(row.get("financial_rule_version") or LEGACY_FINANCIAL_RULE_VERSION)
         return {
             "financial_rule_version": version,
-            "financial_rule_label": "旧口径（订单）" if version == LEGACY_FINANCIAL_RULE_VERSION else version,
+            "financial_rule_label": "旧口径（订单）" if version == LEGACY_FINANCIAL_RULE_VERSION else "确认泵码财务" if version == GENERATED_FINANCIAL_RULE_VERSION else version,
             "financial_rule_stale": version != GENERATED_FINANCIAL_RULE_VERSION,
         }
 

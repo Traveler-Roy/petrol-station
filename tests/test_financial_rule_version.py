@@ -23,7 +23,7 @@ def test_new_batches_have_explicit_implemented_rule_identity(archived):
     _, report = archived
     history = ReportBatchQueryService().history("测试站")
     assert history[0]["financial_rule_version"] == GENERATED_FINANCIAL_RULE_VERSION
-    assert history[0]["financial_rule_label"] == "旧口径（订单）"
+    assert history[0]["financial_rule_label"] == "确认泵码财务"
     assert ReportBatchQueryService().registered_report_file(report.name, "测试站") == report
 
 
@@ -43,6 +43,7 @@ def test_financial_version_mismatch_blocks_both_download_paths(archived):
 def test_schema11_invalidates_legacy_batches_without_deleting_files(archived):
     _, report = archived
     with sqlite3.connect(paths.database_path()) as connection:
+        connection.execute("UPDATE report_batches SET financial_rule_version='orders-v1'")
         connection.execute("DELETE FROM schema_migrations WHERE version>=11")
         connection.execute("INSERT INTO customer_intelligence_state VALUES ('测试站', 'old', '')")
     database.invalidate_database_initialization()
