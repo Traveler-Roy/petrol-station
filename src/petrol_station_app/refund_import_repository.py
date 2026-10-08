@@ -3,6 +3,8 @@ from __future__ import annotations
 
 import json
 
+from .store_line_identity import order_record_key, identity_text
+
 PENDING_REFUND_SCHEMA = """
 CREATE TABLE IF NOT EXISTS pending_refund_evidence (
  evidence_key TEXT PRIMARY KEY,
@@ -50,6 +52,15 @@ class RefundImportRepository:
         rows = self.connection.execute('''SELECT r.*,d.business_date FROM order_records r
             JOIN business_days d ON d.id=r.business_day_id WHERE d.station_name=?
             AND r.order_type=? AND r.order_no=? ORDER BY r.id''', (station,order_type,order_no)).fetchall()
+        if order_type == 'store' and not rows:
+            # Legacy store rows used the raw order number. Derive the same item
+            # key from their unchanged payload, so no historical rewrite is needed.
+            candidates = self.connection.execute('''SELECT r.*,d.business_date FROM order_records r
+                JOIN business_days d ON d.id=r.business_day_id WHERE d.station_name=?
+                AND r.order_type='store' ORDER BY r.id''', (station,)).fetchall()
+            rows = [row for row in candidates if
+                order_record_key('store',json.loads(row['payload_json'])) == order_no or
+                identity_text(json.loads(row['payload_json']).get('订单号')) == order_no]
         return dict(rows[0]) if len(rows) == 1 else None
 
     def remember(self, key, station, order_type, order_no, source, payload, missing, now):

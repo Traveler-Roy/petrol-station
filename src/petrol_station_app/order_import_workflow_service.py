@@ -16,6 +16,7 @@ from .report_batch_repository import ReportBatchRepository
 from .revision_service import RevisionService
 from .mutation_guard import require_saved_edit
 from .refund_import_service import RefundImportService
+from .store_line_identity import order_record_key
 
 
 REPORT_INVALIDATION_REASON = "报表来源已删除，原批次仅保留审计记录，必须重新生成。"
@@ -347,7 +348,8 @@ class OrderImportWorkflowService:
             for business_date, workbook in sorted(business_workbooks.items()):
                 day_id = BusinessDayRepository(connection).ensure_day(station_name, business_date, created_at)
                 existing_by_key = {
-                    (str(row["order_type"]), str(row["order_no"])): {
+                    (str(row["order_type"]), order_record_key("store", json.loads(str(row["payload_json"])))
+                     if row["order_type"] == "store" else str(row["order_no"])): {
                         "id": int(row["id"]),
                         "import_batch_id": str(row["import_batch_id"]),
                         "payload": json.loads(str(row["payload_json"])),
@@ -365,7 +367,8 @@ class OrderImportWorkflowService:
                     ("store", workbook.store),
                 ):
                     for payload in records_from_frame(frame):
-                        order_no = str(payload.get("订单号", "")).strip()
+                        source_order_no = str(payload.get("订单号", "")).strip()
+                        order_no = order_record_key(order_type, payload)
                         if not order_no:
                             continue
                         key = (order_type, order_no)
@@ -376,7 +379,7 @@ class OrderImportWorkflowService:
                                     {
                                         "business_date": business_date,
                                         "order_type": order_type,
-                                        "order_no": order_no,
+                                        "order_no": source_order_no,
                                         "differences": self._differences(incoming_previous, payload),
                                         "source": "same_file",
                                     }
@@ -398,7 +401,7 @@ class OrderImportWorkflowService:
                                 {
                                     "business_date": business_date,
                                     "order_type": order_type,
-                                    "order_no": order_no,
+                                    "order_no": source_order_no,
                                     "differences": self._differences(previous, payload),
                                     "source": "saved",
                                 }
@@ -407,8 +410,9 @@ class OrderImportWorkflowService:
                                 {
                                     "id": persisted["id"],
                                     "old_import_batch_id": persisted["import_batch_id"],
+                                    "record_key": order_no,
                                     "order_type": order_type,
-                                    "order_no": order_no,
+                                    "order_no": source_order_no,
                                     "before": previous,
                                     "after": payload,
                                 }
@@ -496,7 +500,7 @@ class OrderImportWorkflowService:
                         station_name,
                         business_date,
                         "order",
-                        f'{replacement["order_type"]}:{replacement["order_no"]}',
+                        f'{replacement["order_type"]}:{replacement["record_key"]}',
                         "replaced",
                         {
                             "before": replacement["before"],
