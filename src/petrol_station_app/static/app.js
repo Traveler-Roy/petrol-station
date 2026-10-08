@@ -19693,7 +19693,7 @@ ${codeFrame}` : message);
         },
         template: `
     <aside class="analytics-attention-panel" aria-labelledby="analytics-attention-title"><div class="analytics-section-heading"><div><span class="analytics-eyebrow">\u6570\u636E\u72B6\u6001</span><h2 id="analytics-attention-title">\u9700\u8981\u5173\u6CE8</h2></div></div><div v-if="mode === 'ready'" class="analytics-attention-facts"><div v-for="item in model.attentionItems" :key="item.label" class="analytics-attention-row" :class="{ warning: item.warning }"><span>{{ item.label }}</span><strong>{{ item.value }}</strong></div></div><div v-else class="analytics-attention-facts empty-state"><strong>{{ mode === 'loading' ? '\u6B63\u5728\u52A0\u8F7D' : '\u7ECF\u8425\u5206\u6790\u52A0\u8F7D\u5931\u8D25' }}</strong><span>{{ mode === 'loading' ? '' : message }}</span><button v-if="mode === 'error'" type="button" class="secondary-button" data-analytics-retry="overview" @click="runAction($event)">\u91CD\u8BD5</button></div></aside>
-    <section class="analytics-data-scope-card"><div class="analytics-section-heading"><div><span class="analytics-eyebrow">\u7EDF\u8BA1\u8BF4\u660E</span><h2>\u6570\u636E\u8303\u56F4</h2></div></div><p class="analytics-scope-note">\u6709\u8BA2\u5355\u7684\u4E1A\u52A1\u65E5\u4F1A\u76F4\u63A5\u7EB3\u5165\u7ECF\u8425\u5206\u6790\uFF1B\u201C\u672A\u786E\u8BA4\u201D\u53EA\u8868\u793A\u73ED\u62A5\u5DE5\u4F5C\u6D41\u72B6\u6001\uFF0C\u4E0D\u5F71\u54CD\u672C\u9875\u7EDF\u8BA1\u3002</p><div v-if="mode === 'ready' && model.hasData" class="analytics-quality-bar"><div v-for="item in model.qualityItems" :key="item.label" class="analytics-quality-item"><span class="analytics-quality-label">{{ item.label }}</span><strong>{{ item.value }}</strong></div><p v-if="model.missingDates" class="analytics-quality-missing">\u8FD1\u671F\u7F3A\u5931\u65E5\u671F\uFF1A{{ model.missingDates }}</p><p v-if="model.sampleWarning" class="analytics-sample-warning">\u5C11\u4E8E 14 \u4E2A\u6709\u8BA2\u5355\u4E1A\u52A1\u65E5\uFF0C\u6682\u4E0D\u8BA1\u7B97\u533A\u95F4\u73AF\u6BD4\u548C\u6D41\u5931\u5BA2\u6237\u3002</p></div><div v-else class="analytics-quality-bar empty-state"><strong>{{ mode === 'loading' ? '\u6B63\u5728\u52A0\u8F7D' : (mode === 'error' ? '\u7ECF\u8425\u5206\u6790\u52A0\u8F7D\u5931\u8D25' : '\u6682\u65E0\u8BA2\u5355\u4E1A\u52A1\u65E5') }}</strong><span>{{ mode === 'error' ? message : (mode === 'loading' ? '' : '\u5BFC\u5165\u8BA2\u5355\u660E\u7EC6\u540E\u751F\u6210\u7ECF\u8425\u5206\u6790\u3002') }}</span></div></section>
+    <section class="analytics-data-scope-card"><div class="analytics-section-heading"><div><span class="analytics-eyebrow">\u7EDF\u8BA1\u8BF4\u660E</span><h2>\u6570\u636E\u8303\u56F4</h2></div></div><p class="analytics-scope-note">\u6709\u8BA2\u5355\u7684\u4E1A\u52A1\u65E5\u53EF\u7EB3\u5165\u8BA2\u5355\u53C2\u8003\u4E0E\u5BA2\u6237\u5206\u6790\uFF1B\u6B63\u5F0F\u8D22\u52A1\u7EDF\u8BA1\u4EC5\u4F7F\u7528\u786E\u8BA4\u4E8B\u5B9E\uFF0C\u7F3A\u5931\u6216\u672A\u786E\u8BA4\u7684\u8D22\u52A1\u8D44\u6599\u4E0D\u8865\u96F6\u3002</p><div v-if="mode === 'ready' && model.hasData" class="analytics-quality-bar"><div v-for="item in model.qualityItems" :key="item.label" class="analytics-quality-item"><span class="analytics-quality-label">{{ item.label }}</span><strong>{{ item.value }}</strong></div><p v-if="model.missingDates" class="analytics-quality-missing">\u8FD1\u671F\u65E0\u8BA2\u5355\u65E5\u671F\uFF1A{{ model.missingDates }}</p><p v-if="model.financialMissingDates" class="analytics-quality-missing">\u8FD1\u671F\u8D22\u52A1\u7F3A\u5931\u65E5\u671F\uFF1A{{ model.financialMissingDates }}</p><p v-if="model.financialUnconfirmedDates" class="analytics-quality-missing">\u8FD1\u671F\u8D22\u52A1\u672A\u786E\u8BA4\u65E5\u671F\uFF1A{{ model.financialUnconfirmedDates }}</p><p v-if="model.sampleWarning" class="analytics-sample-warning">\u5C11\u4E8E 14 \u4E2A\u6709\u8BA2\u5355\u4E1A\u52A1\u65E5\uFF0C\u6682\u4E0D\u8BA1\u7B97\u533A\u95F4\u73AF\u6BD4\u548C\u6D41\u5931\u5BA2\u6237\u3002</p></div><div v-else class="analytics-quality-bar empty-state"><strong>{{ mode === 'loading' ? '\u6B63\u5728\u52A0\u8F7D' : (mode === 'error' ? '\u7ECF\u8425\u5206\u6790\u52A0\u8F7D\u5931\u8D25' : '\u6682\u65E0\u8BA2\u5355\u4E1A\u52A1\u65E5') }}</strong><span>{{ mode === 'error' ? message : (mode === 'loading' ? '' : '\u5BFC\u5165\u8BA2\u5355\u660E\u7EC6\u540E\u751F\u6210\u7ECF\u8425\u5206\u6790\u3002') }}</span></div></section>
   `
       };
       PetrolAnalyticsQualityPanel = {
@@ -22375,15 +22375,20 @@ ${codeFrame}` : message);
     analyticsSetState(el("analytics-payment-chart"), "analytics-large-donut", "empty-state", "\u52A0\u8F7D\u5931\u8D25", "\u8BF7\u70B9\u51FB\u91CD\u8BD5");
   }
   function renderAnalyticsQuality(payload) {
+    var _a;
     const quality = payload.data_quality || {};
-    const recentDates = Array.isArray(quality.recent_dates) ? quality.recent_dates : [];
+    const uniqueDates = (dates) => Array.isArray(dates) ? [...new Set(dates)] : [];
+    const recentDates = uniqueDates(quality.recent_dates);
+    const completeness = (_a = payload.recent_summary) == null ? void 0 : _a.completeness;
+    const financialMissingDates = uniqueDates(completeness == null ? void 0 : completeness.missing_days);
+    const financialUnconfirmedDates = uniqueDates(completeness == null ? void 0 : completeness.unconfirmed_days);
+    const financialStatus = financialMissingDates.length || financialUnconfirmedDates.length ? `\u8D22\u52A1\u7F3A\u5931 ${financialMissingDates.length} \u5929 \xB7 \u8D22\u52A1\u672A\u786E\u8BA4 ${financialUnconfirmedDates.length} \u5929` : (completeness == null ? void 0 : completeness.complete) === true && Array.isArray(completeness.missing_days) && Array.isArray(completeness.unconfirmed_days) ? "\u8D22\u52A1\u5B8C\u6574" : "\u8D22\u52A1\u5B8C\u6574\u6027\u5F85\u6838\u9A8C";
     if (el("analytics-scope-text")) {
       analysisState.scopeText = `\u5206\u6790\u8303\u56F4\uFF1A\u6700\u8FD1 ${recentDates.length} \u4E2A\u6709\u8BA2\u5355\u4E1A\u52A1\u65E5 \xB7 \u622A\u81F3 ${quality.cutoff || "\u2014"}`;
     }
     if (el("analytics-scope-status")) {
-      const recentMissing = Number(quality.recent_missing_count || 0);
-      analysisState.scopeStatus = recentMissing ? `${recentDates.length} \u4E2A\u4E1A\u52A1\u65E5 \xB7 \u7F3A\u5931 ${recentMissing} \u5929` : `${recentDates.length} \u4E2A\u4E1A\u52A1\u65E5 \xB7 \u65E0\u7F3A\u5931`;
-      analysisState.scopeWarning = recentMissing > 0;
+      analysisState.scopeStatus = `${recentDates.length} \u4E2A\u6709\u8BA2\u5355\u4E1A\u52A1\u65E5 \xB7 ${financialStatus}`;
+      analysisState.scopeWarning = financialStatus !== "\u8D22\u52A1\u5B8C\u6574";
     }
     if (!quality.confirmed_day_count) {
       if (PetrolAnalyticsToday) PetrolAnalyticsToday.render(payload);
@@ -22393,22 +22398,25 @@ ${codeFrame}` : message);
     }
     const qualityItems = [
       ["\u622A\u6B62\u4E1A\u52A1\u65E5", quality.cutoff || "\u2014"],
-      ["\u7EB3\u5165\u7EDF\u8BA1\u4E1A\u52A1\u65E5", `${quality.confirmed_day_count} \u5929`],
-      ["\u7EDF\u8BA1\u53E3\u5F84", "\u6709\u8BA2\u5355\u5373\u7EB3\u5165"],
+      ["\u6709\u8BA2\u5355\u4E1A\u52A1\u65E5", `${quality.confirmed_day_count} \u5929`],
+      ["\u6B63\u5F0F\u8D22\u52A1\u53E3\u5F84", "\u4EC5\u786E\u8BA4\u4E8B\u5B9E"],
+      ["\u8FD1\u671F\u8D22\u52A1\u5B8C\u6574\u6027", financialStatus],
       ["\u8FD1\u671F\u81EA\u7136\u65E5\u8DE8\u5EA6", `${Number(quality.recent_natural_span_days || 0)} \u5929`],
-      ["\u8FD1\u671F\u7F3A\u5931\u4E1A\u52A1\u65E5", `${Number(quality.recent_missing_count || 0)} \u5929`],
+      ["\u8FD1\u671F\u65E0\u8BA2\u5355\u65E5\u671F", `${Number(quality.recent_missing_count || 0)} \u5929`],
       ["\u5BA2\u6237\u8BC6\u522B\u8986\u76D6\u7387", quality.identified_coverage_rate == null ? "\u2014" : `${(Number(quality.identified_coverage_rate) * 100).toFixed(2)}%`]
     ];
     const attentionItems = [
-      ["\u7EDF\u8BA1\u8303\u56F4", "\u6709\u8BA2\u5355\u5373\u7EB3\u5165", ""],
-      ["\u8FD1\u671F\u7F3A\u5931\u4E1A\u52A1\u65E5", Number(quality.recent_missing_count || 0), "\u5929"],
+      ["\u8BA2\u5355\u53C2\u8003\u8303\u56F4", "\u6709\u8BA2\u5355\u5373\u7EB3\u5165", ""],
+      ["\u8FD1\u671F\u65E0\u8BA2\u5355\u65E5\u671F", Number(quality.recent_missing_count || 0), "\u5929"],
       ["\u533A\u95F4\u5BF9\u6BD4", quality.sample_sufficient ? "\u53EF\u7528" : "\u6570\u636E\u4E0D\u8DB3", ""]
     ].map(([label, value, unit]) => ({ label, value: `${value}${unit}`, warning: typeof value === "number" && value > 0 || value === "\u6570\u636E\u4E0D\u8DB3" }));
     if (PetrolAnalyticsQualityPanel) PetrolAnalyticsQualityPanel.render({
       hasData: true,
       qualityItems: qualityItems.map(([label, value]) => ({ label, value })),
-      attentionItems,
-      missingDates: (quality.recent_missing_dates || []).join("\u3001"),
+      attentionItems: [...attentionItems, { label: "\u8FD1\u671F\u8D22\u52A1\u5B8C\u6574\u6027", value: financialStatus, warning: financialStatus !== "\u8D22\u52A1\u5B8C\u6574" }],
+      missingDates: uniqueDates(quality.recent_missing_dates).join("\u3001"),
+      financialMissingDates: financialMissingDates.join("\u3001"),
+      financialUnconfirmedDates: financialUnconfirmedDates.join("\u3001"),
       sampleWarning: !quality.sample_sufficient
     });
   }
