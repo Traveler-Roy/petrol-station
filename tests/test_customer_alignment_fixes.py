@@ -1,6 +1,11 @@
 """Regression tests for the 2026-06-25~29 customer workbook alignment fixes."""
 
 from pathlib import Path
+from datetime import date
+
+import pytest
+
+from petrol_station_app.business_date_policy import BusinessDatePolicy
 
 import pandas as pd
 from openpyxl import load_workbook
@@ -21,6 +26,17 @@ from petrol_station_app.station_settings_service import StationSettingsService
 
 
 FIXTURES = Path(__file__).parent / "fixtures"
+
+
+@pytest.fixture(autouse=True)
+def fixture_business_clock(monkeypatch, tmp_path):
+    monkeypatch.setenv("PETROL_STATION_HOME", str(tmp_path / "application"))
+    monkeypatch.setattr(
+        BusinessDatePolicy, "__init__",
+        lambda self, today=None: setattr(
+            self, "today", today or (lambda: date(2026, 6, 30))
+        ),
+    )
 
 
 def _save_station_settings(payload):
@@ -111,7 +127,12 @@ def test_quick_detail_filters_zero_volume_unused_oil_rows(tmp_path):
         path=workbook.path, fuel=fuel, recharge=workbook.recharge, store=workbook.store, sheet_names=workbook.sheet_names,
     )
 
-    result = generate_reports(workbook, _shift_report_input(), tmp_path)
+    # Manual quick data must be saved/confirmed explicitly; source report rows
+    # do not silently populate the manual quick report.
+    shift_input = _shift_report_input(price_detail_rows=[
+        {'oil':oil,'unit_price':7,'today_volume':10,'previous_volume':0,'traffic_count':1,'cumulative_tons':None}
+        for oil in ('92#','95#','0#')])
+    result = generate_reports(workbook, shift_input, tmp_path)
     detail = load_workbook(result["sales_daily"])["快报明细"]
 
     oils = [detail.cell(row, 1).value for row in range(4, detail.max_row + 1)]
@@ -160,16 +181,20 @@ def test_quick_detail_classified_rows_keep_ninth_column_and_input_styling(tmp_pa
         ]
     }
 
+    shift_input["price_detail_rows"] = [{
+        "oil": "92#", "unit_price": 6.03, "today_volume": 800.35,
+        "previous_volume": None, "traffic_count": 346, "cumulative_tons": None,
+    }]
     result = generate_reports(workbook, shift_input, tmp_path)
     detail = load_workbook(result["sales_daily"])["快报明细"]
 
     assert "A1:I1" in {str(cell_range) for cell_range in detail.merged_cells.ranges}
     assert detail["I3"].value == "口径说明"
-    assert detail["I4"].value == "分类收款明细联动"
+    assert detail["I4"].value == "人工补录"
     assert detail["A4"].fill.fgColor.rgb != "FFF7C7A8", "分类明细末行不能误标成班报合计行"
     assert detail["H4"].value is None
     assert detail["A5"].value == "合计"
-    assert detail["H5"].value == 0.6003
+    assert detail["H5"].value is None, "缺少累计资料不得用本日吨数冒充累计"
 
 
 def test_payment_report_fills_return_oil_amount_and_shift_cash(tmp_path):
@@ -197,15 +222,15 @@ def test_payment_report_fills_return_oil_amount_and_shift_cash(tmp_path):
     assert payment["J12"].value == 5000
 
 
-def test_payment_report_keeps_pending_text_without_return_oil_data(tmp_path):
+def test_payment_report_keeps_missing_numeric_cells_blank_without_return_oil_data(tmp_path):
     workbook = load_order_workbook(FIXTURES / "order_details.xlsx")
 
     result = generate_reports(workbook, _shift_report_input(), tmp_path)
     payment = load_workbook(result["payment_detail"])["收款明细"]
 
-    assert payment["H9"].value == "待录入"
+    assert payment["H9"].value is None
     assert payment["I9"].value == 138343.4
-    assert payment["J9"].value == "待录入"
+    assert payment["J9"].value is None
 
 
 def test_payment_report_uses_order_average_price_without_shift_report(tmp_path):
@@ -218,8 +243,8 @@ def test_payment_report_uses_order_average_price_without_shift_report(tmp_path):
 
     assert isinstance(payment["H9"].value, float)
     assert payment["H9"].value > 0
-    assert payment["I9"].value == "无班报"
-    assert payment["J9"].value == "待录入"
+    assert payment["I9"].value is None
+    assert payment["J9"].value is None
 
 
 def test_payment_report_falls_back_to_saved_shift_cash(tmp_path):
@@ -235,64 +260,62 @@ def test_payment_report_falls_back_to_saved_shift_cash(tmp_path):
 
 
 def test_formal_report_includes_local_sales_history(monkeypatch, tmp_path):
-    """正式报表同样注入前日销量/增减/累计（此前只有 preview 模式注入）。"""
+    """Formal report injects adjacent confirmed pump history, including cumulative tons."""
     from uuid import uuid4
+    from petrol_station_app.financial_fact_service import FinancialFactService
+    from petrol_station_app.report_application_service import ReportApplicationService
+    from station_client import provision_station
 
-    from station_client import StationAwareTestClient
-
-    import petrol_station_app.app as app_module
-
-    # F01：写入接口要求显式站点；测试客户端按当前活动站点模拟前端附加 X-Station。
-    client = StationAwareTestClient(app_module.app)
-    station = f"正式历史-{uuid4().hex[:8]}"
-    original = StationSettingsService().get()
-    settings = StationSettingsService().get()
-    settings["stations"] = [*settings["stations"], station]
-    settings["active_station"] = station
-    assert client.configure_station_settings(json={"settings": settings}).status_code == 200
-
-    history = {
-        "previous_by_oil": {"92#": 12345.0, "95#": 6000.0, "0#": 300.0},
-        "previous_cumulative_tons_by_oil": {"92#": 100.0, "95#": 50.0, "0#": 2.0},
-        "source": "本地订单业务日（累计自本地最早业务日起算）",
-    }
-    monkeypatch.setattr(report_service, "sales_history", lambda business_date, station_name, station_settings=None: history)
-
-    xlsx_mime = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
-    try:
-        with (FIXTURES / "order_details.xlsx").open("rb") as file:
-            assert client.post(
-                "/api/orders/import",
-                data={"station": station},
-                files=[("files", ("order_details.xlsx", file, xlsx_mime))],
-            ).status_code == 200
-        with (FIXTURES / "shift_report_2026-06-25.xlsx").open("rb") as file:
-            assert client.post(
-                "/api/shift-reports/import",
-                data={"station": station},
-                files=[("files", ("2026.6.25.xlsx", file, xlsx_mime))],
-            ).status_code == 200
-        assert client.post("/api/business-days/2026-06-25/confirm-shift-report", json={"confirmed_by": "站长"}).status_code == 200
-        # 已确认对账时，正式报表应采用确认后的系统参考口径且不再带风险提醒。
-        assert client.put(
-            "/api/business-days/2026-06-25/supplements/payment_review",
-            json={"data": {"confirmed_without_changes": True}, "recorded_by": "财务"},
-        ).status_code == 200
-
-        generated = client.post("/api/reports/generate", json={"business_date": "2026-06-25", "mode": "formal"})
-        assert generated.status_code == 200
-
-        files = {item["type"]: item["path"] for item in generated.json()["files"]}
-        sales = load_workbook(files["sales_daily"])["销售快报"]
-        oil_rows = {sales.cell(row, 1).value: row for row in range(9, 12)}
-        assert sales.cell(oil_rows["92#"], 4).value == 12345.0
-        assert sales.cell(oil_rows["92#"], 6).value != "待导入历史"
-        assert "累计吨数自本地最早业务日起算" in sales["A16"].value
-    finally:
-        _save_station_settings(original)
+    station = "正式确认历史-" + uuid4().hex
+    provision_station(station)
+    service = FinancialFactService()
+    channel = next(
+        item["channel_id"] for item in service.channels(station)["channels"]
+        if item["label"] == "现金"
+    )
+    oils = ("92#", "95#", "0#")
+    for day, quantities in [
+        ("2026-06-24", ("12345", "6000", "300")),
+        ("2026-06-25", ("50", "55", "381")),
+    ]:
+        source = _workbook(fuel_rows=[{
+            "订单号": f"{day}-{oil}", "支付时间": f"{day} 09:00:00",
+            "油号": oil, "油量(升)": float(quantity), "支付方式": "现金",
+            "应付金额": float(quantity) * 7, "实付金额": float(quantity) * 7,
+            "订单状态": "已支付", "消单状态": "已消单",
+        } for oil, quantity in zip(oils, quantities)])
+        OrderImportWorkflowService().record(
+            day + ".xlsx", uuid4().hex, tmp_path / (day + ".xlsx"),
+            {day: source}, station,
+        )
+        facts = {
+            "source": "合成确认泵码、价档及收款凭证", "confirmed": True,
+            "pumps": [{
+                "oil": oil, "gross_liters": quantity, "returned_liters": "0",
+            } for oil, quantity in zip(oils, quantities)],
+            "price_tiers": [{
+                "oil": oil, "net_liters": quantity, "unit_price": "7",
+            } for oil, quantity in zip(oils, quantities)],
+            "settlements": [{
+                "channel_id": channel, "fuel_sales": str(sum(map(int, quantities)) * 7),
+                "non_oil_sales": "0", "recharge_principal": "0", "recharge_bonus": "0",
+            }],
+            "discount_amount": "0", "discount_source": "明确零优惠",
+        }
+        service.save(station, day, facts, 0, "确认相邻两日完整财务事实")
+    assert service.readiness(station, "2026-06-25")["can_generate"]
+    generated = ReportApplicationService().generate(station, "2026-06-25", "formal", {}, None)
+    files = {item["type"]: item["path"] for item in generated["files"]}
+    sales = load_workbook(files["sales_daily"], data_only=True)["销售快报"]
+    oil_rows = {sales.cell(row, 1).value: row for row in range(5, 9)}
+    assert sales.cell(oil_rows["92#"], 4).value == 12345
+    assert sales.cell(oil_rows["92#"], 5).value == 50 - 12345
+    assert sales.cell(oil_rows["92#"], 7).value is not None
+    assert generated["financial_rule_version"] == "pump-settlement-v2"
 
 
-def test_preview_sales_history_previous_requires_adjacent_day(tmp_path):
+def test_preview_sales_history_previous_requires_adjacent_day(tmp_path,monkeypatch):
+    monkeypatch.setattr(BusinessDatePolicy,"__init__",lambda self,today=None:setattr(self,"today",today or (lambda:date(2030,3,21))))
     """紧邻前一日未导入时不冒充前日：previous_by_oil 为空，累计吨数仍按全部历史。"""
     from uuid import uuid4
 
@@ -463,10 +486,10 @@ def test_payment_report_requires_return_oil_before_showing_net_volume(tmp_path):
 
     order_liters = round(build_dashboard_summary(workbook).total_volume_liters, 2)
     assert payment["B9"].value == order_liters            # 订单销量
-    assert payment["C9"].value == "待补录回罐"            # 回罐未确认时不能冒充净销量
-    assert payment["D9"].value == "—"
+    assert payment["C9"].value is None            # 回罐未确认时不能冒充净销量
+    assert payment["D9"].value is None
     assert payment["B12"].value == order_liters           # 合计行同构
-    assert payment["C12"].value == "待补录回罐"
+    assert payment["C12"].value is None
 
 
 def test_payment_report_system_shift_basis_confirms_zero_return_oil(tmp_path):
@@ -487,8 +510,8 @@ def test_payment_report_marks_missing_meter_volume_without_shift_report(tmp_path
     result = generate_reports(workbook, default_shift_input(), tmp_path)
     payment = load_workbook(result["payment_detail"])["收款明细"]
 
-    assert payment["C9"].value == "无班报"
-    assert payment["D9"].value == "—"
+    assert payment["C9"].value is None
+    assert payment["D9"].value is None
 
 
 def test_payment_report_confirmed_without_changes_keeps_channel_delta(tmp_path):
@@ -546,9 +569,18 @@ def test_payment_report_real_customer_review_mirrors_manual_fuel_total(tmp_path)
     result = generate_reports(workbook, shift_input, tmp_path)
     payment = load_workbook(result["payment_detail"], data_only=True)["收款明细"]
 
-    assert payment["E9"].value == 124388.25
-    assert payment["F9"].value == 124388.94
-    assert payment["G9"].value == -0.69
+    # Preserve the original two paid consumptions (282.58) after refund status;
+    # dated refunds belong to the separate event ledger. Manual cash remains
+    # the reviewed value, so the unresolved reference difference is explicit.
+    from decimal import Decimal
+    from petrol_station_app.order_status import REFUND_STATUSES, is_effective_fuel_payload
+    retained = [row for row in workbook.fuel.to_dict('records')
+                if row.get('订单状态') in REFUND_STATUSES and is_effective_fuel_payload(row)]
+    assert len(retained) == 2
+    assert sum((Decimal(str(row['实付金额'])) for row in retained),Decimal(0)) == Decimal('282.58')
+    assert payment["E9"].value == 124670.83
+    assert payment["F9"].value == 124571.52
+    assert payment["G9"].value == 99.31
     assert payment["B16"].value == 1097.0
     assert payment["D16"].value == 640.37
     assert payment["K9"].value.find("差额为订单实付合计与分项渠道合计差异") >= 0

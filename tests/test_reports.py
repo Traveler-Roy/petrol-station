@@ -126,9 +126,9 @@ def test_reports_use_designed_layout_without_fake_blanks(tmp_path):
     assert "C33:N33" in merged_ranges
     assert payment_sheet["C30"].alignment.wrap_text is True
     assert payment_sheet.row_dimensions[33].height >= 32
-    assert payment_sheet["H9"].value == "待录入"
-    assert payment_sheet["I9"].value == "无班报"
-    assert payment_sheet["J9"].value == "待录入"
+    assert payment_sheet["H9"].value is None
+    assert payment_sheet["I9"].value is None
+    assert payment_sheet["J9"].value is None
     assert payment_sheet["K9"].value == "需补录交接班"
     assert payment_sheet.freeze_panes is None
     assert payment_sheet.row_dimensions[1].height >= 34
@@ -136,21 +136,29 @@ def test_reports_use_designed_layout_without_fake_blanks(tmp_path):
     assert payment_sheet.column_dimensions["A"].width >= 14
     assert payment_sheet.column_dimensions["B"].width >= 14
 
-    summary_range = [
-        payment_sheet.cell(row=row, column=col).value
+    # Missing quantities and amounts remain blank; genuine source zero stays 0.
+    # Verify their exact cells rather than requiring fictitious filled totals.
+    blank_cells = {
+        payment_sheet.cell(row=row, column=col).coordinate
         for row in range(8, 12)
         for col in range(1, 12)
-    ]
-    blank_count = sum(1 for value in summary_range if value in (None, ""))
-    assert blank_count <= 10
+        if payment_sheet.cell(row=row, column=col).value in (None, "")
+    }
+    assert blank_cells == {
+        "C9", "D9", "H9", "I9", "J9",
+        "C10", "D10", "H10", "I10", "J10",
+        "C11", "D11", "H11", "I11", "J11",
+    }
+    assert payment_sheet["E11"].value == 0
+    assert payment_sheet["F11"].value == 0
 
     sales_sheet = sales["销售快报"]
     assert sales_sheet["A1"].value == "2026年6月25日 盈曦建北加油站销售日报"
     assert sales_sheet["A7"].value == "订单口径销售明细"
     assert sales_sheet["D8"].value == "前日订单销量/L"
-    assert sales_sheet["D9"].value == "待导入历史"
+    assert sales_sheet["D9"].value is None
     assert sales_sheet["F8"].value == "订单口径累计吨数/T"
-    assert sales_sheet["F9"].value == "待导入历史"
+    assert sales_sheet["F9"].value is None
     assert sales_sheet.max_column <= 8
     assert sales_sheet.freeze_panes is None
     assert sales_sheet["A8"].font.size >= 11
