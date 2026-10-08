@@ -116,6 +116,10 @@ def test_repeated_requests_hit_cache_and_build_once(monkeypatch, tmp_path):
         ]:
             assert client.get(path).status_code == 200
         assert len(calls) == 1
+        overview = client.get("/api/analytics/overview").json()
+        assert overview["recent_summary"]["fuel_paid_amount"] is None
+        assert overview["recent_summary"]["completeness"]["complete"] is False
+        assert overview["order_finance_reference"]["recent_summary"]["fuel_paid_amount"] == 300
     finally:
         StationSettingsService().save(original)
 
@@ -136,14 +140,14 @@ def test_signature_changes_and_rebuilds_after_order_import_and_delete(monkeypatc
         overview = client.get("/api/analytics/overview")
         assert overview.status_code == 200
         assert len(calls) == 2
-        assert overview.json()["recent_summary"]["fuel_paid_amount"] == 400
+        assert overview.json()["order_finance_reference"]["recent_summary"]["fuel_paid_amount"] == 400
 
         # 删除导入批次：签名再次变化并重建，数据回退。
         OrderImportWorkflowService().delete(batch_ids[0], station, reason='撤销测试新增订单批次',
             expected_revisions={'2026-07-02':RevisionService().object_revision(station,'2026-07-02','orders')})
         overview = client.get("/api/analytics/overview")
         assert len(calls) == 3
-        assert overview.json()["recent_summary"]["fuel_paid_amount"] == 100
+        assert overview.json()["order_finance_reference"]["recent_summary"]["fuel_paid_amount"] == 100
     finally:
         StationSettingsService().save(original)
 
@@ -159,7 +163,7 @@ def test_signature_changes_on_business_day_status_flip(monkeypatch, tmp_path):
         signature_open = analytics_cache.revision_signature(station)
         calls = count_builds(monkeypatch)
         overview = client.get("/api/analytics/overview")
-        assert overview.json()["recent_summary"]["fuel_paid_amount"] == 9100
+        assert overview.json()["order_finance_reference"]["recent_summary"]["fuel_paid_amount"] == 9100
         assert len(calls) == 1
 
         # open → confirmed（直接 SQL，绕过 updated_at）：签名仍必须变化并触发重建。
@@ -171,7 +175,7 @@ def test_signature_changes_on_business_day_status_flip(monkeypatch, tmp_path):
         assert analytics_cache.revision_signature(station) != signature_open
         overview = client.get("/api/analytics/overview")
         assert len(calls) == 2
-        assert overview.json()["recent_summary"]["fuel_paid_amount"] == 9100
+        assert overview.json()["order_finance_reference"]["recent_summary"]["fuel_paid_amount"] == 9100
         assert overview.json()["temporary_observations"]["unconfirmed_day_count"] == 0
     finally:
         StationSettingsService().save(original)
@@ -212,13 +216,13 @@ def test_station_and_cutoff_do_not_share_cache(monkeypatch, tmp_path):
         # 切到站点 B：独立构建，不复用 A 的结果。
         activate(station_b)
         overview_b = client.get("/api/analytics/overview")
-        assert overview_b.json()["recent_summary"]["fuel_paid_amount"] == 80000
+        assert overview_b.json()["order_finance_reference"]["recent_summary"]["fuel_paid_amount"] == 80000
         assert len(calls) == 3
 
         # 切回站点 A：两个 cutoff 的条目仍在缓存中，直接命中。
         activate(station_a)
-        assert client.get("/api/analytics/overview").json()["recent_summary"]["fuel_paid_amount"] == 300
-        assert client.get("/api/analytics/overview?cutoff=2026-07-01").json()["recent_summary"]["fuel_paid_amount"] == 100
+        assert client.get("/api/analytics/overview").json()["order_finance_reference"]["recent_summary"]["fuel_paid_amount"] == 300
+        assert client.get("/api/analytics/overview?cutoff=2026-07-01").json()["order_finance_reference"]["recent_summary"]["fuel_paid_amount"] == 100
         assert len(calls) == 3
     finally:
         StationSettingsService().save(original)

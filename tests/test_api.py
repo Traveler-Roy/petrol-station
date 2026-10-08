@@ -539,7 +539,7 @@ def test_shift_return_endpoint_preserves_the_reading_and_reason(monkeypatch):
     assert row["end_meter"] == 150
 
 
-def test_formal_report_uses_confirmed_shift_rows_not_request_overrides(monkeypatch):
+def test_formal_report_uses_confirmed_shift_rows_not_request_overrides():
     with (FIXTURES / "order_details.xlsx").open("rb") as file:
         client.post(
             "/api/orders/import",
@@ -573,14 +573,14 @@ def test_formal_report_uses_confirmed_shift_rows_not_request_overrides(monkeypat
         "/api/business-days/2026-06-25/supplements/payment_review",
         json={"data": {"confirmed_without_changes": True}, "recorded_by": "财务", "reason":"核对支付渠道", "expected_revision":_revision("supplement:payment_review")},
     )
-    # Exercise the accepted rule explicitly even while packaging activation
-    # is being completed. Complete financial facts remain independent of
-    # reference orders and a request's unsaved shift_input.
+    # The activated production rule uses separately confirmed financial facts.
     from petrol_station_app.financial_fact_service import FinancialFactService
-    from petrol_station_app.financial_rules import TARGET_FINANCIAL_RULE_VERSION
-    monkeypatch.setattr('petrol_station_app.financial_fact_service.GENERATED_FINANCIAL_RULE_VERSION',TARGET_FINANCIAL_RULE_VERSION)
-    monkeypatch.setattr('petrol_station_app.report_application_service.GENERATED_FINANCIAL_RULE_VERSION',TARGET_FINANCIAL_RULE_VERSION)
+    from petrol_station_app.financial_rules import GENERATED_FINANCIAL_RULE_VERSION, TARGET_FINANCIAL_RULE_VERSION
+    assert GENERATED_FINANCIAL_RULE_VERSION == TARGET_FINANCIAL_RULE_VERSION == 'pump-settlement-v2'
     station=StationSettingsService().get()['active_station']
+    missing_finance = client.get('/api/analytics/overview?cutoff=2026-06-25').json()
+    assert missing_finance['current_day_summary']['fuel_paid_amount'] is None
+    assert missing_finance['order_finance_reference']['current_day_summary']['fuel_paid_amount'] > 1100
     channel=next(c['channel_id'] for c in FinancialFactService().channels(station)['channels'] if c['label']=='现金')
     facts={'confirmed':True,'source':'隔离合成：三油泵码、挂牌价及明确收款',
         'pumps':[{'oil':'92#','gross_liters':'60','returned_liters':'10'},
@@ -594,6 +594,13 @@ def test_formal_report_uses_confirmed_shift_rows_not_request_overrides(monkeypat
     saved=client.put('/api/business-days/2026-06-25/financial-facts',
         json={'data':facts,'reason':'确认合成挂牌价档与结算事实','expected_revision':0})
     assert saved.status_code==200,saved.text
+    overview = client.get('/api/analytics/overview?cutoff=2026-06-25').json()
+    metrics = saved.json()['settlement']['metrics']
+    assert overview['current_day_summary']['fuel_paid_amount'] == metrics['fuel_settlement']['value'] == '1100.00'
+    assert overview['current_day_summary']['paid_amount'] == metrics['sales_settlement']['value'] == '1100.00'
+    from decimal import Decimal
+    assert Decimal(overview['current_day_summary']['volume_liters']) == Decimal(metrics['net_liters']['value']) == Decimal('486')
+    assert overview['current_day_summary']['completeness']['complete'] is True
     generated = client.post(
         "/api/reports/generate",
         json={
