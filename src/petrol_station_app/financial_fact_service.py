@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from datetime import datetime, timedelta
 from decimal import Decimal, InvalidOperation
+import json
 import re
 from uuid import uuid4
 
@@ -16,7 +17,7 @@ from .revision_service import RevisionConflictError, RevisionService
 from .settlement_calculator import FinancialValidationError, calculate_settlement, canonical_facts, decimal_text
 from .station_settings_service import StationSettingsService
 from .station_write_service import begin_station_write
-from .order_status import is_effective_fuel_payload
+from .order_status import is_effective_fuel_payload, has_original_payment, REFUND_STATUSES
 from .analytics import normalize_oil_name
 from .refund_import_repository import RefundImportRepository
 
@@ -216,8 +217,15 @@ class FinancialFactService:
                         raise FinancialValidationError('来源退款流水号已存在且内容不一致，请按原事件修订，不能重复记账。')
             assert_business_dates_writable(connection,station,[day]+([before['business_date']] if before else []))
             self._revision(before or {'revision':0},expected_revision)
-            if original_id and not repo.order(station,original_id):
-                raise FinancialValidationError('原订单缺失或属于其他站点；不能从订单最终状态推造原消费事实。')
+            if original_id:
+                original = repo.order(station,original_id)
+                if not original:
+                    raise FinancialValidationError('原订单缺失或属于其他站点；不能从订单最终状态推造原消费事实。')
+                payload = json.loads(original['payload_json'])
+                if (not has_original_payment(payload)
+                        or str(payload.get('订单状态') or '').strip() not in REFUND_STATUSES | {'已支付'}
+                        or (amount is not None and Decimal(amount) > 0 and Decimal(str(payload['实付金额'])) == 0)):
+                    raise FinancialValidationError('原订单没有有效支付凭证；取消未付款的订单不能生成资金退款。')
             channels = {r['channel_id']:r for r in repo.channels(station)}
             if channel_id and (channel_id not in channels or channels[channel_id]['kind']!='receipt'):
                 raise FinancialValidationError('实际资金退款必须选择已登记资金渠道。')
