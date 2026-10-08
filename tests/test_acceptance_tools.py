@@ -3,6 +3,8 @@ from importlib.util import module_from_spec, spec_from_file_location
 import json
 from pathlib import Path
 
+import pytest
+
 from openpyxl import Workbook
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -199,7 +201,7 @@ def _minimal_pe64() -> bytes:
     return bytes(image)
 
 
-def _build_fake_x64_package(root, exe_bytes=None, bundled_build_id=None):
+def _build_fake_x64_package(root, exe_bytes=None, bundled_build_id=None, bundled_source_commit=None):
     import zipfile
 
     app = root / "PetrolStationApp"
@@ -213,12 +215,53 @@ def _build_fake_x64_package(root, exe_bytes=None, bundled_build_id=None):
         (app / "petrol_station_app" / "static" / "_build_id").write_text(
             bundled_build_id + "\n", encoding="utf-8"
         )
+    if bundled_source_commit is not None:
+        (app / "petrol_station_app" / "static" / "_source_commit").write_text(
+            bundled_source_commit + "\n", encoding="utf-8"
+        )
     archive = root / "PetrolStationApp.zip"
     with zipfile.ZipFile(archive, "w") as handle:
         for path in sorted(app.rglob("*")):
             if path.is_file():
                 handle.write(path, path.relative_to(root).as_posix())
     return archive
+
+
+@pytest.mark.parametrize("bundled_commit,registered_commit,line,build_id,expected_failed", [
+    ("a" * 40, "a" * 40, "win-x64", "win-x64-20261008-aaaaaaa", []),
+    ("b" * 40, "a" * 40, "win-x64", "win-x64-20261008-aaaaaaa", ["bundled_source_commit_matches"]),
+    (None, "a" * 40, "win-x64", "win-x64-20261008-aaaaaaa", ["source_identity_files_unique", "bundled_source_commit_matches"]),
+    ("aaaaaaa", "aaaaaaa", "win-x64", "win-x64-20261008-aaaaaaa", ["registered_full_source_commit", "build_id_binds_full_source_commit"]),
+    ("a" * 40, "a" * 40, "win-x64", "win-x64-20261008-bbbbbbb", ["build_id_binds_full_source_commit"]),
+    ("a" * 40, "a" * 40, "win7-x86", "win7-x86-20261008-aaaaaaa", ["source_identity_matches_package_architecture"]),
+])
+def test_release_full_source_identity_matches_package_and_architecture(tmp_path, monkeypatch, bundled_commit, registered_commit, line, build_id, expected_failed):
+    tool = load_tool("verify_release")
+    archive = _build_fake_x64_package(tmp_path / "out", bundled_build_id=build_id, bundled_source_commit=bundled_commit)
+    path = _write_v3_manifest_line_injection(tmp_path, archive, tool, monkeypatch, build_id)
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    manifest.update(source_snapshot_commit=registered_commit, bundled_source_commit=True, bundled_build_id=True, line=line)
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    result = tool.verify(path, package=archive)
+    assert result["status"] == ("fail" if expected_failed else "pass")
+    assert [check["name"] for check in result["checks"] if not check["passed"]] == expected_failed
+
+
+def test_release_rejects_multiple_frozen_source_identities(tmp_path, monkeypatch):
+    import zipfile
+
+    tool = load_tool("verify_release")
+    build_id = "win-x64-20261008-aaaaaaa"
+    archive = _build_fake_x64_package(tmp_path / "out", bundled_build_id=build_id, bundled_source_commit="a" * 40)
+    with zipfile.ZipFile(archive, "a") as handle:
+        handle.writestr("PetrolStationApp/_internal/petrol_station_app/static/_source_commit", "a" * 40)
+    path = _write_v3_manifest_line_injection(tmp_path, archive, tool, monkeypatch, build_id)
+    manifest = json.loads(path.read_text(encoding="utf-8"))
+    manifest.update(line="win-x64", bundled_source_commit=True, bundled_build_id=True)
+    path.write_text(json.dumps(manifest), encoding="utf-8")
+    result = tool.verify(path, package=archive)
+    assert result["status"] == "fail"
+    assert [check["name"] for check in result["checks"] if not check["passed"]] == ["source_identity_files_unique"]
 
 
 def _write_v3_manifest(tmp_path, archive, tool, monkeypatch, installer=True):

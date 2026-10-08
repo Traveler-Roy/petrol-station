@@ -70,5 +70,5 @@ $env:PYTHONPATH = Join-Path -Path $Root -ChildPath 'src'
 $ImportSmoke = "import sys, struct, pandas, numpy, fastapi, uvicorn; from petrol_station_app.app import app; pointer_ok = struct.calcsize('P') == 4; pandas_ok = pandas.__version__ == '2.0.3'; numpy_ok = numpy.__version__ == '1.24.4'; routes_ok = bool(app.routes); sys.exit('Import smoke requires a 32-bit Python interpreter') if not pointer_ok else None; sys.exit('Import smoke requires pandas 2.0.3; got {}'.format(pandas.__version__)) if not pandas_ok else None; sys.exit('Import smoke requires numpy 1.24.4; got {}'.format(numpy.__version__)) if not numpy_ok else None; sys.exit('Import smoke requires application routes') if not routes_ok else None; print('pandas={}, numpy={}, routes={}'.format(pandas.__version__, numpy.__version__, len(app.routes)))"
 Invoke-CheckedPython -Exe $VenvPython -Arguments @('-c', $ImportSmoke)
 
-$BuildScript = Join-Path -Path $Root -ChildPath 'build_win7_x86.py'
+$BuildScript = Join-Path -Path $Root -ChildPath 'tools\build_win7_local_output.py'
 Invoke-CheckedPython -Exe $VenvPython -Arguments @($BuildScript)

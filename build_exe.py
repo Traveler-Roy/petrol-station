@@ -4,15 +4,20 @@ from pathlib import Path
 from datetime import datetime
 import hashlib
 import os
+import re
 import shutil
 import struct
 import subprocess
 import sys
 import zipfile
+import tempfile
+
+from tools.release_source import create_source_manifest, validated_source_commit, verify_source_manifest
 
 
 ROOT = Path(__file__).resolve().parent
-BUILD_DIR = ROOT / "build" / "pyinstaller"
+BUILD_ROOT = Path(os.environ.get("PETROL_BUILD_ROOT", "").strip() or ROOT / "build")
+BUILD_DIR = BUILD_ROOT / "pyinstaller"
 DELIVERY_README_SOURCE = ROOT / "docs" / "delivery" / "Windows使用说明.txt"
 DELIVERY_README_FILENAME = "Windows使用说明.txt"
 WINDOWS7_README_SOURCE = ROOT / "docs" / "delivery" / "Windows7使用说明.txt"
@@ -244,10 +249,17 @@ def require_committed_frontend_assets() -> None:
             text=True,
         ).stdout
     except (OSError, subprocess.CalledProcessError) as exc:
-        raise RuntimeError(
-            "PETROL_SKIP_FRONTEND_BUILD=1 需要 git 核验前端资源已入库："
-            f"{exc}"
-        ) from exc
+        # Windows Git cannot dereference a Linux worktree's .git pointer. A
+        # Linux-generated full-commit/content proof is required in that case.
+        try:
+            validated_source_commit(ROOT)
+            explicit = os.environ.get("PETROL_SOURCE_COMMIT", "").strip()
+            if not explicit:
+                raise RuntimeError("缺少完整 PETROL_SOURCE_COMMIT")
+            verify_source_manifest(ROOT, os.environ.get("PETROL_SOURCE_MANIFEST") or ROOT / "build-source-manifest.json", explicit)
+        except RuntimeError as proof_error:
+            raise RuntimeError("PETROL_SKIP_FRONTEND_BUILD=1 需要 Git 或完整来源清单核验前端资源已入库：" + str(proof_error)) from exc
+        return
     if not output.strip():
         return
     # status 依赖 stat 缓存，跨操作系统/文件系统（Windows git 访问 WSL UNC）会把
@@ -287,16 +299,49 @@ def require_committed_frontend_assets() -> None:
 
 
 def build_line_id(prefix: str) -> str:
-    """按线生成 BUILD_ID：<线前缀>-<yyyymmdd>-<HEAD 短 sha>（git 不可用时回退 nogit）。"""
+    """Bind BUILD_ID to a verified full source SHA; missing Git never becomes nogit."""
+    if prefix not in {"win-x64", "win7-x86"}:
+        raise RuntimeError("交付 BUILD_ID 的架构线无效：" + prefix)
     date = datetime.now().strftime("%Y%m%d")
+    commit = validated_source_commit(ROOT)
+    requested = os.environ.get("PETROL_BUILD_ID", "").strip()
+    if requested:
+        match = re.fullmatch(re.escape(prefix) + r"-(\d{8})-" + re.escape(commit[:7]), requested)
+        if not match:
+            raise RuntimeError("PETROL_BUILD_ID 必须与架构线及完整源码 SHA 对应。")
+        datetime.strptime(match.group(1), "%Y%m%d")
+        return requested
+    return f"{prefix}-{date}-{commit[:7]}"
+
+
+def require_committed_release_inputs() -> str:
+    """Check all tracked contents after the frontend build, before packaging."""
+    commit = validated_source_commit(ROOT)
+    proof = os.environ.get("PETROL_SOURCE_MANIFEST", "").strip()
+    if proof:
+        verify_source_manifest(ROOT, proof, commit)
+        return commit
     try:
-        head = subprocess.check_output(
-            ["git", "-C", str(ROOT), "rev-parse", "--short=7", "HEAD"],
-            text=True,
-        ).strip()
+        manifest, _archive = create_source_manifest(ROOT)
     except (OSError, subprocess.CalledProcessError):
-        head = "nogit"
-    return f"{prefix}-{date}-{head}"
+        verify_source_manifest(ROOT, ROOT / "build-source-manifest.json", commit)
+        return commit
+    if manifest["source_snapshot_commit"] != commit:
+        raise RuntimeError("来源提交在构建期间发生变化。")
+    with tempfile.TemporaryDirectory() as temporary:
+        import json
+        target = Path(temporary) / "source.json"
+        target.write_text(json.dumps(manifest), encoding="utf-8")
+        verify_source_manifest(ROOT, target, commit)
+    return commit
+
+
+def write_source_commit_file(build_dir: Path, commit: str) -> Path:
+    from tools.release_source import full_commit
+    build_dir.mkdir(parents=True, exist_ok=True)
+    target = build_dir / "_source_commit"
+    target.write_text(full_commit(commit) + "\n", encoding="utf-8")
+    return target
 
 
 def write_build_id_file(build_dir: Path, build_id: str) -> Path:
@@ -322,6 +367,7 @@ def main() -> None:
     build_id = inject_build_id("win-x64")
     print(f"BUILD_ID={build_id}")
     build_frontend()
+    source_commit = require_committed_release_inputs()
     app_dir = DIST_DIR / "PetrolStationApp"
     stale_zip = DIST_DIR / "PetrolStationApp.zip"
     # 只清理本构建自己的产物；PETROL_DELIVERY_DIR 可能是多产物共用的交付目录
@@ -330,10 +376,14 @@ def main() -> None:
             shutil.rmtree(directory)
     if stale_zip.exists():
         stale_zip.unlink()
-    command = pyinstaller_command()
+    command = pyinstaller_command(dist_dir=DIST_DIR, build_dir=BUILD_DIR)
     id_file = write_build_id_file(BUILD_DIR, build_id)
+    source_file = write_source_commit_file(BUILD_DIR, source_commit)
     command.extend(["--add-data", f"{id_file};petrol_station_app/static"])
+    command.extend(["--add-data", f"{source_file};petrol_station_app/static"])
     subprocess.run(command, check=True)
+    if require_committed_release_inputs() != source_commit:
+        raise RuntimeError("源码提交在打包期间变化，拒绝生成交付压缩包。")
     readme = write_delivery_readme(app_dir)
     archive = package_zip(app_dir)
     print(f"程序文件夹：{app_dir}")
