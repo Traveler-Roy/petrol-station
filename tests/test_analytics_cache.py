@@ -1,11 +1,14 @@
 from __future__ import annotations
 
+from datetime import date
 from uuid import uuid4
 
 import pandas as pd
 import pytest
 from fastapi.testclient import TestClient
 
+from petrol_station_app.business_date_policy import BusinessDatePolicy
+from petrol_station_app.revision_service import RevisionService
 from petrol_station_app import analytics_cache, database
 from petrol_station_app.analytics_query_service import AnalyticsQueryService
 from petrol_station_app.app import app
@@ -23,6 +26,15 @@ def _clear_analytics_cache():
     analytics_cache.clear_cache()
     yield
     analytics_cache.clear_cache()
+
+
+@pytest.fixture(autouse=True)
+def fixture_business_clock(monkeypatch,tmp_path):
+    # These fixture transactions belong to July 1–4. Keep the real 30-day
+    # policy active while making unrelated cache/customer assertions stable.
+    monkeypatch.setenv('PETROL_STATION_HOME',str(tmp_path/'application'))
+    monkeypatch.setattr(BusinessDatePolicy,'__init__',
+        lambda self,today=None:setattr(self,'today',today or (lambda:date(2026,7,4))))
 
 
 def workbook(day: str, rows: list[dict]) -> OrderWorkbook:
@@ -48,6 +60,7 @@ def workbook(day: str, rows: list[dict]) -> OrderWorkbook:
 
 
 def seed(tmp_path, station: str, day_rows: list[tuple[str, list[dict], str]]) -> list[str]:
+    StationSettingsService().ensure_station(station)
     batch_ids = []
     for index, (day, rows, status) in enumerate(day_rows):
         results = OrderImportWorkflowService().record(
@@ -126,7 +139,8 @@ def test_signature_changes_and_rebuilds_after_order_import_and_delete(monkeypatc
         assert overview.json()["recent_summary"]["fuel_paid_amount"] == 400
 
         # 删除导入批次：签名再次变化并重建，数据回退。
-        OrderImportWorkflowService().delete(batch_ids[0], station)
+        OrderImportWorkflowService().delete(batch_ids[0], station, reason='撤销测试新增订单批次',
+            expected_revisions={'2026-07-02':RevisionService().object_revision(station,'2026-07-02','orders')})
         overview = client.get("/api/analytics/overview")
         assert len(calls) == 3
         assert overview.json()["recent_summary"]["fuel_paid_amount"] == 100
@@ -169,7 +183,7 @@ def test_signature_changes_on_manual_supplement(tmp_path):
     before = analytics_cache.revision_signature(station)
     ManualSupplementWriteService().save(
         "2026-07-01", "其他收入", {"金额": 50},
-        recorded_by="测试员", reason="", station_name=station, expected_revision=None,
+        recorded_by="测试员", reason="确认合成其他收入", station_name=station, expected_revision=0,
     )
     assert analytics_cache.revision_signature(station) != before
 

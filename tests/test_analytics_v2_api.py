@@ -2,11 +2,14 @@ from __future__ import annotations
 
 import json
 from urllib.parse import quote
+from datetime import date
 from uuid import uuid4
 
 import pandas as pd
+import pytest
 from fastapi.testclient import TestClient
 
+from petrol_station_app.business_date_policy import BusinessDatePolicy
 from petrol_station_app import database
 from petrol_station_app.app import app
 from petrol_station_app.models import OrderWorkbook
@@ -15,6 +18,15 @@ from petrol_station_app.station_settings_service import StationSettingsService
 
 
 client = TestClient(app)
+
+
+@pytest.fixture(autouse=True)
+def fixture_business_clock(monkeypatch,tmp_path):
+    # These fixture transactions belong to July 1–4. Keep the real 30-day
+    # policy active while making unrelated cache/customer assertions stable.
+    monkeypatch.setenv('PETROL_STATION_HOME',str(tmp_path/'application'))
+    monkeypatch.setattr(BusinessDatePolicy,'__init__',
+        lambda self,today=None:setattr(self,'today',today or (lambda:date(2026,7,4))))
 
 
 def workbook(day: str, rows: list[dict]) -> OrderWorkbook:
@@ -40,6 +52,7 @@ def workbook(day: str, rows: list[dict]) -> OrderWorkbook:
 
 
 def seed_station(tmp_path, station: str, day_rows: list[tuple[str, list[dict], str]]) -> None:
+    StationSettingsService().ensure_station(station)
     for index, (day, rows, status) in enumerate(day_rows):
         OrderImportWorkflowService().record(
             f"v2-{index}.xlsx", f"v2-{station}-{index}-{uuid4().hex}", tmp_path / f"{index}.xlsx",
@@ -84,6 +97,7 @@ def test_analytics_v2_overview_cutoff_station_isolation_and_all_order_days(tmp_p
         assert response.status_code == 200
         payload = response.json()
         assert payload["data_quality"]["cutoff"] == "2026-07-03"
+        assert payload["operating_analysis"]["cutoff"] == payload["data_quality"]["cutoff"]
         assert payload["recent_summary"]["fuel_paid_amount"] == 9300
         assert payload["temporary_observations"]["fuel_paid_amount"] == 0
         assert payload["current_business_date"] == "2026-07-03"
@@ -116,6 +130,7 @@ def test_analytics_v2_overview_cutoff_station_isolation_and_all_order_days(tmp_p
         late = client.get("/api/analytics/overview?cutoff=2026-12-31").json()
         assert late["data_quality"]["requested_cutoff"] == "2026-12-31"
         assert late["data_quality"]["cutoff"] == "2026-07-04"
+        assert late["operating_analysis"]["cutoff"] == late["data_quality"]["cutoff"]
         assert client.get("/api/analytics/overview?cutoff=not-a-date").status_code == 422
     finally:
         StationSettingsService().save(original)
