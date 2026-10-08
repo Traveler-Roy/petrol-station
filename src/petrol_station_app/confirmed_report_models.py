@@ -5,15 +5,24 @@ Decimal strings remain exact through the preview boundary.
 """
 from __future__ import annotations
 
-from decimal import Decimal, ROUND_HALF_UP, localcontext
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP, localcontext
 from copy import deepcopy
 
 
 NUMERIC_FORMATS = {'money', 'volume', 'tons', 'price', 'count'}
 
 
+def numeric_missing(value, fmt):
+    if fmt not in NUMERIC_FORMATS:
+        return False
+    try:
+        return not Decimal(str(value)).is_finite()
+    except (InvalidOperation, ValueError):
+        return True
+
+
 def cell(value=None, fmt='text', source='', *, status='confirmed', **extra):
-    missing = fmt in NUMERIC_FORMATS and value in (None, '')
+    missing = numeric_missing(value, fmt)
     return {'value': value, 'format': fmt, 'source': source, 'missing': missing,
             'pending': missing, 'status': 'missing' if missing else status,
             'editable': False, 'key': None, 'dirty': False, 'fill': None, **extra}

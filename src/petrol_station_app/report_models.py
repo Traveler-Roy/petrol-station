@@ -7,7 +7,7 @@ from __future__ import annotations
 
 from typing import Any
 
-from .confirmed_report_models import confirmed_payment, confirmed_sales, confirmed_handover
+from .confirmed_report_models import confirmed_payment, confirmed_sales, confirmed_handover, numeric_missing
 from .financial_rules import LEGACY_FINANCIAL_RULE_VERSION
 
 from .analytics import build_dashboard_summary, normalize_oil_name
@@ -58,14 +58,15 @@ EDITABLE_CHANNEL_TARGET = {
 def _cell(value: Any, *, key: str | None = None, editable: bool = False, pending: bool = False,
           source: str = "", format: str = "text", dirty: bool = False, fill: str | None = None,
           allow_negative: bool = False, system_value: Any = None) -> dict[str, Any]:
+    missing = numeric_missing(value, format)
     return {
-        "key": key, "value": value, "editable": editable, "pending": pending,
+        "key": key, "value": value, "editable": editable, "pending": pending or missing,
         "source": source, "format": format, "dirty": dirty, "fill": fill,
         "allow_negative": allow_negative,
         # 系统初始值：仅由订单+班报算出的原始结果；人工值与它不同即视为修改，用于留痕
         "system_value": system_value,
-        "missing": format != "text" and (value in (None, "", "待录入", "待导入历史", "未补录", "无班报", "—")),
-        "status": "missing" if format != "text" and value in (None, "", "待录入", "待导入历史", "未补录", "无班报", "—") else "confirmed" if dirty else "reference",
+        "missing": missing,
+        "status": "missing" if missing else "confirmed" if dirty else "reference",
     }
 
 
