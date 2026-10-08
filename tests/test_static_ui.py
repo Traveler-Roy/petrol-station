@@ -1805,7 +1805,8 @@ def test_workflow_includes_live_order_dashboard_preview():
     js = controller_source()
     assert 'id="live-order-dashboard"' not in html
     assert 'id="today-dashboard-entry"' in html
-    assert "有订单即可查看完整经营数据" in html
+    assert "订单数据可用于客户分析；正式财务需填写并确认泵码、挂牌价及渠道结算。" in html
+    assert "有订单即可查看完整经营数据" not in html
     assert "renderTodayDashboardEntry" in js
 
 def test_chart_detail_drawer_is_not_hidden_with_completed_dashboard():
