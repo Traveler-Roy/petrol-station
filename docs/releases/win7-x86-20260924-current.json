@@ -1,0 +1,44 @@
+{
+  "schema_version": 2,
+  "build_id": "win7-x86-20260905-audit-remediation1",
+  "source_snapshot_commit": "600cb7615e8ed7acb828a57d56ece7e527bbec45",
+  "artifact": {
+    "path": "deliverable/PetrolStationApp-Win7-x86.zip",
+    "bytes": 29531428,
+    "sha256": "472d480236632cf9e72d08e75c2d1f584ae74f2622dbd3f2ce761fa1ee391a1b",
+    "package_root": "PetrolStationApp-Win7-x86",
+    "exe_name": "PetrolStationApp-Win7-x86.exe",
+    "exe_sha256": "9e59c3a8fcf6bfe0bba190814f23208352add877a2a4d77d92b795b4ad1d9343",
+    "runtime_dlls": [
+      "sqlite3.dll",
+      "libssl-1_1.dll",
+      "libcrypto-1_1.dll",
+      "libffi-7.dll",
+      "vcruntime140.dll",
+      "ucrtbase.dll"
+    ]
+  },
+  "recorded_build_environment": {
+    "os": "Windows（Win7 x86 线，未逐项登记）",
+    "python": "3.8.10 x86",
+    "pyinstaller": "5.13.2 onedir"
+  },
+  "dependency_files": {
+    "requirements.txt": "02cda5ee4f7359ee3597130a86537a0b0867dd38c05f41222314c81150d9d2f6",
+    "requirements-win7-x86.txt": "08ba24d9dc47e5118962bbe8562d0bc0e9d835ea785786c8f53f86316c69c5ef",
+    "package.json": "5fcc8689547c45c3a0e2f5f54bb27cdbd7ef89ef0701bb7bbfc7e53899b1c551",
+    "package-lock.json": "2b9d116db1660cbef9772cc25f270643be8403ac52c85f09a885b27d2439068f"
+  },
+  "static_files": [
+    "index.html",
+    "app.js",
+    "styles.css",
+    "workflow-state.js",
+    "analytics-ui.js",
+    "report-preview.js",
+    "report-preview.css",
+    "THIRD_PARTY_LICENSES.txt"
+  ],
+  "acceptance_index": "docs/发布与验收索引.md",
+  "note": "Recovered 2026-09-27 from the Windows desktop delivery copy (built ~2026-09-24). The builder did not bump the embedded BUILD_ID; registered_source_build_id check passes against build_info.py at the snapshot. Static files verified 8/8 against 600cb7615e8ed7acb828a57d56ece7e527bbec45. Guest acceptance on a Win7 target remains pending; this verification is artifact identity only."
+}

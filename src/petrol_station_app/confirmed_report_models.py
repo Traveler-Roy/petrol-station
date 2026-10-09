@@ -1,0 +1,292 @@
+"""Confirmed financial presentation shared by preview and workbook main tables.
+
+Economic totals come exclusively from calculate_settlement. Order facts remain
+independent counts and reconciliation references; missing facts never become 0.
+"""
+from decimal import Decimal, InvalidOperation, ROUND_HALF_UP, localcontext
+
+from .analytics import build_dashboard_summary
+from .financial_snapshot_model import financial_snapshot_model
+from .report_cell_semantics import numeric_missing
+from .report_calculations import auto_price_tier_rows, classified_price_detail_rows, price_detail_freshness
+
+
+def cell(value=None, *, format='text', source='', status=None, **attributes):
+    missing = value is None or numeric_missing(value, format)
+    return {'value': value, 'format': format, 'missing': missing, 'pending': missing and status != 'not_applicable',
+            'status': 'not_applicable' if status == 'not_applicable' else 'missing' if missing else status or 'confirmed', 'source': source,
+            'editable': False, 'key': None, 'dirty': False, **attributes}
+
+
+def metric(view, key):
+    return cell(**view['settlement']['metrics'][key], format='volume' if key == 'net_liters' else 'money')
+
+
+def numeric(value):
+    try:
+        result = Decimal(str(value)) if value not in (None, '') else None
+        return result if result is not None and result.is_finite() else None
+    except InvalidOperation:
+        return None
+
+
+def total(values, places=None):
+    values = list(values)
+    numbers = [numeric(value) for value in values]
+    if not numbers or any(value is None for value in numbers):
+        return None
+    with localcontext() as context:
+        context.prec = 50
+        result = sum(numbers, Decimal(0))
+        if places is not None:
+            result = result.quantize(Decimal(1).scaleb(-places), rounding=ROUND_HALF_UP)
+        return format(result, 'f')
+
+
+def difference(first, second):
+    a, b = numeric(first), numeric(second)
+    if a is None or b is None:
+        return None
+    with localcontext() as context:
+        context.prec = 50
+        return format(a - b, 'f')
+
+
+def tons(volume, density):
+    a, b = numeric(volume), numeric(density)
+    if a is None or b is None or b <= 0:
+        return None
+    with localcontext() as context:
+        context.prec = 50
+        return format((a * b / Decimal(1000)).quantize(Decimal('.0001'), rounding=ROUND_HALF_UP), 'f')
+
+
+def block(title, headers, rows, total_row=None):
+    result = {'title': title, 'headers': headers, 'rows': rows}
+    if total_row is not None:
+        for descriptor in total_row:
+            descriptor['fill'] = 'total'
+        result['total_row'] = total_row
+        result['complete'] = all(not descriptor['missing'] for descriptor in total_row
+                                 if descriptor['format'] != 'text' and descriptor['status'] != 'not_applicable')
+    return result
+
+
+def common(view):
+    result = view['settlement']
+    return {'financial_snapshot': financial_snapshot_model(view),
+            'financial_block': block('确认财务汇总', ['指标', '数值', '单位', '确认状态', '来源'],
+                                     financial_snapshot_model(view)['rows']),
+            'notes': ['财务主销量为已确认泵码毛走字减回罐；销售结算含会员消费，资金流入排除会员消费和赠金。',
+                      '缺失数值保留空白，合计缺项时不完整；旧订单仅作核对参考。']
+                     + [item['message'] for item in result['missing_items']] + [item['message'] for item in result['warnings']],
+            'meta': {'confirmed_financial': True, 'calculation_version': result['financial_rule_version'],
+                     'source_revision': view['source_revision'], 'financial_revision': view['revision']}}
+
+
+def comparison_block(view):
+    oils = view['settlement']['oil_metrics']
+    rows = []
+    for item in view['settlement'].get('order_comparison', []):
+        pump = oils.get(item['oil'], {})
+        row = [cell(item['oil'])]
+        row += [cell(value, format='volume', source='确认泵码／原订单独立核对') for value in (
+            pump.get('gross_liters'), pump.get('returned_liters'), item['pump_net_liters'], item['order_liters'],
+            difference(pump.get('gross_liters'), item['order_liters']), item['difference_liters'])]
+        row.append(cell('超过1L，需核对' if item['risk'] else '差异保留' if item['risk'] is False else '资料缺失'))
+        rows.append(row)
+    return block('销量口径对照', ['油品', '泵码毛走字/L', '回罐/L', '泵码净销量/L', '订单销量/L',
+                              '差异(毛－订单)/L', '差异(净－订单)/L', '核对状态'], rows)
+
+
+def tier_block(view):
+    data = view.get('data') or {}
+    confirmed = data.get('confirmed') is True and view.get('source_binding_status') != 'changed'
+    rows = []
+    for index, tier in enumerate(data.get('price_tiers', [])):
+        oil = view['settlement']['oil_metrics'].get(tier['oil'], {})
+        rows.append([cell(tier['oil']), cell(tier.get('unit_price') if confirmed else None, format='price', source=data.get('source', '')),
+                     cell(tier.get('net_liters') if confirmed else None, format='volume', source=data.get('source', '')),
+                     cell(view['settlement']['tier_receivables'][index] if oil.get('fuel_receivable') is not None else None,
+                          format='money', source='逐挂牌价档净量×单价，逐档舍入到分')])
+    return block('确认挂牌价档', ['品种', '挂牌价/元每升', '价档净销量/L', '应收金额/元'], rows,
+                 [cell('合计'), cell(''), metric(view, 'net_liters'), metric(view, 'fuel_receivable')])
+
+
+def manual_price_block(shift_input):
+    """Only saved manual rows are facts. Reference rows are in a separate block."""
+    rows = []
+    density = shift_input.get('financial_density', shift_input.get('density')) or {}
+    for index, source in enumerate(shift_input.get('price_detail_rows') or []):
+        oil = str(source.get('oil') or '')
+        today = source.get('today_volume')
+        previous = source.get('previous_volume')
+        values = [oil, source.get('unit_price'), today, tons(today, density.get(oil)), previous,
+                  difference(today, previous), source.get('traffic_count'), None]
+        keys = ['oil', 'unit_price', 'today_volume', None, 'previous_volume', None, 'traffic_count', None]
+        formats = ['text', 'price', 'volume', 'tons', 'volume', 'volume', 'count', 'tons']
+        rows.append([cell(value if fmt == 'text' else format(numeric(value), 'f') if numeric(value) is not None else None,
+                          format=fmt, source='已保存人工快报', key=f'price.{index}.{key}' if key else None,
+                          editable=bool(key), dirty=bool(key))
+                     for value, key, fmt in zip(values, keys, formats)])
+    total_row = None
+    if rows:
+        # Traffic counts are per oil and appear once; do not count each tier again.
+        traffic = {}
+        for row in rows:
+            traffic.setdefault(row[0]['value'], []).append(row[6]['value'])
+        counts = [max(numeric(value) for value in values) if all(numeric(v) is not None for v in values) else None
+                  for values in traffic.values()]
+        total_row = [cell('合计'), cell('')] + [cell(total(row[index]['value'] for row in rows), format=fmt)
+                                              for index, fmt in ((2, 'volume'), (3, 'tons'), (4, 'volume'), (5, 'volume'))]
+        total_row += [cell(total(counts), format='count'), cell(None, format='tons', source='人工快报未提供累计事实')]
+    return block('人工快报明细（仅已保存值）', ['项目', '单价', '今日销量/L', '吨数/T', '前日销量/L',
+                                          '较前日增减', '车流量', '累计吨数/T'], rows, total_row)
+
+
+def build_confirmed_sales_model(workbook, shift_input):
+    view = shift_input['confirmed_financial']
+    result = common(view)
+    reference = build_dashboard_summary(workbook)
+    counts = {item['name']: item['orders'] for item in reference.oil_breakdown}
+    history = shift_input.get('confirmed_sales_history') or {}
+    density = shift_input.get('financial_density', shift_input.get('density')) or {}
+    rows = []
+    for oil, facts in view['settlement']['oil_metrics'].items():
+        volume = facts['net_liters']
+        previous = history.get('previous_by_oil', {}).get(oil)
+        cumulative = history.get('cumulative_tons_by_oil', {}).get(oil)
+        rows.append([cell(oil), cell(volume, format='volume', source='确认泵码毛走字－确认回罐'),
+                     cell(tons(volume, density.get(oil)), format='tons', source='确认净量×当日有效密度'),
+                     cell(previous, format='volume', source='前一自然业务日确认泵码净量'),
+                     cell(difference(volume, previous), format='volume', allow_negative=True),
+                     cell(counts.get(oil), format='count', source='原消费订单计数，不分摊泵码'),
+                     cell(cumulative, format='tons', source=history.get('source', '')), cell('已确认泵码净量')])
+    total_row = [cell('合计'), metric(view, 'net_liters')]
+    total_row += [cell(total(row[index]['value'] for row in rows), format=fmt)
+                  for index, fmt in ((2, 'tons'), (3, 'volume'), (4, 'volume'))]
+    total_row += [cell(reference.total_fuel_orders, format='count', source='原消费订单计数'),
+                  cell(total(row[6]['value'] for row in rows), format='tons'), cell('缺项时合计不完整')]
+    def reference_block(title, references):
+        return block(title, ['油品', '资料单价/元每升', '资料销量/L', '原消费订单数', '来源'],
+            [[cell(row.get('oil'), status='reference'), cell(row.get('unit_price'), format='price', status='reference', source=title),
+              cell(row.get('today_volume'), format='volume', status='reference', source=title),
+              cell(row.get('traffic_count'), format='count', status='reference', source=title), cell(title, status='reference')]
+             for row in references])
+    result.update({'summary_cards': [dict(metric(view, key), label=label) for key, label in (
+        ('net_liters', '泵码净销量'), ('sales_settlement', '销售结算'), ('net_cash_inflow', '资金净流入'), ('recharge_principal', '充值本金'))],
+        'summary_block': block('确认泵码销售明细', ['品名', '泵码净销量/L', '确认吨数/T', '前日净销量/L',
+                              '较前日增减/L', '有效订单数', '累计吨数/T', '口径说明'], rows, total_row),
+        'comparison_block': comparison_block(view), 'price_block': manual_price_block(shift_input),
+        'price_reference_block': tier_block(view),
+        'order_price_reference_block': reference_block('订单价档参考（非财务指标）', auto_price_tier_rows(workbook, shift_input, density)),
+        'classified_price_reference_block': reference_block('分类资料价档参考（非财务指标）', classified_price_detail_rows(workbook, shift_input, density)),
+        'volume_caliber': {'primary_label': '确认泵码净销量', 'primary_value': metric(view, 'net_liters')['value'],
+                          'meter_available': bool(rows), 'status': '已确认' if not metric(view, 'net_liters')['missing'] else '待确认',
+                          'meter_gross': total(facts['gross_liters'] for facts in view['settlement']['oil_metrics'].values()),
+                          'returned': total(facts['returned_liters'] for facts in view['settlement']['oil_metrics'].values()),
+                          'meter_net': metric(view, 'net_liters')['value'],
+                          'net_delta': total(item['difference_liters'] for item in view['settlement'].get('order_comparison', [])),
+                          'note': '订单量独立用于差异核对，差异超过1L提醒，不覆盖确认泵码净量。'},
+        'warnings': result['notes']})
+    result['meta']['order_reference_by_oil'] = {item['name']: {'volume': item['volume'], 'traffic': item['orders']}
+                                               for item in reference.oil_breakdown}
+    result['meta']['density_by_oil'] = density
+    freshness = price_detail_freshness(workbook, shift_input)
+    result['meta'].update({key: value for key, value in freshness.items() if key != 'warnings'})
+    result['warnings'].extend(freshness['warnings'])
+    return result
+
+
+def build_confirmed_payment_model(workbook, shift_input):
+    view = shift_input['confirmed_financial']
+    result = common(view)
+    metrics = view['settlement']['metrics']
+    channels = [channel for channel in view['channels'] if channel['active']
+                or channel['channel_id'] in view['settlement']['channel_metrics']]
+    values = view['settlement']['channel_metrics']
+    headers = ['类别', '销售数量', '应收金额', '现金', '本站会员卡消费', '富友收款', '易宝收款', '充值返利',
+               '电汇', '实际资金退款（扣值）', '北国', '滴滴', '团油', '抖音', '交行']
+    fixed_labels = {'现金': '现金', '本站会员卡消费': '本站会员卡消费', '富友收款': '富友收款', '易宝收款': '易宝收款',
+                    '电汇': '电汇', '北国': '北国', '滴滴': '滴滴', '团油': '团油', '抖音': '抖音', '交行': '交行'}
+    extra = [channel for channel in channels if channel['label'] not in fixed_labels.values()]
+    headers += [channel['label'] + ('（渠道）' if channel['label'] in headers else '') for channel in extra] + ['实收金额', '待核对差额', '回罐油', '交班表现金', '备注']
+    def channel_amount(identifier, field):
+        descriptor = values.get(identifier, {}).get(field)
+        return cell(**descriptor, format='money') if descriptor else cell(None, format='money', source='未登记该渠道分项', status='not_applicable')
+    def label_amount(label, field):
+        identifiers = [channel['channel_id'] for channel in channels if channel['label'] == label and channel['channel_id'] in values]
+        return cell(total(channel_amount(identifier, field)['value'] for identifier in identifiers), format='money', source='确认渠道分项', status=None if identifiers else 'not_applicable')
+    categories = [('油品销售', 'fuel_sales', 'fuel_settlement'), ('会员充值本金', 'recharge_principal', 'recharge_principal'),
+                  ('非油品销售', 'non_oil_sales', 'non_oil_settlement'), ('当日实际资金退款', 'actual_refunds', 'actual_refunds')]
+    rows, split_rows, summary_rows = [], [], []
+    for index, (label, field, metric_key) in enumerate(categories):
+        amount = metric(view, metric_key)
+        row = [cell(label), metric(view, 'net_liters') if index == 0 else cell(None, format='volume', status='not_applicable'),
+               metric(view, 'fuel_receivable') if index == 0 else cell(None, format='money', status='not_applicable')]
+        for heading in headers[3:15]:
+            if heading == '充值返利':
+                row.append(metric(view, 'recharge_bonus') if index == 1 else cell(None, format='money', status='not_applicable'))
+            elif heading.startswith('实际资金退款'):
+                row.append(amount if index == 3 else cell(None, format='money', status='not_applicable'))
+            else:
+                row.append(label_amount(fixed_labels[heading], field))
+        row += [channel_amount(channel['channel_id'], field) for channel in extra]
+        row += [amount, metric(view, 'unexplained_difference') if index == 0 else cell(None, format='money', status='not_applicable'),
+                cell(None, format='volume', source='回罐已在净量扣除；各油品量见销售／交接班表', status='not_applicable'),
+                cell(shift_input.get('cash_actual'), format='money', source='已保存人工交班现金') if index == 0 else cell(None, format='money', status='not_applicable'),
+                cell('含会员卡消费，不等同资金流入' if index == 0 else '赠金独立，不计本金和资金流入' if index == 1 else '按实际退款业务日扣资金，原消费保留' if index == 3 else '已确认非油品结算')]
+        rows.append(row)
+        split_rows.append([cell(label)] + [channel_amount(channel['channel_id'], field) for channel in channels])
+        summary_rows.append([cell(label), amount, cell(row[-1]['value'])])
+    # The total is sales settlement only. Principal, bonus and actual refunds
+    # stay in their own rows and the separate net cash metric.
+    sales_total = [cell('销售结算合计'), metric(view, 'net_liters'), metric(view, 'fuel_receivable')]
+    for heading in headers[3:15]:
+        if heading == '充值返利' or heading.startswith('实际资金退款'):
+            sales_total.append(cell(None, format='money', status='not_applicable'))
+        else:
+            pair = [label_amount(fixed_labels[heading], field) for field in ('fuel_sales', 'non_oil_sales')]
+            sales_total.append(cell(total(item['value'] for item in pair), format='money', source='确认油品与非油品结算',
+                status='not_applicable' if all(item['status'] == 'not_applicable' for item in pair) else None))
+    for channel in extra:
+        pair = [channel_amount(channel['channel_id'], field) for field in ('fuel_sales', 'non_oil_sales')]
+        sales_total.append(cell(total(item['value'] for item in pair), format='money', source='确认油品与非油品结算',
+            status='not_applicable' if all(item['status'] == 'not_applicable' for item in pair) else None))
+    sales_total += [metric(view, 'sales_settlement'), metric(view, 'unexplained_difference'),
+                    cell(None, format='volume', status='not_applicable'), cell(None, format='money', status='not_applicable'),
+                    cell('销售合计含会员消费；本金、赠金和退款不计入此行，资金净流入独立列示')]
+    result.update({'summary_cards': [dict(metric(view, key), label=label) for key, label in (
+        ('sales_settlement', '销售结算'), ('net_cash_inflow', '资金净流入'), ('recharge_principal', '充值本金'), ('actual_refunds', '实际退款'))],
+        'customer_block': block('客户收款对照（确认事实）', headers, rows, sales_total),
+        'summary_block': block('确认结算分类', ['类别', '金额/元', '口径说明'], summary_rows),
+        'split_block': block('确认渠道拆分', ['类别'] + [channel['label'] for channel in channels], split_rows),
+        'store_block': block('非油品核对', ['项目', '销售结算/元', '来源'],
+                             [[cell('非油品销售'), metric(view, 'non_oil_settlement'), cell(metrics['non_oil_settlement']['source'])]]),
+        'pending_block': block('待确认资料', ['项目', '来源', '影响'],
+                               [[cell(item['message']), cell('确认事实检查'), cell('不能正式出报')]
+                                for item in view['settlement']['missing_items']])})
+    result['meta']['channel_ids'] = [channel['channel_id'] for channel in channels]
+    return result
+
+
+def apply_confirmed_handover_model(legacy_model, shift_input):
+    view = shift_input['confirmed_financial']
+    model = {**legacy_model, **common(view)}
+    rows = [[cell(oil)] + [cell(facts.get(field), format='volume', source='已确认泵码与回罐')
+                          for field in ('gross_liters', 'returned_liters', 'net_liters')]
+            + [cell(facts.get('fuel_receivable'), format='money', source='逐确认挂牌价档应收')]
+            for oil, facts in view['settlement']['oil_metrics'].items()]
+    model['classified_block'] = block('确认交接班结算', ['品种', '泵码毛走字/L', '回罐/L', '泵码净销量/L', '应收金额/元'], rows,
+                                     [cell('合计'), cell(total(row[1]['value'] for row in rows), format='volume'),
+                                      cell(total(row[2]['value'] for row in rows), format='volume'), metric(view, 'net_liters'), metric(view, 'fuel_receivable')])
+    model['tier_block'] = tier_block(view)
+    model['channel_block'] = build_confirmed_payment_model(None, shift_input)['split_block']
+    model['classified_caliber'] = None
+    model['summary_cards'] = [dict(metric(view, key), label=label) for key, label in (
+        ('net_liters', '确认泵码净销量'), ('fuel_receivable', '油品应收'), ('sales_settlement', '销售结算'), ('net_cash_inflow', '资金净流入'))]
+    model['warnings'] = model['notes'] + legacy_model.get('warnings', [])
+    # Physical gun/tank readings are independent references and never override totals.
+    model['gun_block']['title'] = '油枪原始／人工读数（核对参考）'
+    model['tank_block']['title'] = '现场实体油罐库存（核对参考）'
+    return model

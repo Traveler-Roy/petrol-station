@@ -1,0 +1,5 @@
+<section class="view-panel report-preview-view" data-view="report-preview" :class="{ active: navigation.view === 'report-preview' }" v-show="navigation.view === 'report-preview'" aria-label="报表预览">
+          <div id="report-preview-app" class="report-preview-mount" aria-live="polite">
+            <PreviewBoundary :today-mode="false" />
+          </div>
+        </section>
