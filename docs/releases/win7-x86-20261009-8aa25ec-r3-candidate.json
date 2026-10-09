@@ -1,0 +1,75 @@
+{
+  "schema_version": 2,
+  "line": "win7-x86",
+  "build_id": "win7-x86-20261009-8aa25ec",
+  "source_snapshot_commit": "8aa25ececfabd185cc1a9493d8c38fe74500d581",
+  "source_snapshot_repository": "runtime/r3-release-2026-10-09/a4c2517ab8e2/source",
+  "source_export_content_manifest_sha256": "a4c2517ab8e288d101ba4d9005da20ea73df2667e85aa55b113b3b0c4254e966",
+  "parent_workspace_head": "95559b8cb02ca8ca72dd066f9d7cbbc995c6dfad",
+  "source_bundle": {
+    "path": "deliverable/r3-20261009-8aa25ece/R3-source-8aa25ece.bundle",
+    "sha256": "3f910d919c5bb9a0912640521923ee7fdbe0e80275ce6159b70e00a015324190"
+  },
+  "artifact": {
+    "path": "deliverable/r3-20261009-8aa25ece/PetrolStationApp-Win7-x86.zip",
+    "bytes": 29498140,
+    "sha256": "46a14537c01e63a5c2392e842926aa9cdfad960ed39b55264d93c4567b7ede7e",
+    "package_root": "PetrolStationApp-Win7-x86",
+    "exe_name": "PetrolStationApp-Win7-x86.exe",
+    "exe_sha256": "2605c0fcf99eef563a2c13f15fa393eafa0f3a2eed949d3389de5caffce8b684",
+    "python_dll": "python38.dll",
+    "runtime_dlls": [
+      "sqlite3.dll",
+      "vcruntime140.dll",
+      "ucrtbase.dll",
+      "api-ms-win-crt-runtime-l1-1-0.dll"
+    ]
+  },
+  "runtime_identity": {
+    "build_id": "win7-x86-20261009-8aa25ec",
+    "source": "/api/health; new import/formal/download/restart",
+    "checked_at": "2026-10-09T08:58:02.436495+00:00",
+    "evidence": "/home/roy/petrol-station-clean/docs/releases/evidence/2026-10-09/8aa25ece/win7-x86-product-smoke.json"
+  },
+  "browser_acceptance": {
+    "evidence": "docs/releases/evidence/2026-10-09/8aa25ece/win7-x86-product-browser.json",
+    "browser": "Native Windows Chrome / Playwright",
+    "offline": "External frontend requests blocked; observed none",
+    "host": "Windows 11 10.0.26200"
+  },
+  "bundled_build_id": true,
+  "financial_rule_version": "pump-settlement-v2",
+  "database_schema": 16,
+  "dependency_files": {
+    "requirements.txt": "02cda5ee4f7359ee3597130a86537a0b0867dd38c05f41222314c81150d9d2f6",
+    "requirements-win7-x86.txt": "08ba24d9dc47e5118962bbe8562d0bc0e9d835ea785786c8f53f86316c69c5ef",
+    "package.json": "e267321b081d91f8f569e2b3530c7bde27fd11abd8de20fb04fced28d2f115d3",
+    "package-lock.json": "8a60a5b7cbbd77bb229a46b1b41abe7b6b4c85bb34a6cf3cab6901a74640ac40"
+  },
+  "static_files": [
+    "index.html",
+    "app.js",
+    "app.css",
+    "styles.css",
+    "THIRD_PARTY_LICENSES.txt"
+  ],
+  "recorded_build_environment": {
+    "host": "Windows11 10.0.26200",
+    "python": "3.8.10 x86",
+    "pyinstaller": "5.13.2",
+    "frontend": "Immutable committed export assets; content-hash verified"
+  },
+  "acceptance_status": {
+    "source": "pass; final full Python plus Node and actual browser",
+    "product_on_build_host": "pass",
+    "customer_five_day": "needs_input_or_review",
+    "target_installation": "pending",
+    "physical_print": "pending",
+    "customer_signoff": "pending"
+  },
+  "notes": [
+    "Root workspace preserved uncommitted. Independent snapshot and complete Git bundle identify actual final source.",
+    "Build-host verification does not establish actual Windows10/Windows7 installation compatibility.",
+    "Win7 setuptools69 does not need the optional setuptools75 backports.tarfile shim; missing hidden-import log retained. Actual native product flows were rechecked."
+  ]
+}
