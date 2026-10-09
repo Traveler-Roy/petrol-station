@@ -1,0 +1,14 @@
+import { computed } from 'vue';
+import { effectivePermissions } from '../history-protection.js';
+import { CompletedReportList } from "../completed-report-list.js";
+import { CompletedSummary } from "../completed-summary.js";
+import { PreviewBoundary } from "../preview-boundary.js";
+import { ShiftReportPanel } from "../shift-report-panel.js";
+import { WorkflowProgress } from "../today-workflow-progress.js";
+import { WorkflowTask } from "../today-workflow-task.js";
+import { navigation } from "../navigation.js";
+import { runAction } from "../ui-actions.js";
+import { actionBusy } from "../ui-actions.js";
+import { todayState } from "../today-state.js";
+import template from "./today.html";
+export const TodayView = { components: { CompletedReportList, CompletedSummary, PreviewBoundary, ShiftReportPanel, WorkflowProgress, WorkflowTask }, setup: () => ({ navigation, runAction, actionBusy, today: todayState, datePermissions: computed(() => effectivePermissions(todayState.latestBusinessDayPayload?.mutation_permissions)) }), template };

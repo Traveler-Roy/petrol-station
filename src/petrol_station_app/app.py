@@ -1,0 +1,61 @@
+"""FastAPI application assembly.
+
+Business endpoints live in ``petrol_station_app.routers``.  This module owns
+only process lifecycle, request middleware, static assets, and router order.
+"""
+from __future__ import annotations
+
+from contextlib import asynccontextmanager
+
+from fastapi import FastAPI, Request
+from fastapi.responses import JSONResponse
+from .business_date_policy import BusinessDateLockedError
+
+from .database import ensure_runtime_dirs
+from .paths import bundled_resource_dir
+from .routers import analytics, business_days, customers, imports, reports, system
+from .routers import refund_evidence
+from .routers.context import bind_request_station, reset_request_station
+from .static_assets import VersionedStaticFiles
+
+
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    ensure_runtime_dirs()
+    yield
+
+
+app = FastAPI(title="加油站表单智能整理系统", lifespan=lifespan)
+
+
+@app.exception_handler(BusinessDateLockedError)
+async def business_date_locked_handler(request: Request, exc: BusinessDateLockedError):
+    return JSONResponse(status_code=409, content={"detail": exc.detail})
+
+
+@app.middleware("http")
+async def bind_station_scope(request: Request, call_next):
+    """Bind the percent-encoded X-Station header for the request lifetime."""
+    token = bind_request_station(request)
+    try:
+        return await call_next(request)
+    finally:
+        reset_request_station(token)
+
+
+# Keep the pre-refactor registration order: several fixed and parameterized
+# paths share prefixes, and static assets must remain last.
+app.include_router(system.router)
+app.include_router(imports.router)
+app.include_router(business_days.overview_router)
+app.include_router(imports.history_router)
+app.include_router(business_days.router)
+app.include_router(reports.router)
+app.include_router(system.logs_router)
+app.include_router(analytics.router)
+app.include_router(customers.router)
+app.include_router(refund_evidence.router)
+
+STATIC_DIR = bundled_resource_dir("static")
+if STATIC_DIR.exists():
+    app.mount("/", VersionedStaticFiles(directory=STATIC_DIR, html=True), name="static")
