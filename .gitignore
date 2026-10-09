@@ -1,0 +1,52 @@
+# Local environments and tool state
+.conda/
+.venv*/
+.win7-x86/
+.agents/
+.codex/
+.worktrees/
+.impeccable/
+.superpowers/
+.claude/*.tmp.*
+
+# Runtime data and customer-provided source files
+runtime/
+prd ＆information/
+
+# Build and delivery artifacts
+build/
+dist/
+deliverable/
+deliverables/
+node_modules/
+*.exe
+*.log
+npm-debug.log*
+
+# Python caches and local test output
+.pytest_cache/
+.ruff_cache/
+__pycache__/
+*.py[cod]
+.coverage
+htmlcov/
+coverage/
+.nyc_output/
+.mypy_cache/
+.tox/
+.nox/
+test-results/
+playwright-report/
+
+# Local databases and process state
+*.db
+*.sqlite
+*.sqlite3
+.server.pid
+*.pid
+*.tmp
+nohup.out
+.DS_Store
+
+# 构建时生成的包内 BUILD_ID 资源（绝不提交，标识经 _build_id 固化入包）
+src/petrol_station_app/static/_build_id

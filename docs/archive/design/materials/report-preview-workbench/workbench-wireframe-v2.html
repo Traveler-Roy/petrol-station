@@ -1,0 +1,272 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>报表预览工作台 · 高保真线框 v2（可收起导航）</title>
+<style>
+  :root {
+    --green: #0a7d3a;
+    --green-dark: #00402d;
+    --border: #dfe7e3;
+    --border-strong: #b6d2c6;
+    --gray-50: #f7f9f8;
+    --gray-100: #eff3f1;
+    --gray-300: #c3cfc9;
+    --gray-400: #9aa8a2;
+    --gray-500: #66736e;
+    --gray-700: #38423e;
+    --gray-900: #101614;
+    --input-fill: #fff5dd;
+    --input-border: #e8b23c;
+    --dirty-dot: #0f6b3d;
+    --warn-bg: #fff2dc;
+    --warn-text: #9a5b08;
+    --ok-bg: #e7f6ed;
+    --ok-text: #0f6b3d;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    font-family: "Microsoft YaHei", "PingFang SC", "Segoe UI", Arial, sans-serif;
+    background: var(--gray-100);
+    color: var(--gray-900);
+    font-variant-numeric: tabular-nums;
+  }
+
+  /* ---------- 顶栏（含汉堡钮） ---------- */
+  .topbar {
+    display: flex; align-items: center; gap: 16px;
+    padding: 10px 20px; background: #fff; border-bottom: 1px solid var(--border);
+    position: sticky; top: 0; z-index: 30;
+  }
+  .menu-btn {
+    width: 38px; height: 38px; border: 1px solid var(--border-strong); border-radius: 8px;
+    background: #fff; font-size: 17px; cursor: pointer; color: var(--green-dark); flex: none;
+  }
+  .topbar h1 { font-size: 18px; margin: 0; }
+  .topbar .switcher { font-size: 13.5px; color: var(--gray-500); }
+  .topbar .switcher b { color: var(--gray-900); font-weight: 700; }
+  .topbar .data-status { margin-left: auto; font-size: 12.5px; padding: 4px 12px; border-radius: 999px; background: var(--ok-bg); color: var(--ok-text); font-weight: 700; }
+
+  /* ---------- 左导航：可收起浮层 ---------- */
+  .nav-backdrop { position: fixed; inset: 0; background: rgba(16,22,20,.32); opacity: 0; pointer-events: none; transition: opacity .18s; z-index: 40; }
+  .nav-backdrop.show { opacity: 1; pointer-events: auto; }
+  .nav-drawer {
+    position: fixed; top: 0; left: 0; bottom: 0; width: 240px; z-index: 41;
+    background: var(--green-dark); color: #e7f2ec; padding: 18px 14px;
+    transform: translateX(-100%); transition: transform .2s ease;
+  }
+  .nav-drawer.show { transform: translateX(0); }
+  .nav-drawer .brand { font-size: 15px; font-weight: 800; line-height: 1.4; margin-bottom: 24px; display: flex; justify-content: space-between; align-items: flex-start; }
+  .nav-drawer .close { cursor: pointer; color: #9ec9b2; font-size: 16px; }
+  .nav-item { padding: 10px 12px; border-radius: 8px; font-size: 13px; margin-bottom: 4px; opacity: .78; cursor: pointer; }
+  .nav-item strong { display: block; font-size: 14px; }
+  .nav-item small { opacity: .7; }
+  .nav-item.preview { background: var(--green); opacity: 1; }
+
+  .content { display: flex; min-height: calc(100vh - 59px); }
+
+  /* ---------- 表格工作区：占满剩余宽度 ---------- */
+  .workspace { flex: 1; min-width: 0; padding: 16px 22px 26px; }
+
+  .tabs { display: flex; gap: 6px; margin-bottom: 12px; }
+  .tab { padding: 8px 18px; border: 1px solid var(--border); border-radius: 8px 8px 0 0; background: var(--gray-50); font-size: 13.5px; font-weight: 700; color: var(--gray-500); border-bottom: none; }
+  .tab.active { background: #fff; color: var(--green-dark); position: relative; }
+  .tab.active::after { content: ""; position: absolute; left: 0; right: 0; bottom: -1px; height: 2px; background: #fff; }
+  .tab .badge { display: inline-block; min-width: 18px; padding: 1px 6px; margin-left: 6px; border-radius: 999px; background: var(--dirty-dot); color: #fff; font-size: 11.5px; text-align: center; }
+
+  .notice { display: flex; gap: 8px; align-items: center; background: var(--warn-bg); color: var(--warn-text); border: 1px solid #f0d9ac; border-radius: 8px; padding: 9px 13px; font-size: 13px; margin-bottom: 14px; }
+
+  /* ---------- 表格区块（放大版，贴近 Excel） ---------- */
+  .sheet-block { background: #fff; border: 1px solid var(--border); border-radius: 10px; margin-bottom: 18px; overflow: hidden; }
+  .sheet-section { background: var(--green-dark); color: #fff; font-weight: 800; font-size: 14px; padding: 9px 14px; letter-spacing: .02em; }
+  table.grid { border-collapse: collapse; width: 100%; font-size: 13.5px; }
+  table.grid th, table.grid td { border: 1px solid var(--border); padding: 9px 12px; white-space: nowrap; text-align: left; font-weight: 400; }
+  table.grid th { background: #eaf6ef; font-weight: 700; text-align: center; color: var(--gray-700); }
+  table.grid td.num, table.grid th.num { text-align: right; }
+  table.grid tr.total td { background: #f7c7a8; font-weight: 800; }
+  table.grid td.editable { background: var(--input-fill); border: 1px dashed var(--input-border); cursor: cell; position: relative; }
+  table.grid td.editable:hover { outline: 2px solid var(--green); outline-offset: -2px; }
+  table.grid td.dirty::before { content: ""; position: absolute; top: 0; left: 0; width: 0; height: 0; border-style: solid; border-width: 10px 10px 0 0; border-color: var(--dirty-dot) transparent transparent transparent; }
+  table.grid td.editing { background: #fff; outline: 2px solid var(--green); outline-offset: -2px; }
+  table.grid td.editing input { width: 104px; border: none; outline: none; font: inherit; text-align: right; background: transparent; }
+  .col-caption { font-size: 12px; color: var(--gray-500); padding: 7px 14px 0; }
+  .col-caption b { color: var(--gray-700); }
+
+  /* ---------- 右侧自动收起侧栏 ---------- */
+  .rail { flex: none; width: 46px; background: #fff; border-left: 1px solid var(--border); display: flex; flex-direction: column; align-items: center; padding-top: 14px; gap: 14px; cursor: pointer; }
+  .rail .rail-count { width: 26px; height: 26px; border-radius: 50%; background: var(--dirty-dot); color: #fff; display: grid; place-items: center; font-size: 12px; font-weight: 800; }
+  .rail .rail-label { writing-mode: vertical-rl; font-size: 12px; color: var(--gray-500); letter-spacing: .2em; }
+  .rail .rail-arrow { color: var(--gray-400); font-size: 12px; }
+
+  .drawer { flex: none; width: 0; overflow: hidden; background: #fff; border-left: 1px solid var(--border); transition: width .18s ease; display: flex; flex-direction: column; }
+  .drawer.open { width: 350px; }
+  .drawer-inner { width: 350px; padding: 16px; display: flex; flex-direction: column; gap: 12px; height: 100%; overflow: auto; }
+  .drawer h2 { font-size: 15px; margin: 0; display: flex; align-items: center; justify-content: space-between; }
+  .drawer h2 .close { cursor: pointer; color: var(--gray-400); font-weight: 400; }
+  .drawer .draft-title { font-size: 12.5px; font-weight: 700; color: var(--gray-700); }
+  .change-card { border: 1px solid var(--border); border-radius: 8px; padding: 9px 11px; background: var(--gray-50); }
+  .change-card.new { border-color: #8fc7a5; background: #f2faf5; }
+  .change-card .path { font-size: 11.5px; color: var(--gray-500); margin-bottom: 3px; }
+  .change-card .delta { font-size: 13px; font-weight: 700; display: flex; justify-content: space-between; align-items: center; }
+  .change-card .delta .arrow { color: var(--gray-400); margin: 0 6px; font-weight: 400; }
+  .change-card .undo { font-size: 11px; color: var(--green); cursor: pointer; }
+  .drawer .hint { font-size: 11.5px; color: var(--gray-500); line-height: 1.5; }
+  .drawer .actions { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .btn { border: 1px solid var(--border-strong); background: #fff; border-radius: 7px; padding: 9px 0; font-size: 13px; font-weight: 700; color: var(--gray-700); }
+  .btn.primary { background: var(--green); border-color: var(--green); color: #fff; }
+  .btn.primary-dark { background: var(--green-dark); border-color: var(--green-dark); color: #fff; }
+  .btn.ghost { color: var(--gray-500); }
+  .drawer .divider { border-top: 1px solid var(--border); margin: 2px 0; }
+  .drawer .pending-jump { font-size: 12px; color: var(--warn-text); background: var(--warn-bg); border-radius: 7px; padding: 8px 10px; }
+  .state-caption { font-size: 11px; color: var(--gray-400); margin: 2px 0 10px; line-height: 1.6; }
+
+  @media (max-width: 1100px) {
+    .drawer.open { position: fixed; right: 0; top: 59px; bottom: 0; z-index: 35; box-shadow: -8px 0 24px rgba(16,22,20,.14); }
+  }
+</style>
+</head>
+<body>
+  <!-- 顶栏 -->
+  <header class="topbar">
+    <button class="menu-btn" id="menuBtn" aria-label="打开导航">☰</button>
+    <h1>报表预览</h1>
+    <span class="switcher">业务日 <b>2026-08-14 ▾</b></span>
+    <span class="switcher">站点 <b>盈曦建北加油站 ▾</b></span>
+    <span class="data-status">● 数据已是最新</span>
+  </header>
+
+  <!-- 左导航浮层（默认收起；点 ☰ 滑出） -->
+  <div class="nav-backdrop" id="navBackdrop"></div>
+  <aside class="nav-drawer" id="navDrawer">
+    <div class="brand">加油站表单智能整理系统 <span class="close" id="navClose">✕</span></div>
+    <div class="nav-item"><strong>今日工作</strong><small>已完成</small></div>
+    <div class="nav-item"><strong>经营数据看板</strong></div>
+    <div class="nav-item preview"><strong>报表预览</strong><small>当前页</small></div>
+    <div class="nav-item"><strong>客户分析</strong></div>
+    <div class="nav-item"><strong>报表历史</strong></div>
+    <div class="nav-item"><strong>系统设置</strong></div>
+  </aside>
+
+  <div class="content">
+    <!-- 表格工作区 -->
+    <div class="workspace">
+      <div class="tabs">
+        <div class="tab">销售日报</div>
+        <div class="tab active">班结收款明细<span class="badge">2</span></div>
+        <div class="tab">油交接班表</div>
+      </div>
+
+      <div class="notice">⚠ 油品销售差额 -0.69 元（订单实付合计与分项渠道合计差异）；班报现金销售合计与交班表现金未核对。</div>
+
+      <!-- 订单收款汇总 -->
+      <div class="sheet-block">
+        <div class="sheet-section">订单收款汇总</div>
+        <table class="grid">
+          <tr><th>类别</th><th class="num">订单销量/L</th><th class="num">泵码销量/L</th><th class="num">应收金额</th><th class="num">实收金额</th><th class="num">差额</th><th class="num">班报现金销售合计</th><th class="num">交班表现金</th><th>状态</th></tr>
+          <tr><td>油品销售</td><td class="num">18,361.83</td><td class="num">18,362.40</td><td class="num">124,388.25</td><td class="num">124,388.94</td><td class="num">-0.69</td><td class="num">148,391.58</td><td class="num editable dirty">1,090.87</td><td>需核对</td></tr>
+          <tr><td>会员充值</td><td class="num">0</td><td class="num">—</td><td class="num">94,590.00</td><td class="num">94,590.00</td><td class="num">0.00</td><td class="num">—</td><td class="num">—</td><td>订单明细已统计</td></tr>
+          <tr><td>非油品销售</td><td class="num">1</td><td class="num">—</td><td class="num">833.90</td><td class="num">833.90</td><td class="num">0.00</td><td class="num">—</td><td class="num">—</td><td>人工分项补录</td></tr>
+          <tr class="total"><td>合计</td><td class="num">18,361.83</td><td class="num">18,362.40</td><td class="num">219,812.15</td><td class="num">219,812.84</td><td class="num">-0.69</td><td class="num">148,391.58</td><td class="num">1,090.87</td><td>存在待核对差异</td></tr>
+        </table>
+      </div>
+
+      <!-- 支付方式拆分 -->
+      <div class="sheet-block">
+        <div class="sheet-section">支付方式拆分</div>
+        <div class="col-caption"><b>黄底虚线格 = 可点改</b>；左上角绿点 = 已人工覆盖；改动后差额与合计即时重算。正在编辑：油品销售 · 现金</div>
+        <table class="grid">
+          <tr><th>类别</th><th class="num">现金</th><th class="num">会员卡</th><th class="num">富友</th><th class="num">易宝</th><th class="num">电汇</th><th class="num">滴滴</th><th class="num">团油</th><th class="num">抖音</th><th class="num">交行</th></tr>
+          <tr>
+            <td>油品销售</td>
+            <td class="num editing"><input value="1097"></td>
+            <td class="num">93,031.87</td>
+            <td class="num editable dirty">640.37</td>
+            <td class="num">26,972.89</td>
+            <td class="num">0.00</td>
+            <td class="num">163.04</td>
+            <td class="num">1,124.68</td>
+            <td class="num">1,318.34</td>
+            <td class="num">40.75</td>
+          </tr>
+          <tr>
+            <td>会员充值</td>
+            <td class="num editable dirty">2,200.00</td>
+            <td class="num">0.00</td>
+            <td class="num editable">2,100.00</td>
+            <td class="num">48,450.00</td>
+            <td class="num">40,000.00</td>
+            <td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num">—</td>
+          </tr>
+          <tr>
+            <td>非油品销售</td>
+            <td class="num editable">110.00</td>
+            <td class="num">0.00</td>
+            <td class="num editable">723.90</td>
+            <td class="num">0.00</td>
+            <td class="num">0.00</td>
+            <td class="num">—</td><td class="num">—</td><td class="num">—</td><td class="num">—</td>
+          </tr>
+        </table>
+      </div>
+    </div>
+
+    <!-- 右侧自动收起侧栏（默认展开供评审） -->
+    <aside class="drawer open" id="drawer">
+      <div class="drawer-inner">
+        <h2>修改与操作 <span class="close" id="drawerClose">✕</span></h2>
+        <div class="draft-title">✎ 本次修改 2 处（草稿 · 未保存）</div>
+
+        <div class="change-card new">
+          <div class="path">班结收款明细 · 油品销售 · 现金</div>
+          <div class="delta">1,029.23 <span class="arrow">→</span> 1,097.00 <span class="undo">撤销</span></div>
+        </div>
+        <div class="change-card">
+          <div class="path">班结收款明细 · 油品销售 · 富友</div>
+          <div class="delta">707.45 <span class="arrow">→</span> 640.37 <span class="undo">撤销</span></div>
+        </div>
+
+        <div class="hint">保存后写入「现金·富友对账」补录，随业务日持久化；点清单条目可在左侧表格定位对应格子。</div>
+
+        <div class="actions">
+          <button class="btn ghost">撤销全部</button>
+          <button class="btn primary">保存修改</button>
+        </div>
+
+        <div class="divider"></div>
+        <div class="draft-title">导出</div>
+        <div class="actions">
+          <button class="btn">下载预览版</button>
+          <button class="btn primary-dark">生成正式报表 ▸</button>
+        </div>
+        <div class="pending-jump">⚠ 正式报表还差 1 项：油罐库存现场读数（点击定位到油交接班表）</div>
+
+        <div class="divider"></div>
+        <div class="state-caption">侧栏默认收起为右侧竖条（仅显示 ●计数 与“修改与操作”竖排文字）；点击竖条、或点表格“已修改”格时自动展开；点表格区或按 Esc 收起。展开时表格区自动收窄，不被遮挡。</div>
+      </div>
+    </aside>
+
+    <!-- 收起态竖条 -->
+    <div class="rail" id="rail" style="display:none">
+      <div class="rail-count">2</div>
+      <div class="rail-label">修改与操作</div>
+      <div class="rail-arrow">◀</div>
+    </div>
+  </div>
+
+<script>
+  const navDrawer = document.getElementById('navDrawer');
+  const navBackdrop = document.getElementById('navBackdrop');
+  document.getElementById('menuBtn').onclick = () => { navDrawer.classList.add('show'); navBackdrop.classList.add('show'); };
+  const closeNav = () => { navDrawer.classList.remove('show'); navBackdrop.classList.remove('show'); };
+  document.getElementById('navClose').onclick = closeNav;
+  navBackdrop.onclick = closeNav;
+
+  const drawer = document.getElementById('drawer');
+  const rail = document.getElementById('rail');
+  document.getElementById('drawerClose').onclick = () => { drawer.classList.remove('open'); rail.style.display = 'flex'; };
+  rail.onclick = () => { drawer.classList.add('open'); rail.style.display = 'none'; };
+  document.addEventListener('keydown', (e) => { if (e.key === 'Escape') { closeNav(); drawer.classList.remove('open'); rail.style.display = 'flex'; } });
+</script>
+</body>
+</html>
