@@ -1,0 +1,83 @@
+{
+  "schema_version": 3,
+  "line": "win-x64",
+  "build_id": "win-x64-20261009-05ead83",
+  "source_snapshot_commit": "05ead8375b6e95bc358af580330d671e154ce729",
+  "source_snapshot_repository": "runtime/r3-release-2026-10-09/ea0d69354ba6/source",
+  "source_export_content_manifest_sha256": "ea0d69354ba6198c62e6be458ded4ceb0a610d0e14698b0d905ff4b9a65ac7ee",
+  "parent_workspace_head": "95559b8cb02ca8ca72dd066f9d7cbbc995c6dfad",
+  "source_bundle": {
+    "path": "deliverable/r3-20261009-05ead837/R3-source-05ead837.bundle",
+    "sha256": "64899e127cb484eca187308dc817c6c75aefeac4b08a6a472dc7fcb714c247fe"
+  },
+  "artifact": {
+    "path": "deliverable/r3-20261009-05ead837/PetrolStationApp.zip",
+    "bytes": 41178481,
+    "sha256": "ddf9a0cdc321e4f2a188949a06f8787852a39d3df9fb7c4838c509d2142ffd11",
+    "package_root": "PetrolStationApp",
+    "exe_name": "PetrolStationApp.exe",
+    "exe_sha256": "fb07e735111198b26b1046c255431dfd9aac7243250a8331b7be9f27c5ea023d",
+    "python_dll": "python312.dll",
+    "runtime_dlls": [
+      "sqlite3.dll",
+      "vcruntime140.dll"
+    ]
+  },
+  "runtime_identity": {
+    "build_id": "win-x64-20261009-05ead83",
+    "source": "/api/health; fresh import/formal generation/download/restart",
+    "checked_at": "2026-10-09T08:22:57.354916+00:00",
+    "evidence": "/home/roy/petrol-station-clean/docs/releases/evidence/2026-10-09/win-x64-product-smoke.json"
+  },
+  "browser_acceptance": {
+    "evidence": "docs/releases/evidence/2026-10-09/win-x64-product-browser.json",
+    "browser": "Native Windows Chrome / Playwright",
+    "offline": "External frontend requests blocked; observed none",
+    "host": "Windows 11 x64"
+  },
+  "bundled_build_id": true,
+  "financial_rule_version": "pump-settlement-v2",
+  "database_schema": 16,
+  "dependency_files": {
+    "requirements.txt": "02cda5ee4f7359ee3597130a86537a0b0867dd38c05f41222314c81150d9d2f6",
+    "requirements-win7-x86.txt": "08ba24d9dc47e5118962bbe8562d0bc0e9d835ea785786c8f53f86316c69c5ef",
+    "package.json": "e267321b081d91f8f569e2b3530c7bde27fd11abd8de20fb04fced28d2f115d3",
+    "package-lock.json": "8a60a5b7cbbd77bb229a46b1b41abe7b6b4c85bb34a6cf3cab6901a74640ac40"
+  },
+  "static_files": [
+    "index.html",
+    "app.js",
+    "app.css",
+    "styles.css",
+    "THIRD_PARTY_LICENSES.txt"
+  ],
+  "recorded_build_environment": {
+    "host": "Windows 11 10.0.26200",
+    "python": "3.12.10 x64",
+    "pyinstaller": "6.11.1",
+    "frontend": "Content-hash verified committed immutable export; no rebuild during packaging"
+  },
+  "acceptance_status": {
+    "source": "pass; 953 Python plus final 236 directed; 19 Node files; actual source browser",
+    "product_on_build_host": "pass",
+    "customer_five_day": "needs_input_or_review",
+    "target_windows10_installation": "pending",
+    "target_windows7_installation": "pending",
+    "physical_print": "pending",
+    "customer_signoff": "pending"
+  },
+  "notes": [
+    "Root workspace preserved uncommitted. Snapshot is an independent repository and Git bundle, not parent HEAD relabelled.",
+    "Only the Windows 11 build host was executed; x86 PE and bundled UCRT checks do not prove actual Windows 7 acceptance.",
+    "Win7 PyInstaller reports missing optional backports.tarfile hidden import; pinned setuptools69 does not need that setuptools75 shim. Native launch/import/formal/download/restart/browser passed."
+  ],
+  "installer": {
+    "path": "/home/roy/petrol-station-clean/deliverable/r3-20261009-05ead837/PetrolStationApp-Setup-3.0.0-r3-test.1.exe",
+    "sha256": "06e747067506ac335312b6d6632001a944024a76a8ab6ad3f4545791507fc8be",
+    "bytes": 31821786,
+    "version": "3.0.0-r3-test.1",
+    "script": "runtime/r3-release-2026-10-09/ea0d69354ba6/R3-Installer.iss",
+    "script_sha256": "90d7ca059b97f7b13111e649dd31463b76e55c8af65f558205a6f5b490bd8a27",
+    "installation_acceptance": "pending; built and hashed only"
+  }
+}
