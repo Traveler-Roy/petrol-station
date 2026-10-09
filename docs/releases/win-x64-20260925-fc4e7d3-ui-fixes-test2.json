@@ -1,0 +1,54 @@
+{
+  "schema_version": 3,
+  "build_id": "win-x64-20260925-fc4e7d3-ui-fixes-test2",
+  "source_snapshot_commit": "fe2e411deeaa2cf73f48eeca1375188604641f31",
+  "business_source_commit": "fc4e7d3ce99ece32b290bde8fa3dd018fcc8f0f9",
+  "artifact": {
+    "path": "deliverable/PetrolStationApp.zip",
+    "bytes": 41158249,
+    "sha256": "c793e14a929c973b6c64a3bc846cd491272748c137376a2ac164af1ded33bb5f",
+    "package_root": "PetrolStationApp",
+    "exe_name": "PetrolStationApp.exe",
+    "exe_sha256": "63ca327a3d79e941b65dc160ce8e630e9c0eab52794da0a8026b4f67086461a6",
+    "python_dll": "python312.dll",
+    "runtime_dlls": [
+      "sqlite3.dll",
+      "libssl-3.dll",
+      "libcrypto-3.dll",
+      "libffi-8.dll",
+      "zlib1.dll",
+      "VCRUNTIME140.dll",
+      "VCRUNTIME140_1.dll"
+    ]
+  },
+  "installer": {
+    "path": "deliverable/PetrolStationApp-Setup-3.0.0-test.2.exe",
+    "bytes": 31646974,
+    "sha256": "e726d25a666c1b4f3ff84ef0e375266c4be66fc1784d29a798741e15dc6b6823",
+    "script": "installer/PetrolStationApp.iss",
+    "tool": "Inno Setup 6",
+    "note": "安装程序哈希仅证明容器身份；安装程序内容不可复现性校验，亦不代替客体安装验收。"
+  },
+  "recorded_build_environment": {
+    "os": "Windows（x64 主机，未逐项登记）",
+    "python": "3.12 x64",
+    "pyinstaller": "onedir"
+  },
+  "dependency_files": {
+    "requirements.txt": "02cda5ee4f7359ee3597130a86537a0b0867dd38c05f41222314c81150d9d2f6",
+    "package.json": "5fcc8689547c45c3a0e2f5f54bb27cdbd7ef89ef0701bb7bbfc7e53899b1c551",
+    "package-lock.json": "2b9d116db1660cbef9772cc25f270643be8403ac52c85f09a885b27d2439068f"
+  },
+  "static_files": [
+    "index.html",
+    "app.js",
+    "styles.css",
+    "workflow-state.js",
+    "analytics-ui.js",
+    "report-preview.js",
+    "report-preview.css",
+    "THIRD_PARTY_LICENSES.txt"
+  ],
+  "acceptance_index": "docs/发布与验收索引.md",
+  "note": "Existing artifact, not rebuilt. Source tests after this snapshot do not certify this package. Static files were verified to match the source snapshot at fe2e411 (8/8)."
+}
