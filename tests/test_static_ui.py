@@ -70,7 +70,7 @@ def test_shift_view_is_now_the_shift_report_review_panel():
     js = controller_source()
     panel = (STATIC.parents[2] / "frontend" / "shift-report-panel.js").read_text(encoding="utf-8")
 
-    assert "班报核对" in html
+    assert 'id="workflow-hide-full-shift"' in html
     assert "交接班录入" not in html
     assert 'id="workflow-shift-detail"' in html
     assert 'data-view="shift"' not in html
@@ -1074,7 +1074,8 @@ def test_report_management_keeps_manual_supplement_but_hides_customer_reference_
 def test_daily_customer_ui_has_no_customer_history_three_table_copy():
     html = shell_source()
     today = html.split('data-view="today"')[1].split('<section class="view-panel', 1)[0]
-    assert "客户分析" not in today
+    assert 'data-target-view="customer-analysis"' not in today
+    assert "正式财务需填写并确认泵码、挂牌价及渠道结算" in today
     assert "客户历史" not in today
 
 def test_customer_ui_only_exposes_formal_report_generation():
