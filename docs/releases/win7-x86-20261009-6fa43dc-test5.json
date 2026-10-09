@@ -1,0 +1,65 @@
+{
+  "schema_version": 2,
+  "line": "win7-x86",
+  "build_id": "win7-x86-20261009-6fa43dc",
+  "source_snapshot_commit": "6fa43dc22bd54dd3b90ba47b78d9bd58913f499b",
+  "artifact": {
+    "path": "deliverable/r3-test5/win7-x86-20261009-6fa43dc/PetrolStationApp-Win7-x86.zip",
+    "bytes": 29501194,
+    "sha256": "e75f74e08fe80e3144bdd74f3a50e3e079fc2054ac3427ac87e1dbcce97ccac6",
+    "package_root": "PetrolStationApp-Win7-x86",
+    "exe_name": "PetrolStationApp-Win7-x86.exe",
+    "exe_bytes": 7277523,
+    "exe_sha256": "80febee6686ad535f20daef0a799369462331ea00db90955e33e60a013c8a74c",
+    "python_dll": "python38.dll",
+    "runtime_dlls": [
+      "sqlite3.dll",
+      "libssl-1_1.dll",
+      "libcrypto-1_1.dll",
+      "libffi-7.dll",
+      "vcruntime140.dll",
+      "ucrtbase.dll"
+    ]
+  },
+  "bundled_source_commit": true,
+  "bundled_build_id": true,
+  "recorded_build_environment": {
+    "os": "Windows 11 x64 build host",
+    "pyinstaller_reported_platform": "Windows-10-10.0.26100-SP0",
+    "python": "3.8.10 x86",
+    "pyinstaller": "5.13.2 onedir",
+    "source": "Clean Git export with build-source-manifest.json; full SHA and manifest verified before and after packaging.",
+    "frontend_assets": "PETROL_SKIP_FRONTEND_BUILD=1; committed static content and source hashes verified by production build guards.",
+    "build_entry": "tools/build_win7_local_output.py --arch win7-x86",
+    "build_exit_code": 0,
+    "warnings": [
+      "Hidden import \"jinja2\" not found!"
+    ],
+    "build_log": "docs/releases/evidence/2026-10-09/win7-x86-20261009-6fa43dc-build.txt",
+    "build_log_sha256": "07d3fe68b8b707df9fbf383e8535c7df297a397a58d51751aac7fafc6e28a9f6"
+  },
+  "dependency_files": {
+    "requirements.txt": "02cda5ee4f7359ee3597130a86537a0b0867dd38c05f41222314c81150d9d2f6",
+    "package.json": "e267321b081d91f8f569e2b3530c7bde27fd11abd8de20fb04fced28d2f115d3",
+    "package-lock.json": "8a60a5b7cbbd77bb229a46b1b41abe7b6b4c85bb34a6cf3cab6901a74640ac40",
+    "frontend/package.json": "1239d4d885dcad42201a27ed9324f8f0f760b78700d8db9ced39a511cffe7eae",
+    "requirements-win7-x86.txt": "08ba24d9dc47e5118962bbe8562d0bc0e9d835ea785786c8f53f86316c69c5ef"
+  },
+  "static_files": [
+    "index.html",
+    "app.js",
+    "app.css",
+    "styles.css",
+    "THIRD_PARTY_LICENSES.txt"
+  ],
+  "acceptance_index": "docs/发布与验收索引.md",
+  "note": "R3 test.5 final build from the exact frozen source. Full Python regression evidence belongs to 6012a8b; Python business source is unchanged in this snapshot, while the final UI semantics and static assets have targeted checks. Artifact/static identity and build-host packaged runtime are separate evidence. Target Windows 10/11 installation, Win7 SP1 compatibility, physical printing and customer sign-off retain their actual pending states.",
+  "runtime_identity": {
+    "build_id": "win7-x86-20261009-6fa43dc",
+    "source": "/api/health from actual packaged EXE without PETROL_BUILD_ID override",
+    "checked_at": "2026-10-09T08:07:01.338142+08:00",
+    "evidence": "docs/releases/evidence/2026-10-09/win7-x86-20261009-6fa43dc-packaged-runtime.json",
+    "checks_passed": 21,
+    "scope": "actual packaged EXE on Windows build host; target installation/Win7 OS/physical printing separate"
+  }
+}

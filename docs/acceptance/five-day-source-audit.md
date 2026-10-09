@@ -4,7 +4,7 @@
 
 ```bash
 PYTHONPATH=src .venv-check/bin/python tools/audit_customer_reports.py \
-  --output-dir /tmp/petrol-five-day-audit-new \
+  --output-dir test-results/petrol-five-day-audit-new \
   --orders-root '/path/to/original-reports' \
   --extra-order-root '/path/to/order-workbooks' \
   --shift-root '/path/to/shift-workbooks'
@@ -19,4 +19,8 @@ PYTHONPATH=src .venv-check/bin/python tools/audit_customer_reports.py \
 - 参考导出不登记为当前正式有效报表。6 月 25 日前历史和累计起点不复制原表计算结果，也不补零。
 - 四类差异分别记录软件缺陷、输入缺失、新口径差异、原表错误。原表错误须有同表算术证据；未映射数值保持未验收状态，不计通过。
 
-第一轮实际资料证据已明确：6 月 29 日原交接表分类毛量合计与同表逐枪毛量相差 4.23L，是原表内部核对问题。非油商品同订单多行、已知毛量在回罐缺失时的展示仍需检查。这些结论不能代替 Win10/11、Win7 成品运行、现场纸张分页或客户签收。
+## R3当前审计记录（2026-10-09）
+
+干净源码 `6012a8b4189110dab5e012446194f306276e8512`：692匹配、258差异、1680未映射数值、622版式/说明；五日均以 `historical_batch_incomplete` 因缺挂牌价分配/价档数量核对、泵码或回罐、实收分项拒绝历史整批，15份导出仅参考。状态为待业务核对。[去敏摘要](../releases/evidence/2026-10-09/r3-five-day-audit-summary-6012a8b.json)可审阅计数/编号/哈希；真实原表与原值仅本机Git忽略目录 `test-results/r3-five-day-audit-clean-6012a8b/`，不提交Git。
+
+6月29日原交接表分类毛量合计与同表逐枪毛量相差4.23L，已按独立算术证据归原表错误。用户尚未确认空回罐和支付栏为0，持续按缺失阻断。该源码参考审计不能代替最终成品正式财务验收、目标Windows运行、纸张分页或客户签收。

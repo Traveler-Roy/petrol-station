@@ -1,0 +1,4 @@
+# Preserve exact native build-log bytes for the hashes in release manifests.
+docs/releases/evidence/**/*-build.txt binary
+# Runtime evidence retains the original Windows line endings.
+docs/releases/evidence/**/*-packaged-runtime.json -text whitespace=cr-at-eol

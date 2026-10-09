@@ -1,0 +1,78 @@
+{
+  "schema_version": 3,
+  "line": "win-x64",
+  "build_id": "win-x64-20261008-6012a8b",
+  "source_snapshot_commit": "6012a8b4189110dab5e012446194f306276e8512",
+  "artifact": {
+    "path": "deliverable/r3-test5/win-x64-20261008-6012a8b/PetrolStationApp.zip",
+    "bytes": 41185096,
+    "sha256": "e54e4f421962c936be590db16d8cccb5e90b2b5b7936a84f8a9a90a28d457f1f",
+    "package_root": "PetrolStationApp",
+    "exe_name": "PetrolStationApp.exe",
+    "exe_bytes": 13419433,
+    "exe_sha256": "cd06ba7e22e6779326b57b47a208679537919d627111347c685235c77bbf60aa",
+    "python_dll": "python312.dll",
+    "runtime_dlls": [
+      "sqlite3.dll",
+      "libssl-3.dll",
+      "libcrypto-3.dll",
+      "libffi-8.dll",
+      "zlib1.dll",
+      "VCRUNTIME140.dll",
+      "VCRUNTIME140_1.dll"
+    ]
+  },
+  "bundled_source_commit": true,
+  "bundled_build_id": true,
+  "recorded_build_environment": {
+    "os": "Windows 11 x64 build host",
+    "pyinstaller_reported_platform": "Windows-11-10.0.26200-SP0",
+    "python": "3.12.10 x64",
+    "pyinstaller": "6.11.1 onedir",
+    "source": "Clean Git export with build-source-manifest.json; full SHA and manifest verified before and after packaging.",
+    "frontend_assets": "PETROL_SKIP_FRONTEND_BUILD=1; committed static content and source hashes verified by production build guards.",
+    "build_entry": "tools/build_win7_local_output.py --arch win-x64",
+    "build_exit_code": 0,
+    "warnings": [
+      "Hidden import jinja2 not found"
+    ],
+    "build_log": "docs/releases/evidence/2026-10-08/win-x64-20261008-6012a8b-build.txt",
+    "build_log_sha256": "cfc7290b0ab7cca33c6aca30b1a8f9e7d5d24412e58c4b255f62906999380c6b"
+  },
+  "dependency_files": {
+    "requirements.txt": "02cda5ee4f7359ee3597130a86537a0b0867dd38c05f41222314c81150d9d2f6",
+    "package.json": "e267321b081d91f8f569e2b3530c7bde27fd11abd8de20fb04fced28d2f115d3",
+    "package-lock.json": "8a60a5b7cbbd77bb229a46b1b41abe7b6b4c85bb34a6cf3cab6901a74640ac40",
+    "frontend/package.json": "1239d4d885dcad42201a27ed9324f8f0f760b78700d8db9ced39a511cffe7eae"
+  },
+  "static_files": [
+    "index.html",
+    "app.js",
+    "app.css",
+    "styles.css",
+    "THIRD_PARTY_LICENSES.txt"
+  ],
+  "acceptance_index": "docs/发布与验收索引.md",
+  "note": "R3 test.5 build from the exact frozen source. Artifact/static identity and build-host runtime checks are separate evidence. Target Windows 10/11 installation, Win7 SP1 compatibility, browser acceptance, physical printing and customer sign-off retain their actual pending states.",
+  "installer": {
+    "path": "deliverable/r3-test5/win-x64-20261008-6012a8b/PetrolStationApp-Setup-3.0.0-test.5.exe",
+    "bytes": 31826245,
+    "sha256": "6bd6aef9e662c871020efe591aac1a668d3cb77ae43a093f2ee057093fd3099c",
+    "script": "installer/PetrolStationApp.iss",
+    "script_sha256": "6b2899dbb83060092eb504d21f3e6d4974fdb3781b9d7f0e4d9ae94ace50ce0c",
+    "tool": "Inno Setup 6",
+    "version": "3.0.0-test.5",
+    "version_info": "3.0.0.5",
+    "build_log": "docs/releases/evidence/2026-10-08/win-x64-20261008-6012a8b-installer-build.txt",
+    "build_log_sha256": "475865604e1574b6328e46875bdfb8a9764ab061699f139d1d27127368204bba",
+    "note": "Successful native Inno compile; container identity does not replace installation and target-machine acceptance."
+  },
+  "runtime_identity": {
+    "build_id": "win-x64-20261008-6012a8b",
+    "source": "/api/health from actual packaged EXE without PETROL_BUILD_ID override",
+    "checked_at": "2026-10-08T19:30:43.927780+08:00",
+    "evidence": "docs/releases/evidence/2026-10-08/win-x64-20261008-6012a8b-packaged-runtime.json",
+    "checks_passed": 25,
+    "scope": "actual packaged EXE on build host; target-machine installation and printing separate"
+  }
+}
