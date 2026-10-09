@@ -1,0 +1,52 @@
+<div class="app-shell" :class="{ 'report-preview-mode': navigation.view === 'report-preview' }">
+      <div id="global-nav-backdrop" class="nav-backdrop" :hidden="!nav.drawerOpen" @click="nav.drawerOpen = false"></div>
+      <aside id="global-nav-drawer" class="nav-drawer" aria-label="主导航" :hidden="!nav.drawerOpen"><GlobalDrawer /></aside>
+
+      <main class="workspace">
+        <header class="topbar"><TopBar /></header>
+        <HistoryProtectionBanner />
+        <input id="smart-import-order-files" @change="runAction($event)" class="hidden-file-input" type="file" accept=".xlsx,.xls" multiple />
+        <input id="smart-import-shift-files" @change="runAction($event)" class="hidden-file-input" type="file" accept=".xlsx,.xls" multiple />
+
+        <TodayView />
+
+        <ReportPreviewView />
+
+        <AnalyticsView />
+
+        <CustomerAnalysisView />
+
+        <HistoryView />
+
+        <SettingsView />
+
+        <HelpView />
+
+        <footer class="footer">本地系统 ｜ 数据仅存储在本机 ｜ 定期备份以防数据丢失</footer>
+      </main>
+    </div>
+    <div id="smart-import-backdrop" @click="runAction($event)" class="smart-import-backdrop" :hidden="!imports.open"></div>
+    <section id="smart-import-dialog" :aria-busy="imports.committing" class="smart-import-dialog" role="dialog" aria-modal="true" aria-labelledby="smart-import-title" aria-describedby="smart-import-description" :hidden="!imports.open" tabindex="-1">
+      <div class="smart-import-dialog-header">
+        <div><span class="first-use-step">智能导入</span><h2 id="smart-import-title">确认导入的文件</h2></div>
+        <button id="smart-import-close" :disabled="actionBusy('smart-import-close') || (imports.committing)" class="drawer-close" type="button" aria-label="关闭导入预览" @click="runAction($event)">×</button>
+      </div>
+      <p id="smart-import-description" class="field-hint">系统只会在您点击“确认导入”后保存数据。无法识别、重复或不属于当前入口的文件会单独跳过。</p>
+      <p id="smart-import-status" class="dashboard-status-text" role="status" aria-live="polite">{{ imports.status }}</p>
+      <p id="smart-import-validation" class="smart-import-validation" role="alert" :hidden="!imports.validation">{{ imports.validation }}</p>
+      <div id="smart-import-preview-list" class="smart-import-preview-list" aria-live="polite"><SmartImportPreviewList /></div>
+      <label id="smart-import-mismatch-row" class="smart-import-mismatch" :hidden="!imports.mismatchReason"><input id="smart-import-mismatch" v-model="imports.acknowledged" @change="importsActions.updateSmartImportConfirmState()" type="checkbox" /><span>我已确认：{{ imports.mismatchReason }}</span></label>
+      <div class="smart-import-actions">
+        <button id="smart-import-cancel" :disabled="actionBusy('smart-import-cancel') || (imports.committing)" class="ghost-button" type="button" @click="runAction($event)">取消</button>
+        <button id="smart-import-confirm" class="secondary-button" type="button" :disabled="actionBusy('smart-import-confirm') || (imports.committing || imports.confirmDisabled)" @click="runAction($event)">{{ imports.committing ? '正在导入…' : (imports.replacement ? '确认受控替换' : '确认导入') }}</button>
+      </div>
+      <div id="smart-import-result" class="smart-import-result" aria-live="polite"><SmartImportResults /></div>
+    </section>
+    <div id="rebuild-business-days-backdrop" @click="runAction($event)" class="rebuild-business-days-backdrop" :hidden="!settings.rebuildOpen"></div>
+    <section id="rebuild-business-days-dialog" class="rebuild-business-days-dialog" role="dialog" aria-modal="true" aria-labelledby="rebuild-business-days-title" aria-describedby="rebuild-business-days-description" :hidden="!settings.rebuildOpen" tabindex="-1">
+      <div class="rebuild-business-days-header"><h2 id="rebuild-business-days-title">确认重新分析已导入订单？</h2><button id="rebuild-business-days-close" :disabled="actionBusy('rebuild-business-days-close') || (settings.rebuildBusinessDaysBusy)" class="drawer-close" type="button" aria-label="关闭确认窗口" @click="runAction($event)">×</button></div>
+      <p id="rebuild-business-days-description">系统会按每个原始上传文件重新计算候选日期，并将同一文件的全部订单整体归入订单数最多的业务日。若候选数量并列，将停止且不修改数据。班报、手工补录、参考数据和已生成报表不会移动。</p>
+      <p id="rebuild-business-days-result" class="field-hint" role="status" aria-live="polite">{{ settings.rebuildResult }}</p>
+      <label>重新归日原因<input aria-label="重新归日原因" v-model="settings.rebuildReason" maxlength="500" :disabled="settings.rebuildBusinessDaysBusy" /></label>
+      <div class="rebuild-business-days-actions"><button id="rebuild-business-days-cancel" :disabled="actionBusy('rebuild-business-days-cancel') || (settings.rebuildBusinessDaysBusy)" class="ghost-button" type="button" @click="runAction($event)">取消</button><button id="rebuild-business-days-confirm" :disabled="actionBusy('rebuild-business-days-confirm') || settings.rebuildBusinessDaysBusy || !settings.rebuildSource" class="danger-button" type="button" @click="runAction($event)">确认重新分析</button></div>
+    </section>
