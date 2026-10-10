@@ -1,0 +1,54 @@
+{
+  "schema_version": 2,
+  "line": "win7-x86",
+  "build_id": "win7-x86-20260927-09574cd",
+  "source_snapshot_commit": "09574cdf37d23fba92b000f2db5c50477edcad2e",
+  "artifact": {
+    "path": "deliverable/PetrolStationApp-Win7-x86.zip",
+    "bytes": 29543679,
+    "sha256": "5cc82ffb18ef2a727a834d22b169a079ee7862021c94557eccdbbedec1034320",
+    "package_root": "PetrolStationApp-Win7-x86",
+    "exe_name": "PetrolStationApp-Win7-x86.exe",
+    "exe_sha256": "fb2b798cd1fbb1d708ec39b7183e3c25af8aa067a4a2d04b19e4649895b277ac",
+    "runtime_dlls": [
+      "sqlite3.dll",
+      "libssl-1_1.dll",
+      "libcrypto-1_1.dll",
+      "libffi-7.dll",
+      "vcruntime140.dll",
+      "ucrtbase.dll"
+    ]
+  },
+  "runtime_identity": {
+    "build_id": "win7-x86-20260927-09574cd",
+    "source": "/api/health",
+    "checked_at": "2026-09-27T18:50:10+08:00",
+    "evidence": "docs/releases/evidence/2026-09-27/win7-runtime-health-09574cd.json"
+  },
+  "bundled_build_id": true,
+  "recorded_build_environment": {
+    "os": "Windows 11 x64 主机",
+    "python": "3.8.10 x86",
+    "pyinstaller": "5.13.2 onedir",
+    "build_id_freezing": "构建入口生成 BUILD_ID 并写入 _build_id 资源文件，经 --add-data 打入包内 petrol_station_app/static/；运行时 build_info 优先读包内资源（环境变量在构建期设置不会被 PyInstaller 固化）",
+    "frontend_assets": "PETROL_SKIP_FRONTEND_BUILD=1 跳过重建；守卫已核验 frontend/、静态资源与构建脚本内容级无未提交修改（跨文件系统 stat 幻影差异按 numstat 0/0 复核放行）"
+  },
+  "dependency_files": {
+    "requirements.txt": "02cda5ee4f7359ee3597130a86537a0b0867dd38c05f41222314c81150d9d2f6",
+    "requirements-win7-x86.txt": "08ba24d9dc47e5118962bbe8562d0bc0e9d835ea785786c8f53f86316c69c5ef",
+    "package.json": "86f7355f30a167f73c8fcf23a28fdab73231f357c862299e08c0b40fd6ba3af8",
+    "package-lock.json": "2b9d116db1660cbef9772cc25f270643be8403ac52c85f09a885b27d2439068f"
+  },
+  "static_files": [
+    "index.html",
+    "app.js",
+    "styles.css",
+    "workflow-state.js",
+    "analytics-ui.js",
+    "report-preview.js",
+    "report-preview.css",
+    "THIRD_PARTY_LICENSES.txt"
+  ],
+  "acceptance_index": "docs/发布与验收索引.md",
+  "note": "Win7 package rebuilt from source snapshot 09574cdf37d23fba92b000f2db5c50477edcad2e with BUILD_ID frozen into the bundle; runtime identity verified against /api/health on the build host without external PETROL_BUILD_ID. Artifact identity verification is not runtime/Win7 acceptance: Win7 SP1 guest smoke (tools/accept_win7.ps1) and Firefox 115 ESR click acceptance remain pending before any compatibility claim."
+}

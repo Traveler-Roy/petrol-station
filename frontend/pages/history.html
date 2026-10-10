@@ -1,0 +1,22 @@
+<section class="view-panel" data-view="history" :class="{ active: navigation.view === 'history' }" v-show="navigation.view === 'history'" aria-label="历史业务日">
+          <div class="view-header"><h1>历史业务日</h1><p id="history-boundary-note">{{ history.boundaryNote }}</p></div>
+            <div id="business-day-history-list" class="business-day-list"><HistoryPage /></div>
+            <section id="history-day-detail" :hidden="!history.detailOpen">
+            <button id="history-back" class="text-button" type="button" @click="runAction($event)" :disabled="actionBusy('history-back')">返回历史业务日</button>
+            <nav class="history-detail-tabs" aria-label="业务日内容">
+              <button type="button" :disabled="!history.historicalBusinessDayPayload" data-history-section="results" :class="{ active: history.section === 'results' }" @click="runAction($event)">经营结果</button>
+              <button type="button" :disabled="!history.historicalBusinessDayPayload" data-history-section="reports" :class="{ active: history.section === 'reports' }" @click="runAction($event)">报表下载</button>
+              <button type="button" :disabled="!history.historicalBusinessDayPayload" data-history-section="sources" :class="{ active: history.section === 'sources' }" @click="runAction($event)">数据来源</button>
+              <button type="button" :disabled="!history.historicalBusinessDayPayload" data-history-section="attention" :class="{ active: history.section === 'attention' }" @click="runAction($event)">待处理事项</button>
+              <button type="button" :disabled="!history.historicalBusinessDayPayload" data-history-section="corrections" :class="{ active: history.section === 'corrections' }" @click="runAction($event)">修正与补充数据</button>
+            </nav>
+            <div id="history-results-app" :hidden="history.section !== 'results'" aria-live="polite"><HistoryResults /></div>
+            <div id="history-reports-app" :hidden="history.section !== 'reports'" aria-live="polite"><HistoryReports /></div>
+            <div id="history-sources-app" :hidden="history.section !== 'sources'" aria-live="polite"><HistorySources /></div>
+            <div id="history-attention-app" :hidden="history.section !== 'attention'" aria-live="polite"><HistoryAttention /></div>
+            <div id="history-detail-content" :hidden="!!history.section"><div class="empty-state"><strong>正在加载业务日详情</strong><span>请稍候，正在读取经营结果与数据来源。</span></div></div>
+            <section id="history-correction-tools" class="module-card reference-import" aria-label="修正与补充数据" :hidden="history.section !== 'corrections'">
+              <div id="supplement-editor-app"><SupplementEditor /></div>
+            </section>
+          </section>
+        </section>

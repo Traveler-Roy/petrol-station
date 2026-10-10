@@ -1,0 +1,12 @@
+import { HistoryProtectionControl } from '../history-protection.js';
+import { OperationLog } from "../operation-log.js";
+import { SettingsBasicForm } from "../settings-basic-form.js";
+import { SettingsMapRows } from "../settings-map-rows.js";
+import { StationManagementList } from "../station-management-list.js";
+import { navigation } from "../navigation.js";
+import { runAction } from "../ui-actions.js";
+import { actionBusy } from "../ui-actions.js";
+import { settingsState } from "../settings-state.js";
+import { settingsActions } from "../settings-state.js";
+import template from "./settings.html";
+export const SettingsView = { components: { HistoryProtectionControl, OperationLog, SettingsBasicForm, SettingsMapRows, StationManagementList }, setup: () => ({ navigation, runAction, actionBusy, settings: settingsState, settingsActions }), template };

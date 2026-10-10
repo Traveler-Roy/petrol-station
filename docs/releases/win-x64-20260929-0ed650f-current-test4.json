@@ -1,0 +1,61 @@
+{
+  "schema_version": 3,
+  "line": "win-x64",
+  "build_id": "win-x64-20260929-0ed650f",
+  "source_snapshot_commit": "0ed650f027eb79451febfc10569c489f4d27fb8a",
+  "artifact": {
+    "path": "deliverable/PetrolStationApp.zip",
+    "bytes": 41009800,
+    "sha256": "8a79e6a7edc2d9e27a8f3b90e9275a2c2c9c340cd3b1b38cccfb92b37864793e",
+    "package_root": "PetrolStationApp",
+    "exe_name": "PetrolStationApp.exe",
+    "exe_sha256": "25da5e024b3bf9e00331dd960e4ae85576c362a5bda5b00e27b70359e747f0d1",
+    "python_dll": "python312.dll",
+    "runtime_dlls": [
+      "sqlite3.dll",
+      "libssl-3.dll",
+      "libcrypto-3.dll",
+      "libffi-8.dll",
+      "zlib1.dll",
+      "VCRUNTIME140.dll",
+      "VCRUNTIME140_1.dll"
+    ]
+  },
+  "installer": {
+    "path": "deliverable/PetrolStationApp-Setup-3.0.0-test.4.exe",
+    "bytes": 31657556,
+    "sha256": "8894802c4b311e7ca8072081f63d35ff968956a1e8ac6e6c36f9332b53b76e4a",
+    "script": "installer/PetrolStationApp.iss",
+    "tool": "Inno Setup 6",
+    "version": "3.0.0-test.4",
+    "note": "安装程序哈希仅证明容器身份；安装程序内容不可复现性校验，亦不代替客体安装验收。"
+  },
+  "runtime_identity": {
+    "build_id": "win-x64-20260929-0ed650f",
+    "source": "/api/health",
+    "checked_at": "2026-09-29T15:03:49+08:00",
+    "evidence": "docs/releases/evidence/2026-09-29/x64-runtime-health-0ed650f.json"
+  },
+  "bundled_build_id": true,
+  "recorded_build_environment": {
+    "os": "Windows 11 x64 主机",
+    "python": "3.12.10 x64",
+    "pyinstaller": "6.11.1 onedir",
+    "build_id_freezing": "build_exe.main() 生成 win-x64-<yyyymmdd>-<HEAD7> 并写入 _build_id 资源随包固化",
+    "frontend_assets": "PETROL_SKIP_FRONTEND_BUILD=1 跳过重建；守卫已内容级核验 frontend/、静态资源与构建脚本无未提交修改"
+  },
+  "dependency_files": {
+    "requirements.txt": "02cda5ee4f7359ee3597130a86537a0b0867dd38c05f41222314c81150d9d2f6",
+    "package.json": "e267321b081d91f8f569e2b3530c7bde27fd11abd8de20fb04fced28d2f115d3",
+    "package-lock.json": "8a60a5b7cbbd77bb229a46b1b41abe7b6b4c85bb34a6cf3cab6901a74640ac40"
+  },
+  "static_files": [
+    "index.html",
+    "app.js",
+    "app.css",
+    "styles.css",
+    "THIRD_PARTY_LICENSES.txt"
+  ],
+  "acceptance_index": "docs/发布与验收索引.md",
+  "note": "Current x64 installer-line package (3.0.0-test.4) built from source snapshot 0ed650f027eb79451febfc10569c489f4d27fb8a; BUILD_ID frozen into the bundle and verified against /api/health on the build host without external PETROL_BUILD_ID. Artifact identity verification is not runtime/guest acceptance: Windows 10/11 install smoke and browser click acceptance remain pending."
+}

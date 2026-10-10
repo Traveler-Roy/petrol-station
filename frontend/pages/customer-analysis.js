@@ -1,0 +1,14 @@
+import { CustomerActionTabs } from "../customer-workbench.js";
+import { CustomerDetail } from "../customer-detail.js";
+import { CustomerList } from "../customer-workbench.js";
+import { CustomerLookupResults } from "../customer-lookup-results.js";
+import { CustomerOperationsHeader } from "../customer-operations-header.js";
+import { navigation } from "../navigation.js";
+import { runAction } from "../ui-actions.js";
+import { actionBusy } from "../ui-actions.js";
+import { analysisState } from "../analysis-state.js";
+import { analyticsV2 } from "../analysis-state.js";
+import { analysisActions } from "../analysis-state.js";
+import { CustomerIdentityReview } from "../customer-identity-review.js";
+import template from "./customer-analysis.html";
+export const CustomerAnalysisView = { components: { CustomerIdentityReview, CustomerActionTabs, CustomerDetail, CustomerList, CustomerLookupResults, CustomerOperationsHeader }, setup: () => ({ navigation, runAction, actionBusy, analysis: analysisState, analyticsV2, analysisActions }), template };
