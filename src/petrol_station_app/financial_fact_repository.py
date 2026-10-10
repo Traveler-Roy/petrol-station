@@ -208,7 +208,8 @@ class FinancialFactRepository:
             ORDER BY d.business_date''', (station, cutoff))]
 
     def refunds(self, day_id):
-        return [dict(row) for row in self.connection.execute('''SELECT e.*, o.order_type AS original_order_type
+        return [dict(row) for row in self.connection.execute('''SELECT e.*, o.order_type AS original_order_type,
+            json_extract(o.payload_json,'$.订单号') AS original_order_no
             FROM refund_events e LEFT JOIN order_records o ON o.id=e.original_order_record_id
             WHERE e.business_day_id=? ORDER BY e.event_key''', (day_id,))]
 

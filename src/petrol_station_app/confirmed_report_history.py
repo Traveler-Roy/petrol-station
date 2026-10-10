@@ -23,6 +23,7 @@ def confirmed_sales_history(station, business_date):
                     settings_service.configuration_snapshot_for_station(station, day + ' 12:00:00')['settings'])
                    for day in days]
     cumulative, previous = {}, {}
+    previous_tiers = []
     missing_days, missing_oils = [], set()
     if days:
         cursor = date.fromisoformat(days[0])
@@ -39,6 +40,8 @@ def confirmed_sales_history(station, business_date):
         # The density valid for that source day, rather than a later setting,
         # governs the historical conversion. Missing density stays missing.
         density = settings.get('density', {})
+        if day == previous_date and view.get('source_binding_status') != 'changed':
+            previous_tiers = view['data'].get('price_tiers', [])
         for oil, metrics in oil_metrics.items():
             value = metrics.get('net_liters')
             if day == previous_date:
@@ -54,6 +57,7 @@ def confirmed_sales_history(station, business_date):
     return {
         'history_available': bool(days), 'history_incomplete': incomplete or bool(missing_oils),
         'previous_by_oil': previous,
+        'previous_price_tiers': previous_tiers,
         'cumulative_tons_by_oil': {oil: None if incomplete or oil in missing_oils else format(cumulative[oil], 'f') for oil in oils},
         'unavailable_days': sorted(set(missing_days)), 'unavailable_oils': sorted(missing_oils),
         'cutoff': business_date, 'source': '已确认泵码净量；累计自本地首个业务日至所选日期，按各日有效密度折吨',

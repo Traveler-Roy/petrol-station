@@ -23,6 +23,7 @@ def imported_reference(repo, day_id, channels):
     orders = [(r['order_type'], json.loads(r['payload_json'])) for r in repo.connection.execute(
         'SELECT order_type,payload_json FROM order_records WHERE business_day_id=? ORDER BY id', (day_id,))]
     volumes, receivables, tiers, receipts, invalid = {}, {}, {}, {}, set()
+    bonus_values = []
     with localcontext() as ctx:
         ctx.prec = 50
         for kind, order in orders:
@@ -39,7 +40,14 @@ def imported_reference(repo, day_id, channels):
                 else: invalid.add(('due', oil))
                 if price is not None and quantity is not None:
                     tiers[(oil, price)] = tiers.get((oil, price), Decimal(0)) + quantity
-            identifier = match_channel({'data':order}, channels, 0)['channel_id']
+            if kind == 'recharge':
+                bonus_values.append(number(order.get('优惠金额')))
+            channel_order = order
+            if kind in ('fuel', 'recharge') and '现金' in str(order.get('支付方式') or '') and '双屏' in str(order.get('订单来源') or ''):
+                channel_order = {**order, '支付方式':'富友'}
+                if '现金／富友按订单来源参考拆分' not in data['source']:
+                    data['source'] += '；现金／富友按订单来源参考拆分，须核对实际收款凭证'
+            identifier = match_channel({'data':channel_order}, channels, 0)['channel_id']
             if identifier == 'other':
                 continue  # Ambiguous labels never pick one of several stable IDs.
             field = {'fuel':'fuel_sales','store':'non_oil_sales','recharge':'recharge_principal'}.get(kind)
@@ -48,6 +56,8 @@ def imported_reference(repo, day_id, channels):
                 key = (identifier, field)
                 if value is None: invalid.add(key)
                 else: receipts[key] = receipts.get(key, Decimal(0)) + value
+        if bonus_values and all(v is not None for v in bonus_values):
+            data['recharge_bonus_total'] = str(sum(bonus_values, Decimal(0)))
         shift = repo.connection.execute('SELECT gun_payload_json,finance_payload_json FROM shift_report_imports WHERE business_day_id=?', (day_id,)).fetchone()
         if shift:
             grouped = {}

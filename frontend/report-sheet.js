@@ -3,17 +3,27 @@ import { nextTick } from 'vue';
 // A table cell owns only its transient input buffer. Committed edits go directly
 // into FinancialFactEditor's one document; there is no second form/draft store.
 export const ReportSheet = {
-  props: { sheets:Array, editor:Object, applyLegacy:Function, legacyRowAction:Function, readOnly:Boolean, busy:Boolean },
-  data:()=>({pendingRow:null,editing:null,error:'',channelRow:false,channelId:''}),
+  props: { sheets:Array, sheetTabs:Boolean, editor:Object, applyLegacy:Function, legacyRowAction:Function, readOnly:Boolean, busy:Boolean },
+  data:()=>({activeSheet:'',pendingRow:null,editing:null,error:'',channelRow:false,channelId:''}),
   watch:{sheets:{flush:'post',handler(){this.revealAddedRow();}}},
   methods:{
+    selectSheet(name){if(this.commit())this.activeSheet=name;},
     async revealAddedRow(){
       const pending=this.pendingRow;if(!pending)return;
-      const index=this.editor?.document?.[pending.group]?.findIndex(row=>row.report_row_id===pending.report_row_id);
-      if(index>=0 && await this.focusTarget(t=>t.group===pending.group&&t.index===index&&t.field==='oil')) this.pendingRow=null;
+      const index=this.editor?.document?.[pending.group]?.findIndex(row=>(row.report_row_id||row.report_tier_id)===pending.report_row_id);
+      if(index>=0 && await this.focusTarget(t=>t.group===pending.group&&t.index===index&&t.field===(pending.field||'oil'))) this.pendingRow=null;
     },
-    options(cell){return cell.descriptor.fact_target?.field==='scope'?[['detail','明细'],['summary','汇总']]:cell.descriptor.fact_target?.field==='kind'?[['','待核对'],['price_discount','价差优惠'],['consumption_redemption','消费抵扣'],['other_confirmed','其他已核对优惠']]:null;},
+    options(cell){
+      const target=cell.descriptor.fact_target;
+      if(target?.group==='_refunds'&&target.field==='channel_id')return [['','请选择'],...(this.editor?.availableChannels||[]).filter(c=>c.kind==='receipt').map(c=>[c.channel_id,c.label])];
+      if(target?.field==='manually_confirmed')return [['false','待核对'],['true','已逐笔核对']];
+      return target?.field==='scope'?[['detail','明细'],['summary','汇总']]:target?.field==='kind'?[['','待核对'],['price_discount','价差优惠'],['consumption_redemption','消费抵扣'],['other_confirmed','其他已核对优惠']]:null;
+    },
     async start(cell,sheet){
+      if(cell.descriptor?.detail_action&&!this.readOnly&&!this.busy&&this.commit()){
+        if(!await this.focusTarget(t=>t.group==='_refunds'&&t.field==='amount'))await this.changeRow({group:'_refunds'});
+        return;
+      }
       if(this.readOnly||this.busy||!cell.descriptor?.fact_target||!this.commit())return;
       this.editing={cell,sheet,value:String(cell.descriptor.value??'')};this.error='';
       await nextTick();this.$el.querySelector('.sheet-cell-input')?.focus();
@@ -47,19 +57,22 @@ export const ReportSheet = {
         const target=JSON.parse(node.dataset.cellTarget);
         const sheet=this.sheets.find(s=>s.name===node.closest('[data-sheet]')?.dataset.sheet);
         const cell=sheet?.rows.flatMap(r=>r.cells).find(c=>c.address===node.dataset.address);
-        if(test(target,cell)){node.scrollIntoView({block:'center',inline:'center'});node.focus();return true;}
+        if(test(target,cell)){this.activeSheet=sheet.name;await nextTick();node.scrollIntoView({block:'center',inline:'center'});node.focus();return true;}
       }
       return false;
     },
     text(cell){
-      const d=cell.descriptor||{};if(d.pending&&cell.value==null)return '待录入';
+      const d=cell.descriptor||{};
+      if(cell.value==null&&d.placeholder)return d.placeholder;
+      if(d.pending&&cell.value==null)return d.fact_target?'待录入':'待计算';
       if(cell.value==null)return '';
       return cell.display ?? String(cell.value);
     },
   },
   template:`<section class="report-paper-workspace" aria-label="可直接填写的报表主表">
     <p v-if="error" role="alert">{{error}}</p>
-    <article v-for="sheet in sheets" :key="sheet.name" class="report-paper" :data-sheet="sheet.name">
+    <nav v-if="sheetTabs&&sheets.length>1" aria-label="销售日报工作表"><button v-for="sheet in sheets" :key="sheet.name" type="button" :disabled="busy" :aria-pressed="(sheets.some(s=>s.name===activeSheet)?activeSheet:sheets[0]?.name)===sheet.name" @click="selectSheet(sheet.name)">{{sheet.name}}</button></nav>
+    <article v-for="sheet in sheets" v-show="!sheetTabs||(sheets.some(s=>s.name===activeSheet)?activeSheet:sheets[0]?.name)===sheet.name" :key="sheet.name" class="report-paper" :data-sheet="sheet.name">
       <div class="report-paper-scroll"><table class="report-paper-table" :aria-label="sheet.name">
         <colgroup><col class="sheet-row-controls"/><col v-for="(width,index) in sheet.widths" :key="index" :style="{width:width*7+'px',minWidth:width*7+'px'}"/></colgroup>
         <tbody><tr v-for="row in sheet.rows" :key="row.number" :style="{height:row.height*1.33+'px'}">
@@ -67,11 +80,11 @@ export const ReportSheet = {
           <td v-for="cell in row.cells" :key="cell.address" :rowspan="cell.rowspan" :colspan="cell.colspan" :style="cell.style"
             :class="{'sheet-editable':cell.descriptor.fact_target&&!readOnly,'sheet-editing':editing?.sheet===sheet.name&&editing?.cell.address===cell.address}"
             :data-address="cell.address" :data-cell-target="cell.descriptor.fact_target?JSON.stringify(cell.descriptor.fact_target):null"
-            :tabindex="cell.descriptor.fact_target?0:null" :title="(cell.descriptor.source||'')+(cell.descriptor.fact_target?'；点击原格修改':'；只读')"
+            :tabindex="cell.descriptor.fact_target||cell.descriptor.detail_action?0:null" :title="(cell.descriptor.source||'')+(cell.descriptor.detail_action?'；点击填写本表退款明细':cell.descriptor.fact_target?'；点击原格修改':'；只读')"
             @click="start(cell,sheet.name)" @keydown="editKey($event,cell,sheet.name)">
             <select v-if="editing?.sheet===sheet.name&&editing?.cell.address===cell.address&&options(cell)" class="sheet-cell-input" v-model="editing.value" :aria-label="sheet.name+' '+cell.address" @click.stop @change="commit" @keydown.stop @keydown.esc.prevent="cancel" @blur="commit"><option v-for="option in options(cell)" :value="option[0]" :key="option[0]">{{option[1]}}</option></select>
             <input v-else-if="editing?.sheet===sheet.name&&editing?.cell.address===cell.address" class="sheet-cell-input" v-model="editing.value" :aria-label="sheet.name+' '+cell.address" @click.stop @keydown.stop @keydown.enter.prevent="commit" @keydown.esc.prevent="cancel" @blur="commit" />
-            <template v-else>{{text(cell)}}<small v-if="(cell.descriptor.fact_target||cell.descriptor.status==='reference')&&cell.value!=null" class="sheet-status">{{cell.descriptor.status==='confirmed'?'已确认':'参考／待核对'}}</small></template>
+            <template v-else>{{text(cell)}}<small v-if="cell.descriptor.detail_action" class="sheet-status">点击填写退款明细</small><small v-else-if="(cell.descriptor.fact_target||cell.descriptor.status==='reference')&&cell.value!=null" class="sheet-status">{{cell.descriptor.status==='confirmed'?'已确认':'参考／待核对'}}</small></template>
           </td>
         </tr></tbody>
       </table></div>

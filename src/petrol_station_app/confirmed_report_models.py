@@ -53,6 +53,24 @@ def difference(first, second):
         return format(a - b, 'f')
 
 
+def visible_sum(descriptors, *, source):
+    """Report-only running subtotal; never replaces settlement readiness/metrics.
+
+    Missing entries remain missing. Incomplete sums carry a visible label in
+    both the worksheet and browser, so they cannot look like final totals.
+    """
+    items = [d for d in descriptors if d.get('status') != 'not_applicable']
+    if not items:
+        return cell(None, format='money', source=source, status='not_applicable')
+    known = [d['value'] for d in items if numeric(d.get('value')) is not None]
+    missing = sum(numeric(d.get('value')) is None for d in items)
+    result = cell(total(known), format='money', source=source,
+                  status='reference' if missing or any(d.get('status') == 'reference' for d in items) else None)
+    if missing and known:
+        result.update(partial=True, missing_count=missing, display_note=f'已填小计，缺 {missing} 项')
+    return result
+
+
 def tons(volume, density):
     a, b = numeric(volume), numeric(density)
     if a is None or b is None or b <= 0:
@@ -150,6 +168,9 @@ def build_confirmed_sales_model(workbook, shift_input):
     result = common(view)
     reference = build_dashboard_summary(workbook)
     counts = {item['name']: item['orders'] for item in reference.oil_breakdown}
+    data=view.get('data') or {}
+    for oil,field in (('92#','traffic_92'),('95#','traffic_95'),('0#','traffic_0')):
+        if field in data:counts[oil]=data[field]
     history = shift_input.get('confirmed_sales_history') or {}
     density = shift_input.get('financial_density', shift_input.get('density')) or {}
     rows = []
@@ -158,6 +179,9 @@ def build_confirmed_sales_model(workbook, shift_input):
         facts=view['settlement']['oil_metrics'].get(oil,{})
         volume = facts.get('net_liters')
         previous = history.get('previous_by_oil', {}).get(oil)
+        previous_rows=[r for r in data.get('price_tiers',[]) if r['oil']==oil]
+        if any('report_previous_volume' in r for r in previous_rows):
+            previous=total(r.get('report_previous_volume') for r in previous_rows)
         cumulative = history.get('cumulative_tons_by_oil', {}).get(oil)
         status = 'reference' if view.get('preview_reference') else 'confirmed'
         rows.append([cell(oil), cell(volume, format='volume', status=status, source=facts.get('volume_source') or ('未确认表内试算' if view.get('preview_reference') else '确认泵码毛走字－确认回罐')),
@@ -169,7 +193,7 @@ def build_confirmed_sales_model(workbook, shift_input):
     total_row = [cell('合计'), metric(view, 'net_liters')]
     total_row += [cell(total(row[index]['value'] for row in rows), format=fmt)
                   for index, fmt in ((2, 'tons'), (3, 'volume'), (4, 'volume'))]
-    total_row += [cell(reference.total_fuel_orders, format='count', source='原消费订单计数'),
+    total_row += [cell(total(row[5]['value'] for row in rows), format='count', source='各油品车流量合计'),
                   cell(total(row[6]['value'] for row in rows), format='tons'), cell('缺项时合计不完整')]
     def reference_block(title, references):
         return block(title, ['油品', '资料单价/元每升', '资料销量/L', '原消费订单数', '来源'],
@@ -229,6 +253,9 @@ def build_confirmed_payment_model(workbook, shift_input):
     rows, split_rows, summary_rows = [], [], []
     for index, (label, field, metric_key) in enumerate(categories):
         amount = metric(view, metric_key)
+        if amount['value'] is None:
+            amount = visible_sum([channel_amount(c['channel_id'], field) for c in channels],
+                                 source='本行已填渠道金额相加；缺项不按零计算，完整性仍按出报校验')
         row = [cell(label), metric(view, 'net_liters') if index == 0 else cell(None, format='volume', status='not_applicable'),
                metric(view, 'fuel_receivable') if index == 0 else cell(None, format='money', status='not_applicable')]
         for heading in headers[3:15]:
@@ -248,19 +275,22 @@ def build_confirmed_payment_model(workbook, shift_input):
         summary_rows.append([cell(label), amount, cell(row[-1]['value'])])
     # The total is sales settlement only. Principal, bonus and actual refunds
     # stay in their own rows and the separate net cash metric.
-    sales_total = [cell('合计'), metric(view, 'net_liters'), metric(view, 'fuel_receivable')]
+    sales_total = [cell('销售合计（不含充值）'), metric(view, 'net_liters'), metric(view, 'fuel_receivable')]
     for heading in headers[3:15]:
         if heading == '充值返利' or heading == '充值卡退款（扣值）':
             sales_total.append(cell(None, format='money', status='not_applicable'))
         else:
             pair = [label_amount(fixed_labels[heading], field) for field in ('fuel_sales', 'non_oil_sales')]
-            sales_total.append(cell(total(item['value'] for item in pair), format='money', source='确认油品与非油品结算',
-                status='not_applicable' if all(item['status'] == 'not_applicable' for item in pair) else None))
+            sales_total.append(visible_sum(pair, source='本列油品＋非油品销售，不含充值；缺项不按零计算'))
     for channel in extra:
         pair = [channel_amount(channel['channel_id'], field) for field in ('fuel_sales', 'non_oil_sales')]
-        sales_total.append(cell(total(item['value'] for item in pair), format='money', source='确认油品与非油品结算',
-            status='not_applicable' if all(item['status'] == 'not_applicable' for item in pair) else None))
-    sales_total += [metric(view, 'sales_settlement'), metric(view, 'discount'),
+        sales_total.append(visible_sum(pair, source='本列油品＋非油品销售，不含充值；缺项不按零计算'))
+    sales_amount = metric(view, 'sales_settlement')
+    if sales_amount['value'] is None:
+        sales_amount = visible_sum([channel_amount(c['channel_id'], field) for c in channels
+                                    for field in ('fuel_sales', 'non_oil_sales')],
+                                   source='已填油品＋非油品销售，不含充值；缺项不按零计算')
+    sales_total += [sales_amount, metric(view, 'discount'),
                     cell(None, format='volume', status='not_applicable'), cell(None, format='money', status='not_applicable'),
                     cell('销售合计含会员消费；本金、赠金和退款不计入此行，资金净流入独立列示')]
     result.update({'summary_cards': [dict(metric(view, key), label=label) for key, label in (

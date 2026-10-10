@@ -6,6 +6,11 @@ import { FinancialMaintenance } from './financial-maintenance.js';
 
 const empty = () => ({ source: '', confirmed: false, pumps: [], price_tiers: [], settlements: [], discount_amount: '', discount_source: '' });
 const copy = value => JSON.parse(JSON.stringify(value));
+const reportDocument = (response, inline) => {
+  const result=copy(response.data || (inline && response.reference_data) || empty());
+  if(inline)result._refunds=copy(response.report_refund_rows || []);
+  return result;
+};
 
 export const FinancialFactEditor = {
   components: {FinancialMaintenance},
@@ -95,7 +100,7 @@ export const FinancialFactEditor = {
       try {
         const response = await api.request(`/api/business-days/${encodeURIComponent(this.businessDate)}/financial-facts`, { stationName: this.stationName });
         if (epoch !== this.epoch || scope !== this.scope()) return;
-        this.document = copy(response.data || (this.reportInline && response.reference_data) || empty()); this.baseline = JSON.stringify(this.document);
+        this.document = reportDocument(response, this.reportInline); this.baseline = JSON.stringify(this.document);
         this.revision = response.revision; this.channels = response.channels;
         this.permissions = response.mutation_permissions; this.settlement = response.settlement; this.reason = ''; this.history = [];
       } catch (error) { if (epoch === this.epoch) this.error = error.message; }
@@ -146,7 +151,7 @@ export const FinancialFactEditor = {
           body: JSON.stringify({ data: this.document, expected_revision: this.revision, reason: this.reason }),
         });
         if (scope !== this.scope() || epoch !== this.epoch) return false;
-        this.document = copy(response.data); this.baseline = JSON.stringify(this.document); this.revision = response.revision;
+        this.document = reportDocument(response, this.reportInline); this.baseline = JSON.stringify(this.document); this.revision = response.revision;
         this.permissions = response.mutation_permissions; this.settlement = response.settlement; this.reason = '';
         this.history = []; this.notice = this.document.confirmed ? '已保存核对资料及修订记录。' : '草稿已保存；可继续补齐，生成时再核对必要资料。'; if (options.notify !== false) this.$emit('saved'); return true;
       } catch (error) { if (scope === this.scope() && epoch === this.epoch) this.error = error.message; return false; }

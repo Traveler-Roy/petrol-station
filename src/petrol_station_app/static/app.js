@@ -19298,7 +19298,7 @@ ${codeFrame}` : message);
           if (this.actionBusy || this.externalBusy || this.readOnly || !this.baseline) return false;
           const { group, field } = target;
           const raw = String(value != null ? value : "").trim();
-          const numeric = !["oil", "source", "evidence_key", "group_key", "scope", "kind", "discount_source", "payment_note"].includes(field);
+          const numeric = group === "_refunds" ? field === "amount" : !["oil", "source", "evidence_key", "group_key", "scope", "kind", "discount_source", "payment_note", "payment_fuel_note", "payment_recharge_note", "payment_non_oil_note"].includes(field);
           if (numeric && raw && (!/^\d+(\.\d{1,12})?$/.test(raw) || raw.split(".")[0].replace(/^0+/, "").length > 13)) {
             this.error = "\u8BF7\u8F93\u5165\u975E\u8D1F\u6570\u5B57\uFF0C\u6700\u591A12\u4F4D\u5C0F\u6570\uFF1B\u5DEE\u989D\u4E0D\u80FD\u586B\u5199\u4E3A\u4F18\u60E0\u3002";
             return false;
@@ -19338,7 +19338,7 @@ ${codeFrame}` : message);
           return true;
         },
         changeReportRow(action, remove2 = false) {
-          var _a, _b;
+          var _a, _b, _c;
           if (this.actionBusy || this.externalBusy || this.readOnly || !this.baseline) return;
           const next = JSON.parse(JSON.stringify(this.document));
           const group = action.group;
@@ -19347,14 +19347,26 @@ ${codeFrame}` : message);
           if (remove2) {
             const row = next[group][action.index];
             if (!row) return;
-            if (row.report_row_id) for (const key of ["pumps", "price_tiers"]) next[key] = next[key].filter((item) => item.report_row_id !== row.report_row_id);
+            if (group === "_refunds" && row.event_key) {
+              this.error = "\u5DF2\u4FDD\u5B58\u9000\u6B3E\u8BF7\u4FEE\u8BA2\u539F\u8BB0\u5F55\uFF0C\u4E0D\u80FD\u76F4\u63A5\u5220\u9664\u8D44\u91D1\u6D41\u6C34\u3002";
+              return;
+            }
+            if (row.report_row_id && group !== "_refunds") for (const key of ["pumps", "price_tiers"]) next[key] = next[key].filter((item) => item.report_row_id !== row.report_row_id);
             else next[group].splice(action.index, 1);
           } else if (group === "price_tiers") {
             const id = "row-" + crypto.randomUUID();
             added = { group, report_row_id: id };
             const oil = ((_a = next.price_tiers[action.index]) == null ? void 0 : _a.oil) || "92#";
-            next.pumps.push({ oil, report_row_id: id, gross_liters: "", returned_liters: "" });
-            next.price_tiers.splice(((_b = action.index) != null ? _b : next.price_tiers.length - 1) + 1, 0, { oil, report_row_id: id, unit_price: "", net_liters: "" });
+            if (action.quantityOnly) {
+              next.price_tiers.splice(((_b = action.index) != null ? _b : next.price_tiers.length - 1) + 1, 0, { oil, report_tier_id: id, unit_price: "", net_liters: "" });
+            } else {
+              next.pumps.push({ oil, report_row_id: id, gross_liters: "", returned_liters: "" });
+              next.price_tiers.splice(((_c = action.index) != null ? _c : next.price_tiers.length - 1) + 1, 0, { oil, report_row_id: id, unit_price: "", net_liters: "" });
+            }
+          } else if (group === "_refunds") {
+            const id = "refund-" + crypto.randomUUID();
+            added = { group, report_row_id: id, field: "amount" };
+            next[group].push({ report_row_id: id, event_key: "", revision: 0, original_order_no: "", refunded_at: "", channel_id: "", amount: "", source: "", source_event_id: "", manually_confirmed: false });
           } else if (group === "discount_evidence") next[group].push({ source: "", evidence_key: "", group_key: "", scope: "detail", kind: "", amount: "" });
           else if (group === "pumps") next[group].push({ oil: "92#", gross_liters: "", returned_liters: "" });
           this.document = next;
@@ -19717,7 +19729,7 @@ ${codeFrame}` : message);
   });
 
   // frontend/financial-fact-editor.js
-  var empty, copy, FinancialFactEditor;
+  var empty, copy, reportDocument, FinancialFactEditor;
   var init_financial_fact_editor = __esm({
     "frontend/financial-fact-editor.js"() {
       init_history_protection();
@@ -19727,6 +19739,11 @@ ${codeFrame}` : message);
       init_financial_maintenance();
       empty = () => ({ source: "", confirmed: false, pumps: [], price_tiers: [], settlements: [], discount_amount: "", discount_source: "" });
       copy = (value) => JSON.parse(JSON.stringify(value));
+      reportDocument = (response, inline) => {
+        const result2 = copy(response.data || inline && response.reference_data || empty());
+        if (inline) result2._refunds = copy(response.report_refund_rows || []);
+        return result2;
+      };
       FinancialFactEditor = {
         components: { FinancialMaintenance },
         props: { reportInline: Boolean, activeReport: String, businessDate: String, stationName: String, staged: Boolean, stagedChannels: Array, stagedDraft: Object, stagedBusy: Boolean, managed: Boolean, externalBusy: Boolean },
@@ -19916,7 +19933,7 @@ ${codeFrame}` : message);
             try {
               const response = await PetrolStationAPI.request(`/api/business-days/${encodeURIComponent(this.businessDate)}/financial-facts`, { stationName: this.stationName });
               if (epoch !== this.epoch || scope !== this.scope()) return;
-              this.document = copy(response.data || this.reportInline && response.reference_data || empty());
+              this.document = reportDocument(response, this.reportInline);
               this.baseline = JSON.stringify(this.document);
               this.revision = response.revision;
               this.channels = response.channels;
@@ -19996,7 +20013,7 @@ ${codeFrame}` : message);
                 body: JSON.stringify({ data: this.document, expected_revision: this.revision, reason: this.reason })
               });
               if (scope !== this.scope() || epoch !== this.epoch) return false;
-              this.document = copy(response.data);
+              this.document = reportDocument(response, this.reportInline);
               this.baseline = JSON.stringify(this.document);
               this.revision = response.revision;
               this.permissions = response.mutation_permissions;
@@ -47969,30 +47986,40 @@ ${codeFrame}` : message);
   // frontend/report-sheet.js
   init_vue_esm_bundler();
   var ReportSheet = {
-    props: { sheets: Array, editor: Object, applyLegacy: Function, legacyRowAction: Function, readOnly: Boolean, busy: Boolean },
-    data: () => ({ pendingRow: null, editing: null, error: "", channelRow: false, channelId: "" }),
+    props: { sheets: Array, sheetTabs: Boolean, editor: Object, applyLegacy: Function, legacyRowAction: Function, readOnly: Boolean, busy: Boolean },
+    data: () => ({ activeSheet: "", pendingRow: null, editing: null, error: "", channelRow: false, channelId: "" }),
     watch: { sheets: { flush: "post", handler() {
       this.revealAddedRow();
     } } },
     methods: {
+      selectSheet(name) {
+        if (this.commit()) this.activeSheet = name;
+      },
       async revealAddedRow() {
         var _a, _b, _c;
         const pending = this.pendingRow;
         if (!pending) return;
-        const index = (_c = (_b = (_a = this.editor) == null ? void 0 : _a.document) == null ? void 0 : _b[pending.group]) == null ? void 0 : _c.findIndex((row) => row.report_row_id === pending.report_row_id);
-        if (index >= 0 && await this.focusTarget((t) => t.group === pending.group && t.index === index && t.field === "oil")) this.pendingRow = null;
+        const index = (_c = (_b = (_a = this.editor) == null ? void 0 : _a.document) == null ? void 0 : _b[pending.group]) == null ? void 0 : _c.findIndex((row) => (row.report_row_id || row.report_tier_id) === pending.report_row_id);
+        if (index >= 0 && await this.focusTarget((t) => t.group === pending.group && t.index === index && t.field === (pending.field || "oil"))) this.pendingRow = null;
       },
       options(cell) {
-        var _a, _b;
-        return ((_a = cell.descriptor.fact_target) == null ? void 0 : _a.field) === "scope" ? [["detail", "\u660E\u7EC6"], ["summary", "\u6C47\u603B"]] : ((_b = cell.descriptor.fact_target) == null ? void 0 : _b.field) === "kind" ? [["", "\u5F85\u6838\u5BF9"], ["price_discount", "\u4EF7\u5DEE\u4F18\u60E0"], ["consumption_redemption", "\u6D88\u8D39\u62B5\u6263"], ["other_confirmed", "\u5176\u4ED6\u5DF2\u6838\u5BF9\u4F18\u60E0"]] : null;
+        var _a;
+        const target = cell.descriptor.fact_target;
+        if ((target == null ? void 0 : target.group) === "_refunds" && target.field === "channel_id") return [["", "\u8BF7\u9009\u62E9"], ...(((_a = this.editor) == null ? void 0 : _a.availableChannels) || []).filter((c) => c.kind === "receipt").map((c) => [c.channel_id, c.label])];
+        if ((target == null ? void 0 : target.field) === "manually_confirmed") return [["false", "\u5F85\u6838\u5BF9"], ["true", "\u5DF2\u9010\u7B14\u6838\u5BF9"]];
+        return (target == null ? void 0 : target.field) === "scope" ? [["detail", "\u660E\u7EC6"], ["summary", "\u6C47\u603B"]] : (target == null ? void 0 : target.field) === "kind" ? [["", "\u5F85\u6838\u5BF9"], ["price_discount", "\u4EF7\u5DEE\u4F18\u60E0"], ["consumption_redemption", "\u6D88\u8D39\u62B5\u6263"], ["other_confirmed", "\u5176\u4ED6\u5DF2\u6838\u5BF9\u4F18\u60E0"]] : null;
       },
       async start(cell, sheet) {
-        var _a, _b, _c;
-        if (this.readOnly || this.busy || !((_a = cell.descriptor) == null ? void 0 : _a.fact_target) || !this.commit()) return;
-        this.editing = { cell, sheet, value: String((_b = cell.descriptor.value) != null ? _b : "") };
+        var _a, _b, _c, _d;
+        if (((_a = cell.descriptor) == null ? void 0 : _a.detail_action) && !this.readOnly && !this.busy && this.commit()) {
+          if (!await this.focusTarget((t) => t.group === "_refunds" && t.field === "amount")) await this.changeRow({ group: "_refunds" });
+          return;
+        }
+        if (this.readOnly || this.busy || !((_b = cell.descriptor) == null ? void 0 : _b.fact_target) || !this.commit()) return;
+        this.editing = { cell, sheet, value: String((_c = cell.descriptor.value) != null ? _c : "") };
         this.error = "";
         await nextTick();
-        (_c = this.$el.querySelector(".sheet-cell-input")) == null ? void 0 : _c.focus();
+        (_d = this.$el.querySelector(".sheet-cell-input")) == null ? void 0 : _d.focus();
       },
       commit() {
         var _a, _b, _c;
@@ -48051,6 +48078,8 @@ ${codeFrame}` : message);
           });
           const cell = sheet == null ? void 0 : sheet.rows.flatMap((r) => r.cells).find((c) => c.address === node.dataset.address);
           if (test(target, cell)) {
+            this.activeSheet = sheet.name;
+            await nextTick();
             node.scrollIntoView({ block: "center", inline: "center" });
             node.focus();
             return true;
@@ -48061,14 +48090,16 @@ ${codeFrame}` : message);
       text(cell) {
         var _a;
         const d = cell.descriptor || {};
-        if (d.pending && cell.value == null) return "\u5F85\u5F55\u5165";
+        if (cell.value == null && d.placeholder) return d.placeholder;
+        if (d.pending && cell.value == null) return d.fact_target ? "\u5F85\u5F55\u5165" : "\u5F85\u8BA1\u7B97";
         if (cell.value == null) return "";
         return (_a = cell.display) != null ? _a : String(cell.value);
       }
     },
     template: `<section class="report-paper-workspace" aria-label="\u53EF\u76F4\u63A5\u586B\u5199\u7684\u62A5\u8868\u4E3B\u8868">
     <p v-if="error" role="alert">{{error}}</p>
-    <article v-for="sheet in sheets" :key="sheet.name" class="report-paper" :data-sheet="sheet.name">
+    <nav v-if="sheetTabs&&sheets.length>1" aria-label="\u9500\u552E\u65E5\u62A5\u5DE5\u4F5C\u8868"><button v-for="sheet in sheets" :key="sheet.name" type="button" :disabled="busy" :aria-pressed="(sheets.some(s=>s.name===activeSheet)?activeSheet:sheets[0]?.name)===sheet.name" @click="selectSheet(sheet.name)">{{sheet.name}}</button></nav>
+    <article v-for="sheet in sheets" v-show="!sheetTabs||(sheets.some(s=>s.name===activeSheet)?activeSheet:sheets[0]?.name)===sheet.name" :key="sheet.name" class="report-paper" :data-sheet="sheet.name">
       <div class="report-paper-scroll"><table class="report-paper-table" :aria-label="sheet.name">
         <colgroup><col class="sheet-row-controls"/><col v-for="(width,index) in sheet.widths" :key="index" :style="{width:width*7+'px',minWidth:width*7+'px'}"/></colgroup>
         <tbody><tr v-for="row in sheet.rows" :key="row.number" :style="{height:row.height*1.33+'px'}">
@@ -48076,11 +48107,11 @@ ${codeFrame}` : message);
           <td v-for="cell in row.cells" :key="cell.address" :rowspan="cell.rowspan" :colspan="cell.colspan" :style="cell.style"
             :class="{'sheet-editable':cell.descriptor.fact_target&&!readOnly,'sheet-editing':editing?.sheet===sheet.name&&editing?.cell.address===cell.address}"
             :data-address="cell.address" :data-cell-target="cell.descriptor.fact_target?JSON.stringify(cell.descriptor.fact_target):null"
-            :tabindex="cell.descriptor.fact_target?0:null" :title="(cell.descriptor.source||'')+(cell.descriptor.fact_target?'\uFF1B\u70B9\u51FB\u539F\u683C\u4FEE\u6539':'\uFF1B\u53EA\u8BFB')"
+            :tabindex="cell.descriptor.fact_target||cell.descriptor.detail_action?0:null" :title="(cell.descriptor.source||'')+(cell.descriptor.detail_action?'\uFF1B\u70B9\u51FB\u586B\u5199\u672C\u8868\u9000\u6B3E\u660E\u7EC6':cell.descriptor.fact_target?'\uFF1B\u70B9\u51FB\u539F\u683C\u4FEE\u6539':'\uFF1B\u53EA\u8BFB')"
             @click="start(cell,sheet.name)" @keydown="editKey($event,cell,sheet.name)">
             <select v-if="editing?.sheet===sheet.name&&editing?.cell.address===cell.address&&options(cell)" class="sheet-cell-input" v-model="editing.value" :aria-label="sheet.name+' '+cell.address" @click.stop @change="commit" @keydown.stop @keydown.esc.prevent="cancel" @blur="commit"><option v-for="option in options(cell)" :value="option[0]" :key="option[0]">{{option[1]}}</option></select>
             <input v-else-if="editing?.sheet===sheet.name&&editing?.cell.address===cell.address" class="sheet-cell-input" v-model="editing.value" :aria-label="sheet.name+' '+cell.address" @click.stop @keydown.stop @keydown.enter.prevent="commit" @keydown.esc.prevent="cancel" @blur="commit" />
-            <template v-else>{{text(cell)}}<small v-if="(cell.descriptor.fact_target||cell.descriptor.status==='reference')&&cell.value!=null" class="sheet-status">{{cell.descriptor.status==='confirmed'?'\u5DF2\u786E\u8BA4':'\u53C2\u8003\uFF0F\u5F85\u6838\u5BF9'}}</small></template>
+            <template v-else>{{text(cell)}}<small v-if="cell.descriptor.detail_action" class="sheet-status">\u70B9\u51FB\u586B\u5199\u9000\u6B3E\u660E\u7EC6</small><small v-else-if="(cell.descriptor.fact_target||cell.descriptor.status==='reference')&&cell.value!=null" class="sheet-status">{{cell.descriptor.status==='confirmed'?'\u5DF2\u786E\u8BA4':'\u53C2\u8003\uFF0F\u5F85\u6838\u5BF9'}}</small></template>
           </td>
         </tr></tbody>
       </table></div>
@@ -48179,7 +48210,7 @@ ${codeFrame}` : message);
           <div v-if="loading" class="report-preview-loading"><strong>\u6B63\u5728\u751F\u6210\u6240\u89C1\u5373\u6240\u5F97\u9884\u89C8\u2026</strong><span>\u6570\u636E\u4E0D\u4F1A\u79BB\u5F00\u672C\u673A</span></div>
           <div v-else-if="error && !activeReportModel" class="preview-error"><strong>\u6682\u65F6\u65E0\u6CD5\u663E\u793A\u9884\u89C8</strong><span>{{ error }}</span><button type="button" @click="loadPreview">\u91CD\u65B0\u8BFB\u53D6</button></div>
           <div v-else-if="!activeReportModel" class="preview-error"><strong>\u8BF7\u9009\u62E9\u5DF2\u6709\u8BA2\u5355\u7684\u4E1A\u52A1\u65E5</strong><span>\u5BFC\u5165\u8BA2\u5355\u540E\u5373\u53EF\u9884\u89C8\u3002</span></div>
-          <ReportSheet v-else-if="payload?.printable_sheets" ref="reportSheet" :sheets="payload.printable_sheets[activeReport]" :editor="financialEditor" :apply-legacy="applySheetLegacy" :legacy-row-action="changeSheetTankRow" :read-only="readOnly" :busy="busy || formalActionPending || financialEditor?.actionBusy" />
+          <ReportSheet v-else-if="payload?.printable_sheets" ref="reportSheet" :sheets="payload.printable_sheets[activeReport]" :sheet-tabs="activeReport==='sales'" :editor="financialEditor" :apply-legacy="applySheetLegacy" :legacy-row-action="changeSheetTankRow" :read-only="readOnly" :busy="busy || formalActionPending || financialEditor?.actionBusy" />
           <template v-else>
             <section v-if="activeSection === 'summary'" class="preview-summary-cards" aria-label="\u62A5\u8868\u6458\u8981">
               <article v-for="card in activeReportModel.summary_cards" :key="card.label"><span>{{ card.label }}</span><strong>{{ display(card.value, card.format) }}</strong></article>
@@ -48735,10 +48766,20 @@ ${codeFrame}` : message);
         return [labels2[item.code] || item.message, item.oil, channel, item.row != null ? "\u7B2C" + (item.row + 19) + "\u884C" : null].filter(Boolean).join(" \xB7 ");
       }
       async function locateMissing(item = {}) {
-        var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k;
+        var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m;
         const code = item.code || "";
         if (code.includes("shift_confirmation")) {
           (_a = document.querySelector(".report-review-confirm")) == null ? void 0 : _a.scrollIntoView({ block: "center" });
+          return;
+        }
+        if (code === "recharge_bonus_mismatch") {
+          await switchReport("payment");
+          await ((_b = reportSheet.value) == null ? void 0 : _b.focusTarget((t) => t.group === "report" && t.field === "recharge_bonus_total"));
+          return;
+        }
+        if (code === "refund_unconfirmed") {
+          await switchReport("payment");
+          await ((_c = reportSheet.value) == null ? void 0 : _c.focusTarget((t, c) => t.group === "_refunds" && ((c == null ? void 0 : c.value) == null || c.value === "")));
           return;
         }
         const group = /received|channel|settlement/.test(code) ? "settlements" : /discount/.test(code) ? "discount" : /price|allocation/.test(code) ? "price_tiers" : /pump|return/.test(code) ? "pumps" : null;
@@ -48753,20 +48794,20 @@ ${codeFrame}` : message);
             var _a2;
             return matches2(t) && ((_a2 = required[group]) == null ? void 0 : _a2.includes(t.field)) && ((c == null ? void 0 : c.value) == null || c.value === "");
           };
-          let focused = await ((_b = reportSheet.value) == null ? void 0 : _b.focusTarget(missing));
-          if (!focused && group === "price_tiers") focused = await ((_c = reportSheet.value) == null ? void 0 : _c.focusTarget((t, c) => {
+          let focused = await ((_d = reportSheet.value) == null ? void 0 : _d.focusTarget(missing));
+          if (!focused && group === "price_tiers") focused = await ((_e = reportSheet.value) == null ? void 0 : _e.focusTarget((t, c) => {
             var _a2, _b2, _c2, _d2;
             return t.group === "pumps" && ["gross_liters", "returned_liters"].includes(t.field) && (!item.oil || ((_d2 = (_c2 = (_b2 = (_a2 = financialEditor.value) == null ? void 0 : _a2.document) == null ? void 0 : _b2.pumps) == null ? void 0 : _c2[t.index]) == null ? void 0 : _d2.oil) === item.oil) && ((c == null ? void 0 : c.value) == null || c.value === "");
           }));
-          if (!focused) focused = await ((_d = reportSheet.value) == null ? void 0 : _d.focusTarget(matches2));
+          if (!focused) focused = await ((_f = reportSheet.value) == null ? void 0 : _f.focusTarget(matches2));
           if (!focused) {
-            const button = (_e = reportSheet.value) == null ? void 0 : _e.$el.querySelector(".sheet-row-controls button");
+            const button = (_g = reportSheet.value) == null ? void 0 : _g.$el.querySelector(".sheet-row-controls button");
             button == null ? void 0 : button.scrollIntoView({ block: "center" });
             button == null ? void 0 : button.focus();
           }
         } else {
-          (_h = (_g = (_f = financialEditor.value) == null ? void 0 : _f.$el) == null ? void 0 : _g.querySelector(".report-confirmation")) == null ? void 0 : _h.scrollIntoView({ block: "center" });
-          (_k = (_j = (_i = financialEditor.value) == null ? void 0 : _i.$el) == null ? void 0 : _j.querySelector(".report-confirmation input")) == null ? void 0 : _k.focus();
+          (_j = (_i = (_h = financialEditor.value) == null ? void 0 : _h.$el) == null ? void 0 : _i.querySelector(".report-confirmation")) == null ? void 0 : _j.scrollIntoView({ block: "center" });
+          (_m = (_l = (_k = financialEditor.value) == null ? void 0 : _k.$el) == null ? void 0 : _l.querySelector(".report-confirmation input")) == null ? void 0 : _m.focus();
         }
       }
       async function confirmReportReview() {

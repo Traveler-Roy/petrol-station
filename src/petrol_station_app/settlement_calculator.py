@@ -61,13 +61,27 @@ def canonical_facts(data):
                 item[field] = decimal_text(row.get(field), f'{group}第{index+1}行{field}', optional=True)
             if group == 'price_tiers' and isinstance(row.get('report_channels'), dict):
                 item['report_channels'] = {key: decimal_text(row['report_channels'].get(key), '交接班分类升数', optional=True) for key in ('cash','member','bank','third_party')}
+            if group == 'price_tiers' and 'report_previous_volume' in row:
+                item['report_previous_volume'] = decimal_text(row.get('report_previous_volume'), '快报前日销量', optional=True)
+            if group == 'price_tiers' and row.get('report_tier_id'):
+                item['report_tier_id'] = str(row['report_tier_id'])[:80]
             result[group].append(item)
     from .report_row_links import normalize_links
     normalize_links(result, FinancialValidationError)
-    if 'payment_note' in data:
-        result['payment_note']=str(data['payment_note'] or '').strip()
-        if len(result['payment_note'])>4000:raise FinancialValidationError('收款表备注最多4000字。')
+    for field in ('payment_note','payment_fuel_note','payment_recharge_note','payment_non_oil_note'):
+        if field in data:
+            result[field]=str(data[field] or '').strip()
+            if len(result[field])>4000:raise FinancialValidationError('收款表备注最多4000字。')
+    if 'return_oil_amount' in data:
+        result['return_oil_amount']=decimal_text(data.get('return_oil_amount'),'凭证回罐金额',optional=True)
     result['discount_amount'] = decimal_text(data.get('discount_amount'), '明确优惠金额', optional=True)
+    if 'recharge_bonus_total' in data:
+        result['recharge_bonus_total'] = decimal_text(data.get('recharge_bonus_total'), '当日充值返利', optional=True)
+    for field in ('traffic_92', 'traffic_95', 'traffic_0'):
+        if field in data:
+            result[field] = decimal_text(data.get(field), '快报车流量', optional=True)
+            if result[field] is not None and Decimal(result[field]) != Decimal(result[field]).to_integral_value():
+                raise FinancialValidationError('快报车流量必须是非负整数。')
     result['discount_source'] = str(data.get('discount_source') or '').strip()
     if result['confirmed'] and result['discount_amount'] is not None and not result['discount_source']:
         raise FinancialValidationError('优惠金额必须有明确来源；不能将待核对余额归入优惠。')
@@ -157,6 +171,7 @@ def _calculate(facts, refunds, channels, order_count):
     volume = sum(volume_by_oil.values(), Decimal(0)) if pumps and all(v is not None for v in volume_by_oil.values()) else None
     receivable = sum((Decimal(v) for v in tier_amounts), Decimal(0)) if not bad_prices else None
     totals = {key: Decimal(0) for key in ('fuel_sales', 'non_oil_sales', 'recharge_principal', 'recharge_bonus', 'member_consumption', 'cash_sales')}
+    daily_bonus = data.get('recharge_bonus_total')
     complete_payments = bool(settlements)
     if not settlements:
         absent('received_missing', '缺少已确认实收渠道明细。')
@@ -170,12 +185,13 @@ def _calculate(facts, refunds, channels, order_count):
         if not channel or channel['kind'] == 'other':
             absent('channel_unresolved', '未知渠道需核对。', channel_id=row['channel_id'])
             complete_payments = False
-        if any(row.get(field) is None for field in ('fuel_sales', 'non_oil_sales', 'recharge_principal', 'recharge_bonus')):
+        required_fields = ('fuel_sales', 'non_oil_sales', 'recharge_principal') + (() if daily_bonus is not None else ('recharge_bonus',))
+        if any(row.get(field) is None for field in required_fields):
             absent('received_component_missing', '实收必要分项缺失，合计不完整。', channel_id=row['channel_id'])
             complete_payments = False
             continue
         for field in ('fuel_sales', 'non_oil_sales', 'recharge_principal', 'recharge_bonus'):
-            totals[field] += Decimal(row[field])
+            if row.get(field) is not None: totals[field] += Decimal(row[field])
         consumed = Decimal(row['fuel_sales']) + Decimal(row['non_oil_sales'])
         if channel and channel['kind'] == 'member':
             totals['member_consumption'] += consumed
@@ -184,6 +200,11 @@ def _calculate(facts, refunds, channels, order_count):
                 complete_payments = False
         else:
             totals['cash_sales'] += consumed
+    if daily_bonus is not None:
+        known_bonus = [Decimal(r['recharge_bonus']) for r in settlements if r.get('recharge_bonus') is not None]
+        if sum(known_bonus, Decimal(0)) > Decimal(daily_bonus) or (settlements and len(known_bonus) == len(settlements) and sum(known_bonus, Decimal(0)) != Decimal(daily_bonus)):
+            absent('recharge_bonus_mismatch', '充值返利与已保存的渠道赠金分项不一致，请核对原格和分项。')
+        totals['recharge_bonus'] = Decimal(daily_bonus)
     refund_total = Decimal(0)
     complete_refunds = True
     for event in refunds:
@@ -230,7 +251,7 @@ def _calculate(facts, refunds, channels, order_count):
             'sales_settlement': cell(totals['fuel_sales'] + totals['non_oil_sales'] if complete_payments else None, '确认油品及非油品销售结算'),
             'member_consumption': cell(totals['member_consumption'] if complete_payments else None, '会员卡消费'),
             'recharge_principal': cell(totals['recharge_principal'] if complete_payments else None, '充值本金'),
-            'recharge_bonus': cell(totals['recharge_bonus'] if complete_payments else None, '充值赠金'),
+            'recharge_bonus': cell(totals['recharge_bonus'] if complete_payments or daily_bonus is not None else None, '当日充值返利（赠金），不计实收' if daily_bonus is not None else '充值赠金'),
             'actual_refunds': cell(refund_total if complete_refunds else None, '当日实际资金退款事件',
                                    fact_confirmed=confirmed or bool(refunds)),
             'net_cash_inflow': cell(totals['cash_sales'] + totals['recharge_principal'] - refund_total if complete_payments and complete_refunds else None, '资金渠道销售＋充值本金－当日实际退款'),

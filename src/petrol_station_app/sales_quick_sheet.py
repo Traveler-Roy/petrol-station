@@ -1,0 +1,63 @@
+"""Customer quick-detail worksheet backed by the shared in-table facts."""
+from itertools import groupby
+from openpyxl.utils import get_column_letter
+
+from .confirmed_report_models import cell, total, difference, tons, numeric
+
+
+def write_quick_sheet(document, model, shift_input, data):
+    from .printable_report_sheets import base, put, bound
+    tiers=list(enumerate(data.get('price_tiers', [])))
+    oils=('92#','95#','0#')
+    tiers.sort(key=lambda pair:(oils.index(pair[1]['oil']) if pair[1]['oil'] in oils else 3, pair[0]))
+    ws=document.create_sheet('快报明细',1)
+    end=max(4,len(tiers)+3)
+    base(ws,shift_input['business_date'].replace('-','.'),8,end)
+    ws.unmerge_cells('A1:H1')
+    ws._report_reference=shift_input['confirmed_financial'].get('preview_reference',False)
+    for col,label in enumerate(('项目',None,'今日销量/L','吨数/T','前日销量/L','较前日增减','车流量','累计吨数'),1):ws.cell(2,col,label)
+    for col,width in enumerate((14.75,10.75,14.25,12,14.125,15.375,11.875,11.75),1):ws.column_dimensions[get_column_letter(col)].width=width
+    density=shift_input.get('financial_density',shift_input.get('density')) or {}
+    summary={row[0]['value']:row for row in model['summary_block']['rows']}
+    legacy=shift_input.get('price_detail_rows') or []
+    for row,(index,tier) in enumerate(tiers,3):
+        ws.row_dimensions[row].height=24
+        for col,field in (('A','oil'),('B','unit_price')):put(ws,f'{col}{row}',bound(data,'price_tiers',field,index=index))
+        if tier.get('report_row_id'):
+            quantity=cell(tier.get('net_liters'),format='volume',source='与油交接班表共用：走字减回罐自动计算；请修改对应走字或回罐基础格')
+        else:quantity=bound(data,'price_tiers','net_liters',index=index)
+        put(ws,f'C{row}',quantity)
+        put(ws,f'D{row}',cell(tons(tier.get('net_liters'),density.get(tier['oil'])),format='tons',source='今日销量×当日密度÷1000'))
+        previous=bound(data,'price_tiers','report_previous_volume',index=index)
+        if 'report_previous_volume' not in tier:
+            matches=[r for r in legacy if r.get('oil')==tier['oil'] and numeric(r.get('unit_price'))==numeric(tier.get('unit_price'))]
+            if len(matches)==1:previous['value']=matches[0].get('previous_volume')
+            else:
+                history=(shift_input.get('confirmed_sales_history') or {}).get('previous_price_tiers',[])
+                matches=[r for r in history if r.get('oil')==tier['oil'] and numeric(r.get('unit_price'))==numeric(tier.get('unit_price'))]
+                if len(matches)==1:previous['value']=matches[0].get('net_liters')
+        previous['source']='前日同油品、同单价销量；缺少历史时在原格补录'
+        put(ws,f'E{row}',previous)
+        put(ws,f'F{row}',cell(difference(tier.get('net_liters'),previous.get('value')),format='volume',allow_negative=True,source='今日销量－前日销量'))
+        ws._report_rows[row]={'group':'price_tiers','index':index,'quantityOnly':True,'label':'快报单价行'}
+    if not tiers:ws._report_rows[3]={'group':'price_tiers','index':-1,'quantityOnly':True,'label':'快报单价行'}
+    for oil,group in groupby(enumerate(tiers,3),key=lambda item:item[1][1]['oil']):
+        group=list(group);start,finish=group[0][0],group[-1][0]
+        if finish>start:ws.merge_cells(start_row=start,start_column=7,end_row=finish,end_column=7)
+        field={'92#':'traffic_92','95#':'traffic_95','0#':'traffic_0'}.get(oil)
+        count=bound(data,'report',field) if field else cell(None,format='count')
+        if field not in data:count['value']=summary.get(oil,[{}]*6)[5].get('value')
+        count.update(format='count',source='该油品当日车流量，只填写一次，销售快报同步')
+        put(ws,f'G{start}',count)
+    if tiers:
+        if len(tiers)>1:ws.merge_cells(start_row=3,start_column=8,end_row=end-1,end_column=8)
+        put(ws,'H3',model['summary_block']['total_row'][6])
+    ws.cell(end,1,'合计')
+    for col,fmt in (('C','volume'),('D','tons'),('E','volume'),('F','volume')):
+        put(ws,f'{col}{end}',cell(total(ws._report_cells.get(f'{col}{row}',{}).get('value') for row in range(3,end)),format=fmt,source='明细自动求和；缺项保留待计算'))
+    put(ws,f'D{end}',{**model['summary_block']['total_row'][2], 'source':'按油品汇总折吨，与销售快报共用；不累加逐单价行的显示舍入误差'})
+    put(ws,f'G{end}',model['summary_block']['total_row'][5])
+    put(ws,f'H{end}',model['summary_block']['total_row'][6])
+    ws.page_setup.fitToHeight=0
+    ws.print_title_rows='1:2'
+    return ws

@@ -593,6 +593,11 @@ def confirmed_report_documents(workbook, shift_input, *, main_only=False, models
         if main_only:
             continue
         for name, key in sheets:
+            if name in document.sheetnames:
+                if name=='快报明细' and model[key].get('rows'):
+                    name='原人工快报留存'
+                else:
+                    continue
             excel_renderer.write_model_block(document, name, heading, model[key], model['meta'])
         notes = document.create_sheet('口径与来源')
         for row, note in enumerate(model['notes'], 1):

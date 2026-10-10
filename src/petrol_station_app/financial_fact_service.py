@@ -57,6 +57,9 @@ class FinancialFactService:
             calculation_facts={**facts['data'],'confirmed':False} if source_changed else facts['data']
             channels = repo.channels(station)
             refunds = repo.refunds(day_id)
+            if draft is not None and '_refunds' in draft:
+                from .report_refund_editor import prepare_rows, preview_rows
+                refunds = preview_rows(refunds, prepare_rows(self, repo, station, day, draft['_refunds']))
             calculated = calculate_settlement(calculation_facts, refunds, {r['channel_id']:r for r in channels}, order_count=repo.order_count(day_id))
             if source_changed:
                 calculated['missing_items'].append({'code':'financial_source_changed',
@@ -101,7 +104,9 @@ class FinancialFactService:
             reference_data, order_report_reference = (None, {}) if calculation_facts and calculation_facts.get('confirmed') else imported_reference(repo, day_id, channels)
             report_confirmation = repo.report_confirmation(day_id)
             mutation_permissions = BusinessDatePolicy().permissions(day, connection=connection)
-        return {'station_name':station, 'business_date':day, **facts, 'channels':channels, 'refunds':refunds,
+        refund_rows = draft['_refunds'] if draft is not None and '_refunds' in draft else [
+            {**r, 'manually_confirmed':r['status']=='confirmed'} for r in refunds if r.get('original_order_type') in ('recharge', None)]
+        return {'station_name':station, 'business_date':day, **facts, 'channels':channels, 'refunds':refunds, 'report_refund_rows':refund_rows,
                 'reference_data':reference_data if facts['data'] is None else None, 'order_report_reference':order_report_reference,
                 'pending_refunds':pending_refunds,
                 'report_confirmation':report_confirmation,
@@ -133,6 +138,7 @@ class FinancialFactService:
 
     def save(self, station, day, data, expected_revision, reason):
         day = business_date_text(day)
+        refund_drafts = data.get('_refunds')
         data = canonical_facts(data)
         reason = self._reason(reason)
         with self.connection_factory() as connection:
@@ -142,6 +148,17 @@ class FinancialFactService:
             day_id = repo.day(station, day)
             before = repo.facts(day_id)
             self._revision(before, expected_revision)
+            if refund_drafts is not None:
+                from .database import borrow_transaction
+                from .report_refund_editor import prepare_rows
+                writer = FinancialFactService(lambda: borrow_transaction(connection), self.now)
+                prepared = prepare_rows(writer, repo, station, day, refund_drafts)
+                # Reuse the existing event service inside this one transaction.
+                # Any conflict/failure rolls back both report facts and refunds.
+                for item in prepared:
+                    if item['before'] and all(item['before'].get(k) == v for k,v in item['clean'].items()):
+                        continue
+                    writer.save_refund(station, day, item['value'], item['revision'], reason, event_key=item['event_key'])
             data['source_bindings']=repo.source_bindings(day_id)
             if data['confirmed']:
                 # Server-owned identity metadata; submitted client bindings are ignored.
@@ -201,31 +218,9 @@ class FinancialFactService:
         """Missing event identity stays pending; manual confirmation requires reason."""
         reason = self._reason(reason)
         day = business_date_text(day)
-        source = str(data.get('source') or '').strip()
-        source_id = str(data.get('source_event_id') or '').strip() or None
-        amount = decimal_text(data.get('amount'),'实际退款金额',optional=True)
-        timestamp = data.get('refunded_at') or None
-        if timestamp:
-            try:
-                moment = datetime.strptime(timestamp, '%Y-%m-%d %H:%M:%S')
-            except (ValueError,TypeError) as exc:
-                raise FinancialValidationError('实际退款时间需使用YYYY-MM-DD HH:MM:SS。') from exc
-            settings = StationSettingsService(self.connection_factory).configuration_snapshot_for_station(station,timestamp)['settings']
-            hours, minutes = map(int, settings['business_day_boundary'].split(':'))
-            actual_day = (moment - timedelta(hours=hours,minutes=minutes)).date().isoformat()
-            if day != actual_day:
-                raise FinancialValidationError(f'退款按实际时间及站点切点应归入{actual_day}，不能归入原消费日。')
-        if not source:
-            raise FinancialValidationError('退款必须记录来源。')
-        channel_id = str(data.get('channel_id') or '').strip() or None
-        original_id = data.get('original_order_record_id')
-        if original_id is not None and (type(original_id) is not int or original_id <= 0):
-            raise FinancialValidationError('原订单记录编号不正确。')
-        manually_confirmed = data.get('manually_confirmed') is True
-        original_fact_source = str(data.get('original_fact_source') or '').strip()
-        status = 'confirmed' if timestamp and amount is not None and channel_id and original_id and original_fact_source and (source_id or manually_confirmed) else 'pending_confirmation'
-        clean = {'source':source,'source_event_id':source_id, 'original_order_record_id':original_id,
-                 'refunded_at':timestamp, 'amount':amount, 'channel_id':channel_id, 'original_fact_source':original_fact_source, 'status':status}
+        clean = self.prepare_refund(station, day, data)
+        source, source_id = clean['source'], clean['source_event_id']
+        original_id, channel_id = clean['original_order_record_id'], clean['channel_id']
         with self.connection_factory() as connection:
             begin_station_write(connection,station)
             repo = FinancialFactRepository(connection)
@@ -254,3 +249,32 @@ class FinancialFactService:
                 self.revisions.append_fact_in_connection(connection,station,audit_day,'refund_event',event_key,'updated' if before else 'created',
                     {'before':before,'after':clean},source_id=source_id or source,reason=reason)
         return {'event_key':event_key,'revision':revision,'duplicate':False,'business_date':day,'data':clean}
+
+    def prepare_refund(self, station, day, data):
+        """Shared normalization for transient report edits and persisted events."""
+        source = str(data.get('source') or '').strip()
+        source_id = str(data.get('source_event_id') or '').strip() or None
+        amount = decimal_text(data.get('amount'),'实际退款金额',optional=True)
+        timestamp = data.get('refunded_at') or None
+        if timestamp:
+            try:
+                moment = datetime.strptime(timestamp, '%Y-%m-%d %H:%M:%S')
+            except (ValueError,TypeError) as exc:
+                raise FinancialValidationError('实际退款时间需使用YYYY-MM-DD HH:MM:SS。') from exc
+            settings = StationSettingsService(self.connection_factory).configuration_snapshot_for_station(station,timestamp)['settings']
+            hours, minutes = map(int, settings['business_day_boundary'].split(':'))
+            actual_day = (moment - timedelta(hours=hours,minutes=minutes)).date().isoformat()
+            if day != actual_day:
+                raise FinancialValidationError(f'退款按实际时间及站点切点应归入{actual_day}，不能归入原消费日。')
+        if not source:
+            raise FinancialValidationError('退款必须记录来源。')
+        channel_id = str(data.get('channel_id') or '').strip() or None
+        original_id = data.get('original_order_record_id')
+        if original_id is not None and (type(original_id) is not int or original_id <= 0):
+            raise FinancialValidationError('原订单记录编号不正确。')
+        manually_confirmed = data.get('manually_confirmed') is True
+        original_fact_source = str(data.get('original_fact_source') or '').strip()
+        status = 'confirmed' if timestamp and amount is not None and channel_id and original_id and original_fact_source and (source_id or manually_confirmed) else 'pending_confirmation'
+        clean = {'source':source,'source_event_id':source_id, 'original_order_record_id':original_id,
+                 'refunded_at':timestamp, 'amount':amount, 'channel_id':channel_id, 'original_fact_source':original_fact_source, 'status':status}
+        return clean

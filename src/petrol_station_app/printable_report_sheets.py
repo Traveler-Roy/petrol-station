@@ -25,6 +25,12 @@ def put(ws, coordinate, descriptor):
     if descriptor['missing']:descriptor['value']=None
     out = ws[coordinate]
     out.value = descriptor_value(descriptor)
+    if descriptor.get('partial') and out.value is not None:
+        # The qualifier is part of the exported cell, not a screen-only badge.
+        with localcontext() as context:
+            context.prec = 50
+            amount = Decimal(str(descriptor['value'])).quantize(Decimal('.01'), rounding=ROUND_HALF_UP)
+        out.value = f"{amount:f}（{descriptor['display_note']}）"
     if descriptor.get('fact_target',{}).get('field') in ('scope','kind'):
         out.value={'detail':'明细','summary':'汇总','price_discount':'价差优惠','consumption_redemption':'消费抵扣','other_confirmed':'其他已核对优惠'}.get(out.value,out.value)
     if isinstance(out.value, str):
@@ -41,7 +47,7 @@ def bound(data, group, field, *, index=None, **identity):
     rows = [data] if group in ('discount','report') else data.get(group, [])
     found = rows[index] if index is not None and index < len(rows) else next((r for r in rows if all(r.get(k) == v for k,v in identity.items())), {})
     value = found.get(field) if not field.startswith('report_channels.') else (found.get('report_channels') or {}).get(field.split('.')[1])
-    return cell(value, format='text' if field in ('oil','source','evidence_key','group_key','kind','scope','discount_source','payment_note') else 'money' if group in ('settlements','discount','discount_evidence') else 'volume',
+    return cell(value, format='text' if field in ('oil','source','evidence_key','group_key','kind','scope','discount_source','payment_note','payment_fuel_note','payment_recharge_note','payment_non_oil_note','original_order_no','refunded_at','channel_id','source_event_id','manually_confirmed') else 'money' if group in ('settlements','discount','discount_evidence','_refunds') else 'volume',
                 status='confirmed' if data.get('confirmed') else 'reference', source=data.get('source', ''), fact_target=target)
 
 
@@ -70,7 +76,7 @@ def write_main_sheets(document, identifier, model, workbook, shift_input):
     if view.get('source_binding_status')=='changed':data={**data,'confirmed':False,'source':str(data.get('source') or '')+'；原确认来源已变化，待复核'}
     heading=f"{shift_input['station_name']} {shift_input['business_date']}"
     if identifier=='sales_daily':
-        ws=document.create_sheet('销售日报',0)
+        ws=document.create_sheet('销售快报',0)
         rows=model['summary_block']['rows'];end=4+len(rows)
         base(ws,heading+' 销售日报',7,end)
         ws._report_reference = view.get('preview_reference', False)
@@ -78,7 +84,14 @@ def write_main_sheets(document, identifier, model, workbook, shift_input):
         for row,values in enumerate(rows+[model['summary_block']['total_row']],3):
             for col,descriptor in enumerate(values[:7],1):put(ws,f'{get_column_letter(col)}{row}',descriptor)
         ws.cell(end,1,'油充值金额');put(ws,f'B{end}',metric(view,'recharge_principal'))
-        return [ws]
+        for row,values in enumerate(rows,3):
+            field={'92#':'traffic_92','95#':'traffic_95','0#':'traffic_0'}.get(values[0]['value'])
+            if field:
+                count=bound(data,'report',field)
+                count.update(value=values[5]['value'],format='count',source='该油品当日车流量；与快报明细共用')
+                put(ws,f'F{row}',count)
+        from .sales_quick_sheet import write_quick_sheet
+        return [ws,write_quick_sheet(document,model,shift_input,data)]
     if identifier=='payment_detail':
         ws=document.create_sheet('班结收款明细',0);block=model['customer_block'];width=len(block['headers'])
         base(ws,heading+' 班结收款明细',width,13)
@@ -89,13 +102,33 @@ def write_main_sheets(document, identifier, model, workbook, shift_input):
         ws.merge_cells('D2:R2')
         for row,values in enumerate(block['rows'],4):
             for col,descriptor in enumerate(values,1):put(ws,f'{get_column_letter(col)}{row}',descriptor)
+        bonus=bound(data,'report','recharge_bonus_total')
+        if 'recharge_bonus_total' not in data:
+            bonus['value']=view['settlement']['metrics']['recharge_bonus']['value']
+            bonus['pending']=bonus['value'] is None
+        bonus.update(format='money',source='当日送出的充值赠金；不计本金、实收或资金流入')
+        put(ws,'H5',bonus)
+        ws._report_cells['J5']['detail_action']='refunds'
+        ws._report_rows[5]={'group':'_refunds','label':'充值退款明细'}
+        for row,field in enumerate(('payment_fuel_note','payment_recharge_note','payment_non_oil_note'),4):
+            note=bound(data,'report',field)
+            note.update(placeholder='备注（选填）',source='本行业务备注；选填',pending=False)
+            put(ws,f'T{row}',note)
+        returned=bound(data,'report','return_oil_amount')
+        returned.update(format='money',source='凭证列明的回罐金额；与回罐升数分开，不计实收或优惠')
+        put(ws,'R4',returned)
         for col,descriptor in enumerate(block['total_row'],1):put(ws,f'{get_column_letter(col)}8',descriptor)
-        ws['A7']='充值赠金'
-        for col,identifier in enumerate(block.get('channel_ids',[]),1):
-            if identifier:put(ws,f'{get_column_letter(col)}7',bound(data,'settlements','recharge_bonus',channel_id=identifier))
+        from .confirmed_report_models import numeric
+        if any(numeric(r.get('recharge_bonus')) not in (None,0) for r in data.get('settlements',[])):
+            ws['A7']='返利分项（已有）'
+            for col,identifier in enumerate(block.get('channel_ids',[]),1):
+                if identifier:put(ws,f'{get_column_letter(col)}7',bound(data,'settlements','recharge_bonus',channel_id=identifier))
         # Compact evidence is part of the printed report notes, with the same cells
         # in the browser. It is not a second financial entry form.
-        ws.merge_cells('A9:O11');put(ws,'A9',bound(data,'report','payment_note'))
+        ws.merge_cells('A9:O11')
+        note=bound(data,'report','payment_note')
+        note.update(placeholder='备注（选填）：回罐原因、电汇说明等', source='客户原表备注区；选填，不影响生成', pending=False)
+        put(ws,'A9',note)
         ws['T9']='交接班时间：'+shift_input['business_date']+' '+str(shift_input.get('business_day_boundary') or '08:00')+'起'
         ws.merge_cells('A12:C12');ws['A12']='优惠凭证来源'
         ws.merge_cells(start_row=12,start_column=4,end_row=12,end_column=width)
@@ -112,7 +145,27 @@ def write_main_sheets(document, identifier, model, workbook, shift_input):
             for col,label in enumerate(('凭证来源','凭证编号','核对范围编号','明细／汇总','优惠分类','优惠金额'),1):ws.cell(14,col,label)
         ws._report_rows[13]={'group':'discount_evidence','label':'优惠凭证'}
         ws.print_area=f'A1:{get_column_letter(width)}{14+len(data["discount_evidence"]) if data.get("discount_evidence") else 13}'
-        return [ws]
+        refunds=view.get('report_refund_rows') or []
+        if not refunds:
+            return [ws]
+        detail=document.create_sheet('充值卡退款明细')
+        base(detail,heading+' 充值卡退款明细',7,3+len(refunds))
+        detail._report_reference=view.get('preview_reference',False)
+        fields=('original_order_no','refunded_at','channel_id','amount','source_event_id','source','manually_confirmed')
+        for col,label in enumerate(('原充值订单号','实际退款时间','实际退款渠道','退款金额','退款流水号（无编号可留空）','凭证说明','逐笔核对'),1):detail.cell(2,col,label)
+        for i,record in enumerate(refunds):
+            for col,field in enumerate(fields,1):
+                descriptor=bound({'_refunds':refunds,'confirmed':record.get('status')=='confirmed'},'_refunds',field,index=i)
+                put(detail,f'{get_column_letter(col)}{i+3}',descriptor)
+                if field=='channel_id':
+                    detail.cell(i+3,col).value=next((c['label'] for c in view['channels'] if c['channel_id']==record.get(field)),None)
+                if field=='manually_confirmed':
+                    detail.cell(i+3,col).value='已逐笔核对' if record.get(field) in (True,'true') else '待核对'
+            detail._report_rows[i+3]={'group':'_refunds','index':i,'label':'充值退款明细'}
+        detail.merge_cells(start_row=3+len(refunds),start_column=1,end_row=3+len(refunds),end_column=7)
+        detail.cell(3+len(refunds),1,'按实际退款业务日扣减资金；资料不全可保存草稿，核对完整后才计入退款合计。')
+        detail.page_setup.fitToHeight=0
+        return [ws,detail]
     from .handover_layout import write_customer_handover
     layout=write_customer_handover(document,workbook,shift_input)
     capacity=layout['total_row']-19

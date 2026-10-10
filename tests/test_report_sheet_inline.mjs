@@ -2,6 +2,11 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
 import vm from 'node:vm';
+import { compile } from 'vue';
+import { ReportSheet } from '../frontend/report-sheet.js';
+test('report worksheet template compiles in the production Vue compiler',()=>{
+ assert.equal(typeof compile(ReportSheet.template,{onError:e=>{throw e;}}),'function');
+});
 const scope={crypto:{randomUUID:()=> 'unique-row'},JSON};
 vm.createContext(scope);
 vm.runInContext(fs.readFileSync('frontend/report-fact-entry.js','utf8').replaceAll('export const ','const ')+'\nglobalThis.methods=reportFactMethods;',scope);

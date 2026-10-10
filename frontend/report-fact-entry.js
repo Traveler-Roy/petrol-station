@@ -5,7 +5,7 @@ export const reportFactMethods = {
     if (this.actionBusy || this.externalBusy || this.readOnly || !this.baseline) return false;
     const {group, field} = target;
     const raw = String(value ?? '').trim();
-    const numeric = !['oil','source','evidence_key','group_key','scope','kind','discount_source','payment_note'].includes(field);
+    const numeric = group==='_refunds' ? field==='amount' : !['oil','source','evidence_key','group_key','scope','kind','discount_source','payment_note','payment_fuel_note','payment_recharge_note','payment_non_oil_note'].includes(field);
     if (numeric && raw && (!/^\d+(\.\d{1,12})?$/.test(raw) || raw.split('.')[0].replace(/^0+/, '').length > 13)) {
       this.error='请输入非负数字，最多12位小数；差额不能填写为优惠。';return false;
     }
@@ -34,12 +34,20 @@ export const reportFactMethods = {
     next[group] ||= [];
     if(remove){
       const row=next[group][action.index];if(!row)return;
-      if(row.report_row_id)for(const key of ['pumps','price_tiers'])next[key]=next[key].filter(item=>item.report_row_id!==row.report_row_id);
+      if(group==='_refunds'&&row.event_key){this.error='已保存退款请修订原记录，不能直接删除资金流水。';return;}
+      if(row.report_row_id&&group!=='_refunds')for(const key of ['pumps','price_tiers'])next[key]=next[key].filter(item=>item.report_row_id!==row.report_row_id);
       else next[group].splice(action.index,1);
     } else if(group==='price_tiers'){
       const id='row-'+crypto.randomUUID();added={group,report_row_id:id};const oil=next.price_tiers[action.index]?.oil||'92#';
-      next.pumps.push({oil,report_row_id:id,gross_liters:'',returned_liters:''});
-      next.price_tiers.splice((action.index??next.price_tiers.length-1)+1,0,{oil,report_row_id:id,unit_price:'',net_liters:''});
+      if(action.quantityOnly){
+        next.price_tiers.splice((action.index??next.price_tiers.length-1)+1,0,{oil,report_tier_id:id,unit_price:'',net_liters:''});
+      }else{
+        next.pumps.push({oil,report_row_id:id,gross_liters:'',returned_liters:''});
+        next.price_tiers.splice((action.index??next.price_tiers.length-1)+1,0,{oil,report_row_id:id,unit_price:'',net_liters:''});
+      }
+    } else if(group==='_refunds'){
+      const id='refund-'+crypto.randomUUID();added={group,report_row_id:id,field:'amount'};
+      next[group].push({report_row_id:id,event_key:'',revision:0,original_order_no:'',refunded_at:'',channel_id:'',amount:'',source:'',source_event_id:'',manually_confirmed:false});
     } else if(group==='discount_evidence')next[group].push({source:'',evidence_key:'',group_key:'',scope:'detail',kind:'',amount:''});
     else if(group==='pumps')next[group].push({oil:'92#',gross_liters:'',returned_liters:''});
     this.document=next;return added;
