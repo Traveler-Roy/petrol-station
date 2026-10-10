@@ -27,6 +27,8 @@ def test_downloads_contain_only_customer_sheets_without_comment_markers(station)
             assert ws['B19'].font.sz>=12
             assert ws.row_dimensions[19].height>=24
             assert ws.sheet_view.zoomScale==125
+            assert ws.column_dimensions['C'].width>=14
+            assert ws.column_dimensions['D'].width>=14
         wb.close()
 
 

@@ -4,6 +4,7 @@ from copy import copy
 from openpyxl.cell.cell import MergedCell
 from openpyxl.worksheet.pagebreak import Break
 from openpyxl.worksheet.page import PageMargins
+from openpyxl.utils import get_column_letter
 
 
 def readable_sheet(ws, identifier):
@@ -16,6 +17,11 @@ def readable_sheet(ws, identifier):
     if handover:
         ws.page_setup.orientation = 'landscape'
         ws.print_title_rows = '1:3'
+        # Meter readings need room for 6 integer digits and decimals at 12 pt.
+        # Increasing font size without matching column width clips those values.
+        for col in range(1, 14):
+            dimension = ws.column_dimensions[get_column_letter(col)]
+            dimension.width = max(dimension.width or 13, 10 if col == 1 else 14)
     for row in ws:
         for cell in row:
             if isinstance(cell, MergedCell):
