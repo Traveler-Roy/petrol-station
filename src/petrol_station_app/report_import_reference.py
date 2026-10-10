@@ -24,11 +24,13 @@ def imported_reference(repo, day_id, channels):
         'SELECT order_type,payload_json FROM order_records WHERE business_day_id=? ORDER BY id', (day_id,))]
     volumes, receivables, tiers, receipts, invalid = {}, {}, {}, {}, set()
     bonus_values = []
+    store_due = []
     with localcontext() as ctx:
         ctx.prec = 50
         for kind, order in orders:
             status = str(order.get('订单状态') or '')
             effective = is_effective_fuel_payload(order) if kind == 'fuel' else status == '已支付' or (status in REFUND_STATUSES and has_original_payment(order))
+            if kind == 'store' and (not status or status in ('已取货','已完成') and has_original_payment(order)): effective = True
             if not effective:
                 continue
             if kind == 'fuel':
@@ -40,6 +42,7 @@ def imported_reference(repo, day_id, channels):
                 else: invalid.add(('due', oil))
                 if price is not None and quantity is not None:
                     tiers[(oil, price)] = tiers.get((oil, price), Decimal(0)) + quantity
+            if kind == 'store': store_due.append(number(order.get('应付金额')))
             if kind == 'recharge':
                 bonus_values.append(number(order.get('优惠金额')))
             channel_order = order
@@ -127,7 +130,7 @@ def imported_reference(repo, day_id, channels):
             with localcontext() as context:
                 context.prec=50
                 tier['net_liters']=str(gross-returned) if gross is not None and returned is not None and gross>=returned else None
-    return data, {'volumes':{oil:str(value) for oil,value in volumes.items() if ('volume',oil) not in invalid},
+    return data, {'non_oil_receivable':str(sum(store_due,Decimal(0))) if store_due and all(v is not None for v in store_due) else None, 'volumes':{oil:str(value) for oil,value in volumes.items() if ('volume',oil) not in invalid},
                   'receivable':str(sum(receivables.values(),Decimal(0))) if receivables and not any(k[0]=='due' for k in invalid) else None}
 
 

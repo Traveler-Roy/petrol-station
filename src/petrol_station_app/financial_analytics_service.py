@@ -11,6 +11,7 @@ from .database import begin_read, borrow_transaction, connect
 from .financial_fact_service import FinancialFactService
 from .financial_rules import TARGET_FINANCIAL_RULE_VERSION
 from .confirmed_report_models import total, difference
+from .financial_display import available_view, available_total
 
 
 FIELDS = {'fuel_paid_amount': 'fuel_settlement', 'fuel_gross_amount': 'fuel_receivable',
@@ -73,7 +74,7 @@ class FinancialAnalyticsService:
             repository = FinancialFactRepository(connection)
             days.update(repository.financial_days(station, cutoff))
             service = FinancialFactService(lambda: borrow_transaction(connection))
-            views = {day: service.view(station, day) for day in sorted(days) if day <= cutoff}
+            views = {day: available_view(service.view(station, day)) for day in sorted(days) if day <= cutoff}
             current = payload.get('current_business_date')
             payment_counts = {}
             if current in views:
@@ -98,7 +99,7 @@ class FinancialAnalyticsService:
             unavailable = [view['business_date'] for view in selected if not view['settlement']['can_generate']]
             result = dict(base or {})
             for key, metric_key in FIELDS.items():
-                result[key] = total(view['settlement']['metrics'][metric_key]['value'] for view in selected) if not missing_days else None
+                result[key] = available_total(selected, metric_key)
             result['average_ticket'] = divide(result['fuel_paid_amount'], result.get('fuel_order_count'))
             result['average_volume_per_order'] = divide(result['volume_liters'], result.get('fuel_order_count'))
             result['average_paid_per_business_day'] = divide(result['paid_amount'], len(expected_days))
@@ -109,7 +110,7 @@ class FinancialAnalyticsService:
                 'sources': {view['business_date']: {'financial_revision': view['revision'], 'source_revision': view['source_revision']}
                             for view in selected}, 'expected_days': expected_days}
             result['metrics'] = {key: {'value': result[key], 'missing': result[key] is None,
-                'status': 'confirmed' if result[key] is not None else 'missing', 'source': '确认财务服务'} for key in FIELDS}
+                'status': 'missing' if result[key] is None else 'confirmed' if result['completeness']['complete'] else 'reference', 'source': '已有资料小计；缺日和未核对状态见完整性提示'} for key in FIELDS}
             return result
         current = payload.get('current_business_date')
         payload['current_day_summary'] = aggregate([current] if current else [], payload.get('current_day_summary'))
@@ -143,10 +144,10 @@ class FinancialAnalyticsService:
                  'paid_amount': None, 'orders': counts.get(oil), 'source': '确认泵码净量；渠道结算不分摊到油品'}
                 for oil, values in view['settlement']['oil_metrics'].items()],
                 'payment': [{'channel_id': channel['channel_id'], 'name': channel['label'],
-                             'paid_amount': total(values[field]['value'] for field in ('fuel_sales', 'non_oil_sales')) if values else None,
+                             'paid_amount': total(values[field]['value'] for field in ('fuel_sales', 'non_oil_sales') if values[field]['value'] is not None) if values else None,
                              'orders': payment_counts.get(channel['channel_id'], 0),
                              'orders_source': '有效油品与非油品原订单笔数，按确认时绑定的稳定渠道编号；缺历史映射归其他／待核对；不含充值和独立退款事件',
-                             'source': '确认渠道销售结算，不含充值与退款'}
+                             'source': '已填渠道销售小计，不含充值与退款；缺项见完整性提示'}
                             for channel in view['channels']
                             for values in [view['settlement']['channel_metrics'].get(channel['channel_id'])]
                             if values or payment_counts.get(channel['channel_id'])]}

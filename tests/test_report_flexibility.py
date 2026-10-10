@@ -1,0 +1,102 @@
+from decimal import Decimal
+from datetime import datetime
+from pathlib import Path
+from openpyxl import load_workbook
+from petrol_station_app.business_day_application_service import BusinessDayApplicationService
+from petrol_station_app.financial_fact_service import FinancialFactService
+from petrol_station_app.report_application_service import ReportApplicationService
+from petrol_station_app.financial_display import available_view
+from test_financial_fact_service import station, data
+
+
+def cells(sheet):
+    return {c['address']: c for row in sheet['rows'] for c in row['cells']}
+
+
+def test_incomplete_saved_data_can_generate_without_claiming_confirmation(station):
+    facts=data();facts['confirmed']=False
+    facts['settlements'][0]['non_oil_sales']=None
+    FinancialFactService().save(station,'2026-09-30',facts,0,'报表原格保存')
+    preview=BusinessDayApplicationService().report_preview(station,'2026-09-30')
+    result=ReportApplicationService().generate(station,'2026-09-30','formal',{},None)
+    assert result['mode']=='preview' and result['warnings']
+    assert not FinancialFactService().view(station,'2026-09-30')['data']['confirmed']
+    for file in result['files']:
+        key={'sales_daily':'sales','payment_detail':'payment','shift_handover':'handover'}[file['type']]
+        book=load_workbook(Path(file['path']),data_only=True)
+        for sheet in preview['printable_sheets'][key]:
+            for address,cell in cells(sheet).items():
+                value=book[sheet['name']][address].value
+                if isinstance(value,datetime): value=value.strftime('%Y年%m月%d日')
+                if isinstance(value,(int,float)) and cell['value'] is not None:
+                    assert abs(Decimal(str(value))-Decimal(str(cell['value'])))<Decimal('0.000001')
+                else: assert value==cell['value'],(sheet['name'],address)
+            assert '资料未完整' in book[sheet['name']].oddFooter.right.text
+        book.close()
+
+
+def test_handover_includes_four_readonly_amount_columns_and_recalculates(station):
+    facts=data();facts['confirmed']=False
+    facts['price_tiers'][0]['report_channels']={'cash':'1','member':'2','bank':'3','third_party':'4'}
+    facts['price_tiers'][0]['unit_price']='7.125'
+    preview=BusinessDayApplicationService().report_preview(station,'2026-09-30',draft=facts)
+    sheet=preview['printable_sheets']['handover'][0];c=cells(sheet)
+    assert len(sheet['widths'])==13
+    for address,value in [('J19','7.13'),('K19','21.38'),('L19','28.50'),('M19','14.25')]:
+        assert Decimal(str(c[address]['value']))==Decimal(value)
+        assert 'fact_target' not in c[address]['descriptor']
+    facts['price_tiers'][0]['report_channels']['member']='4'
+    c=cells(BusinessDayApplicationService().report_preview(station,'2026-09-30',draft=facts)['printable_sheets']['handover'][0])
+    assert Decimal(str(c['M19']['value']))==Decimal('28.50')
+
+
+def test_dashboard_shows_available_reference_without_confirmation(station):
+    facts=data();facts['confirmed']=False;facts['settlements'][0]['non_oil_sales']=None
+    FinancialFactService().save(station,'2026-09-30',facts,0,'报表原格保存')
+    original=FinancialFactService().view(station,'2026-09-30')
+    view=available_view(original)
+    assert Decimal(view['settlement']['metrics']['fuel_settlement']['value'])==100
+    assert view['settlement']['metrics']['fuel_settlement']['status']=='reference'
+    assert not view['settlement']['can_generate']
+    assert original['settlement']['metrics']['fuel_settlement']['value'] is None
+
+
+def test_cumulative_anchor_and_receivables_survive_save_and_keep_cash_separate(station):
+    service=FinancialFactService()
+    facts=data();facts.update(cumulative_before_92='242.3317125',payment_non_oil_receivable='891.70')
+    saved=service.save(station,'2026-09-30',facts,0,'报表原格保存')
+    preview=BusinessDayApplicationService().report_preview(station,'2026-09-30')
+    summary=cells(preview['printable_sheets']['sales'][0]);quick=cells(preview['printable_sheets']['sales'][1])
+    # 10 litres × effective density; cumulative preserves original precision.
+    density=Decimal(str(preview['sales']['meta']['density_by_oil']['92#']))
+    expected=Decimal('242.3317125')+10*density/1000
+    assert Decimal(str(summary['G3']['value']))==expected
+    assert Decimal(str(quick['H3']['value']))==expected
+    assert quick['H3']['display']==f'{expected:.2f}'
+    payment=cells(preview['printable_sheets']['payment'][0])
+    assert Decimal(str(payment['C5']['value']))==120
+    assert Decimal(str(payment['P5']['value']))==120
+    assert Decimal(str(payment['C6']['value']))==Decimal('891.7')
+    assert Decimal(str(payment['C8']['value']))==Decimal('1111.7')
+    assert 'fact_target' not in payment['C4']['descriptor']
+    assert 'fact_target' not in payment['C8']['descriptor']
+    assert payment['C5']['descriptor']['fact_target']['field']=='payment_recharge_receivable'
+    assert saved['settlement']['metrics']['recharge_principal']['value']=='100.00'
+    facts['payment_recharge_receivable']='121'
+    service.save(station,'2026-09-30',facts,saved['revision'],'报表原格保存')
+    changed=cells(BusinessDayApplicationService().report_preview(station,'2026-09-30')['printable_sheets']['payment'][0])
+    assert Decimal(str(changed['C5']['value']))==121
+    assert Decimal(str(changed['Q5']['value']))==1
+    assert Decimal(str(changed['P5']['value']))==120
+
+
+def test_cumulative_requires_baseline_and_contiguous_history(station):
+    service=FinancialFactService();facts=data()
+    service.save(station,'2026-09-29',facts,0,'原格保存')
+    assert cells(BusinessDayApplicationService().report_preview(station,'2026-09-29')['printable_sheets']['sales'][0])['G3']['value'] is None
+    facts['cumulative_before_92']='200'
+    service.save(station,'2026-09-29',facts,1,'补录累计')
+    service.save(station,'2026-09-30',data(),0,'原格保存')
+    preview=BusinessDayApplicationService().report_preview(station,'2026-09-30')
+    density=Decimal(str(preview['sales']['meta']['density_by_oil']['92#']))
+    assert Decimal(str(cells(preview['printable_sheets']['sales'][0])['G3']['value']))==200+20*density/1000

@@ -78,7 +78,7 @@ def write_main_sheets(document, identifier, model, workbook, shift_input):
     if identifier=='sales_daily':
         ws=document.create_sheet('销售快报',0)
         rows=model['summary_block']['rows'];end=4+len(rows)
-        base(ws,heading+' 销售日报',7,end)
+        base(ws,heading+' 销售日报',7,end+len(rows)+2)
         ws._report_reference = view.get('preview_reference', False)
         for col,label in enumerate(('品名','销量（升数）','销量（吨）','前日销量','增减情况','车流量（辆）','累计数量'),1):ws.cell(2,col,label)
         for row,values in enumerate(rows+[model['summary_block']['total_row']],3):
@@ -90,6 +90,20 @@ def write_main_sheets(document, identifier, model, workbook, shift_input):
                 count=bound(data,'report',field)
                 count.update(value=values[5]['value'],format='count',source='该油品当日车流量；与快报明细共用')
                 put(ws,f'F{row}',count)
+        ws.cell(end+2,1,'累计基数补录')
+        ws.cell(end+2,2,'截至前日累计吨数/T')
+        ws.cell(end+2,3,'今日吨数/T')
+        ws.cell(end+2,4,'截至今日累计吨数/T')
+        for offset,values in enumerate(rows,end+3):
+            oil=values[0]['value'];ws.cell(offset,1,oil)
+            field={'92#':'cumulative_before_92','95#':'cumulative_before_95','0#':'cumulative_before_0'}.get(oil)
+            if field:
+                anchor=bound(data,'report',field)
+                if field not in data:anchor['value']=(shift_input.get('confirmed_sales_history') or {}).get('cumulative_before_tons_by_oil',{}).get(oil)
+                anchor.update(format='tons',source='截至前日的累计吨数；可原格补录，今日累计自动相加；无需填每日历史')
+                put(ws,f'B{offset}',anchor)
+            put(ws,f'C{offset}',values[2]);put(ws,f'D{offset}',values[6])
+        ws.print_area=f'A1:G{end+2+len(rows)}'
         from .sales_quick_sheet import write_quick_sheet
         return [ws,write_quick_sheet(document,model,shift_input,data)]
     if identifier=='payment_detail':
@@ -104,9 +118,9 @@ def write_main_sheets(document, identifier, model, workbook, shift_input):
             for col,descriptor in enumerate(values,1):put(ws,f'{get_column_letter(col)}{row}',descriptor)
         bonus=bound(data,'report','recharge_bonus_total')
         if 'recharge_bonus_total' not in data:
-            bonus['value']=view['settlement']['metrics']['recharge_bonus']['value']
+            bonus['value']=block['rows'][1][7]['value']
             bonus['pending']=bonus['value'] is None
-        bonus.update(format='money',source='当日送出的充值赠金；不计本金、实收或资金流入')
+        bonus.update(format='money',source='当日充值赠金；本表充值合计含赠金，资金看板本金和资金流入不含赠金')
         put(ws,'H5',bonus)
         ws._report_cells['J5']['detail_action']='refunds'
         ws._report_rows[5]={'group':'_refunds','label':'充值退款明细'}
@@ -118,6 +132,7 @@ def write_main_sheets(document, identifier, model, workbook, shift_input):
         returned.update(format='money',source='凭证列明的回罐金额；与回罐升数分开，不计实收或优惠')
         put(ws,'R4',returned)
         for col,descriptor in enumerate(block['total_row'],1):put(ws,f'{get_column_letter(col)}8',descriptor)
+        put(ws,'R8',{k:v for k,v in returned.items() if k!='fact_target'})
         from .confirmed_report_models import numeric
         if any(numeric(r.get('recharge_bonus')) not in (None,0) for r in data.get('settlements',[])):
             ws['A7']='返利分项（已有）'
@@ -178,7 +193,7 @@ def write_main_sheets(document, identifier, model, workbook, shift_input):
     needed=max(1,(len(tiers)+capacity-1)//capacity)
     while len(sheets)<needed:
         ws=document.copy_worksheet(sheets[0]);ws.title=f'油交接班续页{len(sheets)+1}'
-        ws.print_area=f"A1:J{layout['signature_row']+1}"
+        ws.print_area=f"A1:M{layout['signature_row']+1}"
         ws.oddFooter.right.text=sheets[0].oddFooter.right.text
         sheets.append(ws)
     for page,ws in enumerate(sheets):
@@ -215,12 +230,14 @@ def write_main_sheets(document, identifier, model, workbook, shift_input):
                 put(ws,f'D{row}',bound(data,'price_tiers','net_liters',index=index))
             for col,key in (('E','cash'),('F','member'),('G','bank'),('H','third_party')):
                 put(ws,f'{col}{row}',bound(data,'price_tiers','report_channels.'+key,index=index))
-            cash=(tier.get('report_channels') or {}).get('cash');price=tier.get('unit_price')
             from .confirmed_report_models import numeric
-            with localcontext() as context:
-                context.prec=50
-                amount = (numeric(cash)*numeric(price)).quantize(Decimal('.01'),rounding=ROUND_HALF_UP) if numeric(cash) is not None and numeric(price) is not None else None
-            put(ws,f'J{row}',cell(str(amount) if amount is not None else None,format='money',source='本行现金升数×单价；不是全部实收'))
+            price=numeric(tier.get('unit_price'))
+            for col,key,label in (('J','cash','现金'),('K','bank','银行卡'),('L','third_party','第三方'),('M','member','IC卡')):
+                volume=numeric((tier.get('report_channels') or {}).get(key))
+                with localcontext() as context:
+                    context.prec=50
+                    amount=(volume*price).quantize(Decimal('.01'),rounding=ROUND_HALF_UP) if volume is not None and price is not None else None
+                put(ws,f'{col}{row}',cell(str(amount) if amount is not None else None,format='money',source=f'本行{label}升数×单价；分类计算金额，不替代实际收款'))
             ws._report_rows[row]={'group':'price_tiers','index':index,'label':'油品单价行'}
         if not tiers and page==0:ws._report_rows[19]={'group':'price_tiers','index':-1,'label':'油品单价行'}
         for col,key in (('B','gross_liters'),('C','returned_liters')):
@@ -229,17 +246,17 @@ def write_main_sheets(document, identifier, model, workbook, shift_input):
             put(ws,f"{col}{layout['total_row']}",cell(total(r.get(key) for r in (pumps if len(sheets)==1 else page_pumps)),format='volume',source='本页走字与回罐合计'))
         page_net=cell(total(t.get('net_liters') for t in tiers[page*capacity:(page+1)*capacity]),format='volume',source='本页净量合计')
         put(ws,f"D{layout['total_row']}",metric(view,'net_liters') if len(sheets)==1 else page_net)
-        for col in ('E','F','G','H','J'):
+        for col in ('E','F','G','H','J','K','L','M'):
             from .confirmed_report_models import total
             vals=[ws[f'{col}{r}'].value for r in range(19,19+len(tiers[page*capacity:(page+1)*capacity]))]
-            put(ws,f"{col}{layout['total_row']}",cell(total(vals),format='money' if col=='J' else 'volume',source='本页分类合计；缺项不补零'))
+            put(ws,f"{col}{layout['total_row']}",cell(total(vals),format='money' if col in ('J','K','L','M') else 'volume',source='本页分类合计；缺项不补零'))
         # Preserve unlinked previously saved pump inputs, including duplicate oils.
         unlinked=[(i,r) for i,r in enumerate(pumps) if not r.get('report_row_id')]
         if unlinked and page==0:
             for offset,(index,pump) in enumerate(unlinked,47):
                 for col,field in (('A','oil'),('B','gross_liters'),('C','returned_liters')):put(ws,f'{col}{offset}',bound(data,'pumps',field,index=index))
                 ws._report_rows[offset]={'group':'pumps','index':index,'label':'原有走字记录'}
-            ws.print_area=f'A1:J{46+len(unlinked)}'
+            ws.print_area=f'A1:M{46+len(unlinked)}'
     return sheets
 
 

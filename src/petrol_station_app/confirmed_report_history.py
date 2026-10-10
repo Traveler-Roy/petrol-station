@@ -23,6 +23,8 @@ def confirmed_sales_history(station, business_date):
                     settings_service.configuration_snapshot_for_station(station, day + ' 12:00:00')['settings'])
                    for day in days]
     cumulative, previous = {}, {}
+    cumulative_before = {}
+    last_day = {}
     previous_tiers = []
     missing_days, missing_oils = [], set()
     if days:
@@ -49,16 +51,29 @@ def confirmed_sales_history(station, business_date):
             if value is None or oil not in density:
                 missing_oils.add(oil)
                 continue
+            field={'92#':'cumulative_before_92','95#':'cumulative_before_95','0#':'cumulative_before_0'}.get(oil)
+            anchor=view['data'].get(field)
+            prior=(date.fromisoformat(day)-timedelta(days=1)).isoformat()
+            if field in view['data']:
+                cumulative[oil]=Decimal(anchor) if anchor is not None else None
+            elif last_day.get(oil) != prior:
+                cumulative[oil]=None
+            if day == business_date: cumulative_before[oil]=cumulative.get(oil)
             with localcontext() as context:
                 context.prec = 50
-                cumulative[oil] = cumulative.get(oil, Decimal(0)) + Decimal(value) * Decimal(str(density[oil])) / Decimal(1000)
+                if cumulative.get(oil) is not None:
+                    cumulative[oil] += Decimal(value) * Decimal(str(density[oil])) / Decimal(1000)
+            last_day[oil]=day
+    for oil,last in last_day.items():
+        if last == previous_date: cumulative_before[oil]=cumulative.get(oil)
     incomplete = bool(missing_days)
     oils = set(cumulative) | missing_oils
     return {
         'history_available': bool(days), 'history_incomplete': incomplete or bool(missing_oils),
         'previous_by_oil': previous,
+        'cumulative_before_tons_by_oil': {oil:format(value,'f') if value is not None else None for oil,value in cumulative_before.items()},
         'previous_price_tiers': previous_tiers,
-        'cumulative_tons_by_oil': {oil: None if incomplete or oil in missing_oils else format(cumulative[oil], 'f') for oil in oils},
+        'cumulative_tons_by_oil': {oil: None if oil in missing_oils or cumulative.get(oil) is None else format(cumulative[oil], 'f') for oil in oils},
         'unavailable_days': sorted(set(missing_days)), 'unavailable_oils': sorted(missing_oils),
-        'cutoff': business_date, 'source': '已确认泵码净量；累计自本地首个业务日至所选日期，按各日有效密度折吨',
+        'cutoff': business_date, 'source': '已确认泵码净量；累计从人工补录基数连续结转，按各日有效密度折吨；缺基数或断日留空',
     }

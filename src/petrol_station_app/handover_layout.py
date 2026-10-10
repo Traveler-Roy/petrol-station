@@ -1,7 +1,7 @@
 """Customer handover page: fixed signature slots, independent financial annexes."""
 from __future__ import annotations
 
-from copy import deepcopy
+from copy import deepcopy, copy
 from datetime import date
 from pathlib import Path
 from math import ceil
@@ -94,8 +94,9 @@ def write_customer_handover(document, workbook, shift_input):
             values=[item['oil'],item['walk_volume'],item['returned'],item['net_volume']]
             values += [item['channels'][key]['volume'] for key in ['现金','IC卡','银行卡','第三方']]
             values += [item['unit_price'],round(item['channels']['现金']['volume']*item['unit_price'],2)]
+            values += [round(item['channels'][key]['volume']*item['unit_price'],2) for key in ('银行卡','第三方','IC卡')]
             for c,value in enumerate(values,1):ws.cell(r,c,value)
-        for c in [2,3,4,5,6,7,8,10]:
+        for c in [2,3,4,5,6,7,8,10,11,12,13]:
             if page_rows:ws.cell(layout['total_row'],c,sum(ws.cell(r,c).value or 0 for r in range(19,19+len(page_rows))))
         ws.cell(17,10).comment=Comment('沿用客户原表：J列为现金升数×单价；整单及渠道结算见确认财务附表，不能作为全部销售金额。','系统')
         if not data['confirmed']:
@@ -105,7 +106,14 @@ def write_customer_handover(document, workbook, shift_input):
             for c,key in enumerate(keys,1):ws.cell(index,c,item.get(key))
         for col,label,key in [(1,'交班班长：','handover_leader'),(4,'接班班长：','takeover_leader'),(7,'收银员：','cashier'),(9,'记账员：','bookkeeper')]:
             ws.cell(layout['signature_row'],col,label+str(shift_input.get(key) or ''))
-        ws.print_area=f"A1:J{layout['signature_row']+1}"
+        # Original workbook has bank/third-party/member amount columns K:M.
+        # Preserve A:J gun, tank and signature positions while exposing them.
+        for col,label in ((10,'现金金额'),(11,'银行卡金额'),(12,'第三方金额'),(13,'IC卡金额')):
+            ws.cell(17,col,label)
+            ws.column_dimensions[get_column_letter(col)].width=15
+            for row in range(17,layout['total_row']+1):
+                ws.cell(row,col)._style=copy(ws.cell(row,10)._style)
+        ws.print_area=f"A1:M{layout['signature_row']+1}"
         ws.sheet_properties.pageSetUpPr.fitToPage=True
         ws.page_setup.orientation='portrait';ws.page_setup.paperSize=ws.PAPERSIZE_A4
         ws.page_setup.fitToWidth=1;ws.page_setup.fitToHeight=1

@@ -64,8 +64,9 @@ class ReportApplicationService:
             raise ReportApplicationError("当前请求缺少站点。", 422)
         readiness = FinancialFactService().readiness(station_name, business_date)
         report_mode = mode if mode in {"preview", "formal"} else "preview"
-        if report_mode == 'formal' and not readiness['can_generate']:
-            raise ReportApplicationError({'code':'report_not_ready', **readiness}, 409)
+        incomplete = not readiness['can_generate']
+        if report_mode == 'formal' and incomplete:
+            report_mode = 'preview'  # Generate saved partial data, without asserting confirmation.
         if expected_source_revision is not None and expected_source_revision != readiness['source_revision']:
             raise ReportApplicationError({'code':'report_source_changed', 'message':'报表来源已变化，请重新核对后生成。',
                                           'source_revision':readiness['source_revision']},409)
@@ -115,7 +116,7 @@ class ReportApplicationService:
             station_name=station_name,
             station_settings=station_settings,
         )
-        warnings: list[str] = []
+        warnings: list[str] = ['资料未完整：已按当前保存资料生成，空白保留，参考值待核对；不代表财务签字。'] if incomplete else []
         if report_mode == "formal" and GENERATED_FINANCIAL_RULE_VERSION != TARGET_FINANCIAL_RULE_VERSION and any(
             item.get("key") == "payment_review" and item.get("status") == "missing"
             for item in requirements

@@ -95,11 +95,11 @@ export const reportEntryFields = {
   discount:[{key:'discount_amount',label:'明确优惠金额/元',numeric:true},{key:'discount_source',label:'优惠来源'}],
 };
 export const reportFactTemplate = `<section v-if="reportInline" class="report-fact-entry" aria-label="表内补录与确认">
-  <p class="preview-cell-legend">黄色格点击修订；白底应收、合计、差额由系统计算。待录入表示缺失，0表示实际为零；参考资料须人工核对。撤销只影响本次未保存修改。</p>
+  <p class="preview-cell-legend">黄色格点击修订；油品应收、合计、差额由系统计算；充值和非油品应收可修订。空白保留未填状态，0表示实际为零；参考资料须人工核对。撤销只影响本次未保存修改。</p>
   <p v-if="error" role="alert">{{ error }}</p><p v-if="notice" role="status">{{ notice }}</p>
   <fieldset :disabled="actionBusy || externalBusy || readOnly || !baseline" class="report-confirmation">
     <label>资料来源<input v-model="document.source" placeholder="班报、挂牌记录、收款凭证" maxlength="500" /></label>
-    <label>本次补录或修订原因<input v-model="reason" placeholder="说明本次核对依据或修订原因" maxlength="500" /></label>
+
     <label><input type="checkbox" v-model="document.confirmed" />已对照凭证核对表内走字、回罐、单价和收款</label>
     <span>生成前保存并校验；不代表财务签字。</span>
   </fieldset>

@@ -9,8 +9,8 @@
           <ol id="workflow-steps" class="workflow-steps" aria-label="今日工作进度" :hidden="!today.workflowVisible || today.shiftDetailOpen"><WorkflowProgress /></ol>
           <section id="workflow-current-task" class="workflow-current-task" :hidden="!today.workflowVisible || today.shiftDetailOpen"><WorkflowTask /></section>
           <aside id="workflow-context" class="workflow-context" aria-label="已完成步骤摘要" :hidden="!today.workflowVisible || today.workflowStep !== 2"><h2>已导入的订单文件</h2><p>{{ today.orderFilename }}</p></aside>
-          <section id="today-dashboard-entry" class="today-dashboard-entry" :hidden="!today.dashboardEntryVisible || today.shiftDetailOpen">
-            <div><strong>经营资料可查看</strong><span>已确认财务作为经营指标；订单资料仅作参考，缺项保持待确认。</span></div>
+          <section id="today-dashboard-entry" class="today-dashboard-entry" :hidden="!today.dashboardEntryVisible">
+            <div><strong>经营资料可查看</strong><span>已有数据随时查看；未核对金额与不完整统计会单独提示。</span></div>
             <button class="primary-button" type="button" data-target-view="analytics" @click="runAction($event)">查看经营数据看板</button>
           </section>
           <section id="workflow-shift-detail" class="workflow-shift-detail" :hidden="!today.shiftDetailOpen">

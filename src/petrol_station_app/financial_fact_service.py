@@ -101,7 +101,7 @@ class FinancialFactService:
                     'count':len(pending_refunds)})
             source_revision = repo.source_revision()
             from .report_import_reference import imported_reference
-            reference_data, order_report_reference = (None, {}) if calculation_facts and calculation_facts.get('confirmed') else imported_reference(repo, day_id, channels)
+            reference_data, order_report_reference = imported_reference(repo, day_id, channels)
             report_confirmation = repo.report_confirmation(day_id)
             mutation_permissions = BusinessDatePolicy().permissions(day, connection=connection)
         refund_rows = draft['_refunds'] if draft is not None and '_refunds' in draft else [
@@ -122,7 +122,7 @@ class FinancialFactService:
         confirmation = view['report_confirmation']
         confirmation_missing = confirmation['has_report'] and confirmation['status'] != 'confirmed' and not confirmation['saved_confirmed']
         if confirmation_missing:
-            missing.append({'code':'shift_confirmation_missing','message':'原综合班报尚未核对确认，无法进入正式出报。'})
+            missing.append({'code':'shift_confirmation_missing','message':'原综合班报尚未核对确认；可先生成报表，后续继续核对。'})
         if enabled and view['data'] and view['source_binding_status']=='unbound':
             missing.append({'code':'financial_source_unbound','message':'旧确认资料缺少来源绑定，须核对并重新确认；不推造原确认时的来源。'})
         if not enabled:
@@ -132,7 +132,7 @@ class FinancialFactService:
                 'missing_items':missing,
                 'generated_financial_rule_version':GENERATED_FINANCIAL_RULE_VERSION,
                 'source_revision':view['source_revision'], 'financial_revision':view['revision'],
-                'message':('数据缺失，无法进入下一步骤' if any(item['code']!='financial_rule_not_enabled' for item in missing) else '' if enabled else '新版正式口径尚未启用；当前可查看参考预览。'),
+                'message':('资料尚未完整，可继续生成报表和查看数据看板' if any(item['code']!='financial_rule_not_enabled' for item in missing) else '' if enabled else '新版正式口径尚未启用；当前可查看参考预览。'),
                 'reference_label':('确认财务参考预览；不替代正式文件' if enabled else '确认财务参考预览；正式规则待验收启用'),
                 'sources':{'facts':view['revision'], 'refunds':{r['event_key']:r['revision'] for r in view['refunds']}}}
 

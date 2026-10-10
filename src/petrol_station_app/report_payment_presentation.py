@@ -1,0 +1,32 @@
+"""Customer payment sheet totals; principal/bonus remain separate in finance."""
+from .confirmed_report_models import cell, metric, visible_sum, difference
+
+
+def apply_customer_payment(model, view):
+    data=view.get('data') or {}
+    table=model['customer_block'];rows=table['rows'];headers=table['headers']
+    received=headers.index('实收金额')
+    bonus=metric(view,'recharge_bonus')
+    if bonus['value'] is None:
+        bonus=visible_sum([cell(**v['recharge_bonus'],format='money') for v in view['settlement']['channel_metrics'].values()],source='已填充值赠金分项小计')
+    rows[1][headers.index('充值返利')]=bonus
+    # Customer's recharge display includes the gift, not just cash principal.
+    rows[1][received]=visible_sum([rows[1][received],bonus],
+        source='本表按客户口径：充值本金＋充值返利；赠金不计资金看板实收')
+    for index,field in ((1,'payment_recharge_receivable'),(2,'payment_non_oil_receivable')):
+        reference=(rows[1][received] if index==1 else cell(
+            (view.get('order_report_reference') or {}).get('non_oil_receivable'),
+            format='money',status='reference',source='非油品有效订单应付金额参考'))
+        rows[index][2]={**reference,'fact_target':{'group':'report','field':field},
+            'source': '原格可修订；清空保留空白。'+reference.get('source','')}
+        if field in data:
+            rows[index][2]=cell(data[field],format='money',status='confirmed' if data.get('confirmed') else 'reference',
+                source='已保存人工应收金额；仅用于班结表，不改实际收款',fact_target={'group':'report','field':field})
+        rows[index][received+1]=cell(difference(rows[index][2]['value'],rows[index][received]['value']),
+            format='money',allow_negative=True,source='本行应收－本表实收；差额不自动归入优惠')
+    summed=[cell('合计'),rows[0][1]]
+    for col in range(2,len(headers)):
+        if headers[col]=='备注':summed.append(cell('本表含充值与返利；资金净流入另按实际本金、收款及退款计算'))
+        else:summed.append(visible_sum([row[col] for row in rows],source='本列油品、充值及非油品合计；空白不作为已确认零值'))
+    table['total_row']=summed
+    model['notes'].append('按用户确认：班结表充值应收/实收默认含本金与赠金，列合计包含三类业务；赠金仍不计资金净流入。充值、非油品应收可原格修订；油品应收及合计自动计算。')

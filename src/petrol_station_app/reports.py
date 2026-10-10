@@ -589,6 +589,10 @@ def confirmed_report_documents(workbook, shift_input, *, main_only=False, models
         formal = shift_input.get('report_mode') == 'formal'
         heading = f"{shift_input['business_date']} {shift_input['station_name']} {label}（确认事实·{'正式' if formal else '参考预览'}）"
         mains = write_main_sheets(document, identifier, model, workbook, shift_input)
+        if not shift_input['confirmed_financial']['settlement']['can_generate']:
+            for sheet in mains:
+                sheet.oddFooter.right.text = '资料未完整 · 参考值待核对'
+                sheet.oddFooter.right.size = 8
         documents[identifier] = (document, model, label, mains)
         if main_only:
             continue

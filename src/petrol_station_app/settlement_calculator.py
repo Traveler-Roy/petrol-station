@@ -82,6 +82,9 @@ def canonical_facts(data):
             result[field] = decimal_text(data.get(field), '快报车流量', optional=True)
             if result[field] is not None and Decimal(result[field]) != Decimal(result[field]).to_integral_value():
                 raise FinancialValidationError('快报车流量必须是非负整数。')
+    for field in ('cumulative_before_92','cumulative_before_95','cumulative_before_0','payment_recharge_receivable','payment_non_oil_receivable'):
+        if field in data:
+            result[field]=decimal_text(data.get(field), '报表基础金额或截至前日累计吨数', optional=True)
     result['discount_source'] = str(data.get('discount_source') or '').strip()
     if result['confirmed'] and result['discount_amount'] is not None and not result['discount_source']:
         raise FinancialValidationError('优惠金额必须有明确来源；不能将待核对余额归入优惠。')

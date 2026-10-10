@@ -63,7 +63,7 @@ def visible_sum(descriptors, *, source):
     if not items:
         return cell(None, format='money', source=source, status='not_applicable')
     known = [d['value'] for d in items if numeric(d.get('value')) is not None]
-    missing = sum(numeric(d.get('value')) is None for d in items)
+    missing = sum(1 if numeric(d.get('value')) is None else d.get('missing_count',0) if d.get('partial') else 0 for d in items)
     result = cell(total(known), format='money', source=source,
                   status='reference' if missing or any(d.get('status') == 'reference' for d in items) else None)
     if missing and known:
@@ -182,14 +182,19 @@ def build_confirmed_sales_model(workbook, shift_input):
         previous_rows=[r for r in data.get('price_tiers',[]) if r['oil']==oil]
         if any('report_previous_volume' in r for r in previous_rows):
             previous=total(r.get('report_previous_volume') for r in previous_rows)
-        cumulative = history.get('cumulative_tons_by_oil', {}).get(oil)
+        field={'92#':'cumulative_before_92','95#':'cumulative_before_95','0#':'cumulative_before_0'}.get(oil)
+        before=data.get(field) if field in data else history.get('cumulative_before_tons_by_oil',{}).get(oil)
+        with localcontext() as context:
+            context.prec=50
+            current_tons=numeric(volume)*numeric(density.get(oil))/Decimal(1000) if numeric(volume) is not None and numeric(density.get(oil)) is not None else None
+            cumulative=total([before,current_tons])
         status = 'reference' if view.get('preview_reference') else 'confirmed'
         rows.append([cell(oil), cell(volume, format='volume', status=status, source=facts.get('volume_source') or ('未确认表内试算' if view.get('preview_reference') else '确认泵码毛走字－确认回罐')),
                      cell(tons(volume, density.get(oil)), format='tons', status=status, source='确认净量×当日有效密度'),
                      cell(previous, format='volume', source='前一自然业务日确认泵码净量'),
                      cell(difference(volume, previous), format='volume', allow_negative=True),
                      cell(counts.get(oil), format='count', source='原消费订单计数，不分摊泵码'),
-                     cell(cumulative, format='tons', source=history.get('source', '')), cell('已确认泵码净量')])
+                     cell(cumulative, format='tons', source='截至前日累计吨数＋今日销量×当日密度÷1000；缺少累计基数时留空'), cell('已确认泵码净量')])
     total_row = [cell('合计'), metric(view, 'net_liters')]
     total_row += [cell(total(row[index]['value'] for row in rows), format=fmt)
                   for index, fmt in ((2, 'tons'), (3, 'volume'), (4, 'volume'))]
@@ -311,11 +316,13 @@ def build_confirmed_payment_model(workbook, shift_input):
         customer['headers'] = [customer['headers'][i] for i in order]
         customer['rows'] = [[row[i] for i in order] for row in customer['rows']]
         customer['total_row'] = [customer['total_row'][i] for i in order]
-    result['notes'].append('差额(优惠金额）仅列有凭证的明确优惠；待核对差额及全部实际退款在确认财务汇总单列。会员充值实收仅计本金；合计行按R3仅汇总油品和非油品销售结算，非资金流入合计。充值卡退款分类及回罐金额缺确认依据时留空。')
+    result['notes'].append('油品优惠仅列明确凭证金额；待核对差额单列，不能自动归入优惠。')
     result['meta']['channel_ids'] = [channel['channel_id'] for channel in channels]
     result['split_block']['channel_ids'] = [None] + result['meta']['channel_ids']
     result['customer_block']['channel_ids'] = [None] * 3 + [fixed_ids.get(label) if fixed_ids.get(label) in {c['channel_id'] for c in channels} else None for label in headers[3:15]] + [c['channel_id'] for c in extra] + [None] * 5
     if extra: result['customer_block']['channel_ids'] = [result['customer_block']['channel_ids'][i] for i in order]
+    from .report_payment_presentation import apply_customer_payment
+    apply_customer_payment(result,view)
     return result
 
 

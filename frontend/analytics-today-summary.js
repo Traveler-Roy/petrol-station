@@ -95,7 +95,7 @@ export const AnalyticsTodaySummary = {
     <section class="analytics-core-panel" aria-labelledby="analytics-current-day-title">
       <div class="analytics-section-heading">
         <div><span class="analytics-eyebrow">最新有订单业务日</span><h2 id="analytics-current-day-title"><span>{{ mode === 'ready' ? currentDate : '—' }}</span> 经营结果</h2></div>
-        <span>{{ mode === 'loading' ? '正在加载…' : (mode === 'error' ? '加载失败' : (hasBusinessDay ? '确认财务事实' : '暂无订单业务日')) }}</span>
+        <span>{{ mode === 'loading' ? '正在加载…' : (mode === 'error' ? '加载失败' : (hasBusinessDay ? (summary.completeness?.complete ? '已核对资料' : '已有资料 · 待核对') : '暂无订单业务日')) }}</span>
       </div>
       <div v-if="mode === 'ready' && hasBusinessDay" class="analytics-kpi-strip analytics-today-kpi-strip">
         <div v-for="metric in kpis" :key="metric[0]" class="analytics-kpi"><span>{{ metric[0] }}</span><strong>{{ metric[1] }}</strong></div>
@@ -103,7 +103,7 @@ export const AnalyticsTodaySummary = {
       <div v-else class="analytics-kpi-strip analytics-today-kpi-strip analytics-kpi-strip-placeholder" aria-hidden="true">
         <div v-for="index in 4" :key="index" class="analytics-kpi"><span>—</span><strong>—</strong></div>
       </div>
-      <p v-if="mode === 'ready' && summary.completeness?.complete === false" class="analytics-quality-missing">该业务日确认资料不完整；缺失指标保留空白，请到报表预览补齐。</p>
+      <p v-if="mode === 'ready' && summary.completeness?.complete === false" class="analytics-quality-missing">资料尚未完整：以下为已有数据小计／参考值，空白未计入；可继续查看并随时补录。</p>
       <div v-if="mode === 'ready' && efficiencyMetrics.length" class="analytics-efficiency-grid">
         <div v-for="metric in efficiencyMetrics" :key="metric[0]" class="analytics-efficiency-item"><span>{{ metric[0] }}</span><strong>{{ metric[1] }}</strong></div>
       </div>

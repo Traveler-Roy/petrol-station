@@ -64,7 +64,7 @@ export const ReportSheet = {
     text(cell){
       const d=cell.descriptor||{};
       if(cell.value==null&&d.placeholder)return d.placeholder;
-      if(d.pending&&cell.value==null)return d.fact_target?'待录入':'待计算';
+      if(d.pending&&cell.value==null)return '';
       if(cell.value==null)return '';
       return cell.display ?? String(cell.value);
     },

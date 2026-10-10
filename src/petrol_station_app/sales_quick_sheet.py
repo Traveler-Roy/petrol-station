@@ -51,13 +51,13 @@ def write_quick_sheet(document, model, shift_input, data):
         put(ws,f'G{start}',count)
     if tiers:
         if len(tiers)>1:ws.merge_cells(start_row=3,start_column=8,end_row=end-1,end_column=8)
-        put(ws,'H3',model['summary_block']['total_row'][6])
+        put(ws,'H3',{**model['summary_block']['total_row'][6],'format':'money'})
     ws.cell(end,1,'合计')
     for col,fmt in (('C','volume'),('D','tons'),('E','volume'),('F','volume')):
         put(ws,f'{col}{end}',cell(total(ws._report_cells.get(f'{col}{row}',{}).get('value') for row in range(3,end)),format=fmt,source='明细自动求和；缺项保留待计算'))
     put(ws,f'D{end}',{**model['summary_block']['total_row'][2], 'source':'按油品汇总折吨，与销售快报共用；不累加逐单价行的显示舍入误差'})
     put(ws,f'G{end}',model['summary_block']['total_row'][5])
-    put(ws,f'H{end}',model['summary_block']['total_row'][6])
+    put(ws,f'H{end}',{**model['summary_block']['total_row'][6],'format':'money'})
     ws.page_setup.fitToHeight=0
     ws.print_title_rows='1:2'
     return ws

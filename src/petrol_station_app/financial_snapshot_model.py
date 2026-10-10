@@ -29,7 +29,7 @@ def financial_snapshot_model(view):
         'calculation_version':result['financial_rule_version'],
         'rows':[
             [{'value':label, 'format':'text'}, {**result['metrics'][key], 'format':'volume' if unit=='L' else 'money'},
-             {'value':unit, 'format':'text'}, {'value':'缺失／待确认' if result['metrics'][key]['missing'] else '已确认', 'format':'text'},
+             {'value':unit, 'format':'text'}, {'value':'缺失／待确认' if result['metrics'][key]['missing'] else '参考／待核对' if result['metrics'][key].get('status') == 'reference' else '已确认', 'format':'text'},
              {'value':result['metrics'][key]['source'], 'format':'text'}]
             for key,label,unit in METRIC_LABELS
         ],

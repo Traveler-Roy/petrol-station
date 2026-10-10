@@ -136,11 +136,7 @@ export const FinancialFactEditor = {
     async saveFacts(options = {}) {
       if (this.staged) return false;
       if (this.busy || this.readOnly || !this.baseline) return false;
-      if (!this.reason.trim() && this.reportInline) {
-        const reason = window.prompt('请说明本次补录或修订原因（草稿可先保存，缺项不影响暂存）：', '报表补录');
-        if (reason == null) return false;
-        this.reason = reason.trim();
-      }
+      if (!this.reason.trim() && this.reportInline) this.reason = '报表原格保存';
       if (!this.reason.trim()) { this.error = '请填写本次确认或修订原因。'; return false; }
       if (this.reportInline && !this.document.source.trim()) this.document.source = '报表手工补录';
       const scope = this.scope(), epoch = this.epoch;

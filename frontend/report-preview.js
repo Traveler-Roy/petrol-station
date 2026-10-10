@@ -43,7 +43,7 @@ export const PreviewWorkbench = {
     <div class="preview-shell" :class="{ 'today-handover-shell': todayMode }">
       <p v-if="readOnly" class="preview-status-message" role="status">该业务日只读；允许修改 {{ mutationPermissions?.allowed_from }} 至 {{ mutationPermissions?.allowed_to }}。可查询、下载和按已保存资料重新生成。</p>
       <template v-if="todayMode">
-        <header class="today-handover-heading"><span class="analytics-eyebrow">今日工作 · 第 3 步</span><h2>在报表中补录与核对</h2><p>切换三张报表，点击黄色格填写走字、回罐、单价和实际收款。保存并核对班报后生成；无需重复填写另一套资料。</p></header>
+        <header class="today-handover-heading"><span class="analytics-eyebrow">今日工作 · 第 3 步</span><h2>在报表中补录与核对</h2><p>切换三张报表，点击黄色格填写走字、回罐、单价和实际收款。生成前自动保存；资料未齐也可出报，缺项另行提醒。</p></header>
       </template>
       <div class="preview-sticky-header">
         <header class="preview-context-bar">
@@ -1546,7 +1546,7 @@ export const PreviewWorkbench = {
       const knownRevision = payload.value?.supplements?.[category]?.revision ?? payload.value?.supplement_revisions?.[category];
       const reasonKey = `${saveContext.station}|${selectedDate.value}|${category}`;
       if (knownRevision !== undefined) {
-        const reason = financialEditor.value?.reason?.trim() || window.prompt('请填写本次补录修订原因（必填，最多500字）：', supplementReasonDrafts.get(reasonKey) || '');
+        const reason = financialEditor.value?.reason?.trim() || '报表原格保存';
         if (!reason?.trim() || reason.trim().length > 500) throw new Error('修改既有补录必须填写本次原因，最多500字。');
         body.reason = reason.trim();
         supplementReasonDrafts.set(reasonKey, body.reason);
@@ -1571,7 +1571,7 @@ export const PreviewWorkbench = {
     function shiftMutationReason(saveContext) {
       if (!shiftRevision.value) return '首次录入交接班资料';
       const key = `${saveContext.station}|${selectedDate.value}|shift`;
-      const reason = financialEditor.value?.reason?.trim() || window.prompt('请填写本次交接班资料修订原因（必填，最多500字）：', supplementReasonDrafts.get(key) || '');
+      const reason = financialEditor.value?.reason?.trim() || '报表原格保存';
       if (!reason?.trim() || reason.trim().length > 500) throw new Error('修改既有交接班资料必须填写原因，最多500字。');
       supplementReasonDrafts.set(key, reason.trim());
       return reason.trim();
@@ -1720,7 +1720,7 @@ export const PreviewWorkbench = {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-Station": encodeURIComponent(stationNameOverride ?? currentStationName()) },
         body: JSON.stringify({ business_date: businessDate, mode, expected_source_revision: payload.value?.report_readiness?.source_revision }),
-        fallback: mode === "formal" ? "正式报表生成失败。" : "预览报表生成失败。",
+        fallback: mode === "formal" ? "报表生成失败。" : "预览报表生成失败。",
       };
       if (stationNameOverride !== undefined) options.stationName = stationNameOverride;
       return PetrolStationAPI.request("/api/reports/generate", options);
@@ -1791,14 +1791,14 @@ export const PreviewWorkbench = {
         const reviewMissing = payload.value?.report_readiness?.generated_financial_rule_version === "orders-v1"
           && missingRequirements.value.some((item) => item.key === "payment_review");
         const otherMissing = missingRequirements.value.filter((item) => item.key !== "payment_review").length;
-        const lines = ["请确认所有修改已核对完毕，即将生成正式报表。"];
+        const lines = ["即将按当前表内资料生成报表。"];
         if (unsaved) lines.push(`有 ${unsaved} 处修改尚未保存，将先自动保存再生成。`);
         if (reviewMissing) {
           lines.push("油品销售/会员充值的现金·富友尚未对账：本次将按系统参考值生成，并在报表中保留提醒。");
           lines.push("已保存的非油品销售收款会正常写入，不会被系统参考值覆盖。");
         }
-        if (otherMissing) lines.push(`另有 ${otherMissing} 项待补录未完成，报表对应位置会标注“待录入”。`);
-        lines.push("生成仅表示满足出报条件，不代表财务已签字。生成后可依法修订并重新生成。");
+        if (otherMissing) lines.push(`另有 ${otherMissing} 项待补录未完成，表内缺失位置保留空白，报表附缺项提醒。`);
+        lines.push("资料不完整时仍可生成供核对的报表；不代表已核对或财务已签字。");
         if (!window.confirm(lines.join("\n"))) return;
         if (!isCurrentReportScope()) return;
         busy.value = true;
@@ -1806,7 +1806,7 @@ export const PreviewWorkbench = {
         if (unsaved) await persistChanges();
         if (!isCurrentReportScope()) return;
         busy.value = true;
-        if (hasUnsaved.value || !canGenerateFormal.value) { await locateMissing(payload.value?.report_readiness?.missing_items?.[0]); throw new Error("资料尚未完整确认，已定位待处理位置；草稿已保留，未生成报表。"); }
+        if (hasUnsaved.value) throw new Error("修改未能全部保存；草稿已保留，未生成报表。");
         const body = await postReport("formal", businessDate, stationName);
         // 生成 POST 属于发起时的站点/业务日；切换后的晚到响应不得落到新页面。
         if (!isCurrentReportScope()) return;
@@ -1828,10 +1828,10 @@ export const PreviewWorkbench = {
         await appBridge?.refreshBusinessDay?.(businessDate);
         generationState.value = "generated";
         successNotice.value = (body.warnings || []).length
-          ? `正式报表已生成并开始下载（${(body.files || []).length} 个文件）；待核对事项已保留在报表中。`
-          : `正式报表已生成并开始下载（${(body.files || []).length} 个文件）；如需调整，修改保存后可再次生成。`;
+          ? `报表已生成并开始下载（${(body.files || []).length} 个文件）；待核对事项已保留在报表中。`
+          : `报表已生成并开始下载（${(body.files || []).length} 个文件）；如需调整，修改保存后可再次生成。`;
       } catch (caught) {
-        if (isCurrentReportScope()) error.value = caught?.message || "正式报表生成失败。";
+        if (isCurrentReportScope()) error.value = caught?.message || "报表生成失败。";
       } finally {
         busy.value = false;
         formalActionPending.value = false;

@@ -367,8 +367,8 @@ export function renderCompletedDashboard(payload) {
   var orderOnly = payload && payload.shift_report_mode === "skipped";
   if (PetrolCompletedSummary) PetrolCompletedSummary.render({
     date: payload.business_date || "",
-    completion: "正式报表已生成",
-    confirmation: orderOnly ? "班报未上传 · 可随时补传" : "班报核对已确认",
+    completion: payload.latest_report?.formal_generated ? "报表已生成" : "报表已生成 · 资料待完善",
+    confirmation: orderOnly ? "班报未上传 · 可随时补传" : payload.business_day_status === "confirmed" ? "班报核对已确认" : "班报待核对",
     orderOnly: orderOnly,
   });
   renderCompletedReportBand(payload.latest_report || { files: {} });
@@ -429,17 +429,12 @@ export async function advanceWorkflowView(triggerButton) {
     var state = PetrolWorkflow.derive(todayState.latestBusinessDayPayload);
     var step = todayState.viewedWorkflowStep ?? state.currentStep;
     const readiness = todayState.latestBusinessDayPayload?.report_readiness;
-    if (step >= 3 && step < 5 && readiness?.financial_inputs_complete === false) {
-      setMessage('warning', '请在报表黄色格补齐必要资料并保存确认；点击缺项即可定位。');
-      await PetrolAppBridge.openTodayPriceDetail();
-      return;
-    }
     if (step >= 5) {
       todayState.viewedWorkflowStep = null;
       renderTodayWorkspace(todayState.latestBusinessDayPayload);
       return;
     }
-    if (step === 3 && !state.orderOnly) {
+    if (step === 3 && !state.orderOnly && readiness?.generated_financial_rule_version !== 'pump-settlement-v2') {
       var resolution = await requestTodayPriceDetailResolution(todayState.latestBusinessDayPayload?.business_date);
       if (resolution === "return") {
         await PetrolAppBridge.openTodayPriceDetail();
