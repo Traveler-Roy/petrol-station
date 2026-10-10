@@ -1,0 +1,12 @@
+import { HistoryAttention } from "../history-attention.js";
+import { HistoryPage } from "../history-page.js";
+import { HistoryReports } from "../history-reports.js";
+import { HistoryResults } from "../history-results.js";
+import { HistorySources } from "../history-sources.js";
+import { SupplementEditor } from "../supplement-editor.js";
+import { navigation } from "../navigation.js";
+import { runAction } from "../ui-actions.js";
+import { actionBusy } from "../ui-actions.js";
+import { historyState } from "../history-state.js";
+import template from "./history.html";
+export const HistoryView = { components: { HistoryAttention, HistoryPage, HistoryReports, HistoryResults, HistorySources, SupplementEditor }, setup: () => ({ navigation, runAction, actionBusy, history: historyState }), template };

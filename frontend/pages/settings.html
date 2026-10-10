@@ -1,0 +1,48 @@
+<section class="view-panel" data-view="settings" :class="{ active: navigation.view === 'settings' }" v-show="navigation.view === 'settings'" aria-label="系统设置">
+          <div class="view-header"><h2>系统设置</h2><p>站点管理、业务配置与操作日志；本地部署，数据仅存储在本机。</p></div>
+          <section class="module-card settings-card station-management-card">
+            <div class="panel-heading"><h2>站点管理</h2><span>各站点数据相互隔离；在顶栏切换当前站点，有业务日数据的站点不可删除</span></div>
+            <div id="station-manage-list" class="station-manage-list"><StationManagementList /></div>
+            <div class="station-add-row">
+              <input id="new-station-name" v-model="settings.newStationName" type="text" placeholder="新站点名称" />
+              <button id="add-station" type="button" class="ghost-button" @click="runAction($event)" :disabled="actionBusy('add-station')">新增站点</button>
+            </div>
+            <p id="station-manage-status" class="field-hint">{{ settings.manageStatus }}</p>
+          </section>
+          <section class="module-card settings-card">
+            <div class="panel-heading"><h2>业务日与核对规则</h2><span>默认以 08:00 生成每条订单的候选日期；一张订单表最终整体归入订单数最多的业务日。保存设置后仅影响此后新导入订单，历史数据不变。</span></div>
+            <div id="settings-basic-grid" class="settings-basic-grid"><SettingsBasicForm /></div>
+            <details class="settings-mapping-group">
+              <summary>油枪、油罐和支付映射</summary>
+            <div class="settings-mapping-section">
+              <div class="panel-heading"><h3>油枪映射</h3><button id="add-settings-gun" type="button" class="ghost-button" @click="runAction($event)" :disabled="actionBusy('add-settings-gun')">新增油枪</button></div>
+              <div id="settings-gun-map" class="settings-map-grid"><SettingsMapRows kind="gun" /></div>
+            </div>
+            <div class="settings-mapping-section">
+              <div class="panel-heading"><h3>油罐映射</h3><button id="add-settings-tank" type="button" class="ghost-button" @click="runAction($event)" :disabled="actionBusy('add-settings-tank')">新增油罐</button></div>
+              <div id="settings-tank-map" class="settings-map-grid"><SettingsMapRows kind="tank" /></div>
+            </div>
+            <div class="settings-mapping-section">
+              <label class="settings-payment-mapping">支付关键词映射（每行：关键词=收款列，例如 微信=易宝收款）<textarea id="settings-payment-mapping" v-model="settings.form.paymentMapping" @input="settingsActions.markStationSettingsDirty()" rows="6" spellcheck="false"></textarea></label>
+            </div>
+            </details>
+            <p id="station-settings-status" class="field-hint">{{ settings.status }}</p>
+            <div id="settings-save-bar" class="settings-save-bar" :hidden="!settings.stationSettingsDirty" role="status" aria-live="polite">
+              <span id="station-settings-dirty">有未保存修改</span>
+              <button id="discard-station-settings" :disabled="actionBusy('discard-station-settings') || (!settings.stationSettingsDirty || settings.stationSettingsSaving)" class="secondary-button" type="button" @click="runAction($event)">放弃修改</button>
+              <button id="save-station-settings" :disabled="actionBusy('save-station-settings') || (!settings.stationSettingsDirty || settings.stationSettingsSaving)" class="primary-button" type="button" @click="runAction($event)">保存更改</button>
+            </div>
+            <div class="settings-rebuild-section settings-danger-zone">
+              <div><h3>已导入订单重新分析</h3><p>业务日开始时间保存后只影响以后新导入订单。若此前按错误时间导入，请明确确认后重新分析已有订单。</p></div>
+              <button id="rebuild-order-business-days" type="button" class="ghost-button danger" @click="runAction($event)" :disabled="actionBusy('rebuild-order-business-days')">重新分析已导入订单</button>
+            </div>
+          </section>
+          <section class="module-card">
+            <div class="panel-heading"><h2>本地数据与备份</h2><span>数据库、上传的原始表格、生成的报表和备份都保存在这个文件夹里</span></div>
+            <div class="settings-actions"><p id="data-dir-status" class="field-hint">{{ settings.dataStatus }}</p><button id="create-full-backup" :disabled="actionBusy('create-full-backup') || (settings.backupBusy)" type="button" class="primary-button" @click="runAction($event)">创建完整恢复点</button><button id="open-data-dir" type="button" class="secondary-button" @click="runAction($event)" :disabled="actionBusy('open-data-dir')">打开数据目录</button></div>
+          </section>
+          <details class="module-card settings-log-card">
+            <summary>操作日志</summary>
+            <div class="simple-table" id="operation-log"><OperationLog /></div>
+          </details>
+        </section>
