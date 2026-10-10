@@ -225,7 +225,7 @@ test("report preview discards station-scoped editor state without treating an or
   assert.deepEqual(snapshot.returnOilRows, [{ oil: "92#", liters: "" }, { oil: "95#", liters: "" }, { oil: "0#", liters: "" }]);
   assert.deepEqual(snapshot.nonOilAmounts, {});
   assert.equal(snapshot.activeReport, "payment");
-  assert.equal(snapshot.activeSection, "summary");
+  assert.equal(snapshot.activeSection, "customer");
   assert.equal(snapshot.baselineSize, 0);
   assert.equal(snapshot.baselinePayload, null);
   assert.equal(snapshot.baselineForms, "");

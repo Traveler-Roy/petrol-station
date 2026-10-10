@@ -246,6 +246,7 @@ export function askTodayPriceDetailLater(businessDate) {
 }
 
 export function requestTodayPriceDetailResolution(businessDate, statusOverride) {
+  if (todayState.latestBusinessDayPayload?.report_readiness?.generated_financial_rule_version === "pump-settlement-v2") return Promise.resolve("later");
   const date = businessDate || todayState.latestBusinessDayPayload?.business_date || shellState.activeBusinessDate;
   const requirement = (todayState.latestBusinessDayPayload?.supplement_requirements || [])
     .find((item) => item.key === "price_detail");

@@ -44,6 +44,7 @@ function buildHarness() {
   const server = { revisions: {} };
   let station = "甲站";
   const window = {
+    clearTimeout, setTimeout,
     setInterval() { return 1; }, clearInterval() {},
     addEventListener(type, fn) { (listeners[type] ||= []).push(fn); },
     removeEventListener() {},

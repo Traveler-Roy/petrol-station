@@ -244,7 +244,7 @@ def test_smart_import_prevents_cancel_cleanup_while_commit_is_in_flight():
     assert "!smartImportIsCommitting()" in js.split('window.addEventListener("pagehide"', 1)[1]
 
 
-def test_today_work_uses_quick_detail_entry_as_the_primary_price_workflow():
+def test_today_work_uses_report_cells_as_primary_entry_and_keeps_optional_quick_detail():
     html = shell_source()
     js = controller_source()
     css = (STATIC / "styles.css").read_text(encoding="utf-8")
@@ -252,7 +252,7 @@ def test_today_work_uses_quick_detail_entry_as_the_primary_price_workflow():
     today = html.split('data-view="today"', 1)[1].split('data-view="analytics"', 1)[0]
     assert "today-supplement" not in today
     assert today.index('id="workflow-current-task"') < today.index('id="today-dashboard-entry"')
-    assert "填写快报明细" in js
+    assert "表内补录与核对" in js
     assert "renderTodaySupplementWorkspace" not in js
     assert "renderTodaySupplementEditor" not in js
     assert "saveTodayHandoverSupplement" not in js
@@ -260,8 +260,8 @@ def test_today_work_uses_quick_detail_entry_as_the_primary_price_workflow():
     assert "saveTodayPaymentReview" not in js
     assert "todaySupplementGroup" not in js
     assert "today-supplement" not in css
-    assert 'todayWorkflowAction("workflow-open-today-price-detail", "填写快报单价明细")' in js
-    assert 'detail: { businessDate, section: "price" }' in js
+    assert 'todayWorkflowAction("workflow-open-today-price-detail", "在报表中补录与核对")' in js
+    assert 'detail: { businessDate, section: "report" }' in js
     assert 'detail: { businessDate: shellState.activeBusinessDate, section: "guns" }' in js
     assert "openTodayPriceDetail: async ()" in js
     assert '(await showView("today")) === false' in js
@@ -270,7 +270,7 @@ def test_today_work_uses_quick_detail_entry_as_the_primary_price_workflow():
     assert "priceDetailChecks" in preview_js
     assert "preview-price-source" in preview_js
     step_five = js.split("function buildTodayWorkflowTask", 1)[1].split("function renderCurrentWorkflowTask", 1)[0]
-    assert "先填写快报单价明细" in step_five
+    assert "先在报表中补录与核对" in step_five
 
 
 def test_report_preview_keeps_errors_visible_and_price_traffic_merge_bound_to_sales_model():
@@ -389,7 +389,7 @@ def test_today_workflow_mounts_the_report_preview_handover_editor_once():
     assert "registerDraftGuard" in preview_js
     assert "workflow-price-detail-dialog" in app_js
     assert 'id="workflow-hide-full-shift"' in html and '返回今日工作</button>' in html
-    assert preview_js.count("填写班结信息") == 1
+    assert preview_js.count("在报表中补录与核对") == 1
     assert '<div class="workflow-shift-detail-header"><h2>' not in html
 
 
@@ -460,10 +460,10 @@ def test_today_view_contains_one_five_step_workflow_and_one_primary_task():
     js = controller_source()
     today = html.split('data-view="today"')[1].split('<section class="view-panel"', 1)[0]
 
-    for step in ["上传订单", "上传班报", "填写快报明细", "确认班报", "生成报表"]:
+    for step in ["上传订单", "上传班报", "表内补录与核对", "确认班报", "生成报表"]:
         assert step in js
     assert 'id="workflow-steps"' in today
-    assert 'const labels = ["上传订单", "上传班报", "填写快报明细", "确认班报", "生成报表"]' in js
+    assert 'const labels = ["上传订单", "上传班报", "表内补录与核对", "确认班报", "生成报表"]' in js
     progress = (STATIC.parents[2] / 'frontend/today-workflow-progress.js').read_text(encoding="utf-8")
     assert 'v-for="item in items"' in progress
     assert 'id="workflow-current-task"' in today
@@ -577,7 +577,7 @@ def test_completed_mode_hides_workflow_chrome_without_layout_residue():
     assert "[hidden]" in css
     assert "display: none !important" in css
     assert 'var workflowVisible = state.mode !== "dashboard" || todayState.viewedWorkflowStep !== null' in js
-    assert 'todayState.workflowVisible = workflowVisible' in js and ':hidden="!today.workflowVisible"' in html
+    assert 'todayState.workflowVisible = workflowVisible' in js and ':hidden="!today.workflowVisible || today.shiftDetailOpen"' in html
 
 
 def test_workflow_names_shift_confirmation_explicitly():
@@ -670,7 +670,7 @@ def test_today_switches_from_workflow_to_completed_visual_results():
     js = controller_source()
     block = js.split("function renderTodayWorkspace", 1)[1].split("async function skipShiftReport", 1)[0]
     assert 'todayState.workflowVisible = workflowVisible' in block
-    assert 'id="completed-dashboard"' in shell_source() and ':hidden="today.workflowVisible"' in shell_source()
+    assert 'id="completed-dashboard"' in shell_source() and ':hidden="today.workflowVisible || today.shiftDetailOpen"' in shell_source()
     assert 'todayState.viewedWorkflowStep !== null' in block
     assert "renderTodayDashboardEntry" in block
     assert "renderCompletedDashboard(payload)" in block

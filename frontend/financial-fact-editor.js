@@ -1,6 +1,7 @@
 import { dateReadOnly, effectivePermissions } from './history-protection.js';
 import { PetrolStationAPI as api } from './api.js';
 import { PetrolAppBridge } from './app-context.js';
+import { reportFactMethods, reportEntryFields, reportFactTemplate } from './report-fact-entry.js';
 import { FinancialMaintenance } from './financial-maintenance.js';
 
 const empty = () => ({ source: '', confirmed: false, pumps: [], price_tiers: [], settlements: [], discount_amount: '', discount_source: '' });
@@ -8,11 +9,13 @@ const copy = value => JSON.parse(JSON.stringify(value));
 
 export const FinancialFactEditor = {
   components: {FinancialMaintenance},
-  props: { businessDate: String, stationName: String, staged: Boolean, stagedChannels: Array, stagedDraft: Object, stagedBusy: Boolean, managed: Boolean, externalBusy: Boolean },
-  emits: ['saved', 'staged-change'],
-  data: () => ({ open: false, busy: false, savingAll: false, maintenance: null, error: '', notice: '', document: empty(), baseline: '', revision: 0, channels: [], permissions: null, settlement: null, reason: '', history: [], restoring: false, epoch: 0, unregister: null, permissionTimer: null }),
+  props: { reportInline: Boolean, activeReport: String, businessDate: String, stationName: String, staged: Boolean, stagedChannels: Array, stagedDraft: Object, stagedBusy: Boolean, managed: Boolean, externalBusy: Boolean },
+  emits: ['saved', 'staged-change', 'draft-change', 'entry-applied'],
+  data: () => ({ entry: null, open: false, busy: false, savingAll: false, maintenance: null, error: '', notice: '', document: empty(), baseline: '', revision: 0, channels: [], permissions: null, settlement: null, reason: '', history: [], restoring: false, epoch: 0, unregister: null, permissionTimer: null }),
   computed: {
-    dirty() { return this.factDirty || Boolean(this.maintenance?.dirty); },
+    entryFields() { return reportEntryFields[this.entry?.group] || []; },
+    entryTitle() { return {pumps:'泵码与回罐',price_tiers:'挂牌价档',settlements:'渠道收款',discount:'优惠凭证'}[this.entry?.group] || ''; },
+    dirty() { return this.factDirty || Boolean(this.entry) || Boolean(this.maintenance?.dirty); },
     actionBusy() { return this.busy || this.savingAll || Boolean(this.maintenance?.busy); },
     factDirty() { return Boolean(this.baseline && (JSON.stringify(this.document) !== this.baseline || this.reason.trim())); },
     datePermissions() { return effectivePermissions(this.permissions); },
@@ -21,10 +24,11 @@ export const FinancialFactEditor = {
   },
   watch: {
     businessDate() { this.reset(); }, stationName() { this.reset(); },
-    document: { deep: true, flush: 'sync', handler() { if (this.staged) this.emitStaged(); this.recordDraft(); } },
+    document: { deep: true, flush: 'sync', handler() { if (this.staged) this.emitStaged(); this.recordDraft(); if (this.reportInline && this.baseline && !this.restoring) this.$emit('draft-change'); } },
     reason() { if (this.staged) this.emitStaged(); },
   },
   mounted() {
+    if (this.reportInline) { this.open = true; this.load(); }
     if (this.staged) { this.load(); return; }
     if (!this.managed) this.unregister = PetrolAppBridge?.registerDraftGuard?.(() => this.guard(), {
       owner: `confirmed-financial-facts-${this.$.uid}`, scope: 'global',
@@ -36,6 +40,7 @@ export const FinancialFactEditor = {
   },
   beforeUnmount() { this.epoch++; this.unregister?.(); window.clearInterval(this.permissionTimer); window.removeEventListener('focus', this.refreshPermissions); window.removeEventListener('beforeunload', this.beforeUnload); },
   methods: {
+    ...reportFactMethods,
     setMaintenance(instance) { this.maintenance = instance; },
     recordDraft() {
       if (!this.baseline || this.restoring) return;
@@ -45,6 +50,7 @@ export const FinancialFactEditor = {
     },
     discard() {
       if (this.actionBusy) return;
+      this.entry = null;
       this.maintenance?.discard();
       if (!this.baseline) return;
       this.restoring = true;
@@ -53,6 +59,7 @@ export const FinancialFactEditor = {
     },
     undo() {
       if (this.actionBusy) return;
+      if (this.entry) { this.entry = null; return; }
       if (this.maintenance?.dirty) { this.maintenance.discard(); return; }
       if (this.history.length > 1) {
         this.history.pop(); this.restoring = true;
@@ -70,7 +77,7 @@ export const FinancialFactEditor = {
     },
     emitStaged() { this.$emit('staged-change', {business_date:this.businessDate,data:copy(this.document),reason:this.reason,expected_revision:0}); },
     beforeUnload(event) { if (this.dirty || this.actionBusy) { event.preventDefault(); event.returnValue = ''; } },
-    reset() { this.epoch++; this.busy = false; this.savingAll = false; this.baseline = ''; this.history = []; this.document = empty(); this.permissions = null; this.settlement = null; this.error = ''; this.notice = ''; this.reason = ''; if (this.open) this.load(); },
+    reset() { this.epoch++; this.entry = null; this.busy = false; this.savingAll = false; this.baseline = ''; this.history = []; this.document = empty(); this.permissions = null; this.settlement = null; this.error = ''; this.notice = ''; this.reason = ''; if (this.open) this.load(); },
     scope() { return `${this.stationName}|${this.businessDate}`; },
     async refreshPermissions() {
       if (!this.baseline || !this.businessDate || !this.stationName) return;
@@ -104,6 +111,7 @@ export const FinancialFactEditor = {
     },
     async save(options = {}) {
       if (this.staged || this.actionBusy) return false;
+      if (this.entry) { this.applyEntry(); if (this.entry) return false; }
       const epoch = this.epoch, scope = this.scope();
       this.savingAll = true; this.error = '';
       try {
@@ -147,7 +155,7 @@ export const FinancialFactEditor = {
       return false;
     },
   },
-  template: `<div class="financial-editors"><details class="financial-fact-editor" @toggle="toggle">
+  template: `<div class="financial-editors">${reportFactTemplate}<details v-if="!reportInline" class="financial-fact-editor" @toggle="toggle">
     <summary>确认泵码、挂牌价与收款事实</summary>
     <p>依据已核对资料填写。金额与升数保留原精度；无发生填0，缺失留空。会员消费计入销售结算，充值赠金单列。</p>
     <p v-if="staged">首次历史导入：本页资料将随本批确认一并保存。确认前不落库；保存后该历史日期只读。</p>
@@ -185,5 +193,5 @@ export const FinancialFactEditor = {
       <ul v-if="settlement.warnings?.length"><li v-for="(item,index) in settlement.warnings" :key="index">{{ item.message }}</li></ul>
       <dl class="financial-metrics"><div v-for="(cell,key) in settlement.metrics" :key="key"><dt>{{ {net_liters:'泵码净量/L',fuel_receivable:'油品应收/元',fuel_settlement:'油品结算/元',non_oil_settlement:'非油品结算/元',sales_settlement:'销售结算/元',member_consumption:'会员消费/元',recharge_principal:'充值本金/元',recharge_bonus:'充值赠金/元',actual_refunds:'实际退款/元',net_cash_inflow:'资金净流入/元',discount:'明确优惠/元',price_discount:'价差优惠/元',consumption_redemption:'消费抵扣/元',other_confirmed_discount:'其他已核对优惠/元',unexplained_difference:'待核对差额/元'}[key] }}</dt><dd>{{ cell.missing ? '缺失／待确认' : cell.value }}</dd></div></dl>
     </section>
-  </details><FinancialMaintenance :ref="setMaintenance" :managed="true" :external-busy="busy || savingAll || externalBusy" v-if="!staged" :business-date="businessDate" :station-name="stationName" @saved="maintenanceSaved" /></div>`,
+  </details><FinancialMaintenance :ref="setMaintenance" :managed="true" :external-busy="busy || savingAll || externalBusy" v-if="!staged" v-show="!reportInline || activeReport === 'payment'" :business-date="businessDate" :station-name="stationName" @saved="maintenanceSaved" /></div>`,
 };

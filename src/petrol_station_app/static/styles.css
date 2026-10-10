@@ -7578,3 +7578,21 @@ button.customer-lookup-result:hover:not([disabled]) { border-color: #285f45; box
 .history-protection-settings p { line-height: 1.7; overflow-wrap: anywhere; }
 .history-protection-settings input[role="switch"] { width: 20px; height: 20px; vertical-align: middle; margin-right: 8px; }
 @media print { .history-protection-banner { display: none !important; } }
+
+/* Report-local fact entry reuses the saved financial document. */
+.report-fact-entry { padding: 12px 16px; background: #fff; border: 1px solid #d8dfe5; border-radius: 8px; }
+.report-fact-actions, .report-confirmation { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+.report-confirmation { border: 0; padding: 12px 0 0; }
+.report-confirmation label { display: flex; align-items: center; gap: 6px; }
+.report-confirmation input:not([type=checkbox]) { min-width: 220px; padding: 7px; }
+.report-entry-backdrop { position: fixed; inset: 0; z-index: 5000; background: #14233366; display: flex; align-items: center; justify-content: center; }
+.report-entry-dialog { background: white; padding: 24px; border-radius: 10px; width: min(480px, 90vw); max-height: 90vh; overflow: auto; box-shadow: 0 12px 60px #0004; }
+.report-entry-dialog label { display: grid; grid-template-columns: 150px 1fr; gap: 12px; margin: 12px 0; align-items: center; }
+.report-entry-dialog input, .report-entry-dialog select { background: #fff6cd; padding: 9px; min-width: 0; width: 100%; }
+.report-entry-dialog footer { display: flex; justify-content: flex-end; gap: 10px; margin-top: 20px; }
+.report-review-confirm { padding: 12px; background: #edf4fa; }
+.preview-editable-cell [role=button] { cursor: pointer; display: block; min-height: 22px; }
+.report-cell-status { display: block; font-size: 10px; line-height: 13px; white-space: nowrap; color: #6d5d29; }
+.preview-grid .tabulator-cell:has(.report-cell-status) { min-height: 50px; }
+.report-fact-entry input[type=checkbox] { width: 18px; min-width: 18px; height: 18px; }
+.report-fact-actions button, .report-entry-dialog button { padding: 7px 12px; border: 1px solid #bacac4; border-radius: 5px; }

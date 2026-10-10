@@ -574,7 +574,7 @@ test('report and section navigation live in the persistent preview header', () =
   assert.match(source, /class="preview-sticky-header"/);
   assert.match(source, /class="preview-navigation"/);
   assert.match(source, /<nav class="preview-tabs" role="tablist" aria-label="报表类型">/);
-  assert.match(source, /v-if="todayMode && activeReportModel" class="today-work-tabs"/);
+  assert.match(source, /<div class="preview-sticky-header">/);
 });
 test('today work makes manual quick-detail entry primary and preserves a return path from report preview', () => {
   assert.match(source, /class="today-work-tabs"/);

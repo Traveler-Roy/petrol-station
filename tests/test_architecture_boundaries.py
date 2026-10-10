@@ -567,6 +567,7 @@ _API_ROUTE_BASELINE = (
     ("/api/dashboard/day/{business_date}", "GET", "dashboard_day"),
     ("/api/business-days/{business_date}/report-preview", "GET", "get_report_preview"),
     ("/api/business-days/{business_date}/mutation-permissions", "GET", "get_business_day_mutation_permissions"),
+    ("/api/business-days/{business_date}/report-draft-preview", "POST", "preview_report_draft"),
     ("/api/business-days/{business_date}/report-readiness", "GET", "get_report_readiness"),
     ("/api/business-days/{business_date}/financial-facts", "GET", "get_financial_facts"),
     ("/api/business-days/{business_date}/financial-facts", "PUT", "put_financial_facts"),

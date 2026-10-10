@@ -42,16 +42,16 @@ export const PreviewWorkbench = {
     <div class="preview-shell" :class="{ 'today-handover-shell': todayMode }">
       <p v-if="readOnly" class="preview-status-message" role="status">该业务日只读；允许修改 {{ mutationPermissions?.allowed_from }} 至 {{ mutationPermissions?.allowed_to }}。可查询、下载和按已保存资料重新生成。</p>
       <template v-if="todayMode">
-        <header class="today-handover-heading"><span class="analytics-eyebrow">今日工作 · 第 3 步</span><h2>填写班结信息</h2><p>先按油交接班记录填写快报单价明细；订单自动提供车流量。需要时再核对油枪走字、分类收款明细和实体油罐库存。</p></header>
+        <header class="today-handover-heading"><span class="analytics-eyebrow">今日工作 · 第 3 步</span><h2>在报表中补录与核对</h2><p>切换三张报表，点击黄色格填写泵码、挂牌价和实际收款。保存并核对班报后生成；无需重复填写另一套资料。</p></header>
       </template>
-      <div v-if="!todayMode" class="preview-sticky-header">
+      <div class="preview-sticky-header">
         <header class="preview-context-bar">
           <h1>报表预览</h1>
           <span class="preview-data-status" :class="{ warning: error }">● {{ reportStateLabel }}</span>
           <div class="preview-top-actions" aria-label="报表操作">
-            <button type="button" :disabled="(!changes.length && !financialEditor?.dirty) || busy || formalActionPending || financialEditor?.actionBusy" @click="undoLastChange">撤销上一步修改</button>
+            <button type="button" :disabled="!hasUnsaved || busy || formalActionPending || financialEditor?.actionBusy" @click="undoLastChange">撤销上一步修改</button>
             <button type="button" :disabled="!hasUnsaved || busy || formalActionPending || financialEditor?.actionBusy" @click="undoAll">撤销全部修改</button>
-            <button type="button" class="primary" :disabled="!canGenerateFormal || busy || formalActionPending || financialEditor?.actionBusy" @click="generateFormal($event)">{{ formalActionPending ? '正在生成…' : '生成报表' }}</button>
+            <button type="button" class="primary" :disabled="!selectedDate || busy || formalActionPending || financialEditor?.actionBusy" @click="generateFormal($event)">{{ formalActionPending ? '正在生成…' : '生成报表' }}</button>
           </div>
         </header>
         <div class="preview-navigation">
@@ -73,9 +73,9 @@ export const PreviewWorkbench = {
 
       <div class="preview-body">
         <main class="preview-workspace">
-      <FinancialFactEditor ref="financialEditor" managed :external-busy="busy || formalActionPending" v-if="payload && selectedDate" :business-date="selectedDate" :station-name="payload.station_name" @saved="financialFactsSaved" />
-      <div v-if="payload?.report_readiness && !payload.report_readiness.can_generate" class="preview-notice" role="status"><strong>{{ payload.report_readiness.message }}</strong><ul><li v-for="(item,index) in payload.report_readiness.missing_items" :key="index">{{ item.message }}</li></ul><p>{{ payload.report_readiness.reference_label }}；缺项留空，补齐并确认后才可正式生成。</p></div>
-          <nav v-if="todayMode && activeReportModel" class="today-work-tabs" role="tablist" aria-label="班结录入项目">
+      <FinancialFactEditor ref="financialEditor" managed report-inline :active-report="activeReport" @draft-change="scheduleFactPreview" @entry-applied="revealFactGroup" :external-busy="busy || formalActionPending" v-if="payload && selectedDate" :business-date="selectedDate" :station-name="payload.station_name" @saved="financialFactsSaved" />
+      <div v-if="visibleMissingItems.length" class="preview-notice" role="status"><strong>{{ hasUnsaved ? '草稿核对：补齐后保存确认' : payload.report_readiness.message }}</strong><ul><li v-for="(item,index) in visibleMissingItems" :key="index"><button type="button" @click="locateMissing(item)">{{ item.message }} · 去填写／核对</button></li></ul><p>{{ payload.report_readiness.reference_label }}；缺项留空，补齐并确认后才可正式生成。</p></div>
+          <nav v-if="false" class="today-work-tabs" role="tablist" aria-label="班结录入项目">
             <button v-for="tab in todayWorkflowTabs" :key="tab.key" type="button" role="tab"
               :class="{ active: activeReport === tab.report && activeSection === tab.section }"
               :aria-selected="activeReport === tab.report && activeSection === tab.section"
@@ -84,8 +84,14 @@ export const PreviewWorkbench = {
             </button>
           </nav>
 
+          <section v-if="payload?.report_confirmation?.has_report && payload?.report_readiness?.missing_items?.some(item => item.code === 'shift_confirmation_missing')" class="report-review-confirm">
+            <p>班报核对确认：确认原综合班报与订单差异已逐项核对；这与上方表内收款资料确认分别记录，不代表财务签字。</p>
+            <button type="button" :disabled="busy || readOnly" @click="confirmReportReview">保存草稿并确认班报核对结果</button>
+          </section>
+          <p v-if="hasUnsaved" class="preview-notice" role="status">当前显示未保存草稿试算；生成前会先保存并重新校验。</p>
+          <p v-if="factPreviewBusy" role="status">正在按当前草稿重新计算…</p>
           <div v-if="activeReportModel?.meta?.price_detail_stale" class="preview-notice" role="alert"><strong>人工快报明细需复核</strong>：订单、分类、密度或历史依据变化；已保留人工值，请核对后重新保存。</div>
-          <div v-for="(warning, i) in reportWarnings" :key="'warning-' + i" class="preview-notice" role="status">{{ warning }}</div>
+          <details v-if="reportWarnings.length" class="preview-help-details"><summary>报表口径与核对提醒（{{ reportWarnings.length }}）</summary><p v-for="(warning, i) in reportWarnings" :key="i">{{ warning }}</p></details>
           <details v-if="reportNotes.length" class="preview-help-details"><summary>报表备注与修订说明（{{ reportNotes.length }}）</summary><p v-for="(note, i) in reportNotes" :key="i">{{ note }}</p></details>
           <div v-if="notice && !todayMode" class="preview-notice" role="status">⚠ {{ notice }}</div>
           <div v-if="error && activeReportModel" class="preview-notice" role="alert">⚠ {{ error }}</div>
@@ -211,7 +217,7 @@ export const PreviewWorkbench = {
             <section v-if="activeBlock && !showTodayPriceDetailEditor" :key="activeBlock.title" class="preview-sheet-block">
               <header>{{ activeBlock.title }}</header>
               <div v-if="activeReport === 'payment' && activeSection === 'customer'" class="preview-cell-legend"><b>按客户班结收款明细列序展示</b>；{{ activeReportModel.meta?.confirmed_financial ? '销售数量采用确认泵码净量，应收逐挂牌价档计算。优惠栏展示有凭证的明确优惠；待核对差额在确认财务汇总单列。空白表示缺项或不适用。' : '黄底金额可修订；应收金额采用订单参考口径。' }}</div>
-              <div v-if="activeSection === 'split'" class="preview-cell-legend">{{ activeReportModel.meta?.confirmed_financial ? '渠道使用稳定身份，历史渠道保留。请在上方确认事实录入区维护收款。' : '黄底虚线格可修改，合计与差额即时联动。' }}</div>
+              <div v-if="activeSection === 'split'" class="preview-cell-legend">{{ activeReportModel.meta?.confirmed_financial ? '渠道使用稳定身份，历史渠道保留。点击本表黄色收款格修订；新增渠道收款在表格上方操作。' : '黄底虚线格可修改，合计与差额即时联动。' }}</div>
               <div v-if="activeReport === 'handover' && activeSection === 'guns'" class="preview-cell-legend"><b>综合班报共 {{ activeReportModel.meta?.gun_count || activeBlock.rows.length }} 把枪</b>；数据已自动带入，黄底品种、接班/交班字码可编辑，走字数自动计算；油枪行数不与下方客户分类价档行数相等。</div>
               <div v-if="activeReport === 'handover' && activeSection === 'guns' && activeReportModel.gun_totals" class="preview-cell-legend"><b>班报原始 {{ display(activeReportModel.gun_totals.original_volume, 'volume') }} L</b> · 修订后 {{ display(activeReportModel.gun_totals.revised_volume, 'volume') }} L · 差异 {{ display(activeReportModel.gun_totals.revision_delta, 'volume') }} L</div>
               <div v-if="activeReport === 'handover' && activeSection === 'classified' && !activeReportModel.meta?.confirmed_financial" class="preview-cell-legend"><b>油品、单价、总走字数、回罐与各渠道升数可编辑</b>；净销量=总走字数−回罐，白底只读并自动计算；未确认时为订单推导预填，可整表清空后按客户实际表手工填写。</div>
@@ -347,7 +353,7 @@ export const PreviewWorkbench = {
     const classifiedSelectedRow = ref(-1);
     const tankSelectedRow = ref(-1);
     const shiftRevision = ref(0);
-    const activeSection = ref(todayMode ? "price" : "customer");
+    const activeSection = ref(todayMode ? "comparison" : "customer");
     const gridContainers = new Map();
     const gridInstances = new Map();
     const baselineValues = new Map();
@@ -371,7 +377,7 @@ export const PreviewWorkbench = {
         && context.date === selectedDate.value
         && context.station === currentStationName();
     }
-    function formSnapshot() { return JSON.stringify({ returnOil: returnOilRows.value, cash: shiftCashInput.value, person: handoverPerson.value, price: priceRows.value, classifiedImbalanceNote: classifiedImbalanceNote.value, classifiedNote: classifiedNote.value, classifiedRevisionReason: classifiedRevisionReason.value }); }
+    function formSnapshot() { return JSON.stringify({ returnOil: returnOilRows.value, cash: shiftCashInput.value, person: handoverPerson.value, price: priceRows.value, priceReason: priceDetailReason.value, pricePerson: priceDetailRecordedBy.value, classifiedImbalanceNote: classifiedImbalanceNote.value, classifiedNote: classifiedNote.value, classifiedRevisionReason: classifiedRevisionReason.value }); }
     function hasFormDraft() { return Boolean(baselineForms && baselineForms !== formSnapshot()); }
     const nonOilChannels = [
       { key: "现金", label: "现金", splitKey: "split.非油品销售.现金" },
@@ -441,7 +447,7 @@ export const PreviewWorkbench = {
       return true;
     }
     async function guardNavigation() {
-      if (busy.value || financialEditor.value?.actionBusy || !(await commitActiveEditor())) return false;
+      if (busy.value || formalActionPending.value || financialEditor.value?.actionBusy || !(await commitActiveEditor())) return false;
       if (!hasUnsaved.value) return true;
       const choice = await PetrolAppBridge?.askUnsaved?.();
       if (choice === "save") {
@@ -516,7 +522,7 @@ export const PreviewWorkbench = {
     const sections = computed(() => {
       const report = activeReportModel.value;
       if (!report) return [];
-      if (todayMode) return todaySectionsForReport().filter((def) => Boolean(report[def.blockKey]));
+      
       // 新前端连接尚未重启的旧后端时，后端可能没有新增区块。
       // 只展示真实存在的 block，避免把 classified_reference 这类内部键
       // 当成页签标题，并避免用户点进没有表格的空白页。
@@ -555,7 +561,7 @@ export const PreviewWorkbench = {
       if (busy.value) return;
       cellInputError.value = "";
       activeReport.value = reportKey;
-      activeSection.value = (todayMode ? todaySectionsForReport(reportKey) : REPORT_SECTIONS[reportKey])?.[0]?.key || "summary";
+      activeSection.value = REPORT_SECTIONS[reportKey]?.[0]?.key || "summary";
       await nextTick();
       renderBlocks();
     }
@@ -566,6 +572,68 @@ export const PreviewWorkbench = {
       activeSection.value = tab.section;
       await nextTick();
       renderBlocks();
+    }
+    const visibleMissingItems = computed(() => financialEditor.value?.factDirty && payload.value?.fact_settlement
+      ? [...payload.value.fact_settlement.missing_items, ...(payload.value.report_readiness?.missing_items || []).filter(item => item.code === 'shift_confirmation_missing')]
+      : payload.value?.report_readiness?.missing_items || []);
+    const factPreviewBusy = ref(false);
+    let factPreviewTimer = null, factPreviewSequence = 0;
+    onBeforeUnmount(() => { window.clearTimeout(factPreviewTimer); factPreviewSequence++; });
+    function scheduleFactPreview() {
+      window.clearTimeout(factPreviewTimer);
+      const sequence = ++factPreviewSequence;
+      factPreviewTimer = window.setTimeout(() => refreshFactPreview(sequence), 180);
+    }
+    async function refreshFactPreview(sequence) {
+      const editor = financialEditor.value;
+      if (!editor?.baseline || !payload.value || editor.actionBusy || busy.value) return;
+      const scope = captureSaveContext(), document = JSON.stringify(editor.document);
+      factPreviewBusy.value = true;
+      try {
+        const next = await PetrolStationAPI.request(`/api/business-days/${encodeURIComponent(scope.date)}/report-draft-preview`, {
+          method:'POST', stationName:scope.station, headers:{'Content-Type':'application/json'},
+          body:JSON.stringify({data:editor.document, expected_revision:editor.revision, reason:editor.reason}),
+        });
+        if (sequence !== factPreviewSequence || !isCurrentSaveContext(scope) || document !== JSON.stringify(editor.document) || busy.value) return;
+        // Only replace financial blocks; independent gun/tank/manual drafts survive.
+        for (const [report, keys] of Object.entries({sales:['summary_block','comparison_block','price_reference_block','financial_block'], payment:['customer_block','summary_block','split_block','store_block','financial_block'], handover:['classified_block','tier_block','channel_block','financial_block']})) {
+          for (const key of keys) if (next[report]?.[key]) payload.value[report][key] = next[report][key];
+          payload.value[report].summary_cards = next[report].summary_cards;
+        }
+        payload.value.fact_settlement = next.fact_settlement;
+        await nextTick(); renderBlocks();
+      } catch (caught) { if (sequence === factPreviewSequence && isCurrentSaveContext(scope)) cellInputError.value = caught.message; }
+      finally { if (sequence === factPreviewSequence) factPreviewBusy.value = false; }
+    }
+    async function revealFactGroup(group) {
+      if (group === 'price_tiers') await switchSection(activeReport.value === 'sales' ? 'price_reference' : 'tiers');
+      if (group === 'pumps') await switchSection(activeReport.value === 'sales' ? 'comparison' : 'classified');
+    }
+    async function locateMissing(item = {}) {
+      const code = item.code || '';
+      if (code.includes('shift_confirmation')) { document.querySelector('.report-review-confirm')?.scrollIntoView({block:'center'}); return; }
+      if (/received|channel|settlement/.test(code)) { await switchReport('payment'); financialEditor.value?.editFact({group:'settlements', channel_id:item.channel_id}); }
+      else if (/price|allocation/.test(code)) { await switchReport('sales'); await switchSection('price_reference'); financialEditor.value?.editFact({group:'price_tiers',index:item.row,oil:item.oil}); }
+      else if (/pump|return/.test(code)) { await switchReport('sales'); await switchSection('comparison'); financialEditor.value?.editFact({group:'pumps',oil:item.oil}); }
+      else { financialEditor.value?.$el?.querySelector('.report-confirmation')?.scrollIntoView({block:'center'}); financialEditor.value?.$el?.querySelector('.report-confirmation input')?.focus(); }
+    }
+    async function confirmReportReview() {
+      if (busy.value || readOnly.value) return;
+      const scope = captureSaveContext();
+      try {
+        if (hasUnsaved.value) await persistChanges();
+        if (!isCurrentSaveContext(scope)) return;
+        if (!payload.value?.report_readiness?.financial_inputs_complete) { await locateMissing(payload.value?.report_readiness?.missing_items?.find(item => item.code !== 'shift_confirmation_missing')); throw new Error('请先补齐并确认表内必要资料。'); }
+        const reason = window.prompt('班报与订单差异已核对，请填写班报核对依据（不代表财务签字）：');
+        if (!reason?.trim()) return;
+        busy.value = true;
+        const info = await PetrolStationAPI.request(`/api/business-days/${encodeURIComponent(scope.date)}`, {stationName:scope.station});
+        if (!isCurrentSaveContext(scope)) return;
+        await PetrolStationAPI.request(`/api/business-days/${encodeURIComponent(scope.date)}/confirm-shift-report`, {method:'POST',stationName:scope.station,headers:{'Content-Type':'application/json'},body:JSON.stringify({confirmed_by:'',reason,expected_revision:info.shift_report?.confirmation_revision})});
+        if (!isCurrentSaveContext(scope)) return;
+        await loadPreview(scope.date); await PetrolAppBridge?.refreshBusinessDay?.(scope.date); successNotice.value = '班报核对已确认，可以生成报表；未登记财务签字。';
+      } catch (caught) { if (isCurrentSaveContext(scope)) error.value = caught.message; }
+      finally { if (isCurrentSaveContext(scope)) busy.value = false; }
     }
     const canGenerateFormal = computed(() => Boolean(selectedDate.value) && payload.value?.report_readiness?.can_generate === true);
     async function financialFactsSaved() {
@@ -1365,18 +1433,43 @@ export const PreviewWorkbench = {
       recomputeDerived();
     }
     async function undoChange(key) { if (await commitActiveEditor()) restoreChange(key); }
+    let undoFrames = [], lastUndoFrame = null, restoringUndo = false;
+    function captureUndoFrame() {
+      return JSON.parse(JSON.stringify({payload:payload.value, changes:changes.value, forms:JSON.parse(formSnapshot()),
+        nonOil:nonOilAmounts.value, priceReason:priceDetailReason.value, pricePerson:priceDetailRecordedBy.value,
+        facts:financialEditor.value?.document, factReason:financialEditor.value?.reason}));
+    }
+    watch(() => JSON.stringify({changes:changes.value, forms:formSnapshot(), nonOil:nonOilAmounts.value,
+      priceReason:priceDetailReason.value, pricePerson:priceDetailRecordedBy.value,
+      facts:financialEditor.value?.document, factReason:financialEditor.value?.reason}), () => {
+      if (restoringUndo || !payload.value) return;
+      if (busy.value || loading.value || !hasUnsaved.value) { undoFrames=[]; lastUndoFrame=captureUndoFrame(); return; }
+      if (lastUndoFrame) { undoFrames.push(lastUndoFrame); if (undoFrames.length>50) undoFrames.shift(); }
+      lastUndoFrame=captureUndoFrame();
+    }, {flush:'post'});
     async function undoLastChange() {
-      if (financialEditor.value?.dirty) financialEditor.value.undo();
+      if (!(await commitActiveEditor())) return;
+      if (financialEditor.value?.entry) { financialEditor.value.entry=null; return; }
+      if (undoFrames.length) {
+        const frame=undoFrames.pop(); restoringUndo=true;
+        stopGrids(); payload.value=frame.payload; model.value=frame.payload.payment; changes.value=frame.changes;
+        const f=frame.forms; returnOilRows.value=f.returnOil; shiftCashInput.value=f.cash; handoverPerson.value=f.person;
+        priceRows.value=f.price; classifiedImbalanceNote.value=f.classifiedImbalanceNote; classifiedNote.value=f.classifiedNote; classifiedRevisionReason.value=f.classifiedRevisionReason;
+        nonOilAmounts.value=frame.nonOil; priceDetailReason.value=frame.priceReason; priceDetailRecordedBy.value=frame.pricePerson;
+        if (financialEditor.value && frame.facts) { financialEditor.value.restoring=true; financialEditor.value.document=frame.facts; financialEditor.value.reason=frame.factReason; financialEditor.value.restoring=false; }
+        await nextTick(); restoringUndo=false; lastUndoFrame=captureUndoFrame(); renderBlocks(); scheduleFactPreview();
+      } else if (financialEditor.value?.dirty) { financialEditor.value.undo(); scheduleFactPreview(); }
       else if (changes.value.length) await undoChange(changes.value[0].key);
     }
     async function undoAll() {
       if (!(await commitActiveEditor())) return;
       if (hasUnsaved.value && !window.confirm("将撤销全部未保存修改，恢复到本次载入的已保存数据。")) return;
       financialEditor.value?.discard();
+      scheduleFactPreview();
       if (hasFormDraft()) {
         const forms = JSON.parse(baselineForms);
         returnOilRows.value = forms.returnOil; shiftCashInput.value = forms.cash;
-        handoverPerson.value = forms.person; priceRows.value = forms.price;
+        handoverPerson.value = forms.person; priceRows.value = forms.price; priceDetailReason.value = forms.priceReason || ""; priceDetailRecordedBy.value = forms.pricePerson || "";
         classifiedImbalanceNote.value = forms.classifiedImbalanceNote; classifiedNote.value = forms.classifiedNote; classifiedRevisionReason.value = forms.classifiedRevisionReason;
       }
       if (hasNonOilDraft.value && nonOilFormBaseline.value) nonOilAmounts.value = JSON.parse(nonOilFormBaseline.value);
@@ -1544,6 +1637,7 @@ export const PreviewWorkbench = {
           } else {
             successNotice.value = "修改已保存。";
           }
+          await PetrolAppBridge?.refreshBusinessDay?.(saveContext.date);
         }
       } catch (caught) {
         if (isCurrentSaveContext(saveContext)) {
@@ -1613,7 +1707,7 @@ export const PreviewWorkbench = {
       }
     }
     async function generateFormal(event) {
-      if (financialEditor.value?.actionBusy || financialEditor.value?.busy || busy.value || formalActionPending.value || !selectedDate.value || !canGenerateFormal.value) return;
+      if (financialEditor.value?.actionBusy || financialEditor.value?.busy || busy.value || formalActionPending.value || !selectedDate.value) return;
       const appBridge = PetrolAppBridge;
       let releaseAction = null;
       if (typeof appBridge?.beginTodayWorkflowAction === "function") {
@@ -1635,13 +1729,10 @@ export const PreviewWorkbench = {
       formalActionPending.value = true;
       try {
         if (!(await commitActiveEditor())) return;
-        if (!isCurrentReportScope() || !canGenerateFormal.value) return;
-        if (missingRequirements.value.some((item) => item.key === "price_detail")) {
+        if (!isCurrentReportScope()) return;
+        if (payload.value?.report_readiness?.generated_financial_rule_version !== 'pump-settlement-v2' && missingRequirements.value.some((item) => item.key === "price_detail")) {
           const resolution = await appBridge?.requestTodayPriceDetailResolution?.(businessDate, "missing");
-          if (resolution === "return") {
-            await appBridge?.openTodayPriceDetail?.();
-            return;
-          }
+          if (resolution === "return") { await appBridge?.openTodayPriceDetail?.(); return; }
           if (resolution === "stale") return;
         }
         if (!isCurrentReportScope()) return;
@@ -1657,7 +1748,7 @@ export const PreviewWorkbench = {
           lines.push("已保存的非油品销售收款会正常写入，不会被系统参考值覆盖。");
         }
         if (otherMissing) lines.push(`另有 ${otherMissing} 项待补录未完成，报表对应位置会标注“待录入”。`);
-        lines.push("生成后如发现错误，可继续修改并再次生成。");
+        lines.push("生成仅表示满足出报条件，不代表财务已签字。生成后可依法修订并重新生成。");
         if (!window.confirm(lines.join("\n"))) return;
         if (!isCurrentReportScope()) return;
         busy.value = true;
@@ -1665,7 +1756,7 @@ export const PreviewWorkbench = {
         if (unsaved) await persistChanges();
         if (!isCurrentReportScope()) return;
         busy.value = true;
-        if (hasUnsaved.value || !canGenerateFormal.value) throw new Error("财务资料尚未保存或不满足正式出报条件，请核对后重试。");
+        if (hasUnsaved.value || !canGenerateFormal.value) { await locateMissing(payload.value?.report_readiness?.missing_items?.[0]); throw new Error("资料尚未完整确认，已定位待处理位置；草稿已保留，未生成报表。"); }
         const body = await postReport("formal", businessDate, stationName);
         // 生成 POST 属于发起时的站点/业务日；切换后的晚到响应不得落到新页面。
         if (!isCurrentReportScope()) return;
@@ -1684,6 +1775,7 @@ export const PreviewWorkbench = {
         if (!isCurrentReportScope()) return;
         await loadPreview(businessDate);
         if (!isCurrentReportScope()) return;
+        await appBridge?.refreshBusinessDay?.(businessDate);
         generationState.value = "generated";
         successNotice.value = (body.warnings || []).length
           ? `正式报表已生成并开始下载（${(body.files || []).length} 个文件）；待核对事项已保留在报表中。`
@@ -1999,7 +2091,8 @@ export const PreviewWorkbench = {
         cellClass(descriptor, row === totalIndex ? -1 : row).split(" ").filter((name) => name && !(record.__added && name === "preview-dirty-cell")).forEach((name) => element.classList.add(name));
         const group = record.__groups?.[`c${col}`];
         if (group) element.classList.add(group.role === "first" ? "preview-group-first" : "preview-group-continuation");
-        const editableHint = descriptor.editable && group?.role !== "continuation" ? "；可编辑，输入后按 Enter 确认" : "；系统派生值，只读";
+        const editableHint = !readOnly.value && (descriptor.editable || descriptor.fact_target) && group?.role !== "continuation" ? "；可编辑，输入后按 Enter 确认" : "；系统派生值，只读";
+        if (descriptor.fact_target && !readOnly.value) element.classList.add("preview-editable-cell");
         element.title = `${descriptor.source ? `来源：${descriptor.source}` : "来源：报表模型"}${editableHint}`;
         element.setAttribute("aria-label", `${descriptorLabel(block, row, col)}，当前值 ${descriptor.value ?? "待录入"}，${element.title}`);
         const currentValue = cell.getValue();
@@ -2031,7 +2124,17 @@ export const PreviewWorkbench = {
             });
           }
         }
+        if (descriptor.fact_target && !readOnly.value) {
+          output.tabIndex = 0; output.setAttribute("role", "button");
+          const openFact = () => financialEditor.value?.editFact(descriptor.fact_target);
+          output.addEventListener("click", openFact);
+          output.addEventListener("keydown", event => { if (["Enter", " "].includes(event.key)) { event.preventDefault(); openFact(); } });
+        }
         output.textContent = group?.role === "continuation" ? "" : value;
+        if (descriptor.fact_target && !descriptor.pending && ['reference','confirmed'].includes(descriptor.status)) {
+          const badge = document.createElement('small'); badge.className = 'report-cell-status';
+          badge.textContent = descriptor.status === 'reference' ? '参考／未确认' : '已确认'; output.appendChild(badge);
+        }
         return output;
       };
       const validator = (cell, value) => {
@@ -2458,6 +2561,7 @@ export const PreviewWorkbench = {
     }
     async function loadPreview(date = currentBusinessDate(), options = {}) {
       ensureDraftGuardRegistered();
+      factPreviewSequence += 1; window.clearTimeout(factPreviewTimer); factPreviewBusy.value = false;
       const requestId = ++previewRequestId;
       const nextDate = date || "";
       const nextStation = currentStationName();
@@ -2488,7 +2592,7 @@ export const PreviewWorkbench = {
         shiftRevision.value = Number(nextPayload.shift_revision || 0);
         model.value = nextPayload.payment;
         activeReport.value = todayMode ? (activeReport.value || "sales") : (activeReport.value || "payment");
-        const reportSections = (todayMode ? todaySectionsForReport(activeReport.value) : (REPORT_SECTIONS[activeReport.value] || []))
+        const reportSections = (REPORT_SECTIONS[activeReport.value] || [])
           .filter((definition) => Boolean(nextPayload?.[activeReport.value]?.[definition.blockKey]));
         activeSection.value = reportSections.some((definition) => definition.key === activeSection.value)
           ? activeSection.value
@@ -2589,7 +2693,7 @@ export const PreviewWorkbench = {
       tankSelectedRow.value = -1;
       shiftRevision.value = 0;
       activeReport.value = todayMode ? "sales" : "payment";
-      activeSection.value = todayMode ? "price" : "summary";
+      activeSection.value = todayMode ? "comparison" : "customer";
       baselineValues.clear();
       baselinePayload = null;
       baselineForms = "";
@@ -2608,7 +2712,7 @@ export const PreviewWorkbench = {
       ensureDraftGuardRegistered();
       const requestedSection = event?.detail?.section;
       if (todayMode && requestedSection) {
-        const tab = TODAY_WORK_TABS.find((item) => item.key === requestedSection);
+        const tab = requestedSection === "report" ? {report:"sales",section:"comparison"} : TODAY_WORK_TABS.find((item) => item.key === requestedSection);
         if (tab) {
           activeReport.value = tab.report;
           activeSection.value = tab.section;
@@ -2655,7 +2759,7 @@ export const PreviewWorkbench = {
       event.returnValue = "";
     });
     return {
-      financialEditor, undoLastChange, financialFactsSaved, readOnly, mutationPermissions, reportStateLabel, reportWarnings, reportNotes, classifiedImbalanceNote, classifiedNote, classifiedRevisionReason, saveClassifiedDraft, cancelNonOilEditor, confirmNoNonOil, hasNonOilDraft, hasUnsaved, todayMode, activeBlock, activeReport, activeReportModel, activeSection, addClassifiedRow, addPriceDetailRow, adoptPriceReference, addTankRow, blocks, businessDays, busy, formalActionPending, canGenerateFormal, cellInputError, changes,
+      revealFactGroup, visibleMissingItems, factPreviewBusy, scheduleFactPreview, locateMissing, confirmReportReview, financialEditor, undoLastChange, financialFactsSaved, readOnly, mutationPermissions, reportStateLabel, reportWarnings, reportNotes, classifiedImbalanceNote, classifiedNote, classifiedRevisionReason, saveClassifiedDraft, cancelNonOilEditor, confirmNoNonOil, hasNonOilDraft, hasUnsaved, todayMode, activeBlock, activeReport, activeReportModel, activeSection, addClassifiedRow, addPriceDetailRow, adoptPriceReference, addTankRow, blocks, businessDays, busy, formalActionPending, canGenerateFormal, cellInputError, changes,
       classifiedCaliber, classifiedSelectedRow, clearClassifiedCaliber, confirmPaymentReview, display, downloadPreview, error, formalBlockedText, generateFormal, goTo, handoverPerson, jumpToClassified, jumpToSplit, loadPreview, loading, missingCount, payload,
       missingRequirements, inlineRequirements, model, nonOilAmounts, nonOilChannels, nonOilFormOpen, nonOilRequirement, nonOilTotal, notice, openNonOilEditor, openTodayPriceDetail, orderTrafficForOil, priceDetailChecks, priceDetailRecordedBy, priceDetailReason, priceDetailRequirement, priceRowTons, priceRows, removePriceDetailRow, returnOilRows, saveChanges, saveNonOilFromSummary, saveTodayPriceDetail, saveHandoverRequirement, savePriceDetail,
       removeClassifiedRow, removeTankRow, requirementImpact, requirementLabel, saveClassifiedCaliber, saveTankReadings, sectionChangeCount, sections, selectedDate, setActiveGridContainer, shiftCashInput, shiftRevision, showTodayPriceDetailEditor, stationName, successNotice,

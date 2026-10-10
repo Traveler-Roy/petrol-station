@@ -298,6 +298,13 @@ def get_business_day_mutation_permissions(business_date: str) -> dict:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
+@router.post('/api/business-days/{business_date}/report-draft-preview')
+def preview_report_draft(business_date: str, request: FinancialFactRequest) -> dict:
+    # Read-only trial calculation: no revisions, confirmations or report files written.
+    return _financial_read(lambda: _business_days.report_preview(
+        active_station(require_explicit=True), business_date, draft=request.data))
+
+
 @router.get('/api/business-days/{business_date}/report-readiness')
 def get_report_readiness(business_date: str) -> dict:
     return _financial_read(lambda: _financial.readiness(active_station(), business_date))

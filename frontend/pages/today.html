@@ -1,15 +1,15 @@
 <section class="view-panel dashboard-view today-work-view" data-view="today" :class="{ active: navigation.view === 'today' }" v-show="navigation.view === 'today'" aria-label="今日工作">
-          <header id="today-header" class="today-header" :hidden="!today.workflowVisible">
+          <header id="today-header" class="today-header" :hidden="!today.workflowVisible || today.shiftDetailOpen">
             <div><p id="today-business-date">{{ today.dateLabel }}</p><h1 id="today-title">完成今天的工作</h1></div>
             <p id="today-completion-status" role="status" aria-live="polite">{{ today.completionStatus }}</p>
           </header>
           <p v-if="datePermissions?.can_modify === false" class="dashboard-status-text warning" role="status">该业务日只读。可修改范围：{{ datePermissions.allowed_from }} 至 {{ datePermissions.allowed_to }}；仍可查询、下载和按已保存资料重新生成。</p>
           <p v-if="today.message" id="upload-result" :class="['dashboard-status-text', today.messageType]" role="status">{{ today.message }}</p>
-          <details v-if="today.latestBusinessDayPayload?.report_readiness?.can_generate === false" class="preview-notice"><summary>{{ today.latestBusinessDayPayload.report_readiness.message }}</summary><ul><li v-for="(item,index) in today.latestBusinessDayPayload.report_readiness.missing_items" :key="index">{{ item.message }}</li></ul><p v-if="!today.latestBusinessDayPayload.report_readiness.financial_inputs_complete">请打开班结录入或报表预览，填写并确认泵码、挂牌价与收款事实。</p></details>
-          <ol id="workflow-steps" class="workflow-steps" aria-label="今日工作进度" :hidden="!today.workflowVisible"><WorkflowProgress /></ol>
-          <section id="workflow-current-task" class="workflow-current-task" :hidden="!today.workflowVisible"><WorkflowTask /></section>
+          <details v-if="!today.shiftDetailOpen && today.latestBusinessDayPayload?.report_readiness?.can_generate === false" class="preview-notice"><summary>{{ today.latestBusinessDayPayload.report_readiness.message }}</summary><ul><li v-for="(item,index) in today.latestBusinessDayPayload.report_readiness.missing_items" :key="index">{{ item.message }}</li></ul><p v-if="!today.latestBusinessDayPayload.report_readiness.financial_inputs_complete">请进入第3步，在报表黄色格补齐必要资料并保存确认；缺项提示可直接定位。</p></details>
+          <ol id="workflow-steps" class="workflow-steps" aria-label="今日工作进度" :hidden="!today.workflowVisible || today.shiftDetailOpen"><WorkflowProgress /></ol>
+          <section id="workflow-current-task" class="workflow-current-task" :hidden="!today.workflowVisible || today.shiftDetailOpen"><WorkflowTask /></section>
           <aside id="workflow-context" class="workflow-context" aria-label="已完成步骤摘要" :hidden="!today.workflowVisible || today.workflowStep !== 2"><h2>已导入的订单文件</h2><p>{{ today.orderFilename }}</p></aside>
-          <section id="today-dashboard-entry" class="today-dashboard-entry" :hidden="!today.dashboardEntryVisible">
+          <section id="today-dashboard-entry" class="today-dashboard-entry" :hidden="!today.dashboardEntryVisible || today.shiftDetailOpen">
             <div><strong>经营资料可查看</strong><span>已确认财务作为经营指标；订单资料仅作参考，缺项保持待确认。</span></div>
             <button class="primary-button" type="button" data-target-view="analytics" @click="runAction($event)">查看经营数据看板</button>
           </section>
@@ -18,7 +18,7 @@
             <div id="today-handover-app" class="today-handover-mount"><PreviewBoundary :today-mode="true" /></div>
             <div id="shift-report-panel"><ShiftReportPanel /></div>
           </section>
-          <section id="completed-dashboard" class="completed-work-card" :hidden="today.workflowVisible">
+          <section id="completed-dashboard" class="completed-work-card" :hidden="today.workflowVisible || today.shiftDetailOpen">
             <div id="completed-summary-app"><CompletedSummary /></div>
             <section id="completed-report-band" class="report-download-band" aria-label="已生成报表"><div id="completed-report-list"><CompletedReportList /></div><button id="completed-regenerate" class="text-button" type="button" @click="runAction($event)" :disabled="actionBusy('completed-regenerate')">去报表预览下载或重新生成</button></section>
             <div class="completed-next-actions"><div><strong>下一步：查看经营结果</strong><span>经营数据看板使用已确认财务事实，缺项继续标记待确认。</span></div><button class="primary-button" type="button" data-target-view="analytics" @click="runAction($event)">查看经营数据看板</button></div>

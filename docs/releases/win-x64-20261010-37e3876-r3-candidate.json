@@ -1,0 +1,74 @@
+{
+  "schema_version": 3,
+  "version": "3.0.0-r3-test.13",
+  "line": "win-x64",
+  "build_id": "win-x64-20261010-37e3876",
+  "source_snapshot_commit": "37e38769672d7f736bdb488259b7804b8844a192",
+  "source_snapshot_repository": "runtime/report-edit-20261010/release/9fd26e0b8920/source",
+  "source_tag": "v3.0.0-r3-test.13",
+  "parent_workspace_head": "161f5668d69ca0ffc6bba877e2c9bb19402a4aee",
+  "source_export_content_manifest_sha256": "9fd26e0b8920d1daa18e6f5946cdd740b4cbab7ae37a553a29a1063e8eff55b9",
+  "source_bundle": {
+    "path": "deliverable/r3-report-edit-test.13-20261010-37e38769/R3-source-37e38769.bundle",
+    "sha256": "fc2ae089057a0a0cb9a821d184127cec25297abcc8a1a180598ca8fca4fc78bb"
+  },
+  "artifact": {
+    "path": "/home/roy/petrol-station-clean/deliverable/r3-report-edit-test.13-20261010-37e38769/PetrolStationApp.zip",
+    "bytes": 41220573,
+    "sha256": "edd57dd1a0e18ffe64a82bdb0487549a6e553d4cacf565e8e6cd95fa7c0a1c22",
+    "package_root": "PetrolStationApp",
+    "exe_name": "PetrolStationApp.exe",
+    "exe_sha256": "2692b075051dcb347983f86a6a3b4cf0566359cfb643f7fe6273778551f6a02d",
+    "python_dll": "python312.dll",
+    "runtime_dlls": [
+      "sqlite3.dll",
+      "vcruntime140.dll"
+    ]
+  },
+  "runtime_identity": {
+    "build_id": "win-x64-20261010-37e3876",
+    "checked_at": "2026-10-10T14:10:33+08:00",
+    "evidence": "/home/roy/petrol-station-clean/docs/verification/r3-report-edit-20261010/win-x64-runtime-identity.json"
+  },
+  "bundled_build_id": true,
+  "financial_rule_version": "pump-settlement-v2",
+  "database_schema": 17,
+  "migration_change": "none",
+  "dependency_files": {
+    "requirements.txt": "02cda5ee4f7359ee3597130a86537a0b0867dd38c05f41222314c81150d9d2f6",
+    "requirements-win7-x86.txt": "08ba24d9dc47e5118962bbe8562d0bc0e9d835ea785786c8f53f86316c69c5ef",
+    "package.json": "e267321b081d91f8f569e2b3530c7bde27fd11abd8de20fb04fced28d2f115d3",
+    "package-lock.json": "8a60a5b7cbbd77bb229a46b1b41abe7b6b4c85bb34a6cf3cab6901a74640ac40"
+  },
+  "static_files": [
+    "index.html",
+    "app.js",
+    "app.css",
+    "styles.css",
+    "THIRD_PARTY_LICENSES.txt"
+  ],
+  "recorded_build_environment": {
+    "host": "Windows 11 build host; not real Windows 7",
+    "python": "3.12.10 x64",
+    "pyinstaller": "6.11.1"
+  },
+  "acceptance_status": {
+    "source": "1018 passed, 1 skipped, 1 deselected; 22 frontend test files passed",
+    "product_ui": "isolated native Chrome UI import / report editing / three downloads / guards / scope / history; evidence in verification directory",
+    "target_installation": "not executed; existing D:\\Work\\PetrolStationApp untouched",
+    "actual_win7": "not executed (out of scope)",
+    "original_98": "separate full numbered ledger; targeted passes do not replace full acceptance",
+    "customer_signoff": "pending",
+    "physical_print": "pending",
+    "line_amount_aggregation": "unsupported; original multi-SKU preview blocks clearly"
+  },
+  "installer": {
+    "path": "/home/roy/petrol-station-clean/deliverable/r3-report-edit-test.13-20261010-37e38769/PetrolStationApp-Setup-3.0.0-r3-test.13.exe",
+    "bytes": 31852691,
+    "sha256": "6cd82a509249397fab96ad93a5006d2336423b86ffae7472789ab262b316b1b0",
+    "version": "3.0.0-r3-test.13",
+    "script": "/home/roy/petrol-station-clean/deliverable/r3-report-edit-test.13-20261010-37e38769/R3-test13-Installer.iss",
+    "script_sha256": "46f9f9392c04fa24a7d7dd76ecbcf78fd8db87b400c7afccea13100285ded6db",
+    "installation_acceptance": "not installed; isolated packaged executable tested; no real installation changed"
+  }
+}

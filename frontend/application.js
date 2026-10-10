@@ -32,7 +32,7 @@ Object.assign(PetrolAppBridge, {
     var shiftDetail = el("workflow-shift-detail");
     todayState.shiftDetailOpen = true;
     window.dispatchEvent(new CustomEvent("petrol:today-handover-activate", {
-      detail: { businessDate, section: "price" },
+      detail: { businessDate, section: "report" },
     }));
     return true;
   },

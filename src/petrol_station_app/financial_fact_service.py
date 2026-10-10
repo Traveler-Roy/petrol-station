@@ -42,15 +42,17 @@ class FinancialFactService:
         if expected != before['revision']:
             raise RevisionConflictError('事实已被其他窗口修改，请刷新；保留你的未保存内容。', current_revision=before['revision'], current_value=before)
 
-    def view(self, station, day):
+    def view(self, station, day, *, draft=None):
         day = business_date_text(day)
         with self.connection_factory() as connection:
             begin_read(connection)
             repo = FinancialFactRepository(connection)
             day_id = repo.day(station, day)
             facts = repo.facts(day_id)
+            if draft is not None:
+                facts = {**facts, 'data': canonical_facts({**draft, 'source': draft.get('source') or '未保存报表草稿'})}
             current_bindings=repo.source_bindings(day_id)
-            source_changed=bool(facts['data'] and facts['data'].get('source_bindings') is not None
+            source_changed=bool(draft is None and facts['data'] and facts['data'].get('source_bindings') is not None
                 and facts['data']['source_bindings'] != current_bindings)
             calculation_facts={**facts['data'],'confirmed':False} if source_changed else facts['data']
             channels = repo.channels(station)

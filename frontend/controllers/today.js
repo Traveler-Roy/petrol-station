@@ -217,7 +217,7 @@ export function buildTodayWorkflowTask(step, payload, state) {
       status: quickDetailMissing ? "快报明细待补录" : "第 3 步已完成",
       recap: [["快报明细", quickDetailMissing ? "尚未填写" : "已保存"]]
         .map(function toRecap(row) { return { label: row[0], value: row[1] }; }),
-      actions: [todayWorkflowAction("workflow-continue-next-step", "继续下一步"), ...(quickDetailMissing ? [todayWorkflowAction("workflow-open-today-price-detail", "返回填写快报明细", "secondary-button")] : [])],
+      actions: [todayWorkflowAction("workflow-continue-next-step", "继续下一步"), ...(quickDetailMissing ? [todayWorkflowAction("workflow-open-today-price-detail", "返回表内补录与核对", "secondary-button")] : [])],
     };
   }
 
@@ -265,9 +265,9 @@ export function buildTodayWorkflowTask(step, payload, state) {
       ? "订单口径 " + formatNumber(shiftCheck.system_value) + " 升；班报口径 " + formatNumber(shiftCheck.reference_value) + " 升；差异 " + formatNumber(shiftCheck.difference) + " 升。"
       : "系统已完成订单与班报核对。";
     return {
-      title: "填写快报单价明细",
-      description: "人工填写并保存当天快报；订单价档与车流量仅在独立参考区展示，采用参考后仍须保存确认。",
-      actions: [todayWorkflowAction("workflow-open-today-price-detail", "填写快报单价明细")],
+      title: "在报表中补录与核对",
+      description: "进入三张报表，点击黄色格补齐泵码、挂牌价和实际收款；保存资料并核对班报后生成，无需重复录入。",
+      actions: [todayWorkflowAction("workflow-open-today-price-detail", "在报表中补录与核对")],
       review: {
         kind: issue ? "warning" : "success",
         title: issue ? "发现 1 项需要确认" : "核对通过",
@@ -292,7 +292,7 @@ export function buildTodayWorkflowTask(step, payload, state) {
   var missingRequirements = (payload?.supplement_requirements || []).filter(function filterMissing(item) { return item.status === "missing"; });
   var quickDetailMissing = missingRequirements.some(function isQuickDetail(item) { return item.key === "price_detail"; });
   var actions = [];
-  if (quickDetailMissing) actions.push(todayWorkflowAction("workflow-open-today-price-detail", "先填写快报单价明细", "secondary-button"));
+  if (quickDetailMissing) actions.push(todayWorkflowAction("workflow-open-today-price-detail", "先在报表中补录与核对", "secondary-button"));
   if (missingRequirements.length && !quickDetailMissing) actions.push(todayWorkflowAction("workflow-open-supplements", "去报表预览补录", "secondary-button"));
   if (orderOnly) actions.push(todayWorkflowAction("workflow-upload-shift-report", "补传班报", "secondary-button"));
   actions.push(todayWorkflowAction("workflow-open-report-preview", "预览并生成报表"));
@@ -326,7 +326,7 @@ export function returnToPreviousWorkflowStep() {
 }
 
 export function renderWorkflowProgress(state, viewedStep) {
-  const labels = ["上传订单", "上传班报", "填写快报明细", "确认班报", "生成报表"];
+  const labels = ["上传订单", "上传班报", "表内补录与核对", "确认班报", "生成报表"];
   const items = labels.map(function createWorkflowProgressItem(label, index) {
     var stepNumber = index + 1;
     var skipped = Boolean(state.orderOnly) && stepNumber >= 2 && stepNumber <= 4;
@@ -409,6 +409,15 @@ export function renderTodayWorkspace(payload) {
     return;
   }
   renderCurrentWorkflowTask(workflowStep, payload);
+  // First arrival at step 3 opens the report itself. Returning to the task
+  // deliberately keeps the task visible until the user opens it again.
+  const reportScope = currentTodayHandoverScopeKey();
+  if (workflowStep === 3 && globalNavState.activeView === 'today' && todayState.reportEntryScope !== reportScope) {
+    todayState.reportEntryScope = reportScope;
+    requestAnimationFrame(() => {
+      if (currentTodayHandoverScopeKey() === reportScope && globalNavState.activeView === 'today') PetrolAppBridge?.openTodayPriceDetail?.();
+    });
+  }
 }
 
 export async function advanceWorkflowView(triggerButton) {
@@ -421,7 +430,8 @@ export async function advanceWorkflowView(triggerButton) {
     var step = todayState.viewedWorkflowStep ?? state.currentStep;
     const readiness = todayState.latestBusinessDayPayload?.report_readiness;
     if (step >= 3 && step < 5 && readiness?.financial_inputs_complete === false) {
-      setMessage('warning', readiness.message || '数据缺失，无法进入下一步骤');
+      setMessage('warning', '请在报表黄色格补齐必要资料并保存确认；点击缺项即可定位。');
+      await PetrolAppBridge.openTodayPriceDetail();
       return;
     }
     if (step >= 5) {

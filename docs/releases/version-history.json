@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
   "inventory_date": "2026-10-10",
-  "scope": "Existing local materials; no rollback performed, no claim of complete history from first development",
+  "scope": "Historical inventory retained; new test.13 local candidate archive and isolated synthetic rollback evidence appended. No real installation/rollback.",
   "earliest_git_baseline": {
     "commit": "d16991c",
     "date": "2026-07-31",
@@ -756,6 +756,42 @@
       ],
       "source_archive_format": "git_bundle",
       "rollback_status": "materials inventoried; runtime downgrade/restore not exercised by this audit"
+    },
+    {
+      "version": "3.0.0-r3-test.13",
+      "date": "2026-10-10",
+      "status": "candidate archived and build-host verified; not installed",
+      "previous_version": "3.0.0-r3-test.11",
+      "directory": "deliverable/r3-report-edit-test.13-20261010-37e38769",
+      "source_snapshot_commit": "37e38769672d7f736bdb488259b7804b8844a192",
+      "source_tag": "v3.0.0-r3-test.13",
+      "source_bundle": "deliverable/r3-report-edit-test.13-20261010-37e38769/R3-source-37e38769.bundle",
+      "source_bundle_sha256": "fc2ae089057a0a0cb9a821d184127cec25297abcc8a1a180598ca8fca4fc78bb",
+      "source_export_manifest_sha256": "9fd26e0b8920d1daa18e6f5946cdd740b4cbab7ae37a553a29a1063e8eff55b9",
+      "source_repository": "runtime/report-edit-20261010/release/9fd26e0b8920/source",
+      "changes": "Report-centered step3, shared financial facts, cell edit/draft/undo/validation",
+      "build_ids": {
+        "win-x64": "win-x64-20261010-37e3876",
+        "win7-x86": "win7-x86-20261010-37e3876"
+      },
+      "manifests": [
+        "docs/releases/win-x64-20261010-37e3876-r3-candidate.json",
+        "docs/releases/win7-x86-20261010-37e3876-r3-candidate.json"
+      ],
+      "database_schema": 17,
+      "financial_rule_version": "pump-settlement-v2",
+      "migration_change": "none",
+      "verification": "docs/verification/r3-report-edit-20261010/README.md",
+      "rollback": {
+        "target": "3.0.0-r3-test.11",
+        "status": "isolated synthetic program downgrade and restart passed on Windows11 both lines",
+        "evidence": [
+          "docs/verification/r3-report-edit-20261010/win-x64-rollback.json",
+          "docs/verification/r3-report-edit-20261010/win7-x86-rollback.json"
+        ],
+        "retains_post_upgrade_data": "Synthetic business rows and uploaded/report files compared unchanged",
+        "real_database_compatibility": "not verified; complete current data/program backups required before any real deployment; no silent old-data restore"
+      }
     }
   ],
   "installation_records": [
@@ -784,7 +820,17 @@
       "rollback_exercised": false
     }
   ],
-  "latest_registered_candidate_at_inventory": "3.0.0-r3-test.11",
+  "latest_registered_candidate_at_inventory": "3.0.0-r3-test.13",
   "last_installation_confirmed_in_this_thread": "3.0.0-r3-test.11",
-  "future_policy": "docs/交付验收操作规程.md / 版本记录与回滚"
+  "future_policy": "docs/交付验收操作规程.md / 版本记录与回滚",
+  "reserved_unreleased_versions": [
+    {
+      "version": "3.0.0-r3-test.12",
+      "status": "internal development build; not delivered",
+      "source_snapshot_commit": "8fac592bcbdaed847c2c4cc47f7a902ceb58da84",
+      "location": "runtime/report-edit-20261010/release/9d76042a2a54",
+      "note": "Superseded by test.13; preliminary installer inherited old naming, excluded from delivery."
+    }
+  ],
+  "latest_registered_candidate": "3.0.0-r3-test.13"
 }
