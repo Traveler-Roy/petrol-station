@@ -20,6 +20,7 @@ export const AnalyticsDonut = {
       <div class="analytics-donut-legend">
         <div v-for="item in current.items" :key="item.key" class="analytics-donut-legend-row"><i class="analytics-donut-dot" :style="{ backgroundColor: item.color }"></i><strong>{{ item.name }}</strong><span>{{ item.detail }}</span><b>{{ item.percent }}</b></div>
       </div>
+      <p v-if="current.note" class="analytics-quality-note">{{ current.note }}</p>
     </template>
   `,
 };

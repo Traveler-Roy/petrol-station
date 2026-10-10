@@ -43,3 +43,14 @@ test('oil composition exposes receivable and order count with share', () => {
   assert.match(model.items[0].detail,/优惠前应收 100.00 元.*2 单/);
   assert.equal(model.items[0].percent,'100.0%');
 });
+test('payment chart keeps available amounts and updates shares with stable channel identity', () => {
+  let model;
+  const context = vm.createContext({ PetrolAnalyticsDonut:{render:(_, value)=>model=value}, palette:['blue','red'], money:new Intl.NumberFormat('zh-CN'), analyticsFactText:String });
+  vm.runInContext(section('renderAnalyticsDonut','analyticsChangeText'),context);
+  context.rows=[{channel_id:'cash',name:'同名渠道',paid_amount:'90',partial:true},{channel_id:'other',name:'同名渠道',paid_amount:'10'},{channel_id:'missing',paid_amount:null}];
+  const render=()=>vm.runInContext("renderAnalyticsDonut({id:'payment'},rows,'paid_amount','元')",context);
+  render();assert.equal(model.empty,false);assert.equal(model.total,'100');assert.equal(model.items.length,2);assert.equal(model.items[0].percent,'90.0%');assert.equal(model.items[0].key,'cash');assert.match(model.note,/未填金额未计入/);
+  context.rows[0].paid_amount='40';render();assert.equal(model.items[0].percent,'80.0%');assert.equal(model.total,'50');
+  context.rows=[{paid_amount:0},{paid_amount:null}];render();assert.equal(model.empty,true);assert.match(model.emptyNote,/均为零/);
+  context.rows=[{paid_amount:null},{paid_amount:undefined},{paid_amount:''}];render();assert.equal(model.empty,true);assert.equal(model.items.length,0);assert.match(model.emptyNote,/尚无/);
+});

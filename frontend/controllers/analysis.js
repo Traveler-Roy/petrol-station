@@ -134,12 +134,10 @@ export function analyticsCollapsedRankRows(rows, valueKey, expanded, limit) {
 
 export function renderAnalyticsDonut(target, rows, valueKey, unit, secondaryKey, secondaryUnit) {
   if (!target) return;
-  const source = Array.isArray(rows) ? rows : [];
-  if (source.some(row => row[valueKey] === null || row[valueKey] === undefined || !Number.isFinite(Number(row[valueKey])))) {
-    PetrolAnalyticsDonut.render(target.id, { empty: true, emptyNote: '确认分项缺失，构成合计不完整。', unit, total: '—', slices: [], items: [] });
-    return;
-  }
-  const total = source.reduce((sum, row) => sum + Number(row[valueKey] || 0), 0);
+  const rowsAvailable = Array.isArray(rows) ? rows : [];
+  const source = rowsAvailable.filter(row => row[valueKey] !== null && row[valueKey] !== undefined && String(row[valueKey]).trim() !== '' && Number.isFinite(Number(row[valueKey])) && Number(row[valueKey]) >= 0);
+  const partial = source.length !== rowsAvailable.length || source.some(row => row.partial);
+  const total = source.reduce((sum, row) => sum + Number(row[valueKey]), 0);
   const radius = 78;
   const circumference = 2 * Math.PI * radius;
   let offset = 0;
@@ -147,7 +145,7 @@ export function renderAnalyticsDonut(target, rows, valueKey, unit, secondaryKey,
     const value = Number(row[valueKey] || 0);
     const length = total ? value / total * circumference : 0;
     const slice = {
-      key: `${index}-${row.name || "未标记"}`,
+      key: row.channel_id || `${index}-${row.name || "未标记"}`,
       color: palette[index % palette.length],
       dasharray: `${Math.max(0, length - 1)} ${circumference}`,
       dashoffset: String(-offset),
@@ -157,7 +155,8 @@ export function renderAnalyticsDonut(target, rows, valueKey, unit, secondaryKey,
   });
   const model = {
     empty: !source.length || total <= 0,
-    emptyNote: "当前业务日没有可展示的记录",
+    emptyNote: source.length ? "已有金额均为零，暂无占比可显示" : "当前业务日尚无可展示的金额",
+    note: partial ? "按已有金额计算占比，未填金额未计入；补录保存后自动更新。" : "",
     unit,
     total: money.format(total),
     ariaLabel: `总计 ${money.format(total)} ${unit} 的构成环形图`,
@@ -166,7 +165,7 @@ export function renderAnalyticsDonut(target, rows, valueKey, unit, secondaryKey,
       const value = Number(row[valueKey] || 0);
       const secondaryText = secondaryKey ? ` · ${secondaryKey === "receivable_amount" ? "优惠前应收 " : ""}${analyticsFactText(row[secondaryKey], secondaryUnit, false)}` : "";
       return {
-        key: `${index}-${row.name || "未标记"}`,
+        key: row.channel_id || `${index}-${row.name || "未标记"}`,
         color: palette[index % palette.length],
         name: row.name || "未标记",
         detail: `${money.format(value)} ${unit}${secondaryText}${row.orders === undefined || row.orders === null ? '' : ` · ${Number(row.orders)} 单`}`,
@@ -193,7 +192,7 @@ export function renderAnalyticsToday(payload) {
   const oilTotal = (breakdowns.oil || []).reduce((sum, row) => sum + Number(row.volume_liters || 0), 0);
   const paymentTotal = (breakdowns.payment || []).reduce((sum, row) => sum + Number(row.paid_amount || 0), 0);
   analysisState.oilTotal = breakdowns.oil?.length && breakdowns.oil.every(row => row.volume_liters !== null && row.volume_liters !== undefined) ? `${money.format(oilTotal)} 升` : '—';
-  analysisState.paymentTotal = breakdowns.payment?.length && breakdowns.payment.every(row => row.paid_amount !== null && row.paid_amount !== undefined) ? `${money.format(paymentTotal)} 元` : '—';
+  analysisState.paymentTotal = breakdowns.payment?.length && breakdowns.payment.some(row => row.paid_amount !== null && row.paid_amount !== undefined) ? `${money.format(paymentTotal)} 元` : '—';
   renderAnalyticsDonut(el("analytics-oil-breakdown"), breakdowns.oil, "volume_liters", "升", "receivable_amount", "元");
   renderAnalyticsDonut(el("analytics-payment-chart"), breakdowns.payment, "paid_amount", "元");
 }
@@ -405,7 +404,7 @@ export function renderAnalyticsSummary(payload) {
   const oilTotal = (breakdowns.oil || []).reduce((sum, row) => sum + Number(row.volume_liters || 0), 0);
   const paymentTotal = (breakdowns.payment || []).reduce((sum, row) => sum + Number(row.paid_amount || 0), 0);
   analysisState.oilTotal = breakdowns.oil?.length && breakdowns.oil.every(row => row.volume_liters !== null && row.volume_liters !== undefined) ? `${money.format(oilTotal)} 升` : "—";
-  analysisState.paymentTotal = breakdowns.payment?.length && breakdowns.payment.every(row => row.paid_amount !== null && row.paid_amount !== undefined) ? `${money.format(paymentTotal)} 元` : "—";
+  analysisState.paymentTotal = breakdowns.payment?.length && breakdowns.payment.some(row => row.paid_amount !== null && row.paid_amount !== undefined) ? `${money.format(paymentTotal)} 元` : "—";
   renderAnalyticsDonut(el("analytics-oil-breakdown"), breakdowns.oil, "volume_liters", "升", "receivable_amount", "元");
   renderAnalyticsDonut(el("analytics-payment-chart"), breakdowns.payment, "paid_amount", "元");
 

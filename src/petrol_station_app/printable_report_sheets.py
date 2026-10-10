@@ -25,12 +25,6 @@ def put(ws, coordinate, descriptor):
     if descriptor['missing']:descriptor['value']=None
     out = ws[coordinate]
     out.value = descriptor_value(descriptor)
-    if descriptor.get('partial') and out.value is not None and not getattr(ws,'_report_numeric_partial',False):
-        # The qualifier is part of the exported cell, not a screen-only badge.
-        with localcontext() as context:
-            context.prec = 50
-            amount = Decimal(str(descriptor['value'])).quantize(Decimal('.01'), rounding=ROUND_HALF_UP)
-        out.value = f"{amount:f}（{descriptor['display_note']}）"
     if descriptor.get('fact_target',{}).get('field') in ('scope','kind'):
         out.value={'detail':'明细','summary':'汇总','price_discount':'价差优惠','consumption_redemption':'消费抵扣','other_confirmed':'其他已核对优惠'}.get(out.value,out.value)
     if isinstance(out.value, str):
@@ -111,7 +105,6 @@ def write_main_sheets(document, identifier, model, workbook, shift_input):
         from .payment_layout import prepare_payment_sheet, restore_payment_number_formats
         day=date.fromisoformat(shift_input['business_date'])
         prepare_payment_sheet(ws,f'{day.year}年{day.month}月{day.day}日{shift_input["station_name"]}班结收款明细',max(21,width))
-        ws._report_numeric_partial=True
         ws._report_reference = view.get('preview_reference', False)
         for col,label in enumerate(block['headers'],1):
             ws.cell(2 if col<=3 else 3,col,label).data_type='s'

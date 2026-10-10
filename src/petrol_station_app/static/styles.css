@@ -7614,3 +7614,8 @@ button.customer-lookup-result:hover:not([disabled]) { border-color: #285f45; box
 .report-paper-table{min-width:0;color:#000}
 .report-paper-table td{padding:0 2px;overflow-wrap:normal}
 .report-paper-table td{overflow:hidden}
+
+/* Screen-only marker for a changed input; no annotation text in report cells. */
+.report-paper-table td.sheet-modified::before{content:"";position:absolute;left:0;top:0;border-top:8px solid #d92c2c;border-right:8px solid transparent;pointer-events:none;z-index:3}
+@media print{.report-paper-table td.sheet-modified::before{display:none}}
+.analytics-large-donut > .analytics-quality-note { grid-column: 1 / -1; margin: 0; color: #536477; }

@@ -20256,6 +20256,7 @@ ${codeFrame}` : message);
       <div class="analytics-donut-legend">
         <div v-for="item in current.items" :key="item.key" class="analytics-donut-legend-row"><i class="analytics-donut-dot" :style="{ backgroundColor: item.color }"></i><strong>{{ item.name }}</strong><span>{{ item.detail }}</span><b>{{ item.percent }}</b></div>
       </div>
+      <p v-if="current.note" class="analytics-quality-note">{{ current.note }}</p>
     </template>
   `
       };
@@ -22916,12 +22917,10 @@ ${codeFrame}` : message);
   }
   function renderAnalyticsDonut(target, rows2, valueKey, unit, secondaryKey, secondaryUnit) {
     if (!target) return;
-    const source = Array.isArray(rows2) ? rows2 : [];
-    if (source.some((row) => row[valueKey] === null || row[valueKey] === void 0 || !Number.isFinite(Number(row[valueKey])))) {
-      PetrolAnalyticsDonut.render(target.id, { empty: true, emptyNote: "\u786E\u8BA4\u5206\u9879\u7F3A\u5931\uFF0C\u6784\u6210\u5408\u8BA1\u4E0D\u5B8C\u6574\u3002", unit, total: "\u2014", slices: [], items: [] });
-      return;
-    }
-    const total = source.reduce((sum, row) => sum + Number(row[valueKey] || 0), 0);
+    const rowsAvailable = Array.isArray(rows2) ? rows2 : [];
+    const source = rowsAvailable.filter((row) => row[valueKey] !== null && row[valueKey] !== void 0 && String(row[valueKey]).trim() !== "" && Number.isFinite(Number(row[valueKey])) && Number(row[valueKey]) >= 0);
+    const partial = source.length !== rowsAvailable.length || source.some((row) => row.partial);
+    const total = source.reduce((sum, row) => sum + Number(row[valueKey]), 0);
     const radius = 78;
     const circumference = 2 * Math.PI * radius;
     let offset = 0;
@@ -22929,7 +22928,7 @@ ${codeFrame}` : message);
       const value = Number(row[valueKey] || 0);
       const length = total ? value / total * circumference : 0;
       const slice = {
-        key: `${index}-${row.name || "\u672A\u6807\u8BB0"}`,
+        key: row.channel_id || `${index}-${row.name || "\u672A\u6807\u8BB0"}`,
         color: palette2[index % palette2.length],
         dasharray: `${Math.max(0, length - 1)} ${circumference}`,
         dashoffset: String(-offset)
@@ -22939,7 +22938,8 @@ ${codeFrame}` : message);
     });
     const model = {
       empty: !source.length || total <= 0,
-      emptyNote: "\u5F53\u524D\u4E1A\u52A1\u65E5\u6CA1\u6709\u53EF\u5C55\u793A\u7684\u8BB0\u5F55",
+      emptyNote: source.length ? "\u5DF2\u6709\u91D1\u989D\u5747\u4E3A\u96F6\uFF0C\u6682\u65E0\u5360\u6BD4\u53EF\u663E\u793A" : "\u5F53\u524D\u4E1A\u52A1\u65E5\u5C1A\u65E0\u53EF\u5C55\u793A\u7684\u91D1\u989D",
+      note: partial ? "\u6309\u5DF2\u6709\u91D1\u989D\u8BA1\u7B97\u5360\u6BD4\uFF0C\u672A\u586B\u91D1\u989D\u672A\u8BA1\u5165\uFF1B\u8865\u5F55\u4FDD\u5B58\u540E\u81EA\u52A8\u66F4\u65B0\u3002" : "",
       unit,
       total: money3.format(total),
       ariaLabel: `\u603B\u8BA1 ${money3.format(total)} ${unit} \u7684\u6784\u6210\u73AF\u5F62\u56FE`,
@@ -22948,7 +22948,7 @@ ${codeFrame}` : message);
         const value = Number(row[valueKey] || 0);
         const secondaryText = secondaryKey ? ` \xB7 ${secondaryKey === "receivable_amount" ? "\u4F18\u60E0\u524D\u5E94\u6536 " : ""}${analyticsFactText(row[secondaryKey], secondaryUnit, false)}` : "";
         return {
-          key: `${index}-${row.name || "\u672A\u6807\u8BB0"}`,
+          key: row.channel_id || `${index}-${row.name || "\u672A\u6807\u8BB0"}`,
           color: palette2[index % palette2.length],
           name: row.name || "\u672A\u6807\u8BB0",
           detail: `${money3.format(value)} ${unit}${secondaryText}${row.orders === void 0 || row.orders === null ? "" : ` \xB7 ${Number(row.orders)} \u5355`}`,
@@ -22965,7 +22965,7 @@ ${codeFrame}` : message);
     const oilTotal = (breakdowns.oil || []).reduce((sum, row) => sum + Number(row.volume_liters || 0), 0);
     const paymentTotal = (breakdowns.payment || []).reduce((sum, row) => sum + Number(row.paid_amount || 0), 0);
     analysisState.oilTotal = ((_a = breakdowns.oil) == null ? void 0 : _a.length) && breakdowns.oil.every((row) => row.volume_liters !== null && row.volume_liters !== void 0) ? `${money3.format(oilTotal)} \u5347` : "\u2014";
-    analysisState.paymentTotal = ((_b = breakdowns.payment) == null ? void 0 : _b.length) && breakdowns.payment.every((row) => row.paid_amount !== null && row.paid_amount !== void 0) ? `${money3.format(paymentTotal)} \u5143` : "\u2014";
+    analysisState.paymentTotal = ((_b = breakdowns.payment) == null ? void 0 : _b.length) && breakdowns.payment.some((row) => row.paid_amount !== null && row.paid_amount !== void 0) ? `${money3.format(paymentTotal)} \u5143` : "\u2014";
     renderAnalyticsDonut(el("analytics-oil-breakdown"), breakdowns.oil, "volume_liters", "\u5347", "receivable_amount", "\u5143");
     renderAnalyticsDonut(el("analytics-payment-chart"), breakdowns.payment, "paid_amount", "\u5143");
   }
@@ -23167,7 +23167,7 @@ ${codeFrame}` : message);
     const oilTotal = (breakdowns.oil || []).reduce((sum, row) => sum + Number(row.volume_liters || 0), 0);
     const paymentTotal = (breakdowns.payment || []).reduce((sum, row) => sum + Number(row.paid_amount || 0), 0);
     analysisState.oilTotal = ((_a = breakdowns.oil) == null ? void 0 : _a.length) && breakdowns.oil.every((row) => row.volume_liters !== null && row.volume_liters !== void 0) ? `${money3.format(oilTotal)} \u5347` : "\u2014";
-    analysisState.paymentTotal = ((_b = breakdowns.payment) == null ? void 0 : _b.length) && breakdowns.payment.every((row) => row.paid_amount !== null && row.paid_amount !== void 0) ? `${money3.format(paymentTotal)} \u5143` : "\u2014";
+    analysisState.paymentTotal = ((_b = breakdowns.payment) == null ? void 0 : _b.length) && breakdowns.payment.some((row) => row.paid_amount !== null && row.paid_amount !== void 0) ? `${money3.format(paymentTotal)} \u5143` : "\u2014";
     renderAnalyticsDonut(el("analytics-oil-breakdown"), breakdowns.oil, "volume_liters", "\u5347", "receivable_amount", "\u5143");
     renderAnalyticsDonut(el("analytics-payment-chart"), breakdowns.payment, "paid_amount", "\u5143");
   }
@@ -47978,12 +47978,39 @@ ${codeFrame}` : message);
   // frontend/report-sheet.js
   init_vue_esm_bundler();
   var ReportSheet = {
-    props: { sheets: Array, sheetTabs: Boolean, editor: Object, applyLegacy: Function, legacyRowAction: Function, readOnly: Boolean, busy: Boolean },
+    props: { sheets: Array, sheetTabs: Boolean, editor: Object, applyLegacy: Function, legacyRowAction: Function, legacyChanges: Array, readOnly: Boolean, busy: Boolean },
     data: () => ({ activeSheet: "", pendingRow: null, editing: null, error: "", channelRow: false, channelId: "" }),
+    computed: { savedDocument() {
+      var _a;
+      return ((_a = this.editor) == null ? void 0 : _a.baseline) ? JSON.parse(this.editor.baseline) : null;
+    } },
     watch: { sheets: { flush: "post", handler() {
       this.revealAddedRow();
     } } },
     methods: {
+      factRow(document2, target, currentRow) {
+        if (!document2) return null;
+        if (["report", "discount"].includes(target.group)) return document2;
+        const rows2 = document2[target.group] || [];
+        if (target.channel_id) return rows2.find((row) => row.channel_id === target.channel_id);
+        const identity = (currentRow == null ? void 0 : currentRow.report_row_id) || (currentRow == null ? void 0 : currentRow.report_tier_id) || (currentRow == null ? void 0 : currentRow.event_key);
+        if (identity) return rows2.find((row) => (row.report_row_id || row.report_tier_id || row.event_key) === identity);
+        return target.index != null ? rows2[target.index] : rows2.find((row) => row.oil === target.oil);
+      },
+      modified(cell) {
+        var _a, _b, _c;
+        const target = (_a = cell.descriptor) == null ? void 0 : _a.fact_target;
+        if (!target) return false;
+        if (target.group === "legacy") return Boolean((_b = this.legacyChanges) == null ? void 0 : _b.some((change) => change.key === target.field));
+        if (!this.savedDocument) return false;
+        const current = this.factRow((_c = this.editor) == null ? void 0 : _c.document, target);
+        const saved = this.factRow(this.savedDocument, target, current);
+        const value = (row) => {
+          var _a2, _b2;
+          return String((_b2 = target.field.startsWith("report_channels.") ? (_a2 = row == null ? void 0 : row.report_channels) == null ? void 0 : _a2[target.field.split(".")[1]] : row == null ? void 0 : row[target.field]) != null ? _b2 : "").trim();
+        };
+        return value(current) !== value(saved);
+      },
       selectSheet(name) {
         if (this.commit()) this.activeSheet = name;
       },
@@ -48083,7 +48110,6 @@ ${codeFrame}` : message);
       text(cell) {
         var _a;
         const d = cell.descriptor || {};
-        if (cell.value == null && d.placeholder) return d.placeholder;
         if (d.pending && cell.value == null) return "";
         if (cell.value == null) return "";
         return (_a = cell.display) != null ? _a : String(cell.value);
@@ -48098,13 +48124,13 @@ ${codeFrame}` : message);
         <tbody><tr v-for="row in sheet.rows" :key="row.number" :style="{height:row.height*1.33+'px'}">
           <th class="sheet-row-controls"><template v-if="row.action"><button :disabled="readOnly||busy" type="button" :aria-label="'\u65B0\u589E'+row.action.label" @click="changeRow(row.action)">\uFF0B</button><button v-if="row.action.index>=0" :disabled="readOnly||busy" type="button" :aria-label="'\u5220\u9664\u7B2C'+(row.action.index+1)+'\u884C'+row.action.label" @click="changeRow(row.action,true)">\u2212</button></template></th>
           <td v-for="cell in row.cells" :key="cell.address" :rowspan="cell.rowspan" :colspan="cell.colspan" :style="cell.style"
-            :class="{'sheet-editable':cell.descriptor.fact_target&&!readOnly,'sheet-editing':editing?.sheet===sheet.name&&editing?.cell.address===cell.address}"
+            :class="{'sheet-editable':cell.descriptor.fact_target&&!readOnly,'sheet-modified':modified(cell),'sheet-editing':editing?.sheet===sheet.name&&editing?.cell.address===cell.address}"
             :data-address="cell.address" :data-cell-target="cell.descriptor.fact_target?JSON.stringify(cell.descriptor.fact_target):null"
-            :tabindex="cell.descriptor.fact_target||cell.descriptor.detail_action?0:null" :title="(cell.descriptor.source||'')+(cell.descriptor.display_note?'\uFF1B'+cell.descriptor.display_note:'')+(cell.descriptor.detail_action?'\uFF1B\u70B9\u51FB\u586B\u5199\u672C\u8868\u9000\u6B3E\u660E\u7EC6':cell.descriptor.fact_target?'\uFF1B\u70B9\u51FB\u539F\u683C\u4FEE\u6539':'\uFF1B\u53EA\u8BFB')"
+            :tabindex="cell.descriptor.fact_target||cell.descriptor.detail_action?0:null" :title="(modified(cell)?'\u672C\u6B21\u672A\u4FDD\u5B58\u4FEE\u6539\uFF1B':'')+(cell.descriptor.source||'')+(cell.descriptor.placeholder?'\uFF1B'+cell.descriptor.placeholder:'')+(cell.descriptor.display_note?'\uFF1B'+cell.descriptor.display_note:'')+(cell.descriptor.detail_action?'\uFF1B\u70B9\u51FB\u586B\u5199\u672C\u8868\u9000\u6B3E\u660E\u7EC6':cell.descriptor.fact_target?'\uFF1B\u70B9\u51FB\u539F\u683C\u4FEE\u6539':'\uFF1B\u53EA\u8BFB')"
             @click="start(cell,sheet.name)" @keydown="editKey($event,cell,sheet.name)">
             <select v-if="editing?.sheet===sheet.name&&editing?.cell.address===cell.address&&options(cell)" class="sheet-cell-input" v-model="editing.value" :aria-label="sheet.name+' '+cell.address" @click.stop @change="commit" @keydown.stop @keydown.esc.prevent="cancel" @blur="commit"><option v-for="option in options(cell)" :value="option[0]" :key="option[0]">{{option[1]}}</option></select>
             <input v-else-if="editing?.sheet===sheet.name&&editing?.cell.address===cell.address" class="sheet-cell-input" v-model="editing.value" :aria-label="sheet.name+' '+cell.address" @click.stop @keydown.stop @keydown.enter.prevent="commit" @keydown.esc.prevent="cancel" @blur="commit" />
-            <template v-else>{{text(cell)}}<small v-if="cell.descriptor.detail_action" class="sheet-status">\u70B9\u51FB\u586B\u5199\u9000\u6B3E\u660E\u7EC6</small><small v-else-if="(cell.descriptor.fact_target||cell.descriptor.status==='reference')&&cell.value!=null" class="sheet-status">{{cell.descriptor.partial?'\u5DF2\u586B\u5C0F\u8BA1':cell.descriptor.status==='confirmed'?'\u5DF2\u786E\u8BA4':'\u53C2\u8003\uFF0F\u5F85\u6838\u5BF9'}}</small></template>
+            <template v-else>{{text(cell)}}</template>
           </td>
         </tr></tbody>
       </table></div>
@@ -48203,7 +48229,7 @@ ${codeFrame}` : message);
           <div v-if="loading" class="report-preview-loading"><strong>\u6B63\u5728\u751F\u6210\u6240\u89C1\u5373\u6240\u5F97\u9884\u89C8\u2026</strong><span>\u6570\u636E\u4E0D\u4F1A\u79BB\u5F00\u672C\u673A</span></div>
           <div v-else-if="error && !activeReportModel" class="preview-error"><strong>\u6682\u65F6\u65E0\u6CD5\u663E\u793A\u9884\u89C8</strong><span>{{ error }}</span><button type="button" @click="loadPreview">\u91CD\u65B0\u8BFB\u53D6</button></div>
           <div v-else-if="!activeReportModel" class="preview-error"><strong>\u8BF7\u9009\u62E9\u5DF2\u6709\u8BA2\u5355\u7684\u4E1A\u52A1\u65E5</strong><span>\u5BFC\u5165\u8BA2\u5355\u540E\u5373\u53EF\u9884\u89C8\u3002</span></div>
-          <ReportSheet v-else-if="payload?.printable_sheets" ref="reportSheet" :sheets="payload.printable_sheets[activeReport]" :sheet-tabs="activeReport==='sales'" :editor="financialEditor" :apply-legacy="applySheetLegacy" :legacy-row-action="changeSheetTankRow" :read-only="readOnly" :busy="busy || formalActionPending || financialEditor?.actionBusy" />
+          <ReportSheet v-else-if="payload?.printable_sheets" ref="reportSheet" :sheets="payload.printable_sheets[activeReport]" :sheet-tabs="activeReport==='sales'" :editor="financialEditor" :apply-legacy="applySheetLegacy" :legacy-row-action="changeSheetTankRow" :legacy-changes="changes" :read-only="readOnly" :busy="busy || formalActionPending || financialEditor?.actionBusy" />
           <template v-else>
             <section v-if="activeSection === 'summary'" class="preview-summary-cards" aria-label="\u62A5\u8868\u6458\u8981">
               <article v-for="card in activeReportModel.summary_cards" :key="card.label"><span>{{ card.label }}</span><strong>{{ display(card.value, card.format) }}</strong></article>

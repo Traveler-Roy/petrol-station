@@ -44,3 +44,20 @@ test('invalid cell retains its buffer and identifies the cell; cancelling restor
  sheet.cancel();assert.equal(sheet.editing,null);assert.equal(sheet.error,'');assert.equal(sheet.editor.error,'');assert.equal(cell.value,'787');
  assert.equal(sheet.commit(),true);
 });
+
+test('red edit markers compare saved facts by channel/row identity and clear on undo or save',()=>{
+ const saved={settlements:[{channel_id:'a',fuel_sales:'10'},{channel_id:'b',fuel_sales:'20'}],price_tiers:[{report_row_id:'old',oil:'92#',unit_price:'7'}]};
+ const s={...ReportSheet.methods,savedDocument:JSON.parse(JSON.stringify(saved)),editor:{document:JSON.parse(JSON.stringify(saved))},legacyChanges:[]};
+ const channel={descriptor:{fact_target:{group:'settlements',channel_id:'b',field:'fuel_sales'}}};
+ assert.equal(s.modified(channel),false);
+ s.editor.document.settlements.reverse();assert.equal(s.modified(channel),false);
+ s.editor.document.settlements[0].fuel_sales='21';assert.equal(s.modified(channel),true);
+ s.editor.document.settlements[0].fuel_sales='20';assert.equal(s.modified(channel),false);
+ s.editor.document.price_tiers.unshift({report_row_id:'new',oil:'95#',unit_price:'8'});
+ const tier=index=>({descriptor:{fact_target:{group:'price_tiers',index,field:'unit_price'}}});
+ assert.equal(s.modified(tier(0)),true);assert.equal(s.modified(tier(1)),false);
+ s.savedDocument=JSON.parse(JSON.stringify(s.editor.document));assert.equal(s.modified(tier(0)),false);
+ s.legacyChanges=[{key:'tank.0.closing_liters'}];assert.equal(s.modified({descriptor:{fact_target:{group:'legacy',field:'tank.0.closing_liters'}}}),true);
+ assert.equal(s.modified({descriptor:{status:'confirmed',dirty:true}}),false);
+ assert.equal(s.text({value:null,descriptor:{placeholder:'备注（选填）'}}),'');
+});
