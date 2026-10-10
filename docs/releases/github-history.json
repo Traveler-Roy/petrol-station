@@ -843,5 +843,12 @@
     "source_manifest_sha256": "1aa0455e7380cb4067c75160975e3b10699a0aded4a5af24734f4228759a0af5",
     "cloud_commit": "35e12bb9ac185e06b678829b39aa66e5e06120b8",
     "status": "targeted candidate, not installed; user acceptance pending"
+  },
+  "report_markers_test24": {
+    "version": "3.0.0-r3-test.24",
+    "original_snapshot_commit": "23eeb2fe4a796ddcad3b9368f09338d001d1410e",
+    "source_manifest_sha256": "213b1a9b289b9330f766d0b7e692b8e34d505f681a75410c991eefb480ab1826",
+    "cloud_commit": "257fc46f79e427f019465ea37b04eaf1d329eb0a",
+    "status": "targeted candidate; installation authorized; user acceptance pending"
   }
 }
