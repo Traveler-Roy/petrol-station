@@ -23,16 +23,18 @@ def test_partial_sales_recalculate_without_filling_missing_or_claiming_confirmat
     service = BusinessDayApplicationService()
     first = service.report_preview(station, '2026-09-30', draft=draft)
     first_cells = cells(first)
-    assert first_cells['P4']['value'] == '80.00（已填小计，缺 1 项）'
-    assert first_cells['P8']['value'] == '200.00（已填小计，缺 2 项）'
+    assert first_cells['P4']['value'] == 80.0
+    assert first_cells['P8']['value'] == 200.0
     assert 'fact_target' not in first_cells['P4']['descriptor']
+    assert first_cells['P4']['descriptor']['partial']
+    assert first_cells['P4']['descriptor']['missing_count'] == 1
     assert first['fact_settlement']['metrics']['fuel_settlement']['value'] is None
     assert not first['fact_settlement']['can_generate']
     assert draft == before
     draft['settlements'][0]['fuel_sales'] = '90.52'
     second = cells(service.report_preview(station, '2026-09-30', draft=draft))
-    assert second['P4']['value'] == '90.52（已填小计，缺 1 项）'
-    assert second['P8']['value'] == '210.52（已填小计，缺 2 项）'
+    assert second['P4']['value'] == 90.52
+    assert second['P8']['value'] == 210.52
     # Explicit zero removes a missing entry; blank never becomes zero.
     draft['settlements'][1]['fuel_sales'] = '0'
     third = cells(service.report_preview(station, '2026-09-30', draft=draft))
@@ -52,11 +54,13 @@ def test_saved_partial_preview_matches_download_with_customer_recharge_total(sta
     preview = cells(BusinessDayApplicationService().report_preview(station, '2026-09-30'))
     assert Decimal(str(preview['P4']['value'])) == 100
     assert Decimal(str(preview['P5']['value'])) == 120
-    assert preview['P8']['value'] == '220.00（已填小计，缺 1 项）'
+    assert preview['P8']['value'] == 220.0
     generated = ReportApplicationService().generate(station, '2026-09-30', 'preview', {}, None)
     file = next(f for f in generated['files'] if f['type'] == 'payment_detail')
     book = load_workbook(Path(file['path']), data_only=True)
     sheet = book['班结收款明细']
     assert sheet['P8'].value == preview['P8']['value']
+    assert '已填小计' in sheet['P8'].comment.text
+    assert '资料未完整' in sheet.oddFooter.right.text
     assert sheet['A9'].value is None  # Editor placeholder never enters the Excel.
     book.close()

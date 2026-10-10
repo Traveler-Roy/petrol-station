@@ -48019,7 +48019,7 @@ ${codeFrame}` : message);
         const target = this.editing.cell.descriptor.fact_target;
         const ok = target.group === "legacy" ? (_a = this.applyLegacy) == null ? void 0 : _a.call(this, target.field, this.editing.value) : (_b = this.editor) == null ? void 0 : _b.applyCell(target, this.editing.value);
         if (!ok) {
-          this.error = ((_c = this.editor) == null ? void 0 : _c.error) || "\u8BF7\u5148\u5B8C\u6210\u5F53\u524D\u683C\u8F93\u5165\u3002";
+          this.error = `${this.editing.sheet} ${this.editing.cell.address}\uFF1A${((_c = this.editor) == null ? void 0 : _c.error) || "\u8BF7\u5148\u5B8C\u6210\u5F53\u524D\u683C\u8F93\u5165\u3002"} \u53EF\u4FEE\u6539\u5F53\u524D\u683C\uFF0C\u6216\u53D6\u6D88\u672C\u683C\u8F93\u5165\u3002`;
           return false;
         }
         this.editing.cell.value = this.editing.value || null;
@@ -48031,6 +48031,7 @@ ${codeFrame}` : message);
         return true;
       },
       cancel() {
+        if (this.error && this.editor) this.editor.error = "";
         this.editing = null;
         this.error = "";
       },
@@ -48089,21 +48090,21 @@ ${codeFrame}` : message);
       }
     },
     template: `<section class="report-paper-workspace" aria-label="\u53EF\u76F4\u63A5\u586B\u5199\u7684\u62A5\u8868\u4E3B\u8868">
-    <p v-if="error" role="alert">{{error}}</p>
+    <p v-if="error" role="alert">{{error}} <button type="button" @click="cancel">\u53D6\u6D88\u672C\u683C\u8F93\u5165</button></p>
     <nav v-if="sheetTabs&&sheets.length>1" aria-label="\u9500\u552E\u65E5\u62A5\u5DE5\u4F5C\u8868"><button v-for="sheet in sheets" :key="sheet.name" type="button" :disabled="busy" :aria-pressed="(sheets.some(s=>s.name===activeSheet)?activeSheet:sheets[0]?.name)===sheet.name" @click="selectSheet(sheet.name)">{{sheet.name}}</button></nav>
     <article v-for="sheet in sheets" v-show="!sheetTabs||(sheets.some(s=>s.name===activeSheet)?activeSheet:sheets[0]?.name)===sheet.name" :key="sheet.name" class="report-paper" :data-sheet="sheet.name">
-      <div class="report-paper-scroll"><table class="report-paper-table" :aria-label="sheet.name">
-        <colgroup><col class="sheet-row-controls"/><col v-for="(width,index) in sheet.widths" :key="index" :style="{width:width*7+'px',minWidth:width*7+'px'}"/></colgroup>
+      <div class="report-paper-scroll"><table class="report-paper-table" :aria-label="sheet.name" :style="{width:(44+sheet.widths.reduce((sum,width)=>sum+width*7+5,0))+'px'}">
+        <colgroup><col class="sheet-row-controls"/><col v-for="(width,index) in sheet.widths" :key="index" :style="{width:(width*7+5)+'px',minWidth:(width*7+5)+'px'}"/></colgroup>
         <tbody><tr v-for="row in sheet.rows" :key="row.number" :style="{height:row.height*1.33+'px'}">
           <th class="sheet-row-controls"><template v-if="row.action"><button :disabled="readOnly||busy" type="button" :aria-label="'\u65B0\u589E'+row.action.label" @click="changeRow(row.action)">\uFF0B</button><button v-if="row.action.index>=0" :disabled="readOnly||busy" type="button" :aria-label="'\u5220\u9664\u7B2C'+(row.action.index+1)+'\u884C'+row.action.label" @click="changeRow(row.action,true)">\u2212</button></template></th>
           <td v-for="cell in row.cells" :key="cell.address" :rowspan="cell.rowspan" :colspan="cell.colspan" :style="cell.style"
             :class="{'sheet-editable':cell.descriptor.fact_target&&!readOnly,'sheet-editing':editing?.sheet===sheet.name&&editing?.cell.address===cell.address}"
             :data-address="cell.address" :data-cell-target="cell.descriptor.fact_target?JSON.stringify(cell.descriptor.fact_target):null"
-            :tabindex="cell.descriptor.fact_target||cell.descriptor.detail_action?0:null" :title="(cell.descriptor.source||'')+(cell.descriptor.detail_action?'\uFF1B\u70B9\u51FB\u586B\u5199\u672C\u8868\u9000\u6B3E\u660E\u7EC6':cell.descriptor.fact_target?'\uFF1B\u70B9\u51FB\u539F\u683C\u4FEE\u6539':'\uFF1B\u53EA\u8BFB')"
+            :tabindex="cell.descriptor.fact_target||cell.descriptor.detail_action?0:null" :title="(cell.descriptor.source||'')+(cell.descriptor.display_note?'\uFF1B'+cell.descriptor.display_note:'')+(cell.descriptor.detail_action?'\uFF1B\u70B9\u51FB\u586B\u5199\u672C\u8868\u9000\u6B3E\u660E\u7EC6':cell.descriptor.fact_target?'\uFF1B\u70B9\u51FB\u539F\u683C\u4FEE\u6539':'\uFF1B\u53EA\u8BFB')"
             @click="start(cell,sheet.name)" @keydown="editKey($event,cell,sheet.name)">
             <select v-if="editing?.sheet===sheet.name&&editing?.cell.address===cell.address&&options(cell)" class="sheet-cell-input" v-model="editing.value" :aria-label="sheet.name+' '+cell.address" @click.stop @change="commit" @keydown.stop @keydown.esc.prevent="cancel" @blur="commit"><option v-for="option in options(cell)" :value="option[0]" :key="option[0]">{{option[1]}}</option></select>
             <input v-else-if="editing?.sheet===sheet.name&&editing?.cell.address===cell.address" class="sheet-cell-input" v-model="editing.value" :aria-label="sheet.name+' '+cell.address" @click.stop @keydown.stop @keydown.enter.prevent="commit" @keydown.esc.prevent="cancel" @blur="commit" />
-            <template v-else>{{text(cell)}}<small v-if="cell.descriptor.detail_action" class="sheet-status">\u70B9\u51FB\u586B\u5199\u9000\u6B3E\u660E\u7EC6</small><small v-else-if="(cell.descriptor.fact_target||cell.descriptor.status==='reference')&&cell.value!=null" class="sheet-status">{{cell.descriptor.status==='confirmed'?'\u5DF2\u786E\u8BA4':'\u53C2\u8003\uFF0F\u5F85\u6838\u5BF9'}}</small></template>
+            <template v-else>{{text(cell)}}<small v-if="cell.descriptor.detail_action" class="sheet-status">\u70B9\u51FB\u586B\u5199\u9000\u6B3E\u660E\u7EC6</small><small v-else-if="(cell.descriptor.fact_target||cell.descriptor.status==='reference')&&cell.value!=null" class="sheet-status">{{cell.descriptor.partial?'\u5DF2\u586B\u5C0F\u8BA1':cell.descriptor.status==='confirmed'?'\u5DF2\u786E\u8BA4':'\u53C2\u8003\uFF0F\u5F85\u6838\u5BF9'}}</small></template>
           </td>
         </tr></tbody>
       </table></div>
@@ -48571,11 +48572,13 @@ ${codeFrame}` : message);
         return true;
       }
       async function guardNavigation2() {
-        var _a, _b, _c, _d;
-        if (busy.value || formalActionPending.value || ((_a = financialEditor.value) == null ? void 0 : _a.actionBusy) || !await commitActiveEditor()) return false;
-        if (!hasUnsaved.value) return true;
+        var _a, _b, _c, _d, _e;
+        if (busy.value || formalActionPending.value || ((_a = financialEditor.value) == null ? void 0 : _a.actionBusy)) return false;
+        const validInput = await commitActiveEditor();
+        if (!hasUnsaved.value) return validInput;
         const choice = await ((_c = (_b = PetrolAppBridge) == null ? void 0 : _b.askUnsaved) == null ? void 0 : _c.call(_b));
         if (choice === "save") {
+          if (!validInput) return false;
           try {
             await persistChanges();
             if (!hasUnsaved.value) return true;
@@ -48587,7 +48590,8 @@ ${codeFrame}` : message);
           }
         }
         if (choice === "discard") {
-          (_d = financialEditor.value) == null ? void 0 : _d.discard();
+          (_d = reportSheet.value) == null ? void 0 : _d.cancel();
+          (_e = financialEditor.value) == null ? void 0 : _e.discard();
           await loadPreview(loadedDate);
           return !error.value;
         }
@@ -49881,9 +49885,13 @@ ${codeFrame}` : message);
         lastUndoFrame = captureUndoFrame();
       }, { flush: "post" });
       async function undoLastChange() {
-        var _a, _b;
+        var _a, _b, _c;
+        if ((_a = reportSheet.value) == null ? void 0 : _a.editing) {
+          reportSheet.value.cancel();
+          return;
+        }
         if (!await commitActiveEditor()) return;
-        if ((_a = financialEditor.value) == null ? void 0 : _a.entry) {
+        if ((_b = financialEditor.value) == null ? void 0 : _b.entry) {
           financialEditor.value.entry = null;
           return;
         }
@@ -49916,16 +49924,17 @@ ${codeFrame}` : message);
           lastUndoFrame = captureUndoFrame();
           renderBlocks();
           scheduleFactPreview();
-        } else if ((_b = financialEditor.value) == null ? void 0 : _b.dirty) {
+        } else if ((_c = financialEditor.value) == null ? void 0 : _c.dirty) {
           financialEditor.value.undo();
           scheduleFactPreview();
         } else if (changes.value.length) await undoChange(changes.value[0].key);
       }
       async function undoAll() {
-        var _a;
-        if (!await commitActiveEditor()) return;
+        var _a, _b;
         if (hasUnsaved.value && !window.confirm("\u5C06\u64A4\u9500\u5168\u90E8\u672A\u4FDD\u5B58\u4FEE\u6539\uFF0C\u6062\u590D\u5230\u672C\u6B21\u8F7D\u5165\u7684\u5DF2\u4FDD\u5B58\u6570\u636E\u3002")) return;
-        (_a = financialEditor.value) == null ? void 0 : _a.discard();
+        (_a = reportSheet.value) == null ? void 0 : _a.cancel();
+        groupedEditor == null ? void 0 : groupedEditor.cancel();
+        (_b = financialEditor.value) == null ? void 0 : _b.discard();
         scheduleFactPreview();
         if (hasFormDraft()) {
           const forms = JSON.parse(baselineForms);

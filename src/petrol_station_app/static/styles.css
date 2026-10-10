@@ -7610,3 +7610,7 @@ button.customer-lookup-result:hover:not([disabled]) { border-color: #285f45; box
 @media print{.sheet-row-controls,.sheet-status,.sheet-print-note,.sheet-cell-input{display:none!important}.report-paper{box-shadow:none;break-after:page;padding:0}.sheet-editable{background:transparent!important}}
 
 .sheet-status{position:absolute;right:2px;bottom:0;font-size:8px;line-height:9px;pointer-events:none}.report-paper-table td{padding:3px 5px}
+/* Keep the shared worksheet's column widths, row heights and original borders. */
+.report-paper-table{min-width:0;color:#000}
+.report-paper-table td{padding:0 2px;overflow-wrap:normal}
+.report-paper-table td{overflow:hidden}

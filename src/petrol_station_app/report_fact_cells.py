@@ -49,8 +49,6 @@ def attach_fact_cells(payload, view):
             identifier = block.get('channel_ids', [None] * len(block['headers']))[col]
             if identifier:
                 link(row[col], 'settlements', ('fuel_sales', 'recharge_principal', 'non_oil_sales')[index], channel_id=identifier)
-            if index == 0 and '优惠' in label and not data.get('discount_evidence'):
-                link(row[col], 'discount', 'discount_amount')
     payload['fact_document'] = data
     payload['fact_settlement'] = view['settlement']
     payload['report_confirmation'] = view['report_confirmation']

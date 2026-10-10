@@ -33,12 +33,12 @@ export const ReportSheet = {
       const target=this.editing.cell.descriptor.fact_target;
       const ok=target.group==='legacy'?this.applyLegacy?.(target.field,this.editing.value):this.editor?.applyCell(target,this.editing.value);
       if(!ok){
-        this.error=this.editor?.error||'请先完成当前格输入。';return false;
+        this.error=`${this.editing.sheet} ${this.editing.cell.address}：${this.editor?.error||'请先完成当前格输入。'} 可修改当前格，或取消本格输入。`;return false;
       }
       this.editing.cell.value=this.editing.value||null;this.editing.cell.descriptor.value=this.editing.value||null;
       this.editing.cell.display=this.editing.value;this.editing.cell.descriptor.pending=this.editing.value==='';this.editing=null;this.error='';return true;
     },
-    cancel(){this.editing=null;this.error='';},
+    cancel(){if(this.error&&this.editor)this.editor.error='';this.editing=null;this.error='';},
     editKey(event,cell,sheet){if(event.key==='Enter'){event.preventDefault();this.start(cell,sheet);}},
     async changeRow(action,remove=false){
       if(this.readOnly||this.busy||!this.commit())return;
@@ -70,21 +70,21 @@ export const ReportSheet = {
     },
   },
   template:`<section class="report-paper-workspace" aria-label="可直接填写的报表主表">
-    <p v-if="error" role="alert">{{error}}</p>
+    <p v-if="error" role="alert">{{error}} <button type="button" @click="cancel">取消本格输入</button></p>
     <nav v-if="sheetTabs&&sheets.length>1" aria-label="销售日报工作表"><button v-for="sheet in sheets" :key="sheet.name" type="button" :disabled="busy" :aria-pressed="(sheets.some(s=>s.name===activeSheet)?activeSheet:sheets[0]?.name)===sheet.name" @click="selectSheet(sheet.name)">{{sheet.name}}</button></nav>
     <article v-for="sheet in sheets" v-show="!sheetTabs||(sheets.some(s=>s.name===activeSheet)?activeSheet:sheets[0]?.name)===sheet.name" :key="sheet.name" class="report-paper" :data-sheet="sheet.name">
-      <div class="report-paper-scroll"><table class="report-paper-table" :aria-label="sheet.name">
-        <colgroup><col class="sheet-row-controls"/><col v-for="(width,index) in sheet.widths" :key="index" :style="{width:width*7+'px',minWidth:width*7+'px'}"/></colgroup>
+      <div class="report-paper-scroll"><table class="report-paper-table" :aria-label="sheet.name" :style="{width:(44+sheet.widths.reduce((sum,width)=>sum+width*7+5,0))+'px'}">
+        <colgroup><col class="sheet-row-controls"/><col v-for="(width,index) in sheet.widths" :key="index" :style="{width:(width*7+5)+'px',minWidth:(width*7+5)+'px'}"/></colgroup>
         <tbody><tr v-for="row in sheet.rows" :key="row.number" :style="{height:row.height*1.33+'px'}">
           <th class="sheet-row-controls"><template v-if="row.action"><button :disabled="readOnly||busy" type="button" :aria-label="'新增'+row.action.label" @click="changeRow(row.action)">＋</button><button v-if="row.action.index>=0" :disabled="readOnly||busy" type="button" :aria-label="'删除第'+(row.action.index+1)+'行'+row.action.label" @click="changeRow(row.action,true)">−</button></template></th>
           <td v-for="cell in row.cells" :key="cell.address" :rowspan="cell.rowspan" :colspan="cell.colspan" :style="cell.style"
             :class="{'sheet-editable':cell.descriptor.fact_target&&!readOnly,'sheet-editing':editing?.sheet===sheet.name&&editing?.cell.address===cell.address}"
             :data-address="cell.address" :data-cell-target="cell.descriptor.fact_target?JSON.stringify(cell.descriptor.fact_target):null"
-            :tabindex="cell.descriptor.fact_target||cell.descriptor.detail_action?0:null" :title="(cell.descriptor.source||'')+(cell.descriptor.detail_action?'；点击填写本表退款明细':cell.descriptor.fact_target?'；点击原格修改':'；只读')"
+            :tabindex="cell.descriptor.fact_target||cell.descriptor.detail_action?0:null" :title="(cell.descriptor.source||'')+(cell.descriptor.display_note?'；'+cell.descriptor.display_note:'')+(cell.descriptor.detail_action?'；点击填写本表退款明细':cell.descriptor.fact_target?'；点击原格修改':'；只读')"
             @click="start(cell,sheet.name)" @keydown="editKey($event,cell,sheet.name)">
             <select v-if="editing?.sheet===sheet.name&&editing?.cell.address===cell.address&&options(cell)" class="sheet-cell-input" v-model="editing.value" :aria-label="sheet.name+' '+cell.address" @click.stop @change="commit" @keydown.stop @keydown.esc.prevent="cancel" @blur="commit"><option v-for="option in options(cell)" :value="option[0]" :key="option[0]">{{option[1]}}</option></select>
             <input v-else-if="editing?.sheet===sheet.name&&editing?.cell.address===cell.address" class="sheet-cell-input" v-model="editing.value" :aria-label="sheet.name+' '+cell.address" @click.stop @keydown.stop @keydown.enter.prevent="commit" @keydown.esc.prevent="cancel" @blur="commit" />
-            <template v-else>{{text(cell)}}<small v-if="cell.descriptor.detail_action" class="sheet-status">点击填写退款明细</small><small v-else-if="(cell.descriptor.fact_target||cell.descriptor.status==='reference')&&cell.value!=null" class="sheet-status">{{cell.descriptor.status==='confirmed'?'已确认':'参考／待核对'}}</small></template>
+            <template v-else>{{text(cell)}}<small v-if="cell.descriptor.detail_action" class="sheet-status">点击填写退款明细</small><small v-else-if="(cell.descriptor.fact_target||cell.descriptor.status==='reference')&&cell.value!=null" class="sheet-status">{{cell.descriptor.partial?'已填小计':cell.descriptor.status==='confirmed'?'已确认':'参考／待核对'}}</small></template>
           </td>
         </tr></tbody>
       </table></div>

@@ -453,10 +453,12 @@ export const PreviewWorkbench = {
       return true;
     }
     async function guardNavigation() {
-      if (busy.value || formalActionPending.value || financialEditor.value?.actionBusy || !(await commitActiveEditor())) return false;
-      if (!hasUnsaved.value) return true;
+      if (busy.value || formalActionPending.value || financialEditor.value?.actionBusy) return false;
+      const validInput = await commitActiveEditor();
+      if (!hasUnsaved.value) return validInput;
       const choice = await PetrolAppBridge?.askUnsaved?.();
       if (choice === "save") {
+        if (!validInput) return false;
         try {
           await persistChanges();
           if (!hasUnsaved.value) return true;
@@ -468,6 +470,7 @@ export const PreviewWorkbench = {
         }
       }
       if (choice === "discard") {
+        reportSheet.value?.cancel();
         financialEditor.value?.discard();
         await loadPreview(loadedDate);
         return !error.value;
@@ -1495,6 +1498,9 @@ export const PreviewWorkbench = {
       lastUndoFrame=captureUndoFrame();
     }, {flush:'post'});
     async function undoLastChange() {
+      // An invalid in-cell buffer is itself the latest unsaved change. Undo must
+      // be able to cancel it without first requiring it to pass validation.
+      if (reportSheet.value?.editing) { reportSheet.value.cancel(); return; }
       if (!(await commitActiveEditor())) return;
       if (financialEditor.value?.entry) { financialEditor.value.entry=null; return; }
       if (undoFrames.length) {
@@ -1509,8 +1515,9 @@ export const PreviewWorkbench = {
       else if (changes.value.length) await undoChange(changes.value[0].key);
     }
     async function undoAll() {
-      if (!(await commitActiveEditor())) return;
       if (hasUnsaved.value && !window.confirm("将撤销全部未保存修改，恢复到本次载入的已保存数据。")) return;
+      reportSheet.value?.cancel();
+      groupedEditor?.cancel();
       financialEditor.value?.discard();
       scheduleFactPreview();
       if (hasFormDraft()) {

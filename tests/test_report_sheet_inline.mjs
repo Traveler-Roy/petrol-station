@@ -33,3 +33,14 @@ test('unchanged empty cells do not create phantom drafts and saving/read-only lo
  e.externalBusy=true;assert.equal(e.applyCell({group:'settlements',channel_id:'one',field:'fuel_sales'},'30'),false);
  e.externalBusy=false;e.readOnly=true;e.changeReportRow({group:'price_tiers',index:-1});assert.equal(e.document.price_tiers.length,0);
 });
+
+test('invalid cell retains its buffer and identifies the cell; cancelling restores an editable workspace',()=>{
+ const saved={fuel_sales:'787'};
+ const cell={address:'D4',value:'787',display:'787.00',descriptor:{value:'787',fact_target:{group:'settlements',channel_id:'cash',field:'fuel_sales'}}};
+ const sheet={...ReportSheet.methods,editing:{sheet:'班结收款明细',cell,value:'1,500.00'},error:'',editor:{error:'金额格式不正确',applyCell:()=>false,document:saved}};
+ assert.equal(sheet.commit(),false);
+ assert.equal(sheet.editing.value,'1,500.00');assert.equal(cell.value,'787');assert.equal(saved.fuel_sales,'787');
+ assert.match(sheet.error,/班结收款明细 D4/);
+ sheet.cancel();assert.equal(sheet.editing,null);assert.equal(sheet.error,'');assert.equal(sheet.editor.error,'');assert.equal(cell.value,'787');
+ assert.equal(sheet.commit(),true);
+});

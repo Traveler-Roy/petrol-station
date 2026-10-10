@@ -13,6 +13,8 @@ def apply_customer_payment(model, view):
     # Customer's recharge display includes the gift, not just cash principal.
     rows[1][received]=visible_sum([rows[1][received],bonus],
         source='本表按客户口径：充值本金＋充值返利；赠金不计资金看板实收')
+    rows[0][received+1]=cell(difference(rows[0][2]['value'],rows[0][received]['value']),
+        format='money',allow_negative=True,source='原表差额＝油品应收－油品实收；可为负数，不等同凭证优惠')
     for index,field in ((1,'payment_recharge_receivable'),(2,'payment_non_oil_receivable')):
         reference=(rows[1][received] if index==1 else cell(
             (view.get('order_report_reference') or {}).get('non_oil_receivable'),

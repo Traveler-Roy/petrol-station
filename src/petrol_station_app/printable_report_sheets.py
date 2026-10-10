@@ -25,7 +25,7 @@ def put(ws, coordinate, descriptor):
     if descriptor['missing']:descriptor['value']=None
     out = ws[coordinate]
     out.value = descriptor_value(descriptor)
-    if descriptor.get('partial') and out.value is not None:
+    if descriptor.get('partial') and out.value is not None and not getattr(ws,'_report_numeric_partial',False):
         # The qualifier is part of the exported cell, not a screen-only badge.
         with localcontext() as context:
             context.prec = 50
@@ -36,7 +36,7 @@ def put(ws, coordinate, descriptor):
     if isinstance(out.value, str):
         out.data_type = 's'
     out.number_format = {'money': '0.00', 'price': '0.############', 'volume': '0.############', 'tons': '0.0000', 'count': '0'}.get(descriptor.get('format'), 'General')
-    out.comment = Comment(f"{descriptor.get('source', '')}；{descriptor.get('status', '')}", '来源')
+    out.comment = Comment(f"{descriptor.get('source', '')}；{descriptor.get('status', '')}；{descriptor.get('display_note', '')}", '来源')
     ws._report_cells[coordinate] = descriptor
 
 
@@ -108,7 +108,10 @@ def write_main_sheets(document, identifier, model, workbook, shift_input):
         return [ws,write_quick_sheet(document,model,shift_input,data)]
     if identifier=='payment_detail':
         ws=document.create_sheet('班结收款明细',0);block=model['customer_block'];width=len(block['headers'])
-        base(ws,heading+' 班结收款明细',width,13)
+        from .payment_layout import prepare_payment_sheet, restore_payment_number_formats
+        day=date.fromisoformat(shift_input['business_date'])
+        prepare_payment_sheet(ws,f'{day.year}年{day.month}月{day.day}日{shift_input["station_name"]}班结收款明细',max(21,width))
+        ws._report_numeric_partial=True
         ws._report_reference = view.get('preview_reference', False)
         for col,label in enumerate(block['headers'],1):
             ws.cell(2 if col<=3 else 3,col,label).data_type='s'
@@ -132,6 +135,9 @@ def write_main_sheets(document, identifier, model, workbook, shift_input):
         returned.update(format='money',source='凭证列明的回罐金额；与回罐升数分开，不计实收或优惠')
         put(ws,'R4',returned)
         for col,descriptor in enumerate(block['total_row'],1):put(ws,f'{get_column_letter(col)}8',descriptor)
+        # The model's accounting explanation belongs outside the original notes
+        # total cell; it is not a customer-entered remark or a summed amount.
+        put(ws,'T8',cell(None,format='text'))
         put(ws,'R8',{k:v for k,v in returned.items() if k!='fact_target'})
         from .confirmed_report_models import numeric
         if any(numeric(r.get('recharge_bonus')) not in (None,0) for r in data.get('settlements',[])):
@@ -144,25 +150,33 @@ def write_main_sheets(document, identifier, model, workbook, shift_input):
         note=bound(data,'report','payment_note')
         note.update(placeholder='备注（选填）：回罐原因、电汇说明等', source='客户原表备注区；选填，不影响生成', pending=False)
         put(ws,'A9',note)
-        ws['T9']='交接班时间：'+shift_input['business_date']+' '+str(shift_input.get('business_day_boundary') or '08:00')+'起'
-        ws.merge_cells('A12:C12');ws['A12']='优惠凭证来源'
-        ws.merge_cells(start_row=12,start_column=4,end_row=12,end_column=width)
-        put(ws,'D12',bound(data,'discount','discount_source'))
-        ws.merge_cells('A13:C13');ws['A13']='待核对差额（非优惠）'
-        put(ws,'D13',metric(view,'unexplained_difference'))
+        from datetime import timedelta
+        next_day=day+timedelta(days=1)
+        boundary=str(shift_input.get('business_day_boundary') or '08:00')
+        ws['T9']=f'交接班时间：{day.day}日{boundary}至{next_day.day}日{boundary}'
         ws._report_rows[6]={'action':'channel','label':'新增收款渠道'}
+        restore_payment_number_formats(ws)
+        # Keep the customer's A1:U11 page intact. Existing confirmed discounts
+        # and evidence remain editable on a separate, shared preview/export sheet.
+        evidence_sheet=document.create_sheet('优惠核对明细')
+        base(evidence_sheet,heading+' 优惠核对明细',6,7+len(data.get('discount_evidence',[])))
+        evidence_sheet._report_reference=view.get('preview_reference',False)
+        evidence_sheet['A2']='已核对优惠金额';evidence_sheet['C2']='优惠凭证来源';evidence_sheet['E2']='待核对差额（非优惠）'
+        evidence_sheet.merge_cells('A3:B3');evidence_sheet.merge_cells('C3:D3');evidence_sheet.merge_cells('E3:F3')
+        put(evidence_sheet,'A3',metric(view,'discount') if data.get('discount_evidence') else bound(data,'discount','discount_amount'))
+        put(evidence_sheet,'C3',bound(data,'discount','discount_source'))
+        put(evidence_sheet,'E3',metric(view,'unexplained_difference'))
+        evidence_sheet.merge_cells('A4:F4');evidence_sheet['A4']='班结主表差额按应收减实收计算；这里只记录有凭证的优惠，不将负差额转为正优惠。'
         for i,evidence in enumerate(data.get('discount_evidence',[])):
-            row=15+i
+            row=6+i
             for col,field in enumerate(('source','evidence_key','group_key','scope','kind','amount'),1):
-                put(ws,f'{get_column_letter(col)}{row}',bound(data,'discount_evidence',field,index=i))
-            ws._report_rows[row]={'group':'discount_evidence','index':i,'label':'优惠凭证'}
-        if data.get('discount_evidence'):
-            for col,label in enumerate(('凭证来源','凭证编号','核对范围编号','明细／汇总','优惠分类','优惠金额'),1):ws.cell(14,col,label)
-        ws._report_rows[13]={'group':'discount_evidence','label':'优惠凭证'}
-        ws.print_area=f'A1:{get_column_letter(width)}{14+len(data["discount_evidence"]) if data.get("discount_evidence") else 13}'
+                put(evidence_sheet,f'{get_column_letter(col)}{row}',bound(data,'discount_evidence',field,index=i))
+            evidence_sheet._report_rows[row]={'group':'discount_evidence','index':i,'label':'优惠凭证'}
+        for col,label in enumerate(('凭证来源','凭证编号','核对范围编号','明细／汇总','优惠分类','优惠金额'),1):evidence_sheet.cell(5,col,label)
+        evidence_sheet._report_rows[5]={'group':'discount_evidence','label':'优惠凭证'}
         refunds=view.get('report_refund_rows') or []
         if not refunds:
-            return [ws]
+            return [ws,evidence_sheet]
         detail=document.create_sheet('充值卡退款明细')
         base(detail,heading+' 充值卡退款明细',7,3+len(refunds))
         detail._report_reference=view.get('preview_reference',False)
@@ -180,7 +194,7 @@ def write_main_sheets(document, identifier, model, workbook, shift_input):
         detail.merge_cells(start_row=3+len(refunds),start_column=1,end_row=3+len(refunds),end_column=7)
         detail.cell(3+len(refunds),1,'按实际退款业务日扣减资金；资料不全可保存草稿，核对完整后才计入退款合计。')
         detail.page_setup.fitToHeight=0
-        return [ws,detail]
+        return [ws,evidence_sheet,detail]
     from .handover_layout import write_customer_handover
     layout=write_customer_handover(document,workbook,shift_input)
     capacity=layout['total_row']-19
@@ -287,7 +301,20 @@ def serialize(ws):
                     with localcontext() as context:
                         context.prec=50
                         display=format(Decimal(str(c.value)).quantize(Decimal(1).scaleb(-places),rounding=ROUND_HALF_UP),'f')
-            cells.append(dict(address=c.coordinate,value=value,display=display,rowspan=span[0],colspan=span[1],descriptor=descriptor,
-                style={'textAlign':c.alignment.horizontal or 'center','fontWeight':'bold' if c.font.bold else 'normal','fontSize':f'{c.font.sz or 11}pt'}))
+                if c.number_format == 'General':
+                    display=format(Decimal(str(c.value)), 'f')
+                    if '.' in display:display=display.rstrip('0').rstrip('.')
+            style={'textAlign':c.alignment.horizontal if c.alignment.horizontal not in (None,'general') else 'right' if isinstance(c.value,(int,float,Decimal)) else 'left',
+                   'verticalAlign':{'center':'middle'}.get(c.alignment.vertical,c.alignment.vertical or 'middle'),
+                   'fontFamily':c.font.name or '宋体','fontWeight':'bold' if c.font.bold else 'normal','fontSize':f'{c.font.sz or 11}pt',
+                   'whiteSpace':'pre-wrap' if c.alignment.wrap_text else 'pre','lineHeight':'normal'}
+            if c.font.color and c.font.color.type=='rgb':style['color']='#'+c.font.color.rgb[-6:]
+            for side in ('left','right','top','bottom'):
+                border=getattr(c.border,side)
+                weight='2px' if border.style in ('medium','thick','double') else '1px'
+                line=border.style if border.style in ('dashed','dotted','double') else 'solid'
+                color='#'+border.color.rgb[-6:] if border.color and border.color.type=='rgb' else '#000'
+                style['border'+side.title()]=f'{weight} {line} {color}' if border.style else 'none'
+            cells.append(dict(address=c.coordinate,value=value,display=display,rowspan=span[0],colspan=span[1],descriptor=descriptor,style=style))
         rows.append(dict(number=y,height=ws.row_dimensions[y].height or 22,cells=cells,action=getattr(ws,'_report_rows',{}).get(y)))
     return dict(name=ws.title,rows=rows,widths=[ws.column_dimensions[get_column_letter(i)].width or 13 for i in range(1,width+1)],print_area=str(ws.print_area),orientation=ws.page_setup.orientation,fit_height=ws.page_setup.fitToHeight)
