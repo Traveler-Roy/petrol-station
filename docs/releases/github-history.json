@@ -864,5 +864,12 @@
     "source_manifest_sha256": "aa1d8bd376cacaaa399268b4bb91507dbc5742627f375315f50a703ee90f6df3",
     "cloud_commit": "268e69076be1dab99209490133089b09dee039e1",
     "status": "targeted candidate; not installed; user acceptance pending"
+  },
+  "export_overflow_test27": {
+    "version": "3.0.0-r3-test.27",
+    "original_snapshot_commit": "d77780a46c7dd93589c1d4330a5b9f0a25eca047",
+    "source_manifest_sha256": "d2fe2c7ea99498f13b1d2009be90a3b0b3c294db5277373652e24c04dde88d37",
+    "cloud_commit": "d7ec25824da59a57b3d733d4bb04058ca61c1089",
+    "status": "targeted candidate; not installed; user acceptance pending"
   }
 }
