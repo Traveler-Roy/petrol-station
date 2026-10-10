@@ -822,5 +822,12 @@
     "source_manifest_sha256": "16b1a0106b7a77f584d219177623904be89b5a49751dc853561a751d1d4dcc2b",
     "cloud_commit": "7c58931de6077abf252b80625a7bd675edcd442a",
     "status": "Targeted report-cell candidate; user acceptance pending; not installed"
+  },
+  "report_flexibility_test20": {
+    "version": "3.0.0-r3-test.20",
+    "original_snapshot_commit": "ec858403dae7ae8637eb13f4fba2402c43787742",
+    "source_manifest_sha256": "fa70737e904799cd0ff94e1a1771b77baf67005bc4f1d0637757ee3093e26e42",
+    "cloud_commit": "4b2f13364286665445a35f2cebca4eef11ecc28e",
+    "status": "Targeted candidate; customer acceptance pending; not installed"
   }
 }
