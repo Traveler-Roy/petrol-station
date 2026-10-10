@@ -1,0 +1,117 @@
+"""Customer handover page: fixed signature slots, independent financial annexes."""
+from __future__ import annotations
+
+from copy import deepcopy
+from datetime import date
+from pathlib import Path
+from math import ceil
+
+from openpyxl.styles import Font, Alignment, Border, Side
+from openpyxl.comments import Comment
+from openpyxl.utils import get_column_letter
+
+from .handover_template import LAYOUT
+from . import report_calculations as calculations
+
+
+def layout_for_reference(path=None):
+    layout = deepcopy(LAYOUT)
+    if not path:
+        return layout
+    # Historical customer references can have fewer price tiers. The signature
+    # row must follow that particular uploaded original, not today's row count.
+    import pandas as pd
+    frame = pd.read_excel(path, sheet_name=0, header=None).fillna('')
+    signatures = [i+1 for i, row in frame.iterrows() if str(row.iloc[0]).strip().startswith('交班班长：')]
+    tanks = [i+1 for i, row in frame.iterrows() if str(row.iloc[0]).strip() == '罐号']
+    totals = [i+1 for i, row in frame.iterrows() if str(row.iloc[0]).strip() == '合计']
+    if not signatures or not tanks or not totals or tanks[0] - totals[0] != 1 or signatures[0] - tanks[0] < 2:
+        raise ValueError('上传交接班原表的签字／库存位置无法识别，请核对原表；未擅自改版。')
+    signature, tank, total = signatures[0], tanks[0], totals[0]
+    if total < 20:
+        raise ValueError('上传交接班原表分类区无法识别。')
+    # All supplied customer variants share the A:J two-column gun/header format.
+    expected = ['品种','枪号','接班字码','交班字码','走字数'] * 2
+    if [str(v).strip() for v in frame.iloc[2,:10]] != expected:
+        raise ValueError('上传交接班原表油枪布局不受支持，请核对原表；未擅自改版。')
+    def original_row(row):
+        if row <= 18: return row
+        if row < total: return 19
+        if row == total: return 37
+        if row == tank: return 38
+        if row < signature: return min(43, 39 + row-tank-1)
+        return 44
+    layout['cell_styles'] = [LAYOUT['cell_styles'][original_row(row)-1] for row in range(1,signature+1)]
+    layout['heights'] = [LAYOUT['heights'][original_row(row)-1] for row in range(1,signature+1)]
+    layout['labels'] = {f'{i+1},{j+1}':str(frame.iloc[i,j]) for i in [0,2,16,17,total-1,tank-1,signature-1]
+                        for j in range(10) if isinstance(frame.iloc[i,j],str) and frame.iloc[i,j]}
+    layout.update(signature_row=signature,tank_header_row=tank,total_row=total)
+    if Path(path).suffix.lower()=='.xls':
+        import xlrd
+        sheet=xlrd.open_workbook(str(path),formatting_info=True).sheet_by_index(0)
+        layout['widths']=[sheet.colinfo_map[j].width/256 if j in sheet.colinfo_map else LAYOUT['widths'][j] for j in range(10)]
+        layout['heights']=[sheet.rowinfo_map[i].height/20 if i in sheet.rowinfo_map else layout['heights'][i] for i in range(signature)]
+        layout['merges']=[list(m) for m in sheet.merged_cells if m[1]<=signature and m[3]<=10]
+    else:
+        from openpyxl import load_workbook
+        sheet=load_workbook(path).worksheets[0]
+        layout['widths']=[sheet.column_dimensions[get_column_letter(j+1)].width for j in range(10)]
+        layout['heights']=[sheet.row_dimensions[i+1].height or layout['heights'][i] for i in range(signature)]
+        layout['merges']=[[r.min_row-1,r.max_row,r.min_col-1,r.max_col] for r in sheet.merged_cells.ranges if r.max_row<=signature and r.max_col<=10]
+    return layout
+
+
+def write_customer_handover(document, workbook, shift_input):
+    layout=layout_for_reference(shift_input.get('handover_reference_path'))
+    data=calculations.classified_report_data(workbook,shift_input)
+    rows=data['rows'] if data['confirmed'] else []
+    guns,_=calculations.handover_gun_rows(shift_input)
+    tanks=list(shift_input.get('tank_rows') or [])
+    capacity=layout['total_row']-19
+    tank_capacity=layout['signature_row']-layout['tank_header_row']-1
+    pages=max(1,ceil(len(rows)/capacity),ceil(len(guns)/26),ceil(len(tanks)/tank_capacity))
+    for page in range(pages):
+        ws=document.create_sheet('油交接班表' if page==0 else f'油交接班续页{page+1}',page)
+        for r, indexes in enumerate(layout['cell_styles'],1):
+            ws.row_dimensions[r].height=layout['heights'][r-1]
+            for c,index in enumerate(indexes,1):
+                spec=layout['styles'][str(index)];cell=ws.cell(r,c)
+                cell.font=Font(**spec['font']);cell.alignment=Alignment(**spec['alignment'])
+                cell.border=Border(**{k:Side(style='thin' if value else None) for k,value in spec['border'].items()})
+                cell.number_format=spec['number_format'] or 'General'
+        for c,width in enumerate(layout['widths'],1):ws.column_dimensions[get_column_letter(c)].width=width
+        for key,value in layout['labels'].items():
+            r,c=map(int,key.split(','));ws.cell(r,c,value)
+        for r0,r1,c0,c1 in layout['merges']:ws.merge_cells(start_row=r0+1,end_row=r1,start_column=c0+1,end_column=c1)
+        ws['A2']=f"站名：{shift_input.get('station_name','')}"
+        ws['I2']=date.fromisoformat(shift_input['business_date']);ws['I2'].number_format='yyyy年m月d日'
+        for index,item in enumerate(guns[page*26:(page+1)*26]):
+            row=4+index%13;col=1+(index//13)*5
+            for offset,key in enumerate(['oil','gun_no','start_meter','end_meter','walk_liters']):
+                ws.cell(row,col+offset,item.get(key))
+        page_rows=rows[page*capacity:(page+1)*capacity]
+        for r,item in enumerate(page_rows,19):
+            values=[item['oil'],item['walk_volume'],item['returned'],item['net_volume']]
+            values += [item['channels'][key]['volume'] for key in ['现金','IC卡','银行卡','第三方']]
+            values += [item['unit_price'],round(item['channels']['现金']['volume']*item['unit_price'],2)]
+            for c,value in enumerate(values,1):ws.cell(r,c,value)
+        for c in [2,3,4,5,6,7,8,10]:
+            if page_rows:ws.cell(layout['total_row'],c,sum(ws.cell(r,c).value or 0 for r in range(19,19+len(page_rows))))
+        ws.cell(17,10).comment=Comment('沿用客户原表：J列为现金升数×单价；整单及渠道结算见确认财务附表，不能作为全部销售金额。','系统')
+        if not data['confirmed']:
+            ws['D19']='分类明细待确认'
+        keys=['tank_no','oil','opening_total_height','opening_water_height','opening_liters','incoming_liters','transfer_liters','closing_total_height','closing_liters']
+        for index,item in enumerate(tanks[page*tank_capacity:(page+1)*tank_capacity],layout['tank_header_row']+1):
+            for c,key in enumerate(keys,1):ws.cell(index,c,item.get(key))
+        for col,label,key in [(1,'交班班长：','handover_leader'),(4,'接班班长：','takeover_leader'),(7,'收银员：','cashier'),(9,'记账员：','bookkeeper')]:
+            ws.cell(layout['signature_row'],col,label+str(shift_input.get(key) or ''))
+        ws.print_area=f"A1:J{layout['signature_row']+1}"
+        ws.sheet_properties.pageSetUpPr.fitToPage=True
+        ws.page_setup.orientation='portrait';ws.page_setup.paperSize=ws.PAPERSIZE_A4
+        ws.page_setup.fitToWidth=1;ws.page_setup.fitToHeight=1
+        ws.oddFooter.center.text=f"第{page+1}/{pages}页"
+        ws.oddFooter.left.size=7
+        ws.oddFooter.center.size=8
+        ws.oddFooter.right.text='正式' if shift_input.get('report_mode') == 'formal' else '参考预览（非正式）'
+        ws.oddFooter.right.size=8
+    return layout
