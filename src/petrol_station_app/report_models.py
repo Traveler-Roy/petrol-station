@@ -474,7 +474,12 @@ def _build_legacy_handover_model(order_workbook: OrderWorkbook, shift_input: dic
         "现金/元", "IC卡/元", "银行卡/元", "第三方/元", "其他/元",
     ]
 
-    tank_rows, tank_warnings = calculate_tank_rows(shift_input.get("tank_rows", []), sales_by_oil(order_workbook), number(shift_input.get("tank_difference_threshold")) or 100)
+    # Inventory totals are grouped by oil, but editable physical tanks must keep
+    # their input order. Changing an oil must not move a row under the cursor or
+    # bind its cell index to a different tank.
+    indexed_tanks = [{**row, "_report_index": index} for index, row in enumerate(shift_input.get("tank_rows", []))]
+    tank_rows, tank_warnings = calculate_tank_rows(indexed_tanks, sales_by_oil(order_workbook), number(shift_input.get("tank_difference_threshold")) or 100)
+    tank_rows.sort(key=lambda row: (bool(row.get("aggregate")), row.get("_report_index", len(indexed_tanks))))
     tank_model = []
     tank_row_index = 0
     tank_fields = ["opening_total_height", "opening_water_height", "opening_liters", "incoming_liters", "transfer_liters", "closing_total_height", "closing_liters"]

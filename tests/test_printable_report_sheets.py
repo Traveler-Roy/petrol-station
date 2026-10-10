@@ -34,6 +34,16 @@ def test_linked_row_derives_quantity_preserving_decimal_precision_and_missing():
     with pytest.raises(FinancialValidationError):canonical_facts(facts)
 
 
+def test_physical_tank_edit_bindings_keep_input_order_when_oils_are_interleaved(station):
+    tanks=[{'tank_no':i+1,'oil':oil} for i,oil in enumerate(['0#','92#','0#','95#','92#'])]
+    preview=BusinessDayApplicationService().report_preview(station,'2026-09-30',draft=data(),report_edits={'tank_rows':tanks})
+    cells={c['address']:c for r in preview['printable_sheets']['handover'][0]['rows'] for c in r['cells']}
+    for i in range(5):
+        assert int(cells[f'A{39+i}']['value'])==i+1
+        assert cells[f'A{39+i}']['descriptor']['fact_target']['field']==f'tank.{i}.tank_no'
+        assert cells[f'B{39+i}']['value']==tanks[i]['oil']
+
+
 def test_same_named_channels_keep_distinct_cells_and_bindings(station):
     service=FinancialFactService()
     for identifier in ('cash','same-name'):
