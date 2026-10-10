@@ -1,6 +1,6 @@
 {
   "repository": "https://github.com/Traveler-Roy/petrol-station",
-  "published_source_baseline": "3.0.0-r3-test.13",
+  "published_source_baseline": "3.0.0-r3-test.17",
   "source_history_head": "161f5668d69ca0ffc6bba877e2c9bb19402a4aee",
   "filtered_history_head": "c512a86ba825069ce7627fbe92ce84dd6eda7506",
   "excluded_paths": [
@@ -675,7 +675,11 @@
     "b9f539343d65237e63546242870b91463ceae81e": "e54fb264a821f970a158b736e0448fda871c14ad",
     "f237b79192c7b3bf25dbbfb55acc2888c09f2c81": "5b295af5f0be0667620fd284950eea81023a99e8",
     "608adbd00d87c4173b5936e693fab78f962352fd": "b20dff3943a3d76192194f3203275ae76ab32428",
-    "d4d5a4b5d68ab3fb701e84b31c51487abe76f2a7": "4c9fbd7bcb06b646e45294abcc55d56353e5efd5"
+    "d4d5a4b5d68ab3fb701e84b31c51487abe76f2a7": "4c9fbd7bcb06b646e45294abcc55d56353e5efd5",
+    "2f0c4a6c689e24899214fea0f69226b1f3bcbdcd": "0ebfcaa2728030936df6accb04cb8801c1242ce8",
+    "47891d79dc7bedbf8b2cedcd0cc788fb58b1a536": "fa96c4f834d74ac09a85f629ccbbfdbacf114a66",
+    "6d9a1a8c6f69e57a3285c60094369c5a2df5310f": "9ef95efe00107b86fc4a7299f45636376af579a3",
+    "d3d5e2ae23711db88290674e805fb61589dcb879": "8ec5b38aa24f8901589f58facfda3cb20f5ea20b"
   },
   "versions": [
     {
@@ -770,6 +774,39 @@
       "code_only_commit": "aef16b46a5d76fcebcc6fa3a7817993415327e69",
       "tag": "v3.0.0-r3-test.13",
       "evidence": "Local deliverable/r3-report-edit-test.13-20261010-37e38769; raw evidence and artifacts excluded from GitHub"
+    },
+    {
+      "version": "3.0.0-r3-test.14",
+      "original_source_commit": "2f0c4a6c689e24899214fea0f69226b1f3bcbdcd",
+      "code_only_commit": "0ebfcaa2728030936df6accb04cb8801c1242ce8",
+      "tag": "v3.0.0-r3-test.14",
+      "status": "Internal validation build; not for installation",
+      "evidence": "Local WYSIWYG candidate archives; originals/screenshots/databases/installers excluded from cloud"
+    },
+    {
+      "version": "3.0.0-r3-test.15",
+      "original_source_commit": "47891d79dc7bedbf8b2cedcd0cc788fb58b1a536",
+      "code_only_commit": "fa96c4f834d74ac09a85f629ccbbfdbacf114a66",
+      "tag": "v3.0.0-r3-test.15",
+      "status": "Internal validation build; not for installation",
+      "evidence": "Local WYSIWYG candidate archives; originals/screenshots/databases/installers excluded from cloud"
+    },
+    {
+      "version": "3.0.0-r3-test.16",
+      "original_source_commit": "6d9a1a8c6f69e57a3285c60094369c5a2df5310f",
+      "code_only_commit": "9ef95efe00107b86fc4a7299f45636376af579a3",
+      "tag": "v3.0.0-r3-test.16",
+      "status": "Internal validation build; not for installation",
+      "evidence": "Local WYSIWYG candidate archives; originals/screenshots/databases/installers excluded from cloud"
+    },
+    {
+      "version": "3.0.0-r3-test.17",
+      "original_source_commit": "d3d5e2ae23711db88290674e805fb61589dcb879",
+      "code_only_commit": "8ec5b38aa24f8901589f58facfda3cb20f5ea20b",
+      "tag": "v3.0.0-r3-test.17",
+      "status": "Candidate; real financial confirmation and customer usability signoff pending; existing installation unchanged",
+      "evidence": "Local WYSIWYG candidate archives; originals/screenshots/databases/installers excluded from cloud"
     }
-  ]
+  ],
+  "usable_baseline_status": "Pending actual user acceptance and real-source financial clarification; historical archive versions are not recommended usable rollback targets."
 }
