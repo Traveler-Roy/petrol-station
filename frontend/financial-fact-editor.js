@@ -95,7 +95,7 @@ export const FinancialFactEditor = {
       try {
         const response = await api.request(`/api/business-days/${encodeURIComponent(this.businessDate)}/financial-facts`, { stationName: this.stationName });
         if (epoch !== this.epoch || scope !== this.scope()) return;
-        this.document = copy(response.data || empty()); this.baseline = JSON.stringify(this.document);
+        this.document = copy(response.data || (this.reportInline && response.reference_data) || empty()); this.baseline = JSON.stringify(this.document);
         this.revision = response.revision; this.channels = response.channels;
         this.permissions = response.mutation_permissions; this.settlement = response.settlement; this.reason = ''; this.history = [];
       } catch (error) { if (epoch === this.epoch) this.error = error.message; }
@@ -131,7 +131,13 @@ export const FinancialFactEditor = {
     async saveFacts(options = {}) {
       if (this.staged) return false;
       if (this.busy || this.readOnly || !this.baseline) return false;
+      if (!this.reason.trim() && this.reportInline) {
+        const reason = window.prompt('请说明本次补录或修订原因（草稿可先保存，缺项不影响暂存）：', '报表补录');
+        if (reason == null) return false;
+        this.reason = reason.trim();
+      }
       if (!this.reason.trim()) { this.error = '请填写本次确认或修订原因。'; return false; }
+      if (this.reportInline && !this.document.source.trim()) this.document.source = '报表手工补录';
       const scope = this.scope(), epoch = this.epoch;
       this.busy = true; this.error = ''; this.notice = '';
       try {
@@ -142,7 +148,7 @@ export const FinancialFactEditor = {
         if (scope !== this.scope() || epoch !== this.epoch) return false;
         this.document = copy(response.data); this.baseline = JSON.stringify(this.document); this.revision = response.revision;
         this.permissions = response.mutation_permissions; this.settlement = response.settlement; this.reason = '';
-        this.history = []; this.notice = '已保存确认事实及修订记录。'; if (options.notify !== false) this.$emit('saved'); return true;
+        this.history = []; this.notice = this.document.confirmed ? '已保存核对资料及修订记录。' : '草稿已保存；可继续补齐，生成时再核对必要资料。'; if (options.notify !== false) this.$emit('saved'); return true;
       } catch (error) { if (scope === this.scope() && epoch === this.epoch) this.error = error.message; return false; }
       finally { if (epoch === this.epoch) this.busy = false; }
     },

@@ -69,7 +69,7 @@ def canonical_facts(data):
         if len(result['payment_note'])>4000:raise FinancialValidationError('收款表备注最多4000字。')
     result['discount_amount'] = decimal_text(data.get('discount_amount'), '明确优惠金额', optional=True)
     result['discount_source'] = str(data.get('discount_source') or '').strip()
-    if result['discount_amount'] is not None and not result['discount_source']:
+    if result['confirmed'] and result['discount_amount'] is not None and not result['discount_source']:
         raise FinancialValidationError('优惠金额必须有明确来源；不能将待核对余额归入优惠。')
     if 'discount_evidence' in data:
         rows = data['discount_evidence']

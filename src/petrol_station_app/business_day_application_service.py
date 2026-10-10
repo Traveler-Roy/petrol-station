@@ -510,7 +510,8 @@ class BusinessDayApplicationService:
         state = BusinessDayQueryService().state(station_name, business_date)
         if draft is not None:
             from .financial_snapshot_model import financial_snapshot_model
-            shift_input['confirmed_financial'] = FinancialFactService().view(station_name, business_date, draft=draft)
+            from .report_import_reference import preview_financial_view
+            shift_input['confirmed_financial'] = preview_financial_view(FinancialFactService().view(station_name, business_date, draft=draft))
             shift_input['financial_snapshot'] = financial_snapshot_model(shift_input['confirmed_financial'])
         result = {
             "business_date": business_date,

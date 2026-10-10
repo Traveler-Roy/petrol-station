@@ -19342,6 +19342,7 @@ ${codeFrame}` : message);
           if (this.actionBusy || this.externalBusy || this.readOnly || !this.baseline) return;
           const next = JSON.parse(JSON.stringify(this.document));
           const group = action.group;
+          let added = null;
           next[group] || (next[group] = []);
           if (remove2) {
             const row = next[group][action.index];
@@ -19350,12 +19351,14 @@ ${codeFrame}` : message);
             else next[group].splice(action.index, 1);
           } else if (group === "price_tiers") {
             const id = "row-" + crypto.randomUUID();
+            added = { group, report_row_id: id };
             const oil = ((_a = next.price_tiers[action.index]) == null ? void 0 : _a.oil) || "92#";
             next.pumps.push({ oil, report_row_id: id, gross_liters: "", returned_liters: "" });
             next.price_tiers.splice(((_b = action.index) != null ? _b : next.price_tiers.length - 1) + 1, 0, { oil, report_row_id: id, unit_price: "", net_liters: "" });
           } else if (group === "discount_evidence") next[group].push({ source: "", evidence_key: "", group_key: "", scope: "detail", kind: "", amount: "" });
           else if (group === "pumps") next[group].push({ oil: "92#", gross_liters: "", returned_liters: "" });
           this.document = next;
+          return added;
         },
         editFact(target) {
           var _a;
@@ -19913,7 +19916,7 @@ ${codeFrame}` : message);
             try {
               const response = await PetrolStationAPI.request(`/api/business-days/${encodeURIComponent(this.businessDate)}/financial-facts`, { stationName: this.stationName });
               if (epoch !== this.epoch || scope !== this.scope()) return;
-              this.document = copy(response.data || empty());
+              this.document = copy(response.data || this.reportInline && response.reference_data || empty());
               this.baseline = JSON.stringify(this.document);
               this.revision = response.revision;
               this.channels = response.channels;
@@ -19971,10 +19974,16 @@ ${codeFrame}` : message);
           async saveFacts(options = {}) {
             if (this.staged) return false;
             if (this.busy || this.readOnly || !this.baseline) return false;
+            if (!this.reason.trim() && this.reportInline) {
+              const reason = window.prompt("\u8BF7\u8BF4\u660E\u672C\u6B21\u8865\u5F55\u6216\u4FEE\u8BA2\u539F\u56E0\uFF08\u8349\u7A3F\u53EF\u5148\u4FDD\u5B58\uFF0C\u7F3A\u9879\u4E0D\u5F71\u54CD\u6682\u5B58\uFF09\uFF1A", "\u62A5\u8868\u8865\u5F55");
+              if (reason == null) return false;
+              this.reason = reason.trim();
+            }
             if (!this.reason.trim()) {
               this.error = "\u8BF7\u586B\u5199\u672C\u6B21\u786E\u8BA4\u6216\u4FEE\u8BA2\u539F\u56E0\u3002";
               return false;
             }
+            if (this.reportInline && !this.document.source.trim()) this.document.source = "\u62A5\u8868\u624B\u5DE5\u8865\u5F55";
             const scope = this.scope(), epoch = this.epoch;
             this.busy = true;
             this.error = "";
@@ -19994,7 +20003,7 @@ ${codeFrame}` : message);
               this.settlement = response.settlement;
               this.reason = "";
               this.history = [];
-              this.notice = "\u5DF2\u4FDD\u5B58\u786E\u8BA4\u4E8B\u5B9E\u53CA\u4FEE\u8BA2\u8BB0\u5F55\u3002";
+              this.notice = this.document.confirmed ? "\u5DF2\u4FDD\u5B58\u6838\u5BF9\u8D44\u6599\u53CA\u4FEE\u8BA2\u8BB0\u5F55\u3002" : "\u8349\u7A3F\u5DF2\u4FDD\u5B58\uFF1B\u53EF\u7EE7\u7EED\u8865\u9F50\uFF0C\u751F\u6210\u65F6\u518D\u6838\u5BF9\u5FC5\u8981\u8D44\u6599\u3002";
               if (options.notify !== false) this.$emit("saved");
               return true;
             } catch (error) {
@@ -47961,8 +47970,18 @@ ${codeFrame}` : message);
   init_vue_esm_bundler();
   var ReportSheet = {
     props: { sheets: Array, editor: Object, applyLegacy: Function, legacyRowAction: Function, readOnly: Boolean, busy: Boolean },
-    data: () => ({ editing: null, error: "", channelRow: false, channelId: "" }),
+    data: () => ({ pendingRow: null, editing: null, error: "", channelRow: false, channelId: "" }),
+    watch: { sheets: { flush: "post", handler() {
+      this.revealAddedRow();
+    } } },
     methods: {
+      async revealAddedRow() {
+        var _a, _b, _c;
+        const pending = this.pendingRow;
+        if (!pending) return;
+        const index = (_c = (_b = (_a = this.editor) == null ? void 0 : _a.document) == null ? void 0 : _b[pending.group]) == null ? void 0 : _c.findIndex((row) => row.report_row_id === pending.report_row_id);
+        if (index >= 0 && await this.focusTarget((t) => t.group === pending.group && t.index === index && t.field === "oil")) this.pendingRow = null;
+      },
       options(cell) {
         var _a, _b;
         return ((_a = cell.descriptor.fact_target) == null ? void 0 : _a.field) === "scope" ? [["detail", "\u660E\u7EC6"], ["summary", "\u6C47\u603B"]] : ((_b = cell.descriptor.fact_target) == null ? void 0 : _b.field) === "kind" ? [["", "\u5F85\u6838\u5BF9"], ["price_discount", "\u4EF7\u5DEE\u4F18\u60E0"], ["consumption_redemption", "\u6D88\u8D39\u62B5\u6263"], ["other_confirmed", "\u5176\u4ED6\u5DF2\u6838\u5BF9\u4F18\u60E0"]] : null;
@@ -48013,7 +48032,7 @@ ${codeFrame}` : message);
           await ((_a = this.legacyRowAction) == null ? void 0 : _a.call(this, action, remove2));
           return;
         }
-        (_b = this.editor) == null ? void 0 : _b.changeReportRow(action, remove2);
+        this.pendingRow = ((_b = this.editor) == null ? void 0 : _b.changeReportRow(action, remove2)) || null;
       },
       addChannel() {
         var _a;
@@ -48026,7 +48045,12 @@ ${codeFrame}` : message);
         const nodes = this.$el.querySelectorAll("[data-cell-target]");
         for (const node of nodes) {
           const target = JSON.parse(node.dataset.cellTarget);
-          if (test(target)) {
+          const sheet = this.sheets.find((s) => {
+            var _a;
+            return s.name === ((_a = node.closest("[data-sheet]")) == null ? void 0 : _a.dataset.sheet);
+          });
+          const cell = sheet == null ? void 0 : sheet.rows.flatMap((r) => r.cells).find((c) => c.address === node.dataset.address);
+          if (test(target, cell)) {
             node.scrollIntoView({ block: "center", inline: "center" });
             node.focus();
             return true;
@@ -48056,7 +48080,7 @@ ${codeFrame}` : message);
             @click="start(cell,sheet.name)" @keydown="editKey($event,cell,sheet.name)">
             <select v-if="editing?.sheet===sheet.name&&editing?.cell.address===cell.address&&options(cell)" class="sheet-cell-input" v-model="editing.value" :aria-label="sheet.name+' '+cell.address" @click.stop @change="commit" @keydown.stop @keydown.esc.prevent="cancel" @blur="commit"><option v-for="option in options(cell)" :value="option[0]" :key="option[0]">{{option[1]}}</option></select>
             <input v-else-if="editing?.sheet===sheet.name&&editing?.cell.address===cell.address" class="sheet-cell-input" v-model="editing.value" :aria-label="sheet.name+' '+cell.address" @click.stop @keydown.stop @keydown.enter.prevent="commit" @keydown.esc.prevent="cancel" @blur="commit" />
-            <template v-else>{{text(cell)}}<small v-if="cell.descriptor.fact_target&&cell.value!=null" class="sheet-status">{{cell.descriptor.status==='confirmed'?'\u5DF2\u786E\u8BA4':'\u53C2\u8003\uFF0F\u5F85\u6838\u5BF9'}}</small></template>
+            <template v-else>{{text(cell)}}<small v-if="(cell.descriptor.fact_target||cell.descriptor.status==='reference')&&cell.value!=null" class="sheet-status">{{cell.descriptor.status==='confirmed'?'\u5DF2\u786E\u8BA4':'\u53C2\u8003\uFF0F\u5F85\u6838\u5BF9'}}</small></template>
           </td>
         </tr></tbody>
       </table></div>
@@ -48711,7 +48735,7 @@ ${codeFrame}` : message);
         return [labels2[item.code] || item.message, item.oil, channel, item.row != null ? "\u7B2C" + (item.row + 19) + "\u884C" : null].filter(Boolean).join(" \xB7 ");
       }
       async function locateMissing(item = {}) {
-        var _a, _b, _c, _d, _e, _f, _g, _h, _i;
+        var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k;
         const code = item.code || "";
         if (code.includes("shift_confirmation")) {
           (_a = document.querySelector(".report-review-confirm")) == null ? void 0 : _a.scrollIntoView({ block: "center" });
@@ -48720,15 +48744,29 @@ ${codeFrame}` : message);
         const group = /received|channel|settlement/.test(code) ? "settlements" : /discount/.test(code) ? "discount" : /price|allocation/.test(code) ? "price_tiers" : /pump|return/.test(code) ? "pumps" : null;
         if (group) {
           await switchReport(["settlements", "discount"].includes(group) ? "payment" : "handover");
-          const focused = await ((_b = reportSheet.value) == null ? void 0 : _b.focusTarget((t) => t.group === group && (!item.channel_id || t.channel_id === item.channel_id) && (item.row == null || t.index === item.row)));
+          const matches2 = (t) => {
+            var _a2, _b2, _c2, _d2;
+            return t.group === group && (!item.channel_id || t.channel_id === item.channel_id) && (item.row == null || t.index === item.row) && (!item.oil || ((_d2 = (_c2 = (_b2 = (_a2 = financialEditor.value) == null ? void 0 : _a2.document) == null ? void 0 : _b2[group]) == null ? void 0 : _c2[t.index]) == null ? void 0 : _d2.oil) === item.oil);
+          };
+          const required = { pumps: ["oil", "gross_liters", "returned_liters"], price_tiers: ["oil", "unit_price", "net_liters"], settlements: ["fuel_sales", "non_oil_sales", "recharge_principal", "recharge_bonus"], discount: ["discount_amount", "discount_source"] };
+          const missing = (t, c) => {
+            var _a2;
+            return matches2(t) && ((_a2 = required[group]) == null ? void 0 : _a2.includes(t.field)) && ((c == null ? void 0 : c.value) == null || c.value === "");
+          };
+          let focused = await ((_b = reportSheet.value) == null ? void 0 : _b.focusTarget(missing));
+          if (!focused && group === "price_tiers") focused = await ((_c = reportSheet.value) == null ? void 0 : _c.focusTarget((t, c) => {
+            var _a2, _b2, _c2, _d2;
+            return t.group === "pumps" && ["gross_liters", "returned_liters"].includes(t.field) && (!item.oil || ((_d2 = (_c2 = (_b2 = (_a2 = financialEditor.value) == null ? void 0 : _a2.document) == null ? void 0 : _b2.pumps) == null ? void 0 : _c2[t.index]) == null ? void 0 : _d2.oil) === item.oil) && ((c == null ? void 0 : c.value) == null || c.value === "");
+          }));
+          if (!focused) focused = await ((_d = reportSheet.value) == null ? void 0 : _d.focusTarget(matches2));
           if (!focused) {
-            const button = (_c = reportSheet.value) == null ? void 0 : _c.$el.querySelector(".sheet-row-controls button");
+            const button = (_e = reportSheet.value) == null ? void 0 : _e.$el.querySelector(".sheet-row-controls button");
             button == null ? void 0 : button.scrollIntoView({ block: "center" });
             button == null ? void 0 : button.focus();
           }
         } else {
-          (_f = (_e = (_d = financialEditor.value) == null ? void 0 : _d.$el) == null ? void 0 : _e.querySelector(".report-confirmation")) == null ? void 0 : _f.scrollIntoView({ block: "center" });
-          (_i = (_h = (_g = financialEditor.value) == null ? void 0 : _g.$el) == null ? void 0 : _h.querySelector(".report-confirmation input")) == null ? void 0 : _i.focus();
+          (_h = (_g = (_f = financialEditor.value) == null ? void 0 : _f.$el) == null ? void 0 : _g.querySelector(".report-confirmation")) == null ? void 0 : _h.scrollIntoView({ block: "center" });
+          (_k = (_j = (_i = financialEditor.value) == null ? void 0 : _i.$el) == null ? void 0 : _j.querySelector(".report-confirmation input")) == null ? void 0 : _k.focus();
         }
       }
       async function confirmReportReview() {

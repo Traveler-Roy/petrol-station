@@ -4,8 +4,14 @@ import { nextTick } from 'vue';
 // into FinancialFactEditor's one document; there is no second form/draft store.
 export const ReportSheet = {
   props: { sheets:Array, editor:Object, applyLegacy:Function, legacyRowAction:Function, readOnly:Boolean, busy:Boolean },
-  data:()=>({editing:null,error:'',channelRow:false,channelId:''}),
+  data:()=>({pendingRow:null,editing:null,error:'',channelRow:false,channelId:''}),
+  watch:{sheets:{flush:'post',handler(){this.revealAddedRow();}}},
   methods:{
+    async revealAddedRow(){
+      const pending=this.pendingRow;if(!pending)return;
+      const index=this.editor?.document?.[pending.group]?.findIndex(row=>row.report_row_id===pending.report_row_id);
+      if(index>=0 && await this.focusTarget(t=>t.group===pending.group&&t.index===index&&t.field==='oil')) this.pendingRow=null;
+    },
     options(cell){return cell.descriptor.fact_target?.field==='scope'?[['detail','明细'],['summary','汇总']]:cell.descriptor.fact_target?.field==='kind'?[['','待核对'],['price_discount','价差优惠'],['consumption_redemption','消费抵扣'],['other_confirmed','其他已核对优惠']]:null;},
     async start(cell,sheet){
       if(this.readOnly||this.busy||!cell.descriptor?.fact_target||!this.commit())return;
@@ -28,7 +34,7 @@ export const ReportSheet = {
       if(this.readOnly||this.busy||!this.commit())return;
       if(action.action==='channel'){this.channelRow=true;return;}
       if(action.group==='legacy-tank'){await this.legacyRowAction?.(action,remove);return;}
-      this.editor?.changeReportRow(action,remove);
+      this.pendingRow=this.editor?.changeReportRow(action,remove)||null;
     },
     addChannel(){
       if(!this.channelId)return;
@@ -37,7 +43,12 @@ export const ReportSheet = {
     async focusTarget(test){
       await nextTick();
       const nodes=this.$el.querySelectorAll('[data-cell-target]');
-      for(const node of nodes){const target=JSON.parse(node.dataset.cellTarget);if(test(target)){node.scrollIntoView({block:'center',inline:'center'});node.focus();return true;}}
+      for(const node of nodes){
+        const target=JSON.parse(node.dataset.cellTarget);
+        const sheet=this.sheets.find(s=>s.name===node.closest('[data-sheet]')?.dataset.sheet);
+        const cell=sheet?.rows.flatMap(r=>r.cells).find(c=>c.address===node.dataset.address);
+        if(test(target,cell)){node.scrollIntoView({block:'center',inline:'center'});node.focus();return true;}
+      }
       return false;
     },
     text(cell){
@@ -60,7 +71,7 @@ export const ReportSheet = {
             @click="start(cell,sheet.name)" @keydown="editKey($event,cell,sheet.name)">
             <select v-if="editing?.sheet===sheet.name&&editing?.cell.address===cell.address&&options(cell)" class="sheet-cell-input" v-model="editing.value" :aria-label="sheet.name+' '+cell.address" @click.stop @change="commit" @keydown.stop @keydown.esc.prevent="cancel" @blur="commit"><option v-for="option in options(cell)" :value="option[0]" :key="option[0]">{{option[1]}}</option></select>
             <input v-else-if="editing?.sheet===sheet.name&&editing?.cell.address===cell.address" class="sheet-cell-input" v-model="editing.value" :aria-label="sheet.name+' '+cell.address" @click.stop @keydown.stop @keydown.enter.prevent="commit" @keydown.esc.prevent="cancel" @blur="commit" />
-            <template v-else>{{text(cell)}}<small v-if="cell.descriptor.fact_target&&cell.value!=null" class="sheet-status">{{cell.descriptor.status==='confirmed'?'已确认':'参考／待核对'}}</small></template>
+            <template v-else>{{text(cell)}}<small v-if="(cell.descriptor.fact_target||cell.descriptor.status==='reference')&&cell.value!=null" class="sheet-status">{{cell.descriptor.status==='confirmed'?'已确认':'参考／待核对'}}</small></template>
           </td>
         </tr></tbody>
       </table></div>

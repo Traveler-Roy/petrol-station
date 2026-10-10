@@ -97,9 +97,12 @@ class FinancialFactService:
                     'message':'存在退款来源待补录，尚未归日或扣减资金，请核对实际退款时间、金额和渠道。',
                     'count':len(pending_refunds)})
             source_revision = repo.source_revision()
+            from .report_import_reference import imported_reference
+            reference_data, order_report_reference = (None, {}) if calculation_facts and calculation_facts.get('confirmed') else imported_reference(repo, day_id, channels)
             report_confirmation = repo.report_confirmation(day_id)
             mutation_permissions = BusinessDatePolicy().permissions(day, connection=connection)
         return {'station_name':station, 'business_date':day, **facts, 'channels':channels, 'refunds':refunds,
+                'reference_data':reference_data if facts['data'] is None else None, 'order_report_reference':order_report_reference,
                 'pending_refunds':pending_refunds,
                 'report_confirmation':report_confirmation,
                 'source_binding_status':'changed' if source_changed else 'bound' if facts['data'] and facts['data'].get('source_bindings') is not None else 'unbound',

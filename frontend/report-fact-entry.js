@@ -30,19 +30,19 @@ export const reportFactMethods = {
   },
   changeReportRow(action, remove=false) {
     if(this.actionBusy||this.externalBusy||this.readOnly||!this.baseline)return;
-    const next=JSON.parse(JSON.stringify(this.document));const group=action.group;
+    const next=JSON.parse(JSON.stringify(this.document));const group=action.group;let added=null;
     next[group] ||= [];
     if(remove){
       const row=next[group][action.index];if(!row)return;
       if(row.report_row_id)for(const key of ['pumps','price_tiers'])next[key]=next[key].filter(item=>item.report_row_id!==row.report_row_id);
       else next[group].splice(action.index,1);
     } else if(group==='price_tiers'){
-      const id='row-'+crypto.randomUUID();const oil=next.price_tiers[action.index]?.oil||'92#';
+      const id='row-'+crypto.randomUUID();added={group,report_row_id:id};const oil=next.price_tiers[action.index]?.oil||'92#';
       next.pumps.push({oil,report_row_id:id,gross_liters:'',returned_liters:''});
       next.price_tiers.splice((action.index??next.price_tiers.length-1)+1,0,{oil,report_row_id:id,unit_price:'',net_liters:''});
     } else if(group==='discount_evidence')next[group].push({source:'',evidence_key:'',group_key:'',scope:'detail',kind:'',amount:''});
     else if(group==='pumps')next[group].push({oil:'92#',gross_liters:'',returned_liters:''});
-    this.document=next;
+    this.document=next;return added;
   },
 
   editFact(target) {

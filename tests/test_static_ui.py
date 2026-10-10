@@ -344,7 +344,7 @@ def test_shift_report_deletion_warns_about_stale_reports_without_claiming_excel_
 
     for text in [
         "相关报表失效，原文件保留审计",
-        "正式出报仍须完整确认财务事实",
+        "正式出报仍须在报表中补齐并核对必要资料",
         "已失效",
         "reports_invalidated",
         "业务日已回到待上传班报状态",

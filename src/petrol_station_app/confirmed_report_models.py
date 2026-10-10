@@ -159,8 +159,9 @@ def build_confirmed_sales_model(workbook, shift_input):
         volume = facts.get('net_liters')
         previous = history.get('previous_by_oil', {}).get(oil)
         cumulative = history.get('cumulative_tons_by_oil', {}).get(oil)
-        rows.append([cell(oil), cell(volume, format='volume', source='确认泵码毛走字－确认回罐'),
-                     cell(tons(volume, density.get(oil)), format='tons', source='确认净量×当日有效密度'),
+        status = 'reference' if view.get('preview_reference') else 'confirmed'
+        rows.append([cell(oil), cell(volume, format='volume', status=status, source=facts.get('volume_source') or ('未确认表内试算' if view.get('preview_reference') else '确认泵码毛走字－确认回罐')),
+                     cell(tons(volume, density.get(oil)), format='tons', status=status, source='确认净量×当日有效密度'),
                      cell(previous, format='volume', source='前一自然业务日确认泵码净量'),
                      cell(difference(volume, previous), format='volume', allow_negative=True),
                      cell(counts.get(oil), format='count', source='原消费订单计数，不分摊泵码'),
@@ -186,8 +187,8 @@ def build_confirmed_sales_model(workbook, shift_input):
         'classified_price_reference_block': reference_block('分类资料价档参考（非财务指标）', classified_price_detail_rows(workbook, shift_input, density)),
         'volume_caliber': {'primary_label': '确认泵码净销量', 'primary_value': metric(view, 'net_liters')['value'],
                           'meter_available': bool(rows), 'status': '已确认' if not metric(view, 'net_liters')['missing'] else '待确认',
-                          'meter_gross': total(facts['gross_liters'] for facts in view['settlement']['oil_metrics'].values()),
-                          'returned': total(facts['returned_liters'] for facts in view['settlement']['oil_metrics'].values()),
+                          'meter_gross': total(facts.get('gross_liters') for facts in view['settlement']['oil_metrics'].values()),
+                          'returned': total(facts.get('returned_liters') for facts in view['settlement']['oil_metrics'].values()),
                           'meter_net': metric(view, 'net_liters')['value'],
                           'net_delta': total(item['difference_liters'] for item in view['settlement'].get('order_comparison', [])),
                           'note': '订单量独立用于差异核对，差异超过1L提醒，不覆盖确认泵码净量。'},

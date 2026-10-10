@@ -216,6 +216,9 @@ def assemble_report_input(
     shift_input["business_date"] = business_date
     shift_input["report_mode"] = mode
     shift_input['confirmed_financial'] = FinancialFactService().view(station, business_date)
+    if mode != 'formal':
+        from .report_import_reference import preview_financial_view
+        shift_input['confirmed_financial'] = preview_financial_view(shift_input['confirmed_financial'])
     shift_input['financial_density'] = StationSettingsService().configuration_snapshot_for_station(station, business_date + ' 12:00:00')['settings'].get('density', {})
     shift_input['confirmed_sales_history'] = confirmed_sales_history(station, business_date)
     shift_input['financial_snapshot'] = financial_snapshot_model(shift_input['confirmed_financial'])

@@ -627,7 +627,14 @@ export const PreviewWorkbench = {
       const group = /received|channel|settlement/.test(code) ? 'settlements' : /discount/.test(code) ? 'discount' : /price|allocation/.test(code) ? 'price_tiers' : /pump|return/.test(code) ? 'pumps' : null;
       if (group) {
         await switchReport(['settlements','discount'].includes(group)?'payment':'handover');
-        const focused=await reportSheet.value?.focusTarget(t=>t.group===group && (!item.channel_id || t.channel_id===item.channel_id) && (item.row==null || t.index===item.row));
+        const matches=t=>t.group===group && (!item.channel_id || t.channel_id===item.channel_id) && (item.row==null || t.index===item.row) && (!item.oil || financialEditor.value?.document?.[group]?.[t.index]?.oil===item.oil);
+        const required={pumps:['oil','gross_liters','returned_liters'],price_tiers:['oil','unit_price','net_liters'],settlements:['fuel_sales','non_oil_sales','recharge_principal','recharge_bonus'],discount:['discount_amount','discount_source']};
+        // A missing return must focus its empty return cell, not the already
+        // filled gross reading at the beginning of the same report row.
+        const missing=(t,c)=>matches(t) && required[group]?.includes(t.field) && (c?.value==null || c.value==='');
+        let focused=await reportSheet.value?.focusTarget(missing);
+        if(!focused && group==='price_tiers')focused=await reportSheet.value?.focusTarget((t,c)=>t.group==='pumps' && ['gross_liters','returned_liters'].includes(t.field) && (!item.oil || financialEditor.value?.document?.pumps?.[t.index]?.oil===item.oil) && (c?.value==null || c.value===''));
+        if(!focused)focused=await reportSheet.value?.focusTarget(matches);
         if(!focused) {const button=reportSheet.value?.$el.querySelector('.sheet-row-controls button');button?.scrollIntoView({block:'center'});button?.focus();}
       } else { financialEditor.value?.$el?.querySelector('.report-confirmation')?.scrollIntoView({block:'center'}); financialEditor.value?.$el?.querySelector('.report-confirmation input')?.focus(); }
     }

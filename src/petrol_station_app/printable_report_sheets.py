@@ -16,6 +16,9 @@ from .excel_renderer import descriptor_value
 
 def put(ws, coordinate, descriptor):
     descriptor = deepcopy(descriptor)
+    if getattr(ws, '_report_reference', False) and descriptor.get('format') not in (None, 'text') and descriptor.get('value') is not None:
+        descriptor['status'] = 'reference'
+        descriptor['source'] = '参考／待核对；' + descriptor.get('source', '')
     descriptor['missing'] = descriptor.get('value') in (None, '', '待录入', '现场实测（可选）')
     if descriptor.get('editable') and descriptor.get('key'):
         descriptor['fact_target'] = {'group':'legacy','field':descriptor['key']}
@@ -70,6 +73,7 @@ def write_main_sheets(document, identifier, model, workbook, shift_input):
         ws=document.create_sheet('销售日报',0)
         rows=model['summary_block']['rows'];end=4+len(rows)
         base(ws,heading+' 销售日报',7,end)
+        ws._report_reference = view.get('preview_reference', False)
         for col,label in enumerate(('品名','销量（升数）','销量（吨）','前日销量','增减情况','车流量（辆）','累计数量'),1):ws.cell(2,col,label)
         for row,values in enumerate(rows+[model['summary_block']['total_row']],3):
             for col,descriptor in enumerate(values[:7],1):put(ws,f'{get_column_letter(col)}{row}',descriptor)
@@ -78,6 +82,7 @@ def write_main_sheets(document, identifier, model, workbook, shift_input):
     if identifier=='payment_detail':
         ws=document.create_sheet('班结收款明细',0);block=model['customer_block'];width=len(block['headers'])
         base(ws,heading+' 班结收款明细',width,13)
+        ws._report_reference = view.get('preview_reference', False)
         for col,label in enumerate(block['headers'],1):
             ws.cell(2 if col<=3 else 3,col,label).data_type='s'
             if col<=3:ws.merge_cells(start_row=2,start_column=col,end_row=3,end_column=col)
@@ -125,6 +130,7 @@ def write_main_sheets(document, identifier, model, workbook, shift_input):
         sheets.append(ws)
     for page,ws in enumerate(sheets):
         ws._report_cells={};ws._report_rows={}
+        ws._report_reference = view.get('preview_reference', False)
         ws.merge_cells('A2:H2')
         ws.oddFooter.center.text=f'第{page+1}/{len(sheets)}页'
         # A copied continuation page must not repeat the first page's readings.
