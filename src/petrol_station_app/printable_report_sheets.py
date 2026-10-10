@@ -152,6 +152,7 @@ def write_main_sheets(document, identifier, model, workbook, shift_input):
         # Keep the customer's A1:U11 page intact. Existing confirmed discounts
         # and evidence remain editable on a separate, shared preview/export sheet.
         evidence_sheet=document.create_sheet('优惠核对明细')
+        evidence_sheet._report_editing_only=True
         base(evidence_sheet,heading+' 优惠核对明细',6,7+len(data.get('discount_evidence',[])))
         evidence_sheet._report_reference=view.get('preview_reference',False)
         evidence_sheet['A2']='已核对优惠金额';evidence_sheet['C2']='优惠凭证来源';evidence_sheet['E2']='待核对差额（非优惠）'
@@ -171,6 +172,7 @@ def write_main_sheets(document, identifier, model, workbook, shift_input):
         if not refunds:
             return [ws,evidence_sheet]
         detail=document.create_sheet('充值卡退款明细')
+        detail._report_editing_only=True
         base(detail,heading+' 充值卡退款明细',7,3+len(refunds))
         detail._report_reference=view.get('preview_reference',False)
         fields=('original_order_no','refunded_at','channel_id','amount','source_event_id','source','manually_confirmed')
@@ -310,4 +312,4 @@ def serialize(ws):
                 style['border'+side.title()]=f'{weight} {line} {color}' if border.style else 'none'
             cells.append(dict(address=c.coordinate,value=value,display=display,rowspan=span[0],colspan=span[1],descriptor=descriptor,style=style))
         rows.append(dict(number=y,height=ws.row_dimensions[y].height or 22,cells=cells,action=getattr(ws,'_report_rows',{}).get(y)))
-    return dict(name=ws.title,rows=rows,widths=[ws.column_dimensions[get_column_letter(i)].width or 13 for i in range(1,width+1)],print_area=str(ws.print_area),orientation=ws.page_setup.orientation,fit_height=ws.page_setup.fitToHeight)
+    return dict(name=ws.title,editing_only=getattr(ws,'_report_editing_only',False),rows=rows,widths=[ws.column_dimensions[get_column_letter(i)].width or 13 for i in range(1,width+1)],print_area=str(ws.print_area),orientation=ws.page_setup.orientation,fit_height=ws.page_setup.fitToHeight)

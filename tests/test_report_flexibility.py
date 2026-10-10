@@ -25,6 +25,9 @@ def test_incomplete_saved_data_can_generate_without_claiming_confirmation(statio
         key={'sales_daily':'sales','payment_detail':'payment','shift_handover':'handover'}[file['type']]
         book=load_workbook(Path(file['path']),data_only=True)
         for sheet in preview['printable_sheets'][key]:
+            if sheet.get('editing_only'):
+                assert sheet['name'] not in book.sheetnames
+                continue
             for address,cell in cells(sheet).items():
                 value=book[sheet['name']][address].value
                 if isinstance(value,datetime): value=value.strftime('%Y年%m月%d日')

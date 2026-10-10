@@ -566,59 +566,35 @@ def generate_reports(order_workbook: OrderWorkbook, shift_input: dict[str, Any],
 
 def confirmed_report_documents(workbook, shift_input, *, main_only=False, models=None):
     definitions = (
-        ('sales_daily', '销售日报', build_sales_model, (
-            ('销售快报', 'summary_block'), ('销量对照', 'comparison_block'), ('快报明细', 'price_block'),
-            ('挂牌价档参考', 'price_reference_block'), ('订单价档参考', 'order_price_reference_block'),
-            ('分类资料参考', 'classified_price_reference_block'), ('确认财务汇总', 'financial_block'))),
-        ('payment_detail', '收款明细', build_payment_model, (
-            ('收款明细', 'customer_block'), ('结算分类', 'summary_block'), ('渠道拆分', 'split_block'),
-            ('非油品核对', 'store_block'), ('待确认资料', 'pending_block'), ('确认财务汇总', 'financial_block'))),
-        ('shift_handover', '油交接班表', build_handover_model, (
-            ('确认交接班结算', 'classified_block'), ('原表分类核对明细', 'customer_classified_block'), ('确认价档', 'tier_block'), ('渠道拆分', 'channel_block'),
-            ('油枪核对参考', 'gun_block'), ('实体罐核对参考', 'tank_block'), ('确认财务汇总', 'financial_block'))),
+        ('sales_daily', '销售日报'),
+        ('payment_detail', '收款明细'),
+        ('shift_handover', '油交接班表'),
     )
     documents = {}
     models = models or {'sales': build_sales_model(workbook, shift_input), 'payment': build_payment_model(workbook, shift_input), 'handover': build_handover_model(workbook, shift_input)}
     from .report_fact_cells import attach_fact_cells
     from .printable_report_sheets import write_main_sheets
     attach_fact_cells(models, shift_input['confirmed_financial'])
-    for identifier, label, builder, sheets in definitions:
+    for identifier, label in definitions:
         model = models[{"sales_daily":"sales","payment_detail":"payment","shift_handover":"handover"}[identifier]]
         document = Workbook()
         document.remove(document.active)
-        formal = shift_input.get('report_mode') == 'formal'
-        heading = f"{shift_input['business_date']} {shift_input['station_name']} {label}（确认事实·{'正式' if formal else '参考预览'}）"
         mains = write_main_sheets(document, identifier, model, workbook, shift_input)
         if not shift_input['confirmed_financial']['settlement']['can_generate']:
             for sheet in mains:
                 sheet.oddFooter.right.text = '资料未完整 · 参考值待核对'
                 sheet.oddFooter.right.size = 8
         documents[identifier] = (document, model, label, mains)
-        if main_only:
-            continue
-        for name, key in sheets:
-            if name in document.sheetnames:
-                if name=='快报明细' and model[key].get('rows'):
-                    name='原人工快报留存'
-                else:
-                    continue
-            excel_renderer.write_model_block(document, name, heading, model[key], model['meta'])
-        notes = document.create_sheet('口径与来源')
-        for row, note in enumerate(model['notes'], 1):
-            notes.cell(row, 1, note)
-            notes.cell(row, 1).data_type = 's'
-            notes.cell(row, 1).alignment = Alignment(wrap_text=True, vertical='center')
-            notes.row_dimensions[row].height = 40
-        notes.column_dimensions['A'].width = 100
-        _finish_sheet(notes)
-        notes.print_area = f'A1:A{max(1, notes.max_row)}'
+        from .customer_report_export import readable_sheet
+        for sheet in mains:
+            readable_sheet(sheet, identifier)
     return documents
 
 
 def _write_confirmed_reports(workbook, shift_input, output_dir):
     generated = {}
     for identifier, (document, model, label, _) in confirmed_report_documents(workbook, shift_input).items():
-        path = _save(document, output_dir / calculations.report_filename(label, workbook, shift_input))
-        excel_renderer.append_financial_snapshot(path, model['financial_snapshot'])
+        from .customer_report_export import customer_workbook
+        path = _save(customer_workbook(document, identifier), output_dir / calculations.report_filename(label, workbook, shift_input))
         generated[identifier] = path
     return generated

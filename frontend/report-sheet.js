@@ -107,7 +107,7 @@ export const ReportSheet = {
           </td>
         </tr></tbody>
       </table></div>
-      <p class="sheet-print-note">{{sheet.name}} · 与下载主表共用布局 · 打印范围 {{sheet.print_area}}</p>
+      <p class="sheet-print-note">{{sheet.editing_only ? sheet.name+' · 仅供补录核对，不进入下载文件' : sheet.name+' · 与下载主表共用布局 · 打印范围 '+sheet.print_area}}</p>
     </article>
     <label v-if="channelRow" class="sheet-channel-choice">新增收款列<select v-model="channelId" aria-label="选择收款渠道"><option value="">选择渠道</option><option v-for="channel in editor.availableChannels" :key="channel.channel_id" :value="channel.channel_id">{{channel.label}} · {{channel.channel_id.slice(-6)}}</option></select><button type="button" @click="addChannel">加入本表</button><button type="button" @click="channelRow=false">取消</button></label>
   </section>`,

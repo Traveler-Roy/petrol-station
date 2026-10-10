@@ -48134,7 +48134,7 @@ ${codeFrame}` : message);
           </td>
         </tr></tbody>
       </table></div>
-      <p class="sheet-print-note">{{sheet.name}} \xB7 \u4E0E\u4E0B\u8F7D\u4E3B\u8868\u5171\u7528\u5E03\u5C40 \xB7 \u6253\u5370\u8303\u56F4 {{sheet.print_area}}</p>
+      <p class="sheet-print-note">{{sheet.editing_only ? sheet.name+' \xB7 \u4EC5\u4F9B\u8865\u5F55\u6838\u5BF9\uFF0C\u4E0D\u8FDB\u5165\u4E0B\u8F7D\u6587\u4EF6' : sheet.name+' \xB7 \u4E0E\u4E0B\u8F7D\u4E3B\u8868\u5171\u7528\u5E03\u5C40 \xB7 \u6253\u5370\u8303\u56F4 '+sheet.print_area}}</p>
     </article>
     <label v-if="channelRow" class="sheet-channel-choice">\u65B0\u589E\u6536\u6B3E\u5217<select v-model="channelId" aria-label="\u9009\u62E9\u6536\u6B3E\u6E20\u9053"><option value="">\u9009\u62E9\u6E20\u9053</option><option v-for="channel in editor.availableChannels" :key="channel.channel_id" :value="channel.channel_id">{{channel.label}} \xB7 {{channel.channel_id.slice(-6)}}</option></select><button type="button" @click="addChannel">\u52A0\u5165\u672C\u8868</button><button type="button" @click="channelRow=false">\u53D6\u6D88</button></label>
   </section>`
