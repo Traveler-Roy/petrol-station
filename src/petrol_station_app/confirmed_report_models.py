@@ -243,7 +243,9 @@ def build_confirmed_payment_model(workbook, shift_input):
     fixed_labels = {'现金': '现金', '本站会员卡消费': '本站会员卡消费', '富友收款': '富友收款', '易宝收款': '易宝收款',
                     '电汇': '电汇', '北国': '北国', '滴滴': '滴滴', '团油': '团油', '抖音': '抖音', '交行': '交行'}
     fixed_ids = {label: 'legacy-' + hashlib.sha256(label.encode('utf-8')).hexdigest()[:20] for label in fixed_labels}
-    extra = [channel for channel in channels if channel['channel_id'] not in fixed_ids.values()]
+    # 'other' is the system's unresolved-order placeholder, not a receipt channel.
+    # Retain its facts and warnings in the model; omit it from the customer main table.
+    extra = [channel for channel in channels if channel['channel_id'] != 'other' and channel['channel_id'] not in fixed_ids.values()]
     headers += [channel['label'] + ('（渠道）' if channel['label'] in headers else '') for channel in extra] + list(CUSTOMER_PAYMENT_HEADERS[15:])
     def channel_amount(identifier, field):
         descriptor = values.get(identifier, {}).get(field)

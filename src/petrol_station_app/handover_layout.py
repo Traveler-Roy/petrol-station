@@ -106,6 +106,14 @@ def write_customer_handover(document, workbook, shift_input):
             for c,key in enumerate(keys,1):ws.cell(index,c,item.get(key))
         for col,label,key in [(1,'交班班长：','handover_leader'),(4,'接班班长：','takeover_leader'),(7,'收银员：','cashier'),(9,'记账员：','bookkeeper')]:
             ws.cell(layout['signature_row'],col,label+str(shift_input.get(key) or ''))
+        # Give each signature its own area; never spill a name into a neighbour.
+        ws.cell(layout['tank_header_row'],9,'交班净\n油升数')
+        signature = layout['signature_row']
+        for merged in list(ws.merged_cells.ranges):
+            if merged.min_row == signature and merged.max_row == signature:
+                ws.unmerge_cells(str(merged))
+        for left,right in ((1,3),(4,6),(7,8),(9,13)):
+            ws.merge_cells(start_row=signature,end_row=signature,start_column=left,end_column=right)
         # Original workbook has bank/third-party/member amount columns K:M.
         # Preserve A:J gun, tank and signature positions while exposing them.
         for col,label in ((10,'现金金额'),(11,'银行卡金额'),(12,'第三方金额'),(13,'IC卡金额')):

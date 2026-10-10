@@ -1,10 +1,71 @@
 """Customer-facing worksheets only; audit details remain in the saved report data."""
 from copy import copy
+from decimal import Decimal
+from math import ceil
+import unicodedata
 
 from openpyxl.cell.cell import MergedCell
 from openpyxl.worksheet.pagebreak import Break
 from openpyxl.worksheet.page import PageMargins
 from openpyxl.utils import get_column_letter
+
+
+def _line_count(text, width, font_size):
+    # Conservatively estimate CJK glyphs in points; explicit newlines count too.
+    # Excel does not AutoFit merged cells, so merged heights must be set by us.
+    capacity = max(1, width - 12)
+    lines = 0
+    for line in str(text).replace('\\n', '\n').split('\n'):
+        used = 0
+        lines += 1
+        for char in line:
+            units = 1.05 if unicodedata.east_asian_width(char) in ('W','F') else .65
+            size = units * font_size
+            if used and used + size > capacity:
+                lines += 1
+                used = 0
+            used += size
+    return lines
+
+
+def fit_cell_text(ws):
+    """Explicit wrap and sufficient height, including merged titles/signatures."""
+    spans = {(m.min_row,m.min_col):m for m in ws.merged_cells.ranges}
+    for row in ws:
+        for cell in row:
+            if isinstance(cell, MergedCell) or cell.value is None:
+                continue
+            merged = spans.get((cell.row,cell.column))
+            left,right = (merged.min_col,merged.max_col) if merged else (cell.column,cell.column)
+            top,bottom = (merged.min_row,merged.max_row) if merged else (cell.row,cell.row)
+            alignment = copy(cell.alignment)
+            alignment.wrap_text = isinstance(cell.value,str)
+            alignment.shrink_to_fit = False
+            alignment.vertical = 'center'
+            cell.alignment = alignment
+            if isinstance(cell.value,str):
+                # A literal backslash-n from a source template is a line break.
+                cell.value = cell.value.replace('\\n','\n')
+                width = sum((ws.column_dimensions[get_column_letter(c)].width or 13)*5.25+3.75 for c in range(left,right+1))
+                height = _line_count(cell.value, width, cell.font.sz or 11) * (cell.font.sz or 11) * 1.45 + 10
+            else:
+                height = (cell.font.sz or 11)*1.45+8
+                # Suppress a dangling decimal point on integral quantities.
+                if cell.number_format in ('0.############','0.###############'):
+                    places = max(0, -Decimal(str(cell.value)).normalize().as_tuple().exponent)
+                    cell.number_format = '0' + ('.'+'0'*places if places else '')
+                # Numbers do not wrap; widen their own column to hold the digits.
+                if not merged and isinstance(cell.value,(int,float,Decimal)):
+                    number = format(Decimal(str(cell.value)), 'f')
+                    if '.' in number: number = number.rstrip('0').rstrip('.')
+                    required = (len(number)*(cell.font.sz or 11)*.65+12)/5.25
+                    dimension = ws.column_dimensions[cell.column_letter]
+                    dimension.width = max(dimension.width or 13, required)
+            available = sum(ws.row_dimensions[r].height or 15 for r in range(top,bottom+1))
+            if height > available:
+                # Add only the deficit; retain customer row ordering and merges.
+                dim = ws.row_dimensions[bottom]
+                dim.height = min(409, (dim.height or 15) + ceil(height-available))
 
 
 def readable_sheet(ws, identifier):
@@ -16,7 +77,12 @@ def readable_sheet(ws, identifier):
     ws.page_setup.fitToHeight = 0
     if handover:
         ws.page_setup.orientation = 'landscape'
-        ws.print_title_rows = '1:3'
+        ws.print_title_rows = '1:2'
+        # Separate sections so a repeated gun header cannot label litre/stock rows.
+        for row in ws:
+            first = row[0]
+            if first.row > 3 and first.value in ('品种', '罐号'):
+                ws.row_breaks.append(Break(id=first.row-1))
         # Meter readings need room for 6 integer digits and decimals at 12 pt.
         # Increasing font size without matching column width clips those values.
         for col in range(1, 14):
@@ -31,6 +97,7 @@ def readable_sheet(ws, identifier):
             cell.font = font
         index = row[0].row
         ws.row_dimensions[index].height = max(ws.row_dimensions[index].height or 15, 24 if handover else 22)
+    fit_cell_text(ws)
 
 
 def customer_workbook(document, identifier):
@@ -58,6 +125,8 @@ def customer_workbook(document, identifier):
                     dest.alignment = copy(cell.alignment)
             for index, dimension in source.row_dimensions.items():
                 target.row_dimensions[index + offset].height = dimension.height
+            for page_break in source.row_breaks.brk:
+                target.row_breaks.append(Break(id=page_break.id+offset))
             for merged in source.merged_cells.ranges:
                 target.merge_cells(start_row=merged.min_row + offset, end_row=merged.max_row + offset,
                                    start_column=merged.min_col, end_column=merged.max_col)

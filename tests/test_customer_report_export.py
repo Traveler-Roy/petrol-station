@@ -45,6 +45,36 @@ def test_handover_continuations_keep_all_values_merges_and_page_breaks_in_one_ta
     assert first['B19'].value==11 and first['B40'].value==22
     assert first['A65'].value=='交班班长：续页签字'
     assert 'A22:M22' in [str(m) for m in first.merged_cells.ranges]
-    assert first.row_dimensions[40].height==25
+    assert first.row_dimensions[40].height>=25
     assert first.row_breaks.brk[0].id==21
     assert all(c.comment is None for row in first for c in row)
+
+
+def test_multiline_headings_and_signature_have_space_without_spilling():
+    from petrol_station_app.customer_report_export import fit_cell_text
+    from openpyxl.styles import Font
+    wb=Workbook();ws=wb.active
+    ws['A1']='截至前日累计吨数/T';ws['A1'].font=Font(name='宋体',size=12)
+    ws.column_dimensions['A'].width=15;ws.row_dimensions[1].height=22
+    ws['A2']='接班\\n油水总高';ws['A2'].font=Font(name='宋体',size=12)
+    ws.row_dimensions[2].height=24
+    ws['I4']='记账员：报表预览';ws.merge_cells('I4:M4')
+    fit_cell_text(ws)
+    assert ws.row_dimensions[1].height>=44
+    assert ws.row_dimensions[2].height>=44
+    assert ws['A2'].value=='接班\n油水总高'
+    assert all(ws[address].alignment.wrap_text for address in ['A1','A2','I4'])
+
+
+def test_system_other_placeholder_is_omitted_but_real_extra_channel_keeps_stable_id(station):
+    facts=data();facts['confirmed']=False
+    service=FinancialFactService()
+    extra=service.save_channel(station,'extra-visible',{'label':'其他实际收款','kind':'receipt','active':True,'display_order':5,'keywords':[]},0,'新增实际渠道')
+    facts['settlements'].append({'channel_id':'extra-visible','fuel_sales':'12','non_oil_sales':'0','recharge_principal':'0','recharge_bonus':'0'})
+    service.save(station,'2026-09-30',facts,0,'报表原格保存')
+    preview=BusinessDayApplicationService().report_preview(station,'2026-09-30')
+    block=preview['payment']['customer_block']
+    assert '其他／待核对' not in block['headers']
+    assert 'other' not in block['channel_ids']
+    index=block['channel_ids'].index('extra-visible')
+    assert block['rows'][0][index]['value'] in ('12','12.00',12)
