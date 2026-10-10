@@ -761,5 +761,6 @@
     "Working-tree changes in progress are not included. Existing local commits, release bundles and installed application are unchanged.",
     "test.7 source was reconstructed from its hash-verified ZIP; other releases were imported from Git bundles.",
     "Local source-to-cloud commit mapping is required because excluding files changes Git tree and commit hashes."
-  ]
+  ],
+  "hosting_policy_source_commit": "8955ce30d699f80b6e15090d340fce3e69aaf8af"
 }
