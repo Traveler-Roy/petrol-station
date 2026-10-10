@@ -240,7 +240,7 @@ def build_confirmed_payment_model(workbook, shift_input):
         row += [channel_amount(channel['channel_id'], field) for channel in extra]
         row += [amount, metric(view, 'discount') if index == 0 else cell(None, format='money', status='not_applicable'),
                 cell(None, format='money', source='原栏为回罐金额，未确认金额不以回罐升数替代；回罐量见销售／交接班表', status='not_applicable'),
-                cell(shift_input.get('cash_actual'), format='money', source='已保存人工交班现金',key='shift_cash',editable=True) if index == 0 else cell(None, format='money', status='not_applicable'),
+                cell((shift_input.get('return_oil_supplement') or {}).get('cash_actual') if (shift_input.get('return_oil_supplement') or {}).get('cash_actual') is not None else shift_input.get('cash_actual'), format='money', source='已保存人工交班现金',key='shift_cash',editable=True) if index == 0 else cell(None, format='money', status='not_applicable'),
                 cell('含会员卡消费，不等同资金流入' if index == 0 else '赠金独立，不计本金和资金流入' if index == 1 else '按实际退款业务日扣资金，原消费保留' if index == 3 else '已确认非油品结算')]
         rows.append(row)
         split_rows.append([cell(label)] + [channel_amount(channel['channel_id'], field) for channel in channels])

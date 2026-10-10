@@ -294,7 +294,9 @@ def test_formal_report_includes_local_sales_history(monkeypatch, tmp_path):
         generated = client.post('/api/reports/generate',json={'business_date':'2026-06-25','mode':'formal'})
         assert generated.status_code == 409
         preview = client.get('/api/business-days/2026-06-25/report-preview').json()
-        assert preview['sales']['summary_block']['rows'] == []
+        # The familiar oil rows remain visible while financial figures are missing.
+        assert [row[0]['value'] for row in preview['sales']['summary_block']['rows']] == ['92#', '95#', '0#']
+        assert all(row[1]['value'] is None for row in preview['sales']['summary_block']['rows'])
         assert preview['sales']['price_block']['rows'] == []
         assert report_service.sales_history('2026-06-25',station)['previous_by_oil']['92#'] == 12345.0
     finally:

@@ -15,6 +15,7 @@ def test_transient_readings_accept_numeric_cash_and_keep_missing_without_mutatio
     original={'cash_actual':None,'gun_rows':[{'gun_no':1,'start_meter':None,'end_meter':None}]}
     result=apply_preview_edits(original,{'shift_cash':789.64,'gun.1.start_meter':None,'gun.1.end_meter':0})
     assert result['cash_actual']=='789.64'
+    assert result['return_oil_supplement']['cash_actual']=='789.64'
     assert result['gun_rows'][0]['start_meter'] is None
     assert result['gun_rows'][0]['end_meter']==0
     assert original['cash_actual'] is None and original['gun_rows'][0]['end_meter'] is None
@@ -48,8 +49,15 @@ def test_same_named_channels_keep_distinct_cells_and_bindings(station):
 
 
 def test_all_main_sheet_cells_merges_and_print_areas_equal_download(station):
+    from petrol_station_app.manual_supplement_service import ManualSupplementService
+    ManualSupplementService().save(station,'2026-09-30','return_oil',{'cash_actual':789.64},expected_revision=0,reason='交班现金原格保存')
     FinancialFactService().save(station,'2026-09-30',data(),0,'核对')
     preview=BusinessDayApplicationService().report_preview(station,'2026-09-30')
+    cash=lambda result:next(c['value'] for r in result['printable_sheets']['payment'][0]['rows'] for c in r['cells'] if c['address']=='S4')
+    assert Decimal(str(cash(preview)))==Decimal('789.64')
+    draft=BusinessDayApplicationService().report_preview(station,'2026-09-30',draft=data(),report_edits={'shift_cash':0})
+    assert Decimal(str(cash(draft)))==0
+    assert Decimal(str(cash(BusinessDayApplicationService().report_preview(station,'2026-09-30'))))==Decimal('789.64')
     generated=ReportApplicationService().generate(station,'2026-09-30','preview',{},None)
     keys={'sales_daily':'sales','payment_detail':'payment','shift_handover':'handover'}
     for item in generated['files']:

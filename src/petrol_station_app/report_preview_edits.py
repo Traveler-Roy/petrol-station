@@ -11,7 +11,9 @@ def apply_preview_edits(shift_input, edits):
         result['tank_rows']=deepcopy(edits['tank_rows'])
     for key,value in edits.items():
         if key=='shift_cash':
-            result['cash_actual']=decimal_text(None if value is None else str(value),'交班表现金',optional=True);continue
+            result['cash_actual']=decimal_text(None if value is None else str(value),'交班表现金',optional=True)
+            result.setdefault('return_oil_supplement',{})['cash_actual']=result['cash_actual']
+            continue
         parts=key.split('.')
         if len(parts)!=3 or parts[0] not in ('gun','tank'):continue
         group,index,field=parts
