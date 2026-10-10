@@ -2,8 +2,29 @@ import assert from "node:assert/strict";
 import { readFileSync } from "./frontend-fixture-source.mjs";
 import test from "node:test";
 import vm from "node:vm";
+import { readFileSync as readSource } from "node:fs";
 
 const source = readFileSync(new URL("../src/petrol_station_app/static/app.js", import.meta.url), "utf8");
+
+test("conflicting product amounts are visibly blocked before confirmation", () => {
+  const controller = readSource(new URL('../frontend/controllers/imports.js', import.meta.url), 'utf8');
+  const start = controller.indexOf("function renderSmartImportPreview");
+  const end = controller.indexOf("export async function previewSmartImportFiles", start);
+  let rendered;
+  const context = {
+    el: () => null, clearSmartImportResults() {}, smartImportCurrentMode: () => "order",
+    updateSmartImportConfirmState() {},
+    importsState: {}, PetrolSmartImportPreviewList: { render: items => { rendered = items; } },
+  };
+  vm.createContext(context);
+  vm.runInContext(`${controller.slice(start, end)}; globalThis.render = renderSmartImportPreview;`, context);
+  context.render({ files: [{ id: "bad", kind: "order", status: "conflict", messages: ["订单 SYN-MULTI-SKU 实付金额口径需核对"], business_dates: [] }] });
+  assert.equal(rendered[0].checked, false);
+  assert.equal(rendered[0].disabled, true);
+  assert.equal(rendered[0].needsAttention, true);
+  assert.match(rendered[0].initialState, /不可导入/);
+  assert.match(rendered[0].messages[0], /SYN-MULTI-SKU/);
+});
 
 function loadRefreshHelper(overrides) {
   const start = source.indexOf("async function refreshSmartImportAfterCommit");

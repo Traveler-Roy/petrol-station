@@ -4,7 +4,8 @@ import json
 import sqlite3
 from typing import Any, Callable
 
-from .database import connect
+from .database import connect, begin_read
+from .import_revision_repository import ImportRevisionRepository
 from .file_utils import business_date_text
 
 
@@ -17,9 +18,11 @@ class ShiftReportQueryRepository:
     def for_business_day(self, station_name: str, business_date: str) -> sqlite3.Row | None:
         return self.connection.execute(
             """
-            SELECT r.*, d.business_date
+            SELECT r.*, d.business_date, COALESCE(v.revision,0) AS confirmation_revision
             FROM shift_report_imports r
             JOIN business_days d ON d.id = r.business_day_id
+            LEFT JOIN object_revisions v ON v.station_name=d.station_name AND v.business_date=d.business_date
+                AND v.object_key='shift_report_confirmation'
             WHERE d.station_name = ? AND d.business_date = ?
             """,
             (station_name, business_date),
@@ -29,9 +32,11 @@ class ShiftReportQueryRepository:
         placeholders = ",".join("?" for _ in business_dates)
         return self.connection.execute(
             f"""
-            SELECT r.*, d.business_date
+            SELECT r.*, d.business_date, COALESCE(v.revision,0) AS confirmation_revision
             FROM shift_report_imports r
             JOIN business_days d ON d.id = r.business_day_id
+            LEFT JOIN object_revisions v ON v.station_name=d.station_name AND v.business_date=d.business_date
+                AND v.object_key='shift_report_confirmation'
             WHERE d.station_name = ? AND r.station_name = ?
               AND d.business_date IN ({placeholders})
             """,
@@ -79,6 +84,7 @@ def shift_report_from_row(row: sqlite3.Row, business_date: str) -> dict[str, Any
         "finance_total": finance_payload.get("total") or {},
         "warnings": json.loads(str(row["warnings_json"] or "[]")),
         "created_at": str(row["created_at"]),
+        "confirmation_revision": int(row['confirmation_revision']) if 'confirmation_revision' in row.keys() else 0,
     }
 
 
@@ -91,6 +97,16 @@ class ShiftReportQueryService:
         with self.connection_factory() as connection:
             row = ShiftReportQueryRepository(connection).for_business_day(station_name, business_date)
         return shift_report_from_row(row, business_date) if row else None
+
+    def replacement_for_business_day(self, business_date: str, station_name: str) -> dict | None:
+        with self.connection_factory() as connection:
+            begin_read(connection)
+            row=ShiftReportQueryRepository(connection).for_business_day(station_name,business_date)
+            if row is None:return None
+            snapshot=ImportRevisionRepository(connection).snapshot(row['id'],station_name,'shift_report')
+            return {'source_id':row['id'],'filename':row['filename'],'business_date':business_date,
+                'expected_revision':ImportRevisionRepository.revision(snapshot),
+                'confirmation_revision':row['confirmation_revision']}
 
     def for_business_days(self, business_dates: list[str], station_name: str) -> dict[str, dict[str, Any]]:
         dates = sorted({business_date_text(day) for day in business_dates})
@@ -108,7 +124,11 @@ class ShiftReportQueryService:
 
     def list_imports(self, station_name: str) -> list[dict[str, Any]]:
         with self.connection_factory() as connection:
+            if not connection.in_transaction:
+                begin_read(connection)
             rows = ShiftReportQueryRepository(connection).import_rows(station_name)
+            revisions = {str(row['id']): ImportRevisionRepository.revision(
+                ImportRevisionRepository(connection).snapshot(str(row['id']), station_name, 'shift_report')) for row in rows}
         result = []
         for row in rows:
             try:
@@ -118,6 +138,7 @@ class ShiftReportQueryService:
             result.append(
                 {
                     "id": str(row["id"]),
+                    "revision": revisions[str(row['id'])],
                     "filename": str(row["filename"]),
                     "business_date": str(row["business_date"]),
                     "shift_date": str(row["shift_date"]),

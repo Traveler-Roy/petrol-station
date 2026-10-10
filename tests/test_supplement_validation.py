@@ -7,10 +7,12 @@
 from __future__ import annotations
 
 from pathlib import Path
+from datetime import date
 
 import pytest
 
 from petrol_station_app import paths
+from petrol_station_app.business_date_policy import BusinessDatePolicy
 from petrol_station_app.app import app
 from petrol_station_app.manual_supplement_service import _canonicalize_price_detail_data
 from petrol_station_app.manual_supplement_query_service import ManualSupplementQueryService
@@ -24,6 +26,12 @@ DATE = "2026-06-25"
 DEFAULT_STATION = "盈曦建北加油站"
 PRICE_URL = f"/api/business-days/{DATE}/supplements/price_detail"
 RETURN_URL = f"/api/business-days/{DATE}/supplements/return_oil"
+
+
+@pytest.fixture(autouse=True)
+def fixture_business_date(monkeypatch):
+    monkeypatch.setattr(BusinessDatePolicy, '__init__', lambda self, today=None: setattr(
+        self, 'today', today or (lambda: date(2026, 6, 25))))
 
 
 def _import_orders() -> None:

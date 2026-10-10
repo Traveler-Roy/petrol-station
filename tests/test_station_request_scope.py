@@ -30,6 +30,14 @@ STATION_A = "站点甲"
 STATION_B = "站点乙"
 
 
+@pytest.fixture(autouse=True)
+def fixture_business_clock(monkeypatch):
+    """These request-scope fixtures operate on June 25/26, within their window."""
+    from datetime import date
+    from petrol_station_app.business_date_policy import BusinessDatePolicy
+    monkeypatch.setattr(BusinessDatePolicy, '__init__', lambda self, today=None: setattr(self, 'today', today or (lambda: date(2026, 6, 26))))
+
+
 def _station_header(station: str) -> dict[str, str]:
     # HTTP 头值需 ASCII；站点名为中文，前端 percent-encode，服务端解码。
     return {"X-Station": quote(station, safe="")}

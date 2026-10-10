@@ -12,7 +12,7 @@ from .analytics import build_dashboard_summary
 from .business_day_query_service import BusinessDayQueryService
 from .database import backup_database, ensure_runtime_dirs
 from .file_utils import report_output_dir
-from .financial_rules import GENERATED_FINANCIAL_RULE_VERSION
+from .financial_rules import GENERATED_FINANCIAL_RULE_VERSION, TARGET_FINANCIAL_RULE_VERSION
 from .financial_fact_service import FinancialFactService
 from .manual_supplement_query_service import ManualSupplementQueryService
 from .operation_log_repository import OperationLogService
@@ -94,7 +94,7 @@ class ReportApplicationService:
             if state["shift_report_mode"] == "skipped"
             else "orders_and_shift"
         )
-        if report_mode == "formal" and not (
+        if report_mode == "formal" and GENERATED_FINANCIAL_RULE_VERSION != TARGET_FINANCIAL_RULE_VERSION and not (
             bool(saved_shift and saved_shift.get("status") == "confirmed")
             or state["status"] == "confirmed"
             or report_basis == "orders_only"
@@ -116,7 +116,7 @@ class ReportApplicationService:
             station_settings=station_settings,
         )
         warnings: list[str] = []
-        if report_mode == "formal" and any(
+        if report_mode == "formal" and GENERATED_FINANCIAL_RULE_VERSION != TARGET_FINANCIAL_RULE_VERSION and any(
             item.get("key") == "payment_review" and item.get("status") == "missing"
             for item in requirements
         ):
@@ -148,6 +148,7 @@ class ReportApplicationService:
                 staging_dir,
                 source_revision,
                 station_config_version_id=station_config_version_id,
+                report_mode=report_mode,
             )
             database_backup = backup_database()
             generated = generate_reports(workbook, assembled, staging_dir)

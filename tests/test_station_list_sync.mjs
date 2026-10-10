@@ -86,6 +86,7 @@ const navState = {};
 const switchContext = vm.createContext({
   stationSettings: { ...serverSettings },
   stationSettingsSaving: false,
+  rebuildBusinessDaysBusy: false,
   stationSettingsDirty: false,
   stationSettingsLoadEpoch: 0,
   stationSwitchIntentEpoch: 0,
@@ -124,6 +125,11 @@ const switchContext = vm.createContext({
   CustomEvent: class CustomEvent {},
 });
 vm.runInContext(source.slice(switchStart, switchEnd), switchContext);
+
+switchContext.rebuildBusinessDaysBusy = true;
+await vm.runInContext('switchActiveStation("站点 B")', switchContext);
+assert.equal(putTargets.length, 0, 'station cannot change while a re-dating write is in progress');
+switchContext.rebuildBusinessDaysBusy = false;
 
 const olderSwitch = vm.runInContext('switchActiveStation("站点 B")', switchContext);
 const newerSwitch = vm.runInContext('switchActiveStation("站点 C")', switchContext);

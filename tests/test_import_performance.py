@@ -31,6 +31,13 @@ from petrol_station_app.models import OrderWorkbook
 client = TestClient(app)
 
 
+@pytest.fixture(autouse=True)
+def recent_import_fixtures(monkeypatch):
+    from petrol_station_app.business_date_policy import BusinessDatePolicy
+    monkeypatch.setattr(BusinessDatePolicy, '__init__', lambda self, today=None: setattr(
+        self, 'today', today or (lambda: date(2026, 8, 25))))
+
+
 FUEL_COLUMNS = ["订单号", "支付时间", "支付方式", "应付金额", "实付金额", "订单状态", "枪号", "油号", "油量(升)", "优惠金额", "积分抵扣"]
 
 
@@ -322,8 +329,9 @@ def test_commit_rejects_when_staged_content_changed(monkeypatch):
         "preview_id": preview["preview_id"],
         "selections": [{"file_id": item["id"], "selected": True} for item in preview["files"] if item["kind"] == "order"],
     })
-    assert commit_response.status_code == 200, commit_response.text[:300]
-    commit = commit_response.json()
+    assert commit_response.status_code == 409, commit_response.text[:300]
+    assert commit_response.json()['detail']['code'] == 'batch_import_rolled_back'
+    commit = commit_response.json()['detail']
     assert commit["imported_count"] == 0
     changed = [item for item in commit["files"] if item["id"] == manifest["files"][0]["id"]][0]
     assert changed["status"] == "skipped"

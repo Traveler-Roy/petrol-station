@@ -4,6 +4,7 @@ from __future__ import annotations
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP, localcontext
 
 from .financial_rules import TARGET_FINANCIAL_RULE_VERSION
+from .discount_evidence import DISCOUNT_KINDS, reconcile_discounts
 
 
 class FinancialValidationError(ValueError):
@@ -58,6 +59,21 @@ def canonical_facts(data):
     result['discount_source'] = str(data.get('discount_source') or '').strip()
     if result['discount_amount'] is not None and not result['discount_source']:
         raise FinancialValidationError('优惠金额必须有明确来源；不能将待核对余额归入优惠。')
+    if 'discount_evidence' in data:
+        rows = data['discount_evidence']
+        if not isinstance(rows, list) or len(rows) > 1000:
+            raise FinancialValidationError('优惠凭证必须是列表，最多1000行。')
+        result['discount_evidence'] = []
+        for index, row in enumerate(rows):
+            if not isinstance(row, dict) or row.get('scope') not in ('summary', 'detail'):
+                raise FinancialValidationError('优惠凭证范围必须明确为汇总或明细。')
+            if row.get('kind') not in (None, '', *DISCOUNT_KINDS):
+                raise FinancialValidationError('请选择明确优惠分类，无法分类时保留待确认。')
+            clean = {key: str(row.get(key) or '').strip() for key in ('source', 'evidence_key', 'group_key', 'kind')}
+            if any(len(value) > 500 for value in clean.values()):
+                raise FinancialValidationError('优惠凭证身份或来源不得超过500字。')
+            clean.update(scope=row['scope'], amount=decimal_text(row.get('amount'), f'优惠凭证第{index+1}行金额', optional=True))
+            result['discount_evidence'].append(clean)
     return result
 
 
@@ -164,16 +180,33 @@ def _calculate(facts, refunds, channels, order_count):
             complete_refunds = False
         else:
             refund_total += Decimal(event['amount'])
-    if data.get('discount_amount') is None:
+    discount, discount_components, discount_warnings, discount_ledger = reconcile_discounts(data)
+    warnings.extend(discount_warnings)
+    if discount is None:
         warnings.append({'code': 'discount_pending', 'message': '优惠缺少明确来源，保留待确认。'})
     paid = totals['fuel_sales'] if complete_payments else None
-    discount = Decimal(data['discount_amount']) if data.get('discount_amount') is not None else None
     difference = receivable - paid - discount if receivable is not None and paid is not None and discount is not None else None
     if difference is not None and difference != 0:
         warnings.append({'code': 'unexplained_balance', 'message': '余额保留待核对差额。', 'amount': money(difference)})
-    def cell(value, source, fmt=money):
-        return {'value': fmt(value) if confirmed and value is not None else None, 'missing': not confirmed or value is None,
-                'status': 'confirmed' if confirmed and value is not None else 'missing', 'source': source}
+    def cell(value, source, fmt=money, *, fact_confirmed=None):
+        trusted = confirmed if fact_confirmed is None else fact_confirmed
+        return {'value': fmt(value) if trusted and value is not None else None, 'missing': not trusted or value is None,
+                'status': 'confirmed' if trusted and value is not None else 'missing', 'source': source}
+    channel_metrics = {}
+    for identifier in sorted(set(seen) | {event.get('channel_id') for event in refunds if event.get('channel_id')}):
+        rows = [row for row in settlements if row['channel_id'] == identifier]
+        events = [event for event in refunds if event.get('channel_id') == identifier]
+        known = identifier in channels and channels[identifier]['kind'] != 'other'
+        event_complete = all(event.get('status') == 'confirmed' and event.get('amount') is not None
+                             and event.get('refunded_at') and known and channels[identifier]['kind'] == 'receipt'
+                             for event in events)
+        values = {field: cell(Decimal(rows[0][field]) if known and len(rows) == 1 and rows[0].get(field) is not None else None,
+                              '确认渠道结算明细')
+                  for field in ('fuel_sales', 'non_oil_sales', 'recharge_principal', 'recharge_bonus')}
+        values['actual_refunds'] = cell(sum((Decimal(event['amount']) for event in events), Decimal(0))
+                                        if event_complete else None, '当日实际退款流水',
+                                        fact_confirmed=confirmed or bool(events))
+        channel_metrics[identifier] = values
     return {
         'financial_rule_version': TARGET_FINANCIAL_RULE_VERSION,
         'can_generate': not missing, 'missing_items': missing, 'warnings': warnings,
@@ -181,16 +214,23 @@ def _calculate(facts, refunds, channels, order_count):
             'net_liters': cell(volume, '确认泵码毛走字－确认回罐', lambda v: format(v, 'f')),
             'fuel_receivable': cell(receivable, '逐挂牌价档净量×单价，逐档四舍五入到分后汇总'),
             'fuel_settlement': cell(paid, '确认销售结算（含会员消费）'),
+            'non_oil_settlement': cell(totals['non_oil_sales'] if complete_payments else None, '确认非油品销售结算'),
             'sales_settlement': cell(totals['fuel_sales'] + totals['non_oil_sales'] if complete_payments else None, '确认油品及非油品销售结算'),
             'member_consumption': cell(totals['member_consumption'] if complete_payments else None, '会员卡消费'),
             'recharge_principal': cell(totals['recharge_principal'] if complete_payments else None, '充值本金'),
             'recharge_bonus': cell(totals['recharge_bonus'] if complete_payments else None, '充值赠金'),
-            'actual_refunds': cell(refund_total if complete_refunds else None, '当日实际资金退款事件'),
+            'actual_refunds': cell(refund_total if complete_refunds else None, '当日实际资金退款事件',
+                                   fact_confirmed=confirmed or bool(refunds)),
             'net_cash_inflow': cell(totals['cash_sales'] + totals['recharge_principal'] - refund_total if complete_payments and complete_refunds else None, '资金渠道销售＋充值本金－当日实际退款'),
-            'discount': cell(discount, data.get('discount_source', '')),
+            'discount': cell(discount, '明确优惠凭证去重汇总' if discount_ledger else data.get('discount_source', '')),
+            'price_discount': cell(discount_components['price_discount'], '去重后明确价差优惠凭证'),
+            'consumption_redemption': cell(discount_components['consumption_redemption'], '去重后消费抵扣凭证（与充值赠金及退款分列）'),
+            'other_confirmed_discount': cell(discount_components['other_confirmed'], '去重后其他已核对优惠凭证'),
             'unexplained_difference': cell(difference, '应收－油品结算－明确优惠；待核对'),
         },
         'tier_receivables': tier_amounts if confirmed else [None for _ in tier_amounts],
+        'discount_evidence': discount_ledger,
+        'channel_metrics': channel_metrics,
         'oil_metrics': {oil: {
             'net_liters': format(volume_by_oil[oil], 'f') if confirmed and volume_by_oil.get(oil) is not None else None,
             'gross_liters': format(gross_by_oil[oil], 'f') if confirmed and volume_by_oil.get(oil) is not None else None,

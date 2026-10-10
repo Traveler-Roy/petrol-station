@@ -96,6 +96,7 @@ class ReportBatchRepository:
         status: str,
         completed_at: str,
         station_config_version_id: int | None = None,
+        report_mode: str = 'legacy_unverified',
     ) -> int:
         if self.supports_config_version_binding():
             cursor = self.connection.execute(
@@ -116,7 +117,7 @@ class ReportBatchRepository:
                 ),
             )
             batch_id = int(cursor.lastrowid)
-            self._bind_financial_rule(batch_id)
+            self._bind_financial_rule(batch_id, report_mode)
             return batch_id
         cursor = self.connection.execute(
             """
@@ -129,16 +130,18 @@ class ReportBatchRepository:
             (*values[:5], status, *values[5:7], completed_at, values[7]),
         )
         batch_id = int(cursor.lastrowid)
-        self._bind_financial_rule(batch_id)
+        self._bind_financial_rule(batch_id, report_mode)
         return batch_id
 
-    def _bind_financial_rule(self, batch_id: int) -> None:
+    def _bind_financial_rule(self, batch_id: int, report_mode: str) -> None:
         columns = {row[1] for row in self.connection.execute("PRAGMA table_info(report_batches)")}
         if "financial_rule_version" in columns:
             self.connection.execute(
                 "UPDATE report_batches SET financial_rule_version = ? WHERE id = ?",
                 (GENERATED_FINANCIAL_RULE_VERSION, batch_id),
             )
+        if 'report_mode' in columns:
+            self.connection.execute('UPDATE report_batches SET report_mode=? WHERE id=?', (report_mode, batch_id))
 
     def add_files(self, batch_id: int, files: list[tuple[Any, ...]]) -> None:
         self.connection.executemany(

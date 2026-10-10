@@ -24,6 +24,11 @@ export async function switchActiveStation(name) {
   const intentEpoch = ++shellState.stationSwitchIntentEpoch;
   const previous = settingsState.stationSettings && settingsState.stationSettings.active_station ? settingsState.stationSettings.active_station : "";
   const revertStationSelect = () => updateGlobalNav({ activeStation: previous });
+  if (settingsState.rebuildBusinessDaysBusy) {
+    revertStationSelect();
+    showToast('warning', '订单重新归日正在保存，请完成后再切换站点。');
+    return;
+  }
   if (settingsState.stationSettingsSaving) {
     revertStationSelect();
     setStationSwitchStatus("warning", "站点配置保存中，请等待完成后再切换站点。");
@@ -390,7 +395,7 @@ export function trapRebuildBusinessDaysFocus(event) {
   }
 }
 
-export function openRebuildBusinessDaysDialog() {
+export async function openRebuildBusinessDaysDialog() {
   if (settingsState.stationSettingsDirty) {
     showToast("warning", "请先保存或放弃站点配置，再重新分析已导入订单。");
     return;
@@ -403,6 +408,15 @@ export function openRebuildBusinessDaysDialog() {
   const result = el("rebuild-business-days-result");
   settingsState.rebuildResult = "将按当前业务日开始时间重新归属所有已导入订单。";
   settingsState.rebuildOpen = true;
+  settingsState.rebuildSource = null;
+  settingsState.rebuildReason = '';
+  const station = settingsState.stationSettings?.active_station;
+  try {
+    const source = await fetchJson('/api/settings/order-business-days-source');
+    if (!settingsState.rebuildOpen || station !== settingsState.stationSettings?.active_station) return;
+    settingsState.rebuildSource = source;
+    settingsState.rebuildResult = `已读取 ${source.order_count} 笔订单，当前切点 ${source.boundary}。涉及原业务日：${source.business_dates.join('、') || '无'}。`;
+  } catch (error) { settingsState.rebuildResult = `读取来源失败：${friendlyErrorMessage(error)}`; }
   window.setTimeout(() => {
     const cancel = el("rebuild-business-days-cancel");
     if (cancel) cancel.focus();
@@ -435,6 +449,11 @@ export function rebuildBusinessDaysSummary(payload) {
 }
 
 export async function rebuildOrderBusinessDays() {
+  if (settingsState.rebuildBusinessDaysBusy || !settingsState.rebuildSource) return;
+  if (!settingsState.rebuildReason.trim()) { settingsState.rebuildResult = '重新归日必须填写修改原因。'; return; }
+  if (settingsState.rebuildSource.station_name !== settingsState.stationSettings?.active_station) {
+    settingsState.rebuildResult = '站点已切换，请关闭并重新读取该站订单来源。'; return;
+  }
   settingsState.rebuildBusinessDaysBusy = true;
   const confirm = el("rebuild-business-days-confirm");
   const cancel = el("rebuild-business-days-cancel");
@@ -444,7 +463,8 @@ export async function rebuildOrderBusinessDays() {
     payload = await fetchJson("/api/settings/rebuild-order-business-days", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ confirm: true }),
+      body: JSON.stringify({ confirm: true, expected_revision: settingsState.rebuildSource.expected_revision,
+        reason: settingsState.rebuildReason.trim() }),
     });
     const message = rebuildBusinessDaysSummary(payload);
     const result = el("rebuild-business-days-result");
@@ -490,6 +510,8 @@ export async function loadOperationLogs() {
 
 export function operationLogTitle(action) {
   const titles = {
+    history_protection_changed: "历史数据修改保护设置",
+    history_protection_backup_failed: "关闭历史保护前备份失败",
     station_settings_saved: "修改站点业务配置",
     station_switched: "切换当前站点",
     station_directory_changed: "调整站点目录",
@@ -523,6 +545,9 @@ export function operationLogDetail(row) {
     return detail;
   }
   if (!data || typeof data !== "object") return detail;
+  if (data.schema === "history-protection-audit/v1") {
+    return `本机全部站点：${data.before.enabled ? "开启" : "关闭"} → ${data.after.enabled ? "开启" : "关闭"}；原因：${data.reason}；最近关闭前备份：${data.after.backup_path || "无"}`;
+  }
   if (data.schema === "station-switch-audit/v1") {
     return `当前站点：${data.from_station} → ${data.to_station}`;
   }

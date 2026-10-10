@@ -31,6 +31,7 @@ from .shift_report_parser import load_shift_report, validate_shift_report
 from .shift_report_query_service import ShiftReportQueryService
 from .station_settings_service import StationSettingsService
 from .upload_record_service import UploadRecordService
+from .import_mutation_service import ImportMutationValidationError, ImportRevisionConflictError
 
 
 class ImportApplicationError(ValueError):
@@ -140,6 +141,7 @@ class OrderImportApplicationService:
         *,
         replace_conflicts: bool = False,
         replacement_reason: str = "",
+        expected_replacement_revision: str | None = None,
         confirm_replacement_impact: bool = False,
     ) -> dict:
         try:
@@ -211,6 +213,7 @@ class OrderImportApplicationService:
                         station_name,
                         replace_conflicts=replace_conflicts,
                         replacement_reason=replacement_reason,
+                        expected_replacement_revision=expected_replacement_revision,
                         require_active_station=True,
                     )
                 except OrderConflictError as exc:
@@ -227,6 +230,8 @@ class OrderImportApplicationService:
                         }
                     )
                     continue
+                except ImportMutationValidationError as exc:
+                    raise ImportApplicationError(str(exc),422) from exc
                 imported_days.update(str(item["business_date"]) for item in results)
                 outcomes.append(
                     {
@@ -283,6 +288,7 @@ class OrderImportApplicationService:
         station_name: str,
         uploads: list[StagedUpload],
         business_date: str | None = None,
+        *, expected_replacement_revision: str | None = None, replacement_reason: str = '',
     ) -> dict:
         try:
             ensure_runtime_dirs()
@@ -321,7 +327,13 @@ class OrderImportApplicationService:
                         business_date=business_date,
                         station_name=station_name,
                         require_active_station=True,
+                        expected_replacement_revision=expected_replacement_revision,
+                        replacement_reason=replacement_reason,
                     )
+                except ImportRevisionConflictError as exc:
+                    raise ImportApplicationError(exc.detail,409) from exc
+                except ImportMutationValidationError as exc:
+                    raise ImportApplicationError(str(exc),422) from exc
                 except ValueError as exc:
                     outcomes.append(
                         {
@@ -433,9 +445,14 @@ class OrderImportApplicationService:
             batch["day_flags"] = {day: flags[day] for day in batch["business_dates"]}
         return {"batches": merged}
 
-    def delete_batch(self, station_name: str, batch_id: str) -> dict:
+    def delete_batch(self, station_name: str, batch_id: str, *, expected_revision: str, reason: str) -> dict:
         if batch_id.startswith("shiftreport_"):
-            result = ShiftReportImportService().delete(batch_id, station_name)
+            try:
+                result = ShiftReportImportService().delete(batch_id, station_name, expected_revision=expected_revision, reason=reason)
+            except ImportRevisionConflictError as exc:
+                raise ImportApplicationError(exc.detail, 409) from exc
+            except ImportMutationValidationError as exc:
+                raise ImportApplicationError(str(exc), 422) from exc
             if result is None:
                 raise ImportApplicationError("导入批次不存在。", 404)
             flags = BusinessDayQueryService().data_flags(
@@ -455,7 +472,11 @@ class OrderImportApplicationService:
                 ],
             }
         try:
-            result = OrderImportWorkflowService().delete(batch_id, station_name)
+            result = OrderImportWorkflowService().delete(batch_id, station_name, expected_revision=expected_revision, reason=reason)
+        except ImportRevisionConflictError as exc:
+            raise ImportApplicationError(exc.detail, 409) from exc
+        except ImportMutationValidationError as exc:
+            raise ImportApplicationError(str(exc), 422) from exc
         except ValueError as exc:
             raise ImportApplicationError(str(exc),409) from exc
         if result is None:

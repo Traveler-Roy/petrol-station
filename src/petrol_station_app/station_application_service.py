@@ -140,16 +140,23 @@ class StationApplicationService:
             raise StationApplicationError(str(exc), 422) from exc
         return {"settings": settings}
 
-    def rebuild_order_business_days(self, confirm: bool, station_name: str) -> dict:
+    def order_business_days_source(self, station_name: str) -> dict:
+        settings = StationSettingsService().get_for_station(station_name)
+        return BusinessDayWorkflowService().redate_source(station_name, str(settings['business_day_boundary']))
+
+    def rebuild_order_business_days(self, confirm: bool, station_name: str, *, expected_revision=None, reason='') -> dict:
         if not confirm:
             raise StationApplicationError("请确认后再重新分析已导入订单。", 422)
         settings = StationSettingsService().get_for_station(station_name)
         try:
             return BusinessDayWorkflowService().rebuild_order_business_days(
-                station_name, str(settings["business_day_boundary"])
+                station_name, str(settings["business_day_boundary"]), expected_revision=expected_revision, reason=reason,
             )
         except ValueError as exc:
-            raise StationApplicationError(str(exc), 409) from exc
+            from .import_mutation_service import ImportRevisionConflictError, ImportMutationValidationError
+            if isinstance(exc, ImportRevisionConflictError):
+                raise StationApplicationError(exc.detail, 409) from exc
+            raise StationApplicationError(str(exc), 422 if isinstance(exc, ImportMutationValidationError) else 409) from exc
 
     def stations(self) -> dict:
         return {"stations": StationDataQueryService().stations_with_counts()}

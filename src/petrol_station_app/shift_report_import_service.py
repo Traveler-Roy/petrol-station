@@ -13,7 +13,9 @@ from .database import connect, now_text, begin_immediate
 from .file_utils import business_date_text, relative_path
 from .operation_log_repository import OperationLogRepository
 from .report_batch_repository import ReportBatchRepository
-from .revision_service import RevisionService
+from .revision_service import RevisionService, RevisionConflictError
+from .import_revision_repository import ImportRevisionRepository
+from .import_mutation_service import validate_import_mutation, ImportRevisionConflictError
 from .shift_report_query_service import shift_report_from_row
 
 
@@ -44,7 +46,7 @@ class ShiftReportImportRepository:
     def find_for_delete(self, import_id: str, station_name: str) -> sqlite3.Row | None:
         return self.connection.execute(
             """
-            SELECT r.*, d.business_date
+            SELECT r.*, d.business_date, d.status AS business_day_status, d.shift_report_mode
             FROM shift_report_imports r
             JOIN business_days d ON d.id = r.business_day_id
             WHERE r.id = ? AND r.station_name = ?
@@ -55,7 +57,7 @@ class ShiftReportImportRepository:
     def find_for_confirmation(self, business_date: str, station_name: str) -> sqlite3.Row | None:
         return self.connection.execute(
             """
-            SELECT r.*, d.business_date
+            SELECT r.*, d.business_date, d.status AS business_day_status, d.shift_report_mode
             FROM shift_report_imports r
             JOIN business_days d ON d.id = r.business_day_id
             WHERE d.business_date = ? AND d.station_name = ? AND r.station_name = ?
@@ -138,6 +140,8 @@ class ShiftReportImportService:
         business_date: str | None,
         station_name: str,
         require_active_station: bool = False,
+        expected_replacement_revision: str | None = None,
+        replacement_reason: str = '',
     ) -> dict[str, Any]:
         business_date = business_date_text(business_date or report.shift_date)
         created_at = self.now()
@@ -164,6 +168,8 @@ class ShiftReportImportService:
             business_day_id = BusinessDayRepository(connection).ensure_day(station_name, business_date, created_at)
             replaced = repository.current_for_day(business_day_id)
             if replaced:
+                snapshot=ImportRevisionRepository(connection).snapshot(replaced['id'],station_name,'shift_report')
+                replacement_reason=validate_import_mutation(snapshot,expected_replacement_revision,replacement_reason)
                 self.revisions.append_fact_in_connection(
                     connection,
                     station_name,
@@ -171,11 +177,15 @@ class ShiftReportImportService:
                     "shift_report",
                     "current",
                     "superseded",
-                    shift_report_from_row(replaced, business_date),
+                    {'before':shift_report_from_row(replaced,business_date),
+                     'after':{'filename':filename,'file_hash':file_hash,'guns':report.guns,'oils':report.oils,
+                         'tanks':report.tanks,'finance':report.finance},'source_revision':expected_replacement_revision},
                     source_id=str(replaced["id"]),
-                    reason=f"由 {filename} 重传替换",
+                    reason=replacement_reason,
                 )
                 repository.delete(str(replaced["id"]))
+            elif expected_replacement_revision is not None:
+                raise ImportRevisionConflictError(None)
 
             import_id = f"shiftreport_{file_hash[:16]}_{uuid4().hex[:8]}"
             stored_relative_path = relative_path(stored_path)
@@ -201,6 +211,7 @@ class ShiftReportImportService:
                 )
             )
             repository.mark_available(business_day_id, created_at)
+            self.revisions.bump_in_connection(connection, station_name, business_date, 'shift_report_confirmation')
             repository.invalidate_reports(station_name, business_date)
             self.revisions.append_fact_in_connection(
                 connection,
@@ -226,6 +237,7 @@ class ShiftReportImportService:
                     "warnings": list(report.warnings),
                 },
                 source_id=import_id,
+                reason=replacement_reason,
             )
             if replaced:
                 OperationLogRepository(connection).add(
@@ -248,7 +260,7 @@ class ShiftReportImportService:
             "warnings": list(report.warnings),
         }
 
-    def delete(self, import_id: str, station_name: str) -> dict[str, Any] | None:
+    def delete(self, import_id: str, station_name: str, *, expected_revision: str | None = None, reason: str = '') -> dict[str, Any] | None:
         with self.connection_factory() as connection:
             if not connection.in_transaction:
                 begin_immediate(connection)
@@ -259,6 +271,8 @@ class ShiftReportImportService:
 
             business_date = str(row["business_date"])
             assert_business_dates_writable(connection, station_name, [business_date])
+            snapshot = ImportRevisionRepository(connection).snapshot(import_id, station_name, 'shift_report')
+            reason = validate_import_mutation(snapshot, expected_revision, reason)
             self.revisions.append_fact_in_connection(
                 connection,
                 station_name,
@@ -266,13 +280,14 @@ class ShiftReportImportService:
                 "shift_report",
                 "current",
                 "deleted",
-                shift_report_from_row(row, business_date),
+                {'before': snapshot['source'], 'after': None, 'source_revision': expected_revision},
                 source_id=str(row["id"]),
-                reason="用户删除班报来源",
+                reason=reason,
             )
             current = self.now()
             repository.delete(str(row["id"]))
             repository.mark_pending(station_name, business_date, current)
+            self.revisions.bump_in_connection(connection, station_name, business_date, 'shift_report_confirmation')
             invalidation = ReportBatchRepository(connection).invalidate_for_business_days(
                 station_name,
                 [business_date],
@@ -304,7 +319,7 @@ class ShiftReportImportService:
         }
 
     def confirm(
-        self, business_date: str, confirmed_by: str, station_name: str
+        self, business_date: str, confirmed_by: str, station_name: str, *, expected_revision: int | None = None, reason: str = ''
     ) -> dict[str, Any]:
         business_date = business_date_text(business_date)
         current = self.now()
@@ -318,8 +333,19 @@ class ShiftReportImportService:
                 raise ValueError("该业务日尚未导入综合班报表，无法确认班报。")
 
             assert_business_dates_writable(connection, station_name, [business_date])
+            reason = str(reason or '').strip()
+            if not reason or len(reason) > 500:
+                raise ValueError('确认班报必须填写原因，且不超过500字。')
+            revision = self.revisions.object_revision_in_connection(connection, station_name, business_date, 'shift_report_confirmation')
+            if type(expected_revision) is not int or expected_revision < 0:
+                raise ValueError('确认班报必须提供当前修订号。')
+            if expected_revision != revision:
+                raise RevisionConflictError('班报来源或确认状态已被其他窗口修改，请刷新；保留你的未保存内容。',
+                    current_revision=revision, current_value={'business_date':business_date,'source_id':source_row['id']})
             report = shift_report_from_row(source_row, business_date)
             repository.mark_confirmed(int(source_row["business_day_id"]), current)
+            revision = self.revisions.bump_in_connection(connection, station_name, business_date, 'shift_report_confirmation')
+            report['confirmation_revision'] = revision
             self.revisions.append_fact_in_connection(
                 connection,
                 station_name,
@@ -332,9 +358,13 @@ class ShiftReportImportService:
                     "confirmed_at": current,
                     "source_id": report["id"],
                     "source_hash": report["file_hash"],
+                    "before": {'status':source_row['business_day_status'], 'shift_report_mode':source_row['shift_report_mode']},
+                    "after": {'status':'confirmed', 'shift_report_mode':'available'},
                 },
                 source_id=report["id"],
                 actor=confirmer,
+                reason=reason,
+                revision=revision,
             )
             OperationLogRepository(connection).add(
                 "shift_report_confirmed",
@@ -348,4 +378,5 @@ class ShiftReportImportService:
             "confirmed_by": confirmer,
             "confirmed_at": current,
             "shift_report": report,
+            "confirmation_revision": revision,
         }

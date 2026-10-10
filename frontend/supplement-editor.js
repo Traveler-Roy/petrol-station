@@ -1,3 +1,4 @@
+import { dateReadOnly, effectivePermissions } from './history-protection.js';
 import { PetrolAppBridge } from "./app-context.js";
 import { PetrolStationAPI } from "./api.js";
 import { notify as showToast } from "./notifications.js";
@@ -76,7 +77,7 @@ function canSave() {
     && !state.loading
     && !state.loadError
     && !state.saving
-    && state.mutationPermissions?.can_modify !== false;
+    && !dateReadOnly(state.mutationPermissions);
 }
 
 function clearData() {
@@ -117,7 +118,7 @@ async function loadSupplements(date) {
       reason: nonOil?.reason || "",
       updatedAt: nonOil?.updated_at || "",
     };
-    state.revisions.non_oil = Number(nonOil?.revision) || 0;
+    state.revisions.non_oil = Number(nonOil?.revision ?? payload.supplement_revisions?.non_oil) || 0;
     const priceDetail = payload.supplements?.price_detail || null;
     const rows = Array.isArray(priceDetail?.data?.rows) ? priceDetail.data.rows : [];
     state.priceDetail = {
@@ -126,7 +127,7 @@ async function loadSupplements(date) {
       reason: priceDetail?.reason || "",
       updatedAt: priceDetail?.updated_at || "",
     };
-    state.revisions.price_detail = Number(priceDetail?.revision) || 0;
+    state.revisions.price_detail = Number(priceDetail?.revision ?? payload.supplement_revisions?.price_detail) || 0;
     state.loadedDate = date;
     state.loading = false;
     return true;

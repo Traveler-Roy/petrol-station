@@ -154,7 +154,9 @@ class CustomerApplicationService:
                     for field in ("customer_id", "phone", "card", "plate")
                 )
             ]
-        states = CustomerFollowupService().latest_by_customer(station_name, requested)
+        # Followups describe current customer work, independent of the cutoff
+        # used for consumption and segmentation above.
+        states = CustomerFollowupService().latest_by_customer(station_name)
         analysis_to = requested or result["model"].get("analysis_to") or ""
         ninety_day_from = None
         try:
@@ -357,7 +359,7 @@ class CustomerApplicationService:
             "possible_identity_links": links,
             "consumption_series": series,
             "followups": CustomerFollowupService().list_for_customer(
-                station_name, customer_id, cutoff=requested
+                station_name, customer_id
             ),
         }
 

@@ -115,6 +115,43 @@ class FinancialFactRepository:
         row = self.connection.execute('SELECT payload_json,revision,updated_at FROM financial_day_facts WHERE business_day_id=?', (day_id,)).fetchone()
         return {'data':json.loads(row['payload_json']), 'revision':row['revision'], 'updated_at':row['updated_at']} if row else {'data':None, 'revision':0, 'updated_at':''}
 
+    def order_source_rows(self, day_id):
+        return self.connection.execute('''SELECT r.id,r.import_batch_id,b.file_hash,r.payload_json
+            FROM order_records r JOIN order_import_batches b ON b.id=r.import_batch_id
+            WHERE r.business_day_id=? ORDER BY r.id''', (day_id,))
+
+    def confirmed_order_ids(self, day_id, expected_hash):
+        """Verify the old source as an unchanged prefix after append-only imports.
+
+        Order IDs determine source-hash order; imported additions get later IDs.
+        Hash every field used by source_bindings, including recharge rows and
+        batch provenance. No prefix is trusted unless its complete hash matches.
+        Incremental hashing keeps recovery linear in source size.
+        """
+        digest = hashlib.sha256(b'[')
+        identifiers = set()
+        for row in self.order_source_rows(day_id):
+            if identifiers:
+                digest.update(b',')
+            digest.update(json.dumps(dict(row), ensure_ascii=False, sort_keys=True,
+                                     separators=(',', ':')).encode('utf-8'))
+            identifiers.add(row['id'])
+            complete = digest.copy()
+            complete.update(b']')
+            if complete.hexdigest() == expected_hash:
+                return identifiers
+        return set()
+
+    def source_bindings(self, day_id):
+        records = [dict(row) for row in self.order_source_rows(day_id)]
+        # Bind the actual persisted before-values, including controlled edits;
+        # names and aggregate/average prices are never used as identities.
+        order_hash=hashlib.sha256(json.dumps(records,ensure_ascii=False,sort_keys=True,
+            separators=(',',':')).encode('utf-8')).hexdigest()
+        shifts=[dict(row) for row in self.connection.execute(
+            'SELECT id,file_hash FROM shift_report_imports WHERE business_day_id=? ORDER BY id',(day_id,))]
+        return {'order_facts_sha256':order_hash,'shift_sources':shifts}
+
     def save_facts(self, day_id, data, revision, now):
         self.connection.execute('''INSERT INTO financial_day_facts VALUES (?,?,?,?)
             ON CONFLICT(business_day_id) DO UPDATE SET payload_json=excluded.payload_json,revision=excluded.revision,updated_at=excluded.updated_at''',
@@ -133,8 +170,47 @@ class FinancialFactRepository:
     def order_count(self, day_id):
         return self.connection.execute('SELECT COUNT(*) FROM order_records WHERE business_day_id=?', (day_id,)).fetchone()[0]
 
+    def report_confirmation(self, day_id):
+        row = self.connection.execute('''SELECT d.status,
+            EXISTS(SELECT 1 FROM shift_report_imports s WHERE s.business_day_id=d.id) AS has_report,
+            EXISTS(SELECT 1 FROM shift_sessions s WHERE s.business_day_id=d.id AND s.status='confirmed') AS saved_confirmed
+            FROM business_days d WHERE d.id=?''', (day_id,)).fetchone()
+        return dict(row) if row else {'status':'open','has_report':False,'saved_confirmed':False}
+
+    def sales_orders(self, day_id):
+        """Source order records, excluding recharge from sales composition."""
+        return [{'id':row['id'], 'import_batch_id':row['import_batch_id'], 'order_type': row['order_type'], 'data': json.loads(row['payload_json'])} for row in self.connection.execute(
+            "SELECT id,import_batch_id,order_type,payload_json FROM order_records WHERE business_day_id=? AND order_type IN ('fuel','store')", (day_id,))]
+
+    def financial_history(self, station, day):
+        return self.connection.execute("""SELECT id,payload_json FROM business_fact_revisions
+            WHERE station_name=? AND business_date=? AND object_type='financial_facts'
+            ORDER BY id""", (station,day)).fetchall()
+
+    def channel_history_after(self, station, cursor):
+        return self.connection.execute("""SELECT id,object_key,payload_json FROM business_fact_revisions
+            WHERE station_name=? AND object_type='settlement_channel' AND id>? ORDER BY id DESC""",
+            (station,cursor)).fetchall()
+
+    def channel_revision_cursor(self, station):
+        return self.connection.execute("""SELECT COALESCE(MAX(id),0) FROM business_fact_revisions
+            WHERE station_name=? AND object_type='settlement_channel'""", (station,)).fetchone()[0]
+
+    def fuel_orders(self, day_id):
+        return [json.loads(row[0]) for row in self.connection.execute(
+            "SELECT payload_json FROM order_records WHERE business_day_id=? AND order_type='fuel'", (day_id,))]
+
+    def financial_days(self, station, cutoff):
+        return [row[0] for row in self.connection.execute('''SELECT DISTINCT d.business_date
+            FROM business_days d WHERE d.station_name=? AND d.business_date<=?
+            AND (EXISTS(SELECT 1 FROM order_records r WHERE r.business_day_id=d.id)
+                 OR EXISTS(SELECT 1 FROM financial_day_facts f WHERE f.business_day_id=d.id))
+            ORDER BY d.business_date''', (station, cutoff))]
+
     def refunds(self, day_id):
-        return [dict(row) for row in self.connection.execute('SELECT * FROM refund_events WHERE business_day_id=? ORDER BY event_key', (day_id,))]
+        return [dict(row) for row in self.connection.execute('''SELECT e.*, o.order_type AS original_order_type
+            FROM refund_events e LEFT JOIN order_records o ON o.id=e.original_order_record_id
+            WHERE e.business_day_id=? ORDER BY e.event_key''', (day_id,))]
 
     def refund(self, station, event_key):
         row = self.connection.execute('''SELECT r.*,d.business_date FROM refund_events r

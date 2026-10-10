@@ -5,7 +5,8 @@ const panelState = reactive({ mode: "loading", payload: null, message: "" });
 const formatter = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 2 });
 
 function factText(value, unit, compactMoney) {
-  const number = Number(value || 0);
+  if (value === null || value === undefined || value === "") return "—";
+  const number = Number(value);
   if (!Number.isFinite(number)) return "—";
   if (compactMoney && Math.abs(number) >= 10000) {
     return `${(number / 10000).toFixed(number >= 100000 ? 1 : 2).replace(/\.0+$/, "")} 万元`;
@@ -14,6 +15,7 @@ function factText(value, unit, compactMoney) {
 }
 
 function changeText(entry) {
+  if (entry?.status === 'new') return '较前 30 日 新增';
   if (!entry || entry.absolute_change === null || entry.absolute_change === undefined) return "无上期数据";
   if (entry.relative_change === null || entry.relative_change === undefined) return "较前 30 日 —";
   const percent = Number(entry.relative_change) * 100;
@@ -37,7 +39,7 @@ export const AnalyticsRollingSummary = {
     },
     metrics() {
       return [
-        ["实收金额", "paid_amount", "元", true],
+        ["销售结算", "paid_amount", "元", true],
         ["油品销量", "volume_liters", "升", false],
         ["油品订单", "fuel_order_count", "笔", false],
       ].map(([label, key, unit, compact]) => {
@@ -56,8 +58,8 @@ export const AnalyticsRollingSummary = {
       return [
         ["平均客单", factText(this.summary.average_ticket, "元", false)],
         ["平均每单升数", factText(this.summary.average_volume_per_order, "升", false)],
-        ["日均实收", factText(Number(this.summary.paid_amount || 0) / this.dates.length, "元", true)],
-        ["日均销量", factText(Number(this.summary.volume_liters || 0) / this.dates.length, "升", false)],
+        ["日均销售结算", factText(this.summary.average_paid_per_business_day, "元", true)],
+        ["日均销量", factText(this.summary.average_volume_per_business_day, "升", false)],
       ];
     },
   },
@@ -83,6 +85,7 @@ export const AnalyticsRollingSummary = {
         <article v-for="metric in metrics" :key="metric.label" class="analytics-rolling-kpi"><span>{{ metric.label }}</span><strong>{{ metric.value }}</strong><small class="analytics-rolling-change" :class="metric.changeClass">{{ metric.change }}</small></article>
       </div>
       <div v-else class="analytics-rolling-kpi-grid empty-state"><strong>{{ mode === 'loading' ? '正在加载' : (mode === 'error' ? '加载失败' : '最近 30 日暂无数据') }}</strong><span>{{ mode === 'error' ? message : (mode === 'loading' ? '' : '有订单的业务日会显示在这里') }}</span></div>
+      <p v-if="mode === 'ready' && summary.completeness?.complete === false" class="analytics-quality-missing">区间不完整：缺 {{ summary.completeness.missing_days.length }} 日，{{ summary.completeness.unconfirmed_days.length }} 日确认资料待补；区间金额和销量不补零。</p>
       <div v-if="mode === 'ready' && efficiencyMetrics.length" class="analytics-efficiency-grid">
         <div v-for="metric in efficiencyMetrics" :key="metric[0]" class="analytics-efficiency-item"><span>{{ metric[0] }}</span><strong>{{ metric[1] }}</strong></div>
       </div>

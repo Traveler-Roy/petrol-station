@@ -8,7 +8,7 @@ from typing import Optional
 from uuid import uuid4
 
 from fastapi import APIRouter, File, Form, HTTPException, UploadFile
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, conint
 from starlette.concurrency import run_in_threadpool
 
 from ..order_import_application_service import (
@@ -52,6 +52,13 @@ class SmartImportSelection(BaseModel):
     reference_business_date: str | None = None
     order_business_date: str | None = None
     confirm_exclude_invalid_rows: bool = False
+    expected_replacement_revision: str | None = Field(None,min_length=64,max_length=64)
+    replacement_reason: str = Field('',max_length=500)
+
+
+class DeleteImportRequest(BaseModel):
+    expected_revision: str = Field(..., min_length=64, max_length=64)
+    reason: str = Field(..., min_length=1, max_length=500)
 
 
 class SmartImportSupplement(BaseModel):
@@ -59,13 +66,29 @@ class SmartImportSupplement(BaseModel):
     category: str
     data: dict
     reason: str = ""
-    expected_revision: Optional[int] = None
+    expected_revision: Optional[conint(strict=True, ge=0)] = None
+
+
+class SmartImportFinancialFact(BaseModel):
+    business_date: str
+    data: dict
+    reason: str
+    expected_revision: conint(strict=True, ge=0)
+
+
+class SmartImportShiftConfirmation(BaseModel):
+    business_date: str
+    confirmed_by: str = ''
+    reason: str
+    expected_revision: conint(strict=True, ge=0)
 
 
 class SmartImportCommitRequest(BaseModel):
     preview_id: str
     selections: list[SmartImportSelection]
     manual_supplements: list[SmartImportSupplement] = Field(default_factory=list)
+    financial_facts: list[SmartImportFinancialFact] = Field(default_factory=list)
+    shift_confirmations: list[SmartImportShiftConfirmation] = Field(default_factory=list)
     confirm_date_mismatch: bool = False
     confirm_expected_date_mismatch: bool = False
     replace_order_conflicts: bool = False
@@ -148,6 +171,7 @@ async def import_order_files(
     replace_order_conflicts: bool = Form(False),
     confirm_replacement_impact: bool = Form(False),
     replacement_reason: str = Form(""),
+    expected_replacement_revision: str | None = Form(None),
 ) -> dict:
     try:
         _imports.validate_order_import_request(
@@ -164,6 +188,7 @@ async def import_order_files(
             replace_conflicts=replace_order_conflicts,
             confirm_replacement_impact=confirm_replacement_impact,
             replacement_reason=replacement_reason,
+            expected_replacement_revision=expected_replacement_revision,
         )
     except ImportApplicationError as exc:
         _raise_import_error(exc)
@@ -174,12 +199,15 @@ async def import_shift_report_files(
     files: list[UploadFile] = File(...),
     station: Optional[str] = Form(None),
     business_date: Optional[str] = Form(None),
+    expected_replacement_revision: str | None = Form(None),
+    replacement_reason: str = Form(''),
 ) -> dict:
     try:
         station_name = _import_station(station)
         uploads = await _stage_upload_batch(files)
         return await run_in_threadpool(
-            _imports.import_shift_reports, station_name, uploads, (business_date or "").strip() or None
+            _imports.import_shift_reports, station_name, uploads, (business_date or "").strip() or None,
+            expected_replacement_revision=expected_replacement_revision,replacement_reason=replacement_reason,
         )
     except ImportApplicationError as exc:
         _raise_import_error(exc)
@@ -238,6 +266,8 @@ def smart_import_commit(request: SmartImportCommitRequest) -> dict:
         "confirm_replacement_impact": request.confirm_replacement_impact,
         "replacement_reason": request.replacement_reason,
         "manual_supplements": [item.model_dump() if hasattr(item, "model_dump") else item.dict() for item in request.manual_supplements],
+        "financial_facts": [item.model_dump() if hasattr(item, "model_dump") else item.dict() for item in request.financial_facts],
+        "shift_confirmations": [item.model_dump() if hasattr(item, "model_dump") else item.dict() for item in request.shift_confirmations],
     }
     try:
         return _smart_imports.commit(payload, requested_station())
@@ -259,8 +289,9 @@ def list_imports() -> dict:
 
 
 @history_router.delete("/api/imports/{batch_id}")
-def delete_import(batch_id: str) -> dict:
+def delete_import(batch_id: str, request: DeleteImportRequest) -> dict:
     try:
-        return _imports.delete_batch(active_station(require_explicit=True), batch_id)
+        return _imports.delete_batch(active_station(require_explicit=True), batch_id,
+                                     expected_revision=request.expected_revision, reason=request.reason)
     except ImportApplicationError as exc:
         _raise_import_error(exc)

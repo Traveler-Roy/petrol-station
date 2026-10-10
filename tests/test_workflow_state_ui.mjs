@@ -1,3 +1,4 @@
+import { dateReadOnly, effectivePermissions } from '../frontend/history-protection.js';
 import assert from "node:assert/strict";
 import { readFileSync } from "./frontend-fixture-source.mjs";
 import test from "node:test";
@@ -39,7 +40,7 @@ test("generated order-only report opens an order-only dashboard", () => {
     summary: {},
     shift_report: null,
     shift_report_mode: "skipped",
-    latest_report: { generated: true, report_basis: "orders_only", files: {} },
+    latest_report: { generated: true, formal_generated: true, report_basis: "orders_only", files: {} },
   });
   assert.equal(state.mode, "dashboard");
   assert.equal(state.orderOnly, true);
@@ -86,10 +87,21 @@ test("generated confirmed day becomes dashboard mode", () => {
     shift_report: { guns: [] },
     reconciliation: [{ key: "shift_net_volume", status: "matched" }],
     business_day_status: "confirmed",
-    latest_report: { generated: true, files: { sales_daily: {} } },
+    latest_report: { generated: true, formal_generated: true, files: { sales_daily: {} } },
   });
   assert.equal(state.mode, "dashboard");
   assert.equal(state.complete, true);
+});
+
+test('reference preview and unverified old batch never finish formal work', () => {
+  for (const mode of ['preview', 'legacy_unverified']) {
+    for (const orderOnly of [false, true]) {
+      const state = loadWorkflow().derive({summary: {}, shift_report: orderOnly ? null : {guns: []},
+        shift_report_mode: orderOnly ? 'skipped' : 'pending', business_day_status: 'confirmed',
+        latest_report: {generated: true, report_mode: mode, formal_generated: false, files: {sales_daily: {}}}});
+      assert.equal(state.complete, false); assert.equal(state.currentStep, 5); assert.equal(state.mode, 'workflow');
+    }
+  }
 });
 
 test("invalidated reports return a confirmed day to report generation", () => {
@@ -121,7 +133,7 @@ function runProgressRenderer(state, viewedStep) {
     viewedStep,
     window: { PetrolTodayWorkflowProgress: { render: (items) => rendered.push(items) } },
   };
-  vm.createContext(context);
+  vm.createContext(Object.assign(context, { dateReadOnly, effectivePermissions }));
   vm.runInContext(`${appSource.slice(start, end)}; renderWorkflowProgress(state, viewedStep);`, context);
   assert.equal(rendered.length, 1, "workflow progress must have one Vue render owner");
   return JSON.parse(JSON.stringify(rendered[0]));
@@ -139,10 +151,17 @@ function buildWorkflowTask(step, payload, state) {
     money: { format: (value) => String(value) },
     todayWorkflowAction: (id, label, className) => ({ id, label, className: className || "primary-button" }),
   };
-  vm.createContext(context);
+  vm.createContext(Object.assign(context, { dateReadOnly, effectivePermissions }));
   vm.runInContext(`${appSource.slice(start, end)}; globalThis.result = buildTodayWorkflowTask(step, payload, state);`, context);
   return JSON.parse(JSON.stringify(context.result));
 }
+
+test('locked historical days offer viewing and regeneration without mutation prompts', () => {
+  const task=buildWorkflowTask(3,{mutation_permissions:{can_modify:false}},{});
+  assert.deepEqual(task.actions.map(action=>action.id),['workflow-show-full-shift','workflow-open-report-preview']);
+  assert.match(task.description,/只读/);
+  assert.equal(task.confirmationFields,undefined);
+});
 
 test("order-only day marks shift steps as skipped instead of completed", () => {
   const steps = runProgressRenderer({ currentStep: 5, complete: false, orderOnly: true });
@@ -258,7 +277,7 @@ function loadPriceDetailGate() {
       createElement: (tagName) => new FakeElement(tagName),
     },
   };
-  vm.createContext(context);
+  vm.createContext(Object.assign(context, { dateReadOnly, effectivePermissions }));
   vm.runInContext(`${appSource.slice(start, end)}
     globalThis.gate = {
       request: requestTodayPriceDetailResolution,
@@ -318,9 +337,12 @@ test("navigation runs only the current owner's draft guard and ignores hidden st
   const context = {
     validViews: new Set(["today", "report-preview", "help"]),
     navigation: { view: "report-preview" },
+    shellState: {activeBusinessDate: ''},
     nextTick: async () => {},
     commitView: (view) => { context.navigation.view = view; for (const key of panelsState.keys()) panelsState.set(key, key === view); },
     activeBusinessDate: "",
+    viewRequestEpoch: 0,
+    stationSwitchEpoch: 0,
     document: {
       querySelector(selector) {
         if (selector === ".view-panel.active") return panels.find((panel) => panel.classList.contains("active")) || null;
@@ -339,7 +361,7 @@ test("navigation runs only the current owner's draft guard and ignores hidden st
     loadAnalyticsDashboard() {},
     loadCustomerAnalysisView() {},
   };
-  vm.createContext(context);
+  vm.createContext(Object.assign(context, { dateReadOnly, effectivePermissions }));
   vm.runInContext(`${appSource.slice(registryStart, registryEnd)}\n${appSource.slice(navigationStart, navigationEnd)}\n` +
     "globalThis.navigation = { view: \"report-preview\", registerDraftGuard, showView, guards: previewDraftGuards };", context);
 
@@ -400,7 +422,8 @@ test("并发班报确认入口共享同一动作锁，且只发送一次 POST", 
     stationSwitchEpoch: 0,
     dayRequestEpoch: 0,
     viewedWorkflowStep: 3,
-    shiftConfirmedBy: {}, pendingActions: {}, confirmedByDraft: "值班员",
+    handoverClosing: false,
+    shiftConfirmedBy: {}, pendingActions: {}, confirmedByDraft: "值班员", confirmedReasonDraft: "合成确认原因",
     el: () => ({ value: "值班员" }),
     requestTodayPriceDetailResolution: () => {
       resolutionCalls += 1;
@@ -413,7 +436,7 @@ test("并发班报确认入口共享同一动作锁，且只发送一次 POST", 
     logOperation() {},
     loadDashboardDay: async () => true,
   };
-  vm.createContext(context);
+  vm.createContext(Object.assign(context, { dateReadOnly, effectivePermissions }));
   vm.runInContext(`${appSource.slice(lockStart, lockEnd)}
     ${appSource.slice(confirmStart, confirmEnd)}
     globalThis.confirm = confirmShiftReport;`, context);
@@ -452,7 +475,8 @@ test("班报确认 POST 发出后切站/切日，晚到响应不改写当前界�
     stationSwitchEpoch: 0,
     dayRequestEpoch: 0,
     viewedWorkflowStep: 3,
-    shiftConfirmedBy: {}, pendingActions: {}, confirmedByDraft: "值班员",
+    handoverClosing: false,
+    shiftConfirmedBy: {}, pendingActions: {}, confirmedByDraft: "值班员", confirmedReasonDraft: "合成确认原因",
     el: () => ({ value: "值班员" }),
     requestTodayPriceDetailResolution: () => new Promise((resolve) => { resolvePriceDetail = resolve; }),
     window: { PetrolAppBridge: { openTodayPriceDetail: async () => {} } },
@@ -466,7 +490,7 @@ test("班报确认 POST 发出后切站/切日，晚到响应不改写当前界�
     logOperation: (...args) => logs.push(args),
     loadDashboardDay: async (date) => { dashboardLoads.push(date); },
   };
-  vm.createContext(context);
+  vm.createContext(Object.assign(context, { dateReadOnly, effectivePermissions }));
   vm.runInContext(`${appSource.slice(lockStart, lockEnd)}
     ${appSource.slice(confirmStart, confirmEnd)}
     globalThis.confirm = confirmShiftReport;`, context);

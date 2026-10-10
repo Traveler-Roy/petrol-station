@@ -3,6 +3,7 @@ from __future__ import annotations
 
 from datetime import date, timedelta
 from typing import Callable, Iterable
+from .history_protection_repository import protection_snapshot
 
 
 class BusinessDateLockedError(RuntimeError):
@@ -17,22 +18,25 @@ class BusinessDatePolicy:
     def __init__(self, today: Callable[[], date] | None = None):
         self.today = today or date.today
 
-    def permissions(self, business_date: str):
+    def permissions(self, business_date: str, *, connection=None):
         day = date.fromisoformat(business_date)
         today = self.today()
-        start = today - timedelta(days=29)
+        protection = protection_snapshot(connection)
+        start = today - timedelta(days=29) if protection['enabled'] else date.min
         allowed = start <= day <= today
         return {
             'business_date': day.isoformat(), 'can_modify': allowed,
             'allowed_from': start.isoformat(), 'allowed_to': today.isoformat(),
+            'protection_enabled': protection['enabled'], 'protection_revision': protection['revision'],
             'read_only_reason': '' if allowed else ('future_business_date' if day > today else 'outside_30_day_window'),
         }
 
-    def validate(self, business_dates: Iterable[str]):
+    def validate(self, business_dates: Iterable[str], *, connection=None):
         # One consistent local date for every date in the same operation. A
         # later operation, including one using this same instance, reads again.
         today = self.today()
-        start = today - timedelta(days=29)
+        protection = protection_snapshot(connection)
+        start = today - timedelta(days=29) if protection['enabled'] else date.min
         dates = sorted({date.fromisoformat(value) for value in business_dates})
         locked = [day for day in dates if not start <= day <= today]
         if locked:
@@ -67,6 +71,12 @@ class BusinessDateFactsRepository:
                 return True
         return False
 
+    def has_shift_report(self, station_name, business_date):
+        return self.connection.execute(
+            'SELECT 1 FROM shift_report_imports s JOIN business_days d ON d.id=s.business_day_id '
+            'WHERE d.station_name=? AND d.business_date=? LIMIT 1',
+            (station_name, business_date)).fetchone() is not None
+
 
 class BusinessDateImportPolicy:
     def __init__(self, policy=None):
@@ -79,12 +89,12 @@ class BusinessDateImportPolicy:
         exceptions = []
         existing_or_future = []
         for business_date in dates:
-            info = self.policy.permissions(business_date)
+            info = self.policy.permissions(business_date, connection=connection)
             if info['read_only_reason'] == 'outside_30_day_window' and not repository.has_facts(station_name, business_date):
                 exceptions.append(business_date)
             else:
                 existing_or_future.append(business_date)
-        self.policy.validate(existing_or_future)
+        self.policy.validate(existing_or_future, connection=connection)
         return exceptions
 
 
@@ -114,10 +124,10 @@ def assert_business_dates_writable(connection, station_name, business_dates, *, 
     repository = BusinessDateFactsRepository(connection)
     protected = []
     for business_date in sorted(set(business_dates)):
-        info = policy.permissions(business_date)
+        info = policy.permissions(business_date, connection=connection)
         if info['read_only_reason'] == 'outside_30_day_window' and (
             business_date in allowed or (allow_initial and not repository.has_facts(station_name, business_date))
         ):
             continue
         protected.append(business_date)
-    policy.validate(protected)
+    policy.validate(protected, connection=connection)

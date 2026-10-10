@@ -8,13 +8,15 @@ import sys
 
 from fastapi import APIRouter, Header, HTTPException
 from typing import Optional
-from pydantic import BaseModel
+from pydantic import BaseModel, Field, StrictBool, StrictInt
+from ..history_protection_service import HistoryProtectionService
+from ..revision_service import RevisionConflictError
 
 from ..backup_service import BackupError, create_full_backup, validate_full_backup
 from ..build_info import BUILD_ID
 from ..database import ensure_runtime_dirs
 from ..operation_log_repository import OperationLogService
-from ..paths import runtime_dir
+from ..paths import runtime_dir, data_instance_id
 from .context import active_station, requested_station
 from ..station_settings_service import ConfigurationConflict
 from ..station_application_service import (
@@ -25,6 +27,32 @@ from ..station_application_service import (
 router = APIRouter()
 logs_router = APIRouter()
 _stations = StationApplicationService()
+
+
+class HistoryProtectionRequest(BaseModel):
+    enabled: StrictBool
+    expected_revision: StrictInt = Field(..., ge=0)
+    reason: str = Field(..., min_length=1, max_length=500)
+    confirmed: StrictBool = False
+
+
+@router.get('/api/system/history-protection')
+def get_history_protection() -> dict:
+    return HistoryProtectionService().get()
+
+
+@router.put('/api/system/history-protection')
+def put_history_protection(request: HistoryProtectionRequest) -> dict:
+    try:
+        return HistoryProtectionService().change(request.enabled, request.expected_revision,
+                                                  request.reason, request.confirmed)
+    except RevisionConflictError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except BackupError as exc:
+        OperationLogService().add('history_protection_backup_failed', str(exc), 'error')
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 class StationSettingsRequest(BaseModel):
@@ -56,6 +84,8 @@ def change_configuration(action: str, name: str, revision: Optional[str], payloa
 
 class RebuildOrderBusinessDaysRequest(BaseModel):
     confirm: bool = False
+    expected_revision: str = Field(..., min_length=64, max_length=64)
+    reason: str = Field(..., min_length=1, max_length=500)
 
 
 class ConfirmShiftReportRequest(BaseModel):
@@ -70,6 +100,7 @@ def health() -> dict:
         "mode": "windows-local",
         "service": "petrol-station-app",
         "build_id": BUILD_ID,
+        "data_instance_id": data_instance_id(),
     }
 
 
@@ -134,9 +165,15 @@ def rebuild_order_business_days_endpoint(
     request: RebuildOrderBusinessDaysRequest,
 ) -> dict:
     try:
-        return _stations.rebuild_order_business_days(request.confirm, active_station(require_explicit=True))
+        return _stations.rebuild_order_business_days(request.confirm, active_station(require_explicit=True),
+            expected_revision=request.expected_revision, reason=request.reason)
     except StationApplicationError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
+
+
+@router.get('/api/settings/order-business-days-source')
+def order_business_days_source_endpoint() -> dict:
+    return _stations.order_business_days_source(active_station(require_explicit=True))
 
 
 @router.get("/api/settings/stations")

@@ -68,8 +68,12 @@ def test_business_day_query_service_preserves_read_model_shapes(tmp_path):
 
     service = BusinessDayQueryService(connect)
 
-    assert service.state("站点甲", "2026-09-16") == {"status": "open", "shift_report_mode": "pending"}
-    assert service.state("站点甲", "2026-09-14") == {"status": "confirmed", "shift_report_mode": "available"}
+    for day, status, mode in [('2026-09-16', 'open', 'pending'), ('2026-09-14', 'confirmed', 'available')]:
+        state = service.state('站点甲', day)
+        permissions = state.pop('mutation_permissions')
+        assert state == {'status': status, 'shift_report_mode': mode}
+        assert permissions['business_date'] == day
+        assert 'can_modify' in permissions and 'read_only_reason' in permissions
     assert service.days_with_orders("站点甲", 120) == [
         {"business_date": "2026-09-14", "status": "confirmed", "updated_at": "2026-09-15 09:00:00"}
     ]

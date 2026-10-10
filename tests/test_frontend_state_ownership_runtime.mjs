@@ -31,6 +31,8 @@ test("confirmer draft survives same-day refresh but clears when the business day
 function importFixture() {
   const events = [];
   const context = {
+    FinancialFactEditor: {},
+    HistoricalImportDetails: {},
     CustomEvent: class CustomEvent {
       constructor(type, options) { this.type = type; this.detail = options?.detail; }
     },

@@ -23,6 +23,14 @@ from petrol_station_app.business_day_application_service import BusinessDayAppli
 FIXTURES = Path(__file__).parent / "fixtures"
 
 
+@pytest.fixture(autouse=True)
+def recent_mechanics_clock(monkeypatch):
+    from datetime import date
+    from petrol_station_app.business_date_policy import BusinessDatePolicy
+    monkeypatch.setattr(BusinessDatePolicy, '__init__', lambda self, today=None: setattr(
+        self, 'today', today or (lambda: date(2026,6,29))))
+
+
 def _save_station_settings(payload):
     normalized = StationSettingsService().save(payload)
     OperationLogService().add("station_settings_saved", "站点配置已保存")
@@ -57,7 +65,8 @@ def test_classified_draft_and_explicit_imbalance_confirmation(client):
     assert rejected.status_code == 400
     assert "差异原因" in rejected.json()["detail"]
     assert ManualSupplementQueryService().supplements_for_business_day("盈曦建北加油站", "2026-06-25")["classified_sales"]["data"]["status"] == "draft"
-    accepted = client.put(url, json={"data": classified(confirmed=True, imbalance_note="跨班结算")})
+    accepted = client.put(url, json={"data": classified(confirmed=True, imbalance_note="跨班结算"),
+        'expected_revision':response.json()['supplement']['revision'], 'reason':'核对后确认跨班结算差异'})
     assert accepted.status_code == 200
     assert accepted.json()["supplement"]["data"]["imbalance_note"] == "跨班结算"
 
@@ -93,7 +102,12 @@ def test_formal_gate_uses_exact_date_not_capped_list(client, monkeypatch):
     monkeypatch.setattr(BusinessDayQueryService, "days_with_orders", lambda *_: [])
     monkeypatch.setattr(BusinessDayQueryService, "state", lambda *_, **__: {"status": "confirmed", "shift_report_mode": "uploaded"})
     response = client.post("/api/reports/generate", json={"business_date": "2026-06-25", "mode": "formal"})
-    assert response.status_code == 200, response.text
+    assert response.status_code == 409, response.text
+    readiness = client.get('/api/business-days/2026-06-25/report-readiness').json()
+    assert 'orders_missing' not in {item['code'] for item in readiness['missing_items']}
+    assert not readiness['financial_inputs_complete']
+    preview = client.post('/api/reports/generate',json={'business_date':'2026-06-25','mode':'preview'})
+    assert preview.status_code == 200
 
 
 def test_cumulative_history_reads_beyond_list_limit(client, monkeypatch):
@@ -132,7 +146,7 @@ def test_station_manual_data_blocks_delete_but_empty_shell_does_not(client):
     _save_station_settings({**original, "stations": [*original["stations"], target]})
     ManualSupplementWriteService().save("2026-06-25", "non_oil", {"cash_amount": 10}, recorded_by="", reason="", station_name=target, expected_revision=None)
     assert client.delete(f"/api/settings/stations/{target}").status_code == 409
-    ManualSupplementWriteService().delete("2026-06-25", "non_oil", target)
+    ManualSupplementWriteService().delete("2026-06-25", "non_oil", target, expected_revision=1, reason='清理合成站测试资料')
     response = client.delete(f"/api/settings/stations/{target}")
     assert response.status_code == 200, response.text
 
@@ -210,7 +224,8 @@ def test_price_detail_save_is_current_and_dependency_change_requires_review(clie
     assert changed.status_code == 200, changed.text
     assert changed.json()["supplement"]["data"]["revision_reason"] == "核对泵码"
     assert client.get(preview_url).json()["sales"]["meta"]["price_detail_stale"] is True
-    assert client.put(url, json={"data": data}).status_code == 200
+    assert client.put(url, json={"data": data, 'expected_revision':saved.json()['supplement']['revision'],
+        'reason':'分类依据变化后重新核对快报'}).status_code == 200
     assert client.get(preview_url).json()["sales"]["meta"]["price_detail_stale"] is False
 
 

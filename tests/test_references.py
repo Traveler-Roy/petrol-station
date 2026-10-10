@@ -1,6 +1,7 @@
 from pathlib import Path
 
 import pandas as pd
+import pytest
 
 from petrol_station_app.references import _shift_handover
 from petrol_station_app.references import parse_customer_reference
@@ -10,6 +11,14 @@ from petrol_station_app.reference_import_service import ReferenceImportService
 
 FIXTURES = Path(__file__).parent / "fixtures"
 DEFAULT_STATION = "盈曦建北加油站"
+
+
+@pytest.fixture(autouse=True)
+def recent_reference_fixtures(monkeypatch):
+    from datetime import date
+    from petrol_station_app.business_date_policy import BusinessDatePolicy
+    monkeypatch.setattr(BusinessDatePolicy, '__init__', lambda self, today=None: setattr(
+        self, 'today', today or (lambda: date(2026, 6, 25))))
 
 
 def test_sales_daily_reference_extracts_customer_totals():

@@ -4,6 +4,7 @@
 
       <main class="workspace">
         <header class="topbar"><TopBar /></header>
+        <HistoryProtectionBanner />
         <input id="smart-import-order-files" @change="runAction($event)" class="hidden-file-input" type="file" accept=".xlsx,.xls" multiple />
         <input id="smart-import-shift-files" @change="runAction($event)" class="hidden-file-input" type="file" accept=".xlsx,.xls" multiple />
 
@@ -46,5 +47,6 @@
       <div class="rebuild-business-days-header"><h2 id="rebuild-business-days-title">确认重新分析已导入订单？</h2><button id="rebuild-business-days-close" :disabled="actionBusy('rebuild-business-days-close') || (settings.rebuildBusinessDaysBusy)" class="drawer-close" type="button" aria-label="关闭确认窗口" @click="runAction($event)">×</button></div>
       <p id="rebuild-business-days-description">系统会按每个原始上传文件重新计算候选日期，并将同一文件的全部订单整体归入订单数最多的业务日。若候选数量并列，将停止且不修改数据。班报、手工补录、参考数据和已生成报表不会移动。</p>
       <p id="rebuild-business-days-result" class="field-hint" role="status" aria-live="polite">{{ settings.rebuildResult }}</p>
-      <div class="rebuild-business-days-actions"><button id="rebuild-business-days-cancel" :disabled="actionBusy('rebuild-business-days-cancel') || (settings.rebuildBusinessDaysBusy)" class="ghost-button" type="button" @click="runAction($event)">取消</button><button id="rebuild-business-days-confirm" :disabled="actionBusy('rebuild-business-days-confirm') || (settings.rebuildBusinessDaysBusy)" class="danger-button" type="button" @click="runAction($event)">确认重新分析</button></div>
+      <label>重新归日原因<input aria-label="重新归日原因" v-model="settings.rebuildReason" maxlength="500" :disabled="settings.rebuildBusinessDaysBusy" /></label>
+      <div class="rebuild-business-days-actions"><button id="rebuild-business-days-cancel" :disabled="actionBusy('rebuild-business-days-cancel') || (settings.rebuildBusinessDaysBusy)" class="ghost-button" type="button" @click="runAction($event)">取消</button><button id="rebuild-business-days-confirm" :disabled="actionBusy('rebuild-business-days-confirm') || settings.rebuildBusinessDaysBusy || !settings.rebuildSource" class="danger-button" type="button" @click="runAction($event)">确认重新分析</button></div>
     </section>

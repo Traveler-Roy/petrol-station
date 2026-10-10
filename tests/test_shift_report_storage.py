@@ -18,6 +18,7 @@ from petrol_station_app.station_settings_service import StationSettingsService
 from petrol_station_app.shift_report_parser import load_shift_report
 
 from station_client import StationAwareTestClient
+from import_mutations import deletion_args, shift_replacement_args, delete_import
 
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -30,6 +31,32 @@ DEFAULT_STATION = "盈曦建北加油站"
 # F01：写入接口要求显式站点；测试客户端按当前活动站点模拟前端附加 X-Station。
 client = StationAwareTestClient(app)
 XLSX_MIME = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+
+@pytest.fixture(autouse=True)
+def _recent_mechanics_fixture_clock(request, monkeypatch):
+    # Keep legacy mutation fixtures recent; separate R3 tests cover locks.
+    import inspect, re
+    from datetime import date
+    from petrol_station_app.business_date_policy import BusinessDatePolicy
+    candidates = re.findall(r"20\d{2}-\d{2}-\d{2}", inspect.getsource(request.function))
+    today = date.fromisoformat(max(candidates or ["2026-06-29"]))
+    monkeypatch.setattr(BusinessDatePolicy, "__init__", lambda self, selected=None, **kwargs: setattr(self, "today", selected or kwargs.get("today") or (lambda: today)))
+
+
+def _assert_confirmed_block_export(block, sheet):
+    from petrol_station_app.excel_renderer import descriptor_value
+    from decimal import Decimal
+    assert [sheet.cell(3, col).value for col in range(1, len(block['headers'])+1)] == block['headers']
+    rows = block['rows'] + ([block['total_row']] if block.get('total_row') else [])
+    for index, row in enumerate(rows, 4):
+        for column, descriptor in enumerate(row, 1):
+            expected, actual = descriptor_value(descriptor), sheet.cell(index, column).value
+            if isinstance(expected, Decimal):
+                assert Decimal(str(actual)) == expected
+            else:
+                # XLSX stores an empty text cell as a blank cell on reload.
+                assert actual == (None if expected == '' else expected)
 
 
 def _isolated_runtime(monkeypatch, tmp_path):
@@ -87,7 +114,8 @@ def test_same_day_reimport_replaces_and_logs(monkeypatch, tmp_path):
     )
 
     second = ShiftReportImportService().record(
-        "2026.6.29.xlsx", "hash-0629", REPORT_0629, load_shift_report(REPORT_0629), "2026-06-25", DEFAULT_STATION
+        "2026.6.29.xlsx", "hash-0629", REPORT_0629, load_shift_report(REPORT_0629), "2026-06-25", DEFAULT_STATION,
+        **shift_replacement_args('2026-06-25', DEFAULT_STATION),
     )
 
     assert second["replaced"] is True
@@ -117,6 +145,7 @@ def test_replacing_shift_report_invalidates_reports_built_from_previous_shift(mo
     ShiftReportImportService().record(
         "新班报.xlsx", "new-shift", REPORT_0629, load_shift_report(REPORT_0629),
         business_date="2026-06-25", station_name=station,
+        **shift_replacement_args("2026-06-25", station),
     )
 
     with database.connect() as connection:
@@ -146,7 +175,8 @@ def test_delete_shift_report_import(monkeypatch, tmp_path):
         "2026.6.25.xlsx", "hash-0625", REPORT_0625, load_shift_report(REPORT_0625), None, DEFAULT_STATION
     )
 
-    deleted = ShiftReportImportService().delete(result["import_id"], DEFAULT_STATION)
+    deleted = ShiftReportImportService().delete(result["import_id"], DEFAULT_STATION,
+        **deletion_args(result['import_id'],DEFAULT_STATION,'shift_report'))
 
     assert deleted is not None
     assert deleted["filename"] == "2026.6.25.xlsx"
@@ -185,11 +215,14 @@ def test_delete_shift_report_invalidates_only_new_current_station_reports(monkey
     with database.connect() as connection:
         connection.execute("UPDATE report_batches SET needs_regeneration = 1 WHERE id = ?", (old_batch,))
 
-    deleted = ShiftReportImportService().delete(imported["import_id"], "站点甲")
+    deleted = ShiftReportImportService().delete(imported["import_id"], "站点甲",
+        **deletion_args(imported['import_id'],'站点甲','shift_report'))
 
     assert deleted is not None
     assert deleted["reports_invalidated"] == 2
-    assert BusinessDayQueryService().state("站点甲", "2026-06-25") == {"status": "open", "shift_report_mode": "pending"}
+    state = BusinessDayQueryService().state("站点甲", "2026-06-25")
+    assert state["status"] == "open" and state["shift_report_mode"] == "pending"
+    assert state["mutation_permissions"]["can_modify"]
     with database.connect() as connection:
         rows = connection.execute(
             "SELECT id, needs_regeneration, status FROM report_batches WHERE id IN (?, ?, ?) ORDER BY id",
@@ -209,10 +242,11 @@ def test_confirm_shift_report_marks_business_day_confirmed(monkeypatch, tmp_path
         "2026.6.25.xlsx", "hash-0625", REPORT_0625, load_shift_report(REPORT_0625), None, DEFAULT_STATION
     )
 
-    confirmed = ShiftReportImportService().confirm("2026-06-25", confirmed_by="张三", station_name=DEFAULT_STATION)
+    confirmed = ShiftReportImportService().confirm("2026-06-25", confirmed_by="张三", station_name=DEFAULT_STATION, expected_revision=1, reason="合成确认")
 
     assert confirmed["business_day_status"] == "confirmed"
     assert confirmed["confirmed_by"] == "张三"
+    assert confirmed['confirmation_revision'] == 2
     assert confirmed["shift_report"]["gun_total"]["volume"] == pytest.approx(17124.09)
     with database.connect() as connection:
         row = connection.execute(
@@ -224,7 +258,32 @@ def test_confirm_shift_report_marks_business_day_confirmed(monkeypatch, tmp_path
     assert "张三" in log["detail"]
 
     with pytest.raises(ValueError):
-        ShiftReportImportService().confirm("2026-06-26", "", DEFAULT_STATION)
+        ShiftReportImportService().confirm("2026-06-26", "", DEFAULT_STATION, expected_revision=1, reason="合成确认")
+
+
+def test_confirmation_requires_reason_and_rejects_stale_source_revision(monkeypatch, tmp_path):
+    from petrol_station_app.revision_service import RevisionConflictError
+    _isolated_runtime(monkeypatch, tmp_path)
+    service = ShiftReportImportService()
+    service.record('synthetic-first.xlsx', 'synthetic-confirm-first', REPORT_0625, load_shift_report(REPORT_0625), None, DEFAULT_STATION)
+    initial = ShiftReportQueryService().for_business_day('2026-06-25', DEFAULT_STATION)
+    assert initial['confirmation_revision'] == 1
+    with pytest.raises(ValueError, match='原因'):
+        service.confirm('2026-06-25', '', DEFAULT_STATION, expected_revision=1, reason='')
+    first = service.confirm('2026-06-25', '', DEFAULT_STATION, expected_revision=1, reason='合成资料核对')
+    assert first['confirmation_revision'] == 2
+    with pytest.raises(RevisionConflictError) as conflict:
+        service.confirm('2026-06-25', '', DEFAULT_STATION, expected_revision=1, reason='旧窗口')
+    assert conflict.value.current_revision == 2
+    service.record('synthetic-replacement.xlsx', 'synthetic-confirm-replacement', REPORT_0625, load_shift_report(REPORT_0625), None, DEFAULT_STATION,
+        **shift_replacement_args('2026-06-25', DEFAULT_STATION))
+    with pytest.raises(RevisionConflictError):
+        service.confirm('2026-06-25', '', DEFAULT_STATION, expected_revision=2, reason='替换前的窗口')
+    assert ShiftReportQueryService().for_business_day('2026-06-25', DEFAULT_STATION)['confirmation_revision'] == 3
+    with database.connect() as connection:
+        row = connection.execute("SELECT reason,payload_json FROM business_fact_revisions WHERE station_name=? AND object_type='shift_report' AND object_key='confirmation'", (DEFAULT_STATION,)).fetchone()
+        assert row['reason'] == '合成资料核对'
+        assert 'before' in row['payload_json'] and 'after' in row['payload_json']
 
 
 def test_supplement_revision_history_preserves_each_value_and_deletion(monkeypatch, tmp_path):
@@ -238,14 +297,17 @@ def test_supplement_revision_history_preserves_each_value_and_deletion(monkeypat
         "2026-06-25", "non_oil", {"cash_amount": 20}, station_name=station,
         recorded_by="财务乙", reason="更正小票", expected_revision=first["revision"],
     )
-    assert ManualSupplementWriteService().delete("2026-06-25", "non_oil", station)
+    assert ManualSupplementWriteService().delete("2026-06-25", "non_oil", station, expected_revision=2, reason='撤销合成错误补录')
 
     history = RevisionService().fact_history(station, "2026-06-25")
 
     assert [(item["action"], item["revision"]) for item in history] == [
         ("deleted", 3), ("updated", 2), ("created", 1),
     ]
-    assert [item["data"]["data"]["cash_amount"] for item in history] == [20, 20, 10]
+    assert history[0]['data']['before']['data']['cash_amount'] == 20
+    assert history[0]['data']['after'] is None
+    assert [item['data']['after']['data']['cash_amount'] for item in history[1:]] == [20, 10]
+    assert history[1]['data']['before']['data']['cash_amount'] == 10
     assert history[1]["actor"] == "财务乙"
     assert history[1]["reason"] == "更正小票"
 
@@ -256,10 +318,11 @@ def test_shift_report_confirmation_binds_source_and_replacement_keeps_chain(monk
     first = ShiftReportImportService().record(
         "旧班报.xlsx", "old-hash", REPORT_0625, load_shift_report(REPORT_0625), None, station,
     )
-    ShiftReportImportService().confirm("2026-06-25", "站长甲", station)
+    ShiftReportImportService().confirm("2026-06-25", "站长甲", station, expected_revision=1, reason="合成确认")
     second = ShiftReportImportService().record(
         "新班报.xlsx", "new-hash", REPORT_0629, load_shift_report(REPORT_0629),
         business_date="2026-06-25", station_name=station,
+        **shift_replacement_args("2026-06-25", station),
     )
 
     history = list(reversed(RevisionService().fact_history(station, "2026-06-25")))
@@ -271,7 +334,7 @@ def test_shift_report_confirmation_binds_source_and_replacement_keeps_chain(monk
     assert history[1]["data"]["source_hash"] == "old-hash"
     assert history[1]["actor"] == "站长甲"
     assert history[-1]["source_id"] == second["import_id"]
-    assert history[2]["data"]["file_hash"] == "old-hash"
+    assert history[2]["data"]['before']["file_hash"] == "old-hash"
 
 
 def _activate_station(station: str) -> dict:
@@ -331,7 +394,8 @@ def test_payment_review_requires_valid_amounts_or_explicit_no_change():
         # “无需修改，按系统值”单独确认也有效（预览待补录卡片的确认按钮走这条路）
         confirmed = client.put(
             "/api/business-days/2026-06-25/supplements/payment_review",
-            json={"data": {"confirmed_without_changes": True}, "recorded_by": "财务"},
+            json={"data": {"confirmed_without_changes": True}, "recorded_by": "财务",
+                  "expected_revision":valid.json()['supplement']['revision'], "reason":"核对后确认无需修改"},
         )
         assert confirmed.status_code == 200
         assert confirmed.json()["supplement"]["data"]["confirmed_without_changes"] is True
@@ -393,13 +457,13 @@ def test_shift_report_api_import_list_confirm_and_delete():
         order_volume = day.json()["summary"]["total_volume_liters"]
         assert shift_report["comparison"]["delta_liters"] == pytest.approx(round(17124.09 - order_volume, 2))
 
-        confirmed = client.post("/api/business-days/2026-06-25/confirm-shift-report", json={"confirmed_by": "李四"})
+        confirmed = client.post("/api/business-days/2026-06-25/confirm-shift-report", json={"confirmed_by": "李四", "expected_revision":1,"reason":"合成班报确认"})
         assert confirmed.status_code == 200
         assert confirmed.json()["business_day_status"] == "confirmed"
         assert confirmed.json()["confirmed_by"] == "李四"
         assert client.get("/api/business-days/2026-06-25").json()["business_day_status"] == "confirmed"
 
-        deleted = client.delete(f"/api/imports/{imported['import_id']}")
+        deleted = delete_import(client, imported['import_id'])
         assert deleted.status_code == 200
         assert deleted.json()["kind"] == "shift_report"
         remaining = client.get("/api/imports").json()["batches"]
@@ -435,7 +499,7 @@ def test_order_deletion_keeps_shift_only_day_manageable_until_shift_is_deleted()
             if batch["kind"] == "order"
         )
 
-        deleted_order = client.delete(f"/api/imports/{order_batch['id']}")
+        deleted_order = delete_import(client, order_batch['id'])
         assert deleted_order.status_code == 200
 
         history = client.get("/api/business-day-history").json()["days"]
@@ -449,7 +513,7 @@ def test_order_deletion_keeps_shift_only_day_manageable_until_shift_is_deleted()
         assert detail.json()["summary"] is None
         assert [source["kind"] for source in detail.json()["source_batches"]] == ["shift_report"]
 
-        deleted_shift = client.delete(f"/api/imports/{shift_id}")
+        deleted_shift = delete_import(client, shift_id)
         assert deleted_shift.status_code == 200
         assert "2026-06-25" not in {
             day["business_date"] for day in client.get("/api/business-day-history").json()["days"]
@@ -486,7 +550,7 @@ def test_confirm_shift_report_without_report_returns_409():
     station = f"班报空-{uuid4().hex[:8]}"
     original = _activate_station(station)
     try:
-        response = client.post("/api/business-days/2026-06-25/confirm-shift-report", json={})
+        response = client.post("/api/business-days/2026-06-25/confirm-shift-report", json={"expected_revision":0,"reason":"合成缺班报验证"})
         assert response.status_code == 409
     finally:
         StationSettingsService().save(original)
@@ -516,7 +580,7 @@ def test_formal_report_generation_after_shift_report_confirm():
         blocked = client.post("/api/reports/generate", json={"business_date": "2026-06-25", "mode": "formal"})
         assert blocked.status_code == 409
 
-        confirmed = client.post(f"/api/business-days/2026-06-25/confirm-shift-report", json={"confirmed_by": "站长"})
+        confirmed = client.post(f"/api/business-days/2026-06-25/confirm-shift-report", json={"confirmed_by": "站长", "expected_revision":1,"reason":"合成班报确认"})
         assert confirmed.status_code == 200
 
         non_oil = client.put(
@@ -525,45 +589,28 @@ def test_formal_report_generation_after_shift_report_confirm():
         )
         assert non_oil.status_code == 200
 
-        # 班报确认后，现金·富友未对账只做风险提醒，不再阻止生成；
-        # 非油品人工补录仍应进入正式报表。
-        generated_with_warning = client.post("/api/reports/generate", json={"business_date": "2026-06-25", "mode": "formal"})
-        assert generated_with_warning.status_code == 200
-        assert "按系统参考值生成" in generated_with_warning.json()["warnings"][0]
-        assert "非油品销售的人工补录已照常采用" in generated_with_warning.json()["warnings"][0]
-
-        from openpyxl import load_workbook
-
-        warning_files = {item["type"]: item["path"] for item in generated_with_warning.json()["files"]}
-        warning_payment = load_workbook(warning_files["payment_detail"], data_only=True)["收款明细"]
-        assert warning_payment["D18"].value == 891.70
-        assert "现金·富友未对账，按系统参考值" in warning_payment["K9"].value
-
-        reviewed = client.put(
-            "/api/business-days/2026-06-25/supplements/payment_review",
-            json={"data": {"confirmed_without_changes": True}, "recorded_by": "财务"},
-        )
+        # R3: old supplements and a confirmed imported report cannot manufacture
+        # the separately confirmed pump, tier and settlement facts.
+        reviewed = client.put('/api/business-days/2026-06-25/supplements/payment_review',
+            json={'data':{'confirmed_without_changes':True},'recorded_by':'财务'})
         assert reviewed.status_code == 200
-
-        generated = client.post("/api/reports/generate", json={"business_date": "2026-06-25", "mode": "formal"})
+        blocked = client.post('/api/reports/generate', json={'business_date':'2026-06-25','mode':'formal'})
+        assert blocked.status_code == 409
+        ready = client.get('/api/business-days/2026-06-25/report-readiness').json()
+        assert not ready['financial_inputs_complete']
+        assert 'financial_facts_unconfirmed' in {item['code'] for item in ready['missing_items']}
+        generated = client.post('/api/reports/generate', json={'business_date':'2026-06-25','mode':'preview'})
         assert generated.status_code == 200
-
-        files = {item["type"]: item["path"] for item in generated.json()["files"]}
-        shift = load_workbook(files["shift_handover"])["油交接班表"]
-        assert [shift.cell(6, col).value for col in range(1, 7)] == ["92#", 1, 7.93, 191707.65, 192014.43, 306.78]
-        detail = load_workbook(files["sales_daily"])["快报明细"]
-        # 快报明细按订单“本次优惠价”自动归档为 油品×单价档位
-        assert detail["A3"].value == "项目"
-        assert detail["A4"].value == "92#"
-        assert detail["B4"].value == 5.93
-        assert detail["I4"].value == "订单明细·相近单价归并（≤0.02元）"
-        sales = load_workbook(files["sales_daily"])["销售快报"]
-        assert sales["B23"].value == 17124.09
+        from openpyxl import load_workbook
+        files = {item['type']:item['path'] for item in generated.json()['files']}
+        detail = load_workbook(files['sales_daily'])['快报明细']
+        assert detail['C4'].value is None
+        assert load_workbook(files['sales_daily'])['订单价档参考']['C4'].value is not None
 
         before_delete = client.get("/api/business-days/2026-06-25").json()
         assert before_delete["latest_report"]["needs_regeneration"] is False
 
-        deleted = client.delete(f"/api/imports/{import_id}")
+        deleted = delete_import(client, import_id)
         assert deleted.status_code == 200
         assert deleted.json()["reports_invalidated"] >= 1
 
@@ -604,20 +651,12 @@ def test_order_only_report_requires_explicit_skip_and_is_invalidated_by_later_sh
         assert skipped.status_code == 200
         assert skipped.json()["shift_report_mode"] == "skipped"
 
-        # 仅订单出报时，对账未完成同样只提醒、不阻止生成。
-        generated_with_warning = client.post("/api/reports/generate", json={"business_date": "2026-06-25", "mode": "formal"})
-        assert generated_with_warning.status_code == 200
-        assert generated_with_warning.json()["warnings"]
-
-        reviewed = client.put(
-            "/api/business-days/2026-06-25/supplements/payment_review",
-            json={"data": {"confirmed_without_changes": True}, "recorded_by": "财务"},
-        )
-        assert reviewed.status_code == 200
-
-        generated = client.post("/api/reports/generate", json={"business_date": "2026-06-25", "mode": "formal"})
+        # Skipping import does not grant permission for order-only formal finance.
+        blocked = client.post('/api/reports/generate',json={'business_date':'2026-06-25','mode':'formal'})
+        assert blocked.status_code == 409
+        generated = client.post('/api/reports/generate',json={'business_date':'2026-06-25','mode':'preview'})
         assert generated.status_code == 200
-        assert generated.json()["report_basis"] == "orders_only"
+        assert generated.json()['report_basis'] == 'orders_only'
 
         before_shift = client.get("/api/business-days/2026-06-25").json()
         assert before_shift["shift_report_mode"] == "skipped"
@@ -693,19 +732,12 @@ def test_system_shift_report_satisfies_handover_requirements_and_report_values()
         from openpyxl import load_workbook
 
         files = {item["type"]: item["path"] for item in generated.json()["files"]}
-        payment = load_workbook(files["payment_detail"], data_only=True)["收款明细"]
-        assert payment["H9"].value == 0
-        assert payment["I9"].value == 138343.4
-        assert payment["J9"].value == "待录入"
-        assert "现金·富友按人工对账值" in payment["K9"].value
-        # 拆分表现金/富友按人工对账值
-        assert payment["B16"].value == 1097.0
-        assert payment["D16"].value == 640.37
-        # 已完成对账：待补录区不再列出现金·富友，但实体罐库存仍需现场录入
-        pending_header = next(row for row in range(1, payment.max_row + 1) if payment.cell(row, 1).value == "待补录数据")
-        pending_labels = [payment.cell(row, 1).value for row in range(pending_header + 2, payment.max_row + 1)]
-        assert "现金·富友对账" not in pending_labels
-        assert "油罐库存" in pending_labels
+        payment = load_workbook(files['payment_detail'],data_only=True)['收款明细']
+        headers = {payment.cell(3,col).value:col for col in range(1,payment.max_column+1)}
+        assert payment.cell(4,headers['实收金额']).value is None
+        assert payment.cell(4,headers['应收金额']).value is None
+        assert client.get('/api/business-days/2026-06-25/financial-facts').json()['data'] is None
+        assert not client.get('/api/business-days/2026-06-25/report-readiness').json()['financial_inputs_complete']
     finally:
         StationSettingsService().save(original)
         OperationLogService().add("station_settings_saved", "站点配置已保存")
@@ -735,64 +767,25 @@ def test_report_preview_sales_and_handover_models_match_generated_reports():
         payload = preview.json()
         sales = payload["sales"]
         handover = payload["handover"]
-        # 三类报表模型齐备；油罐行来自站点实体罐配置
-        assert [block for block in sales if block.endswith("_block")] == ["summary_block", "comparison_block", "price_block"]
-        assert sales["summary_cards"][0]["label"] == "订单销量"
-        assert sales["volume_caliber"]["primary_label"] == "订单销量"
-        assert sales["volume_caliber"]["meter_available"] is True
-        assert sales["volume_caliber"]["meter_gross"] == 17124.09
-        assert sales["volume_caliber"]["meter_net"] == 17124.09
-        assert sales["volume_caliber"]["net_delta"] == round(
-            17124.09 - sales["volume_caliber"]["primary_value"], 2
-        )
-        assert "不改写订单销量" in sales["volume_caliber"]["note"]
-        assert [block for block in handover if block.endswith("_block")] == ["gun_block", "classified_block", "tank_block"]
-        assert len(handover["gun_block"]["rows"]) == 22
-        assert {row[1]["value"] for row in handover["gun_block"]["rows"]} == set(range(1, 23))
-        assert handover["meta"]["gun_count"] == 22
-        # 分类行是单价档，不是油枪；未确认时按订单推导预填全部价档，客户逐行核对修订，
-        # 不再从三行空白骨架逐行新增。
-        assert len(handover["classified_block"]["rows"]) == 14
-        assert handover["classified_block"]["rows"][0][1]["value"] is not None
-        assert handover["classified_block"]["rows"][0][0]["editable"] is True
-        assert handover["classified_caliber"]["input_required"] is True
-        assert handover["classified_caliber"]["suggested_row_count"] == 14
-        assert len(handover["tank_block"]["rows"]) == 4
-        assert all(cell["editable"] for row in handover["tank_block"]["rows"] for cell in row if cell["key"])
-
-        generated = client.post("/api/reports/generate", json={"business_date": "2026-06-25", "mode": "preview"})
+        assert {'summary_block','comparison_block','price_block','financial_block','order_price_reference_block'} <= set(sales)
+        assert sales['summary_cards'][0]['label'] == '泵码净销量'
+        assert sales['volume_caliber']['primary_value'] is None
+        assert sales['price_block']['rows'] == []
+        assert sales['order_price_reference_block']['rows']
+        assert handover['classified_caliber'] is None
+        assert handover['classified_block']['rows'] == []
+        assert len(handover['gun_block']['rows']) == 22
+        assert len(handover['tank_block']['rows']) == 4
+        generated = client.post('/api/reports/generate', json={'business_date':'2026-06-25','mode':'preview'})
         assert generated.status_code == 200
         from openpyxl import load_workbook
-
-        files = {item["type"]: item["path"] for item in generated.json()["files"]}
-        sales_sheet = load_workbook(files["sales_daily"], data_only=True)["销售快报"]
-        for index, row in enumerate(sales["summary_block"]["rows"]):
-            excel_row = 9 + index
-            assert row[0]["value"] == sales_sheet.cell(excel_row, 1).value
-            assert row[1]["value"] == sales_sheet.cell(excel_row, 2).value
-
-        handover_sheet = load_workbook(files["shift_handover"], data_only=True)["油交接班表"]
-        tank_header_row = next(
-            row for row in range(1, handover_sheet.max_row + 1)
-            if handover_sheet.cell(row, 1).value == "现场实体油罐库存（罐号与品种以站点设置为准）"
-        ) + 1
-        reference_row = next(
-            (row for row in range(tank_header_row, handover_sheet.max_row + 1)
-             if str(handover_sheet.cell(row, 1).value or "").startswith("班报库存参考")),
-            handover_sheet.max_row + 1,
-        )
-        excel_tanks = {
-            (handover_sheet.cell(row, 1).value, handover_sheet.cell(row, 2).value): row
-            for row in range(tank_header_row + 1, reference_row)
-            if handover_sheet.cell(row, 2).value in ("92#", "95#", "0#", "柴油")
-            and handover_sheet.cell(row, 1).value not in (None, "品种合计")
-        }
-        assert len(excel_tanks) == 4
-        for row in handover["tank_block"]["rows"]:
-            key = (row[0]["value"], row[1]["value"])
-            excel_row = excel_tanks[key]
-            assert row[4]["value"] == handover_sheet.cell(excel_row, 5).value  # 接班净油升数
-            assert row[8]["value"] == handover_sheet.cell(excel_row, 9).value  # 交班净油升数
+        files = {item['type']:item['path'] for item in generated.json()['files']}
+        sales_book=load_workbook(files['sales_daily'],data_only=True)
+        handover_book=load_workbook(files['shift_handover'],data_only=True)
+        for key,name in [('summary_block','销售快报'),('price_block','快报明细'),('order_price_reference_block','订单价档参考')]:
+            _assert_confirmed_block_export(sales[key],sales_book[name])
+        for key,name in [('classified_block','确认交接班结算'),('gun_block','油枪核对参考'),('tank_block','实体罐核对参考')]:
+            _assert_confirmed_block_export(handover[key],handover_book[name])
     finally:
         StationSettingsService().save(original)
         OperationLogService().add("station_settings_saved", "站点配置已保存")
@@ -828,32 +821,15 @@ def test_report_preview_model_matches_generated_payment_report():
         assert payload["business_date"] == "2026-06-25"
         assert payload["station_name"] == station
         payment_model = payload["payment"]
-        fuel_summary = payment_model["summary_block"]["rows"][0]
-        editable = {cell["key"]: cell for cell in fuel_summary if cell["key"]}
-        assert editable["shift_cash"]["editable"] is True
-        split = {cell["key"]: cell for cell in payment_model["split_block"]["rows"][0] if cell["key"]}
-        assert split["split.油品销售.现金"]["value"] == 1097.0
-        assert split["split.油品销售.富友收款"]["value"] == 640.37
-
-        generated = client.post("/api/reports/generate", json={"business_date": "2026-06-25", "mode": "preview"})
+        assert all(not cell['editable'] for row in payment_model['customer_block']['rows'] for cell in row)
+        assert payment_model['customer_block']['rows'][0][payment_model['customer_block']['headers'].index('实收金额')]['value'] is None
+        generated=client.post('/api/reports/generate',json={'business_date':'2026-06-25','mode':'preview'})
         assert generated.status_code == 200
         from openpyxl import load_workbook
-
-        files = {item["type"]: item["path"] for item in generated.json()["files"]}
-        sheet = load_workbook(files["payment_detail"], data_only=True)["收款明细"]
-        assert fuel_summary[4]["value"] == sheet["E9"].value
-        assert fuel_summary[5]["value"] == sheet["F9"].value
-        assert split["split.油品销售.现金"]["value"] == sheet["B16"].value
-        assert split["split.油品销售.富友收款"]["value"] == sheet["D16"].value
-        # 拆分表合计行：每个渠道列求和，预览模型与 Excel 一致
-        split_total = payment_model["split_block"]["total_row"]
-        assert split_total[0]["value"] == "合计"
-        assert sheet["A19"].value == "合计"
-        assert split_total[1]["value"] == sheet["B19"].value
-        assert split_total[3]["value"] == sheet["D19"].value
-        assert split_total[1]["value"] == round(
-            sum(row[1]["value"] for row in payment_model["split_block"]["rows"]), 2
-        )
+        files={item['type']:item['path'] for item in generated.json()['files']}
+        book=load_workbook(files['payment_detail'],data_only=True)
+        for key,name in [('customer_block','收款明细'),('summary_block','结算分类'),('split_block','渠道拆分')]:
+            _assert_confirmed_block_export(payment_model[key],book[name])
     finally:
         StationSettingsService().save(original)
         OperationLogService().add("station_settings_saved", "站点配置已保存")
@@ -900,25 +876,17 @@ def test_return_oil_supplement_deducts_net_volume_in_generated_report():
         from openpyxl import load_workbook
 
         files = {item["type"]: item["path"] for item in generated.json()["files"]}
-        sales = load_workbook(files["sales_daily"])["销售快报"]
-        shift = load_workbook(files["shift_handover"])["油交接班表"]
-        signature_row = next(row for row in range(1, shift.max_row + 1) if shift.cell(row, 1).value == "交班班长")
-        assert shift.cell(signature_row, 2).value == "王班长"
-        assert shift.cell(signature_row, 8).value == "李记账"
-        assert shift.cell(signature_row, 4).value == "待签字"
-        assert shift.cell(signature_row, 6).value == "待签字"
-        # 按油品补录的回罐映射到该油品第一把枪，净销量 = 毛走字 - 回罐补录
-        assert sales["A21"].value == "92#"
-        assert sales["B21"].value == 10761.97
-        assert sales["C21"].value == 10
-        assert sales["D21"].value == 10751.97
-        assert sales["A22"].value == "95#"
-        assert sales["C22"].value == 5
-        assert sales["D22"].value == round(sales["B22"].value - 5, 2)
-        assert sales["B23"].value == 17124.09
-        assert sales["C23"].value == 15
-        assert sales["D23"].value == 17109.09
-        assert sales["H21"].value == "净销量=原始班报毛走字-回罐修订；来源：按油品回罐补录"
+        # A legacy return-oil supplement stays a source reference. It does not
+        # implicitly confirm the new financial pump/return document.
+        facts=client.get('/api/business-days/2026-06-25/financial-facts').json()
+        assert facts['data'] is None
+        assert facts['settlement']['metrics']['net_liters']['value'] is None
+        shift=load_workbook(files['shift_handover'])['油交接班表']
+        assert shift['A44'].value == '交班班长：王班长'
+        assert shift['I44'].value == '记账员：李记账'
+        assert shift['D44'].value == '接班班长：'
+        assert shift['G44'].value == '收银员：'
+        assert load_workbook(files['sales_daily'])['销售快报']['B4'].value is None
     finally:
         StationSettingsService().save(original)
         OperationLogService().add("station_settings_saved", "站点配置已保存")
@@ -959,33 +927,19 @@ def test_customer_classified_caliber_drives_preview_and_excel():
 
         preview = client.get("/api/business-days/2026-06-25/report-preview").json()
         handover = preview["handover"]
-        caliber = handover["classified_caliber"]
-        assert caliber["status"] == "confirmed"
-        assert caliber["returned"] == 1007.53
-        assert caliber["net_volume"] == 1585.91
-        assert caliber["walk_volume"] == 2593.44
-        first = handover["classified_block"]["rows"][0]
-        assert first[2]["value"] == 1507.88  # 总走字数=回罐+净销量（旧格式保存值，读取口径不变）
-        assert first[2]["editable"] is True
-        assert first[2]["key"] == "classified.0.walk_volume"
-        assert first[4]["value"] == 800.35
-        assert first[4]["editable"] is False  # 净销量=总走字数-回罐，只读派生
-        assert first[4]["key"] is None
-        assert first[10]["value"] == 605.11  # 现金金额由升数×单价计算
-        assert first[0]["editable"] is True
-        requirements = {item["key"]: item for item in preview["supplement_requirements"]}
-        assert requirements["classified_sales"]["status"] == "saved"
-        assert requirements["return_oil"]["source_label"] == "分类收款明细"
-
-        generated = client.post("/api/reports/generate", json={"business_date": "2026-06-25", "mode": "preview"})
+        assert handover['classified_caliber'] is None
+        assert handover['classified_block']['rows'] == []
+        assert preview['sales']['price_block']['rows'] == []
+        references=preview['sales']['classified_price_reference_block']['rows']
+        assert references[0][2]['value'] == 800.35
+        assert references[0][2]['status'] == 'reference'
+        assert not references[0][2]['editable']
+        generated=client.post('/api/reports/generate',json={'business_date':'2026-06-25','mode':'preview'})
         assert generated.status_code == 200
         from openpyxl import load_workbook
-        handover_path = next(item["path"] for item in generated.json()["files"] if item["type"] == "shift_handover")
-        sheet = load_workbook(handover_path, data_only=True)["油交接班表"]
-        section_titles = [sheet.cell(row, 1).value for row in range(1, sheet.max_row + 1)]
-        assert "分类收款明细（客户口径已人工确认；金额=渠道升数×单价）" in section_titles
-        assert "订单推导分类（只读参考，不等于客户手工表）" not in section_titles
-        assert not any(str(title or "").startswith("班报库存参考") for title in section_titles)
+        files={item['type']:item['path'] for item in generated.json()['files']}
+        _assert_confirmed_block_export(preview['sales']['classified_price_reference_block'],load_workbook(files['sales_daily'])['分类资料参考'])
+        assert not client.get('/api/business-days/2026-06-25/report-readiness').json()['can_generate']
     finally:
         StationSettingsService().save(original)
         OperationLogService().add("station_settings_saved", "站点配置已保存")

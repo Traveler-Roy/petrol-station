@@ -58,7 +58,8 @@ def _registered_paths(snapshot_db: Path) -> list[str]:
         }
         for table, query in queries.items():
             if table in tables:
-                paths.update(str(row[0]) for row in connection.execute(query) if row[0])
+                # Windows database paths must match portable manifest separators.
+                paths.update(str(row[0]).replace("\\", "/") for row in connection.execute(query) if row[0])
         return sorted(paths)
     finally:
         connection.close()
@@ -81,13 +82,19 @@ def create_full_backup(destination_dir: Path | None = None, *, attempts: int = 3
             snapshot_db = staging / "runtime" / "data" / "petrol_station.db"
             snapshot_db.parent.mkdir(parents=True)
             _database_backup(snapshot_db)
-            for relative in _registered_paths(snapshot_db):
+            retained = {item.relative_to(root).as_posix()
+                        for directory in (paths.uploads_dir(), paths.reports_dir())
+                        for item in directory.rglob('*') if item.is_file()}
+            for relative in sorted(set(_registered_paths(snapshot_db)) | retained):
                 source = (root / relative).resolve()
                 if runtime_root not in source.parents or not source.is_file():
                     raise BackupError(f"登记文件缺失或越界，完整备份已中止：{relative}")
                 target = staging / relative
                 target.parent.mkdir(parents=True, exist_ok=True)
+                identity = _hash(source)
                 shutil.copy2(source, target)
+                if _hash(source) != identity or _hash(target) != identity:
+                    raise BackupError(f'备份期间来源文件发生变化：{relative}')
             after = _source_signature()
             if before != after:
                 last_error = "来源在备份期间发生变化，已丢弃不一致副本。"
@@ -200,7 +207,7 @@ def validate_full_backup(backup_dir: Path) -> dict:
         raise BackupError("完整备份格式不受支持。")
     listed: set[str] = set()
     for item in manifest.get("files", []):
-        relative = str(item.get("path") or "")
+        relative = str(item.get("path") or "").replace("\\", "/")
         path = (root / relative).resolve()
         if root not in path.parents or not path.is_file():
             raise BackupError(f"备份文件缺失或越界：{relative}")

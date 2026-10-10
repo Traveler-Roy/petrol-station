@@ -6,6 +6,7 @@ import pytest
 
 from petrol_station_app.customer_metrics_service import CustomerMetricsService
 from petrol_station_app.order_import_workflow_service import OrderImportWorkflowService
+from petrol_station_app.import_revision_repository import ImportRevisionRepository
 
 
 def _create_schema(database):
@@ -57,6 +58,11 @@ def _create_schema(database):
             action TEXT NOT NULL,
             detail TEXT NOT NULL,
             level TEXT NOT NULL
+        );
+        CREATE TABLE business_fact_revisions(
+            id INTEGER PRIMARY KEY, station_name TEXT, business_date TEXT, object_type TEXT,
+            object_key TEXT, revision INTEGER, action TEXT, source_id TEXT, payload_json TEXT,
+            actor TEXT, reason TEXT, created_at TEXT
         );
         """
     )
@@ -110,12 +116,18 @@ def _record_service(database, monkeypatch):
     return OrderImportWorkflowService(connect, lambda: "2026-09-15 12:00:00")
 
 
+def _revision(database):
+    with sqlite3.connect(database) as connection:
+        connection.row_factory = sqlite3.Row
+        return ImportRevisionRepository.revision(ImportRevisionRepository(connection).snapshot('import_1', '站点甲', 'order'))
+
+
 def test_order_import_workflow_service_deletes_batch_and_invalidates_reports_in_one_transaction(tmp_path, monkeypatch):
     database = tmp_path / "order-import-delete.db"
     _create_schema(database)
     _seed(database)
 
-    deleted = _service(database, monkeypatch).delete("import_1", "站点甲")
+    deleted = _service(database, monkeypatch).delete("import_1", "站点甲", expected_revision=_revision(database), reason='移除错误来源')
 
     assert deleted == {
         "batch_id": "import_1",
@@ -160,7 +172,7 @@ def test_order_import_delete_rolls_back_when_audit_logging_fails(tmp_path, monke
     connection.close()
 
     with pytest.raises(sqlite3.IntegrityError, match="injected operation-log failure"):
-        _service(database, monkeypatch).delete("import_1", "站点甲")
+        _service(database, monkeypatch).delete("import_1", "站点甲", expected_revision=_revision(database), reason='移除错误来源')
 
     connection = sqlite3.connect(database)
     counts = [

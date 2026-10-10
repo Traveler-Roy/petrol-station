@@ -5,3 +5,4 @@ export const historyState = reactive({ detailOpen: false, section: "", boundaryN
 historyState.historicalBusinessDayPayload = null;
 
 historyState.historyDetailRequestToken = 0;
+historyState.deletionReasonDrafts = {};

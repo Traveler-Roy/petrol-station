@@ -4,7 +4,8 @@ import json
 import sqlite3
 from typing import Any, Callable
 
-from .database import connect
+from .database import connect, begin_read
+from .import_revision_repository import ImportRevisionRepository
 from .file_utils import business_date_text
 
 
@@ -141,7 +142,11 @@ class OrderImportQueryService:
 
     def list_batches(self, station_name: str) -> list[dict[str, Any]]:
         with self.connection_factory() as connection:
+            if not connection.in_transaction:
+                begin_read(connection)
             batches, rows = OrderImportQueryRepository(connection).batches(station_name)
+            revisions = {str(row['id']): ImportRevisionRepository.revision(
+                ImportRevisionRepository(connection).snapshot(str(row['id']), station_name, 'order')) for row in batches}
         grouped: dict[str, dict[str, Any]] = {}
         for row in rows:
             batch = grouped.setdefault(
@@ -160,6 +165,7 @@ class OrderImportQueryService:
             result.append(
                 {
                     "id": str(row["id"]),
+                    "revision": revisions[str(row['id'])],
                     "filename": str(row["filename"]),
                     "created_at": str(row["created_at"]),
                     "business_dates": sorted(aggregate["business_dates"]),
@@ -170,9 +176,14 @@ class OrderImportQueryService:
 
     def source_batches(self, business_date: str, station_name: str) -> list[dict[str, Any]]:
         with self.connection_factory() as connection:
+            if not connection.in_transaction:
+                begin_read(connection)
             rows, shift_rows = OrderImportQueryRepository(connection).source_batches(
                 station_name, business_date_text(business_date)
             )
+            revisions = {str(row['id']): ImportRevisionRepository.revision(
+                ImportRevisionRepository(connection).snapshot(str(row['id']), station_name, kind))
+                for kind, sources in [('order', rows), ('shift_report', shift_rows)] for row in sources}
         grouped: dict[str, dict[str, Any]] = {}
         for row in rows:
             batch = grouped.setdefault(
@@ -180,6 +191,7 @@ class OrderImportQueryService:
                 {
                     "kind": "order",
                     "id": str(row["id"]),
+                    "revision": revisions[str(row['id'])],
                     "filename": str(row["filename"]),
                     "created_at": str(row["created_at"]),
                     "order_counts": {"fuel": 0, "recharge": 0, "store": 0},
@@ -199,6 +211,7 @@ class OrderImportQueryService:
                 {
                     "kind": "shift_report",
                     "id": str(row["id"]),
+                    "revision": revisions[str(row['id'])],
                     "filename": str(row["filename"]),
                     "created_at": str(row["created_at"]),
                     "shift_date": str(row["shift_date"]),

@@ -11,8 +11,16 @@ from petrol_station_app.order_import_query_service import OrderImportQueryServic
 from petrol_station_app.order_import_workflow_service import OrderConflictError, OrderImportWorkflowService
 from petrol_station_app.order_record_query_service import OrderRecordQueryService
 from petrol_station_app.shift_workflow_service import ShiftWorkflowService
+from import_mutations import deletion_args
 
 DEFAULT_STATION = "盈曦建北加油站"
+
+
+@pytest.fixture(autouse=True)
+def _recent_source_fixtures(monkeypatch):
+    from datetime import date
+    from petrol_station_app.business_date_policy import BusinessDatePolicy
+    monkeypatch.setattr(BusinessDatePolicy, '__init__', lambda self, today=None: setattr(self, 'today', today or (lambda: date(2026,6,29))))
 
 
 def _workbook(fuel_no: str = "F-1", recharge_no: str = "R-1", store_no: str = "S-1") -> OrderWorkbook:
@@ -60,7 +68,8 @@ def test_delete_import_batch_removes_orders_updates_days_and_logs_warning(monkey
         DEFAULT_STATION,
     )
 
-    result = OrderImportWorkflowService().delete(second[0]["import_batch_id"], DEFAULT_STATION)
+    result = OrderImportWorkflowService().delete(second[0]["import_batch_id"], DEFAULT_STATION,
+        **deletion_args(second[0]['import_batch_id'],DEFAULT_STATION))
 
     assert result is not None
     assert result["filename"] == "second.xlsx"
@@ -75,7 +84,8 @@ def test_delete_import_batch_removes_orders_updates_days_and_logs_warning(monkey
     assert deletion["level"] == "warning"
     assert "second.xlsx" in deletion["detail"]
 
-    OrderImportWorkflowService().delete(first[0]["import_batch_id"], DEFAULT_STATION)
+    OrderImportWorkflowService().delete(first[0]["import_batch_id"], DEFAULT_STATION,
+        **deletion_args(first[0]['import_batch_id'],DEFAULT_STATION))
     assert BusinessDayQueryService().days_with_orders(DEFAULT_STATION, 120) == []
     assert OrderImportWorkflowService().delete(first[0]["import_batch_id"], DEFAULT_STATION) is None
 
@@ -83,7 +93,7 @@ def test_delete_import_batch_removes_orders_updates_days_and_logs_warning(monkey
 def test_business_day_data_flags_marks_days_with_shift_sessions(monkeypatch, tmp_path):
     monkeypatch.setattr(paths, "runtime_dir", lambda: Path(tmp_path) / "runtime")
     OrderImportWorkflowService().record("first.xlsx", "hash-a", Path(tmp_path) / "first.xlsx", {"2026-06-25": _workbook()}, DEFAULT_STATION)
-    ShiftWorkflowService().save_draft("2026-06-25", {"gun_rows": [], "tank_rows": []}, DEFAULT_STATION, None)
+    ShiftWorkflowService().save_draft("2026-06-25", {"gun_rows": [], "tank_rows": []}, DEFAULT_STATION, 0)
 
     flags = BusinessDayQueryService().data_flags(DEFAULT_STATION, ["2026-06-25", "2026-06-27"])
 
@@ -110,7 +120,8 @@ def test_delete_import_batch_keeps_earlier_batch_orders_for_duplicate_order_numb
     assert second[0]["inserted_orders"] == 2
     assert second[0]["duplicate_orders"] == 2
 
-    result = OrderImportWorkflowService().delete(second[0]["import_batch_id"], DEFAULT_STATION)
+    result = OrderImportWorkflowService().delete(second[0]["import_batch_id"], DEFAULT_STATION,
+        **deletion_args(second[0]['import_batch_id'],DEFAULT_STATION))
 
     assert result is not None
     assert result["deleted_orders"] == 2

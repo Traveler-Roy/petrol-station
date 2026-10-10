@@ -114,10 +114,11 @@ class BusinessDayQueryService:
     def state(self, station_name: str, business_date: str) -> dict[str, str]:
         with self.connection_factory() as connection:
             row = BusinessDayQueryRepository(connection).state(station_name, business_date_text(business_date))
+            permissions = BusinessDatePolicy().permissions(business_date_text(business_date), connection=connection)
         return {
             "status": str(row["status"]) if row else "open",
             "shift_report_mode": str(row["shift_report_mode"]) if row else "pending",
-            "mutation_permissions": BusinessDatePolicy().permissions(business_date_text(business_date)),
+            "mutation_permissions": permissions,
         }
 
     def days_with_orders(self, station_name: str, limit: int) -> list[dict[str, Any]]:

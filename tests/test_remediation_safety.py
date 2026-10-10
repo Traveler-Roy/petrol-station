@@ -36,11 +36,12 @@ def test_rebuild_uses_request_station(stations, monkeypatch):
     calls = []
     from petrol_station_app.business_day_workflow_service import BusinessDayWorkflowService
     monkeypatch.setattr(BusinessDayWorkflowService, "rebuild_order_business_days",
-                        lambda self, name, boundary: calls.append((name, boundary)) or {})
+                        lambda self, name, boundary, **kwargs: calls.append((name, boundary, kwargs)) or {})
     with TestClient(app) as client:
-        response = client.post("/api/settings/rebuild-order-business-days", headers=headers(), json={"confirm": True})
+        response = client.post("/api/settings/rebuild-order-business-days", headers=headers(), json={"confirm": True,
+            'expected_revision': 'a' * 64, 'reason': '隔离站重算'})
     assert response.status_code == 200
-    assert calls == [("甲", "08:00")]
+    assert calls == [("甲", "08:00", {'expected_revision': 'a' * 64, 'reason': '隔离站重算'})]
 
 
 @pytest.mark.parametrize("value", ["../2026-09-27", "/tmp/2026-09-27", "2026-02-30", "2026-9-1", "2026-09-27/../../escape", "", "C:\\temp\\2026-09-27"])

@@ -17,6 +17,14 @@ from petrol_station_app.manual_supplement_service import (
 DEFAULT_STATION = "盈曦建北加油站"
 
 
+@pytest.fixture(autouse=True)
+def recent_supplement_fixtures(monkeypatch):
+    from datetime import date
+    from petrol_station_app.business_date_policy import BusinessDatePolicy
+    monkeypatch.setattr(BusinessDatePolicy, '__init__', lambda self, today=None: setattr(
+        self, 'today', today or (lambda: date(2026, 6, 25))))
+
+
 def test_manual_supplements_are_saved_by_business_day_and_category(monkeypatch, tmp_path):
     monkeypatch.setattr(paths, "runtime_dir", lambda: Path(tmp_path) / "runtime")
 

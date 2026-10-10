@@ -49,6 +49,9 @@ def _create_schema(database):
             completed_at TEXT NOT NULL DEFAULT ''
         );
         CREATE TABLE report_files(id INTEGER PRIMARY KEY, batch_id INTEGER NOT NULL);
+        CREATE TABLE object_revisions(station_name TEXT NOT NULL, business_date TEXT NOT NULL,
+            object_key TEXT NOT NULL, revision INTEGER NOT NULL, updated_at TEXT NOT NULL DEFAULT '',
+            UNIQUE(station_name,business_date,object_key));
         CREATE TABLE business_fact_revisions(
             id INTEGER PRIMARY KEY,
             station_name TEXT NOT NULL,
@@ -102,12 +105,20 @@ def _seed_shift_report(database, station_name="站点甲"):
     connection.close()
 
 
+def deletion_args(database):
+    from petrol_station_app.import_revision_repository import ImportRevisionRepository
+    with sqlite3.connect(database) as connection:
+        connection.row_factory = sqlite3.Row
+        snapshot = ImportRevisionRepository(connection).snapshot('shiftreport_1','站点甲','shift_report')
+    return {'expected_revision':ImportRevisionRepository.revision(snapshot),'reason':'用户删除班报来源'}
+
+
 def test_shift_report_import_service_deletes_source_and_invalidates_reports_in_one_transaction(tmp_path):
     database = tmp_path / "shift-report-import.db"
     _create_schema(database)
     _seed_shift_report(database)
 
-    deleted = _service(database).delete("shiftreport_1", "站点甲")
+    deleted = _service(database).delete("shiftreport_1", "站点甲", **deletion_args(database))
 
     assert deleted == {
         "import_id": "shiftreport_1",
@@ -144,7 +155,7 @@ def test_shift_report_import_service_confirms_current_source_in_one_transaction(
     _create_schema(database)
     _seed_shift_report(database)
 
-    confirmed = _service(database).confirm("2026-09-15", "站长", "站点甲")
+    confirmed = _service(database).confirm("2026-09-15", "站长", "站点甲", reason='合成班报核对确认', expected_revision=0)
 
     assert confirmed["business_day_status"] == "confirmed"
     assert confirmed["confirmed_by"] == "站长"
@@ -179,7 +190,7 @@ def test_shift_report_delete_rolls_back_when_audit_logging_fails(tmp_path):
     connection.close()
 
     with pytest.raises(sqlite3.IntegrityError, match="injected operation-log failure"):
-        _service(database).delete("shiftreport_1", "站点甲")
+        _service(database).delete("shiftreport_1", "站点甲", **deletion_args(database))
 
     connection = sqlite3.connect(database)
     source_count = connection.execute("SELECT COUNT(*) FROM shift_report_imports").fetchone()[0]

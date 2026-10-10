@@ -18,6 +18,7 @@ from .report_models import build_handover_model, build_payment_model, build_sale
 from .report_calculations import number, payment_columns_from_orders, report_date
 from .financial_fact_service import FinancialFactService
 from .financial_snapshot_model import financial_snapshot_model
+from .confirmed_report_history import confirmed_sales_history
 
 
 def order_payment_reference(workbook: Any) -> dict:
@@ -215,7 +216,15 @@ def assemble_report_input(
     shift_input["business_date"] = business_date
     shift_input["report_mode"] = mode
     shift_input['confirmed_financial'] = FinancialFactService().view(station, business_date)
+    shift_input['financial_density'] = StationSettingsService().configuration_snapshot_for_station(station, business_date + ' 12:00:00')['settings'].get('density', {})
+    shift_input['confirmed_sales_history'] = confirmed_sales_history(station, business_date)
     shift_input['financial_snapshot'] = financial_snapshot_model(shift_input['confirmed_financial'])
+    from .reference_import_service import ReferenceImportService
+    from .file_utils import contained_path
+    from .paths import application_root
+    reference = ReferenceImportService().for_business_day(business_date, station).get("shift_handover")
+    if reference:
+        shift_input["handover_reference_path"] = str(contained_path(application_root(), reference["stored_path"]))
     return shift_input
 
 

@@ -70,13 +70,17 @@ class ShiftQueryService:
         object_key: str,
     ) -> dict[str, Any] | None:
         with self.connection_factory() as connection:
-            repository = ShiftQueryRepository(connection)
-            session = repository.session_for_business_day(station_name, business_date)
-            if not session:
-                return None
-            guns = repository.gun_rows(int(session["id"]))
-            tanks = repository.tank_rows(int(session["id"]))
-            revision = repository.object_revision(station_name, business_date, object_key)
+            return self.in_connection(connection, business_date, station_name, object_key)
+
+    @staticmethod
+    def in_connection(connection, business_date, station_name, object_key):
+        repository = ShiftQueryRepository(connection)
+        session = repository.session_for_business_day(station_name, business_date)
+        if not session:
+            return None
+        guns = repository.gun_rows(int(session["id"]))
+        tanks = repository.tank_rows(int(session["id"]))
+        revision = repository.object_revision(station_name, business_date, object_key)
         return {
             "business_date": business_date,
             "status": str(session["status"]),

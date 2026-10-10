@@ -13,7 +13,7 @@ from typing import Any
 
 from .analytics_query_service import AnalyticsQueryService
 from .business_days import split_order_workbook
-from .database import ensure_runtime_dirs, atomic_write_scope
+from .database import ensure_runtime_dirs, atomic_write_scope, connect, borrow_transaction
 from .diagnostics import log_order_import_diagnostics
 from .file_utils import safe_filename
 from .operation_log_repository import OperationLogService
@@ -31,10 +31,14 @@ from .parser import (
 )
 from .paths import uploads_dir
 from .manual_supplement_service import ManualSupplementService
-from .business_date_policy import BusinessDateImportPolicy, BusinessDateLockedError, BusinessDatePolicy, bind_initial_import, reset_initial_import
+from .business_date_policy import BusinessDateImportPolicy, BusinessDateLockedError, BusinessDatePolicy, BusinessDateFactsRepository, bind_initial_import, reset_initial_import
+from .financial_fact_service import FinancialFactService
+from .revision_service import RevisionService
+from .settlement_calculator import FinancialValidationError
 from .reference_import_service import ReferenceImportService
 from .references import parse_customer_reference
 from .shift_report_import_service import ShiftReportImportService
+from .shift_report_query_service import ShiftReportQueryService
 from .shift_report_parser import load_shift_report
 from .smart_import import (
     PreviewExpiredError,
@@ -92,6 +96,7 @@ class SmartImportWorkflowService:
                 "business_date_mismatch",
                 "invalid_rows",
                 "requires_row_exclusion",
+                'shift_replacement',
             )
         }
 
@@ -129,6 +134,9 @@ class SmartImportWorkflowService:
         finally:
             self._discard_staged_uploads(uploads)
         files = manifest["files"]
+        for item in files:
+            if item['kind']=='shift_report' and item['status']=='ready':
+                item['shift_replacement']=ShiftReportQueryService().replacement_for_business_day(item['business_dates'][0],station_name)
         order_dates = sorted(
             {
                 day
@@ -154,6 +162,11 @@ class SmartImportWorkflowService:
                 for day in item["business_dates"]
             }
         )
+        with connect() as connection:
+            facts = BusinessDateFactsRepository(connection)
+            historical_dates = sorted({day for item in files if item['kind'] in ('order','shift_report')
+                for day in item.get('business_dates',[]) if BusinessDatePolicy().permissions(day, connection=connection)['read_only_reason']=='outside_30_day_window'
+                and not facts.has_facts(station_name, day)})
         return {
             "preview_id": manifest["preview_id"],
             "station": station_name,
@@ -163,6 +176,8 @@ class SmartImportWorkflowService:
             "order_business_dates": order_dates,
             "shift_business_dates": shift_dates,
             "duplicate_shift_business_dates": duplicates,
+            "historical_initial_dates": historical_dates,
+            "settlement_channels": FinancialFactService().channels(station_name)['channels'] if historical_dates else [],
             "requires_date_acknowledgement": bool(
                 order_dates and shift_dates and set(order_dates) != set(shift_dates)
             ),
@@ -232,6 +247,11 @@ class SmartImportWorkflowService:
                     else:
                         affected_dates.update(item.get('business_dates') or [])
                 affected_dates.update(str(item.get('business_date')) for item in request.get('manual_supplements') or [])
+                # A staged document is tied to a selected file day, never a
+                # request-controlled exception for an unrelated historical day.
+                for entry in request.get('financial_facts') or []:
+                    if str(entry.get('business_date')) not in affected_dates:
+                        raise SmartImportWorkflowError('财务补录必须属于本批所选资料的业务日。',422)
                 initial_history_dates = BusinessDateImportPolicy().validate(connection, str(manifest['station']), affected_dates)
                 initial_token = bind_initial_import(connection, str(manifest["station"]), initial_history_dates)
                 result = self._commit_items(request, requested_station_name)
@@ -254,14 +274,68 @@ class SmartImportWorkflowService:
                 for entry in request.get('manual_supplements') or []:
                     if str(entry.get('business_date')) not in result['business_dates']:
                         raise SmartImportWorkflowError('整批补录必须属于本次导入业务日。', 422)
-                    BusinessDatePolicy().validate(affected_dates - set(initial_history_dates))
+                    BusinessDatePolicy().validate(affected_dates - set(initial_history_dates), connection=connection)
                     ManualSupplementService(require_active_station=True).save(
                         station, str(entry['business_date']), str(entry.get('category') or ''), entry.get('data'),
                         reason=str(entry.get('reason') or ''), expected_revision=entry.get('expected_revision'),
                     )
+                financial = FinancialFactService(lambda: borrow_transaction(connection))
+                seen_financial_dates = set()
+                for entry in request.get('financial_facts') or []:
+                    day = str(entry.get('business_date'))
+                    if day in seen_financial_dates:
+                        raise SmartImportWorkflowError('同一业务日只能确认一份财务事实。',422)
+                    seen_financial_dates.add(day)
+                    try:
+                        financial.save(station,day,entry.get('data'),entry.get('expected_revision'),entry.get('reason'))
+                    except FinancialValidationError as exc:
+                        if day not in initial_history_dates:
+                            raise
+                        raise SmartImportWorkflowError({'code':'historical_batch_incomplete',
+                            'message':'首次历史资料未补齐；数据缺失，无法进入下一步骤。',
+                            'business_date':day, 'missing_items':[{'code':'staged_financial_invalid', 'message':str(exc)}],
+                            'preview_id':preview_id},409) from exc
+                incomplete = [{**financial.readiness(station,day)} for day in initial_history_dates
+                    if not financial.readiness(station,day)['financial_inputs_complete']]
+                # Preserve the original shift evidence before historical dates
+                # become read-only at this transaction's publication.
+                historical_sources = BusinessDateFactsRepository(connection)
+                missing_shifts = [day for day in initial_history_dates
+                    if not historical_sources.has_shift_report(station, day)]
+                for day in missing_shifts:
+                    matching = next((item for item in incomplete if item['business_date'] == day), None)
+                    if matching is None:
+                        matching = {'business_date': day, 'missing_items': []}
+                        incomplete.append(matching)
+                    matching['missing_items'].append({'code': 'original_shift_report_missing',
+                        'message': '缺少本业务日原综合班报，请与订单明细一起选择并整批保存。'})
+                confirmations = {}
+                for entry in request.get('shift_confirmations') or []:
+                    day = str(entry.get('business_date'))
+                    if day not in initial_history_dates or day in confirmations or type(entry.get('expected_revision')) is not int or entry['expected_revision'] != 0:
+                        raise SmartImportWorkflowError('历史班报确认只适用于本批首次历史日，初始修订须为0且每日一份。',422)
+                    confirmations[day] = entry
+                for day in initial_history_dates:
+                    if day not in confirmations and day not in missing_shifts:
+                        matching = next((item for item in incomplete if item['business_date'] == day), None)
+                        if matching is None:
+                            matching = {'business_date':day,'missing_items':[]}
+                            incomplete.append(matching)
+                        matching['missing_items'].append({'code':'original_shift_confirmation_missing',
+                            'message':'请在本批预览明确核对确认原综合班报并填写原因，保存后历史日只读。'})
+                if incomplete:
+                    raise SmartImportWorkflowError({'code':'historical_batch_incomplete',
+                        'message':'首次历史资料需同批补齐订单、原综合班报，并确认泵码、回罐、挂牌价档及收款后整体保存；数据缺失，无法进入下一步骤。',
+                        'days':incomplete,'preview_id':preview_id},409)
+                shifts = ShiftReportImportService(lambda: borrow_transaction(connection))
+                revisions = RevisionService(lambda: borrow_transaction(connection))
+                for day, entry in confirmations.items():
+                    shifts.confirm(day, str(entry.get('confirmed_by') or ''), station,
+                        expected_revision=revisions.object_revision_in_connection(connection,station,day,'shift_report_confirmation'),
+                        reason=str(entry.get('reason') or ''))
                 # Re-evaluate before publication: an existing date that became
                 # locked across midnight rolls back the entire batch.
-                BusinessDatePolicy().validate(affected_dates - set(initial_history_dates))
+                BusinessDatePolicy().validate(affected_dates - set(initial_history_dates), connection=connection)
         except BaseException as exc:
             # Only files created by this attempt are removed; the staged preview
             # and previously registered original source files are preserved.
@@ -322,6 +396,11 @@ class SmartImportWorkflowService:
             for item in manifest["files"]
             if choices.get(item["id"], {"selected": False}).get("selected", True)
         ]
+        for item in selected:
+            if item["status"] == "conflict":
+                raise SmartImportWorkflowError(
+                    "源文件存在未解决的订单冲突，请修正后重新预览。" + "；".join(item.get("messages", [])), 422
+                )
         resolved_order_dates: dict[str, str] = {}
         errors: dict[str, str] = {}
         for item in selected:
@@ -483,6 +562,7 @@ class SmartImportWorkflowService:
                         station_name,
                         replace_conflicts=bool(request.get("replace_order_conflicts")),
                         replacement_reason=str(request.get("replacement_reason") or ""),
+                        expected_replacement_revision=choice.get('expected_replacement_revision'),
                         excluded_rows=item.get("invalid_rows")
                         if item.get("requires_row_exclusion")
                         else None,
@@ -516,6 +596,8 @@ class SmartImportWorkflowService:
                         None,
                         station_name=station_name,
                         require_active_station=True,
+                        expected_replacement_revision=choice.get('expected_replacement_revision'),
+                        replacement_reason=str(choice.get('replacement_reason') or ''),
                     )
                     successful_shifts.add(str(result["business_date"]))
                     imported_dates.add(str(result["business_date"]))

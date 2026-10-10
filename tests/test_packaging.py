@@ -498,7 +498,7 @@ def test_desktop_launcher_server_ready_accepts_current_build(monkeypatch):
     import desktop_launcher
 
     response = _HealthResponse(
-        ('{"build_id": "%s"}' % desktop_launcher.BUILD_ID).encode("utf-8")
+        ('{"build_id": "%s", "data_instance_id": "%s"}' % (desktop_launcher.BUILD_ID, desktop_launcher.data_instance_id())).encode("utf-8")
     )
     monkeypatch.setattr(desktop_launcher, "urlopen", lambda *_args, **_kwargs: response)
 
@@ -541,7 +541,7 @@ def test_desktop_launcher_browser_waits_for_current_build(monkeypatch):
         [
             _HealthResponse(b'{"build_id": "old-build"}'),
             _HealthResponse(
-                ('{"build_id": "%s"}' % desktop_launcher.BUILD_ID).encode("utf-8")
+                ('{"build_id": "%s", "data_instance_id": "%s"}' % (desktop_launcher.BUILD_ID, desktop_launcher.data_instance_id())).encode("utf-8")
             ),
         ]
     )

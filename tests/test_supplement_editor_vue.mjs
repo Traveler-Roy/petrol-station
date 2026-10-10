@@ -1,3 +1,4 @@
+import { dateReadOnly, effectivePermissions } from '../frontend/history-protection.js';
 import assert from "node:assert/strict";
 import { readFileSync } from "./frontend-fixture-source.mjs";
 import test from "node:test";
@@ -60,7 +61,7 @@ function fixture({ reset = true } = {}) {
   };
   const decisions = [];
   const context = { window, document, AbortController, showToast: (type, text) => toasts.push(text) };
-  vm.createContext(context);
+  vm.createContext(Object.assign(context, { dateReadOnly, effectivePermissions }));
   vm.runInContext(source + "\nglobalThis.component = SupplementEditor; SupplementEditor.mounted.call(SupplementEditor.data());", context);
   component = context.component;
   const api = window.PetrolSupplementEditor;
@@ -525,6 +526,7 @@ test("failed station switch after discard refreshes the original supplement cont
     let stationSettings = { active_station: "甲站", stations: ["甲站", "乙站"] };
     let stationSettingsDirty = false;
     let stationSettingsSaving = false;
+    let rebuildBusinessDaysBusy = false;
     let stationSwitchInFlight = false;
     let stationSwitchTarget = "";
     let stationSwitchIntentEpoch = 0;

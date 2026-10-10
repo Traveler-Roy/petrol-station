@@ -32,7 +32,8 @@ class ReportBatchWorkflowService:
         return created_at if "." in created_at else f"{created_at}.999999"
 
     def record(
-        self, business_date: str, reports: dict[str, Path], station_name: str, report_basis: str
+        self, business_date: str, reports: dict[str, Path], station_name: str, report_basis: str,
+        *, report_mode: str = 'legacy_unverified'
     ) -> int:
         business_date = business_date_text(business_date)
         created_at = self.now()
@@ -57,6 +58,7 @@ class ReportBatchWorkflowService:
                 status="valid",
                 completed_at=created_at,
                 station_config_version_id=config_version_id,
+                report_mode=report_mode,
             )
             repository.add_files(
                 batch_id,
@@ -78,6 +80,7 @@ class ReportBatchWorkflowService:
         staging_dir: Path,
         expected_source_revision: int,
         station_config_version_id: int | None = None,
+        report_mode: str = 'legacy_unverified',
     ) -> int:
         """Create a generating batch for the configuration snapshot supplied by caller.
 
@@ -107,6 +110,7 @@ class ReportBatchWorkflowService:
                 status="generating",
                 completed_at="",
                 station_config_version_id=station_config_version_id,
+                report_mode=report_mode,
             )
 
     def invalidate_for_business_days(self, station_name: str, business_dates: list[str]) -> dict[str, int]:

@@ -1,0 +1,90 @@
+{
+  "schema_version": 3,
+  "line": "win-x64",
+  "build_id": "win-x64-20261010-38ee490",
+  "source_snapshot_commit": "38ee490119e9f42f2f6b62c18f06f0543ce82c47",
+  "source_snapshot_repository": "runtime/instance-followup-release/8de784a43835/source",
+  "source_export_content_manifest_sha256": "8de784a438358d4dc2295744a4a9fb1bf52900a4187ad3245ef26c2c406a667d",
+  "parent_workspace_head": "95559b8cb02ca8ca72dd066f9d7cbbc995c6dfad",
+  "source_bundle": {
+    "path": "deliverable/r3-instance-followup-20261010-38ee4901/R3-source-38ee4901.bundle",
+    "sha256": "40843df612a27ae24891af233fe46f4e79e25ace0352631a32d3a0b46b849289"
+  },
+  "artifact": {
+    "path": "deliverable/r3-instance-followup-20261010-38ee4901/PetrolStationApp.zip",
+    "bytes": 41195243,
+    "sha256": "6f9a449b2c3545d34ddcd5987e57e71ddba934b08e5878ad10e78dee0f138290",
+    "package_root": "PetrolStationApp",
+    "exe_name": "PetrolStationApp.exe",
+    "exe_sha256": "b61c76e2e309e808541c7ff15d4444b59b8e2aabfd741ca221cb0098bd91732a",
+    "python_dll": "python312.dll",
+    "runtime_dlls": [
+      "sqlite3.dll",
+      "vcruntime140.dll"
+    ]
+  },
+  "runtime_identity": {
+    "build_id": "win-x64-20261010-38ee490",
+    "source": "/api/health; new import/formal/download/restart",
+    "checked_at": "2026-10-09T16:16:43.615060+00:00",
+    "evidence": "/home/roy/petrol-station-clean/docs/releases/evidence/2026-10-10/instance-followup-38ee4901/win-x64-product-smoke.json"
+  },
+  "browser_acceptance": {
+    "evidence": "docs/releases/evidence/2026-10-10/instance-followup-38ee4901/win-x64-browser.json",
+    "browser": "Native Windows Chrome / Playwright",
+    "offline": "External frontend requests blocked; observed none",
+    "host": "Windows 11 10.0.26200"
+  },
+  "bundled_build_id": true,
+  "financial_rule_version": "pump-settlement-v2",
+  "database_schema": 17,
+  "dependency_files": {
+    "requirements.txt": "02cda5ee4f7359ee3597130a86537a0b0867dd38c05f41222314c81150d9d2f6",
+    "requirements-win7-x86.txt": "08ba24d9dc47e5118962bbe8562d0bc0e9d835ea785786c8f53f86316c69c5ef",
+    "package.json": "e267321b081d91f8f569e2b3530c7bde27fd11abd8de20fb04fced28d2f115d3",
+    "package-lock.json": "8a60a5b7cbbd77bb229a46b1b41abe7b6b4c85bb34a6cf3cab6901a74640ac40"
+  },
+  "static_files": [
+    "index.html",
+    "app.js",
+    "app.css",
+    "styles.css",
+    "THIRD_PARTY_LICENSES.txt"
+  ],
+  "recorded_build_environment": {
+    "host": "Windows11 10.0.26200",
+    "python": "3.12.10 x64",
+    "pyinstaller": "6.11.1",
+    "frontend": "Immutable committed export assets; content-hash verified"
+  },
+  "acceptance_status": {
+    "source": "pass; 997 passed, 1 skipped, 1 deselected, 1 warning in 1031.38s (0:17:11); 22 Node test files",
+    "product_on_build_host": "pass",
+    "customer_five_day": "needs_input_or_review",
+    "target_installation": "pending",
+    "physical_print": "pending",
+    "customer_signoff": "pending",
+    "actual_win7_compatibility": "not_applicable"
+  },
+  "notes": [
+    "All reviewed source repairs integrated into /home/roy/petrol-station-clean with precondition hashes and backups; uncommitted workspace changes preserved. This immutable snapshot was exported from the integrated main directory.",
+    "Build-host verification does not establish actual Windows10/Windows7 installation compatibility.",
+    "Launcher matched both version and canonical data-home identity. Two simultaneous same-version instances with overlapping port scans were verified before other isolated product tests."
+  ],
+  "installer": {
+    "path": "/home/roy/petrol-station-clean/deliverable/r3-instance-followup-20261010-38ee4901/PetrolStationApp-Setup-3.0.0-r3-test.9.exe",
+    "sha256": "4715625bfb5e66b89871f89573d64b51487bc2bbf1ee98e9aec3dcf2d52bb249",
+    "bytes": 31834439,
+    "version": "3.0.0-r3-test.9",
+    "script": "runtime/instance-followup-release/8de784a43835/R3-Installer.iss",
+    "script_sha256": "623488b5c79f79c0b756a8ed862d7b5adfc6d12bb45a30b70f0a25297bf8d3c2",
+    "installation_acceptance": "pending; built and hashed only"
+  },
+  "verification": {
+    "identity-verification": "docs/releases/evidence/2026-10-10/instance-followup-38ee4901/win-x64-identity-verification.json",
+    "instance-probe": "docs/releases/evidence/2026-10-10/instance-followup-38ee4901/win-x64-instance-probe.json",
+    "customer-followup": "docs/releases/evidence/2026-10-10/instance-followup-38ee4901/win-x64-customer-followup.json",
+    "history-protection": "docs/releases/evidence/2026-10-10/instance-followup-38ee4901/win-x64-history-protection.json",
+    "workbooks": "docs/releases/evidence/2026-10-10/instance-followup-38ee4901/workbook-verification.json"
+  }
+}

@@ -21,8 +21,8 @@ import { notify as showToast } from "../notifications.js";
 export const analyticsControllers = { overview: null, customers: null, detail: null };
 
 export const ANALYTICS_METRIC_LABELS = {
-  paid_amount: { label: "实收金额", unit: "元" },
-  fuel_paid_amount: { label: "油品实收", unit: "元" },
+  paid_amount: { label: "销售结算", unit: "元" },
+  fuel_paid_amount: { label: "油品销售结算", unit: "元" },
   fuel_order_count: { label: "油品订单数", unit: "单" },
   orders: { label: "订单数", unit: "单" },
   volume_liters: { label: "加油量", unit: "升" },
@@ -31,13 +31,13 @@ export const ANALYTICS_METRIC_LABELS = {
   fuel_gross_amount: { label: "挂牌金额", unit: "元" },
   discount_amount: { label: "优惠金额", unit: "元" },
   discount_rate: { label: "优惠率", unit: "" },
-  recharge_amount: { label: "充值金额", unit: "元" },
-  store_amount: { label: "便利店实收", unit: "元" },
+  recharge_amount: { label: "充值本金", unit: "元" },
+  store_amount: { label: "非油品销售结算", unit: "元" },
   repeat_customer_count: { label: "复购客户数", unit: "人" },
 };
 
 export const ANALYTICS_TREND_METRICS = {
-  paid_amount: { label: "实收金额", unit: "元" },
+  paid_amount: { label: "销售结算", unit: "元" },
   volume_liters: { label: "销量", unit: "升" },
   fuel_order_count: { label: "订单", unit: "笔" },
 };
@@ -50,7 +50,8 @@ export function analyticsMetricText(key, value) {
 }
 
 export function analyticsFactText(value, unit, compactMoney) {
-  const number = Number(value || 0);
+  if (value === null || value === undefined || value === "") return "—";
+  const number = Number(value);
   if (!Number.isFinite(number)) return "—";
   if (compactMoney && Math.abs(number) >= 10000) {
     return `${(number / 10000).toFixed(number >= 100000 ? 1 : 2).replace(/\.0+$/, "")} 万元`;
@@ -65,7 +66,7 @@ export function analyticsShortDate(value) {
 
 export function renderAnalyticsTrend(target, series, key) {
   if (!target) return;
-  const rows = Array.isArray(series) ? series : [];
+  const rows = (Array.isArray(series) ? series : []).filter(row => row[key] !== null && row[key] !== undefined && row[key] !== '' && Number.isFinite(Number(row[key])));
   const meta = ANALYTICS_TREND_METRICS[key] || ANALYTICS_TREND_METRICS.paid_amount;
   const values = rows.map((row) => Number(row[key] || 0));
   const maximum = Math.max(...values, 1);
@@ -134,6 +135,10 @@ export function analyticsCollapsedRankRows(rows, valueKey, expanded, limit) {
 export function renderAnalyticsDonut(target, rows, valueKey, unit, secondaryKey, secondaryUnit) {
   if (!target) return;
   const source = Array.isArray(rows) ? rows : [];
+  if (source.some(row => row[valueKey] === null || row[valueKey] === undefined || !Number.isFinite(Number(row[valueKey])))) {
+    PetrolAnalyticsDonut.render(target.id, { empty: true, emptyNote: '确认分项缺失，构成合计不完整。', unit, total: '—', slices: [], items: [] });
+    return;
+  }
   const total = source.reduce((sum, row) => sum + Number(row[valueKey] || 0), 0);
   const radius = 78;
   const circumference = 2 * Math.PI * radius;
@@ -159,12 +164,12 @@ export function renderAnalyticsDonut(target, rows, valueKey, unit, secondaryKey,
     slices,
     items: source.map((row, index) => {
       const value = Number(row[valueKey] || 0);
-      const secondaryText = secondaryKey ? ` · ${money.format(Number(row[secondaryKey] || 0))} ${secondaryUnit}` : "";
+      const secondaryText = secondaryKey ? ` · ${secondaryKey === "receivable_amount" ? "优惠前应收 " : ""}${analyticsFactText(row[secondaryKey], secondaryUnit, false)}` : "";
       return {
         key: `${index}-${row.name || "未标记"}`,
         color: palette[index % palette.length],
         name: row.name || "未标记",
-        detail: `${money.format(value)} ${unit}${secondaryText} · ${Number(row.orders || 0)} 单`,
+        detail: `${money.format(value)} ${unit}${secondaryText}${row.orders === undefined || row.orders === null ? '' : ` · ${Number(row.orders)} 单`}`,
         percent: `${(value / total * 100).toFixed(1)}%`,
       };
     }),
@@ -187,9 +192,9 @@ export function renderAnalyticsToday(payload) {
   const breakdowns = payload.fact_breakdowns || {};
   const oilTotal = (breakdowns.oil || []).reduce((sum, row) => sum + Number(row.volume_liters || 0), 0);
   const paymentTotal = (breakdowns.payment || []).reduce((sum, row) => sum + Number(row.paid_amount || 0), 0);
-  analysisState.oilTotal = `${money.format(oilTotal)} 升`;
-  analysisState.paymentTotal = `${money.format(paymentTotal)} 元`;
-  renderAnalyticsDonut(el("analytics-oil-breakdown"), breakdowns.oil, "volume_liters", "升", "paid_amount", "元");
+  analysisState.oilTotal = breakdowns.oil?.length && breakdowns.oil.every(row => row.volume_liters !== null && row.volume_liters !== undefined) ? `${money.format(oilTotal)} 升` : '—';
+  analysisState.paymentTotal = breakdowns.payment?.length && breakdowns.payment.every(row => row.paid_amount !== null && row.paid_amount !== undefined) ? `${money.format(paymentTotal)} 元` : '—';
+  renderAnalyticsDonut(el("analytics-oil-breakdown"), breakdowns.oil, "volume_liters", "升", "receivable_amount", "元");
   renderAnalyticsDonut(el("analytics-payment-chart"), breakdowns.payment, "paid_amount", "元");
 }
 
@@ -226,13 +231,14 @@ export function renderAnalyticsMonthlyTrend(payload) {
   const target = el("analytics-monthly-chart");
   if (!target) return;
   const rows = Array.isArray(payload.monthly_series) ? payload.monthly_series : [];
-  const valid = rows.filter((row) => row.has_data && Number.isFinite(Number(row[analysisState.analyticsMonthlyMetric])));
+  const hasValue = row => row.has_data && row[analysisState.analyticsMonthlyMetric] !== null && row[analysisState.analyticsMonthlyMetric] !== undefined && Number.isFinite(Number(row[analysisState.analyticsMonthlyMetric]));
+  const valid = rows.filter(hasValue);
   const meta = ANALYTICS_TREND_METRICS[analysisState.analyticsMonthlyMetric] || ANALYTICS_TREND_METRICS.paid_amount;
   const maximum = Math.max(...valid.map((row) => Number(row[analysisState.analyticsMonthlyMetric])), 1);
   const points = rows.map((row, index) => ({
     row,
     x: 35 + index * (1030 / Math.max(rows.length - 1, 1)),
-    y: row.has_data ? 235 - Number(row[analysisState.analyticsMonthlyMetric] || 0) / maximum * 190 : null,
+    y: hasValue(row) ? 235 - Number(row[analysisState.analyticsMonthlyMetric]) / maximum * 190 : null,
   }));
   let path = "";
   let drawing = false;
@@ -250,9 +256,9 @@ export function renderAnalyticsMonthlyTrend(payload) {
     labels: points.map((point) => ({
       month: point.row.month,
       label: analyticsMonthLabel(point.row.month),
-      hasData: Boolean(point.row.has_data),
+      hasData: point.y !== null,
       selected: point.row.month === analysisState.analyticsSelectedMonth,
-      title: point.row.has_data ? `${point.row.month}：${money.format(Number(point.row[analysisState.analyticsMonthlyMetric]))} ${meta.unit}` : "",
+      title: point.y !== null ? `${point.row.month}：${money.format(Number(point.row[analysisState.analyticsMonthlyMetric]))} ${meta.unit}` : "缺少完整确认资料",
     })),
   };
   PetrolAnalyticsMonthlyChart.render(monthlyModel);
@@ -398,9 +404,9 @@ export function renderAnalyticsSummary(payload) {
   const breakdowns = payload.fact_breakdowns || {};
   const oilTotal = (breakdowns.oil || []).reduce((sum, row) => sum + Number(row.volume_liters || 0), 0);
   const paymentTotal = (breakdowns.payment || []).reduce((sum, row) => sum + Number(row.paid_amount || 0), 0);
-  analysisState.oilTotal = `${money.format(oilTotal)} 升`;
-  analysisState.paymentTotal = `${money.format(paymentTotal)} 元`;
-  renderAnalyticsDonut(el("analytics-oil-breakdown"), breakdowns.oil, "volume_liters", "升", "paid_amount", "元");
+  analysisState.oilTotal = breakdowns.oil?.length && breakdowns.oil.every(row => row.volume_liters !== null && row.volume_liters !== undefined) ? `${money.format(oilTotal)} 升` : "—";
+  analysisState.paymentTotal = breakdowns.payment?.length && breakdowns.payment.every(row => row.paid_amount !== null && row.paid_amount !== undefined) ? `${money.format(paymentTotal)} 元` : "—";
+  renderAnalyticsDonut(el("analytics-oil-breakdown"), breakdowns.oil, "volume_liters", "升", "receivable_amount", "元");
   renderAnalyticsDonut(el("analytics-payment-chart"), breakdowns.payment, "paid_amount", "元");
 
 }
@@ -444,7 +450,7 @@ export function renderAnalyticsTrendDetails(payload) {
     if (change.absolute_change !== null && change.absolute_change !== undefined) {
       const absolute = key === "discount_rate" ? `${(Number(change.absolute_change) * 100).toFixed(2)} 个百分点` : `${money.format(Number(change.absolute_change))} ${meta.unit}`.trim();
       const relative = change.relative_change === null || change.relative_change === undefined ? "" : `（${(Number(change.relative_change) * 100).toFixed(2)}%）`;
-      changeText = `${Number(change.absolute_change) > 0 ? "+" : ""}${absolute}${relative}`;
+      changeText = `${change.status === "new" ? "新增 " : ""}${Number(change.absolute_change) > 0 ? "+" : ""}${absolute}${relative}`;
     }
     return {
       label: meta.label,
@@ -488,10 +494,10 @@ export function renderAnalyticsTemporary(payload) {
   }
   const items = [
     ["业务日", dates.join("、")],
-    ["油品实收", analyticsMetricText("fuel_paid_amount", observation.fuel_paid_amount)],
+    ["油品销售结算", analyticsMetricText("fuel_paid_amount", observation.fuel_paid_amount)],
     ["油品订单数", analyticsMetricText("fuel_order_count", observation.fuel_order_count)],
     ["加油量", analyticsMetricText("volume_liters", observation.volume_liters)],
-    ["充值金额", analyticsMetricText("recharge_amount", observation.recharge_amount)],
+    ["充值本金", analyticsMetricText("recharge_amount", observation.recharge_amount)],
   ].map(([label, value]) => ({ label, value }));
   PetrolAnalyticsTemporaryObservation.render({ message: observation.message || "", items });
 }
@@ -852,6 +858,7 @@ export function resetAnalyticsForStationSwitch() {
 }
 
 Object.assign(analysisActions, {
+  reloadOverview: loadAnalyticsOverview,
   reloadCustomers: loadCustomerAnalysisView,
   showAnalyticsDashboardTab, openCustomerLookup, closeCustomerLookup, loadCustomerLookup,
   loadCustomerPlatformAccounts, closeCustomerPlatformAccounts, closeCustomerOperationDialog, saveCustomerOperation,

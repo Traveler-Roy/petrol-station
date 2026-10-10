@@ -10,6 +10,7 @@ from typing import Any
 from .analytics import build_dashboard_summary, normalize_oil_name
 from .models import OrderWorkbook
 from .shift import calculate_tank_rows
+from .report_cell_semantics import numeric_missing
 from .supplement_requirements import shift_report_cash_sales_amount
 from .report_calculations import (
     auto_price_tier_rows, classified_balance_warnings, classified_customer_rows,
@@ -55,12 +56,15 @@ EDITABLE_CHANNEL_TARGET = {
 def _cell(value: Any, *, key: str | None = None, editable: bool = False, pending: bool = False,
           source: str = "", format: str = "text", dirty: bool = False, fill: str | None = None,
           allow_negative: bool = False, system_value: Any = None) -> dict[str, Any]:
+    missing = numeric_missing(value, format)
     return {
-        "key": key, "value": value, "editable": editable, "pending": pending,
+        "key": key, "value": value, "editable": editable, "pending": pending or missing,
         "source": source, "format": format, "dirty": dirty, "fill": fill,
         "allow_negative": allow_negative,
         # 系统初始值：仅由订单+班报算出的原始结果；人工值与它不同即视为修改，用于留痕
         "system_value": system_value,
+        "missing": missing,
+        "status": 'missing' if missing else 'confirmed' if dirty else 'reference',
     }
 
 
@@ -68,7 +72,7 @@ def _block(title: str, headers: list[str], rows: list[list[dict[str, Any]]], tot
     return {"title": title, "headers": headers, "rows": rows, **({"total_row": total_row} if total_row else {})}
 
 
-def build_payment_model(order_workbook: OrderWorkbook, shift_input: dict[str, Any]) -> dict[str, Any]:
+def _build_legacy_payment_model(order_workbook: OrderWorkbook, shift_input: dict[str, Any]) -> dict[str, Any]:
     """Build the payment-detail model from the same helpers as the xlsx writer."""
     recharge = recharge_totals(order_workbook)
     summary = build_dashboard_summary(order_workbook)
@@ -251,7 +255,7 @@ def build_payment_model(order_workbook: OrderWorkbook, shift_input: dict[str, An
     }
 
 
-def build_sales_model(order_workbook: OrderWorkbook, shift_input: dict[str, Any]) -> dict[str, Any]:
+def _build_legacy_sales_model(order_workbook: OrderWorkbook, shift_input: dict[str, Any]) -> dict[str, Any]:
     """Build the sales daily summary, caliber comparison and editable price-detail model."""
     freshness = price_detail_freshness(order_workbook, shift_input)
     summary = build_dashboard_summary(order_workbook)
@@ -318,6 +322,7 @@ def build_sales_model(order_workbook: OrderWorkbook, shift_input: dict[str, Any]
 
     manual_rows = shift_price_detail_rows(shift_input, density)
     classified_rows = classified_price_detail_rows(order_workbook, shift_input, density) if classified_price_detail_rows else []
+    # Reference rows are separate from saved manual facts, even for legacy callers.
     price_rows = manual_rows or classified_rows or auto_price_tier_rows(order_workbook, shift_input, density)
     classified_source = not manual_rows and bool(classified_rows)
     price_detail_rows = []
@@ -366,14 +371,15 @@ def build_sales_model(order_workbook: OrderWorkbook, shift_input: dict[str, Any]
         "volume_caliber": volume_caliber,
         "summary_block": _block("订单口径销售明细", ["品名", "订单销量/L", "订单口径吨数/T", "前日订单销量/L", "订单销量较前日/L", "有效订单数", "订单口径累计吨数/T", "口径说明"], summary_rows, total_row),
         "comparison_block": _block("销量口径对照", ["油品", "泵码毛走字/L", "回罐修订/L", "泵码净销量/L", "订单销量/L", "差异(毛-订单)/L", "差异(净-订单)/L", "口径说明"], comparison_rows),
-        "price_block": _block("快报单价明细", ["项目", "单价", "今日销量/L", "吨数/T", "前日销量/L", "较前日增减", "车流量", "累计吨数/T"], price_detail_rows, price_total_row),
+        "price_block": _block("人工快报明细", ["项目", "单价", "今日销量/L", "吨数/T", "前日销量/L", "较前日增减", "车流量", "累计吨数/T"], price_detail_rows if dirty else [], price_total_row if dirty else None),
+        "price_reference_block": _block("资料参考明细", ["项目", "单价", "今日销量/L", "吨数/T", "前日销量/L", "较前日增减", "车流量", "累计吨数/T"], [] if dirty else price_detail_rows, None if dirty else price_total_row),
         "notes": report_business_notes(shift_input),
         "warnings": freshness["warnings"] + report_business_notes(shift_input),
         "meta": {"volume_source": source, "price_detail_manual": dirty, **freshness},
     }
 
 
-def build_handover_model(order_workbook: OrderWorkbook, shift_input: dict[str, Any]) -> dict[str, Any]:
+def _build_legacy_handover_model(order_workbook: OrderWorkbook, shift_input: dict[str, Any]) -> dict[str, Any]:
     """Build oil-gun, classified-sales, entity-tank and reference inventory blocks."""
     shift_report = shift_report_data(shift_input)
     guns = []
@@ -536,3 +542,25 @@ def build_handover_model(order_workbook: OrderWorkbook, shift_input: dict[str, A
             "classified_reference_row_count": len(suggested_rows),
         },
     }
+
+
+def build_payment_model(order_workbook, shift_input):
+    if 'confirmed_financial' in shift_input:
+        from .confirmed_report_models import build_confirmed_payment_model
+        return build_confirmed_payment_model(order_workbook, shift_input)
+    return _build_legacy_payment_model(order_workbook, shift_input)
+
+
+def build_sales_model(order_workbook, shift_input):
+    if 'confirmed_financial' in shift_input:
+        from .confirmed_report_models import build_confirmed_sales_model
+        return build_confirmed_sales_model(order_workbook, shift_input)
+    return _build_legacy_sales_model(order_workbook, shift_input)
+
+
+def build_handover_model(order_workbook, shift_input):
+    legacy = _build_legacy_handover_model(order_workbook, shift_input)
+    if 'confirmed_financial' in shift_input:
+        from .confirmed_report_models import apply_confirmed_handover_model
+        return apply_confirmed_handover_model(legacy, shift_input)
+    return legacy

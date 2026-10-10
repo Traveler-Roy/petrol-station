@@ -80,3 +80,28 @@ def test_exact_tie_requires_an_explicit_business_date():
     assert len(split["2026-06-26"].fuel) == 2
     assert len(split["2026-06-26"].recharge) == 1
     assert len(split["2026-06-26"].store) == 1
+
+@pytest.mark.parametrize('boundary,times,expected', [
+    ('08:00', ['2026-06-26 07:50:00', '2026-06-26 08:10:00'], 2),
+    ('08:00', ['2026-06-26 07:49:59', '2026-06-26 08:10:01'], 0),
+    ('08:00', ['2026-06-26 08:00:00', '2026-06-26 09:00:00'], 1),
+    ('00:05', ['2026-06-25 23:55:00', '2026-06-26 00:15:00'], 2),
+    ('00:05', ['2026-06-25 23:54:59', '2026-06-26 00:15:01'], 0),
+])
+def test_ten_minute_review_window_is_inclusive_configurable_and_does_not_move_orders(boundary, times, expected):
+    from petrol_station_app.business_days import near_boundary_order_count, order_workbook_business_date_counts
+    book = OrderWorkbook('synthetic.xlsx', pd.DataFrame([{'订单号':str(i), '支付时间':value} for i,value in enumerate(times)]), pd.DataFrame(), pd.DataFrame(), ['油品'])
+    original = order_workbook_business_date_counts(book, boundary)
+    assert near_boundary_order_count(book, boundary) == expected
+    assert order_workbook_business_date_counts(book, boundary) == original
+    pd.testing.assert_frame_equal(book.fuel, pd.DataFrame([{'订单号':str(i), '支付时间':value} for i,value in enumerate(times)]))
+
+
+def test_review_hint_counts_fuel_recharge_and_store_without_changing_majority():
+    from petrol_station_app.business_days import near_boundary_order_count
+    book = _workbook()
+    book.recharge.loc[0, '支付时间'] = '2026-06-26 07:50:00'
+    book.store.loc[0, '支付时间'] = '2026-06-26 08:10:00'
+    assert near_boundary_order_count(book, '08:00') == 4
+    with pytest.raises(AmbiguousBusinessDateError):
+        infer_order_workbook_business_date(book, '08:00')

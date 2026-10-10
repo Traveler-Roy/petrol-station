@@ -3,19 +3,29 @@ from __future__ import annotations
 from station_client import provision_station
 
 import io
+from datetime import date
 from pathlib import Path
 from uuid import uuid4
 from urllib.parse import quote
 
 import pandas as pd
+import pytest
 from fastapi.testclient import TestClient
 
 from petrol_station_app.app import app
+from petrol_station_app.business_date_policy import BusinessDatePolicy
 from petrol_station_app.station_settings_service import StationSettingsService
 
 
 FIXTURES = Path(__file__).parent / "fixtures"
 XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+
+
+@pytest.fixture(autouse=True)
+def fixture_business_date(monkeypatch, request):
+    day = date(2026, 8, 6) if 'order_batch' in request.node.name else date(2026, 6, 25)
+    monkeypatch.setattr(BusinessDatePolicy, '__init__', lambda self, today=None: setattr(
+        self, 'today', today or (lambda: day)))
 
 
 def _order_bytes(times: list[str]) -> bytes:

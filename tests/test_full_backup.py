@@ -54,6 +54,29 @@ def test_full_backup_contains_database_registered_files_and_valid_manifest(tmp_p
     assert not list((tmp_path / "exports").glob(".*.creating"))
 
 
+@pytest.mark.parametrize("upgrading", [False, True])
+def test_windows_registered_paths_match_portable_backup_manifest(tmp_path, upgrading):
+    source, report = _seed()
+    with sqlite3.connect(paths.database_path()) as connection:
+        for table, column in (("order_import_batches", "stored_path"), ("report_files", "file_path")):
+            connection.execute(f"UPDATE {table} SET {column} = replace({column}, '/', char(92))")
+        registered = connection.execute("SELECT file_path FROM report_files").fetchone()[0]
+    connection.close()
+    assert "\\" in registered
+    if upgrading:
+        _downgrade_marker()
+        database.init_database()
+        backup = next((paths.backups_dir() / "full").glob("pre_upgrade_*"))
+    else:
+        backup = backup_service.create_full_backup(tmp_path / "exports")
+    assert backup_service.validate_full_backup(backup)["valid"]
+    for original in (source, report):
+        assert (backup / original.relative_to(paths.application_root())).read_bytes() == original.read_bytes()
+    with sqlite3.connect(backup / "runtime/data/petrol_station.db") as connection:
+        assert connection.execute("SELECT file_path FROM report_files").fetchone()[0] == registered
+    connection.close()
+
+
 def test_full_backup_validation_rejects_same_size_tampering(tmp_path):
     source, _ = _seed()
     backup = backup_service.create_full_backup(tmp_path / "exports")

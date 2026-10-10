@@ -13,6 +13,9 @@ METRIC_LABELS = (
     ('actual_refunds', '当日实际资金退款', '元'),
     ('net_cash_inflow', '资金净流入', '元'),
     ('discount', '明确来源优惠', '元'),
+    ('price_discount', '明确价差优惠（去重）', '元'),
+    ('consumption_redemption', '消费抵扣（去重）', '元'),
+    ('other_confirmed_discount', '其他已核对优惠（去重）', '元'),
     ('unexplained_difference', '待核对差额', '元'),
 )
 
@@ -30,6 +33,6 @@ def financial_snapshot_model(view):
              {'value':result['metrics'][key]['source'], 'format':'text'}]
             for key,label,unit in METRIC_LABELS
         ],
-        'notes':['本页为确认事实复算；旧订单表另作参考，正式口径须待新版三表和看板统一验收启用。']
+        'notes':['本页为确认事实复算，订单量独立用于核对；正式文件按当前财务规则登记，缺项保持空白并提示。']
                  + [r['message'] for r in result['missing_items']] + [r['message'] for r in result['warnings']],
     }

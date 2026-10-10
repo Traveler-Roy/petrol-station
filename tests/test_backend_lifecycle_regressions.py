@@ -26,14 +26,16 @@ def _save_station_settings(payload):
 
 
 def _save_manual_supplement(business_date, category, data, *, station_name):
+    from petrol_station_app.manual_supplement_query_service import ManualSupplementQueryService
+    before = ManualSupplementQueryService().supplements_for_business_day(station_name, business_date).get(category)
     return ManualSupplementWriteService().save(
         business_date,
         category,
         data,
         recorded_by="",
-        reason="",
+        reason="合成生命周期回归补录",
         station_name=station_name,
-        expected_revision=None,
+        expected_revision=before['revision'] if before else 0,
     )
 
 
@@ -48,6 +50,19 @@ def isolated_home(tmp_path, monkeypatch):
     monkeypatch.setenv('PETROL_STATION_HOME', str(tmp_path / 'app'))
     analytics_cache.clear_cache()
     database.ensure_runtime_dirs()
+
+
+@pytest.fixture(autouse=True)
+def recent_mechanics_clock(request, monkeypatch):
+    import inspect, re
+    from datetime import date
+    from petrol_station_app.business_date_policy import BusinessDatePolicy
+    days = re.findall(r'20\d{2}-\d{2}-\d{2}', inspect.getsource(request.function))
+    # 2099 timestamps test no-op triggers, not the business-date write policy.
+    days = [day for day in days if not day.startswith('2099-')]
+    today = date.fromisoformat(max(days or ['2026-08-02']))
+    monkeypatch.setattr(BusinessDatePolicy, '__init__', lambda self, selected=None, **kwargs: setattr(
+        self, 'today', selected or kwargs.get('today') or (lambda: today)))
 
 
 def orders(day='2026-08-01', number='one'):
@@ -98,7 +113,7 @@ def test_exact_lookup_outside_history_cap_and_scoped_files():
     assert not StationDataQueryService().has_data('empty')
     _save_manual_supplement('2026-08-01', 'non_oil', {'amount': 1}, station_name='shell')
     assert StationDataQueryService().has_data('shell')
-    ManualSupplementWriteService().delete('2026-08-01', 'non_oil', 'shell')
+    ManualSupplementWriteService().delete('2026-08-01', 'non_oil', 'shell', expected_revision=1, reason='撤销合成补录')
     assert not StationDataQueryService().has_data('shell')
 
 
@@ -340,11 +355,13 @@ def test_supplement_mutations_and_failed_cleanup_do_not_serve_stale_files(monkey
         ReportBatchQueryService().registered_report_file(first.name, 'A', batch_id=first.parent.name)
     assert ReportBatchQueryService().registered_report_file(first.name, 'B', batch_id=first.parent.name) is None
     second = report(day)
-    assert ManualSupplementWriteService().delete(day, 'test', 'A')
+    assert ManualSupplementWriteService().delete(day, 'test', 'A', expected_revision=1, reason='核对后撤销测试补录')
     assert ReportBatchQueryService().resolve_registered_file(second, 'A') is None
     third = report(day)
     later = report('2026-08-02')
-    OrderImportWorkflowService().delete(imported[0]['import_batch_id'], 'A')
+    from import_mutations import deletion_args
+    OrderImportWorkflowService().delete(imported[0]['import_batch_id'], 'A',
+        **deletion_args(imported[0]['import_batch_id'],'A'))
     assert third.exists() and later.exists()
     assert ReportBatchQueryService().resolve_registered_file(third, 'A') is None
     assert ReportBatchQueryService().resolve_registered_file(later, 'A') is None

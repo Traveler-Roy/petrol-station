@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from datetime import datetime, timedelta
+from decimal import Decimal, InvalidOperation, localcontext
 import re
 from uuid import uuid4
 
@@ -15,6 +16,10 @@ from .revision_service import RevisionConflictError, RevisionService
 from .settlement_calculator import FinancialValidationError, calculate_settlement, canonical_facts, decimal_text
 from .station_settings_service import StationSettingsService
 from .station_write_service import begin_station_write
+from .order_status import is_effective_fuel_payload
+from .analytics import normalize_oil_name
+from .refund_import_repository import RefundImportRepository
+from .sales_channel_bindings import SalesChannelBindings
 
 
 class FinancialFactService:
@@ -32,8 +37,8 @@ class FinancialFactService:
 
     @staticmethod
     def _revision(before, expected):
-        if expected is None:
-            raise FinancialValidationError('维护接口必须提供修订号。')
+        if type(expected) is not int or expected < 0:
+            raise FinancialValidationError('维护接口必须提供非负整数修订号。')
         if expected != before['revision']:
             raise RevisionConflictError('事实已被其他窗口修改，请刷新；保留你的未保存内容。', current_revision=before['revision'], current_value=before)
 
@@ -44,12 +49,59 @@ class FinancialFactService:
             repo = FinancialFactRepository(connection)
             day_id = repo.day(station, day)
             facts = repo.facts(day_id)
+            current_bindings=repo.source_bindings(day_id)
+            source_changed=bool(facts['data'] and facts['data'].get('source_bindings') is not None
+                and facts['data']['source_bindings'] != current_bindings)
+            calculation_facts={**facts['data'],'confirmed':False} if source_changed else facts['data']
             channels = repo.channels(station)
             refunds = repo.refunds(day_id)
-            calculated = calculate_settlement(facts['data'], refunds, {r['channel_id']:r for r in channels}, order_count=repo.order_count(day_id))
+            calculated = calculate_settlement(calculation_facts, refunds, {r['channel_id']:r for r in channels}, order_count=repo.order_count(day_id))
+            if source_changed:
+                calculated['missing_items'].append({'code':'financial_source_changed',
+                    'message':'确认时绑定的订单或原班报已修订；保留原确认资料，请核对来源并重新确认财务。'})
+            order_volumes, incomplete_oils = {}, set()
+            for order in repo.fuel_orders(day_id):
+                if not is_effective_fuel_payload(order):
+                    continue
+                oil = normalize_oil_name(order.get('油号'))
+                try:
+                    quantity = Decimal(str(order.get('油量(升)')))
+                    if not quantity.is_finite() or quantity < 0:
+                        raise InvalidOperation
+                    with localcontext() as context:
+                        context.prec = 50
+                        order_volumes[oil] = order_volumes.get(oil, Decimal(0)) + quantity
+                except InvalidOperation:
+                    incomplete_oils.add(oil)
+            comparison = []
+            for oil in sorted(set(order_volumes) | set(calculated['oil_metrics']) | incomplete_oils):
+                pump = calculated['oil_metrics'].get(oil, {}).get('net_liters')
+                orders = order_volumes.get(oil) if oil not in incomplete_oils else None
+                with localcontext() as context:
+                    context.prec = 50
+                    delta = Decimal(pump) - orders if pump is not None and orders is not None else None
+                comparison.append({'oil': oil, 'pump_net_liters': pump,
+                    'order_liters': format(orders, 'f') if orders is not None else None,
+                    'difference_liters': format(delta, 'f') if delta is not None else None,
+                    'risk': abs(delta) > Decimal(1) if delta is not None else None,
+                    'source': '已确认泵码净量与原消费订单量并列核对'})
+                if delta is not None and abs(delta) > Decimal(1):
+                    calculated['warnings'].append({'code':'order_pump_difference', 'oil':oil,
+                        'message': f'{oil}订单与泵码净销量差异超过1L，请核对。', 'difference_liters':format(delta, 'f')})
+            calculated['order_comparison'] = comparison
+            pending_refunds = RefundImportRepository(connection).pending(station)
+            if pending_refunds:
+                calculated['warnings'].append({'code':'undated_refund_evidence',
+                    'message':'存在退款来源待补录，尚未归日或扣减资金，请核对实际退款时间、金额和渠道。',
+                    'count':len(pending_refunds)})
             source_revision = repo.source_revision()
+            report_confirmation = repo.report_confirmation(day_id)
+            mutation_permissions = BusinessDatePolicy().permissions(day, connection=connection)
         return {'station_name':station, 'business_date':day, **facts, 'channels':channels, 'refunds':refunds,
-                'mutation_permissions':BusinessDatePolicy().permissions(day), 'settlement':calculated,
+                'pending_refunds':pending_refunds,
+                'report_confirmation':report_confirmation,
+                'source_binding_status':'changed' if source_changed else 'bound' if facts['data'] and facts['data'].get('source_bindings') is not None else 'unbound',
+                'mutation_permissions':mutation_permissions, 'settlement':calculated,
                 'source_revision':source_revision}
 
     def readiness(self, station, day):
@@ -57,15 +109,21 @@ class FinancialFactService:
         result = view['settlement']
         enabled = GENERATED_FINANCIAL_RULE_VERSION == TARGET_FINANCIAL_RULE_VERSION
         missing = list(result['missing_items'])
+        confirmation = view['report_confirmation']
+        confirmation_missing = confirmation['has_report'] and confirmation['status'] != 'confirmed' and not confirmation['saved_confirmed']
+        if confirmation_missing:
+            missing.append({'code':'shift_confirmation_missing','message':'原综合班报尚未核对确认，无法进入正式出报。'})
+        if enabled and view['data'] and view['source_binding_status']=='unbound':
+            missing.append({'code':'financial_source_unbound','message':'旧确认资料缺少来源绑定，须核对并重新确认；不推造原确认时的来源。'})
         if not enabled:
-            missing.append({'code':'financial_rule_not_enabled', 'message':'新版正式口径尚未启用；当前旧订单报表仅供参考。'})
+            missing.append({'code':'financial_rule_not_enabled', 'message':'新版正式口径尚未启用；当前报表仅作参考预览。'})
         return {'station_name':station, 'business_date':view['business_date'], **result,
-                'financial_inputs_complete':result['can_generate'], 'can_generate':result['can_generate'] and enabled,
+                'financial_inputs_complete':result['can_generate'], 'can_generate':not missing and enabled,
                 'missing_items':missing,
                 'generated_financial_rule_version':GENERATED_FINANCIAL_RULE_VERSION,
                 'source_revision':view['source_revision'], 'financial_revision':view['revision'],
-                'message':('数据缺失，无法进入下一步骤' if not result['can_generate'] else '' if enabled else '新版正式口径尚未启用；当前可查看参考预览。'),
-                'reference_label':'旧订单口径仅供参考',
+                'message':('数据缺失，无法进入下一步骤' if any(item['code']!='financial_rule_not_enabled' for item in missing) else '' if enabled else '新版正式口径尚未启用；当前可查看参考预览。'),
+                'reference_label':('确认财务参考预览；不替代正式文件' if enabled else '确认财务参考预览；正式规则待验收启用'),
                 'sources':{'facts':view['revision'], 'refunds':{r['event_key']:r['revision'] for r in view['refunds']}}}
 
     def save(self, station, day, data, expected_revision, reason):
@@ -79,6 +137,13 @@ class FinancialFactService:
             day_id = repo.day(station, day)
             before = repo.facts(day_id)
             self._revision(before, expected_revision)
+            data['source_bindings']=repo.source_bindings(day_id)
+            if data['confirmed']:
+                # Server-owned identity metadata; submitted client bindings are ignored.
+                data['order_channel_bindings'] = SalesChannelBindings(repo).resolve(
+                    station, day, before['data'], repo.sales_orders(day_id), confirming=True)
+            elif (before['data'] or {}).get('order_channel_bindings'):
+                data['order_channel_bindings'] = before['data']['order_channel_bindings']
             channels = {r['channel_id']:r for r in repo.channels(station)}
             for row in data['settlements']:
                 if row['channel_id'] not in channels:

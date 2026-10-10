@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 from uuid import uuid4
+from datetime import date
 
 import pandas as pd
 import pytest
@@ -13,6 +14,7 @@ from petrol_station_app.manual_supplement_query_service import ManualSupplementW
 from petrol_station_app.models import OrderWorkbook
 from petrol_station_app.order_import_workflow_service import OrderImportWorkflowService
 from petrol_station_app.station_settings_service import StationSettingsService
+from import_mutations import deletion_args
 
 
 client = TestClient(app)
@@ -23,6 +25,12 @@ def _clear_analytics_cache():
     analytics_cache.clear_cache()
     yield
     analytics_cache.clear_cache()
+
+
+@pytest.fixture(autouse=True)
+def _cache_source_fixture_clock(monkeypatch):
+    from petrol_station_app.business_date_policy import BusinessDatePolicy
+    monkeypatch.setattr(BusinessDatePolicy, '__init__', lambda self, today=None: setattr(self, 'today', today or (lambda: date(2026, 7, 4))))
 
 
 def workbook(day: str, rows: list[dict]) -> OrderWorkbook:
@@ -122,14 +130,15 @@ def test_signature_changes_and_rebuilds_after_order_import_and_delete(monkeypatc
         assert analytics_cache.revision_signature(station) != signature_before
         overview = client.get("/api/analytics/overview")
         assert overview.status_code == 200
+        assert overview.json()["recent_summary"]["fuel_paid_amount"] is None
         assert len(calls) == 2
-        assert overview.json()["recent_summary"]["fuel_paid_amount"] == 400
+        assert overview.json()["order_finance_reference"]["recent_summary"]["fuel_paid_amount"] == 400
 
         # 删除导入批次：签名再次变化并重建，数据回退。
-        OrderImportWorkflowService().delete(batch_ids[0], station)
+        OrderImportWorkflowService().delete(batch_ids[0], station, **deletion_args(batch_ids[0],station))
         overview = client.get("/api/analytics/overview")
         assert len(calls) == 3
-        assert overview.json()["recent_summary"]["fuel_paid_amount"] == 100
+        assert overview.json()["order_finance_reference"]["recent_summary"]["fuel_paid_amount"] == 100
     finally:
         StationSettingsService().save(original)
 
@@ -145,7 +154,7 @@ def test_signature_changes_on_business_day_status_flip(monkeypatch, tmp_path):
         signature_open = analytics_cache.revision_signature(station)
         calls = count_builds(monkeypatch)
         overview = client.get("/api/analytics/overview")
-        assert overview.json()["recent_summary"]["fuel_paid_amount"] == 9100
+        assert overview.json()["order_finance_reference"]["recent_summary"]["fuel_paid_amount"] == 9100
         assert len(calls) == 1
 
         # open → confirmed（直接 SQL，绕过 updated_at）：签名仍必须变化并触发重建。
@@ -157,7 +166,7 @@ def test_signature_changes_on_business_day_status_flip(monkeypatch, tmp_path):
         assert analytics_cache.revision_signature(station) != signature_open
         overview = client.get("/api/analytics/overview")
         assert len(calls) == 2
-        assert overview.json()["recent_summary"]["fuel_paid_amount"] == 9100
+        assert overview.json()["order_finance_reference"]["recent_summary"]["fuel_paid_amount"] == 9100
         assert overview.json()["temporary_observations"]["unconfirmed_day_count"] == 0
     finally:
         StationSettingsService().save(original)
@@ -198,13 +207,13 @@ def test_station_and_cutoff_do_not_share_cache(monkeypatch, tmp_path):
         # 切到站点 B：独立构建，不复用 A 的结果。
         activate(station_b)
         overview_b = client.get("/api/analytics/overview")
-        assert overview_b.json()["recent_summary"]["fuel_paid_amount"] == 80000
+        assert overview_b.json()["order_finance_reference"]["recent_summary"]["fuel_paid_amount"] == 80000
         assert len(calls) == 3
 
         # 切回站点 A：两个 cutoff 的条目仍在缓存中，直接命中。
         activate(station_a)
-        assert client.get("/api/analytics/overview").json()["recent_summary"]["fuel_paid_amount"] == 300
-        assert client.get("/api/analytics/overview?cutoff=2026-07-01").json()["recent_summary"]["fuel_paid_amount"] == 100
+        assert client.get("/api/analytics/overview").json()["order_finance_reference"]["recent_summary"]["fuel_paid_amount"] == 300
+        assert client.get("/api/analytics/overview?cutoff=2026-07-01").json()["order_finance_reference"]["recent_summary"]["fuel_paid_amount"] == 100
         assert len(calls) == 3
     finally:
         StationSettingsService().save(original)

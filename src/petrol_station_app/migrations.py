@@ -21,7 +21,7 @@ from .paths import application_root
 from .station_configuration import validate_station_settings
 
 
-CURRENT_SCHEMA_VERSION = 14
+CURRENT_SCHEMA_VERSION = 17
 
 _MIGRATION_1_SECURITY_TABLES = """
 CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -232,6 +232,8 @@ INSERT OR IGNORE INTO configuration_revision VALUES (1, 0);
 )
 
 # (目标版本, 描述, 在工作副本上执行的 SQL)
+from .history_protection_repository import SCHEMA as HISTORY_PROTECTION_SCHEMA
+
 MIGRATIONS: list[tuple[int, str, str]] = [
     (1, "安全能力：站长 PIN 凭据、安全审计事件、迁移版本表", _MIGRATION_1_SECURITY_TABLES),
     (2, "客户经营模型：按日增量客户聚合与同步状态", _MIGRATION_2_CUSTOMER_INTELLIGENCE),
@@ -247,11 +249,23 @@ MIGRATIONS: list[tuple[int, str, str]] = [
     (12, "客户组合身份与旧跟进保守关联", "SELECT 1;"),
     (13, "确认财务事实、稳定渠道及实际退款事件", "SELECT 1;"),
     (14, "未归日退款来源待确认队列", "SELECT 1;"),
+    (15, "月度目标与班组生效映射", "SELECT 1;"),
+    (16, "报表正式与参考用途登记", "SELECT 1;"),
+    (17, "本机全部站点历史数据修改保护", HISTORY_PROTECTION_SCHEMA),
 ]
 
 
 def _apply_version_specific_schema(connection: sqlite3.Connection, version: int) -> None:
     """Apply idempotent ALTERs that SQLite cannot express with IF EXISTS."""
+    if version == 16:
+        columns = {row[1] for row in connection.execute('PRAGMA table_info(report_batches)')}
+        if columns and 'report_mode' not in columns:
+            connection.execute("ALTER TABLE report_batches ADD COLUMN report_mode TEXT NOT NULL DEFAULT 'legacy_unverified' CHECK(report_mode IN ('formal','preview','legacy_unverified'))")
+        return
+    if version == 15:
+        from .analysis_configuration_repository import AnalysisConfigurationRepository
+        AnalysisConfigurationRepository(connection).install()
+        return
     if version == 14:
         from .refund_import_repository import install_pending_refund_schema
         install_pending_refund_schema(connection)

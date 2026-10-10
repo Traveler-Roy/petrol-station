@@ -38,11 +38,19 @@ class ReportBatchQueryRepository:
             return f"{table_alias + '.' if table_alias else ''}financial_rule_version"
         return "'orders-v1' AS financial_rule_version"
 
+    def _mode_column(self, table_alias=''):
+        columns = {row[1] for row in self.connection.execute('PRAGMA table_info(report_batches)')}
+        return f"{table_alias + '.' if table_alias else ''}report_mode" if 'report_mode' in columns else "'legacy_unverified' AS report_mode"
+
+    def _preferred_batch(self):
+        columns = {row[1] for row in self.connection.execute('PRAGMA table_info(report_batches)')}
+        return "COALESCE(MAX(CASE WHEN report_mode='formal' THEN id END),MAX(id))" if 'report_mode' in columns else 'MAX(id)'
+
     def history_batches(self, station_name: str) -> list[sqlite3.Row]:
         return self.connection.execute(
             f"""
             SELECT id, upload_id, filename, business_date, report_basis, needs_regeneration,
-                   {self._config_version_column()}, {self._financial_version_column()}, status, source_revision, failure_reason, completed_at, created_at
+                   {self._config_version_column()}, {self._financial_version_column()}, {self._mode_column()}, status, source_revision, failure_reason, completed_at, created_at
             FROM report_batches WHERE station_name = ? ORDER BY id DESC LIMIT 100
             """,
             (station_name,),
@@ -69,7 +77,7 @@ class ReportBatchQueryRepository:
             params.append(upload_id)
         return self.connection.execute(
             f"""
-            SELECT b.id, b.business_date, b.needs_regeneration, {self._config_version_column('b')}, {self._financial_version_column('b')}, b.status,
+            SELECT b.id, b.business_date, b.needs_regeneration, {self._config_version_column('b')}, {self._financial_version_column('b')}, {self._mode_column('b')}, b.status,
                    f.file_path, f.file_size, f.file_sha256
             FROM report_batches b JOIN report_files f ON f.batch_id = b.id
             WHERE {' AND '.join(clauses)} ORDER BY b.id DESC, f.id DESC
@@ -77,10 +85,12 @@ class ReportBatchQueryRepository:
             params,
         ).fetchall()
 
-    def latest_batch_id(self, station_name: str, business_date: str) -> int | None:
+    def latest_batch_id(self, station_name: str, business_date: str, report_mode=None) -> int | None:
+        supports_mode = 'report_mode' in {row[1] for row in self.connection.execute('PRAGMA table_info(report_batches)')}
+        predicate = ' AND report_mode=?' if supports_mode and report_mode else ''
         row = self.connection.execute(
-            "SELECT MAX(id) AS id FROM report_batches WHERE station_name = ? AND business_date = ?",
-            (station_name, business_date),
+            'SELECT MAX(id) AS id FROM report_batches WHERE station_name = ? AND business_date = ?' + predicate,
+            (station_name, business_date, report_mode) if predicate else (station_name, business_date),
         ).fetchone()
         return int(row["id"]) if row and row["id"] is not None else None
 
@@ -91,7 +101,7 @@ class ReportBatchQueryRepository:
         batches = self.connection.execute(
             f"""
             SELECT {batch_columns} FROM report_batches WHERE id IN (
-                SELECT MAX(id) FROM report_batches
+                SELECT {self._preferred_batch()} FROM report_batches
                 WHERE station_name = ? AND business_date IN ({placeholders})
                 GROUP BY business_date
             )
@@ -102,7 +112,7 @@ class ReportBatchQueryRepository:
             f"""
             SELECT f.* FROM report_files f JOIN report_batches b ON b.id = f.batch_id
             WHERE b.id IN (
-                SELECT MAX(id) FROM report_batches
+                SELECT {self._preferred_batch()} FROM report_batches
                 WHERE station_name = ? AND business_date IN ({placeholders})
                 GROUP BY business_date
             )
@@ -132,6 +142,7 @@ class ReportBatchQueryRepository:
               AND b.id = (
                 SELECT MAX(b2.id) FROM report_batches b2
                 WHERE b2.station_name = b.station_name AND b2.business_date = b.business_date
+                  {"AND b2.report_mode=b.report_mode" if self._mode_column() == 'report_mode' else ''}
               )
             """,
             (station_name,),
@@ -171,6 +182,7 @@ class ReportBatchQueryService:
             "financial_rule_version": version,
             "financial_rule_label": "旧口径（订单）" if version == LEGACY_FINANCIAL_RULE_VERSION else version,
             "financial_rule_stale": version != GENERATED_FINANCIAL_RULE_VERSION,
+            "report_mode": row.get('report_mode') or 'legacy_unverified',
         }
 
     def source_revision(self) -> int:
@@ -233,7 +245,7 @@ class ReportBatchQueryService:
             if not rows:
                 return None, None
             row = rows[0]
-            latest = repository.latest_batch_id(station_name, str(row["business_date"]))
+            latest = repository.latest_batch_id(station_name, str(row["business_date"]), dict(row).get('report_mode'))
             item = dict(row)
             item.update(self._financial_metadata(item))
             item["configuration_stale"] = self._configuration_is_stale(

@@ -9,6 +9,14 @@ from petrol_station_app.shift_workflow_service import SHIFT_OBJECT_KEY, ShiftWor
 DEFAULT_STATION = "盈曦建北加油站"
 
 
+@pytest.fixture(autouse=True)
+def recent_shift_fixtures(monkeypatch):
+    from datetime import date
+    from petrol_station_app.business_date_policy import BusinessDatePolicy
+    monkeypatch.setattr(BusinessDatePolicy, '__init__', lambda self, today=None: setattr(
+        self, 'today', today or (lambda: date(2026, 6, 26))))
+
+
 def test_shift_handover_and_takeover_are_persisted(monkeypatch, tmp_path):
     monkeypatch.setattr(paths, "runtime_dir", lambda: Path(tmp_path) / "runtime")
 
@@ -22,7 +30,8 @@ def test_shift_handover_and_takeover_are_persisted(monkeypatch, tmp_path):
             "gun_rows": [{"oil": "92#", "gun_no": 1, "start_meter": 100, "end_meter": 150, "returned_liters": 2}],
         },
         DEFAULT_STATION,
-        None,
+        (ShiftQueryService().for_business_day("2026-06-25", DEFAULT_STATION, SHIFT_OBJECT_KEY) or {}).get("revision", 0),
+        reason="合成交接班核对",
     )
 
     assert saved["status"] == "handover_pending_takeover"
@@ -30,7 +39,8 @@ def test_shift_handover_and_takeover_are_persisted(monkeypatch, tmp_path):
         "2026-06-25",
         {"takeover_leader": "接班人", "takeover_employee_id": "E-2", "gun_numbers": [1]},
         DEFAULT_STATION,
-        None,
+        (ShiftQueryService().for_business_day("2026-06-25", DEFAULT_STATION, SHIFT_OBJECT_KEY) or {}).get("revision", 0),
+        reason="合成交接班核对",
     )
 
     assert reviewed["status"] == "confirmed"
@@ -48,7 +58,8 @@ def test_empty_shift_cannot_be_confirmed_by_takeover_request(monkeypatch, tmp_pa
         "2026-06-25",
         {"takeover_leader": "接班人", "takeover_employee_id": "E-2", "gun_numbers": []},
         DEFAULT_STATION,
-        None,
+        (ShiftQueryService().for_business_day("2026-06-25", DEFAULT_STATION, SHIFT_OBJECT_KEY) or {}).get("revision", 0),
+        reason="合成交接班核对",
     )
 
     assert reviewed["status"] == "draft"
@@ -65,7 +76,8 @@ def test_takeover_requires_receiver_name_and_employee_id(monkeypatch, tmp_path):
             "gun_rows": [{"oil": "92#", "gun_no": 1, "start_meter": 100, "end_meter": 150}],
         },
         DEFAULT_STATION,
-        None,
+        (ShiftQueryService().for_business_day("2026-06-25", DEFAULT_STATION, SHIFT_OBJECT_KEY) or {}).get("revision", 0),
+        reason="合成交接班核对",
     )
 
     with pytest.raises(ValueError, match="接班人和工号"):
@@ -73,7 +85,8 @@ def test_takeover_requires_receiver_name_and_employee_id(monkeypatch, tmp_path):
             "2026-06-25",
             {"takeover_leader": "", "takeover_employee_id": "", "gun_numbers": [1]},
             DEFAULT_STATION,
-            None,
+            (ShiftQueryService().for_business_day("2026-06-25", DEFAULT_STATION, SHIFT_OBJECT_KEY) or {}).get("revision", 0),
+        reason="合成交接班核对",
         )
 
 
@@ -83,7 +96,8 @@ def test_takeover_only_confirms_submitted_pending_guns(monkeypatch, tmp_path):
         "2026-06-25",
         {"gun_rows": [{"oil": "92#", "gun_no": 1, "start_meter": 100, "end_meter": 150}]},
         DEFAULT_STATION,
-        None,
+        (ShiftQueryService().for_business_day("2026-06-25", DEFAULT_STATION, SHIFT_OBJECT_KEY) or {}).get("revision", 0),
+        reason="合成交接班核对",
     )
 
     with pytest.raises(ValueError, match="尚未提交交班"):
@@ -91,7 +105,8 @@ def test_takeover_only_confirms_submitted_pending_guns(monkeypatch, tmp_path):
             "2026-06-25",
             {"takeover_leader": "接班人", "takeover_employee_id": "E-2", "gun_numbers": [1]},
             DEFAULT_STATION,
-            None,
+            (ShiftQueryService().for_business_day("2026-06-25", DEFAULT_STATION, SHIFT_OBJECT_KEY) or {}).get("revision", 0),
+        reason="合成交接班核对",
         )
 
 
@@ -109,13 +124,15 @@ def test_takeover_can_return_one_gun_to_handover_draft_with_a_reason(monkeypatch
             ],
         },
         DEFAULT_STATION,
-        None,
+        (ShiftQueryService().for_business_day("2026-06-25", DEFAULT_STATION, SHIFT_OBJECT_KEY) or {}).get("revision", 0),
+        reason="合成交接班核对",
     )
     ShiftWorkflowService().confirm_takeover(
         "2026-06-25",
         {"takeover_leader": "接班人", "takeover_employee_id": "E-2", "gun_numbers": [1]},
         DEFAULT_STATION,
-        None,
+        (ShiftQueryService().for_business_day("2026-06-25", DEFAULT_STATION, SHIFT_OBJECT_KEY) or {}).get("revision", 0),
+        reason="合成交接班核对",
     )
 
     returned = ShiftWorkflowService().return_handover(
@@ -127,7 +144,8 @@ def test_takeover_can_return_one_gun_to_handover_draft_with_a_reason(monkeypatch
             "return_reason": "油机读数与交班字码不一致",
         },
         DEFAULT_STATION,
-        None,
+        (ShiftQueryService().for_business_day("2026-06-25", DEFAULT_STATION, SHIFT_OBJECT_KEY) or {}).get("revision", 0),
+        reason="合成交接班核对",
     )
 
     guns = {row["gun_no"]: row for row in returned["gun_rows"]}
@@ -156,7 +174,8 @@ def test_shift_draft_persists_per_gun_and_survives_reload(monkeypatch, tmp_path)
             "tank_rows": [{"tank_no": 1, "oil": "92#", "opening_liters": 16461, "closing_liters": None}],
         },
         DEFAULT_STATION,
-        None,
+        (ShiftQueryService().for_business_day("2026-06-25", DEFAULT_STATION, SHIFT_OBJECT_KEY) or {}).get("revision", 0),
+        reason="合成交接班核对",
     )
 
     assert saved["status"] == "draft"

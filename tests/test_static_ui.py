@@ -70,7 +70,7 @@ def test_shift_view_is_now_the_shift_report_review_panel():
     js = controller_source()
     panel = (STATIC.parents[2] / "frontend" / "shift-report-panel.js").read_text(encoding="utf-8")
 
-    assert "班报核对" in html
+    assert '<ShiftReportPanel />' in html
     assert "交接班录入" not in html
     assert 'id="workflow-shift-detail"' in html
     assert 'data-view="shift"' not in html
@@ -343,9 +343,9 @@ def test_shift_report_deletion_warns_about_stale_reports_without_claiming_excel_
     js = controller_source()
 
     for text in [
-        "若有已生成报表，将一并删除",
-        "重新上传班报或明确跳过后，可重新生成报表",
-        "已一并清理",
+        "相关报表失效，原文件保留审计",
+        "正式出报仍须完整确认财务事实",
+        "已失效",
         "reports_invalidated",
         "业务日已回到待上传班报状态",
         "已删除来源记录",
@@ -792,7 +792,7 @@ def test_history_sources_keep_upload_batch_delete_warnings():
         "/api/imports",
         "day_flags",
         "window.confirm",
-        "删除订单后已生成报表将一并删除",
+        "删除订单后相关报表失效，原文件保留审计",
         "function deleteHistoricalSourceBatch",
     ]:
         assert text in js
@@ -848,7 +848,8 @@ def test_analytics_dashboard_separates_today_and_long_term_trends():
     navigation = dashboard.split('<nav class="analytics-dashboard-tabs"', 1)[1].split("</nav>", 1)[0]
     assert "经营数据看板" not in navigation
     assert "前往客户分析" not in dashboard
-    assert '<p class="analytics-dashboard-note">有订单的业务日直接纳入统计，不以班报确认或正式报表为前置条件。</p>' in dashboard
+    assert '经营金额和销量采用确认财务事实' in dashboard
+    assert '资金净流入单列' in dashboard
     today = dashboard.split('id="analytics-today-panel"', 1)[1].split('id="analytics-trends-panel"', 1)[0]
     trends = dashboard.split('id="analytics-trends-panel"', 1)[1]
     assert 'id="analytics-today-summary-app"' in today
@@ -950,10 +951,10 @@ def test_customer_operations_reuses_global_drawer_and_lookup_accepts_generic_ide
     assert 'String(item.phone || "").replace(/\\D/g, "") === phone' not in js
     assert 'function loadCustomerLookup()' in js
 
-def test_customer_action_left_navigation_hides_phone_but_detail_keeps_it():
+def test_customer_action_navigation_shows_phone_and_detail_keeps_it():
     js = controller_source()
     navigation = js.split("function renderAnalyticsCustomers(payload)", 1)[1].split("function loadAnalyticsCustomers", 1)[0]
-    assert "item.phone" not in navigation
+    assert "item.phone" in navigation
     assert "customer-nav-phone" not in navigation
     assert '["手机号", this.detail.phone]' in (STATIC.parents[2] / "frontend/customer-detail.js").read_text(encoding="utf-8")
 
@@ -1637,7 +1638,7 @@ def test_classified_entry_derives_net_volume_and_has_direct_row_insert():
     assert 'removeButton.className = "preview-row-remove-button"' in preview_js
     assert "insertClassifiedRowAfter(cell.getRow().getData().__rowIndex)" in preview_js
     assert "removeClassifiedRowAt(cell.getRow().getData().__rowIndex)" in preview_js
-    assert "removeButton.disabled = block.rows.length <= 1" in preview_js
+    assert "removeButton.disabled = readOnly.value || block.rows.length <= 1" in preview_js
     insert_start = preview_js.index("async function insertClassifiedRowAfter")
     remove_start = preview_js.index("async function removeClassifiedRowAt", insert_start)
     remove_end = preview_js.index("function removeClassifiedRow()", remove_start)
@@ -1805,7 +1806,7 @@ def test_workflow_includes_live_order_dashboard_preview():
     js = controller_source()
     assert 'id="live-order-dashboard"' not in html
     assert 'id="today-dashboard-entry"' in html
-    assert "有订单即可查看完整经营数据" in html
+    assert "已确认财务作为经营指标；订单资料仅作参考" in html
     assert "renderTodayDashboardEntry" in js
 
 def test_chart_detail_drawer_is_not_hidden_with_completed_dashboard():

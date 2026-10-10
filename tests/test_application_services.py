@@ -50,6 +50,17 @@ def isolated_runtime(monkeypatch, tmp_path):
     database.ensure_runtime_dirs()
 
 
+@pytest.fixture(autouse=True)
+def recent_mechanics_clock(request, monkeypatch):
+    import inspect, re
+    from datetime import date
+    from petrol_station_app.business_date_policy import BusinessDatePolicy
+    days = re.findall(r'20\d{2}-\d{2}-\d{2}', inspect.getsource(request.function))
+    today = date.fromisoformat(max(days or ['2026-07-25']))
+    monkeypatch.setattr(BusinessDatePolicy, '__init__', lambda self, selected=None, **kwargs: setattr(
+        self, 'today', selected or kwargs.get('today') or (lambda: today)))
+
+
 def _workbook(day: str, customer_id: str = "客户A") -> OrderWorkbook:
     fuel = pd.DataFrame(
         [
@@ -63,7 +74,7 @@ def _workbook(day: str, customer_id: str = "客户A") -> OrderWorkbook:
                 "油号": "92#",
                 "油量(升)": 10,
                 "客户子编号": customer_id,
-                "手机号": "13800000000",
+                "手机号": "13800000000-" + customer_id,
             }
         ]
     )
@@ -165,7 +176,8 @@ def test_manual_supplement_service_normalizes_rejects_nonfinite_and_propagates_c
         service.save(station, "2026-07-01", "unknown", {})
     with pytest.raises(RevisionConflictError):
         service.save(
-            station, "2026-07-01", "non_oil", {"cash_amount": 1}, expected_revision=0
+            station, "2026-07-01", "non_oil", {"cash_amount": 1}, expected_revision=0,
+            reason='验证旧窗口金额修订冲突'
         )
 
 

@@ -1,8 +1,9 @@
-import { nextTick } from "vue";
+import { historyProtection, monitorProtection } from './history-protection.js';
+import { nextTick, watch } from "vue";
 import { navigation, installNavigation, requestedView } from "./navigation.js";
 import { shellState, el, toastError, openGlobalNav, beginTodayWorkflowAction, guardPreviewNavigation, registerDraftGuard, requestTodayPriceDetailResolution, askUnsavedPreview, selectPreviewBusinessDate, showView, checkHealth, bindEvents } from "./controllers/shell.js";
 import { settingsState, loadStationSettings, loadOperationLogs } from "./controllers/settings.js";
-import { todayState, loadCurrentDashboard, loadDashboardDay, renderShiftReportPanel } from "./controllers/today.js";
+import { todayState, loadCurrentDashboard, loadDashboardDay, renderShiftReportPanel, renderTodayWorkspace } from "./controllers/today.js";
 import { PetrolAppBridge } from "./app-context.js";
 import { PetrolSupplementEditor } from "./supplement-editor.js";
 import { notify as showToast } from "./notifications.js";
@@ -36,15 +37,21 @@ Object.assign(PetrolAppBridge, {
     return true;
   },
   closeTodayHandover: async () => {
-    if (!(await guardPreviewNavigation())) return false;
-    if (shellState.activeBusinessDate) {
-      try { await loadDashboardDay(shellState.activeBusinessDate); }
-      catch (error) { toastError("今日工作刷新失败：", error); return false; }
-    }
-    var shiftDetail = el("workflow-shift-detail");
-    todayState.shiftDetailOpen = false;
-    requestAnimationFrame(() => el("workflow-current-task")?.scrollIntoView({ block: "start", behavior: "smooth" }));
-    return true;
+    if (todayState.handoverClosing) return false;
+    todayState.handoverClosing = true;
+    const closingStationEpoch = shellState.stationSwitchEpoch;
+    const closingDate = shellState.activeBusinessDate;
+    try {
+      if (!(await guardPreviewNavigation())) return false;
+      if (shellState.activeBusinessDate) {
+        try { if (!(await loadDashboardDay(closingDate))) return false; }
+        catch (error) { toastError("今日工作刷新失败：", error); return false; }
+      }
+      if (closingStationEpoch !== shellState.stationSwitchEpoch || closingDate !== shellState.activeBusinessDate) return false;
+      todayState.shiftDetailOpen = false;
+      requestAnimationFrame(() => el("workflow-current-task")?.scrollIntoView({ block: "start", behavior: "smooth" }));
+      return true;
+    } finally { todayState.handoverClosing = false; }
   },
 });
 
@@ -66,6 +73,8 @@ if (PetrolSupplementEditor && typeof PetrolSupplementEditor.setOnSaved === "func
 
 
 checkHealth();
+monitorProtection();
+watch(() => [historyProtection.revision, historyProtection.allowed_to], () => renderTodayWorkspace(todayState.latestBusinessDayPayload));
 
 loadStationSettings().then((ready) => {
   if (!ready) {

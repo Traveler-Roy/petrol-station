@@ -5,6 +5,8 @@ They do not create workbooks, read HTTP state, or save files.
 """
 from __future__ import annotations
 
+from .store_orders import store_order_frame, store_item_records
+
 from datetime import datetime, timedelta
 import hashlib
 import json
@@ -428,7 +430,7 @@ def payment_columns_from_orders(workbook: OrderWorkbook, payment_mapping: dict[s
         channel = mapped if mapped in result[target] else "现金" if "现金" in pay else "本站会员卡消费" if "储值卡" in pay else "易宝收款" if ("微信" in pay or "支付宝" in pay) else "电汇" if "对公" in pay else next((name for name in ("滴滴", "团油", "抖音", "交行", "北国") if name in pay), "其他")
         result[target][channel] += amount
     for _, row in effective_fuel(workbook).iterrows(): add("油品销售", row, number(row.get("实付金额")))
-    for _, row in workbook.store.iterrows(): add("非油品销售", row, number(row.get("实付金额")))
+    for _, row in store_order_frame(workbook.store).iterrows(): add("非油品销售", row, number(row.get("实付金额")))
     for _, row in effective_recharge(workbook.recharge).iterrows(): add("会员充值", row, number(row.get("实付金额"))); result["会员充值"]["充值返利"] += number(row.get("优惠金额"))
     return {key: {name: round(value, 2) for name, value in values.items()} for key, values in result.items()}
 
@@ -447,9 +449,9 @@ def payment_columns_with_review(workbook: OrderWorkbook, payment_mapping: dict[s
 
 def store_item_rows(workbook: OrderWorkbook) -> list[dict[str, Any]]:
     rows = []
-    for _, row in workbook.store.copy().iterrows():
+    for row in store_item_records(workbook.store):
         order_no = row.get("订单号", ""); order_no = str(int(order_no)) if isinstance(order_no, float) and order_no.is_integer() else str(order_no or "").strip()
-        rows.append({"order_no": order_no, "name": row.get("商品名称", ""), "quantity": number(row.get("数量")), "unit_price": row.get("商品单价", "") or "待确认", "payment": row.get("支付方式", ""), "status": row.get("订单状态", ""), "paid": number(row.get("实付金额"))})
+        rows.append({"order_no": order_no, "name": row.get("商品名称", ""), "quantity": number(row.get("数量")), "unit_price": row.get("商品单价", "") or "待确认", "payment": row.get("支付方式", ""), "status": row.get("订单状态", ""), "paid": number(row.get("实付金额")) if row.get("实付金额") is not None else "整单金额见首行"})
     return rows
 
 

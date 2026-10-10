@@ -68,6 +68,10 @@ class BusinessDayApplicationService:
             "generated": current,
             "report_basis": (item or {}).get("report_basis") or "orders_and_shift",
             "needs_regeneration": needs_regeneration,
+            "financial_rule_version": (item or {}).get('financial_rule_version') or 'orders-v1',
+            "legacy_rule": bool(item and item.get('financial_rule_version', 'orders-v1') == 'orders-v1'),
+            "report_mode": (item or {}).get('report_mode') or 'legacy_unverified',
+            "formal_generated": current and (item or {}).get('report_mode') == 'formal',
         }
         if not include_files:
             return payload
@@ -139,7 +143,8 @@ class BusinessDayApplicationService:
         previous_summary = None
         analytics = None
         if include_analytics:
-            all_days = BusinessDayQueryService().days_with_orders(station_name, 120)
+            all_days = [item for item in BusinessDayQueryService().days_with_orders(station_name, 120)
+                        if str(item['business_date']) <= business_date]
             confirmed = [item for item in all_days if item.get("status") == "confirmed"]
             workbooks: dict[str, Any] = {business_date: workbook}
             summaries: dict[str, dict] = {business_date: summary}
@@ -187,11 +192,14 @@ class BusinessDayApplicationService:
         requirements = build_supplement_requirements(
             workbook, summary, shift_report, supplements, shift, station_name=station_name
         )
+        readiness = FinancialFactService().readiness(station_name, business_date)
         return {
             "business_date": business_date,
             "business_day_status": state["status"],
             "mutation_permissions": state["mutation_permissions"],
-            "report_readiness": FinancialFactService().readiness(station_name, business_date),
+            "report_readiness": readiness,
+            "financial_summary": readiness['metrics'],
+            "summary_basis": 'orders_reference',
             "shift_report_mode": state["shift_report_mode"],
             "summary": summary,
             "previous_summary": previous_summary,
@@ -215,7 +223,7 @@ class BusinessDayApplicationService:
     def history(self, station_name: str) -> dict:
         metadata = BusinessDayQueryService().history_metadata(station_name, 120)
         report_by_date: dict[str, dict] = {}
-        for item in ReportBatchQueryService().history(station_name):
+        for item in sorted(ReportBatchQueryService().history(station_name), key=lambda row: row.get('report_mode') != 'formal'):
             report_by_date.setdefault(str(item.get("business_date") or ""), item)
         days = []
         for item in metadata:
@@ -234,6 +242,8 @@ class BusinessDayApplicationService:
                         report_by_date.get(business_date),
                         include_files=False,
                     ),
+                    "financial_summary": FinancialFactService().view(station_name, business_date)['settlement']['metrics'],
+                    "summary_basis": 'orders_reference',
                 }
             )
         return {
@@ -259,6 +269,8 @@ class BusinessDayApplicationService:
             "mutation_permissions": state["mutation_permissions"],
             "shift_report_mode": state["shift_report_mode"],
             "summary": None,
+            "financial_summary": FinancialFactService().view(station_name, business_date)['settlement']['metrics'],
+            "summary_basis": 'orders_reference',
             "previous_summary": None,
             "references": ReferenceImportService().for_business_day(
                 business_date, station_name
@@ -286,10 +298,10 @@ class BusinessDayApplicationService:
         return {"days": BusinessDayQueryService().days_with_orders(station_name, 120)}
 
     def confirm_shift_report(
-        self, station_name: str, business_date: str, confirmed_by: str
+        self, station_name: str, business_date: str, confirmed_by: str, *, expected_revision: int | None = None, reason: str = ''
     ) -> dict:
         result = ShiftReportImportService().confirm(
-            business_date, confirmed_by, station_name
+            business_date, confirmed_by, station_name, expected_revision=expected_revision, reason=reason
         )
         self.analytics_queries.warm_v2(station_name)
         return result
@@ -332,6 +344,7 @@ class BusinessDayApplicationService:
         business_date: str,
         payload: dict,
         expected_revision: int | None,
+        reason: str = "",
     ) -> dict:
         return self.shift_payload(
             station_name,
@@ -341,6 +354,7 @@ class BusinessDayApplicationService:
                 payload,
                 station_name,
                 expected_revision=expected_revision,
+                reason=reason,
             ),
         )
 
@@ -350,6 +364,7 @@ class BusinessDayApplicationService:
         business_date: str,
         payload: dict,
         expected_revision: int | None,
+        reason: str = "",
     ) -> dict:
         return self.shift_payload(
             station_name,
@@ -359,6 +374,7 @@ class BusinessDayApplicationService:
                 payload,
                 station_name,
                 expected_revision=expected_revision,
+                reason=reason,
             ),
         )
 
@@ -368,15 +384,17 @@ class BusinessDayApplicationService:
         business_date: str,
         payload: dict,
         expected_revision: int | None,
+        reason: str = "",
     ) -> dict:
         return self.shift_payload(
             station_name,
             business_date,
-            ShiftWorkflowService().confirm_takeover(
+            ShiftWorkflowService(require_active_station=True).confirm_takeover(
                 business_date,
                 payload,
                 station_name,
                 expected_revision=expected_revision,
+                reason=reason,
             ),
         )
 
@@ -386,15 +404,17 @@ class BusinessDayApplicationService:
         business_date: str,
         payload: dict,
         expected_revision: int | None,
+        reason: str = "",
     ) -> dict:
         return self.shift_payload(
             station_name,
             business_date,
-            ShiftWorkflowService().return_handover(
+            ShiftWorkflowService(require_active_station=True).return_handover(
                 business_date,
                 payload,
                 station_name,
                 expected_revision=expected_revision,
+                reason=reason,
             ),
         )
 
@@ -462,9 +482,10 @@ class BusinessDayApplicationService:
         shift_report = ShiftReportQueryService().for_business_day(
             business_date, station_name
         )
-        supplements = ManualSupplementQueryService().supplements_for_business_day(
+        supplement_snapshot = ManualSupplementQueryService().snapshot(
             station_name, business_date
         )
+        supplements = supplement_snapshot['supplements']
         requirements = build_supplement_requirements(
             workbook,
             build_dashboard_summary(workbook),
@@ -488,6 +509,7 @@ class BusinessDayApplicationService:
             "business_date": business_date,
             "station_name": station_name,
             "data_status": "latest",
+            "supplement_revisions": supplement_snapshot['supplement_revisions'],
             "report_readiness": FinancialFactService().readiness(station_name, business_date),
             "business_day_status": state["status"],
             "mutation_permissions": state["mutation_permissions"],

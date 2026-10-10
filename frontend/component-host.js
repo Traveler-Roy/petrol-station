@@ -1,3 +1,4 @@
+import { HistoryProtectionBanner } from './history-protection.js';
 import { navigation } from "./navigation.js";
 import { createApp, h, Fragment } from "vue";
 import { DecisionDialogs } from "./decision-dialog.js";
@@ -19,7 +20,7 @@ import { importsState } from "./imports-state.js";
 import { importsActions } from "./imports-state.js";
 import { settingsState } from "./settings-state.js";
 import shellTemplate from "./shell.html";
-const Shell = { components: { AnalyticsView, CustomerAnalysisView, GlobalDrawer, HelpView, HistoryView, ReportPreviewView, SettingsView, SmartImportPreviewList, SmartImportResults, TodayView, TopBar }, setup: () => ({ navigation, nav, runAction, actionBusy, imports: importsState, importsActions, settings: settingsState }), template: shellTemplate };
+const Shell = { components: { HistoryProtectionBanner, AnalyticsView, CustomerAnalysisView, GlobalDrawer, HelpView, HistoryView, ReportPreviewView, SettingsView, SmartImportPreviewList, SmartImportResults, TodayView, TopBar }, setup: () => ({ navigation, nav, runAction, actionBusy, imports: importsState, importsActions, settings: settingsState }), template: shellTemplate };
 let application;
 export function startApplication() {
   if (application) return application;

@@ -81,10 +81,16 @@ export const TopBar = {
   methods: {
     openDrawer() { setDrawerOpen(true); },
     onBusinessDayChange(event) {
-      if (typeof handlers.businessDayChange === "function") handlers.businessDayChange(event.target.value);
+      const requested = event.target.value;
+      // A native select changes before the asynchronous draft guard runs.
+      // Keep it on the committed context; Vue updates it after a successful switch.
+      event.target.value = state.activeBusinessDate;
+      if (typeof handlers.businessDayChange === "function") return handlers.businessDayChange(requested);
     },
     onStationChange(event) {
-      if (typeof handlers.stationChange === "function") handlers.stationChange(event.target.value);
+      const requested = event.target.value;
+      event.target.value = state.activeStation;
+      if (typeof handlers.stationChange === "function") return handlers.stationChange(requested);
     },
   },
   template: `

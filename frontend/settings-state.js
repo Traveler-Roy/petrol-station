@@ -23,6 +23,8 @@ settingsState.rebuildBusinessDaysLastFocus = null;
 settingsState.rebuildBusinessDaysBusy = false;
 
 settingsState.rebuildBusinessDaysCompleted = false;
+settingsState.rebuildSource = null;
+settingsState.rebuildReason = '';
 
 
 export const settingsActions = {};

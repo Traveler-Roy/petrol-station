@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import os
+from hashlib import sha256
 from pathlib import Path
 import sys
 
@@ -27,6 +28,17 @@ def bundled_resource_dir(*parts: str) -> Path:
     if hasattr(sys, "_MEIPASS"):
         return Path(sys._MEIPASS) / "petrol_station_app" / Path(*parts)
     return Path(__file__).resolve().parent / Path(*parts)
+
+
+def data_instance_id() -> str:
+    """Identify the resolved data home without exposing its path to clients.
+
+    Copies of a database in different homes are separate instances. Resolve
+    aliases and normalize Windows casing so the same home can still be reused.
+    Computing this identity does not create or modify any data.
+    """
+    canonical = os.path.normcase(str(application_root().resolve()))
+    return sha256(("petrol-data-home-v1\0" + canonical).encode("utf-8")).hexdigest()
 
 
 def runtime_dir() -> Path:

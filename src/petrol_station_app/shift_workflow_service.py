@@ -6,7 +6,7 @@ from typing import Any, Callable
 from .business_day_repository import BusinessDayRepository
 from .station_write_service import begin_station_write
 from .business_date_policy import assert_business_dates_writable
-from .database import connect, now_text
+from .database import connect, now_text, begin_immediate
 from .file_utils import business_date_text
 from .operation_log_repository import OperationLogRepository
 from .revision_service import RevisionService
@@ -336,28 +336,27 @@ class ShiftWorkflowService:
         payload: dict[str, Any],
         station_name: str,
         expected_revision: int | None,
+        *, reason: str = '',
     ) -> dict[str, Any]:
         business_date = business_date_text(business_date)
-        current_value = self.shift_queries.for_business_day(business_date, station_name, SHIFT_OBJECT_KEY)
         with self.connection_factory() as connection:
-            if self.require_active_station:
-                begin_station_write(connection, station_name)
+            current_value, reason = self._prepare_write(connection, station_name, business_date, expected_revision, reason)
             repository = ShiftWorkflowRepository(connection)
             session_id = self._session_id(repository, connection, business_date, station_name)
             if repository.session_status(session_id) == "confirmed":
                 raise ValueError("已确认接班的班次已锁定；请先退回修改。")
-            self.revisions.enforce_in_connection(
-                connection, station_name, business_date, SHIFT_OBJECT_KEY, expected_revision, current_value
-            )
             current = self.now()
             repository.save_draft_session(
                 session_id,
-                payload.get("shift_start") or "",
-                payload.get("shift_end") or "",
-                nullable_number(payload.get("cash_actual")),
+                payload.get("shift_start", (current_value or {}).get("shift_start")) or "",
+                payload.get("shift_end", (current_value or {}).get("shift_end")) or "",
+                nullable_number(payload.get("cash_actual", (current_value or {}).get("cash_actual"))),
                 current,
             )
             for row in payload.get("gun_rows", []):
+                existing = next((gun for gun in (current_value or {}).get('gun_rows', [])
+                                 if int(gun['gun_no']) == int(row['gun_no'])), {})
+                row = {**existing, **row}
                 repository.upsert_draft_gun(
                     session_id,
                     int(row["gun_no"]),
@@ -370,7 +369,7 @@ class ShiftWorkflowService:
             tank_rows = payload.get("tank_rows")
             if tank_rows is not None:
                 repository.replace_tanks(session_id, self._normalized_tanks(tank_rows))
-            self.revisions.bump_in_connection(connection, station_name, business_date, SHIFT_OBJECT_KEY)
+            self._audit_write(connection, station_name, business_date, current_value, reason, 'draft_saved')
             OperationLogRepository(connection).add(
                 "shift_draft_saved", f"{business_date} 交班草稿已保存", "info", self.now()
             )
@@ -382,17 +381,15 @@ class ShiftWorkflowService:
         payload: dict[str, Any],
         station_name: str,
         expected_revision: int | None,
+        *, reason: str = '',
     ) -> dict[str, Any]:
         business_date = business_date_text(business_date)
-        current_value = self.shift_queries.for_business_day(business_date, station_name, SHIFT_OBJECT_KEY)
         with self.connection_factory() as connection:
-            if self.require_active_station:
-                begin_station_write(connection, station_name)
+            current_value, reason = self._prepare_write(connection, station_name, business_date, expected_revision, reason)
             repository = ShiftWorkflowRepository(connection)
             session_id = self._session_id(repository, connection, business_date, station_name)
-            self.revisions.enforce_in_connection(
-                connection, station_name, business_date, SHIFT_OBJECT_KEY, expected_revision, current_value
-            )
+            if repository.session_status(session_id) == 'confirmed':
+                raise ValueError('已确认接班的班次已锁定；请先退回修改。')
             current = self.now()
             repository.save_handover_session(
                 session_id,
@@ -415,7 +412,7 @@ class ShiftWorkflowService:
                 )
             for row in payload.get("tank_rows", []):
                 repository.upsert_handover_tank(session_id, self._tank_values(row))
-            self.revisions.bump_in_connection(connection, station_name, business_date, SHIFT_OBJECT_KEY)
+            self._audit_write(connection, station_name, business_date, current_value, reason, 'handover_submitted')
             OperationLogRepository(connection).add(
                 "shift_handover_submitted", f"{business_date} 交班已提交", "info", self.now()
             )
@@ -427,19 +424,17 @@ class ShiftWorkflowService:
         payload: dict[str, Any],
         station_name: str,
         expected_revision: int | None,
+        *, reason: str = '',
     ) -> dict[str, Any]:
         business_date = business_date_text(business_date)
         takeover_leader = str(payload.get("takeover_leader") or "").strip()
         takeover_employee_id = str(payload.get("takeover_employee_id") or "").strip()
         if not takeover_leader or not takeover_employee_id:
             raise ValueError("请填写接班人和工号。")
-        current_value = self.shift_queries.for_business_day(business_date, station_name, SHIFT_OBJECT_KEY)
         with self.connection_factory() as connection:
+            current_value, reason = self._prepare_write(connection, station_name, business_date, expected_revision, reason)
             repository = ShiftWorkflowRepository(connection)
             session_id = self._session_id(repository, connection, business_date, station_name)
-            self.revisions.enforce_in_connection(
-                connection, station_name, business_date, SHIFT_OBJECT_KEY, expected_revision, current_value
-            )
             gun_numbers = sorted({int(value) for value in payload.get("gun_numbers", [])})
             if gun_numbers:
                 if len(repository.eligible_takeover_guns(session_id, gun_numbers)) != len(gun_numbers):
@@ -450,7 +445,7 @@ class ShiftWorkflowService:
             repository.save_takeover(
                 session_id, takeover_leader, takeover_employee_id, status, self.now()
             )
-            self.revisions.bump_in_connection(connection, station_name, business_date, SHIFT_OBJECT_KEY)
+            self._audit_write(connection, station_name, business_date, current_value, reason, 'takeover_confirmed')
             OperationLogRepository(connection).add(
                 "shift_takeover_confirmed", f"{business_date} 接班复核已保存", "info", self.now()
             )
@@ -462,21 +457,19 @@ class ShiftWorkflowService:
         payload: dict[str, Any],
         station_name: str,
         expected_revision: int | None,
+        *, reason: str = '',
     ) -> dict[str, Any]:
         business_date = business_date_text(business_date)
         gun_numbers = sorted({int(value) for value in payload.get("gun_numbers", []) if str(value).strip()})
-        reason = str(payload.get("return_reason") or "").strip()
+        reason = str(payload.get("return_reason") or reason or "").strip()
         if not gun_numbers:
             raise ValueError("请选择需要退回修改的油枪。")
         if not reason:
             raise ValueError("请填写退回修改原因。")
-        current_value = self.shift_queries.for_business_day(business_date, station_name, SHIFT_OBJECT_KEY)
         with self.connection_factory() as connection:
+            current_value, reason = self._prepare_write(connection, station_name, business_date, expected_revision, reason)
             repository = ShiftWorkflowRepository(connection)
             session_id = self._session_id(repository, connection, business_date, station_name)
-            self.revisions.enforce_in_connection(
-                connection, station_name, business_date, SHIFT_OBJECT_KEY, expected_revision, current_value
-            )
             if len(repository.existing_guns(session_id, gun_numbers)) != len(gun_numbers):
                 raise ValueError("所选油枪尚未提交交班，不能退回修改。")
             current = self.now()
@@ -488,7 +481,7 @@ class ShiftWorkflowService:
                 reason,
                 current,
             )
-            self.revisions.bump_in_connection(connection, station_name, business_date, SHIFT_OBJECT_KEY)
+            self._audit_write(connection, station_name, business_date, current_value, reason, 'handover_returned')
             OperationLogRepository(connection).add(
                 "shift_handover_returned",
                 f"{business_date} {','.join(str(number) for number in gun_numbers)}号枪退回交班修改：{reason}",
@@ -496,6 +489,28 @@ class ShiftWorkflowService:
                 self.now(),
             )
         return self.shift_queries.for_business_day(business_date, station_name, SHIFT_OBJECT_KEY) or {}
+
+    def _prepare_write(self, connection, station, day, expected_revision, reason):
+        if self.require_active_station:
+            begin_station_write(connection, station)
+        elif not connection.in_transaction:
+            begin_immediate(connection)
+        assert_business_dates_writable(connection, station, [day])
+        if type(expected_revision) is not int or expected_revision < 0:
+            raise ValueError('交接班维护必须提供非负整数修订号。')
+        before = self.shift_queries.in_connection(connection, day, station, SHIFT_OBJECT_KEY)
+        reason = str(reason or '').strip()
+        if len(reason) > 500 or (before and not reason):
+            raise ValueError('修改既有交接班资料必须填写原因，且不超过500字。')
+        self.revisions.enforce_in_connection(connection, station, day, SHIFT_OBJECT_KEY, expected_revision, before)
+        return before, reason
+
+    def _audit_write(self, connection, station, day, before, reason, action):
+        revision = self.revisions.bump_in_connection(connection, station, day, SHIFT_OBJECT_KEY)
+        after = self.shift_queries.in_connection(connection, day, station, SHIFT_OBJECT_KEY)
+        self.revisions.append_fact_in_connection(connection, station, day, 'shift_session', SHIFT_OBJECT_KEY,
+            action, {'before': before, 'after': after}, source_id=SHIFT_OBJECT_KEY,
+            reason=reason, revision=revision)
 
     def _session_id(
         self,

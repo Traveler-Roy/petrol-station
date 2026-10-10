@@ -48,6 +48,7 @@ function buildHarness() {
     addEventListener(type, fn) { (listeners[type] ||= []).push(fn); },
     removeEventListener() {},
     confirm: () => true,
+    prompt: () => '合成回罐修订核对原因',
     PetrolAppBridge: {
       getStationName: () => station,
       getBusinessDate: () => "",

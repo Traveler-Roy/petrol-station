@@ -11,7 +11,7 @@ from pathlib import Path
 from typing import Any
 from uuid import uuid4
 
-from .business_days import AmbiguousBusinessDateError, infer_order_workbook_business_date
+from .business_days import AmbiguousBusinessDateError, infer_order_workbook_business_date, near_boundary_order_count
 from .order_import_query_service import OrderImportQueryService
 from .parser import (
     cache_order_workbook_parse,
@@ -22,6 +22,7 @@ from .paths import uploads_dir
 from .references import parse_customer_reference
 from .file_utils import safe_filename
 from .shift_report_parser import load_shift_report, validate_shift_report
+from .store_orders import store_order_conflict_messages
 
 _ID = re.compile(r"^[0-9a-f]{32}$")
 _FILE_ID = re.compile(r"^[0-9a-f]{32}$")
@@ -84,6 +85,14 @@ def classify_file(path: Path, boundary: str, file_hash: str | None = None) -> di
             cache_order_workbook_parse(file_hash, validation, workbook)
         invalid_rows = list(validation.row_errors)
         candidate = exclude_invalid_order_rows(workbook, invalid_rows) if invalid_rows else workbook
+        conflicts = store_order_conflict_messages(candidate.store)
+        if conflicts:
+            return {
+                "kind": "order", "status": "conflict",
+                "messages": list(validation.warnings) + conflicts,
+                "business_dates": [], "invalid_rows": invalid_rows,
+                "requires_row_exclusion": False,
+            }
         usable_count = len(candidate.fuel) + len(candidate.recharge) + len(candidate.store)
         if not usable_count:
             return {
@@ -92,19 +101,24 @@ def classify_file(path: Path, boundary: str, file_hash: str | None = None) -> di
                 "business_dates": [], "invalid_rows": invalid_rows,
                 "requires_row_exclusion": False,
             }
+        boundary_count = near_boundary_order_count(candidate, boundary)
+        boundary_messages = ([
+            f"发现 {boundary_count} 条支付记录位于业务日切点 {boundary} 前后10分钟（含边界）。"
+            "此窗口仅提示核对，不改变候选日期或拆分文件；请人工核对整本归日，确认导入即采用页面所选业务日。"
+        ] if boundary_count else [])
         try:
             inference = infer_order_workbook_business_date(candidate, boundary)
         except AmbiguousBusinessDateError as exc:
             return {
                 "kind": "order",
                 "status": "needs_business_date",
-                "messages": list(validation.warnings) + ["候选业务日的订单数量相同，请选择整张表归属的业务日。"],
+                "messages": list(validation.warnings) + boundary_messages + ["候选业务日的订单数量相同，请选择整张表归属的业务日。"],
                 "business_dates": exc.candidate_dates,
                 "business_date_counts": exc.candidate_counts,
                 "invalid_rows": invalid_rows,
                 "requires_row_exclusion": bool(invalid_rows),
             }
-        messages = list(validation.warnings)
+        messages = list(validation.warnings) + boundary_messages
         if invalid_rows:
             messages.append(f"发现 {len(invalid_rows)} 行内容错误；确认后仅排除下列异常行。")
         if inference.reassigned_orders:

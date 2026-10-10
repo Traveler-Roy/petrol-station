@@ -15,7 +15,7 @@ from hashlib import sha256
 if not getattr(sys, "frozen", False):
     sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
 
-from petrol_station_app.paths import application_root, bundled_resource_dir
+from petrol_station_app.paths import application_root, bundled_resource_dir, data_instance_id
 from petrol_station_app.build_info import BUILD_ID
 from petrol_station_app.static_assets import versioned_index
 
@@ -62,7 +62,9 @@ def server_ready(url: str) -> bool:
             if response.status != 200:
                 return False
             payload = json.loads(response.read())
-            return isinstance(payload, dict) and payload.get("build_id") == BUILD_ID
+            return (isinstance(payload, dict)
+                    and payload.get("build_id") == BUILD_ID
+                    and payload.get("data_instance_id") == data_instance_id())
     except (OSError, TypeError, ValueError):
         return False
 
@@ -78,7 +80,7 @@ def port_available(port: int) -> bool:
 
 
 def select_server_port(base_port: int, max_ports: int = 1000):
-    """优先复用探测范围内的当前版本，否则返回首个可绑定端口。"""
+    """仅复用相同版本且相同数据目录的实例，否则返回首个可绑定端口。"""
     first_available = None
     for port in range(base_port, base_port + max_ports):
         if port_available(port):
@@ -87,6 +89,34 @@ def select_server_port(base_port: int, max_ports: int = 1000):
         elif server_ready(f"http://127.0.0.1:{port}"):
             return port, True
     return first_available, False
+
+
+def reserve_server_socket(base_port: int, max_ports: int = 1000):
+    """Hold the bind until Uvicorn takes over; a probe is never a reservation."""
+    reserved = None
+    try:
+        for port in range(base_port, min(65536, base_port + max_ports)):
+            sock = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+            try:
+                if hasattr(socket, 'SO_EXCLUSIVEADDRUSE'):
+                    sock.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+                sock.bind(('127.0.0.1', port))
+            except OSError:
+                sock.close()
+                if server_ready(f'http://127.0.0.1:{port}'):
+                    if reserved is not None:
+                        reserved.close()
+                    return port, None, True
+            else:
+                if reserved is None:
+                    reserved = sock
+                else:
+                    sock.close()
+        return (reserved.getsockname()[1], reserved, False) if reserved is not None else (None, None, False)
+    except BaseException:
+        if reserved is not None:
+            reserved.close()
+        raise
 
 
 def open_browser_when_ready(url: str) -> None:
@@ -105,7 +135,7 @@ def browser_entry_url(base_url: str) -> str:
 
 
 if __name__ == "__main__":
-    selected, already_running = select_server_port(BASE_PORT)
+    selected, server_socket, already_running = reserve_server_socket(BASE_PORT)
     if selected is None:
         raise SystemExit(f"端口 {BASE_PORT}~{BASE_PORT + 999} 均不可用，请检查系统端口占用后重试。")
     url = f"http://127.0.0.1:{selected}"
@@ -113,4 +143,8 @@ if __name__ == "__main__":
         webbrowser.open(browser_entry_url(url))
     else:
         threading.Thread(target=open_browser_when_ready, args=(url,), daemon=True).start()
-        uvicorn.run(app, host="127.0.0.1", port=selected, access_log=False)
+        try:
+            server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=selected, access_log=False))
+            server.run(sockets=[server_socket])
+        finally:
+            server_socket.close()

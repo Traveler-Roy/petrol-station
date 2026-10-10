@@ -23,6 +23,14 @@ from petrol_station_app.revision_service import RevisionService
 DEFAULT_STATION = "盈曦建北加油站"
 
 
+@pytest.fixture(autouse=True)
+def recent_identity_fixtures(monkeypatch):
+    from datetime import date
+    from petrol_station_app.business_date_policy import BusinessDatePolicy
+    monkeypatch.setattr(BusinessDatePolicy, '__init__', lambda self, today=None: setattr(
+        self, 'today', today or (lambda: date(2026, 6, 25))))
+
+
 def _write_workbook(path: Path) -> None:
     workbook = Workbook()
     sheet = workbook.active
@@ -96,7 +104,9 @@ def test_conflicting_order_requires_reasoned_replacement_and_keeps_revision(tmp_
 
     with pytest.raises(OrderConflictError) as rejected:
         OrderImportWorkflowService().record("new.xlsx", "hash-new", tmp_path / "new.xlsx", {"2026-06-25": incoming}, DEFAULT_STATION)
-    assert rejected.value.impact == {
+    replacement_revision = rejected.value.impact['expected_replacement_revision']
+    assert len(replacement_revision) == 64
+    assert {key:value for key,value in rejected.value.impact.items() if key!='expected_replacement_revision'} == {
         "replacement_orders": 1,
         "business_dates": ["2026-06-25"],
         "report_batches_to_invalidate": 0,
@@ -113,6 +123,7 @@ def test_conflicting_order_requires_reasoned_replacement_and_keeps_revision(tmp_
         "new.xlsx", "hash-new", tmp_path / "new.xlsx", {"2026-06-25": incoming},
         DEFAULT_STATION,
         replace_conflicts=True, replacement_reason="复核原始流水后更正金额",
+        expected_replacement_revision=replacement_revision,
     )
     assert result[0]["replaced_orders"] == 1
     with database.connect() as connection:

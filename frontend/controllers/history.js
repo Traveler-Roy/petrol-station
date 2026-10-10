@@ -12,10 +12,11 @@ import { notify as showToast } from "../notifications.js";
 
 export function historyStatusLabel(payload) {
   var status = payload.business_day_status || payload.status;
+  if (payload.latest_report?.report_mode === 'preview') return '参考预览已保存 · 正式报表待核对';
+  if (payload.latest_report?.legacy_rule) return '旧口径文件 · 请按确认事实重新生成';
   if (payload.latest_report && payload.latest_report.needs_regeneration) return "班报已补传，需重新生成报表";
-  if (payload.shift_report_mode === "skipped" && payload.latest_report && payload.latest_report.generated) return "订单版报表 · 待补班报";
-  if (payload.shift_report_mode === "skipped") return "订单版待生成报表";
-  if (status === "confirmed" && payload.latest_report && payload.latest_report.generated) return "已完成";
+  if (payload.shift_report_mode === "skipped") return '订单参考 · 待核对确认财务';
+  if (status === "confirmed" && payload.latest_report?.formal_generated) return "已完成";
   if (status === "confirmed") return "待生成报表";
   if (payload.has_shift_report || payload.shift_report) return "待确认";
   return "待上传班报";
@@ -24,18 +25,22 @@ export function historyStatusLabel(payload) {
 export function renderBusinessDayHistory(rows) {
   if (!PetrolHistoryPage) return;
   PetrolHistoryPage.render(rows.map(function historyRowModel(payload) {
-    var summary = payload.summary || {};
+    var summary = payload.financial_summary || {};
     return {
       businessDate: payload.business_date || "--",
       status: historyStatusLabel(payload),
-      metrics: payload.order_count
-      ? "销售额 ¥" + money.format(Number(summary.paid_amount || 0)) +
-        " · 销量 " + money.format(Number(summary.total_volume_liters || 0)) + " L" +
+      metrics: "确认销售结算 " + historyFinancialText(summary.sales_settlement, '元') +
+        " · 泵码净销量 " + historyFinancialText(summary.net_liters, 'L') +
         " · 订单记录 " + String(payload.order_count) + " 条" +
-        " · 数据来源 " + String(payload.source_count || 0) + " 个"
-      : "订单明细已删除 · 保留班报来源 " + String(payload.source_count || 0) + " 个",
+        " · 数据来源 " + String(payload.source_count || 0) + " 个" +
+        (payload.order_count ? '' : ' · 订单明细已删除'),
     };
   }));
+}
+
+function historyFinancialText(cell, unit) {
+  if (!cell || cell.missing || cell.value == null) return '缺失／待确认';
+  return String(cell.value) + ' ' + unit;
 }
 
 export async function loadBusinessDayHistory() {
@@ -63,16 +68,21 @@ export function renderHistorySection(section, payload) {
   historyState.section = section;
 
   if (section === "results") {
-    var summary = payload.summary || null;
-    PetrolHistoryResults.render(summary ? {
+    var summary = payload.financial_summary || {};
+    PetrolHistoryResults.render({
       businessDate: payload.business_date,
       items: [
-        ["实收金额", formatNumber(summary.paid_amount) + " 元"],
-        ["总销量", formatNumber(summary.total_volume_liters) + " 升"],
-        ["油品订单", formatNumber(summary.total_fuel_orders) + " 单"],
-        ["充值金额", formatNumber(summary.recharge_amount) + " 元"],
+        ['确认销售结算', historyFinancialText(summary.sales_settlement, '元')],
+        ['确认泵码净销量', historyFinancialText(summary.net_liters, 'L')],
+        ['资金净流入', historyFinancialText(summary.net_cash_inflow, '元')],
+        ['充值本金', historyFinancialText(summary.recharge_principal, '元')],
       ].map(function historyResultItem(item) { return { label: item[0], value: item[1] }; }),
-    } : { empty: { title: "订单明细已删除", note: "该业务日仍保留综合班报。请在“数据来源”中继续删除或重新导入订单明细。" } });
+      reference: payload.summary ? [
+        ['订单支付参考', formatNumber(payload.summary.paid_amount) + ' 元'],
+        ['订单销量参考', formatNumber(payload.summary.total_volume_liters) + ' L'],
+        ['油品订单', formatNumber(payload.summary.total_fuel_orders) + ' 单'],
+      ].map(item => ({label:item[0],value:item[1]})) : [],
+    });
     return;
   }
 
@@ -86,7 +96,7 @@ export function renderHistorySection(section, payload) {
       title: vueReport.status === "generating" ? "报表正在生成" : (vueReport.status === "failed" ? "报表生成失败" : (vueReport.needs_regeneration ? "数据来源已变化，旧报表已失效" : "该业务日还没有报表")),
       note: vueReport.status === "generating" ? "生成完成并通过来源一致性校验后，文件才会开放下载。" : (vueReport.status === "failed" ? (vueReport.failure_reason || "本次未发布任何报表文件，请核对后重新生成。") : (vueReport.needs_regeneration ? "请重新核对并生成报表，新的三张表会包含当前班报数据。" : "确认结果后，可回到今日工作生成正式报表。")),
     };
-    PetrolHistoryReports.render({ files: vueFiles, empty: reportEmpty });
+    PetrolHistoryReports.render({ files: vueFiles, empty: reportEmpty, label: vueReport.report_mode === 'formal' ? '正式报表' : vueReport.report_mode === 'preview' ? '参考预览文件' : '旧文件／用途未确认', rule: vueReport.financial_rule_version });
     return;
   }
 
@@ -95,7 +105,7 @@ export function renderHistorySection(section, payload) {
       var shift = source.kind === "shift_report";
       return { id: source.id, shift: shift, name: source.filename || "来源文件", meta: "导入时间 " + (source.created_at || "--") + (shift ? " · 综合班报 · " + (source.gun_count || 0) + " 枪" : "") };
     });
-    PetrolHistorySources.render({ items: sourceItems, empty: !sourceItems.length });
+    PetrolHistorySources.render({ items: sourceItems, empty: !sourceItems.length, readOnly: payload.mutation_permissions?.can_modify === false, permissions: payload.mutation_permissions });
     return;
   }
 
@@ -150,7 +160,18 @@ export async function deleteHistoricalSourceBatch(batchId) {
     day_flags: {},
   });
   if (!confirmBatchDeletion(batch)) return;
-  var payload = await fetchJson("/api/imports/" + encodeURIComponent(batchId), { method: "DELETE" });
+  var reason = window.prompt("请填写删除该导入来源的原因（必填，最多500字）：", historyState.deletionReasonDrafts[batchId] || "");
+  if (reason === null) return;
+  historyState.deletionReasonDrafts[batchId] = reason;
+  if (!reason.trim() || reason.trim().length > 500) {
+    showToast("error", "删除既有资料必须填写原因，最多500字。");
+    return;
+  }
+  var payload = await fetchJson("/api/imports/" + encodeURIComponent(batchId), {
+    method: "DELETE", headers: { "Content-Type": "application/json" },
+    body: JSON.stringify({ reason: reason.trim(), expected_revision: source.revision }),
+  });
+  delete historyState.deletionReasonDrafts[batchId];
   var message = payload.kind === "shift_report"
     ? "已删除班报导入记录“" + payload.filename + "”。" + shiftReportDeletionStatus(payload)
     : "已删除来源记录“" + payload.filename + "”。";

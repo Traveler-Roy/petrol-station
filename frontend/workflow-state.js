@@ -16,7 +16,7 @@ export const PetrolWorkflow = (function attachWorkflow(root) {
       return { mode: "workflow", currentStep: 1, complete: false, attentionCount: 0 };
     }
     if (!payload.shift_report && payload.shift_report_mode === "skipped") {
-      if (payload.latest_report && payload.latest_report.generated && !payload.latest_report.needs_regeneration) {
+      if (payload.latest_report && payload.latest_report.formal_generated && !payload.latest_report.needs_regeneration) {
         return { mode: "dashboard", currentStep: 5, complete: true, attentionCount: 0, orderOnly: true };
       }
       return { mode: "workflow", currentStep: 5, complete: false, attentionCount: 0, orderOnly: true };
@@ -32,7 +32,7 @@ export const PetrolWorkflow = (function attachWorkflow(root) {
     if (payload.business_day_status !== "confirmed") {
       return { mode: "workflow", currentStep: 4, complete: false, attentionCount: 0 };
     }
-    if (!payload.latest_report || !payload.latest_report.generated || payload.latest_report.needs_regeneration) {
+    if (!payload.latest_report || !payload.latest_report.formal_generated || payload.latest_report.needs_regeneration) {
       return { mode: "workflow", currentStep: 5, complete: false, attentionCount: issues.length };
     }
     return { mode: "dashboard", currentStep: 5, complete: true, attentionCount: issues.length };

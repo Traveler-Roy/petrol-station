@@ -7,11 +7,31 @@ from __future__ import annotations
 
 from dataclasses import asdict
 from pathlib import Path
+import pytest
 
 from openpyxl import load_workbook
 
 from petrol_station_app.parser import load_order_workbook
 from petrol_station_app.report_models import build_payment_model
+
+
+@pytest.mark.parametrize('value', [None, '', '—', '待录入', '待导入历史', 'NaN', 'Infinity', True])
+def test_numeric_placeholders_have_missing_semantics_and_export_blank(value):
+    from petrol_station_app.confirmed_report_models import cell
+    from petrol_station_app.excel_renderer import descriptor_value
+    descriptor = cell(value, format='money', status='reference', source='合成缺项')
+    assert descriptor['missing'] and descriptor['pending']
+    assert descriptor['status'] == 'missing'
+    assert descriptor_value(descriptor) is None
+
+
+@pytest.mark.parametrize('value', [0, '0', '0.00'])
+def test_real_zero_remains_a_numeric_value(value):
+    from petrol_station_app.confirmed_report_models import cell
+    from petrol_station_app.excel_renderer import descriptor_value
+    descriptor = cell(value, format='money')
+    assert not descriptor['missing'] and not descriptor['pending']
+    assert descriptor_value(descriptor) == 0
 from petrol_station_app.report_calculations import payment_columns_from_orders
 from petrol_station_app.reports import generate_reports
 from petrol_station_app.shift import default_shift_input

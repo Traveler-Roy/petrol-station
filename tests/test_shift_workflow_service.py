@@ -66,6 +66,11 @@ def _create_schema(database):
             updated_at TEXT NOT NULL DEFAULT '',
             UNIQUE(station_name, business_date, object_key)
         );
+        CREATE TABLE business_fact_revisions(
+            id INTEGER PRIMARY KEY, station_name TEXT, business_date TEXT, object_type TEXT,
+            object_key TEXT, revision INTEGER, action TEXT, source_id TEXT, payload_json TEXT,
+            actor TEXT, reason TEXT, created_at TEXT
+        );
         CREATE TABLE operation_logs(
             id INTEGER PRIMARY KEY,
             created_at TEXT NOT NULL,

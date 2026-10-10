@@ -10,7 +10,7 @@ from openpyxl.utils import get_column_letter
 from .analytics import normalize_oil_name
 from .models import OrderWorkbook
 from .shift import calculate_tank_rows
-from .report_models import build_payment_model, build_sales_model
+from .report_models import build_payment_model, build_sales_model, build_handover_model
 from . import report_calculations as calculations
 from . import excel_renderer
 from .excel_renderer import (
@@ -110,112 +110,114 @@ def _write_sales_report(order_workbook: OrderWorkbook, shift_input: dict[str, An
             cell.fill = TOTAL_FILL
             cell.font = HEADER_FONT
 
-    detail = wb.create_sheet("快报明细")
-    _title(detail, "快报明细", 9)
-    # 过滤未启用油品（销量和应收都为 0 的行，如 -10#）
-    oil_sales_rows = [
-        row
-        for row in (shift_report or {}).get("oils") or []
-        if _num(row.get("volume")) or _num(row.get("receivable_amount"))
-    ]
-    price_block = model["price_block"]
-    active_tier_rows = price_block["rows"]
-    if active_tier_rows:
-        _header_row(detail, 3, ["项目", "单价", "今日销量/L", "吨数/T", "前日销量/L", "较前日增减", "订单数", "累计吨数", "口径说明"])
-        sources = {"人工快报明细": "人工补录", "分类收款明细联动": "分类收款明细联动", "订单单价档": "订单明细·相近单价归并（≤0.02元）"}
-        for row in active_tier_rows:
-            detail.append([cell["value"] for cell in row] + [sources.get(row[0].get("source"), "")])
-        if price_block["total_row"]:
-            detail.append([cell["value"] for cell in price_block["total_row"]] + ["前日与累计按已导入历史计算"])
-    elif oil_sales_rows:
-        # 无人工补录：快报明细来自“油品销售统计表”（油品×油机价×合计升数×应收×优惠×实收）
-        _header_row(detail, 3, ["油品", "油机价", "合计升数/L", "吨数/T", "应收总额", "优惠总额", "实收总额", "口径说明"])
-        for row in oil_sales_rows:
-            oil = str(row.get("oil", ""))
-            volume = round(_num(row.get("volume")), 2)
-            detail.append([
-                oil,
-                row.get("machine_price"),
-                volume,
-                round(volume * density.get(normalize_oil_name(oil), 0.75) / 1000, 4),
-                row.get("receivable_amount"),
-                row.get("discount_total"),
-                row.get("paid_amount"),
-                "油机班报·油品销售统计表",
-            ])
-        oil_total = shift_report.get("oil_total") or {}
-        if oil_total:
-            total_liters = round(_num(oil_total.get("volume")), 2)
-            detail.append([
-                "合计",
-                "",
-                total_liters,
-                round(sum(round(_num(row.get("volume")), 2) * density.get(normalize_oil_name(str(row.get("oil", ""))), 0.75) / 1000 for row in oil_sales_rows), 4),
-                oil_total.get("receivable_amount"),
-                oil_total.get("discount_total"),
-                oil_total.get("paid_amount"),
-                "",
-            ])
-    else:
-        _header_row(detail, 3, ["项目", "单价", "今日销量/L", "吨数/T", "前日销量/L", "较前日增减", "订单数", "累计吨数", "口径说明"])
-        detail.append(
-            [
-                "待录入",
-                "交接班单价明细",
-                "",
-                "",
-                "待导入历史",
-                "待导入历史",
-                "",
-                "",
-                "客户快报明细可按订单“本次优惠价”自动归档；当前订单缺少单价字段，请人工补录单价明细。",
-            ]
-        )
-    _style_table(detail, 3, detail.max_row, 1, 9)
-    if active_tier_rows:
-        traffic_start = 4
-        traffic_end = 3 + len(active_tier_rows)
-        traffic_row = traffic_start
-        while traffic_row <= traffic_end:
-            oil = str(detail.cell(traffic_row, 1).value or "")
-            group_end = traffic_row
-            while group_end < traffic_end and str(detail.cell(group_end + 1, 1).value or "") == oil:
-                group_end += 1
-            detail.cell(traffic_row, 7).alignment = Alignment(horizontal="center", vertical="center")
-            if group_end > traffic_row:
-                detail.merge_cells(start_row=traffic_row, start_column=7, end_row=group_end, end_column=7)
-            traffic_row = group_end + 1
-    uses_shift_oil_rows = bool(oil_sales_rows) and not active_tier_rows
-    if uses_shift_oil_rows and shift_report.get("oil_total"):
-        for cell in detail[detail.max_row]:
-            cell.fill = TOTAL_FILL
-            cell.font = HEADER_FONT
-    elif active_tier_rows:
-        # 所有快报明细路径统一包含末行合计；累计吨数按全站合计展示一次。
-        for row in range(4, detail.max_row + 1):
-            detail.cell(row, 2).number_format = "0.00"
-            detail.cell(row, 3).number_format = VOLUME_FORMAT
-            detail.cell(row, 4).number_format = "0.0000"
-            if isinstance(detail.cell(row, 5).value, (int, float)):
-                detail.cell(row, 5).number_format = VOLUME_FORMAT
-            if isinstance(detail.cell(row, 6).value, (int, float)):
-                detail.cell(row, 6).number_format = VOLUME_FORMAT
-            detail.cell(row, 8).number_format = "0.0000"
-        for cell in detail[detail.max_row]:
-            cell.fill = TOTAL_FILL
-            cell.font = HEADER_FONT
-    else:
-        for row in range(4, detail.max_row + 1):
-            for col in [5, 6, 8]:
-                detail.cell(row, col).fill = INPUT_FILL
+    for sheet_name, block_key in (("快报明细", "price_block"), ("资料参考明细", "price_reference_block")):
+        detail = wb.create_sheet(sheet_name)
+        _title(detail, sheet_name, 9)
+        # 过滤未启用油品（销量和应收都为 0 的行，如 -10#）
+        oil_sales_rows = [
+            row
+            for row in (shift_report or {}).get("oils") or []
+            if _num(row.get("volume")) or _num(row.get("receivable_amount"))
+        ]
+        price_block = model[block_key]
+        active_tier_rows = price_block["rows"]
+        if active_tier_rows:
+            _header_row(detail, 3, ["项目", "单价", "今日销量/L", "吨数/T", "前日销量/L", "较前日增减", "订单数", "累计吨数", "口径说明"])
+            sources = {"人工快报明细": "人工补录", "分类收款明细联动": "分类收款明细联动", "订单单价档": "订单明细·相近单价归并（≤0.02元）"}
+            for row in active_tier_rows:
+                detail.append([cell["value"] for cell in row] + [sources.get(row[0].get("source"), "")])
+            if price_block["total_row"]:
+                detail.append([cell["value"] for cell in price_block["total_row"]] + ["前日与累计按已导入历史计算"])
+        elif oil_sales_rows and block_key == "price_reference_block":
+            # 无人工补录：快报明细来自“油品销售统计表”（油品×油机价×合计升数×应收×优惠×实收）
+            _header_row(detail, 3, ["油品", "油机价", "合计升数/L", "吨数/T", "应收总额", "优惠总额", "实收总额", "口径说明"])
+            for row in oil_sales_rows:
+                oil = str(row.get("oil", ""))
+                volume = round(_num(row.get("volume")), 2)
+                detail.append([
+                    oil,
+                    row.get("machine_price"),
+                    volume,
+                    round(volume * density.get(normalize_oil_name(oil), 0.75) / 1000, 4),
+                    row.get("receivable_amount"),
+                    row.get("discount_total"),
+                    row.get("paid_amount"),
+                    "油机班报·油品销售统计表",
+                ])
+            oil_total = shift_report.get("oil_total") or {}
+            if oil_total:
+                total_liters = round(_num(oil_total.get("volume")), 2)
+                detail.append([
+                    "合计",
+                    "",
+                    total_liters,
+                    round(sum(round(_num(row.get("volume")), 2) * density.get(normalize_oil_name(str(row.get("oil", ""))), 0.75) / 1000 for row in oil_sales_rows), 4),
+                    oil_total.get("receivable_amount"),
+                    oil_total.get("discount_total"),
+                    oil_total.get("paid_amount"),
+                    "",
+                ])
+        else:
+            _header_row(detail, 3, ["项目", "单价", "今日销量/L", "吨数/T", "前日销量/L", "较前日增减", "订单数", "累计吨数", "口径说明"])
+            detail.append(
+                [
+                    "待录入",
+                    "交接班单价明细",
+                    "",
+                    "",
+                    "待导入历史",
+                    "待导入历史",
+                    "",
+                    "",
+                    "人工快报明细尚未保存；请人工补录单价明细。资料参考不自动填入。",
+                ]
+            )
+        _style_table(detail, 3, detail.max_row, 1, 9)
+        if active_tier_rows:
+            traffic_start = 4
+            traffic_end = 3 + len(active_tier_rows)
+            traffic_row = traffic_start
+            while traffic_row <= traffic_end:
+                oil = str(detail.cell(traffic_row, 1).value or "")
+                group_end = traffic_row
+                while group_end < traffic_end and str(detail.cell(group_end + 1, 1).value or "") == oil:
+                    group_end += 1
+                detail.cell(traffic_row, 7).alignment = Alignment(horizontal="center", vertical="center")
+                if group_end > traffic_row:
+                    detail.merge_cells(start_row=traffic_row, start_column=7, end_row=group_end, end_column=7)
+                traffic_row = group_end + 1
+        uses_shift_oil_rows = bool(oil_sales_rows) and not active_tier_rows and block_key == "price_reference_block"
+        if uses_shift_oil_rows and shift_report.get("oil_total"):
+            for cell in detail[detail.max_row]:
+                cell.fill = TOTAL_FILL
+                cell.font = HEADER_FONT
+        elif active_tier_rows:
+            # 所有快报明细路径统一包含末行合计；累计吨数按全站合计展示一次。
+            for row in range(4, detail.max_row + 1):
+                detail.cell(row, 2).number_format = "0.00"
+                detail.cell(row, 3).number_format = VOLUME_FORMAT
+                detail.cell(row, 4).number_format = "0.0000"
+                if isinstance(detail.cell(row, 5).value, (int, float)):
+                    detail.cell(row, 5).number_format = VOLUME_FORMAT
+                if isinstance(detail.cell(row, 6).value, (int, float)):
+                    detail.cell(row, 6).number_format = VOLUME_FORMAT
+                detail.cell(row, 8).number_format = "0.0000"
+            for cell in detail[detail.max_row]:
+                cell.fill = TOTAL_FILL
+                cell.font = HEADER_FONT
+        else:
+            for row in range(4, detail.max_row + 1):
+                for col in [5, 6, 8]:
+                    detail.cell(row, col).fill = INPUT_FILL
+
+        _set_widths(detail, {get_column_letter(i): width for i, width in enumerate([14, 12, 16, 13, 16, 16, 14, 17, 22], 1)})
+        _finish_sheet(detail)
 
     _set_widths(ws, {"A": 14, "B": 15, "C": 14, "D": 16, "E": 17, "F": 16, "G": 14, "H": 40})
-    _set_widths(detail, {get_column_letter(i): width for i, width in enumerate([14, 12, 16, 13, 16, 16, 14, 17, 22], 1)})
     freshness = calculations.price_detail_freshness(order_workbook, shift_input)
     for text in freshness["warnings"] + calculations.report_business_notes(shift_input):
         ws.append([text])
     _finish_sheet(ws)
-    _finish_sheet(detail)
     return _save(wb, output_dir / calculations.report_filename("销售日报", order_workbook, shift_input))
 
 def _write_payment_report(order_workbook: OrderWorkbook, shift_input: dict[str, Any], output_dir: Path) -> Path:
@@ -549,6 +551,8 @@ def _write_shift_report(order_workbook: OrderWorkbook, shift_input: dict[str, An
 
 def generate_reports(order_workbook: OrderWorkbook, shift_input: dict[str, Any], output_dir: str | Path) -> dict[str, Path]:
     target_dir = Path(output_dir)
+    if 'confirmed_financial' in shift_input:
+        return _write_confirmed_reports(order_workbook, shift_input, target_dir)
     generated = {
         "sales_daily": _write_sales_report(order_workbook, shift_input, target_dir),
         "payment_detail": _write_payment_report(order_workbook, shift_input, target_dir),
@@ -557,4 +561,44 @@ def generate_reports(order_workbook: OrderWorkbook, shift_input: dict[str, Any],
     if shift_input.get('financial_snapshot'):
         for path in generated.values():
             excel_renderer.append_financial_snapshot(path, shift_input['financial_snapshot'])
+    return generated
+
+
+def _write_confirmed_reports(workbook, shift_input, output_dir):
+    definitions = (
+        ('sales_daily', '销售日报', build_sales_model, (
+            ('销售快报', 'summary_block'), ('销量对照', 'comparison_block'), ('快报明细', 'price_block'),
+            ('挂牌价档参考', 'price_reference_block'), ('订单价档参考', 'order_price_reference_block'),
+            ('分类资料参考', 'classified_price_reference_block'), ('确认财务汇总', 'financial_block'))),
+        ('payment_detail', '收款明细', build_payment_model, (
+            ('收款明细', 'customer_block'), ('结算分类', 'summary_block'), ('渠道拆分', 'split_block'),
+            ('非油品核对', 'store_block'), ('待确认资料', 'pending_block'), ('确认财务汇总', 'financial_block'))),
+        ('shift_handover', '油交接班表', build_handover_model, (
+            ('确认交接班结算', 'classified_block'), ('原表分类核对明细', 'customer_classified_block'), ('确认价档', 'tier_block'), ('渠道拆分', 'channel_block'),
+            ('油枪核对参考', 'gun_block'), ('实体罐核对参考', 'tank_block'), ('确认财务汇总', 'financial_block'))),
+    )
+    generated = {}
+    for identifier, label, builder, sheets in definitions:
+        model = builder(workbook, shift_input)
+        document = Workbook()
+        document.remove(document.active)
+        formal = shift_input.get('report_mode') == 'formal'
+        heading = f"{shift_input['business_date']} {shift_input['station_name']} {label}（确认事实·{'正式' if formal else '参考预览'}）"
+        if identifier == 'shift_handover':
+            from .handover_layout import write_customer_handover
+            write_customer_handover(document, workbook, shift_input)
+        for name, key in sheets:
+            excel_renderer.write_model_block(document, name, heading, model[key], model['meta'])
+        notes = document.create_sheet('口径与来源')
+        for row, note in enumerate(model['notes'], 1):
+            notes.cell(row, 1, note)
+            notes.cell(row, 1).data_type = 's'
+            notes.cell(row, 1).alignment = Alignment(wrap_text=True, vertical='center')
+            notes.row_dimensions[row].height = 40
+        notes.column_dimensions['A'].width = 100
+        _finish_sheet(notes)
+        notes.print_area = f'A1:A{max(1, notes.max_row)}'
+        path = _save(document, output_dir / calculations.report_filename(label, workbook, shift_input))
+        excel_renderer.append_financial_snapshot(path, model['financial_snapshot'])
+        generated[identifier] = path
     return generated

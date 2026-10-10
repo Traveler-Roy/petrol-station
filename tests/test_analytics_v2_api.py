@@ -84,19 +84,26 @@ def test_analytics_v2_overview_cutoff_station_isolation_and_all_order_days(tmp_p
         assert response.status_code == 200
         payload = response.json()
         assert payload["data_quality"]["cutoff"] == "2026-07-03"
-        assert payload["recent_summary"]["fuel_paid_amount"] == 9300
+        assert payload["recent_summary"]["fuel_paid_amount"] is None
+        assert payload["order_finance_reference"]["recent_summary"]["fuel_paid_amount"] == 9300
         assert payload["temporary_observations"]["fuel_paid_amount"] == 0
         assert payload["current_business_date"] == "2026-07-03"
-        assert payload["current_day_summary"]["fuel_paid_amount"] == 200
+        assert payload["current_day_summary"]["fuel_paid_amount"] is None
+        assert payload["order_finance_reference"]["current_day_summary"]["fuel_paid_amount"] == 200
         assert payload["current_day_customer_count"] == 1
         assert payload["customer_metrics"]["analysis_year"] == 2026
         assert payload["customer_metrics"]["annual_unique"] == 2
         assert payload["customer_metrics"]["annual_repeat"] == 1
         assert payload["customer_metrics"]["current_day_identified"] == 1
         assert [row["business_date"] for row in payload["daily_series"]] == ["2026-07-01", "2026-07-02", "2026-07-03"]
-        assert payload["daily_series"][-1]["volume_liters"] == 20
-        assert payload["fact_breakdowns"]["oil"][0]["name"] == "92#"
-        assert payload["fact_breakdowns"]["payment"][0]["paid_amount"] == 200
+        assert payload["daily_series"][-1]["volume_liters"] is None
+        assert payload["order_finance_reference"]["daily_series_30"][-1]["volume_liters"] == 20
+        assert payload["fact_breakdowns"]["oil"] == []
+        assert payload["order_finance_reference"]["fact_breakdowns"]["oil"][0]["name"] == "92#"
+        assert payload["fact_breakdowns"]["payment"]
+        assert all(row["paid_amount"] is None for row in payload["fact_breakdowns"]["payment"])
+        assert sum(row["orders"] for row in payload["fact_breakdowns"]["payment"]) == 1
+        assert payload["order_finance_reference"]["fact_breakdowns"]["payment"][0]["paid_amount"] == 200
         assert set(payload) >= {
             "data_quality", "recent_summary", "comparison", "insights", "customer_segments",
             "temporary_observations", "rolling_30_summary", "previous_30_summary",
@@ -105,7 +112,8 @@ def test_analytics_v2_overview_cutoff_station_isolation_and_all_order_days(tmp_p
         assert set(payload["customer_intelligence"]) == {"model", "action_summary", "platform_account_count"}
         assert "customer_index" not in payload["customer_intelligence"]
         assert payload["rolling_30_business_dates"] == ["2026-07-01", "2026-07-02", "2026-07-03"]
-        assert payload["rolling_30_summary"]["fuel_paid_amount"] == 9300
+        assert payload["rolling_30_summary"]["fuel_paid_amount"] is None
+        assert payload["order_finance_reference"]["rolling_30_summary"]["fuel_paid_amount"] == 9300
         assert len(payload["monthly_series"]) == 12
         assert payload["monthly_series"][-1]["month"] == "2026-07"
         assert payload["monthly_series"][-1]["has_data"] is True

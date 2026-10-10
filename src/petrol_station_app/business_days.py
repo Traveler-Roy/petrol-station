@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+from .store_orders import store_order_frame
+
 from collections import Counter
 from dataclasses import dataclass
 from datetime import datetime, time, timedelta
@@ -54,6 +56,27 @@ class AmbiguousBusinessDateError(ValueError):
         super().__init__("订单记录对应多个业务日且数量并列，请选择整张表归属的业务日。")
 
 
+def near_boundary_order_count(workbook: OrderWorkbook, boundary: str | time | None = None) -> int:
+    """Count the inclusive ±10-minute review window without changing candidate dates.
+
+    Compare time-of-day on a circle so a configured midnight cut also warns
+    about the previous evening. Only the preview uses this review hint.
+    """
+    cut = parse_shift_boundary(boundary)
+    offset = cut.hour * 3600 + cut.minute * 60
+    count = 0
+    for frame in (workbook.fuel, workbook.recharge, store_order_frame(workbook.store)):
+        if frame.empty or "支付时间" not in frame.columns:
+            continue
+        parsed = pd.to_datetime(frame["支付时间"], errors="coerce")
+        if bool(parsed.isna().any()):
+            parsed = pd.to_datetime(frame["支付时间"].map(lambda value: pd.to_datetime(value, errors="coerce")))
+        seconds = (parsed - parsed.dt.normalize()).dt.total_seconds()
+        distance = (seconds - offset).abs()
+        count += int(((distance <= 600) | (distance >= 86400 - 600)).sum())
+    return count
+
+
 def order_workbook_business_date_counts(
     workbook: OrderWorkbook,
     boundary: str | time | None = None,
@@ -62,7 +85,7 @@ def order_workbook_business_date_counts(
     boundary_time = parse_shift_boundary(boundary)
     day_offset = timedelta(hours=boundary_time.hour, minutes=boundary_time.minute)
     counts: Counter[str] = Counter()
-    for frame in (workbook.fuel, workbook.recharge, workbook.store):
+    for frame in (workbook.fuel, workbook.recharge, store_order_frame(workbook.store)):
         if frame.empty:
             continue
         if "支付时间" not in frame.columns:

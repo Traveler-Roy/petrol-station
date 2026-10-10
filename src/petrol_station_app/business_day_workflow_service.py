@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import sqlite3
+import hashlib
+import json
 from collections import Counter
 from typing import Any, Callable
 
@@ -8,9 +10,11 @@ from .business_day_repository import BusinessDayRepository
 from .business_days import business_date_for
 from .customer_metrics_service import CustomerMetricsService
 from .business_date_policy import assert_business_dates_writable
-from .database import connect, now_text, begin_immediate
+from .database import connect, now_text, begin_immediate, begin_read
 from .file_utils import business_date_text
 from .operation_log_repository import OperationLogRepository
+from .revision_service import RevisionService
+from .import_mutation_service import validate_source_revision
 
 
 class BusinessDayWorkflowRepository:
@@ -47,7 +51,7 @@ class BusinessDayWorkflowRepository:
         return self.connection.execute(
             """
             SELECT r.id, r.import_batch_id, r.order_type, r.order_no, r.payment_time,
-                   d.business_date AS current_date, b.filename AS import_filename
+                   r.payload_json, d.business_date AS current_date, b.filename AS import_filename
             FROM order_records r
             JOIN business_days d ON d.id = r.business_day_id
             JOIN order_import_batches b ON b.id = r.import_batch_id
@@ -56,6 +60,15 @@ class BusinessDayWorkflowRepository:
             """,
             (station_name,),
         ).fetchall()
+
+    def source_revision(self, station_name, boundary):
+        # Include payloads, source identities, assigned dates and saved config
+        # revision; another window cannot apply a stale re-dating decision.
+        config = self.connection.execute('SELECT revision FROM configuration_revision WHERE id=1').fetchone()
+        snapshot = {'station': station_name, 'boundary': boundary, 'configuration_revision': config[0],
+                    'orders': [dict(row) for row in self.order_rows(station_name)]}
+        return hashlib.sha256(json.dumps(snapshot, ensure_ascii=False, sort_keys=True,
+            separators=(',', ':')).encode('utf-8')).hexdigest()
 
     def move_order(self, order_id: int, business_day_id: int) -> None:
         self.connection.execute(
@@ -125,17 +138,28 @@ class BusinessDayWorkflowService:
             repository.mark_shift_report_skipped(business_day_id, self.now())
             OperationLogRepository(connection).add(
                 "shift_report_skipped",
-                f"{business_date} 确认暂不上传综合班报，报表将仅使用订单数据。",
+                f"{business_date} 确认暂不上传综合班报；订单仅供参考，正式出报仍须完整确认财务事实。",
                 "warning",
                 self.now(),
             )
         return {"business_date": business_date, "shift_report_mode": "skipped"}
 
-    def rebuild_order_business_days(self, station_name: str, boundary: str) -> dict[str, Any]:
+    def redate_source(self, station_name: str, boundary: str) -> dict:
+        with self.connection_factory() as connection:
+            begin_read(connection)
+            repository = BusinessDayWorkflowRepository(connection)
+            rows = repository.order_rows(station_name)
+            return {'station_name': station_name, 'boundary': boundary,
+                'expected_revision': repository.source_revision(station_name, boundary),
+                'order_count': len(rows), 'business_dates': sorted({row['current_date'] for row in rows})}
+
+    def rebuild_order_business_days(self, station_name: str, boundary: str, *, expected_revision=None, reason='') -> dict[str, Any]:
         with self.connection_factory() as connection:
             if not connection.in_transaction:
                 begin_immediate(connection)
             repository = BusinessDayWorkflowRepository(connection)
+            current_revision = repository.source_revision(station_name, boundary)
+            reason = validate_source_revision(current_revision, expected_revision, reason)
             batches: dict[str, list[sqlite3.Row]] = {}
             for row in repository.order_rows(station_name):
                 batches.setdefault(str(row["import_batch_id"]), []).append(row)
@@ -186,6 +210,12 @@ class BusinessDayWorkflowService:
             }
             for plan in moved:
                 repository.move_order(plan["id"], day_ids[plan["to"]])
+                revisions = RevisionService(self.connection_factory, self.now)
+                for day in {plan['from'], plan['to']}:
+                    revisions.append_fact_in_connection(connection, station_name, day,
+                        'order_business_date', str(plan['id']), 'reassigned',
+                        {'before': {'business_date': plan['from']}, 'after': {'business_date': plan['to']},
+                         'source_revision': expected_revision}, source_id=str(plan['id']), reason=reason)
 
             non_order_data = repository.non_order_data(station_name, affected_dates)
             if affected_dates:
@@ -198,7 +228,7 @@ class BusinessDayWorkflowService:
                 warnings.append(f"受影响业务日仍保留 {remaining_count} 条非订单数据，已在 non_order_data 中列出。")
             OperationLogRepository(connection).add(
                 "order_business_days_rebuilt",
-                f"按 {boundary} 重算订单业务日：移动 {len(moved)} 条，未变 {len(plans) - len(moved)} 条。",
+                f"按 {boundary} 重算订单业务日：移动 {len(moved)} 条，未变 {len(plans) - len(moved)} 条。原因：{reason}",
                 "warning",
                 self.now(),
             )

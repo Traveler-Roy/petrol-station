@@ -32,6 +32,8 @@ def test_report_business_date_uses_configured_business_day_boundary(monkeypatch)
 
 
 def test_manual_price_detail_assembly_keeps_price_tier_history(monkeypatch):
+    from station_client import provision_station
+    provision_station('性能回归站')
     workbook = load_order_workbook(FIXTURES / "order_details.xlsx")
     calls = []
     monkeypatch.setattr(BusinessDayQueryService, "fuel_price_tier_history", lambda self, station: calls.append(station) or [])
@@ -43,6 +45,8 @@ def test_manual_price_detail_assembly_keeps_price_tier_history(monkeypatch):
 
 
 def test_confirmed_classification_keeps_history_for_previous_and_cumulative(monkeypatch):
+    from station_client import provision_station
+    provision_station('分类历史站')
     workbook = load_order_workbook(FIXTURES / "order_details.xlsx")
     history = [{"business_date": "2026-06-24", "oil": "92#", "tier_price": 8.07, "volume": 100,
                 "order_status": "已支付", "cancel_status": "已消单"}]

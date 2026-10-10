@@ -6,7 +6,7 @@ from typing import Optional
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, conint
 
 from ..business_day_application_service import (
     BusinessDayApplicationService,
@@ -31,19 +31,25 @@ _financial = FinancialFactService()
 
 class ShiftRequest(BaseModel):
     payload: dict
-    expected_revision: Optional[int] = None
+    expected_revision: conint(strict=True, ge=0)
+    reason: str = ''
 
 
 class SupplementRequest(BaseModel):
     data: dict
     recorded_by: str = ""
     reason: str = ""
-    expected_revision: Optional[int] = None
+    expected_revision: Optional[conint(strict=True, ge=0)] = None
+
+
+class SupplementDeletionRequest(BaseModel):
+    expected_revision: conint(strict=True, ge=0)
+    reason: str
 
 
 class FinancialFactRequest(BaseModel):
     data: dict
-    expected_revision: int
+    expected_revision: conint(strict=True, ge=0)
     reason: str
 
 
@@ -54,12 +60,21 @@ def _financial_write(operation):
         return operation()
     except RevisionConflictError as exc:
         return _revision_conflict_response(exc)
-    except FinancialValidationError as exc:
+    except ValueError as exc:
+        raise HTTPException(status_code=422, detail=str(exc)) from exc
+
+
+def _financial_read(operation):
+    try:
+        return operation()
+    except ValueError as exc:
         raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 class ConfirmShiftReportRequest(BaseModel):
     confirmed_by: str = ""
+    expected_revision: conint(strict=True, ge=0)
+    reason: str
 
 
 def _revision_conflict_response(exc: RevisionConflictError) -> JSONResponse:
@@ -109,14 +124,18 @@ def get_business_day_revisions(business_date: str) -> dict:
 
 @router.post("/api/business-days/{business_date}/confirm-shift-report")
 def confirm_shift_report_endpoint(
-    business_date: str, request: ConfirmShiftReportRequest | None = None
+    business_date: str, request: ConfirmShiftReportRequest
 ) -> dict:
     try:
         return _business_days.confirm_shift_report(
             active_station(require_explicit=True),
             business_date,
-            request.confirmed_by if request else "",
+            request.confirmed_by,
+            expected_revision=request.expected_revision,
+            reason=request.reason,
         )
+    except RevisionConflictError as exc:
+        return _revision_conflict_response(exc)
     except ValueError as exc:
         raise HTTPException(status_code=409, detail=str(exc)) from exc
 
@@ -159,11 +178,14 @@ def put_manual_supplement(
 
 
 @router.delete("/api/business-days/{business_date}/supplements/{category}")
-def delete_manual_supplement_endpoint(business_date: str, category: str) -> dict:
+def delete_manual_supplement_endpoint(business_date: str, category: str, request: SupplementDeletionRequest) -> dict:
     try:
         return _supplements.delete(
-            active_station(require_explicit=True), business_date, category
+            active_station(require_explicit=True), business_date, category,
+            expected_revision=request.expected_revision, reason=request.reason,
         )
+    except RevisionConflictError as exc:
+        return _revision_conflict_response(exc)
     except SupplementValidationError as exc:
         raise HTTPException(status_code=400, detail=str(exc)) from exc
     except SupplementNotFoundError as exc:
@@ -183,6 +205,7 @@ def save_shift_draft_endpoint(business_date: str, request: ShiftRequest) -> dict
             business_date,
             request.payload,
             request.expected_revision,
+            request.reason,
         )
     except RevisionConflictError as exc:
         return _revision_conflict_response(exc)
@@ -198,6 +221,7 @@ def submit_shift_handover(business_date: str, request: ShiftRequest) -> dict:
             business_date,
             request.payload,
             request.expected_revision,
+            request.reason,
         )
     except RevisionConflictError as exc:
         return _revision_conflict_response(exc)
@@ -213,6 +237,7 @@ def submit_shift_takeover(business_date: str, request: ShiftRequest) -> dict:
             business_date,
             request.payload,
             request.expected_revision,
+            request.reason,
         )
     except RevisionConflictError as exc:
         return _revision_conflict_response(exc)
@@ -228,6 +253,7 @@ def return_shift_handover_endpoint(business_date: str, request: ShiftRequest) ->
             business_date,
             request.payload,
             request.expected_revision,
+            request.reason,
         )
     except RevisionConflictError as exc:
         return _revision_conflict_response(exc)
@@ -274,12 +300,12 @@ def get_business_day_mutation_permissions(business_date: str) -> dict:
 
 @router.get('/api/business-days/{business_date}/report-readiness')
 def get_report_readiness(business_date: str) -> dict:
-    return _financial.readiness(active_station(), business_date)
+    return _financial_read(lambda: _financial.readiness(active_station(), business_date))
 
 
 @router.get('/api/business-days/{business_date}/financial-facts')
 def get_financial_facts(business_date: str) -> dict:
-    return _financial.view(active_station(), business_date)
+    return _financial_read(lambda: _financial.view(active_station(), business_date))
 
 
 @router.put('/api/business-days/{business_date}/financial-facts')

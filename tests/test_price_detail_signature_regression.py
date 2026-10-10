@@ -35,6 +35,10 @@ STATION = "签名回归站"
 
 @pytest.fixture
 def client(monkeypatch, tmp_path):
+    from datetime import date
+    from petrol_station_app.business_date_policy import BusinessDatePolicy
+    monkeypatch.setattr(BusinessDatePolicy, '__init__', lambda self, today=None: setattr(
+        self, 'today', today or (lambda:date(2026,6,29))))
     monkeypatch.setenv("PETROL_STATION_HOME", str(tmp_path))
     monkeypatch.setattr(AnalyticsQueryService, "warm_v2", lambda *_: None)
     original = StationSettingsService().get()
@@ -250,6 +254,8 @@ def test_saved_signature_with_nonempty_history_stays_fresh_until_basis_changes(c
         client.put(
             url,
             json={
+                'expected_revision':saved.json()['supplement']['revision'],
+                'reason':'历史价档依据变化后重新核对快报',
                 "data": {
                     "rows": [
                         {

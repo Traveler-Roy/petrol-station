@@ -1,3 +1,4 @@
+import { dateReadOnly, effectivePermissions } from '../history-protection.js';
 import { todayState } from "../today-state.js";
 export { todayState };
 import { shellState, beginDayRequestEpoch, money, el, updateGlobalNav, globalNavState, num, todayHandoverScopeKey, currentTodayHandoverScopeKey, beginTodayWorkflowAction, requestTodayPriceDetailResolution, selectPreviewBusinessDate, setMessage, logOperation, fetchJson } from "./shell.js";
@@ -112,6 +113,7 @@ export async function loadDashboardDay(value, dayEpochArg) {
 export function renderDashboardPayload(payload) {
   if (!payload || payload.business_date !== todayState.latestBusinessDayPayload?.business_date) {
     todayState.confirmedByDraft = "";
+    todayState.confirmedReasonDraft = "";
   }
   // 服务端刷新后丢弃临时步骤浏览位置，真实进度重新从响应派生。
   todayState.viewedWorkflowStep = null;
@@ -168,6 +170,12 @@ export function workflowSourceFilename(payload, kind) {
 }
 
 export function buildTodayWorkflowTask(step, payload, state) {
+  if (dateReadOnly(payload?.mutation_permissions)) return {
+    title: '查看已保存的历史资料',
+    description: '该日期只读。人工快报等缺项继续标记缺失；可查询、下载或按既有事实重新生成。',
+    actions: [todayWorkflowAction('workflow-show-full-shift','查看油交接班资料','secondary-button'),
+      todayWorkflowAction('workflow-open-report-preview','查看报表预览与下载')],
+  };
   var hasShiftReport = Boolean(payload?.shift_report);
   var orderOnly = payload?.shift_report_mode === "skipped";
   var completed = Boolean(state?.complete || (state && step < state.currentStep));
@@ -183,8 +191,8 @@ export function buildTodayWorkflowTask(step, payload, state) {
 
   if (orderOnly && step >= 2 && step <= 4) return {
     title: step === 2 ? "班报步骤已跳过" : (step === 3 ? "快报明细步骤已跳过" : "班报确认步骤已跳过"),
-    description: "本业务日已选择仅使用订单数据出报。稍后仍可补传班报并重新核对。",
-    status: "当前服务端流程：仅订单出报",
+    description: "本业务日暂不上传原班报。订单资料可独立核对，正式出报仍须完整确认泵码、挂牌价档与收款事实。",
+    status: "待核对确认财务",
     recap: [["班报状态", "未上传 · 已选择跳过"], ["来源订单", workflowSourceFilename(payload, "order")]]
       .map(function toRecap(row) { return { label: row[0], value: row[1] }; }),
     actions: [todayWorkflowAction("workflow-continue-next-step", "继续下一步"), todayWorkflowAction("workflow-upload-shift-report", "补传班报", "secondary-button")],
@@ -245,10 +253,10 @@ export function buildTodayWorkflowTask(step, payload, state) {
     title: hasShiftReport ? "综合班报已上传" : "上传班报（可选）",
     description: hasShiftReport
       ? "已载入当天综合班报。可以查看油交接班数据，或返回上一步重新处理订单。"
-      : "有班报时可继续核对；当天没有班报，也可明确使用订单数据出报。",
+      : "有班报时可继续核对；当天没有班报，可先登记暂不上传并查看订单资料参考。",
     actions: hasShiftReport
       ? [todayWorkflowAction("workflow-show-full-shift", "查看油交接班数据", "secondary-button")]
-      : [todayWorkflowAction("workflow-shift-upload", "选择综合班报"), todayWorkflowAction("workflow-skip-shift-report", "暂不上传，使用订单数据继续", "secondary-button")],
+      : [todayWorkflowAction("workflow-shift-upload", "选择综合班报"), todayWorkflowAction("workflow-skip-shift-report", "暂不上传，先核对财务", "secondary-button")],
   };
   if (step === 3) {
     var shiftCheck = (payload?.reconciliation || []).find(function findShift(row) { return row.key === "shift_net_volume"; });
@@ -258,7 +266,7 @@ export function buildTodayWorkflowTask(step, payload, state) {
       : "系统已完成订单与班报核对。";
     return {
       title: "填写快报单价明细",
-      description: "根据当天油交接班记录逐条填写油品、单价档和销量；订单数据会自动带入车流量，累计吨数由历史订单统一计算。",
+      description: "人工填写并保存当天快报；订单价档与车流量仅在独立参考区展示，采用参考后仍须保存确认。",
       actions: [todayWorkflowAction("workflow-open-today-price-detail", "填写快报单价明细")],
       review: {
         kind: issue ? "warning" : "success",
@@ -275,6 +283,7 @@ export function buildTodayWorkflowTask(step, payload, state) {
     var comparison = report.comparison || {};
     return {
       title: "确认班报与订单核对结果",
+      confirmationFields: true,
       description: "确认前仍可重新打开油交接班表修改；确认后即可进入最终报表预览。",
       recap: [["订单业务日", payload?.business_date || "—"], ["班报业务日", report.business_date || payload?.business_date || "—"], ["订单口径总销量", formatNumber(summary.total_volume_liters) + " 升"], ["班报口径总销量", formatNumber(comparison.meter_gross_volume) + " 升"]].map(function toRecap(row) { return { label: row[0], value: row[1] }; }),
       actions: [todayWorkflowAction("workflow-show-full-shift", "重新打开油交接班表", "secondary-button"), todayWorkflowAction("workflow-confirm-result", "确认班报核对结果")],
@@ -288,9 +297,9 @@ export function buildTodayWorkflowTask(step, payload, state) {
   if (orderOnly) actions.push(todayWorkflowAction("workflow-upload-shift-report", "补传班报", "secondary-button"));
   actions.push(todayWorkflowAction("workflow-open-report-preview", "预览并生成报表"));
   return {
-    title: orderOnly ? "生成仅订单数据报表" : "生成今天的经营报表",
+    title: "生成今天的经营报表",
     description: orderOnly
-      ? "本次报表仅基于订单数据；以后补传班报后，需要重新核对并生成报表。"
+      ? "本日暂不上传原班报；正式报表使用已确认泵码、挂牌价档和收款事实。以后补传班报后须重新核对。"
       : (missingRequirements.length ? `仍有 ${missingRequirements.length} 项补充信息未完成；可先补齐后再出报，或先生成并保留待录入提醒。` : "补充信息已完整，系统将生成销售日报、支付汇总和班报核对表。"),
     actions: actions,
   };
@@ -358,7 +367,7 @@ export function renderCompletedDashboard(payload) {
   var orderOnly = payload && payload.shift_report_mode === "skipped";
   if (PetrolCompletedSummary) PetrolCompletedSummary.render({
     date: payload.business_date || "",
-    completion: orderOnly ? "订单版报表已生成" : "报表已生成",
+    completion: "正式报表已生成",
     confirmation: orderOnly ? "班报未上传 · 可随时补传" : "班报核对已确认",
     orderOnly: orderOnly,
   });
@@ -403,6 +412,7 @@ export function renderTodayWorkspace(payload) {
 }
 
 export async function advanceWorkflowView(triggerButton) {
+  if (todayState.handoverClosing) return;
   const releaseAction = beginTodayWorkflowAction(triggerButton);
   if (!releaseAction) return;
   const actionScope = currentTodayHandoverScopeKey();
@@ -410,7 +420,7 @@ export async function advanceWorkflowView(triggerButton) {
     var state = PetrolWorkflow.derive(todayState.latestBusinessDayPayload);
     var step = todayState.viewedWorkflowStep ?? state.currentStep;
     const readiness = todayState.latestBusinessDayPayload?.report_readiness;
-    if (step >= 3 && step < 5 && readiness?.can_generate === false) {
+    if (step >= 3 && step < 5 && readiness?.financial_inputs_complete === false) {
       setMessage('warning', readiness.message || '数据缺失，无法进入下一步骤');
       return;
     }
@@ -437,18 +447,18 @@ export async function advanceWorkflowView(triggerButton) {
 
 export async function skipShiftReport() {
   if (!shellState.activeBusinessDate) {
-    setMessage("warning", "请先选择要使用订单数据出报的业务日。");
+    setMessage("warning", "请先选择要核对资料的业务日。");
     return;
   }
   var confirmed = window.confirm(
-    "确认暂不上传班报？\n\n该业务日将跳过订单与班报核对，生成的报表仅基于订单数据。以后补传班报后，需要重新核对并重新生成报表。",
+    "确认暂不上传班报？\n\n订单资料可用于核对参考；正式出报仍须完整确认泵码、挂牌价档与收款事实。以后补传班报需重新核对。",
   );
   if (!confirmed) return;
   await fetchJson("/api/business-days/" + encodeURIComponent(shellState.activeBusinessDate) + "/skip-shift-report", { method: "POST" });
   todayState.viewedWorkflowStep = null;
   await loadDashboardDay(shellState.activeBusinessDate);
-  setMessage("success", shellState.activeBusinessDate + " 已设置为仅订单数据出报。");
-  showToast("success", "可继续生成订单版报表。");
+  setMessage("success", shellState.activeBusinessDate + " 已登记暂不上传班报，正式出报仍须完整确认财务事实。");
+  showToast("success", "可查看资料参考；请继续补齐确认财务事实。");
 }
 
 export async function loadShiftForBusinessDay(businessDate, epochArg, dayEpochArg) {
@@ -481,9 +491,9 @@ export function renderReconciliation(checks, targetId = "reconciliation-list") {
 export function shiftReportDeletionStatus(payload) {
   const invalidated = Number(payload.reports_invalidated || 0);
   const reportStatus = invalidated > 0
-    ? `已生成的 ${invalidated} 个报表批次已一并清理；`
+    ? `已生成的 ${invalidated} 个报表批次已失效并保留审计文件；`
     : "该业务日没有已生成报表；";
-  return `业务日已回到待上传班报状态；${reportStatus}重新上传班报或明确跳过后，可重新生成报表。`;
+  return `业务日已回到待上传班报状态；${reportStatus}重新上传后请核对，正式出报仍须完整确认财务事实。`;
 }
 
 export function deletionSuccessMessage(payload) {
@@ -492,7 +502,7 @@ export function deletionSuccessMessage(payload) {
   }
   const removed = payload.deleted_orders != null ? `，移除 ${payload.deleted_orders} 条订单` : "";
   const purged = Number(payload.reports_invalidated || 0);
-  const reportNote = purged > 0 ? `；已生成的 ${purged} 个报表批次已一并清理，修正数据后可重新生成` : "";
+  const reportNote = purged > 0 ? `；已生成的 ${purged} 个报表批次已失效，原文件保留审计，修正数据后可重新生成` : "";
   return `已删除订单导入记录「${payload.filename}」${removed}${reportNote}。`;
 }
 
@@ -504,8 +514,8 @@ export function confirmBatchDeletion(batch) {
     return window.confirm([
       `确定删除班报导入记录「${batch.filename}」？`,
       `业务日：${days.join("、") || "无"}`,
-      "删除后该业务日回到待上传班报状态。若有已生成报表，将一并删除；重新上传班报或明确跳过后可重新生成。",
-      "这里只删除导入记录和已生成报表，不会删除本机中留档的原始 Excel 文件。",
+      "删除后该业务日回到待上传班报状态；相关报表失效，原文件保留审计。",
+      "原始 Excel 文件保留；删除原因会追加登记。",
     ].join("\n"));
   }
   const flaggedDays = days.filter((day) => flags[day]?.has_shift || flags[day]?.has_reports);
@@ -515,9 +525,9 @@ export function confirmBatchDeletion(batch) {
     `订单总数：${counts.total || 0}（油品 ${counts.fuel || 0} / 充值 ${counts.recharge || 0} / 便利店 ${counts.store || 0}）`,
   ];
   if (flaggedDays.length) {
-    lines.push(`⚠ 警告：业务日 ${flaggedDays.join("、")} 已有交接班/报表数据，删除订单后已生成报表将一并删除，修正数据后需重新生成！`);
+    lines.push(`业务日 ${flaggedDays.join("、")} 已有交接班/报表数据；删除订单后相关报表失效，原文件保留审计。`);
   }
-  lines.push("这里只删除订单记录和已生成报表，不会删除本机中留档的原始 Excel 文件。");
+  lines.push("原始 Excel 文件保留；删除原因会追加登记。");
   return window.confirm(lines.join("\n"));
 }
 
@@ -592,7 +602,7 @@ export function renderShiftReportPanel() {
 }
 
 export async function confirmShiftReport(triggerButton) {
-  if (!shellState.activeBusinessDate) return;
+  if (!shellState.activeBusinessDate || todayState.handoverClosing) return;
   const releaseAction = beginTodayWorkflowAction(triggerButton);
   if (!releaseAction) return;
   const businessDate = shellState.activeBusinessDate;
@@ -613,15 +623,19 @@ export async function confirmShiftReport(triggerButton) {
     }
     if (resolution === "stale" || !isCurrentScope()) return;
     const confirmedBy = todayState.confirmedByDraft?.trim() || "";
+    const reason = todayState.confirmedReasonDraft?.trim() || '';
+    if (!reason) throw new Error('请填写班报确认原因。');
     const result = await fetchJson(`/api/business-days/${encodeURIComponent(businessDate)}/confirm-shift-report`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ confirmed_by: confirmedBy }),
+      body: JSON.stringify({ confirmed_by: confirmedBy, reason,
+        expected_revision:todayState.latestBusinessDayPayload?.shift_report?.confirmation_revision }),
       stationName,
     });
     // 请求已写入原站点/业务日；晚到响应不得改写新作用域的确认态或刷新日期。
     if (!isCurrentScope()) return;
     todayState.shiftConfirmedBy[businessDate] = result?.confirmed_by || confirmedBy;
+    todayState.confirmedReasonDraft = '';
     setMessage("success", `${businessDate} 班报已确认。`);
     showToast("success", `${businessDate} 班报已确认。`);
     logOperation("确认班报", confirmedBy ? `${businessDate}（确认人：${confirmedBy}）` : businessDate);

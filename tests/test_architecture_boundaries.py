@@ -74,7 +74,7 @@ def test_preview_and_service_use_public_report_calculations_not_report_internals
 def test_report_writer_has_no_duplicated_calculation_or_storage_dependency():
     tree = ast.parse((ROOT / "src/petrol_station_app/reports.py").read_text(encoding="utf-8"))
     definitions = {node.name for node in tree.body if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))}
-    assert definitions <= {"_write_sales_report", "_write_payment_report", "_write_shift_report", "generate_reports"}
+    assert definitions <= {"_write_sales_report", "_write_payment_report", "_write_shift_report", "_write_confirmed_reports", "generate_reports"}
     for node in ast.walk(tree):
         if isinstance(node, ast.ImportFrom):
             assert node.module not in {"storage", "business_days", "order_status"}
@@ -525,6 +525,8 @@ def test_app_imports_services_not_repositories():
 # Captured from the pre-router FastAPI application.  This is deliberately a
 # route-table baseline rather than a decorator/source-count assertion.
 _API_ROUTE_BASELINE = (
+    ("/api/system/history-protection", "GET", "get_history_protection"),
+    ("/api/system/history-protection", "PUT", "put_history_protection"),
     ("/api/health", "GET", "health"),
     ("/api/system/open-data-dir", "POST", "open_data_dir"),
     ("/api/system/create-full-backup", "POST", "create_full_backup_endpoint"),
@@ -533,6 +535,7 @@ _API_ROUTE_BASELINE = (
     ("/api/settings/stations", "POST", "add_station"),
     ("/api/settings/active-station", "PUT", "activate_station"),
     ("/api/settings/rebuild-order-business-days", "POST", "rebuild_order_business_days_endpoint"),
+    ("/api/settings/order-business-days-source", "GET", "order_business_days_source_endpoint"),
     ("/api/settings/stations", "GET", "list_stations"),
     ("/api/settings/stations/{name}", "DELETE", "delete_station"),
     ("/api/orders/validate", "POST", "validate_order_upload"),
@@ -577,6 +580,14 @@ _API_ROUTE_BASELINE = (
     ("/api/reports/history", "GET", "list_report_history"),
     ("/api/logs", "GET", "list_operation_logs"),
     ("/api/analytics/overview", "GET", "analytics_v2_overview"),
+    ("/api/analytics/period-comparison", "GET", "period_comparison"),
+    ("/api/analytics/year-over-year", "GET", "year_over_year"),
+    ("/api/analytics/monthly-targets/{month}", "GET", "monthly_target"),
+    ("/api/analytics/monthly-targets/{month}", "PUT", "save_monthly_target"),
+    ("/api/analytics/monthly-target-progress", "GET", "monthly_target_progress"),
+    ("/api/analytics/crew-mappings", "GET", "crew_mappings"),
+    ("/api/analytics/crew-mappings/{mapping_id}", "PUT", "save_crew_mapping"),
+    ("/api/analytics/crew-results", "GET", "crew_results"),
     ("/api/analytics/customer-actions", "GET", "analytics_customer_actions"),
     ("/api/analytics/customer-search", "GET", "analytics_customer_search"),
     ("/api/analytics/customers", "GET", "analytics_v2_customers"),
@@ -585,6 +596,8 @@ _API_ROUTE_BASELINE = (
     ("/api/customer-identities/pending", "GET", "pending_customer_identities"),
     ("/api/customer-identities/followups/{followup_id}/link", "POST", "link_customer_followup"),
     ("/api/customer-identities/{customer_key}/flags", "PUT", "update_customer_identity_flags"),
+    ("/api/refund-evidence", "GET", "list_pending_refund_evidence"),
+    ("/api/refund-evidence/{evidence_key}", "PUT", "reconcile_refund_evidence"),
 )
 
 
@@ -613,11 +626,11 @@ def test_app_is_assembly_only_and_uses_domain_routers():
         and isinstance(node.func, ast.Attribute)
         and node.func.attr == "include_router"
     ]
-    assert len(includes) == 9
+    assert len(includes) == 10
 
 
 def test_router_modules_are_independently_importable_and_free_of_sql_or_repositories():
-    modules = ("system", "imports", "business_days", "reports", "analytics", "customers")
+    modules = ("system", "imports", "business_days", "reports", "analytics", "customers", "refund_evidence")
     for module in modules:
         importlib.import_module(f"petrol_station_app.routers.{module}")
     for path in (SRC / "routers").glob("*.py"):
@@ -697,7 +710,7 @@ def test_legacy_station_settings_table_is_isolated_to_configuration_migration_bo
 
 def test_domain_routers_do_not_import_private_symbols_from_peer_routers():
     """Shared behavior must use a public application/service API, never router internals."""
-    domains = {"system", "imports", "business_days", "reports", "analytics", "customers"}
+    domains = {"system", "imports", "business_days", "reports", "analytics", "customers", "refund_evidence"}
     for domain in domains:
         tree = _module_tree(SRC / "routers" / f"{domain}.py")
         for node in ast.walk(tree):
@@ -716,7 +729,7 @@ def test_domain_routers_do_not_import_private_symbols_from_peer_routers():
 
 def test_domain_routers_own_their_endpoint_functions_without_a_central_handler_facade():
     assert not (SRC / "http_handlers.py").exists(), "domain endpoints must not be centralized in http_handlers.py"
-    domains = {"system", "imports", "business_days", "reports", "analytics", "customers"}
+    domains = {"system", "imports", "business_days", "reports", "analytics", "customers", "refund_evidence"}
     decorated_by_module = {}
     for domain in domains:
         tree = _module_tree(SRC / "routers" / f"{domain}.py")

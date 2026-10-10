@@ -1,6 +1,7 @@
 """Regression tests for the 2026-06-25~29 customer workbook alignment fixes."""
 
 from pathlib import Path
+import pytest
 
 import pandas as pd
 from openpyxl import load_workbook
@@ -21,6 +22,17 @@ from petrol_station_app.station_settings_service import StationSettingsService
 
 
 FIXTURES = Path(__file__).parent / "fixtures"
+
+
+@pytest.fixture(autouse=True)
+def _recent_mechanics_fixture_clock(request, monkeypatch):
+    # Keep legacy mutation fixtures recent; separate R3 tests cover locks.
+    import inspect, re
+    from datetime import date
+    from petrol_station_app.business_date_policy import BusinessDatePolicy
+    candidates = re.findall(r"20\d{2}-\d{2}-\d{2}", inspect.getsource(request.function))
+    today = date.fromisoformat(max(candidates or ["2026-06-29"]))
+    monkeypatch.setattr(BusinessDatePolicy, "__init__", lambda self, selected=None, **kwargs: setattr(self, "today", selected or kwargs.get("today") or (lambda: today)))
 
 
 def _save_station_settings(payload):
@@ -112,7 +124,7 @@ def test_quick_detail_filters_zero_volume_unused_oil_rows(tmp_path):
     )
 
     result = generate_reports(workbook, _shift_report_input(), tmp_path)
-    detail = load_workbook(result["sales_daily"])["快报明细"]
+    detail = load_workbook(result["sales_daily"])["资料参考明细"]
 
     oils = [detail.cell(row, 1).value for row in range(4, detail.max_row + 1)]
     assert "-10#" not in oils
@@ -161,7 +173,7 @@ def test_quick_detail_classified_rows_keep_ninth_column_and_input_styling(tmp_pa
     }
 
     result = generate_reports(workbook, shift_input, tmp_path)
-    detail = load_workbook(result["sales_daily"])["快报明细"]
+    detail = load_workbook(result["sales_daily"])["资料参考明细"]
 
     assert "A1:I1" in {str(cell_range) for cell_range in detail.merged_cells.ranges}
     assert detail["I3"].value == "口径说明"
@@ -272,22 +284,19 @@ def test_formal_report_includes_local_sales_history(monkeypatch, tmp_path):
                 data={"station": station},
                 files=[("files", ("2026.6.25.xlsx", file, xlsx_mime))],
             ).status_code == 200
-        assert client.post("/api/business-days/2026-06-25/confirm-shift-report", json={"confirmed_by": "站长"}).status_code == 200
+        assert client.post("/api/business-days/2026-06-25/confirm-shift-report", json={"confirmed_by": "站长", "expected_revision":1,"reason":"合成班报确认"}).status_code == 200
         # 已确认对账时，正式报表应采用确认后的系统参考口径且不再带风险提醒。
         assert client.put(
             "/api/business-days/2026-06-25/supplements/payment_review",
             json={"data": {"confirmed_without_changes": True}, "recorded_by": "财务"},
         ).status_code == 200
 
-        generated = client.post("/api/reports/generate", json={"business_date": "2026-06-25", "mode": "formal"})
-        assert generated.status_code == 200
-
-        files = {item["type"]: item["path"] for item in generated.json()["files"]}
-        sales = load_workbook(files["sales_daily"])["销售快报"]
-        oil_rows = {sales.cell(row, 1).value: row for row in range(9, 12)}
-        assert sales.cell(oil_rows["92#"], 4).value == 12345.0
-        assert sales.cell(oil_rows["92#"], 6).value != "待导入历史"
-        assert "累计吨数自本地最早业务日起算" in sales["A16"].value
+        generated = client.post('/api/reports/generate',json={'business_date':'2026-06-25','mode':'formal'})
+        assert generated.status_code == 409
+        preview = client.get('/api/business-days/2026-06-25/report-preview').json()
+        assert preview['sales']['summary_block']['rows'] == []
+        assert preview['sales']['price_block']['rows'] == []
+        assert report_service.sales_history('2026-06-25',station)['previous_by_oil']['92#'] == 12345.0
     finally:
         _save_station_settings(original)
 
@@ -546,9 +555,10 @@ def test_payment_report_real_customer_review_mirrors_manual_fuel_total(tmp_path)
     result = generate_reports(workbook, shift_input, tmp_path)
     payment = load_workbook(result["payment_detail"], data_only=True)["收款明细"]
 
-    assert payment["E9"].value == 124388.25
-    assert payment["F9"].value == 124388.94
-    assert payment["G9"].value == -0.69
+    assert payment["E9"].value == round(build_dashboard_summary(workbook).fuel_receivable_amount, 2)
+    # 原消费保留，实际退款另按退款日计算，不能以最终状态扣原消费。
+    assert payment["F9"].value == 124571.52
+    assert payment["G9"].value == round(payment["E9"].value - payment["F9"].value, 2)
     assert payment["B16"].value == 1097.0
     assert payment["D16"].value == 640.37
     assert payment["K9"].value.find("差额为订单实付合计与分项渠道合计差异") >= 0

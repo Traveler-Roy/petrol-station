@@ -16,6 +16,7 @@ from .business_date_policy import BusinessDatePolicy
 from .manual_supplement_query_service import (
     ManualSupplementQueryService,
     ManualSupplementWriteService,
+    SupplementMutationValidationError,
 )
 from .order_record_query_service import OrderRecordQueryService
 from .report_calculations import price_detail_basis_signature
@@ -351,9 +352,10 @@ class ManualSupplementService:
         return preview
 
     def view(self, station_name: str, business_date: str) -> dict[str, Any]:
-        supplements = ManualSupplementQueryService().supplements_for_business_day(
+        snapshot = ManualSupplementQueryService().snapshot(
             station_name, business_date
         )
+        supplements = snapshot['supplements']
         workbook = OrderRecordQueryService().load_business_day_workbook(
             station_name, business_date
         )
@@ -380,6 +382,7 @@ class ManualSupplementService:
         return {
             "business_date": business_date,
             "supplements": supplements,
+            "supplement_revisions": snapshot['supplement_revisions'],
             "mutation_permissions": BusinessDatePolicy().permissions(business_date),
             "supplement_requirements": requirements,
             "payment_preview": payment_preview,
@@ -454,17 +457,22 @@ class ManualSupplementService:
             )
         except RevisionConflictError:
             raise
+        except SupplementMutationValidationError as exc:
+            raise SupplementValidationError(str(exc)) from exc
         except ValueError as exc:
             raise SupplementNotFoundError(str(exc)) from exc
         return {"business_date": business_date, "supplement": supplement}
 
     def delete(
-        self, station_name: str, business_date: str, category: str
+        self, station_name: str, business_date: str, category: str, *, expected_revision=None, reason=''
     ) -> dict[str, Any]:
         if category not in SUPPLEMENT_CATEGORIES:
             raise SupplementValidationError(f"不支持的补录类别：{category}")
-        if not ManualSupplementWriteService().delete(
-            business_date, category, station_name
-        ):
+        try:
+            deleted = ManualSupplementWriteService(require_active_station=self.require_active_station).delete(
+                business_date, category, station_name, expected_revision=expected_revision, reason=reason)
+        except SupplementMutationValidationError as exc:
+            raise SupplementValidationError(str(exc)) from exc
+        if not deleted:
             raise SupplementNotFoundError("该补录不存在，无需删除。")
         return {"business_date": business_date, "deleted": category}

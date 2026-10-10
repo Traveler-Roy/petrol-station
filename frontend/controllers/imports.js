@@ -110,11 +110,12 @@ export function updateSmartImportConfirmState() {
   const rows = selectedSmartImportRows();
   const missingOrderDate = rows.some(row => row.needsBusinessDate && !row.orderBusinessDate);
   const missingRowExclusionConfirmation = rows.some(row => row.requiresRowExclusion && !row.excludeInvalidRowsConfirmed);
+  const missingShiftReplacement = rows.some(row=>row.shiftReplacement && (!row.shiftReplacementAcknowledged || !row.shiftReplacementReason?.trim()));
   const replacementIncomplete = importsState.replacement && (importsState.replacementBlocked || !importsState.replacementReason.trim() || !importsState.replacementImpact);
   importsState.mismatchReason = smartImportSelectionMismatchReason();
   if (!importsState.mismatchReason) importsState.acknowledged = false;
   importsState.validation = missingRowExclusionConfirmation ? "请确认排除已列出的异常订单行。" : (missingOrderDate ? "请选择整张订单表归属的业务日。" : "");
-  importsState.confirmDisabled = !rows.length || missingOrderDate || missingRowExclusionConfirmation || replacementIncomplete || Boolean(importsState.mismatchReason && !importsState.acknowledged);
+  importsState.confirmDisabled = !rows.length || missingOrderDate || missingRowExclusionConfirmation || missingShiftReplacement || replacementIncomplete || Boolean(importsState.mismatchReason && !importsState.acknowledged);
 
 }
 
@@ -140,22 +141,26 @@ export function renderSmartImportPreview(payload) {
   const kindNames = { order: "订单明细", shift_report: "综合班报", duplicate: "重复文件", unknown: "无法识别" };
   const previewItems = (payload.files || []).map((item) => {
     const effectiveKind = item.kind === "duplicate" ? item.original_kind : item.kind;
-    const isCurrentMode = effectiveKind === mode;
+    const isHistoricalCompanion = ['order', 'shift_report'].includes(effectiveKind)
+      && (item.business_dates || []).some(day => (payload.historical_initial_dates || []).includes(day));
+    const isCurrentMode = effectiveKind === mode || isHistoricalCompanion;
     const wrongEntry = !isCurrentMode && (effectiveKind === "order" || effectiveKind === "shift_report");
     return {
       id: item.id, kind: item.kind || "unknown", originalKind: item.original_kind || item.kind || "unknown",
       dates: (item.business_dates || []).join(","), expectedDate: item.expected_business_date || "",
       businessDateMismatch: Boolean(item.business_date_mismatch), filename: item.filename || "未命名文件",
+      shiftReplacement:item.shift_replacement || null,shiftReplacementReason:'',shiftReplacementAcknowledged:false,
+      expectedReplacementRevision:item.shift_replacement?.expected_revision || null,
       kindLabel: kindNames[item.kind] || "不支持的文件", dateLabel: (item.business_dates || []).join("、") || "未识别业务日",
       messages: item.messages || [], status: item.status || "", hiddenReference: item.kind === "reference",
       checked: Boolean(isCurrentMode && (item.status === "ready" || (item.kind === "order" && (item.status === "needs_business_date" || item.status === "needs_row_exclusion")))),
-      disabled: item.status === "skipped" || !isCurrentMode, requiresRowExclusion: Boolean(isCurrentMode && item.kind === "order" && item.requires_row_exclusion),
+      disabled: ["skipped", "conflict"].includes(item.status) || !isCurrentMode, requiresRowExclusion: Boolean(isCurrentMode && item.kind === "order" && item.requires_row_exclusion),
       invalidRows: (item.invalid_rows || []).map((issue, index) => ({ key: `${issue.sheet}-${issue.excel_row}-${index}`, text: `${issue.sheet} 第 ${issue.excel_row} 行：${(issue.errors || []).join("；")}` })),
       needsBusinessDate: Boolean(isCurrentMode && item.kind === "order" && item.status === "needs_business_date"),
       dateOptions: (item.business_dates || []).map((date) => ({ value: date, label: !item.business_date_counts || item.business_date_counts[date] == null ? date : `${date}（${item.business_date_counts[date]} 条候选记录）` })),
-      needsAttention: Boolean(isCurrentMode && item.kind === "order" && (item.requires_row_exclusion || item.status === "needs_business_date")),
+      needsAttention: Boolean(isCurrentMode && item.kind === "order" && (item.requires_row_exclusion || ["needs_business_date", "conflict"].includes(item.status))),
       wrongEntryMessage: wrongEntry ? (effectiveKind === "order" ? "该文件是订单明细，请使用“上传订单明细”入口。" : "该文件是综合班报，请使用“上传综合班报”入口。") : "",
-      initialState: item.status === "skipped" || !isCurrentMode ? "将跳过" : (item.requires_row_exclusion ? "待确认排除" : "待导入"),
+      initialState: item.status === "conflict" ? "源文件需核对，不可导入" : (item.status === "skipped" || !isCurrentMode ? "将跳过" : (item.requires_row_exclusion ? "待确认排除" : "待导入")),
     };
   });
   PetrolSmartImportPreviewList.render(previewItems);
@@ -281,6 +286,9 @@ export async function commitSmartImportPreview() {
       body: JSON.stringify({
         preview_id: commit.preview.preview_id,
         selections: smartImportSelections(),
+        financial_facts: owner.getFinancialFacts?.() || [],
+        shift_confirmations: owner.getShiftConfirmations?.() || [],
+        manual_supplements: owner.getManualSupplements?.() || [],
         confirm_date_mismatch: importsState.acknowledged,
         confirm_expected_date_mismatch: importsState.acknowledged,
         replace_order_conflicts: importsState.replacement && !importsState.replacementBlocked,
@@ -310,8 +318,10 @@ export async function commitSmartImportPreview() {
   } catch (error) {
     const detail = error && error.detail;
     if (detail && detail.code === "batch_import_rolled_back" && detail.replacement_required && owner.isCurrent(commit.station, commit.token)) {
+      const reasonDraft = importsState.replacementReason;
       updateSmartImportPreviewResults(detail);
       renderSmartImportResults(detail);
+      importsState.replacementReason = reasonDraft;
       owner.markCommitted(true);
       const message = "整批导入已回滚。请核对冲突影响、填写原因后再次确认。";
       setMessage("warning", message);

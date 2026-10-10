@@ -5,6 +5,7 @@ import sqlite3
 from typing import Any, Callable
 from uuid import uuid4
 
+from .store_orders import normalize_store_record, store_order_records
 from .business_day_repository import BusinessDayRepository
 from .customer_metrics_service import CustomerMetricsService
 from .station_write_service import begin_station_write
@@ -14,6 +15,8 @@ from .file_utils import relative_path
 from .operation_log_repository import OperationLogRepository
 from .report_batch_repository import ReportBatchRepository
 from .revision_service import RevisionService
+from .import_revision_repository import ImportRevisionRepository
+from .import_mutation_service import validate_import_mutation, validate_source_revision, ImportRevisionConflictError
 
 
 REPORT_INVALIDATION_REASON = "报表来源已删除，原批次仅保留审计记录，必须重新生成。"
@@ -214,7 +217,7 @@ class OrderImportWorkflowService:
         self.customer_metrics = CustomerMetricsService(self.connection_factory, self.now)
         self.revisions = RevisionService(self.connection_factory, self.now)
 
-    def delete(self, batch_id: str, station_name: str) -> dict[str, Any] | None:
+    def delete(self, batch_id: str, station_name: str, *, expected_revision: str | None = None, reason: str = '') -> dict[str, Any] | None:
         with self.connection_factory() as connection:
             if not connection.in_transaction:
                 begin_immediate(connection)
@@ -229,6 +232,16 @@ class OrderImportWorkflowService:
             assert_business_dates_writable(connection, station_name, business_dates + [r['business_date'] for r in dependencies])
             if dependencies:
                 raise ValueError('原订单已关联实际退款事件，必须保留原消费事实，不能删除该批次。')
+            snapshot = ImportRevisionRepository(connection).snapshot(batch_id, station_name, 'order')
+            reason = validate_import_mutation(snapshot, expected_revision, reason)
+            for business_date in business_dates:
+                self.revisions.append_fact_in_connection(
+                    connection, station_name, business_date, 'order_import', batch_id, 'deleted',
+                    {'before': {'source': snapshot['source'], 'orders': [
+                        item for item in snapshot['orders'] if item['business_date'] == business_date]},
+                     'after': None, 'source_revision': expected_revision},
+                    source_id=batch_id, reason=reason,
+                )
             repository.delete_orders(batch_id, station_name)
             repository.delete_batch(batch_id, station_name)
             remaining_by_date = repository.remaining_orders(station_name, business_dates)
@@ -262,7 +275,7 @@ class OrderImportWorkflowService:
             operation_logs.add(
                 "orders_import_deleted",
                 f"删除上传批次：{batch['filename']}，移除 {deleted_orders} 条订单，涉及业务日 {dates_text}，"
-                f"清理 {invalidation['batches']} 个报表批次",
+                f"使 {invalidation['batches']} 个报表批次失效；原因：{reason}；来源修订：{expected_revision}",
                 "warning",
                 self.now(),
             )
@@ -294,6 +307,7 @@ class OrderImportWorkflowService:
         *,
         replace_conflicts: bool = False,
         replacement_reason: str = "",
+        expected_replacement_revision: str | None = None,
         excluded_rows: list[dict[str, Any]] | None = None,
         require_active_station: bool = False,
     ) -> list[dict[str, Any]]:
@@ -343,7 +357,10 @@ class OrderImportWorkflowService:
                     ("recharge", workbook.recharge),
                     ("store", workbook.store),
                 ):
-                    for payload in records_from_frame(frame):
+                    payloads = records_from_frame(frame)
+                    if order_type == "store":
+                        payloads = store_order_records(payloads)
+                    for payload in payloads:
                         order_no = str(payload.get("订单号", "")).strip()
                         if not order_no:
                             continue
@@ -364,7 +381,8 @@ class OrderImportWorkflowService:
                         incoming_by_key[key] = payload
                         persisted = existing_by_key.get(key)
                         previous = persisted["payload"] if persisted is not None else None
-                        if previous is not None and previous != payload:
+                        comparable_previous = normalize_store_record(previous) if previous is not None and order_type == "store" else previous
+                        if previous is not None and comparable_previous != payload:
                             conflicts.append(
                                 {
                                     "business_date": business_date,
@@ -401,16 +419,29 @@ class OrderImportWorkflowService:
 
             if conflicts:
                 dates = sorted({str(item["business_date"]) for item in conflicts})
+                dependencies = [dependency for batch in {row['old_import_batch_id'] for rows in replacements.values() for row in rows}
+                    for dependency in repository.refund_dependencies(batch,station_name)]
+                assert_business_dates_writable(connection,station_name,dates+[item['business_date'] for item in dependencies])
                 impact = {
                     "replacement_orders": len(conflicts),
                     "business_dates": dates,
                     "report_batches_to_invalidate": repository.report_batch_count(station_name, dates),
                     "replacement_allowed": not any(item["source"] == "same_file" for item in conflicts),
+                    'expected_replacement_revision': ImportRevisionRepository.revision({
+                        'station':station_name,'incoming_file_hash':file_hash,'replacements':replacements}),
                 }
                 if not replace_conflicts or any(item["source"] == "same_file" for item in conflicts):
                     raise OrderConflictError(conflicts, impact)
                 if not replacement_reason.strip():
                     raise ValueError("受控替换必须填写替换原因。")
+                try:
+                    replacement_reason = validate_source_revision(impact['expected_replacement_revision'],
+                        expected_replacement_revision, replacement_reason)
+                except ImportRevisionConflictError as exc:
+                    # Return the newly observed before-values for a new explicit
+                    # review; never apply a previous confirmation to new facts.
+                    impact['revision_conflict'] = True
+                    raise OrderConflictError(conflicts, impact) from exc
 
             repository.insert_batch(
                 import_batch_id,

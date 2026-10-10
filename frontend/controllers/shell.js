@@ -318,16 +318,22 @@ export async function selectPreviewBusinessDate(businessDate) {
 }
 
 export async function showView(view, updateUrl) {
+  if (navigation.traversing && updateUrl !== false) return false;
   var targetView = validViews.has(view) ? view : "today";
   var currentView = navigation.view;
   if (!(await guardPreviewNavigation(currentView || "global"))) return false;
+  const intent = (shellState.viewRequestEpoch || 0) + 1;
+  shellState.viewRequestEpoch = intent;
+  const stationEpoch = shellState.stationSwitchEpoch;
   if (targetView === "today" && currentView !== "today" && shellState.activeBusinessDate) {
-    try { await loadDashboardDay(shellState.activeBusinessDate); }
-    catch (error) { toastError("今日工作刷新失败：", error); }
+    try { if (await loadDashboardDay(shellState.activeBusinessDate) === false) return false; }
+    catch (error) { if (intent === shellState.viewRequestEpoch) toastError("今日工作刷新失败：", error); }
   }
-  commitView(targetView);
+  if (intent !== shellState.viewRequestEpoch || stationEpoch !== shellState.stationSwitchEpoch) return false;
+  commitView(targetView, updateUrl);
   updateGlobalNav({ activeView: targetView });
   await nextTick();
+  if (intent !== shellState.viewRequestEpoch) return false;
   if (targetView === "history" && typeof loadBusinessDayHistory === "function") loadBusinessDayHistory();
   if (targetView === "settings") loadStationSettings();
   // 两个分析页分别按需加载，避免今日工作链路请求分析接口。
@@ -385,7 +391,7 @@ export function bindEvents() {
     showView(view);
   });
   shell.onBusinessDayChange((value) => {
-    selectPreviewBusinessDate(value);
+    return selectPreviewBusinessDate(value);
   });
   shell.onStationChange((name) => switchActiveStation(name));
   registerAction("#workflow-order-upload", async (event) => {
@@ -411,7 +417,7 @@ export function bindEvents() {
   registerAction("#workflow-skip-shift-report", async (event) => {
     if (event.currentTarget) {
       withButtonLoading(el("workflow-skip-shift-report"), skipShiftReport).catch(function handle(error) {
-        toastError("设置仅订单数据出报失败：", error);
+        toastError("登记暂不上传班报失败：", error);
       });
     }
   });

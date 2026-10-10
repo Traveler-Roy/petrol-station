@@ -36,7 +36,10 @@ def test_shift_report_query_service_preserves_detail_and_list_shapes(tmp_path):
     connection = sqlite3.connect(database)
     connection.executescript(
         """
-        CREATE TABLE business_days(id INTEGER PRIMARY KEY, station_name TEXT NOT NULL, business_date TEXT NOT NULL);
+        CREATE TABLE business_days(id INTEGER PRIMARY KEY, station_name TEXT NOT NULL, business_date TEXT NOT NULL,
+            status TEXT NOT NULL DEFAULT 'open', shift_report_mode TEXT NOT NULL DEFAULT 'available');
+        CREATE TABLE object_revisions(station_name TEXT NOT NULL,business_date TEXT NOT NULL,
+            object_key TEXT NOT NULL, revision INTEGER NOT NULL);
         CREATE TABLE shift_report_imports(
             id TEXT PRIMARY KEY,
             business_day_id INTEGER NOT NULL,
@@ -56,8 +59,8 @@ def test_shift_report_query_service_preserves_detail_and_list_shapes(tmp_path):
             warnings_json TEXT NOT NULL,
             created_at TEXT NOT NULL
         );
-        INSERT INTO business_days VALUES (1, '站点甲', '2026-09-15');
-        INSERT INTO business_days VALUES (2, '站点甲', '2026-09-16');
+        INSERT INTO business_days(id,station_name,business_date) VALUES (1, '站点甲', '2026-09-15');
+        INSERT INTO business_days(id,station_name,business_date) VALUES (2, '站点甲', '2026-09-16');
         INSERT INTO shift_report_imports VALUES (
             'report-1', 1, '站点甲', 'report.xlsx', 'hash-1', 'uploads/report.xlsx',
             '白班', '2026-09-15', '08:00', '20:00', '站内名称',
@@ -86,6 +89,7 @@ def test_shift_report_query_service_preserves_detail_and_list_shapes(tmp_path):
     assert service.for_business_day("2026-09-14", "站点甲") is None
     report = service.for_business_day("2026-09-15", "站点甲")
     assert report == {
+        "confirmation_revision": 0,
         "id": "report-1",
         "business_date": "2026-09-15",
         "station_name": "站点甲",
@@ -109,7 +113,10 @@ def test_shift_report_query_service_preserves_detail_and_list_shapes(tmp_path):
         "created_at": "2026-09-15 21:00:00",
     }
     assert service.for_business_days(["2026-09-15"], "站点甲") == {"2026-09-15": report}
-    assert service.list_imports("站点甲") == [
+    imports = service.list_imports('站点甲')
+    for item in imports:
+        assert len(item.pop('revision')) == 64
+    assert imports == [
         {
             "id": "report-2",
             "filename": "broken.xlsx",

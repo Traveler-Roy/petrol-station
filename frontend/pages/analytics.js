@@ -10,5 +10,7 @@ import { AnalyticsTrendDetails } from "../analytics-trend-details.js";
 import { navigation } from "../navigation.js";
 import { analysisState } from "../analysis-state.js";
 import { analysisActions } from "../analysis-state.js";
+import { OperationalAnalysis } from '../operational-analysis.js';
+import { settingsState } from '../settings-state.js';
 import template from "./analytics.html";
-export const AnalyticsView = { components: { AnalyticsDonut, AnalyticsMonthlyChart, AnalyticsQualityPanel, AnalyticsRollingSummary, AnalyticsSelectionSummary, AnalyticsTemporaryObservation, AnalyticsTodaySummary, AnalyticsTrendChart, AnalyticsTrendDetails }, setup: () => ({ navigation, analysis: analysisState, analysisActions }), template };
+export const AnalyticsView = { components: { OperationalAnalysis, AnalyticsDonut, AnalyticsMonthlyChart, AnalyticsQualityPanel, AnalyticsRollingSummary, AnalyticsSelectionSummary, AnalyticsTemporaryObservation, AnalyticsTodaySummary, AnalyticsTrendChart, AnalyticsTrendDetails }, setup: () => ({ navigation, analysis: analysisState, analysisActions, settings:settingsState }), template };

@@ -1,3 +1,4 @@
+import pytest
 from pathlib import Path
 
 import pandas as pd
@@ -16,6 +17,17 @@ DEFAULT_STATION = "盈曦建北加油站"
 DEFAULT_HISTORY_LIMIT = 120
 
 FIXTURES = Path(__file__).parent / "fixtures"
+
+
+@pytest.fixture(autouse=True)
+def _recent_mechanics_fixture_clock(request, monkeypatch):
+    # Keep legacy mutation fixtures recent; separate R3 tests cover locks.
+    import inspect, re
+    from datetime import date
+    from petrol_station_app.business_date_policy import BusinessDatePolicy
+    candidates = re.findall(r"20\d{2}-\d{2}-\d{2}", inspect.getsource(request.function))
+    today = date.fromisoformat(max(candidates or ["2026-07-27"]))
+    monkeypatch.setattr(BusinessDatePolicy, "__init__", lambda self, selected=None, **kwargs: setattr(self, "today", selected or kwargs.get("today") or (lambda: today)))
 
 
 def _workbook() -> OrderWorkbook:
@@ -135,7 +147,7 @@ def test_business_day_history_metadata_aggregates_sources_and_keeps_boundary_ass
         business_date="2026-07-27",
         station_name=station,
     )
-    ShiftReportImportService().confirm("2026-07-27", "", station)
+    ShiftReportImportService().confirm("2026-07-27", "", station, expected_revision=1, reason="合成确认")
 
     # Shift-only days remain manageable in history; reference-only days stay hidden.
     ShiftReportImportService().record(

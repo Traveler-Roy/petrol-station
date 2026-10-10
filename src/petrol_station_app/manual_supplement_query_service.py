@@ -7,10 +7,23 @@ from typing import Any, Callable
 from .business_day_repository import BusinessDayRepository
 from .station_write_service import begin_station_write
 from .business_date_policy import assert_business_dates_writable
-from .database import connect, now_text
+from .database import begin_immediate, begin_read, connect, now_text
 from .file_utils import business_date_text
 from .operation_log_repository import OperationLogRepository
 from .revision_service import RevisionService
+
+
+class SupplementMutationValidationError(ValueError):
+    pass
+
+
+def validate_supplement_mutation(expected_revision, reason, *, existing):
+    if expected_revision is not None and (type(expected_revision) is not int or expected_revision < 0):
+        raise SupplementMutationValidationError('补录修订号必须为非负整数。')
+    if existing and expected_revision is None:
+        raise SupplementMutationValidationError('修改或删除既有补录必须提供读取时的修订号。')
+    if len(reason) > 500 or (existing and not reason):
+        raise SupplementMutationValidationError('修改或删除既有补录必须填写本次原因，最多500字。')
 
 
 class ManualSupplementQueryRepository:
@@ -41,14 +54,16 @@ class ManualSupplementQueryService:
     def __init__(self, connection_factory: Callable[[], sqlite3.Connection] | None = None):
         self.connection_factory = connection_factory or connect
 
-    def supplements_for_business_day(self, station_name: str, business_date: str) -> dict[str, dict[str, Any]]:
+    def snapshot(self, station_name: str, business_date: str) -> dict[str, Any]:
         with self.connection_factory() as connection:
+            if not connection.in_transaction:
+                begin_read(connection)
             rows, revision_rows = ManualSupplementQueryRepository(connection).supplements_for_business_day(
                 station_name,
                 business_date_text(business_date),
             )
         revisions = {str(row["object_key"]): int(row["revision"]) for row in revision_rows}
-        return {
+        supplements = {
             str(row["category"]): {
                 "category": str(row["category"]),
                 "data": json.loads(str(row["payload_json"])),
@@ -60,6 +75,11 @@ class ManualSupplementQueryService:
             }
             for row in rows
         }
+        return {'supplements':supplements, 'supplement_revisions':{
+            key[len('supplement:'):]:value for key,value in revisions.items() if key.startswith('supplement:')}}
+
+    def supplements_for_business_day(self, station_name: str, business_date: str) -> dict[str, dict[str, Any]]:
+        return self.snapshot(station_name, business_date)['supplements']
 
 
 class ManualSupplementWriteRepository:
@@ -70,7 +90,7 @@ class ManualSupplementWriteRepository:
 
     def payload_for_category(self, business_day_id: int, category: str) -> sqlite3.Row | None:
         return self.connection.execute(
-            "SELECT payload_json FROM manual_supplements WHERE business_day_id = ? AND category = ?",
+            "SELECT payload_json, recorded_by, reason FROM manual_supplements WHERE business_day_id = ? AND category = ?",
             (business_day_id, category),
         ).fetchone()
 
@@ -162,11 +182,16 @@ class ManualSupplementWriteService:
         with self.connection_factory() as connection:
             if self.require_active_station:
                 begin_station_write(connection, station_name)
+            elif not connection.in_transaction:
+                begin_immediate(connection)
             assert_business_dates_writable(connection, station_name, [business_date])
             business_day_id = BusinessDayRepository(connection).ensure_day(station_name, business_date, current)
             repository = ManualSupplementWriteRepository(connection)
             existing = repository.payload_for_category(business_day_id, category_text)
             current_value = json.loads(str(existing["payload_json"])) if existing else None
+            previous_revision = self.revisions.object_revision_in_connection(
+                connection, station_name, business_date, object_key)
+            validate_supplement_mutation(expected_revision, clean_reason, existing=bool(existing) or previous_revision > 0)
             self.revisions.enforce_in_connection(
                 connection,
                 station_name,
@@ -191,7 +216,10 @@ class ManualSupplementWriteService:
                 "supplement",
                 category_text,
                 "updated" if existing else "created",
-                {"data": data, "recorded_by": clean_recorded_by, "reason": clean_reason},
+                {"before": {"data": current_value, "recorded_by": str(existing['recorded_by']),
+                            "reason": str(existing['reason'])} if existing else None,
+                 "after": {"data": data, "recorded_by": clean_recorded_by, "reason": clean_reason}},
+                source_id=f'manual:{category_text}',
                 actor=recorded_by,
                 reason=reason,
                 revision=revision,
@@ -207,13 +235,24 @@ class ManualSupplementWriteService:
             business_date,
         )[category_text]
 
-    def delete(self, business_date: str, category: str, station_name: str) -> bool:
+    def delete(self, business_date: str, category: str, station_name: str, *, expected_revision=None, reason='') -> bool:
         category_text = str(category).strip()
         business_date = business_date_text(business_date)
         with self.connection_factory() as connection:
+            if self.require_active_station:
+                begin_station_write(connection, station_name)
+            elif not connection.in_transaction:
+                begin_immediate(connection)
             repository = ManualSupplementWriteRepository(connection)
             existing = repository.existing_for_delete(station_name, business_date, category_text)
             assert_business_dates_writable(connection, station_name, [business_date])
+            clean_reason = str(reason or '').strip()
+            validate_supplement_mutation(expected_revision, clean_reason, existing=True)
+            if existing is None:
+                return False
+            self.revisions.enforce_in_connection(connection, station_name, business_date,
+                f'supplement:{category_text}', expected_revision,
+                json.loads(str(existing['payload_json'])) if existing else None)
             deleted = repository.delete(station_name, business_date, category_text)
             if deleted:
                 revision = self.revisions.bump_in_connection(
@@ -230,12 +269,14 @@ class ManualSupplementWriteService:
                     category_text,
                     "deleted",
                     {
-                        "data": json.loads(str(existing["payload_json"])),
-                        "recorded_by": str(existing["recorded_by"]),
-                        "reason": str(existing["reason"]),
+                        "before": {"data": json.loads(str(existing["payload_json"])),
+                                   "recorded_by": str(existing["recorded_by"]),
+                                   "reason": str(existing["reason"])},
+                        "after": None,
                     },
+                    source_id=f'manual:{category_text}',
                     actor=str(existing["recorded_by"]),
-                    reason=str(existing["reason"]),
+                    reason=clean_reason,
                     revision=revision,
                 )
                 OperationLogRepository(connection).add(

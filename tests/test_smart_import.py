@@ -5,7 +5,9 @@ from station_client import provision_station
 from pathlib import Path
 from uuid import uuid4
 import io
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
+import inspect
+import re
 
 import pytest
 
@@ -23,6 +25,56 @@ from petrol_station_app.smart_import import cleanup_previews, load_preview, prev
 
 FIXTURES = Path(__file__).parent / "fixtures"
 client = TestClient(app)
+
+
+def test_multisku_line_amounts_are_blocked_at_preview_and_cannot_be_forced():
+    """4/6 reproduces the review's shape; this generated file is not its original."""
+    station = f"多商品金额口径-{uuid4().hex}"
+    provision_station(station)
+    day = '2026-10-07'
+    sheets = pd.read_excel(io.BytesIO(_order_bytes(day)), sheet_name=None)
+    sheets['便利店'] = pd.DataFrame([
+        {'订单号': 'SYN-MULTI-SKU', '支付时间': day+' 12:00:00', '支付方式': '现金',
+         '商品名称': name, '数量': 1, '实付金额': amount}
+        for name, amount in [('合成商品甲', 4), ('合成商品乙', 6)]
+    ])
+    buffer = io.BytesIO()
+    with pd.ExcelWriter(buffer, engine='openpyxl') as writer:
+        for name, frame in sheets.items():
+            frame.to_excel(writer, sheet_name=name, index=False)
+    preview = client.post('/api/smart-import/preview', data={'station': station},
+                          files=[('files', ('line-amounts-4-6.xlsx', buffer.getvalue()))])
+    assert preview.status_code == 200
+    payload = preview.json()
+    item = payload['files'][0]
+    assert item['status'] == 'conflict'
+    assert any('SYN-MULTI-SKU' in message and '实付金额' in message for message in item['messages'])
+    assert payload['order_business_dates'] == []
+    for replace in [False, True]:
+        response = client.post('/api/smart-import/commit', json={
+            'preview_id': payload['preview_id'],
+            'selections': [{'file_id': item['id'], 'selected': True, 'order_business_date': day}],
+            'replace_order_conflicts': replace, 'confirm_replacement_impact': True,
+            'replacement_reason': '不应允许强制放行',
+        })
+        assert response.status_code == 422
+        assert '源文件存在未解决的订单冲突' in response.json()['detail']
+        assert BusinessDayQueryService().days_with_orders(station, 120) == []
+
+
+@pytest.fixture(autouse=True)
+def _import_workflow_fixture_clock(request):
+    """These tests exercise import mechanics with recent synthetic file days.
+
+    Locked historical first-import completeness has a separate explicit test.
+    An independent patch context survives the fault-injection test's undo().
+    """
+    from petrol_station_app.business_date_policy import BusinessDatePolicy
+    days = [date.fromisoformat(day) for day in re.findall(r'2026-\d{2}-\d{2}', inspect.getsource(request.function))]
+    today = max([date(2026, 7, 24)] + days)
+    with pytest.MonkeyPatch.context() as frozen:
+        frozen.setattr(BusinessDatePolicy, '__init__', lambda self, today_fn=None, **kwargs: setattr(self, 'today', today_fn or kwargs.get('today') or (lambda: today)))
+        yield
 
 
 def _order_bytes(day: str = "2026-07-24", include_store: bool = False, paid_amount: int = 10) -> bytes:
@@ -178,6 +230,7 @@ def test_smart_import_conflict_requires_second_reasoned_confirmation_and_retains
     assert first.json()["detail"]["replacement_required"] is True
     assert first.json()["detail"]["files"][0]["status"] == "conflict"
     assert (previews_dir() / changed["preview_id"]).exists()
+    selection[0]['expected_replacement_revision']=first.json()['detail']['files'][0]['impact']['expected_replacement_revision']
 
     missing_confirmation = client.post(
         "/api/smart-import/commit",
@@ -673,3 +726,16 @@ def test_atomic_smart_import_keeps_preview_when_staged_supplement_is_invalid():
     assert response.status_code == 409
     assert OrderRecordQueryService().load_business_day_workbook(station, '2026-07-19') is None
     assert load_preview(preview['preview_id'])[1]['station'] == station
+
+@pytest.mark.parametrize('times,status,dates,count', [
+    (['2026-07-24 07:50:00', '2026-07-24 08:10:00', '2026-07-24 10:00:00'], 'ready', ['2026-07-24'], 2),
+    (['2026-07-24 07:50:00', '2026-07-24 08:10:00'], 'needs_business_date', ['2026-07-23','2026-07-24'], 2),
+])
+def test_preview_discloses_near_cut_review_for_majority_and_tie(tmp_path,times,status,dates,count):
+    from petrol_station_app.smart_import import classify_file
+    path=tmp_path/'synthetic-review.xlsx'
+    path.write_bytes(_order_bytes_with_times(times))
+    item=classify_file(path,'08:00')
+    assert item['status']==status and item['business_dates']==dates
+    assert any(f'{count} 条支付记录' in message and '前后10分钟' in message and '人工核对整本归日' in message for message in item['messages'])
+    assert sum(item['business_date_counts'].values())==len(times)

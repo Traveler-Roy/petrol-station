@@ -1,3 +1,4 @@
+import { dateReadOnly, effectivePermissions } from '../frontend/history-protection.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from './frontend-fixture-source.mjs';
 import vm from 'node:vm';
@@ -54,7 +55,7 @@ function harness(data, responder, bridgeOverrides = {}, todayMode = false) {
       body: { append() {} },
     },
   };
-  const context = vm.createContext({
+  const context = vm.createContext({ dateReadOnly, effectivePermissions,
     FinancialFactEditor: {},
     console, Intl, Map, Set, WeakMap, AbortController, Headers, KeyboardEvent: class {},
     computed: (f) => ({ get value() { return f(); } }), ref: (value) => ({ value }), watch() {}, onBeforeUnmount() {},
@@ -108,6 +109,7 @@ function fixture() {
       },
     },
     supplements: {},
+    report_readiness: { can_generate: true, generated_financial_rule_version: 'orders-v1' },
     supplement_requirements: [{ key: 'non_oil', status: 'missing' }],
     handover: { classified_block: { title: 'classified', headers: Array(15).fill('值'), rows: [0, 1, 2].map(classifiedFixtureRow), total_row: Array.from({ length: 15 }, () => cell(null, 0)) } },
   };
@@ -1052,4 +1054,60 @@ test('successful save and reload clears the draft and error state', async () => 
   assert.equal(api.error.value, '');
   assert.equal(api.hasUnsaved.value, false);
   assert.notEqual(api.reportStateLabel.value, '数据读取失败');
+});
+
+test('formal action cannot start while readiness is absent or blocked', async () => {
+  for (const readiness of [undefined, { can_generate: false }]) {
+    const data = fixture();
+    data.report_readiness = readiness;
+    const { api, requests } = harness(data);
+    await api.loadPreview('2026-06-25');
+    await api.generateFormal();
+    assert.equal(requests.length, 0, 'missing or blocked readiness must not POST a formal generation');
+  }
+});
+
+test('v2 formal confirmation does not promise legacy reference payment fallback', async () => {
+  const data = fixture();
+  data.report_readiness = { can_generate: true, generated_financial_rule_version: 'pump-settlement-v2' };
+  data.supplement_requirements = [{ key: 'payment_review', status: 'missing' }];
+  const { api, requests, window } = harness(data);
+  let prompt = '';
+  window.confirm = (message) => { prompt = message; return true; };
+  await api.loadPreview('2026-06-25');
+  await api.generateFormal();
+  assert.equal(requests.length, 1);
+  assert.equal(requests[0].body.mode, 'formal');
+  assert.doesNotMatch(prompt, /按系统参考值生成/);
+});
+
+for (const saveSucceeds of [true, false]) test(`financial draft participates in generation; save succeeds=${saveSucceeds}`, async () => {
+  const data = fixture();
+  data.report_readiness = { can_generate: true, source_revision: 1 };
+  const { api, requests } = harness(data);
+  await api.loadPreview('2026-06-25');
+  const order = [];
+  api.financialEditor.value = { dirty: true, busy: false, error: '修订冲突，草稿已保留',
+    async save(options) {
+      assert.equal(options.notify, false);
+      order.push('saved');
+      if (saveSucceeds) this.dirty = false;
+      return saveSucceeds;
+    },
+    discard() { this.dirty = false; },
+  };
+  assert.equal(api.hasUnsaved.value, true);
+  assert.equal(api.reportStateLabel.value, '有未保存修改');
+  await api.generateFormal();
+  assert.deepEqual(order, ['saved']);
+  assert.equal(requests.some(row => row.url.includes('/reports/generate')), saveSucceeds);
+  assert.equal(api.hasUnsaved.value, !saveSucceeds);
+  if (!saveSucceeds) assert.match(api.error.value, /修订冲突/);
+});
+test('undo all includes the financial draft', async () => {
+  const { api } = harness(fixture());
+  await api.loadPreview('2026-06-25');
+  api.financialEditor.value = { dirty: true, discard() { this.dirty = false; } };
+  await api.undoAll();
+  assert.equal(api.hasUnsaved.value, false);
 });
