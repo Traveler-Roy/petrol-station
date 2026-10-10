@@ -121,9 +121,9 @@ def assemble_report_input(
     )
     shift_input = default_shift_input(settings)
     shift_input["station_name"] = station
-    if mode == "formal" and saved_shift:
+    if saved_shift:
         shift_input.update(saved_shift)
-    else:
+    if mode != "formal" or not saved_shift:
         shift_input.update(extra_shift_input or {})
     classified_data = (supplements.get("classified_sales") or {}).get("data") or {}
     # Legacy persisted records omitted confirmed; explicit drafts never become report facts.

@@ -44,6 +44,16 @@ def test_physical_tank_edit_bindings_keep_input_order_when_oils_are_interleaved(
         assert cells[f'B{39+i}']['value']==tanks[i]['oil']
 
 
+def test_saved_physical_readings_without_imported_shift_survive_preview_reload(station):
+    from petrol_station_app.shift_workflow_service import ShiftWorkflowService
+    tanks=[{'tank_no':i+1,'oil':oil,'closing_liters':100+i} for i,oil in enumerate(['0#','92#','0#','95#','92#'])]
+    ShiftWorkflowService().save_draft('2026-09-30',{'gun_rows':[{'gun_no':1,'oil':'92#','start_meter':191707.65,'end_meter':192014.43}],'tank_rows':tanks},station,0,reason='原表读数')
+    preview=BusinessDayApplicationService().report_preview(station,'2026-09-30')
+    cells={c['address']:c for r in preview['printable_sheets']['handover'][0]['rows'] for c in r['cells']}
+    assert Decimal(str(cells['C4']['value']))==Decimal('191707.65')
+    assert Decimal(str(cells['I43']['value']))==104
+
+
 def test_same_named_channels_keep_distinct_cells_and_bindings(station):
     service=FinancialFactService()
     for identifier in ('cash','same-name'):

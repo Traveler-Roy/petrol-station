@@ -191,7 +191,7 @@ export function buildTodayWorkflowTask(step, payload, state) {
 
   if (orderOnly && step >= 2 && step <= 4) return {
     title: step === 2 ? "班报步骤已跳过" : (step === 3 ? "快报明细步骤已跳过" : "班报确认步骤已跳过"),
-    description: "本业务日暂不上传原班报。订单资料可独立核对，正式出报仍须完整确认泵码、挂牌价档与收款事实。",
+    description: "本业务日暂不上传原班报。订单资料可独立核对，正式出报仍须核对完整的走字、回罐、单价和实际收款。",
     status: "待核对确认财务",
     recap: [["班报状态", "未上传 · 已选择跳过"], ["来源订单", workflowSourceFilename(payload, "order")]]
       .map(function toRecap(row) { return { label: row[0], value: row[1] }; }),
@@ -256,7 +256,7 @@ export function buildTodayWorkflowTask(step, payload, state) {
       : "有班报时可继续核对；当天没有班报，可先登记暂不上传并查看订单资料参考。",
     actions: hasShiftReport
       ? [todayWorkflowAction("workflow-show-full-shift", "查看油交接班数据", "secondary-button")]
-      : [todayWorkflowAction("workflow-shift-upload", "选择综合班报"), todayWorkflowAction("workflow-skip-shift-report", "暂不上传，先核对财务", "secondary-button")],
+      : [todayWorkflowAction("workflow-shift-upload", "选择综合班报"), todayWorkflowAction("workflow-skip-shift-report", "暂不上传，先在表内核对", "secondary-button")],
   };
   if (step === 3) {
     var shiftCheck = (payload?.reconciliation || []).find(function findShift(row) { return row.key === "shift_net_volume"; });
@@ -266,7 +266,7 @@ export function buildTodayWorkflowTask(step, payload, state) {
       : "系统已完成订单与班报核对。";
     return {
       title: "在报表中补录与核对",
-      description: "进入三张报表，点击黄色格补齐泵码、挂牌价和实际收款；保存资料并核对班报后生成，无需重复录入。",
+      description: "进入三张报表，点击黄色格填写走字、回罐、单价和实际收款；保存资料并核对班报后生成，无需重复录入。",
       actions: [todayWorkflowAction("workflow-open-today-price-detail", "在报表中补录与核对")],
       review: {
         kind: issue ? "warning" : "success",
@@ -299,7 +299,7 @@ export function buildTodayWorkflowTask(step, payload, state) {
   return {
     title: "生成今天的经营报表",
     description: orderOnly
-      ? "本日暂不上传原班报；正式报表使用已确认泵码、挂牌价档和收款事实。以后补传班报后须重新核对。"
+      ? "本日暂不上传原班报；正式报表使用已核对的走字、回罐、单价和实际收款。以后补传班报后须重新核对。"
       : (missingRequirements.length ? `仍有 ${missingRequirements.length} 项补充信息未完成；可先补齐后再出报，或先生成并保留待录入提醒。` : "补充信息已完整，系统将生成销售日报、支付汇总和班报核对表。"),
     actions: actions,
   };
@@ -461,13 +461,13 @@ export async function skipShiftReport() {
     return;
   }
   var confirmed = window.confirm(
-    "确认暂不上传班报？\n\n订单资料可用于核对参考；正式出报仍须完整确认泵码、挂牌价档与收款事实。以后补传班报需重新核对。",
+    "确认暂不上传班报？\n\n订单资料可用于核对参考；正式出报仍须核对完整的走字、回罐、单价和实际收款。以后补传班报需重新核对。",
   );
   if (!confirmed) return;
   await fetchJson("/api/business-days/" + encodeURIComponent(shellState.activeBusinessDate) + "/skip-shift-report", { method: "POST" });
   todayState.viewedWorkflowStep = null;
   await loadDashboardDay(shellState.activeBusinessDate);
-  setMessage("success", shellState.activeBusinessDate + " 已登记暂不上传班报，正式出报仍须完整确认财务事实。");
+  setMessage("success", shellState.activeBusinessDate + " 已登记暂不上传班报，正式出报仍须在报表中补齐并核对必要资料。");
   showToast("success", "可查看资料参考；请继续补齐确认财务事实。");
 }
 
@@ -503,7 +503,7 @@ export function shiftReportDeletionStatus(payload) {
   const reportStatus = invalidated > 0
     ? `已生成的 ${invalidated} 个报表批次已失效并保留审计文件；`
     : "该业务日没有已生成报表；";
-  return `业务日已回到待上传班报状态；${reportStatus}重新上传后请核对，正式出报仍须完整确认财务事实。`;
+  return `业务日已回到待上传班报状态；${reportStatus}重新上传后请核对，正式出报仍须在报表中补齐并核对必要资料。`;
 }
 
 export function deletionSuccessMessage(payload) {
