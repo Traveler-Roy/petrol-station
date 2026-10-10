@@ -829,5 +829,12 @@
     "source_manifest_sha256": "fa70737e904799cd0ff94e1a1771b77baf67005bc4f1d0637757ee3093e26e42",
     "cloud_commit": "4b2f13364286665445a35f2cebca4eef11ecc28e",
     "status": "Targeted candidate; customer acceptance pending; not installed"
+  },
+  "payment_layout_test22": {
+    "version": "3.0.0-r3-test.22",
+    "original_snapshot_commit": "dedd54afcfbd6ac70448d059fb1f8d9fc834acbe",
+    "source_manifest_sha256": "48b389fe288c0e3ea4794b2dad844044f0ba60cb191e631bd1acbb67077d3882",
+    "cloud_commit": "25bba6a27916b66e3fdbc84eb3262581abe2a163",
+    "status": "targeted candidate, not installed; user acceptance pending"
   }
 }
