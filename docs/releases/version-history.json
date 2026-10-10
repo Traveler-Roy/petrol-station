@@ -1,0 +1,790 @@
+{
+  "schema_version": 1,
+  "inventory_date": "2026-10-10",
+  "scope": "Existing local materials; no rollback performed, no claim of complete history from first development",
+  "earliest_git_baseline": {
+    "commit": "d16991c",
+    "date": "2026-07-31",
+    "subject": "chore: establish pre-analytics-v2 baseline"
+  },
+  "reachable_git_commits_at_inventory": 205,
+  "root_repository_tags": [
+    "baseline-before-analytics-v2"
+  ],
+  "history_gaps": [
+    "Earliest Git commit is an existing-product baseline; complete first-development history cannot be established",
+    "Some old single-file EXEs and older generic ZIP artifacts are documented as missing or overwritten; a manifest alone does not establish restorability",
+    "R3 frozen bundles are separate from main working tree history; existing per-release tags may be absent",
+    "Backup existence and artifact hashes do not establish old-program compatibility with a newer database; runtime rollback remains unverified"
+  ],
+  "legacy_installers": [
+    {
+      "version": "3.0.0-test.1",
+      "installer": {
+        "path": "deliverable/PetrolStationApp-Setup-3.0.0-test.1.exe",
+        "exists": true,
+        "bytes": 31645145,
+        "sha256": "961ba89e80f914c53c80b6fa560c6e80a4901c12eebc558ab0c4d45b8304f01c",
+        "recorded_hash_matches": null
+      },
+      "matching_records": [],
+      "rollback_status": "installer present; complete version-specific recovery set not established"
+    },
+    {
+      "version": "3.0.0-test.2",
+      "installer": {
+        "path": "deliverable/PetrolStationApp-Setup-3.0.0-test.2.exe",
+        "exists": true,
+        "bytes": 31646974,
+        "sha256": "e726d25a666c1b4f3ff84ef0e375266c4be66fc1784d29a798741e15dc6b6823",
+        "recorded_hash_matches": true
+      },
+      "matching_records": [
+        {
+          "manifest": "docs/releases/win-x64-20260925-fc4e7d3-ui-fixes-test2.json",
+          "source_snapshot_commit": "fe2e411deeaa2cf73f48eeca1375188604641f31",
+          "sha256": "e726d25a666c1b4f3ff84ef0e375266c4be66fc1784d29a798741e15dc6b6823"
+        }
+      ],
+      "rollback_status": "installer present; complete version-specific recovery set not established"
+    },
+    {
+      "version": "3.0.0-test.3",
+      "installer": {
+        "path": "deliverable/PetrolStationApp-Setup-3.0.0-test.3.exe",
+        "exists": true,
+        "bytes": 31652082,
+        "sha256": "c14a74c429e61959e7920d58f9791f0110320008517302919b9570d3fd61900c",
+        "recorded_hash_matches": true
+      },
+      "matching_records": [
+        {
+          "manifest": "docs/releases/win-x64-20260927-a27bdd8-current-test3.json",
+          "source_snapshot_commit": "4734458098fc621dd71fdcd2080f4870702668d2",
+          "sha256": "c14a74c429e61959e7920d58f9791f0110320008517302919b9570d3fd61900c"
+        }
+      ],
+      "rollback_status": "installer present; complete version-specific recovery set not established"
+    },
+    {
+      "version": "3.0.0-test.4",
+      "installer": {
+        "path": "deliverable/PetrolStationApp-Setup-3.0.0-test.4.exe",
+        "exists": true,
+        "bytes": 31657556,
+        "sha256": "8894802c4b311e7ca8072081f63d35ff968956a1e8ac6e6c36f9332b53b76e4a",
+        "recorded_hash_matches": true
+      },
+      "matching_records": [
+        {
+          "manifest": "docs/releases/win-x64-20260929-0ed650f-current-test4.json",
+          "source_snapshot_commit": "0ed650f027eb79451febfc10569c489f4d27fb8a",
+          "sha256": "8894802c4b311e7ca8072081f63d35ff968956a1e8ac6e6c36f9332b53b76e4a"
+        }
+      ],
+      "rollback_status": "installer present; complete version-specific recovery set not established"
+    }
+  ],
+  "releases": [
+    {
+      "version": "3.0.0-r3-test.1",
+      "source_snapshot_commit": "05ead8375b6e95bc358af580330d671e154ce729",
+      "source_manifest": "deliverable/r3-20261009-05ead837/source-export.json",
+      "directory": "deliverable/r3-20261009-05ead837",
+      "artifacts": [
+        {
+          "path": "deliverable/r3-20261009-05ead837/PetrolStationApp-Setup-3.0.0-r3-test.1.exe",
+          "exists": true,
+          "bytes": 31821786,
+          "sha256": "06e747067506ac335312b6d6632001a944024a76a8ab6ad3f4545791507fc8be",
+          "recorded_hash_matches": true
+        },
+        {
+          "path": "deliverable/r3-20261009-05ead837/PetrolStationApp-Win7-x86.zip",
+          "exists": true,
+          "bytes": 29497430,
+          "sha256": "040d5cab19a0256e10691636d03590d17ff47f8d7b71da87ac4d67b311913f39",
+          "recorded_hash_matches": true
+        },
+        {
+          "path": "deliverable/r3-20261009-05ead837/PetrolStationApp.zip",
+          "exists": true,
+          "bytes": 41178481,
+          "sha256": "ddf9a0cdc321e4f2a188949a06f8787852a39d3df9fb7c4838c509d2142ffd11",
+          "recorded_hash_matches": true
+        },
+        {
+          "path": "deliverable/r3-20261009-05ead837/R3-source-05ead837.bundle",
+          "exists": true,
+          "bytes": 6651221,
+          "sha256": "64899e127cb484eca187308dc817c6c75aefeac4b08a6a472dc7fcb714c247fe",
+          "recorded_hash_matches": true
+        }
+      ],
+      "source_bundles": [
+        {
+          "path": "deliverable/r3-20261009-05ead837/R3-source-05ead837.bundle",
+          "git_bundle_verify_returncode": 0,
+          "prerequisites": [],
+          "tag_refs": [],
+          "isolated_restore_exercised_this_audit": false
+        }
+      ],
+      "platforms": [
+        {
+          "manifest": "deliverable/r3-20261009-05ead837/win-x64-20261009-05ead83-r3-candidate.json",
+          "build_id": "win-x64-20261009-05ead83",
+          "database_schema": 16,
+          "financial_rule_version": "pump-settlement-v2"
+        },
+        {
+          "manifest": "deliverable/r3-20261009-05ead837/win7-x86-20261009-05ead83-r3-candidate.json",
+          "build_id": "win7-x86-20261009-05ead83",
+          "database_schema": 16,
+          "financial_rule_version": "pump-settlement-v2"
+        }
+      ],
+      "source_archive_format": "git_bundle",
+      "rollback_status": "materials inventoried; runtime downgrade/restore not exercised by this audit"
+    },
+    {
+      "version": "3.0.0-r3-test.2",
+      "source_snapshot_commit": "8aa25ececfabd185cc1a9493d8c38fe74500d581",
+      "source_manifest": "deliverable/r3-20261009-8aa25ece/source-export.json",
+      "directory": "deliverable/r3-20261009-8aa25ece",
+      "artifacts": [
+        {
+          "path": "deliverable/r3-20261009-8aa25ece/PetrolStationApp-Setup-3.0.0-r3-test.2.exe",
+          "exists": true,
+          "bytes": 31819790,
+          "sha256": "5cf3101a9b544b47cc139f27f6eec7f723dbccd9c6088d4fb3602d6f5764234b",
+          "recorded_hash_matches": true
+        },
+        {
+          "path": "deliverable/r3-20261009-8aa25ece/PetrolStationApp-Win7-x86.zip",
+          "exists": true,
+          "bytes": 29498140,
+          "sha256": "46a14537c01e63a5c2392e842926aa9cdfad960ed39b55264d93c4567b7ede7e",
+          "recorded_hash_matches": true
+        },
+        {
+          "path": "deliverable/r3-20261009-8aa25ece/PetrolStationApp.zip",
+          "exists": true,
+          "bytes": 41179550,
+          "sha256": "0f96c0ecc4c577e2a45842aef2123bde8937d7904d565c0c38d48db95a3cd0a5",
+          "recorded_hash_matches": true
+        },
+        {
+          "path": "deliverable/r3-20261009-8aa25ece/R3-source-8aa25ece.bundle",
+          "exists": true,
+          "bytes": 7456603,
+          "sha256": "3f910d919c5bb9a0912640521923ee7fdbe0e80275ce6159b70e00a015324190",
+          "recorded_hash_matches": true
+        }
+      ],
+      "source_bundles": [
+        {
+          "path": "deliverable/r3-20261009-8aa25ece/R3-source-8aa25ece.bundle",
+          "git_bundle_verify_returncode": 0,
+          "prerequisites": [],
+          "tag_refs": [],
+          "isolated_restore_exercised_this_audit": false
+        }
+      ],
+      "platforms": [
+        {
+          "manifest": "deliverable/r3-20261009-8aa25ece/win-x64-20261009-8aa25ec-r3-candidate.json",
+          "build_id": "win-x64-20261009-8aa25ec",
+          "database_schema": 16,
+          "financial_rule_version": "pump-settlement-v2"
+        },
+        {
+          "manifest": "deliverable/r3-20261009-8aa25ece/win7-x86-20261009-8aa25ec-r3-candidate.json",
+          "build_id": "win7-x86-20261009-8aa25ec",
+          "database_schema": 16,
+          "financial_rule_version": "pump-settlement-v2"
+        }
+      ],
+      "source_archive_format": "git_bundle",
+      "rollback_status": "materials inventoried; runtime downgrade/restore not exercised by this audit"
+    },
+    {
+      "version": "3.0.0-r3-test.3",
+      "source_snapshot_commit": "9cc5d8d1e0a9937bc23391650493bf05c73f7b3e",
+      "source_manifest": "deliverable/r3-review5-20261009-9cc5d8d1/source-export.json",
+      "directory": "deliverable/r3-review5-20261009-9cc5d8d1",
+      "artifacts": [
+        {
+          "path": "deliverable/r3-review5-20261009-9cc5d8d1/PetrolStationApp-Setup-3.0.0-r3-test.3.exe",
+          "exists": true,
+          "bytes": 31821914,
+          "sha256": "72a6c49eaafc1f0f0085db79338b9dafe5ba8fb9f633c80a2376b3caf151fe53",
+          "recorded_hash_matches": true
+        },
+        {
+          "path": "deliverable/r3-review5-20261009-9cc5d8d1/PetrolStationApp-Win7-x86.zip",
+          "exists": true,
+          "bytes": 29500001,
+          "sha256": "a6acf1053484605381c4e310f5ded59f905882872d51cb122dfe0bcc81f50c14",
+          "recorded_hash_matches": true
+        },
+        {
+          "path": "deliverable/r3-review5-20261009-9cc5d8d1/PetrolStationApp.zip",
+          "exists": true,
+          "bytes": 41181991,
+          "sha256": "81bcc70737ba5bf89936feefeadffa56450cb708ff715eeb256f6ba158d933d7",
+          "recorded_hash_matches": true
+        },
+        {
+          "path": "deliverable/r3-review5-20261009-9cc5d8d1/R3-source-9cc5d8d1.bundle",
+          "exists": true,
+          "bytes": 7837746,
+          "sha256": "c0b0d36194ad9d1bb640bda8b03021de6026f3eb1aee5b98807a0b3cc83235fb",
+          "recorded_hash_matches": true
+        }
+      ],
+      "source_bundles": [
+        {
+          "path": "deliverable/r3-review5-20261009-9cc5d8d1/R3-source-9cc5d8d1.bundle",
+          "git_bundle_verify_returncode": 0,
+          "prerequisites": [],
+          "tag_refs": [],
+          "isolated_restore_exercised_this_audit": false
+        }
+      ],
+      "platforms": [
+        {
+          "manifest": "deliverable/r3-review5-20261009-9cc5d8d1/win-x64-20261009-9cc5d8d-r3-candidate.json",
+          "build_id": "win-x64-20261009-9cc5d8d",
+          "database_schema": 16,
+          "financial_rule_version": "pump-settlement-v2"
+        },
+        {
+          "manifest": "deliverable/r3-review5-20261009-9cc5d8d1/win7-x86-20261009-9cc5d8d-r3-candidate.json",
+          "build_id": "win7-x86-20261009-9cc5d8d",
+          "database_schema": 16,
+          "financial_rule_version": "pump-settlement-v2"
+        }
+      ],
+      "source_archive_format": "git_bundle",
+      "rollback_status": "materials inventoried; runtime downgrade/restore not exercised by this audit"
+    },
+    {
+      "version": "3.0.0-r3-test.4",
+      "source_snapshot_commit": "65b3d6baf097d555f6bb014a03d4ec54c86f3fd5",
+      "source_manifest": "deliverable/r3-followup-20261009-65b3d6ba/source-export.json",
+      "directory": "deliverable/r3-followup-20261009-65b3d6ba",
+      "artifacts": [
+        {
+          "path": "deliverable/r3-followup-20261009-65b3d6ba/PetrolStationApp-Setup-3.0.0-r3-test.4.exe",
+          "exists": true,
+          "bytes": 31821370,
+          "sha256": "0e749d6995edf75c6abd790ee9cda41670ed1cfb42b5acf4d0bc8b277b66ac06",
+          "recorded_hash_matches": true
+        },
+        {
+          "path": "deliverable/r3-followup-20261009-65b3d6ba/PetrolStationApp-Win7-x86.zip",
+          "exists": true,
+          "bytes": 29500397,
+          "sha256": "f50c6b45620ee6b8294463dce5d75e3ca51d9e1283e942e27bf3a0f311a8bfeb",
+          "recorded_hash_matches": true
+        },
+        {
+          "path": "deliverable/r3-followup-20261009-65b3d6ba/PetrolStationApp.zip",
+          "exists": true,
+          "bytes": 41182360,
+          "sha256": "edf01594da39f27d47f9b8756d2147f11f8ce964748dbe826d5998111a4d2071",
+          "recorded_hash_matches": true
+        },
+        {
+          "path": "deliverable/r3-followup-20261009-65b3d6ba/R3-source-65b3d6ba.bundle",
+          "exists": true,
+          "bytes": 8323074,
+          "sha256": "d362af09acef09e07f708161902753a5cdf07f2372425a39cc52bd4f39508312",
+          "recorded_hash_matches": true
+        },
+        {
+          "path": "deliverable/r3-followup-20261009-65b3d6ba/Synthetic-report-evidence.zip",
+          "exists": true,
+          "bytes": 283198,
+          "sha256": "a3ae29ea3fbda2a584de3120944ac63304951dd3a0d1edabf3833d99d9495463",
+          "recorded_hash_matches": true
+        }
+      ],
+      "source_bundles": [
+        {
+          "path": "deliverable/r3-followup-20261009-65b3d6ba/R3-source-65b3d6ba.bundle",
+          "git_bundle_verify_returncode": 0,
+          "prerequisites": [],
+          "tag_refs": [],
+          "isolated_restore_exercised_this_audit": false
+        }
+      ],
+      "platforms": [
+        {
+          "manifest": "deliverable/r3-followup-20261009-65b3d6ba/win-x64-20261009-65b3d6b-r3-candidate.json",
+          "build_id": "win-x64-20261009-65b3d6b",
+          "database_schema": 16,
+          "financial_rule_version": "pump-settlement-v2"
+        },
+        {
+          "manifest": "deliverable/r3-followup-20261009-65b3d6ba/win7-x86-20261009-65b3d6b-r3-candidate.json",
+          "build_id": "win7-x86-20261009-65b3d6b",
+          "database_schema": 16,
+          "financial_rule_version": "pump-settlement-v2"
+        }
+      ],
+      "source_archive_format": "git_bundle",
+      "rollback_status": "materials inventoried; runtime downgrade/restore not exercised by this audit"
+    },
+    {
+      "version": "3.0.0-r3-test.5",
+      "source_snapshot_commit": "27a72effe2501106c6b3eefcc3007f5558bc6029",
+      "source_manifest": "deliverable/r3-channel-binding-20261009-27a72eff/source-export.json",
+      "directory": "deliverable/r3-channel-binding-20261009-27a72eff",
+      "artifacts": [
+        {
+          "path": "deliverable/r3-channel-binding-20261009-27a72eff/PetrolStationApp-Setup-3.0.0-r3-test.5.exe",
+          "exists": true,
+          "bytes": 31822143,
+          "sha256": "86868830c5181b98667c0be17634b06addb6e19050b7ec5588cf3baa0d33d816",
+          "recorded_hash_matches": true
+        },
+        {
+          "path": "deliverable/r3-channel-binding-20261009-27a72eff/PetrolStationApp-Win7-x86.zip",
+          "exists": true,
+          "bytes": 29502847,
+          "sha256": "cedf5b0ed590ee3f88655d98c354cdc86d9205a8ce22902e99887d07df34e371",
+          "recorded_hash_matches": true
+        },
+        {
+          "path": "deliverable/r3-channel-binding-20261009-27a72eff/PetrolStationApp.zip",
+          "exists": true,
+          "bytes": 41185882,
+          "sha256": "d827c27df9d31f00f5a6b9e1eb6814264f01e2f682085e0efd227b5d6234947a",
+          "recorded_hash_matches": true
+        },
+        {
+          "path": "deliverable/r3-channel-binding-20261009-27a72eff/R3-source-27a72eff.bundle",
+          "exists": true,
+          "bytes": 8646852,
+          "sha256": "9eb4a01600bf2804f17b7c93b6df7b1bb3fb4d3f8733671943ec157ecc2c78de",
+          "recorded_hash_matches": true
+        },
+        {
+          "path": "deliverable/r3-channel-binding-20261009-27a72eff/Synthetic-report-evidence.zip",
+          "exists": true,
+          "bytes": 424948,
+          "sha256": "7b8dcafbaaf3ea7c2f588f17c4948a2e2db6c62d9784985a671de10b0f4c5fa1",
+          "recorded_hash_matches": true
+        }
+      ],
+      "source_bundles": [
+        {
+          "path": "deliverable/r3-channel-binding-20261009-27a72eff/R3-source-27a72eff.bundle",
+          "git_bundle_verify_returncode": 0,
+          "prerequisites": [],
+          "tag_refs": [],
+          "isolated_restore_exercised_this_audit": false
+        }
+      ],
+      "platforms": [
+        {
+          "manifest": "deliverable/r3-channel-binding-20261009-27a72eff/win-x64-20261009-27a72ef-r3-candidate.json",
+          "build_id": "win-x64-20261009-27a72ef",
+          "database_schema": 16,
+          "financial_rule_version": "pump-settlement-v2"
+        },
+        {
+          "manifest": "deliverable/r3-channel-binding-20261009-27a72eff/win7-x86-20261009-27a72ef-r3-candidate.json",
+          "build_id": "win7-x86-20261009-27a72ef",
+          "database_schema": 16,
+          "financial_rule_version": "pump-settlement-v2"
+        }
+      ],
+      "source_archive_format": "git_bundle",
+      "rollback_status": "materials inventoried; runtime downgrade/restore not exercised by this audit"
+    },
+    {
+      "version": "3.0.0-r3-test.6",
+      "source_snapshot_commit": "bc3ae51115772439a276270b33b857c9a4cd256e",
+      "source_manifest": "deliverable/r3-legacy-append-20261009-bc3ae511/source-export.json",
+      "directory": "deliverable/r3-legacy-append-20261009-bc3ae511",
+      "artifacts": [
+        {
+          "path": "deliverable/r3-legacy-append-20261009-bc3ae511/PetrolStationApp-Setup-3.0.0-r3-test.6.exe",
+          "exists": true,
+          "bytes": 31820429,
+          "sha256": "2f8e585717f4f168565615d3899c4bac742868a04d48e385b33dcf1bfc9763a9",
+          "recorded_hash_matches": true
+        },
+        {
+          "path": "deliverable/r3-legacy-append-20261009-bc3ae511/PetrolStationApp-Win7-x86.zip",
+          "exists": true,
+          "bytes": 29503324,
+          "sha256": "c5956b3b64502b872f773e560cb44d36ac876c9a92cc9b6d30ce8a32e970c76a",
+          "recorded_hash_matches": true
+        },
+        {
+          "path": "deliverable/r3-legacy-append-20261009-bc3ae511/PetrolStationApp.zip",
+          "exists": true,
+          "bytes": 41186491,
+          "sha256": "d67d396d45ae891b495fe870b02a29a023b786a3af34f5517d02fa56c3c65958",
+          "recorded_hash_matches": true
+        },
+        {
+          "path": "deliverable/r3-legacy-append-20261009-bc3ae511/R3-source-bc3ae511.bundle",
+          "exists": true,
+          "bytes": 9023664,
+          "sha256": "7ebb0e63a2554a9d545facd9299bad53a5054b0a18c2fed7cb711550d38cedc5",
+          "recorded_hash_matches": true
+        },
+        {
+          "path": "deliverable/r3-legacy-append-20261009-bc3ae511/Synthetic-report-evidence.zip",
+          "exists": true,
+          "bytes": 424935,
+          "sha256": "cf82e7341aed5f44f158e744761e1e79cdf294a7827d34a6b3d37ecfe43b5f44",
+          "recorded_hash_matches": true
+        }
+      ],
+      "source_bundles": [
+        {
+          "path": "deliverable/r3-legacy-append-20261009-bc3ae511/R3-source-bc3ae511.bundle",
+          "git_bundle_verify_returncode": 0,
+          "prerequisites": [],
+          "tag_refs": [],
+          "isolated_restore_exercised_this_audit": false
+        }
+      ],
+      "platforms": [
+        {
+          "manifest": "deliverable/r3-legacy-append-20261009-bc3ae511/win-x64-20261009-bc3ae51-r3-candidate.json",
+          "build_id": "win-x64-20261009-bc3ae51",
+          "database_schema": 16,
+          "financial_rule_version": "pump-settlement-v2"
+        },
+        {
+          "manifest": "deliverable/r3-legacy-append-20261009-bc3ae511/win7-x86-20261009-bc3ae51-r3-candidate.json",
+          "build_id": "win7-x86-20261009-bc3ae51",
+          "database_schema": 16,
+          "financial_rule_version": "pump-settlement-v2"
+        }
+      ],
+      "source_archive_format": "git_bundle",
+      "rollback_status": "materials inventoried; runtime downgrade/restore not exercised by this audit"
+    },
+    {
+      "version": "3.0.0-r3-test.7",
+      "source_snapshot_commit": "1f0f453bf002d86dc596007491dd0a8d4c1fe089",
+      "source_manifest": "deliverable/r3-windows-startup-20261009-1f0f453b/source-export.json",
+      "directory": "deliverable/r3-windows-startup-20261009-1f0f453b",
+      "artifacts": [
+        {
+          "path": "deliverable/r3-windows-startup-20261009-1f0f453b/PetrolStationApp-Setup-3.0.0-r3-test.7.exe",
+          "exists": true,
+          "bytes": 31826990,
+          "sha256": "db2650e668a9ad16a185ccf83fabbcf877f643bce67ed0842f3d0db7b822d061",
+          "recorded_hash_matches": true
+        },
+        {
+          "path": "deliverable/r3-windows-startup-20261009-1f0f453b/PetrolStationApp-Win7-x86.zip",
+          "exists": true,
+          "bytes": 29503386,
+          "sha256": "31f6248f32ef3897601a3de5d31af345d1d9641cdc08cfc740052791efe566b1",
+          "recorded_hash_matches": true
+        },
+        {
+          "path": "deliverable/r3-windows-startup-20261009-1f0f453b/PetrolStationApp.zip",
+          "exists": true,
+          "bytes": 41186547,
+          "sha256": "051dc3a001f893df03d5427828516c7ae25804508e87707ed41005d637d5fcad",
+          "recorded_hash_matches": true
+        },
+        {
+          "path": "deliverable/r3-windows-startup-20261009-1f0f453b/source-snapshot.zip",
+          "exists": true,
+          "bytes": 10897795,
+          "sha256": "3ca49f0e9c7742ad4160a364cb4ebf9b298b4479bfd729df24f134eeaefff19e",
+          "recorded_hash_matches": true
+        }
+      ],
+      "source_bundles": [],
+      "platforms": [],
+      "source_archive_format": "source_snapshot_zip",
+      "rollback_status": "materials inventoried; runtime downgrade/restore not exercised by this audit"
+    },
+    {
+      "version": "3.0.0-r3-test.8",
+      "source_snapshot_commit": "ce08a178690898f00efbadde77b9e7a722473197",
+      "source_manifest": "deliverable/r3-history-protection-20261009-ce08a178/source-export.json",
+      "directory": "deliverable/r3-history-protection-20261009-ce08a178",
+      "artifacts": [
+        {
+          "path": "deliverable/r3-history-protection-20261009-ce08a178/PetrolStationApp-Setup-3.0.0-r3-test.8.exe",
+          "exists": true,
+          "bytes": 31831510,
+          "sha256": "2dad7b2a822d9f6a8bd240acd5f5d9311e6cbad0b4ebdb3401152dbf1ee5182e",
+          "recorded_hash_matches": true
+        },
+        {
+          "path": "deliverable/r3-history-protection-20261009-ce08a178/PetrolStationApp-Win7-x86.zip",
+          "exists": true,
+          "bytes": 29509267,
+          "sha256": "1cd165f1146e4ab5abd93b1f244c08b8e5020c4511ce553576bfe0058c87b289",
+          "recorded_hash_matches": true
+        },
+        {
+          "path": "deliverable/r3-history-protection-20261009-ce08a178/PetrolStationApp.zip",
+          "exists": true,
+          "bytes": 41194593,
+          "sha256": "2c435177c067e40506df3466822bcfeb027e13444bc20b9b8cd2a02abcab53e3",
+          "recorded_hash_matches": true
+        },
+        {
+          "path": "deliverable/r3-history-protection-20261009-ce08a178/R3-source-ce08a178.bundle",
+          "exists": true,
+          "bytes": 9151050,
+          "sha256": "b7600627211bc6bc0bd4f7e46cceb4e54606a233195321782d52c0f6a6b93ba9",
+          "recorded_hash_matches": true
+        }
+      ],
+      "source_bundles": [
+        {
+          "path": "deliverable/r3-history-protection-20261009-ce08a178/R3-source-ce08a178.bundle",
+          "git_bundle_verify_returncode": 0,
+          "prerequisites": [],
+          "tag_refs": [],
+          "isolated_restore_exercised_this_audit": false
+        }
+      ],
+      "platforms": [
+        {
+          "manifest": "deliverable/r3-history-protection-20261009-ce08a178/win-x64-20261009-ce08a17-r3-candidate.json",
+          "build_id": "win-x64-20261009-ce08a17",
+          "database_schema": 17,
+          "financial_rule_version": "pump-settlement-v2"
+        },
+        {
+          "manifest": "deliverable/r3-history-protection-20261009-ce08a178/win7-x86-20261009-ce08a17-r3-candidate.json",
+          "build_id": "win7-x86-20261009-ce08a17",
+          "database_schema": 17,
+          "financial_rule_version": "pump-settlement-v2"
+        }
+      ],
+      "source_archive_format": "git_bundle",
+      "rollback_status": "materials inventoried; runtime downgrade/restore not exercised by this audit"
+    },
+    {
+      "version": "3.0.0-r3-test.9",
+      "source_snapshot_commit": "38ee490119e9f42f2f6b62c18f06f0543ce82c47",
+      "source_manifest": "deliverable/r3-instance-followup-20261010-38ee4901/source-export.json",
+      "directory": "deliverable/r3-instance-followup-20261010-38ee4901",
+      "artifacts": [
+        {
+          "path": "deliverable/r3-instance-followup-20261010-38ee4901/PetrolStationApp-Setup-3.0.0-r3-test.9.exe",
+          "exists": true,
+          "bytes": 31834439,
+          "sha256": "4715625bfb5e66b89871f89573d64b51487bc2bbf1ee98e9aec3dcf2d52bb249",
+          "recorded_hash_matches": true
+        },
+        {
+          "path": "deliverable/r3-instance-followup-20261010-38ee4901/PetrolStationApp-Win7-x86.zip",
+          "exists": true,
+          "bytes": 29509626,
+          "sha256": "b6e53d7083af2d92a77a4cbebc2b12cbd46adeac33c8cda230726da5bf6b2a30",
+          "recorded_hash_matches": true
+        },
+        {
+          "path": "deliverable/r3-instance-followup-20261010-38ee4901/PetrolStationApp.zip",
+          "exists": true,
+          "bytes": 41195243,
+          "sha256": "6f9a449b2c3545d34ddcd5987e57e71ddba934b08e5878ad10e78dee0f138290",
+          "recorded_hash_matches": true
+        },
+        {
+          "path": "deliverable/r3-instance-followup-20261010-38ee4901/R3-source-38ee4901.bundle",
+          "exists": true,
+          "bytes": 9669699,
+          "sha256": "40843df612a27ae24891af233fe46f4e79e25ace0352631a32d3a0b46b849289",
+          "recorded_hash_matches": true
+        }
+      ],
+      "source_bundles": [
+        {
+          "path": "deliverable/r3-instance-followup-20261010-38ee4901/R3-source-38ee4901.bundle",
+          "git_bundle_verify_returncode": 0,
+          "prerequisites": [],
+          "tag_refs": [],
+          "isolated_restore_exercised_this_audit": false
+        }
+      ],
+      "platforms": [
+        {
+          "manifest": "deliverable/r3-instance-followup-20261010-38ee4901/win-x64-20261010-38ee490-r3-candidate.json",
+          "build_id": "win-x64-20261010-38ee490",
+          "database_schema": 17,
+          "financial_rule_version": "pump-settlement-v2"
+        },
+        {
+          "manifest": "deliverable/r3-instance-followup-20261010-38ee4901/win7-x86-20261010-38ee490-r3-candidate.json",
+          "build_id": "win7-x86-20261010-38ee490",
+          "database_schema": 17,
+          "financial_rule_version": "pump-settlement-v2"
+        }
+      ],
+      "source_archive_format": "git_bundle",
+      "rollback_status": "materials inventoried; runtime downgrade/restore not exercised by this audit"
+    },
+    {
+      "version": "3.0.0-r3-test.10",
+      "source_snapshot_commit": "30deb64dc67b994d8a1288f90d7420e2396fba6c",
+      "source_manifest": "deliverable/r3-review-b-20261010-30deb64d/source-export.json",
+      "directory": "deliverable/r3-review-b-20261010-30deb64d",
+      "artifacts": [
+        {
+          "path": "deliverable/r3-review-b-20261010-30deb64d/PetrolStationApp-Setup-3.0.0-r3-test.10.exe",
+          "exists": true,
+          "bytes": 31848849,
+          "sha256": "be3839c3fcdb9fae33f5ebb299969c31799430cbeac807bd330aad91fcf59564",
+          "recorded_hash_matches": true
+        },
+        {
+          "path": "deliverable/r3-review-b-20261010-30deb64d/PetrolStationApp-Win7-x86.zip",
+          "exists": true,
+          "bytes": 29519680,
+          "sha256": "421ed10a814ba1f7ccad5178ca8fc48fdd6cef384dc9111cc90da58698e9c9f2",
+          "recorded_hash_matches": true
+        },
+        {
+          "path": "deliverable/r3-review-b-20261010-30deb64d/PetrolStationApp.zip",
+          "exists": true,
+          "bytes": 41209580,
+          "sha256": "6a68ad4757c443bda0b34085c48a27565f3821a459f9501fc4abb079430a800d",
+          "recorded_hash_matches": true
+        },
+        {
+          "path": "deliverable/r3-review-b-20261010-30deb64d/R3-source-30deb64d.bundle",
+          "exists": true,
+          "bytes": 9998323,
+          "sha256": "9f454258e7fbc10c6586290b053405d498664630daf53ce69a2af5c247b9ae63",
+          "recorded_hash_matches": true
+        }
+      ],
+      "source_bundles": [
+        {
+          "path": "deliverable/r3-review-b-20261010-30deb64d/R3-source-30deb64d.bundle",
+          "git_bundle_verify_returncode": 0,
+          "prerequisites": [],
+          "tag_refs": [],
+          "isolated_restore_exercised_this_audit": false
+        }
+      ],
+      "platforms": [
+        {
+          "manifest": "deliverable/r3-review-b-20261010-30deb64d/win-x64-20261010-30deb64-r3-candidate.json",
+          "build_id": "win-x64-20261010-30deb64",
+          "database_schema": 17,
+          "financial_rule_version": "pump-settlement-v2"
+        },
+        {
+          "manifest": "deliverable/r3-review-b-20261010-30deb64d/win7-x86-20261010-30deb64-r3-candidate.json",
+          "build_id": "win7-x86-20261010-30deb64",
+          "database_schema": 17,
+          "financial_rule_version": "pump-settlement-v2"
+        }
+      ],
+      "source_archive_format": "git_bundle",
+      "rollback_status": "materials inventoried; runtime downgrade/restore not exercised by this audit"
+    },
+    {
+      "version": "3.0.0-r3-test.11",
+      "source_snapshot_commit": "5f40b649357213dd174e50543c500ad5bbbcde5e",
+      "source_manifest": "deliverable/r3-multisku-preview-20261010-5f40b649/source-export.json",
+      "directory": "deliverable/r3-multisku-preview-20261010-5f40b649",
+      "artifacts": [
+        {
+          "path": "deliverable/r3-multisku-preview-20261010-5f40b649/PetrolStationApp-Setup-3.0.0-r3-test.11.exe",
+          "exists": true,
+          "bytes": 31847936,
+          "sha256": "490f78ffa64ef1576d04080df2d2669d3e4f5eba97db876032aa718db700c40e",
+          "recorded_hash_matches": true
+        },
+        {
+          "path": "deliverable/r3-multisku-preview-20261010-5f40b649/PetrolStationApp-Win7-x86.zip",
+          "exists": true,
+          "bytes": 29520722,
+          "sha256": "e94ea3ec8970b10265b5e589b858a806567d4fbe1eb646f8a778c047401a0215",
+          "recorded_hash_matches": true
+        },
+        {
+          "path": "deliverable/r3-multisku-preview-20261010-5f40b649/PetrolStationApp.zip",
+          "exists": true,
+          "bytes": 41211125,
+          "sha256": "10b2fe8d7a975c328f1400d8f18816dac00432e56c38d39c8f24316f2b77cf0b",
+          "recorded_hash_matches": true
+        },
+        {
+          "path": "deliverable/r3-multisku-preview-20261010-5f40b649/R3-source-5f40b649.bundle",
+          "exists": true,
+          "bytes": 10390059,
+          "sha256": "26e7453ecb63295908fed78e74f994aff6d861c92a76e7757c45d7122579e07c",
+          "recorded_hash_matches": true
+        }
+      ],
+      "source_bundles": [
+        {
+          "path": "deliverable/r3-multisku-preview-20261010-5f40b649/R3-source-5f40b649.bundle",
+          "git_bundle_verify_returncode": 0,
+          "prerequisites": [],
+          "tag_refs": [],
+          "isolated_restore_exercised_this_audit": false
+        }
+      ],
+      "platforms": [
+        {
+          "manifest": "deliverable/r3-multisku-preview-20261010-5f40b649/win-x64-20261010-5f40b64-r3-candidate.json",
+          "build_id": "win-x64-20261010-5f40b64",
+          "database_schema": 17,
+          "financial_rule_version": "pump-settlement-v2"
+        },
+        {
+          "manifest": "deliverable/r3-multisku-preview-20261010-5f40b649/win7-x86-20261010-5f40b64-r3-candidate.json",
+          "build_id": "win7-x86-20261010-5f40b64",
+          "database_schema": 17,
+          "financial_rule_version": "pump-settlement-v2"
+        }
+      ],
+      "source_archive_format": "git_bundle",
+      "rollback_status": "materials inventoried; runtime downgrade/restore not exercised by this audit"
+    }
+  ],
+  "installation_records": [
+    {
+      "version": "3.0.0-r3-test.11",
+      "status": "pass",
+      "installer_sha256": "490f78ffa64ef1576d04080df2d2669d3e4f5eba97db876032aa718db700c40e",
+      "installed_directory": "D:\\Work\\PetrolStationApp",
+      "complete_data_backup": "C:\\Users\\Roy\\AppData\\Local\\PetrolStationBuild\\root-r3-5f40b6493572\\installed-upgrade-20261010_112930\\data-backup\\pre_upgrade_20261010_112933_642950_76245d8e",
+      "program_backup": "C:\\Users\\Roy\\AppData\\Local\\PetrolStationBuild\\root-r3-5f40b6493572\\installed-upgrade-20261010_112930\\program-before-upgrade",
+      "schema_version": 17,
+      "record": "runtime/test11-installed-upgrade/result.json",
+      "build_id": "win-x64-20261010-5f40b64",
+      "rollback_exercised": false
+    },
+    {
+      "version": "3.0.0-r3-test.9",
+      "status": "pass",
+      "installer_sha256": "4715625bfb5e66b89871f89573d64b51487bc2bbf1ee98e9aec3dcf2d52bb249",
+      "installed_directory": "D:\\Work\\PetrolStationApp",
+      "complete_data_backup": "C:\\Users\\Roy\\AppData\\Local\\PetrolStationBuild\\root-r3-38ee490119e9\\installed-upgrade-20261010_082034\\data-backup\\pre_upgrade_20261010_082037_515881_d8732189",
+      "program_backup": "C:\\Users\\Roy\\AppData\\Local\\PetrolStationBuild\\root-r3-38ee490119e9\\installed-upgrade-20261010_082034\\program-before-upgrade",
+      "schema_version": 17,
+      "record": "runtime/test9-installed-upgrade/result.json",
+      "build_id": "win-x64-20261010-38ee490",
+      "rollback_exercised": false
+    }
+  ],
+  "latest_registered_candidate_at_inventory": "3.0.0-r3-test.11",
+  "last_installation_confirmed_in_this_thread": "3.0.0-r3-test.11",
+  "future_policy": "docs/交付验收操作规程.md / 版本记录与回滚"
+}
