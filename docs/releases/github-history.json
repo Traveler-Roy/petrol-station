@@ -1,6 +1,6 @@
 {
   "repository": "https://github.com/Traveler-Roy/petrol-station",
-  "published_source_baseline": "3.0.0-r3-test.11",
+  "published_source_baseline": "3.0.0-r3-test.13",
   "source_history_head": "161f5668d69ca0ffc6bba877e2c9bb19402a4aee",
   "filtered_history_head": "c512a86ba825069ce7627fbe92ce84dd6eda7506",
   "excluded_paths": [
@@ -762,5 +762,14 @@
     "test.7 source was reconstructed from its hash-verified ZIP; other releases were imported from Git bundles.",
     "Local source-to-cloud commit mapping is required because excluding files changes Git tree and commit hashes."
   ],
-  "hosting_policy_source_commit": "8955ce30d699f80b6e15090d340fce3e69aaf8af"
+  "hosting_policy_source_commit": "8955ce30d699f80b6e15090d340fce3e69aaf8af",
+  "subsequent_releases": [
+    {
+      "version": "3.0.0-r3-test.13",
+      "original_source_commit": "37e38769672d7f736bdb488259b7804b8844a192",
+      "code_only_commit": "aef16b46a5d76fcebcc6fa3a7817993415327e69",
+      "tag": "v3.0.0-r3-test.13",
+      "evidence": "Local deliverable/r3-report-edit-test.13-20261010-37e38769; raw evidence and artifacts excluded from GitHub"
+    }
+  ]
 }
