@@ -19293,6 +19293,70 @@ ${codeFrame}` : message);
   var init_report_fact_entry = __esm({
     "frontend/report-fact-entry.js"() {
       reportFactMethods = {
+        applyCell(target, value) {
+          var _a, _b, _c, _d;
+          if (this.actionBusy || this.externalBusy || this.readOnly || !this.baseline) return false;
+          const { group, field } = target;
+          const raw = String(value != null ? value : "").trim();
+          const numeric = !["oil", "source", "evidence_key", "group_key", "scope", "kind", "discount_source", "payment_note"].includes(field);
+          if (numeric && raw && (!/^\d+(\.\d{1,12})?$/.test(raw) || raw.split(".")[0].replace(/^0+/, "").length > 13)) {
+            this.error = "\u8BF7\u8F93\u5165\u975E\u8D1F\u6570\u5B57\uFF0C\u6700\u591A12\u4F4D\u5C0F\u6570\uFF1B\u5DEE\u989D\u4E0D\u80FD\u586B\u5199\u4E3A\u4F18\u60E0\u3002";
+            return false;
+          }
+          const existing = ["discount", "report"].includes(group) ? this.document : (this.document[group] || [])[(_a = target.index) != null ? _a : (this.document[group] || []).findIndex((row) => target.channel_id ? row.channel_id === target.channel_id : row.oil === target.oil)];
+          const previous = field.startsWith("report_channels.") ? (_b = existing == null ? void 0 : existing.report_channels) == null ? void 0 : _b[field.split(".")[1]] : existing == null ? void 0 : existing[field];
+          if (existing && String(previous != null ? previous : "") === raw) {
+            this.error = "";
+            return true;
+          }
+          const next = JSON.parse(JSON.stringify(this.document));
+          if (["discount", "report"].includes(group)) next[field] = raw;
+          else {
+            next[group] || (next[group] = []);
+            let index = (_c = target.index) != null ? _c : next[group].findIndex((row) => target.channel_id ? row.channel_id === target.channel_id : row.oil === target.oil);
+            if (index < 0 || !next[group][index]) {
+              if (group === "settlements") {
+                index = next[group].length;
+                next[group].push({ channel_id: target.channel_id, fuel_sales: "", non_oil_sales: "", recharge_principal: "", recharge_bonus: "" });
+              } else {
+                this.error = "\u8BF7\u5148\u4F7F\u7528\u884C\u65C1\u7684\uFF0B\u65B0\u589E\u8BE5\u884C\u3002";
+                return false;
+              }
+            }
+            if (field.startsWith("report_channels.")) {
+              (_d = next[group][index]).report_channels || (_d.report_channels = {});
+              next[group][index].report_channels[field.split(".")[1]] = raw;
+            } else next[group][index][field] = raw;
+            const id = next[group][index].report_row_id;
+            if (id && field === "oil") for (const key of ["pumps", "price_tiers"]) {
+              const pair = next[key].find((row) => row.report_row_id === id);
+              if (pair) pair.oil = raw;
+            }
+          }
+          this.document = next;
+          this.error = "";
+          return true;
+        },
+        changeReportRow(action, remove2 = false) {
+          var _a, _b;
+          if (this.actionBusy || this.externalBusy || this.readOnly || !this.baseline) return;
+          const next = JSON.parse(JSON.stringify(this.document));
+          const group = action.group;
+          next[group] || (next[group] = []);
+          if (remove2) {
+            const row = next[group][action.index];
+            if (!row) return;
+            if (row.report_row_id) for (const key of ["pumps", "price_tiers"]) next[key] = next[key].filter((item) => item.report_row_id !== row.report_row_id);
+            else next[group].splice(action.index, 1);
+          } else if (group === "price_tiers") {
+            const id = "row-" + crypto.randomUUID();
+            const oil = ((_a = next.price_tiers[action.index]) == null ? void 0 : _a.oil) || "92#";
+            next.pumps.push({ oil, report_row_id: id, gross_liters: "", returned_liters: "" });
+            next.price_tiers.splice(((_b = action.index) != null ? _b : next.price_tiers.length - 1) + 1, 0, { oil, report_row_id: id, unit_price: "", net_liters: "" });
+          } else if (group === "discount_evidence") next[group].push({ source: "", evidence_key: "", group_key: "", scope: "detail", kind: "", amount: "" });
+          else if (group === "pumps") next[group].push({ oil: "92#", gross_liters: "", returned_liters: "" });
+          this.document = next;
+        },
         editFact(target) {
           var _a;
           if (this.actionBusy || this.externalBusy || this.readOnly || !this.baseline) return;
@@ -19313,7 +19377,7 @@ ${codeFrame}` : message);
           const fields = this.entryFields;
           for (const field of fields) {
             const raw = String((_a = value[field.key]) != null ? _a : "").trim();
-            if (field.numeric && raw && (!/^\d+(\.\d{1,12})?$/.test(raw) || !Number.isFinite(Number(raw)) || Number(raw) >= 1e13)) {
+            if (field.numeric && raw && (!/^\d+(\.\d{1,12})?$/.test(raw) || raw.split(".")[0].replace(/^0+/, "").length > 13)) {
               this.error = `${field.label}\u8BF7\u8F93\u5165\u975E\u8D1F\u6570\u5B57\uFF08\u6700\u591A12\u4F4D\u5C0F\u6570\uFF09\uFF1B\u672A\u4FEE\u6539\u62A5\u8868\u3002`;
               return;
             }
@@ -19344,22 +19408,13 @@ ${codeFrame}` : message);
       };
       reportFactTemplate = `<section v-if="reportInline" class="report-fact-entry" aria-label="\u8868\u5185\u8865\u5F55\u4E0E\u786E\u8BA4">
   <p class="preview-cell-legend">\u9EC4\u8272\u683C\u70B9\u51FB\u4FEE\u8BA2\uFF1B\u767D\u5E95\u5E94\u6536\u3001\u5408\u8BA1\u3001\u5DEE\u989D\u7531\u7CFB\u7EDF\u8BA1\u7B97\u3002\u5F85\u5F55\u5165\u8868\u793A\u7F3A\u5931\uFF0C0\u8868\u793A\u5B9E\u9645\u4E3A\u96F6\uFF1B\u53C2\u8003\u8D44\u6599\u987B\u4EBA\u5DE5\u6838\u5BF9\u3002\u64A4\u9500\u53EA\u5F71\u54CD\u672C\u6B21\u672A\u4FDD\u5B58\u4FEE\u6539\u3002</p>
-  <div class="report-fact-actions">
-    <template v-if="activeReport !== 'payment'"><button type="button" :disabled="actionBusy || externalBusy || readOnly" @click="editFact({group:'pumps'})">\u65B0\u589E\u6CF5\u7801\u6CB9\u54C1</button><button type="button" :disabled="actionBusy || externalBusy || readOnly" @click="editFact({group:'price_tiers'})">\u65B0\u589E\u6302\u724C\u4EF7\u6863</button></template>
-    <template v-if="activeReport !== 'sales'"><button type="button" :disabled="actionBusy || externalBusy || readOnly" @click="editFact({group:'settlements'})">\u65B0\u589E\u6E20\u9053\u6536\u6B3E</button><button type="button" :disabled="actionBusy || externalBusy || readOnly" @click="editFact({group:'discount'})">\u6838\u5BF9\u4F18\u60E0\u51ED\u8BC1</button></template>
-  </div>
   <p v-if="error" role="alert">{{ error }}</p><p v-if="notice" role="status">{{ notice }}</p>
   <fieldset :disabled="actionBusy || externalBusy || readOnly || !baseline" class="report-confirmation">
     <label>\u8D44\u6599\u6765\u6E90<input v-model="document.source" placeholder="\u73ED\u62A5\u3001\u6302\u724C\u8BB0\u5F55\u3001\u6536\u6B3E\u51ED\u8BC1" maxlength="500" /></label>
     <label>\u672C\u6B21\u8865\u5F55\u6216\u4FEE\u8BA2\u539F\u56E0<input v-model="reason" placeholder="\u8BF4\u660E\u672C\u6B21\u6838\u5BF9\u4F9D\u636E\u6216\u4FEE\u8BA2\u539F\u56E0" maxlength="500" /></label>
-    <label><input type="checkbox" v-model="document.confirmed" />\u5DF2\u5BF9\u7167\u51ED\u8BC1\u6838\u5BF9\u8868\u5185\u6CF5\u7801\u3001\u6302\u724C\u4EF7\u548C\u6536\u6B3E</label>
-    <span>\u4FDD\u5B58\u540E\u518D\u6838\u5BF9\u73ED\u62A5\uFF1B\u751F\u6210\u62A5\u8868\u4E0D\u4EE3\u8868\u8D22\u52A1\u7B7E\u5B57\u3002</span>
+    <label><input type="checkbox" v-model="document.confirmed" />\u5DF2\u5BF9\u7167\u51ED\u8BC1\u6838\u5BF9\u8868\u5185\u8D70\u5B57\u3001\u56DE\u7F50\u3001\u5355\u4EF7\u548C\u6536\u6B3E</label>
+    <span>\u751F\u6210\u524D\u4FDD\u5B58\u5E76\u6821\u9A8C\uFF1B\u4E0D\u4EE3\u8868\u8D22\u52A1\u7B7E\u5B57\u3002</span>
   </fieldset>
-  <div v-if="entry" class="report-entry-backdrop"><form role="dialog" aria-modal="true" :aria-label="entryTitle" class="report-entry-dialog" @submit.prevent="applyEntry">
-    <h3>{{ entryTitle }}</h3><label v-if="entry.group !== 'discount' && document[entry.group].length">\u5DF2\u6709\u660E\u7EC6<select :value="entry.index" @change="editFact({group:entry.group,index:Number($event.target.value)})"><option :value="-1">\u65B0\u589E\u4E00\u884C</option><option v-for="(row,index) in document[entry.group]" :key="index" :value="index">\u7B2C {{ index + 1 }} \u884C \xB7 {{ row.oil || availableChannels.find(c => c.channel_id === row.channel_id)?.label }}</option></select></label><p>\u65E0\u53D1\u751F\u586B0\uFF0C\u7F3A\u5931\u7559\u7A7A\uFF1B\u5E94\u7528\u540E\u4ECD\u662F\u672A\u4FDD\u5B58\u8349\u7A3F\u3002</p>
-    <label v-for="field in entryFields" :key="field.key">{{ field.label }}<select v-if="field.key === 'channel_id'" v-model="entry.value[field.key]" :data-entry-field="field.key"><option value="">\u9009\u62E9\u6E20\u9053</option><option v-for="channel in availableChannels" :key="channel.channel_id" :value="channel.channel_id">{{ channel.label }}</option></select><input v-else v-model="entry.value[field.key]" :data-entry-field="field.key" :inputmode="field.numeric ? 'decimal' : 'text'" /></label>
-    <p v-if="error" role="alert">{{ error }}</p><footer><button type="button" @click="entry=null">\u53D6\u6D88</button><button v-if="entry.index >= 0 && entry.group !== 'discount'" type="button" @click="removeEntry">\u5220\u9664\u672C\u884C</button><button type="submit" class="primary">\u5E94\u7528\u5230\u62A5\u8868</button></footer>
-  </form></div>
 </section>`;
     }
   });
@@ -47902,6 +47957,115 @@ ${codeFrame}` : message);
   };
   var TabulatorFull$1 = TabulatorFull;
 
+  // frontend/report-sheet.js
+  init_vue_esm_bundler();
+  var ReportSheet = {
+    props: { sheets: Array, editor: Object, applyLegacy: Function, legacyRowAction: Function, readOnly: Boolean, busy: Boolean },
+    data: () => ({ editing: null, error: "", channelRow: false, channelId: "" }),
+    methods: {
+      options(cell) {
+        var _a, _b;
+        return ((_a = cell.descriptor.fact_target) == null ? void 0 : _a.field) === "scope" ? [["detail", "\u660E\u7EC6"], ["summary", "\u6C47\u603B"]] : ((_b = cell.descriptor.fact_target) == null ? void 0 : _b.field) === "kind" ? [["", "\u5F85\u6838\u5BF9"], ["price_discount", "\u4EF7\u5DEE\u4F18\u60E0"], ["consumption_redemption", "\u6D88\u8D39\u62B5\u6263"], ["other_confirmed", "\u5176\u4ED6\u5DF2\u6838\u5BF9\u4F18\u60E0"]] : null;
+      },
+      async start(cell, sheet) {
+        var _a, _b, _c;
+        if (this.readOnly || this.busy || !((_a = cell.descriptor) == null ? void 0 : _a.fact_target) || !this.commit()) return;
+        this.editing = { cell, sheet, value: String((_b = cell.descriptor.value) != null ? _b : "") };
+        this.error = "";
+        await nextTick();
+        (_c = this.$el.querySelector(".sheet-cell-input")) == null ? void 0 : _c.focus();
+      },
+      commit() {
+        var _a, _b, _c;
+        if (!this.editing) return true;
+        const target = this.editing.cell.descriptor.fact_target;
+        const ok = target.group === "legacy" ? (_a = this.applyLegacy) == null ? void 0 : _a.call(this, target.field, this.editing.value) : (_b = this.editor) == null ? void 0 : _b.applyCell(target, this.editing.value);
+        if (!ok) {
+          this.error = ((_c = this.editor) == null ? void 0 : _c.error) || "\u8BF7\u5148\u5B8C\u6210\u5F53\u524D\u683C\u8F93\u5165\u3002";
+          return false;
+        }
+        this.editing.cell.value = this.editing.value || null;
+        this.editing.cell.descriptor.value = this.editing.value || null;
+        this.editing.cell.display = this.editing.value;
+        this.editing.cell.descriptor.pending = this.editing.value === "";
+        this.editing = null;
+        this.error = "";
+        return true;
+      },
+      cancel() {
+        this.editing = null;
+        this.error = "";
+      },
+      editKey(event, cell, sheet) {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          this.start(cell, sheet);
+        }
+      },
+      async changeRow(action, remove2 = false) {
+        var _a, _b;
+        if (this.readOnly || this.busy || !this.commit()) return;
+        if (action.action === "channel") {
+          this.channelRow = true;
+          return;
+        }
+        if (action.group === "legacy-tank") {
+          await ((_a = this.legacyRowAction) == null ? void 0 : _a.call(this, action, remove2));
+          return;
+        }
+        (_b = this.editor) == null ? void 0 : _b.changeReportRow(action, remove2);
+      },
+      addChannel() {
+        var _a;
+        if (!this.channelId) return;
+        (_a = this.editor) == null ? void 0 : _a.applyCell({ group: "settlements", channel_id: this.channelId, field: "fuel_sales" }, "");
+        this.channelRow = false;
+      },
+      async focusTarget(test) {
+        await nextTick();
+        const nodes = this.$el.querySelectorAll("[data-cell-target]");
+        for (const node of nodes) {
+          const target = JSON.parse(node.dataset.cellTarget);
+          if (test(target)) {
+            node.scrollIntoView({ block: "center", inline: "center" });
+            node.focus();
+            return true;
+          }
+        }
+        return false;
+      },
+      text(cell) {
+        var _a;
+        const d = cell.descriptor || {};
+        if (d.pending && cell.value == null) return "\u5F85\u5F55\u5165";
+        if (cell.value == null) return "";
+        return (_a = cell.display) != null ? _a : String(cell.value);
+      }
+    },
+    template: `<section class="report-paper-workspace" aria-label="\u53EF\u76F4\u63A5\u586B\u5199\u7684\u62A5\u8868\u4E3B\u8868">
+    <p v-if="error" role="alert">{{error}}</p>
+    <article v-for="sheet in sheets" :key="sheet.name" class="report-paper" :data-sheet="sheet.name">
+      <div class="report-paper-scroll"><table class="report-paper-table" :aria-label="sheet.name">
+        <colgroup><col class="sheet-row-controls"/><col v-for="(width,index) in sheet.widths" :key="index" :style="{width:width*7+'px',minWidth:width*7+'px'}"/></colgroup>
+        <tbody><tr v-for="row in sheet.rows" :key="row.number" :style="{height:row.height*1.33+'px'}">
+          <th class="sheet-row-controls"><template v-if="row.action"><button :disabled="readOnly||busy" type="button" :aria-label="'\u65B0\u589E'+row.action.label" @click="changeRow(row.action)">\uFF0B</button><button v-if="row.action.index>=0" :disabled="readOnly||busy" type="button" :aria-label="'\u5220\u9664\u7B2C'+(row.action.index+1)+'\u884C'+row.action.label" @click="changeRow(row.action,true)">\u2212</button></template></th>
+          <td v-for="cell in row.cells" :key="cell.address" :rowspan="cell.rowspan" :colspan="cell.colspan" :style="cell.style"
+            :class="{'sheet-editable':cell.descriptor.fact_target&&!readOnly,'sheet-editing':editing?.sheet===sheet.name&&editing?.cell.address===cell.address}"
+            :data-address="cell.address" :data-cell-target="cell.descriptor.fact_target?JSON.stringify(cell.descriptor.fact_target):null"
+            :tabindex="cell.descriptor.fact_target?0:null" :title="(cell.descriptor.source||'')+(cell.descriptor.fact_target?'\uFF1B\u70B9\u51FB\u539F\u683C\u4FEE\u6539':'\uFF1B\u53EA\u8BFB')"
+            @click="start(cell,sheet.name)" @keydown="editKey($event,cell,sheet.name)">
+            <select v-if="editing?.sheet===sheet.name&&editing?.cell.address===cell.address&&options(cell)" class="sheet-cell-input" v-model="editing.value" :aria-label="sheet.name+' '+cell.address" @click.stop @change="commit" @keydown.stop @keydown.esc.prevent="cancel" @blur="commit"><option v-for="option in options(cell)" :value="option[0]" :key="option[0]">{{option[1]}}</option></select>
+            <input v-else-if="editing?.sheet===sheet.name&&editing?.cell.address===cell.address" class="sheet-cell-input" v-model="editing.value" :aria-label="sheet.name+' '+cell.address" @click.stop @keydown.stop @keydown.enter.prevent="commit" @keydown.esc.prevent="cancel" @blur="commit" />
+            <template v-else>{{text(cell)}}<small v-if="cell.descriptor.fact_target&&cell.value!=null" class="sheet-status">{{cell.descriptor.status==='confirmed'?'\u5DF2\u786E\u8BA4':'\u53C2\u8003\uFF0F\u5F85\u6838\u5BF9'}}</small></template>
+          </td>
+        </tr></tbody>
+      </table></div>
+      <p class="sheet-print-note">{{sheet.name}} \xB7 \u4E0E\u4E0B\u8F7D\u4E3B\u8868\u5171\u7528\u5E03\u5C40 \xB7 \u6253\u5370\u8303\u56F4 {{sheet.print_area}}</p>
+    </article>
+    <label v-if="channelRow" class="sheet-channel-choice">\u65B0\u589E\u6536\u6B3E\u5217<select v-model="channelId" aria-label="\u9009\u62E9\u6536\u6B3E\u6E20\u9053"><option value="">\u9009\u62E9\u6E20\u9053</option><option v-for="channel in editor.availableChannels" :key="channel.channel_id" :value="channel.channel_id">{{channel.label}} \xB7 {{channel.channel_id.slice(-6)}}</option></select><button type="button" @click="addChannel">\u52A0\u5165\u672C\u8868</button><button type="button" @click="channelRow=false">\u53D6\u6D88</button></label>
+  </section>`
+  };
+
   // frontend/report-preview.js
   init_financial_fact_editor();
   function currentBusinessDate() {
@@ -47929,13 +48093,13 @@ ${codeFrame}` : message);
     return new Intl.NumberFormat("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
   }
   var PreviewWorkbench = {
-    components: { FinancialFactEditor },
+    components: { FinancialFactEditor, ReportSheet },
     props: { todayMode: { type: Boolean, default: false } },
     template: `
     <div class="preview-shell" :class="{ 'today-handover-shell': todayMode }">
       <p v-if="readOnly" class="preview-status-message" role="status">\u8BE5\u4E1A\u52A1\u65E5\u53EA\u8BFB\uFF1B\u5141\u8BB8\u4FEE\u6539 {{ mutationPermissions?.allowed_from }} \u81F3 {{ mutationPermissions?.allowed_to }}\u3002\u53EF\u67E5\u8BE2\u3001\u4E0B\u8F7D\u548C\u6309\u5DF2\u4FDD\u5B58\u8D44\u6599\u91CD\u65B0\u751F\u6210\u3002</p>
       <template v-if="todayMode">
-        <header class="today-handover-heading"><span class="analytics-eyebrow">\u4ECA\u65E5\u5DE5\u4F5C \xB7 \u7B2C 3 \u6B65</span><h2>\u5728\u62A5\u8868\u4E2D\u8865\u5F55\u4E0E\u6838\u5BF9</h2><p>\u5207\u6362\u4E09\u5F20\u62A5\u8868\uFF0C\u70B9\u51FB\u9EC4\u8272\u683C\u586B\u5199\u6CF5\u7801\u3001\u6302\u724C\u4EF7\u548C\u5B9E\u9645\u6536\u6B3E\u3002\u4FDD\u5B58\u5E76\u6838\u5BF9\u73ED\u62A5\u540E\u751F\u6210\uFF1B\u65E0\u9700\u91CD\u590D\u586B\u5199\u53E6\u4E00\u5957\u8D44\u6599\u3002</p></header>
+        <header class="today-handover-heading"><span class="analytics-eyebrow">\u4ECA\u65E5\u5DE5\u4F5C \xB7 \u7B2C 3 \u6B65</span><h2>\u5728\u62A5\u8868\u4E2D\u8865\u5F55\u4E0E\u6838\u5BF9</h2><p>\u5207\u6362\u4E09\u5F20\u62A5\u8868\uFF0C\u70B9\u51FB\u9EC4\u8272\u683C\u586B\u5199\u8D70\u5B57\u3001\u56DE\u7F50\u3001\u5355\u4EF7\u548C\u5B9E\u9645\u6536\u6B3E\u3002\u4FDD\u5B58\u5E76\u6838\u5BF9\u73ED\u62A5\u540E\u751F\u6210\uFF1B\u65E0\u9700\u91CD\u590D\u586B\u5199\u53E6\u4E00\u5957\u8D44\u6599\u3002</p></header>
       </template>
       <div class="preview-sticky-header">
         <header class="preview-context-bar">
@@ -47950,11 +48114,11 @@ ${codeFrame}` : message);
         <div class="preview-navigation">
           <nav class="preview-tabs" role="tablist" aria-label="\u62A5\u8868\u7C7B\u578B">
             <button v-for="report in reportTabs" :key="report.key" type="button" role="tab"
-              :class="{ active: activeReport === report.key }" :aria-selected="activeReport === report.key"
+              :class="{ active: activeReport === report.key }" :aria-selected="activeReport === report.key" :disabled="busy || formalActionPending || financialEditor?.actionBusy"
               @click="switchReport(report.key)">{{ report.title }}</button>
           </nav>
 
-          <nav v-if="activeReportModel" class="preview-section-tabs" role="tablist" aria-label="\u5F53\u524D\u62A5\u8868\u533A\u5757">
+          <nav v-if="activeReportModel && !payload?.printable_sheets" class="preview-section-tabs" role="tablist" aria-label="\u5F53\u524D\u62A5\u8868\u533A\u5757">
             <button v-for="section in sections" :key="section.key" type="button" role="tab"
               :class="{ active: activeSection === section.key }" :aria-selected="activeSection === section.key"
               @click="switchSection(section.key)">
@@ -47967,7 +48131,7 @@ ${codeFrame}` : message);
       <div class="preview-body">
         <main class="preview-workspace">
       <FinancialFactEditor ref="financialEditor" managed report-inline :active-report="activeReport" @draft-change="scheduleFactPreview" @entry-applied="revealFactGroup" :external-busy="busy || formalActionPending" v-if="payload && selectedDate" :business-date="selectedDate" :station-name="payload.station_name" @saved="financialFactsSaved" />
-      <div v-if="visibleMissingItems.length" class="preview-notice" role="status"><strong>{{ hasUnsaved ? '\u8349\u7A3F\u6838\u5BF9\uFF1A\u8865\u9F50\u540E\u4FDD\u5B58\u786E\u8BA4' : payload.report_readiness.message }}</strong><ul><li v-for="(item,index) in visibleMissingItems" :key="index"><button type="button" @click="locateMissing(item)">{{ item.message }} \xB7 \u53BB\u586B\u5199\uFF0F\u6838\u5BF9</button></li></ul><p>{{ payload.report_readiness.reference_label }}\uFF1B\u7F3A\u9879\u7559\u7A7A\uFF0C\u8865\u9F50\u5E76\u786E\u8BA4\u540E\u624D\u53EF\u6B63\u5F0F\u751F\u6210\u3002</p></div>
+      <details v-if="visibleMissingItems.length" class="preview-notice report-missing-list"><summary>\u6709 {{visibleMissingItems.length}} \u9879\u8D44\u6599\u5F85\u8865\u5145\u6216\u6838\u5BF9 \xB7 \u70B9\u51FB\u5B9A\u4F4D</summary><ul><li v-for="(item,index) in visibleMissingItems" :key="index"><button type="button" @click="locateMissing(item)">{{ missingLabel(item) }}</button></li></ul></details>
           <nav v-if="false" class="today-work-tabs" role="tablist" aria-label="\u73ED\u7ED3\u5F55\u5165\u9879\u76EE">
             <button v-for="tab in todayWorkflowTabs" :key="tab.key" type="button" role="tab"
               :class="{ active: activeReport === tab.report && activeSection === tab.section }"
@@ -47991,6 +48155,7 @@ ${codeFrame}` : message);
           <div v-if="loading" class="report-preview-loading"><strong>\u6B63\u5728\u751F\u6210\u6240\u89C1\u5373\u6240\u5F97\u9884\u89C8\u2026</strong><span>\u6570\u636E\u4E0D\u4F1A\u79BB\u5F00\u672C\u673A</span></div>
           <div v-else-if="error && !activeReportModel" class="preview-error"><strong>\u6682\u65F6\u65E0\u6CD5\u663E\u793A\u9884\u89C8</strong><span>{{ error }}</span><button type="button" @click="loadPreview">\u91CD\u65B0\u8BFB\u53D6</button></div>
           <div v-else-if="!activeReportModel" class="preview-error"><strong>\u8BF7\u9009\u62E9\u5DF2\u6709\u8BA2\u5355\u7684\u4E1A\u52A1\u65E5</strong><span>\u5BFC\u5165\u8BA2\u5355\u540E\u5373\u53EF\u9884\u89C8\u3002</span></div>
+          <ReportSheet v-else-if="payload?.printable_sheets" ref="reportSheet" :sheets="payload.printable_sheets[activeReport]" :editor="financialEditor" :apply-legacy="applySheetLegacy" :legacy-row-action="changeSheetTankRow" :read-only="readOnly" :busy="busy || formalActionPending || financialEditor?.actionBusy" />
           <template v-else>
             <section v-if="activeSection === 'summary'" class="preview-summary-cards" aria-label="\u62A5\u8868\u6458\u8981">
               <article v-for="card in activeReportModel.summary_cards" :key="card.label"><span>{{ card.label }}</span><strong>{{ display(card.value, card.format) }}</strong></article>
@@ -48135,7 +48300,9 @@ ${codeFrame}` : message);
               </div>
             </section>
           </template>
-          <details v-if="!todayMode && inlineRequirements.length" class="preview-pending-details">
+          <p v-if="cellInputError && payload?.printable_sheets" role="alert">{{cellInputError}}</p>
+          <button v-if="payload?.printable_sheets && hasUnsaved" type="button" :disabled="busy || readOnly" @click="saveChanges">\u4FDD\u5B58\u4FEE\u6539</button>
+          <details v-if="!payload?.printable_sheets && !todayMode && inlineRequirements.length" class="preview-pending-details">
             <summary>\u5F85\u8865\u5F55\u4E0E\u5F85\u786E\u8BA4\uFF08{{ inlineRequirements.length }} \u9879\uFF09</summary>
             <div v-for="req in inlineRequirements" :key="req.key" class="preview-req-card">
               <header><strong>{{ requirementLabel(req) }}</strong><small>{{ req.value_summary }}</small></header>
@@ -48207,6 +48374,7 @@ ${codeFrame}` : message);
         groupedEditor == null ? void 0 : groupedEditor.cancel();
         gridInstances.forEach((table) => table.destroy());
       });
+      const reportSheet = ref(null);
       const todayMode = props.todayMode;
       const loading = ref(false);
       const error = ref("");
@@ -48293,8 +48461,8 @@ ${codeFrame}` : message);
       }, 0) * 100) / 100);
       const financialEditor = ref(null);
       const hasUnsaved = computed2(() => {
-        var _a;
-        return changes.value.length > 0 || hasFormDraft() || hasNonOilDraft.value || Boolean((_a = financialEditor.value) == null ? void 0 : _a.dirty);
+        var _a, _b;
+        return changes.value.length > 0 || hasFormDraft() || hasNonOilDraft.value || Boolean((_a = financialEditor.value) == null ? void 0 : _a.dirty) || Boolean((_b = reportSheet.value) == null ? void 0 : _b.editing);
       });
       const reportStateLabel = computed2(() => error.value ? { load: "\u6570\u636E\u8BFB\u53D6\u5931\u8D25", save: "\u4FDD\u5B58\u5931\u8D25", reload: "\u4FEE\u6539\u5DF2\u4FDD\u5B58\uFF0C\u4F46\u91CD\u65B0\u8BFB\u53D6\u5931\u8D25" }[errorStage.value] || "\u64CD\u4F5C\u5931\u8D25" : loading.value ? "\u6B63\u5728\u8BFB\u53D6" : hasUnsaved.value ? "\u6709\u672A\u4FDD\u5B58\u4FEE\u6539" : generationState.value === "generated" ? "\u5DF2\u751F\u6210\u6700\u65B0\u62A5\u8868" : generationState.value === "stale" ? "\u5DF2\u4FDD\u5B58\uFF0C\u9700\u91CD\u65B0\u751F\u6210" : "\u5DF2\u8F7D\u5165\u4FDD\u5B58\u6570\u636E");
       function clearOperationError() {
@@ -48337,6 +48505,7 @@ ${codeFrame}` : message);
         return component && typeof component.getElement === "function" ? component : null;
       }
       async function commitActiveEditor() {
+        if (reportSheet.value && !reportSheet.value.commit()) return false;
         if (groupedEditor && !groupedEditor.commit()) {
           cellInputError.value || (cellInputError.value = "\u8BF7\u5148\u5B8C\u6210\u5F53\u524D\u5355\u5143\u683C\u8F93\u5165\uFF0C\u6216\u6309 Esc \u53D6\u6D88\u3002");
           return false;
@@ -48511,7 +48680,10 @@ ${codeFrame}` : message);
             method: "POST",
             stationName: scope.station,
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ data: editor.document, expected_revision: editor.revision, reason: editor.reason })
+            body: JSON.stringify({ data: editor.document, expected_revision: editor.revision, reason: editor.reason, report_edits: __spreadValues(__spreadValues({}, Object.fromEntries(changes.value.map((c) => {
+              var _a2;
+              return [c.key, (_a2 = findCell(c.key)) == null ? void 0 : _a2.cell.value];
+            }))), changes.value.some((c) => c.key.startsWith("tank.")) ? { tank_rows: tankRows.value } : {}) })
           });
           if (sequence3 !== factPreviewSequence || !isCurrentSaveContext(scope) || document2 !== JSON.stringify(editor.document) || busy.value) return;
           for (const [report, keys] of Object.entries({ sales: ["summary_block", "comparison_block", "price_reference_block", "financial_block"], payment: ["customer_block", "summary_block", "split_block", "store_block", "financial_block"], handover: ["classified_block", "tier_block", "channel_block", "financial_block"] })) {
@@ -48519,6 +48691,7 @@ ${codeFrame}` : message);
             payload.value[report].summary_cards = next[report].summary_cards;
           }
           payload.value.fact_settlement = next.fact_settlement;
+          payload.value.printable_sheets = next.printable_sheets;
           await nextTick();
           renderBlocks();
         } catch (caught) {
@@ -48531,27 +48704,31 @@ ${codeFrame}` : message);
         if (group === "price_tiers") await switchSection(activeReport.value === "sales" ? "price_reference" : "tiers");
         if (group === "pumps") await switchSection(activeReport.value === "sales" ? "comparison" : "classified");
       }
+      function missingLabel(item) {
+        var _a, _b, _c;
+        const channel = (_c = (_b = (_a = financialEditor.value) == null ? void 0 : _a.availableChannels) == null ? void 0 : _b.find((c) => c.channel_id === item.channel_id)) == null ? void 0 : _c.label;
+        const labels2 = { financial_facts_unconfirmed: "\u62A5\u8868\u8D44\u6599\u5C1A\u672A\u6838\u5BF9\uFF0C\u8BF7\u6838\u5BF9\u540E\u52FE\u9009\u4E0A\u65B9\u786E\u8BA4\u9879", pumps_missing: "\u6CB9\u4EA4\u63A5\u73ED\u8868\uFF1A\u8BF7\u5728\u884C\u65C1\u65B0\u589E\u6CB9\u54C1\uFF0C\u586B\u5199\u8D70\u5B57\u548C\u56DE\u7F50", pump_or_return_missing: "\u6CB9\u4EA4\u63A5\u73ED\u8868\uFF1A\u8D70\u5B57\u6570\u6216\u56DE\u7F50\u91CF\u7F3A\u5931", listed_prices_missing: "\u6CB9\u4EA4\u63A5\u73ED\u8868\uFF1A\u8BF7\u586B\u5199\u5355\u4EF7\u884C", price_allocation_missing: "\u6CB9\u4EA4\u63A5\u73ED\u8868\uFF1A\u5355\u4EF7\u6216\u51C0\u91CF\u7F3A\u5931\uFF0C\u8BF7\u6838\u5BF9\u8D70\u5B57\u4E0E\u56DE\u7F50", price_volume_mismatch: "\u6CB9\u4EA4\u63A5\u73ED\u8868\uFF1A\u5404\u884C\u51C0\u91CF\u4E0E\u8D70\u5B57\u51CF\u56DE\u7F50\u4E0D\u4E00\u81F4", received_missing: "\u73ED\u7ED3\u6536\u6B3E\u660E\u7EC6\uFF1A\u8BF7\u586B\u5199\u5B9E\u9645\u6536\u6B3E", received_component_missing: "\u73ED\u7ED3\u6536\u6B3E\u660E\u7EC6\uFF1A\u6CB9\u54C1\u3001\u975E\u6CB9\u54C1\u3001\u5145\u503C\u6216\u8D60\u91D1\u4ECD\u6709\u7A7A\u683C" };
+        return [labels2[item.code] || item.message, item.oil, channel, item.row != null ? "\u7B2C" + (item.row + 19) + "\u884C" : null].filter(Boolean).join(" \xB7 ");
+      }
       async function locateMissing(item = {}) {
-        var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j;
+        var _a, _b, _c, _d, _e, _f, _g, _h, _i;
         const code = item.code || "";
         if (code.includes("shift_confirmation")) {
           (_a = document.querySelector(".report-review-confirm")) == null ? void 0 : _a.scrollIntoView({ block: "center" });
           return;
         }
-        if (/received|channel|settlement/.test(code)) {
-          await switchReport("payment");
-          (_b = financialEditor.value) == null ? void 0 : _b.editFact({ group: "settlements", channel_id: item.channel_id });
-        } else if (/price|allocation/.test(code)) {
-          await switchReport("sales");
-          await switchSection("price_reference");
-          (_c = financialEditor.value) == null ? void 0 : _c.editFact({ group: "price_tiers", index: item.row, oil: item.oil });
-        } else if (/pump|return/.test(code)) {
-          await switchReport("sales");
-          await switchSection("comparison");
-          (_d = financialEditor.value) == null ? void 0 : _d.editFact({ group: "pumps", oil: item.oil });
+        const group = /received|channel|settlement/.test(code) ? "settlements" : /discount/.test(code) ? "discount" : /price|allocation/.test(code) ? "price_tiers" : /pump|return/.test(code) ? "pumps" : null;
+        if (group) {
+          await switchReport(["settlements", "discount"].includes(group) ? "payment" : "handover");
+          const focused = await ((_b = reportSheet.value) == null ? void 0 : _b.focusTarget((t) => t.group === group && (!item.channel_id || t.channel_id === item.channel_id) && (item.row == null || t.index === item.row)));
+          if (!focused) {
+            const button = (_c = reportSheet.value) == null ? void 0 : _c.$el.querySelector(".sheet-row-controls button");
+            button == null ? void 0 : button.scrollIntoView({ block: "center" });
+            button == null ? void 0 : button.focus();
+          }
         } else {
-          (_g = (_f = (_e = financialEditor.value) == null ? void 0 : _e.$el) == null ? void 0 : _f.querySelector(".report-confirmation")) == null ? void 0 : _g.scrollIntoView({ block: "center" });
-          (_j = (_i = (_h = financialEditor.value) == null ? void 0 : _h.$el) == null ? void 0 : _i.querySelector(".report-confirmation input")) == null ? void 0 : _j.focus();
+          (_f = (_e = (_d = financialEditor.value) == null ? void 0 : _d.$el) == null ? void 0 : _e.querySelector(".report-confirmation")) == null ? void 0 : _f.scrollIntoView({ block: "center" });
+          (_i = (_h = (_g = financialEditor.value) == null ? void 0 : _g.$el) == null ? void 0 : _h.querySelector(".report-confirmation input")) == null ? void 0 : _i.focus();
         }
       }
       async function confirmReportReview() {
@@ -48822,15 +48999,15 @@ ${codeFrame}` : message);
         }).map((row) => {
           var _a2, _b2, _c, _d, _e, _f, _g, _h, _i;
           return {
-            tank_no: (_a2 = row[0]) == null ? void 0 : _a2.value,
+            tank_no: parseAmount((_a2 = row[0]) == null ? void 0 : _a2.value),
             oil: (_b2 = row[1]) == null ? void 0 : _b2.value,
-            opening_total_height: (_c = row[2]) == null ? void 0 : _c.value,
-            opening_water_height: (_d = row[3]) == null ? void 0 : _d.value,
-            opening_liters: (_e = row[4]) == null ? void 0 : _e.value,
-            incoming_liters: (_f = row[5]) == null ? void 0 : _f.value,
-            transfer_liters: (_g = row[6]) == null ? void 0 : _g.value,
-            closing_total_height: (_h = row[7]) == null ? void 0 : _h.value,
-            closing_liters: (_i = row[8]) == null ? void 0 : _i.value
+            opening_total_height: parseAmount((_c = row[2]) == null ? void 0 : _c.value),
+            opening_water_height: parseAmount((_d = row[3]) == null ? void 0 : _d.value),
+            opening_liters: parseAmount((_e = row[4]) == null ? void 0 : _e.value),
+            incoming_liters: parseAmount((_f = row[5]) == null ? void 0 : _f.value),
+            transfer_liters: parseAmount((_g = row[6]) == null ? void 0 : _g.value, true),
+            closing_total_height: parseAmount((_h = row[7]) == null ? void 0 : _h.value),
+            closing_liters: parseAmount((_i = row[8]) == null ? void 0 : _i.value)
           };
         });
       }
@@ -49532,6 +49709,44 @@ ${codeFrame}` : message);
         }
         return null;
       }
+      async function changeSheetTankRow(action, remove2) {
+        if (remove2) {
+          tankSelectedRow.value = action.index;
+          await removeTankRow();
+        } else await addTankRow();
+        scheduleFactPreview();
+      }
+      function applySheetLegacy(key, raw) {
+        let found = findCell(key);
+        if (!found && key.startsWith("tank.")) {
+          const parts = key.split(".");
+          const block = payload.value.handover.tank_block;
+          const row = block.rows.filter((r) => {
+            var _a;
+            return (_a = r[0]) == null ? void 0 : _a.key;
+          })[Number(parts[1])];
+          const col = row == null ? void 0 : row.findIndex((c) => {
+            var _a;
+            return (_a = c.key) == null ? void 0 : _a.endsWith("." + parts[2]);
+          });
+          if (col >= 0) found = { block, row: block.rows.indexOf(row), col, cell: row[col] };
+        }
+        if (!(found == null ? void 0 : found.cell.editable) || readOnly.value || busy.value) return false;
+        const descriptor = found.cell;
+        const value = descriptor.format === "text" ? String(raw).trim() : raw === "" ? "" : parseAmount(raw, descriptor.allow_negative);
+        if (value === null) {
+          cellInputError.value = "\u8BF7\u8F93\u5165\u6709\u6548\u6570\u503C\u3002";
+          return false;
+        }
+        const pending = descriptor.pending;
+        descriptor.value = value;
+        descriptor.pending = raw === "";
+        updateChange(descriptor, descriptorLabel(found.block, found.row, found.col), value, pending);
+        if (key.startsWith("tank.")) syncTankRowsFromBlock();
+        recomputeDerived();
+        scheduleFactPreview();
+        return true;
+      }
       function restoreChange(key) {
         if (["classified.structure", "tank.structure"].includes(key)) {
           const prefix = key.split(".")[0];
@@ -49654,13 +49869,14 @@ ${codeFrame}` : message);
           classifiedRevisionReason.value = forms.classifiedRevisionReason;
         }
         if (hasNonOilDraft.value && nonOilFormBaseline.value) nonOilAmounts.value = JSON.parse(nonOilFormBaseline.value);
-        if (changes.value.some((change) => ["classified.structure", "tank.structure"].includes(change.key))) {
+        if (baselinePayload) {
           stopGrids();
           payload.value = JSON.parse(JSON.stringify(baselinePayload));
           model.value = payload.value.payment;
           changes.value = [];
           recomputeDerived();
-          nextTick(renderBlocks);
+          await nextTick();
+          renderBlocks();
           return;
         }
         [...changes.value].reverse().forEach((change) => restoreChange(change.key));
@@ -49678,14 +49894,14 @@ ${codeFrame}` : message);
         return values;
       }
       async function putJson(url, data) {
-        var _a, _b, _c, _d, _e, _f, _g, _h;
+        var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j;
         const saveContext = captureSaveContext();
         const category = String(url).split("/").filter(Boolean).pop();
         const body = { data, recorded_by: "\u62A5\u8868\u9884\u89C8", reason: "\u62A5\u8868\u9884\u89C8\u5DE5\u4F5C\u53F0" };
         const knownRevision = (_f = (_c = (_b = (_a = payload.value) == null ? void 0 : _a.supplements) == null ? void 0 : _b[category]) == null ? void 0 : _c.revision) != null ? _f : (_e = (_d = payload.value) == null ? void 0 : _d.supplement_revisions) == null ? void 0 : _e[category];
         const reasonKey = `${saveContext.station}|${selectedDate.value}|${category}`;
         if (knownRevision !== void 0) {
-          const reason = window.prompt("\u8BF7\u586B\u5199\u672C\u6B21\u8865\u5F55\u4FEE\u8BA2\u539F\u56E0\uFF08\u5FC5\u586B\uFF0C\u6700\u591A500\u5B57\uFF09\uFF1A", supplementReasonDrafts.get(reasonKey) || "");
+          const reason = ((_h = (_g = financialEditor.value) == null ? void 0 : _g.reason) == null ? void 0 : _h.trim()) || window.prompt("\u8BF7\u586B\u5199\u672C\u6B21\u8865\u5F55\u4FEE\u8BA2\u539F\u56E0\uFF08\u5FC5\u586B\uFF0C\u6700\u591A500\u5B57\uFF09\uFF1A", supplementReasonDrafts.get(reasonKey) || "");
           if (!(reason == null ? void 0 : reason.trim()) || reason.trim().length > 500) throw new Error("\u4FEE\u6539\u65E2\u6709\u8865\u5F55\u5FC5\u987B\u586B\u5199\u672C\u6B21\u539F\u56E0\uFF0C\u6700\u591A500\u5B57\u3002");
           body.reason = reason.trim();
           supplementReasonDrafts.set(reasonKey, body.reason);
@@ -49699,16 +49915,17 @@ ${codeFrame}` : message);
         });
         if (!isCurrentSaveContext(saveContext)) return;
         supplementReasonDrafts.delete(reasonKey);
-        if (((_g = okBody == null ? void 0 : okBody.supplement) == null ? void 0 : _g.revision) !== void 0) {
-          (_h = payload.value).supplements || (_h.supplements = {});
+        if (((_i = okBody == null ? void 0 : okBody.supplement) == null ? void 0 : _i.revision) !== void 0) {
+          (_j = payload.value).supplements || (_j.supplements = {});
           payload.value.supplements[category] = okBody.supplement;
         }
         generationState.value = "stale";
       }
       function shiftMutationReason(saveContext) {
+        var _a, _b;
         if (!shiftRevision.value) return "\u9996\u6B21\u5F55\u5165\u4EA4\u63A5\u73ED\u8D44\u6599";
         const key = `${saveContext.station}|${selectedDate.value}|shift`;
-        const reason = window.prompt("\u8BF7\u586B\u5199\u672C\u6B21\u4EA4\u63A5\u73ED\u8D44\u6599\u4FEE\u8BA2\u539F\u56E0\uFF08\u5FC5\u586B\uFF0C\u6700\u591A500\u5B57\uFF09\uFF1A", supplementReasonDrafts.get(key) || "");
+        const reason = ((_b = (_a = financialEditor.value) == null ? void 0 : _a.reason) == null ? void 0 : _b.trim()) || window.prompt("\u8BF7\u586B\u5199\u672C\u6B21\u4EA4\u63A5\u73ED\u8D44\u6599\u4FEE\u8BA2\u539F\u56E0\uFF08\u5FC5\u586B\uFF0C\u6700\u591A500\u5B57\uFF09\uFF1A", supplementReasonDrafts.get(key) || "");
         if (!(reason == null ? void 0 : reason.trim()) || reason.trim().length > 500) throw new Error("\u4FEE\u6539\u65E2\u6709\u4EA4\u63A5\u73ED\u8D44\u6599\u5FC5\u987B\u586B\u5199\u539F\u56E0\uFF0C\u6700\u591A500\u5B57\u3002");
         supplementReasonDrafts.set(key, reason.trim());
         return reason.trim();
@@ -49722,16 +49939,11 @@ ${codeFrame}` : message);
         const saveContext = captureSaveContext();
         try {
           saveInFlight = saveInFlight || saveContext;
-          if ((_a = financialEditor.value) == null ? void 0 : _a.dirty) {
-            if (!await financialEditor.value.save({ notify: false })) throw new Error(((_b = financialEditor.value) == null ? void 0 : _b.error) || "\u8D22\u52A1\u4E8B\u5B9E\u5C1A\u672A\u4FDD\u5B58\uFF0C\u65E0\u6CD5\u751F\u6210\u62A5\u8868\u3002");
-            if (!isCurrentSaveContext(saveContext)) return;
-            generationState.value = "stale";
-          }
           const date2 = encodeURIComponent(selectedDate.value);
           if (hasFormDraft()) {
             const baseline = JSON.parse(baselineForms);
             if (baseline.cash !== shiftCashInput.value || baseline.person !== handoverPerson.value || JSON.stringify(baseline.returnOil) !== JSON.stringify(returnOilRows.value)) {
-              const data = __spreadValues({}, ((_e = (_d = (_c = payload.value) == null ? void 0 : _c.supplements) == null ? void 0 : _d.return_oil) == null ? void 0 : _e.data) || {});
+              const data = __spreadValues({}, ((_c = (_b = (_a = payload.value) == null ? void 0 : _a.supplements) == null ? void 0 : _b.return_oil) == null ? void 0 : _c.data) || {});
               if (baseline.cash !== shiftCashInput.value) {
                 data.cash_actual = parseAmount(shiftCashInput.value);
                 if (data.cash_actual === null) throw new Error("\u4EA4\u73ED\u8868\u73B0\u91D1\u91D1\u989D\u65E0\u6548\u3002");
@@ -49777,21 +49989,21 @@ ${codeFrame}` : message);
           if (changes.value.some((item) => item.key === "shift_cash")) {
             const cash = editableValues(["shift_cash"]).shift_cash;
             if (cash === void 0) throw new Error("\u4EA4\u73ED\u8868\u73B0\u91D1\u91D1\u989D\u65E0\u6548\uFF0C\u8BF7\u91CD\u65B0\u8F93\u5165\u3002");
-            const existing = ((_h = (_g = (_f = payload.value) == null ? void 0 : _f.supplements) == null ? void 0 : _g.return_oil) == null ? void 0 : _h.data) || {};
+            const existing = ((_f = (_e = (_d = payload.value) == null ? void 0 : _d.supplements) == null ? void 0 : _e.return_oil) == null ? void 0 : _f.data) || {};
             await putJson(`/api/business-days/${date2}/supplements/return_oil`, __spreadProps(__spreadValues({}, existing), { cash_actual: cash }));
           }
           if (changes.value.some((item) => item.key.startsWith("tank.") || item.key.startsWith("gun."))) {
             syncTankRowsFromBlock();
-            const gunBlock = (_j = (_i = payload.value) == null ? void 0 : _i.handover) == null ? void 0 : _j.gun_block;
+            const gunBlock = (_h = (_g = payload.value) == null ? void 0 : _g.handover) == null ? void 0 : _h.gun_block;
             const gunRows = ((gunBlock == null ? void 0 : gunBlock.rows) || []).map((row) => {
               var _a2, _b2, _c2, _d2;
               return {
                 gun_no: (_a2 = row[1]) == null ? void 0 : _a2.value,
                 oil: (_b2 = row[0]) == null ? void 0 : _b2.value,
-                start_meter: Number((_c2 = row[3]) == null ? void 0 : _c2.value),
-                end_meter: Number((_d2 = row[4]) == null ? void 0 : _d2.value)
+                start_meter: parseAmount((_c2 = row[3]) == null ? void 0 : _c2.value),
+                end_meter: parseAmount((_d2 = row[4]) == null ? void 0 : _d2.value)
               };
-            }).filter((row) => row.gun_no != null && Number.isFinite(row.start_meter) && Number.isFinite(row.end_meter));
+            }).filter((row) => row.gun_no != null && (row.start_meter != null || row.end_meter != null || [...changedKeys].some((key) => key.startsWith(`gun.${row.gun_no}.`))));
             const okBody = await PetrolStationAPI.request(`/api/shifts/${date2}/draft`, {
               method: "PUT",
               headers: { "Content-Type": "application/json", "X-Station": encodeURIComponent(saveContext.station) },
@@ -49803,7 +50015,7 @@ ${codeFrame}` : message);
             if (isCurrentSaveContext(saveContext)) generationState.value = "stale";
           }
           if (changes.value.some((item) => item.key.startsWith("price."))) {
-            const rows2 = (((_m = (_l = (_k = payload.value) == null ? void 0 : _k.sales) == null ? void 0 : _l.price_block) == null ? void 0 : _m.rows) || []).map((row) => {
+            const rows2 = (((_k = (_j = (_i = payload.value) == null ? void 0 : _i.sales) == null ? void 0 : _j.price_block) == null ? void 0 : _k.rows) || []).map((row) => {
               var _a2, _b2, _c2, _d2, _e2;
               return {
                 oil: (_a2 = row[0]) == null ? void 0 : _a2.value,
@@ -49818,6 +50030,11 @@ ${codeFrame}` : message);
           }
           if (changes.value.some((item) => item.key.startsWith("classified.")) || hasFormDraft() && ["classifiedImbalanceNote", "classifiedNote", "classifiedRevisionReason"].some((key) => JSON.parse(baselineForms)[key] !== JSON.parse(formSnapshot())[key])) {
             await putJson(`/api/business-days/${date2}/supplements/classified_sales`, classifiedSaveData(false));
+          }
+          if ((_l = financialEditor.value) == null ? void 0 : _l.dirty) {
+            if (!await financialEditor.value.save({ notify: false })) throw new Error(((_m = financialEditor.value) == null ? void 0 : _m.error) || "\u8D22\u52A1\u4E8B\u5B9E\u5C1A\u672A\u4FDD\u5B58\uFF0C\u65E0\u6CD5\u751F\u6210\u62A5\u8868\u3002");
+            if (!isCurrentSaveContext(saveContext)) return;
+            generationState.value = "stale";
           }
           if (isCurrentSaveContext(saveContext)) {
             await loadPreview(selectedDate.value, { fromSave: true });
@@ -49898,6 +50115,8 @@ ${codeFrame}` : message);
       async function generateFormal(event) {
         var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o;
         if (((_a = financialEditor.value) == null ? void 0 : _a.actionBusy) || ((_b = financialEditor.value) == null ? void 0 : _b.busy) || busy.value || formalActionPending.value || !selectedDate.value) return;
+        const initialScope = captureSaveContext();
+        if (!await commitActiveEditor() || !isCurrentSaveContext(initialScope) || busy.value || formalActionPending.value) return;
         const appBridge = PetrolAppBridge;
         let releaseAction = null;
         if (typeof (appBridge == null ? void 0 : appBridge.beginTodayWorkflowAction) === "function") {
@@ -51026,6 +51245,10 @@ ${codeFrame}` : message);
         event.returnValue = "";
       });
       return {
+        missingLabel,
+        reportSheet,
+        changeSheetTankRow,
+        applySheetLegacy,
         revealFactGroup,
         visibleMissingItems,
         factPreviewBusy,

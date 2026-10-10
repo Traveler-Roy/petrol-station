@@ -40,18 +40,17 @@ def attach_fact_cells(payload, view):
         report = payload[name]
         block = report.get(key, {})
         for index, row in enumerate(block.get('rows', [])):
-            for col, label in enumerate(block['headers'][1:], 1):
-                channel = next((c for c in channels if c['label'] == label), None)
-                if channel:
-                    link(row[col], 'settlements', ('fuel_sales', 'recharge_principal', 'non_oil_sales')[index], channel_id=channel['channel_id'])
+            for col, identifier in enumerate(block.get('channel_ids', [])):
+                if identifier:
+                    link(row[col], 'settlements', ('fuel_sales', 'recharge_principal', 'non_oil_sales')[index], channel_id=identifier)
     block = payload['payment'].get('customer_block', {})
     for index, row in enumerate(block.get('rows', [])):
         for col, label in enumerate(block.get('headers', [])):
-            channel = next((c for c in channels if label in (c['label'], c['label'] + '（渠道）')), None)
-            if channel and col >= 3 and label not in ('充值返利', '充值卡退款（扣值）'):
-                link(row[col], 'settlements', ('fuel_sales', 'recharge_principal', 'non_oil_sales')[index], channel_id=channel['channel_id'])
-            if index == 0 and '优惠' in label:
-                row[col]['fact_target'] = dict(group='discount', field='discount_amount')
+            identifier = block.get('channel_ids', [None] * len(block['headers']))[col]
+            if identifier:
+                link(row[col], 'settlements', ('fuel_sales', 'recharge_principal', 'non_oil_sales')[index], channel_id=identifier)
+            if index == 0 and '优惠' in label and not data.get('discount_evidence'):
+                link(row[col], 'discount', 'discount_amount')
     payload['fact_document'] = data
     payload['fact_settlement'] = view['settlement']
     payload['report_confirmation'] = view['report_confirmation']

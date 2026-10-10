@@ -821,7 +821,7 @@ def test_report_preview_model_matches_generated_payment_report():
         assert payload["business_date"] == "2026-06-25"
         assert payload["station_name"] == station
         payment_model = payload["payment"]
-        assert all(not cell['editable'] for row in payment_model['customer_block']['rows'] for cell in row)
+        assert all(not cell['editable'] or cell.get('key') == 'shift_cash' for row in payment_model['customer_block']['rows'] for cell in row)
         assert payment_model['customer_block']['rows'][0][payment_model['customer_block']['headers'].index('实收金额')]['value'] is None
         generated=client.post('/api/reports/generate',json={'business_date':'2026-06-25','mode':'preview'})
         assert generated.status_code == 200

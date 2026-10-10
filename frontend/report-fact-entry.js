@@ -1,6 +1,50 @@
 // The report editor and historical import form share FinancialFactEditor's
 // document, save/CAS, permissions, audit reasons and navigation guard.
 export const reportFactMethods = {
+  applyCell(target, value) {
+    if (this.actionBusy || this.externalBusy || this.readOnly || !this.baseline) return false;
+    const {group, field} = target;
+    const raw = String(value ?? '').trim();
+    const numeric = !['oil','source','evidence_key','group_key','scope','kind','discount_source','payment_note'].includes(field);
+    if (numeric && raw && (!/^\d+(\.\d{1,12})?$/.test(raw) || raw.split('.')[0].replace(/^0+/, '').length > 13)) {
+      this.error='请输入非负数字，最多12位小数；差额不能填写为优惠。';return false;
+    }
+    const existing=['discount','report'].includes(group)?this.document:(this.document[group]||[])[target.index??(this.document[group]||[]).findIndex(row=>target.channel_id?row.channel_id===target.channel_id:row.oil===target.oil)];
+    const previous=field.startsWith('report_channels.')?existing?.report_channels?.[field.split('.')[1]]:existing?.[field];
+    if(existing && String(previous??'')===raw){this.error='';return true;}
+    const next=JSON.parse(JSON.stringify(this.document));
+    if(['discount','report'].includes(group))next[field]=raw;
+    else {
+      next[group] ||= [];
+      let index=target.index ?? next[group].findIndex(row=>target.channel_id ? row.channel_id===target.channel_id : row.oil===target.oil);
+      if(index<0 || !next[group][index]) {
+        if(group==='settlements'){index=next[group].length;next[group].push({channel_id:target.channel_id,fuel_sales:'',non_oil_sales:'',recharge_principal:'',recharge_bonus:''});}
+        else {this.error='请先使用行旁的＋新增该行。';return false;}
+      }
+      if(field.startsWith('report_channels.')){next[group][index].report_channels||={};next[group][index].report_channels[field.split('.')[1]]=raw;}
+      else next[group][index][field]=raw;
+      const id=next[group][index].report_row_id;
+      if(id&&field==='oil')for(const key of ['pumps','price_tiers']){const pair=next[key].find(row=>row.report_row_id===id);if(pair)pair.oil=raw;}
+    }
+    this.document=next;this.error='';return true;
+  },
+  changeReportRow(action, remove=false) {
+    if(this.actionBusy||this.externalBusy||this.readOnly||!this.baseline)return;
+    const next=JSON.parse(JSON.stringify(this.document));const group=action.group;
+    next[group] ||= [];
+    if(remove){
+      const row=next[group][action.index];if(!row)return;
+      if(row.report_row_id)for(const key of ['pumps','price_tiers'])next[key]=next[key].filter(item=>item.report_row_id!==row.report_row_id);
+      else next[group].splice(action.index,1);
+    } else if(group==='price_tiers'){
+      const id='row-'+crypto.randomUUID();const oil=next.price_tiers[action.index]?.oil||'92#';
+      next.pumps.push({oil,report_row_id:id,gross_liters:'',returned_liters:''});
+      next.price_tiers.splice((action.index??next.price_tiers.length-1)+1,0,{oil,report_row_id:id,unit_price:'',net_liters:''});
+    } else if(group==='discount_evidence')next[group].push({source:'',evidence_key:'',group_key:'',scope:'detail',kind:'',amount:''});
+    else if(group==='pumps')next[group].push({oil:'92#',gross_liters:'',returned_liters:''});
+    this.document=next;
+  },
+
   editFact(target) {
     if (this.actionBusy || this.externalBusy || this.readOnly || !this.baseline) return;
     const group = target.group;
@@ -19,7 +63,7 @@ export const reportFactMethods = {
     const fields = this.entryFields;
     for (const field of fields) {
       const raw = String(value[field.key] ?? '').trim();
-      if (field.numeric && raw && (!/^\d+(\.\d{1,12})?$/.test(raw) || !Number.isFinite(Number(raw)) || Number(raw) >= 1e13)) {
+      if (field.numeric && raw && (!/^\d+(\.\d{1,12})?$/.test(raw) || raw.split('.')[0].replace(/^0+/, '').length > 13)) {
         this.error = `${field.label}请输入非负数字（最多12位小数）；未修改报表。`; return;
       }
       value[field.key] = raw;
@@ -44,20 +88,11 @@ export const reportEntryFields = {
 };
 export const reportFactTemplate = `<section v-if="reportInline" class="report-fact-entry" aria-label="表内补录与确认">
   <p class="preview-cell-legend">黄色格点击修订；白底应收、合计、差额由系统计算。待录入表示缺失，0表示实际为零；参考资料须人工核对。撤销只影响本次未保存修改。</p>
-  <div class="report-fact-actions">
-    <template v-if="activeReport !== 'payment'"><button type="button" :disabled="actionBusy || externalBusy || readOnly" @click="editFact({group:'pumps'})">新增泵码油品</button><button type="button" :disabled="actionBusy || externalBusy || readOnly" @click="editFact({group:'price_tiers'})">新增挂牌价档</button></template>
-    <template v-if="activeReport !== 'sales'"><button type="button" :disabled="actionBusy || externalBusy || readOnly" @click="editFact({group:'settlements'})">新增渠道收款</button><button type="button" :disabled="actionBusy || externalBusy || readOnly" @click="editFact({group:'discount'})">核对优惠凭证</button></template>
-  </div>
   <p v-if="error" role="alert">{{ error }}</p><p v-if="notice" role="status">{{ notice }}</p>
   <fieldset :disabled="actionBusy || externalBusy || readOnly || !baseline" class="report-confirmation">
     <label>资料来源<input v-model="document.source" placeholder="班报、挂牌记录、收款凭证" maxlength="500" /></label>
     <label>本次补录或修订原因<input v-model="reason" placeholder="说明本次核对依据或修订原因" maxlength="500" /></label>
-    <label><input type="checkbox" v-model="document.confirmed" />已对照凭证核对表内泵码、挂牌价和收款</label>
-    <span>保存后再核对班报；生成报表不代表财务签字。</span>
+    <label><input type="checkbox" v-model="document.confirmed" />已对照凭证核对表内走字、回罐、单价和收款</label>
+    <span>生成前保存并校验；不代表财务签字。</span>
   </fieldset>
-  <div v-if="entry" class="report-entry-backdrop"><form role="dialog" aria-modal="true" :aria-label="entryTitle" class="report-entry-dialog" @submit.prevent="applyEntry">
-    <h3>{{ entryTitle }}</h3><label v-if="entry.group !== 'discount' && document[entry.group].length">已有明细<select :value="entry.index" @change="editFact({group:entry.group,index:Number($event.target.value)})"><option :value="-1">新增一行</option><option v-for="(row,index) in document[entry.group]" :key="index" :value="index">第 {{ index + 1 }} 行 · {{ row.oil || availableChannels.find(c => c.channel_id === row.channel_id)?.label }}</option></select></label><p>无发生填0，缺失留空；应用后仍是未保存草稿。</p>
-    <label v-for="field in entryFields" :key="field.key">{{ field.label }}<select v-if="field.key === 'channel_id'" v-model="entry.value[field.key]" :data-entry-field="field.key"><option value="">选择渠道</option><option v-for="channel in availableChannels" :key="channel.channel_id" :value="channel.channel_id">{{ channel.label }}</option></select><input v-else v-model="entry.value[field.key]" :data-entry-field="field.key" :inputmode="field.numeric ? 'decimal' : 'text'" /></label>
-    <p v-if="error" role="alert">{{ error }}</p><footer><button type="button" @click="entry=null">取消</button><button v-if="entry.index >= 0 && entry.group !== 'discount'" type="button" @click="removeEntry">删除本行</button><button type="submit" class="primary">应用到报表</button></footer>
-  </form></div>
 </section>`;

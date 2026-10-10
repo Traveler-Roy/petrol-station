@@ -84,7 +84,7 @@ function buildHarness() {
     createElement: () => ({ style: { setProperty() {} }, classList: { add() {}, remove() {}, toggle() {} }, setAttribute() {}, append() {}, appendChild() {} }),
   };
   const context = {
-    FinancialFactEditor: {},
+    FinancialFactEditor: {}, ReportSheet: {},
     window,
     document: documentStub,
     console,

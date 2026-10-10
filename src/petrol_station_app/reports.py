@@ -564,7 +564,7 @@ def generate_reports(order_workbook: OrderWorkbook, shift_input: dict[str, Any],
     return generated
 
 
-def _write_confirmed_reports(workbook, shift_input, output_dir):
+def confirmed_report_documents(workbook, shift_input, *, main_only=False, models=None):
     definitions = (
         ('sales_daily', '销售日报', build_sales_model, (
             ('销售快报', 'summary_block'), ('销量对照', 'comparison_block'), ('快报明细', 'price_block'),
@@ -577,16 +577,21 @@ def _write_confirmed_reports(workbook, shift_input, output_dir):
             ('确认交接班结算', 'classified_block'), ('原表分类核对明细', 'customer_classified_block'), ('确认价档', 'tier_block'), ('渠道拆分', 'channel_block'),
             ('油枪核对参考', 'gun_block'), ('实体罐核对参考', 'tank_block'), ('确认财务汇总', 'financial_block'))),
     )
-    generated = {}
+    documents = {}
+    models = models or {'sales': build_sales_model(workbook, shift_input), 'payment': build_payment_model(workbook, shift_input), 'handover': build_handover_model(workbook, shift_input)}
+    from .report_fact_cells import attach_fact_cells
+    from .printable_report_sheets import write_main_sheets
+    attach_fact_cells(models, shift_input['confirmed_financial'])
     for identifier, label, builder, sheets in definitions:
-        model = builder(workbook, shift_input)
+        model = models[{"sales_daily":"sales","payment_detail":"payment","shift_handover":"handover"}[identifier]]
         document = Workbook()
         document.remove(document.active)
         formal = shift_input.get('report_mode') == 'formal'
         heading = f"{shift_input['business_date']} {shift_input['station_name']} {label}（确认事实·{'正式' if formal else '参考预览'}）"
-        if identifier == 'shift_handover':
-            from .handover_layout import write_customer_handover
-            write_customer_handover(document, workbook, shift_input)
+        mains = write_main_sheets(document, identifier, model, workbook, shift_input)
+        documents[identifier] = (document, model, label, mains)
+        if main_only:
+            continue
         for name, key in sheets:
             excel_renderer.write_model_block(document, name, heading, model[key], model['meta'])
         notes = document.create_sheet('口径与来源')
@@ -598,6 +603,12 @@ def _write_confirmed_reports(workbook, shift_input, output_dir):
         notes.column_dimensions['A'].width = 100
         _finish_sheet(notes)
         notes.print_area = f'A1:A{max(1, notes.max_row)}'
+    return documents
+
+
+def _write_confirmed_reports(workbook, shift_input, output_dir):
+    generated = {}
+    for identifier, (document, model, label, _) in confirmed_report_documents(workbook, shift_input).items():
         path = _save(document, output_dir / calculations.report_filename(label, workbook, shift_input))
         excel_renderer.append_financial_snapshot(path, model['financial_snapshot'])
         generated[identifier] = path

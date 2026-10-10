@@ -470,7 +470,7 @@ class BusinessDayApplicationService:
             raise BusinessDayNotFoundError("没有找到该日期的订单明细。")
         return self._dashboard_payload(upload)
 
-    def report_preview(self, station_name: str, business_date: str, *, draft=None) -> dict:
+    def report_preview(self, station_name: str, business_date: str, *, draft=None, report_edits=None) -> dict:
         workbook = OrderRecordQueryService().load_business_day_workbook(
             station_name, business_date
         )
@@ -504,6 +504,9 @@ class BusinessDayApplicationService:
             supplements,
             requirements,
         )
+        if report_edits:
+            from .report_preview_edits import apply_preview_edits
+            shift_input = apply_preview_edits(shift_input, report_edits)
         state = BusinessDayQueryService().state(station_name, business_date)
         if draft is not None:
             from .financial_snapshot_model import financial_snapshot_model
@@ -529,4 +532,7 @@ class BusinessDayApplicationService:
         }
         from .report_fact_cells import attach_fact_cells
         attach_fact_cells(result, shift_input['confirmed_financial'])
+        from .reports import confirmed_report_documents
+        from .printable_report_sheets import serialize
+        result['printable_sheets'] = { {'sales_daily':'sales','payment_detail':'payment','shift_handover':'handover'}[key]: [serialize(sheet) for sheet in item[3]] for key,item in confirmed_report_documents(workbook, shift_input, main_only=True, models=result).items() }
         return result

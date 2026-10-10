@@ -56,7 +56,7 @@ function harness(data, responder, bridgeOverrides = {}, todayMode = false) {
     },
   };
   const context = vm.createContext({ dateReadOnly, effectivePermissions,
-    FinancialFactEditor: {},
+    FinancialFactEditor: {}, ReportSheet: {},
     console, Intl, Map, Set, WeakMap, AbortController, Headers, KeyboardEvent: class {},
     computed: (f) => ({ get value() { return f(); } }), ref: (value) => ({ value }), watch() {}, onBeforeUnmount() {},
     nextTick: async (fn) => fn?.(), requestAnimationFrame() {},

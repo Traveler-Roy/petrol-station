@@ -255,7 +255,7 @@ def test_main_tables_preview_and_dashboard_use_confirmed_facts_not_order_average
     assert customer['total_row'][customer['headers'].index('实收金额')]['value'] == '100.00'
     assert customer['total_row'][0]['value'] == '合计'
     assert customer['complete']  # Inapplicable principal/refund columns do not spoil sales completeness.
-    assert customer['headers'].index('cash') < customer['headers'].index('实收金额')
+    assert customer['headers'].index('cash') >= 20  # extra channels preserve the original A:T columns
     assert not preview['sales']['price_block']['rows']  # No automatic manual quick-report fallback.
     assert preview['sales']['price_reference_block']['rows']
     analytics = AnalyticsQueryService().build_v2(station, '2026-09-30')
@@ -281,12 +281,12 @@ def test_main_tables_preview_and_dashboard_use_confirmed_facts_not_order_average
             assert original.title == '油交接班表'
             assert [original.cell(44, col).value for col in (1, 4, 7, 9)] == [
                 '交班班长：', '接班班长：', '收银员：', '记账员：']
-            assert original.print_area.endswith('$A$1:$J$45')
+            assert str(original.print_area) == preview['printable_sheets']['handover'][0]['print_area']
             # Confirmed finance remains identical to preview in its named annex;
             # restoring the customer's first page must not relabel these figures.
             sheet = document['确认交接班结算']
         else:
-            sheet = document.worksheets[0]
+            sheet = document['销售快报' if report_key == 'sales' else '收款明细']
         model_block = model['summary_block' if report_key == 'sales' else 'customer_block' if report_key == 'payment' else 'classified_block']
         assert [sheet.cell(3, index).value for index in range(1, len(model_block['headers']) + 1)] == model_block['headers']
         for row_index, row in enumerate(model_block['rows'], 4):
@@ -458,7 +458,7 @@ def test_v2_formal_export_uses_confirmed_facts_without_legacy_order_fallback(sta
     exported=list(paths.reports_dir().rglob('*.xlsx'));assert len(exported)==3
     for path in exported:
         book=load_workbook(path,data_only=True)
-        financial_sheet = book['确认交接班结算'] if book.worksheets[0].title == '油交接班表' else book.worksheets[0]
+        financial_sheet = book['确认交接班结算'] if book.worksheets[0].title == '油交接班表' else book['销售快报' if book.worksheets[0].title == '销售日报' else '收款明细']
         assert '确认事实·正式' in financial_sheet['A1'].value
         assert 'pump-settlement-v2' in book.properties.subject
         book.close()

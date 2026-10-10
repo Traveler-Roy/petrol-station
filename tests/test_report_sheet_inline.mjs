@@ -1,0 +1,30 @@
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import vm from 'node:vm';
+const scope={crypto:{randomUUID:()=> 'unique-row'},JSON};
+vm.createContext(scope);
+vm.runInContext(fs.readFileSync('frontend/report-fact-entry.js','utf8').replaceAll('export const ','const ')+'\nglobalThis.methods=reportFactMethods;',scope);
+const editor=()=>({...scope.methods,baseline:'loaded',document:{pumps:[],price_tiers:[],settlements:[{channel_id:'one',fuel_sales:'10'},{channel_id:'two',fuel_sales:'20'}]}});
+
+test('in-cell edit binds stable channel identity and retains all decimal digits',()=>{
+ const e=editor(),value='9999999999999.999999999999';
+ assert.equal(e.applyCell({group:'settlements',channel_id:'two',field:'fuel_sales'},value),true);
+ assert.equal(e.document.settlements[0].fuel_sales,'10');assert.equal(e.document.settlements[1].fuel_sales,value);
+ const before=JSON.stringify(e.document);
+ assert.equal(e.applyCell({group:'settlements',channel_id:'two',field:'fuel_sales'},'-0.52'),false);
+ assert.equal(JSON.stringify(e.document),before);
+});
+test('row add/remove changes only its explicit linked pair; missing remains missing',()=>{
+ const e=editor();e.changeReportRow({group:'price_tiers',index:-1});
+ assert.equal(e.document.price_tiers.length,1);assert.equal(e.document.pumps[0].returned_liters,'');
+ assert.equal(e.document.pumps[0].report_row_id,e.document.price_tiers[0].report_row_id);
+ e.applyCell({group:'price_tiers',index:0,field:'oil'},'95#');assert.equal(e.document.pumps[0].oil,'95#');
+ e.changeReportRow({group:'price_tiers',index:0},true);assert.equal(e.document.pumps.length,0);assert.equal(e.document.settlements.length,2);
+});
+test('unchanged empty cells do not create phantom drafts and saving/read-only locks edits',()=>{
+ const e=editor();e.document.discount_amount=null;const original=e.document;
+ assert.equal(e.applyCell({group:'discount',field:'discount_amount'},''),true);assert.equal(e.document,original);
+ e.externalBusy=true;assert.equal(e.applyCell({group:'settlements',channel_id:'one',field:'fuel_sales'},'30'),false);
+ e.externalBusy=false;e.readOnly=true;e.changeReportRow({group:'price_tiers',index:-1});assert.equal(e.document.price_tiers.length,0);
+});

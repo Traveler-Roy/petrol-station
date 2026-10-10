@@ -3,6 +3,7 @@ import { PetrolAppBridge } from "./app-context.js";
 import { PetrolStationAPI } from "./api.js";
 import { computed, nextTick, ref, watch, onBeforeUnmount } from "vue";
 import { TabulatorFull as Tabulator } from "tabulator-tables";
+import { ReportSheet } from './report-sheet.js';
 import { FinancialFactEditor } from './financial-fact-editor.js';
 import "tabulator-tables/dist/css/tabulator.min.css";
 
@@ -36,13 +37,13 @@ function formatValue(value, format) {
 }
 
 export const PreviewWorkbench = {
-  components: { FinancialFactEditor },
+  components: { FinancialFactEditor, ReportSheet },
   props: { todayMode: { type: Boolean, default: false } },
   template: `
     <div class="preview-shell" :class="{ 'today-handover-shell': todayMode }">
       <p v-if="readOnly" class="preview-status-message" role="status">该业务日只读；允许修改 {{ mutationPermissions?.allowed_from }} 至 {{ mutationPermissions?.allowed_to }}。可查询、下载和按已保存资料重新生成。</p>
       <template v-if="todayMode">
-        <header class="today-handover-heading"><span class="analytics-eyebrow">今日工作 · 第 3 步</span><h2>在报表中补录与核对</h2><p>切换三张报表，点击黄色格填写泵码、挂牌价和实际收款。保存并核对班报后生成；无需重复填写另一套资料。</p></header>
+        <header class="today-handover-heading"><span class="analytics-eyebrow">今日工作 · 第 3 步</span><h2>在报表中补录与核对</h2><p>切换三张报表，点击黄色格填写走字、回罐、单价和实际收款。保存并核对班报后生成；无需重复填写另一套资料。</p></header>
       </template>
       <div class="preview-sticky-header">
         <header class="preview-context-bar">
@@ -57,11 +58,11 @@ export const PreviewWorkbench = {
         <div class="preview-navigation">
           <nav class="preview-tabs" role="tablist" aria-label="报表类型">
             <button v-for="report in reportTabs" :key="report.key" type="button" role="tab"
-              :class="{ active: activeReport === report.key }" :aria-selected="activeReport === report.key"
+              :class="{ active: activeReport === report.key }" :aria-selected="activeReport === report.key" :disabled="busy || formalActionPending || financialEditor?.actionBusy"
               @click="switchReport(report.key)">{{ report.title }}</button>
           </nav>
 
-          <nav v-if="activeReportModel" class="preview-section-tabs" role="tablist" aria-label="当前报表区块">
+          <nav v-if="activeReportModel && !payload?.printable_sheets" class="preview-section-tabs" role="tablist" aria-label="当前报表区块">
             <button v-for="section in sections" :key="section.key" type="button" role="tab"
               :class="{ active: activeSection === section.key }" :aria-selected="activeSection === section.key"
               @click="switchSection(section.key)">
@@ -74,7 +75,7 @@ export const PreviewWorkbench = {
       <div class="preview-body">
         <main class="preview-workspace">
       <FinancialFactEditor ref="financialEditor" managed report-inline :active-report="activeReport" @draft-change="scheduleFactPreview" @entry-applied="revealFactGroup" :external-busy="busy || formalActionPending" v-if="payload && selectedDate" :business-date="selectedDate" :station-name="payload.station_name" @saved="financialFactsSaved" />
-      <div v-if="visibleMissingItems.length" class="preview-notice" role="status"><strong>{{ hasUnsaved ? '草稿核对：补齐后保存确认' : payload.report_readiness.message }}</strong><ul><li v-for="(item,index) in visibleMissingItems" :key="index"><button type="button" @click="locateMissing(item)">{{ item.message }} · 去填写／核对</button></li></ul><p>{{ payload.report_readiness.reference_label }}；缺项留空，补齐并确认后才可正式生成。</p></div>
+      <details v-if="visibleMissingItems.length" class="preview-notice report-missing-list"><summary>有 {{visibleMissingItems.length}} 项资料待补充或核对 · 点击定位</summary><ul><li v-for="(item,index) in visibleMissingItems" :key="index"><button type="button" @click="locateMissing(item)">{{ missingLabel(item) }}</button></li></ul></details>
           <nav v-if="false" class="today-work-tabs" role="tablist" aria-label="班结录入项目">
             <button v-for="tab in todayWorkflowTabs" :key="tab.key" type="button" role="tab"
               :class="{ active: activeReport === tab.report && activeSection === tab.section }"
@@ -98,6 +99,7 @@ export const PreviewWorkbench = {
           <div v-if="loading" class="report-preview-loading"><strong>正在生成所见即所得预览…</strong><span>数据不会离开本机</span></div>
           <div v-else-if="error && !activeReportModel" class="preview-error"><strong>暂时无法显示预览</strong><span>{{ error }}</span><button type="button" @click="loadPreview">重新读取</button></div>
           <div v-else-if="!activeReportModel" class="preview-error"><strong>请选择已有订单的业务日</strong><span>导入订单后即可预览。</span></div>
+          <ReportSheet v-else-if="payload?.printable_sheets" ref="reportSheet" :sheets="payload.printable_sheets[activeReport]" :editor="financialEditor" :apply-legacy="applySheetLegacy" :legacy-row-action="changeSheetTankRow" :read-only="readOnly" :busy="busy || formalActionPending || financialEditor?.actionBusy" />
           <template v-else>
             <section v-if="activeSection === 'summary'" class="preview-summary-cards" aria-label="报表摘要">
               <article v-for="card in activeReportModel.summary_cards" :key="card.label"><span>{{ card.label }}</span><strong>{{ display(card.value, card.format) }}</strong></article>
@@ -242,7 +244,9 @@ export const PreviewWorkbench = {
               </div>
             </section>
           </template>
-          <details v-if="!todayMode && inlineRequirements.length" class="preview-pending-details">
+          <p v-if="cellInputError && payload?.printable_sheets" role="alert">{{cellInputError}}</p>
+          <button v-if="payload?.printable_sheets && hasUnsaved" type="button" :disabled="busy || readOnly" @click="saveChanges">保存修改</button>
+          <details v-if="!payload?.printable_sheets && !todayMode && inlineRequirements.length" class="preview-pending-details">
             <summary>待补录与待确认（{{ inlineRequirements.length }} 项）</summary>
             <div v-for="req in inlineRequirements" :key="req.key" class="preview-req-card">
               <header><strong>{{ requirementLabel(req) }}</strong><small>{{ req.value_summary }}</small></header>
@@ -315,6 +319,7 @@ export const PreviewWorkbench = {
       gridInstances.forEach(table => table.destroy());
     });
 
+    const reportSheet = ref(null);
     const todayMode = props.todayMode;
     const loading = ref(false);
     const error = ref("");
@@ -390,7 +395,7 @@ export const PreviewWorkbench = {
     const hasNonOilDraft = computed(() => Boolean(nonOilFormBaseline.value && nonOilFormBaseline.value !== nonOilSnapshot()));
     const nonOilTotal = computed(() => Math.round(nonOilChannels.reduce((sum, channel) => sum + (parseAmount(nonOilAmounts.value[channel.key]) ?? 0), 0) * 100) / 100);
     const financialEditor = ref(null);
-    const hasUnsaved = computed(() => changes.value.length > 0 || hasFormDraft() || hasNonOilDraft.value || Boolean(financialEditor.value?.dirty));
+    const hasUnsaved = computed(() => changes.value.length > 0 || hasFormDraft() || hasNonOilDraft.value || Boolean(financialEditor.value?.dirty) || Boolean(reportSheet.value?.editing));
     const reportStateLabel = computed(() => error.value
       ? ({ load: "数据读取失败", save: "保存失败", reload: "修改已保存，但重新读取失败" }[errorStage.value] || "操作失败")
       : loading.value ? "正在读取" : hasUnsaved.value ? "有未保存修改" : generationState.value === "generated" ? "已生成最新报表" : generationState.value === "stale" ? "已保存，需重新生成" : "已载入保存数据");
@@ -429,6 +434,7 @@ export const PreviewWorkbench = {
       return component && typeof component.getElement === "function" ? component : null;
     }
     async function commitActiveEditor() {
+      if (reportSheet.value && !reportSheet.value.commit()) return false;
       if (groupedEditor && !groupedEditor.commit()) {
         cellInputError.value ||= "请先完成当前单元格输入，或按 Esc 取消。";
         return false;
@@ -592,7 +598,7 @@ export const PreviewWorkbench = {
       try {
         const next = await PetrolStationAPI.request(`/api/business-days/${encodeURIComponent(scope.date)}/report-draft-preview`, {
           method:'POST', stationName:scope.station, headers:{'Content-Type':'application/json'},
-          body:JSON.stringify({data:editor.document, expected_revision:editor.revision, reason:editor.reason}),
+          body:JSON.stringify({data:editor.document, expected_revision:editor.revision, reason:editor.reason, report_edits:{...Object.fromEntries(changes.value.map(c=>[c.key,findCell(c.key)?.cell.value])),...(changes.value.some(c=>c.key.startsWith('tank.'))?{tank_rows:tankRows.value}:{})}}),
         });
         if (sequence !== factPreviewSequence || !isCurrentSaveContext(scope) || document !== JSON.stringify(editor.document) || busy.value) return;
         // Only replace financial blocks; independent gun/tank/manual drafts survive.
@@ -601,6 +607,7 @@ export const PreviewWorkbench = {
           payload.value[report].summary_cards = next[report].summary_cards;
         }
         payload.value.fact_settlement = next.fact_settlement;
+        payload.value.printable_sheets = next.printable_sheets;
         await nextTick(); renderBlocks();
       } catch (caught) { if (sequence === factPreviewSequence && isCurrentSaveContext(scope)) cellInputError.value = caught.message; }
       finally { if (sequence === factPreviewSequence) factPreviewBusy.value = false; }
@@ -609,13 +616,20 @@ export const PreviewWorkbench = {
       if (group === 'price_tiers') await switchSection(activeReport.value === 'sales' ? 'price_reference' : 'tiers');
       if (group === 'pumps') await switchSection(activeReport.value === 'sales' ? 'comparison' : 'classified');
     }
+    function missingLabel(item){
+      const channel=financialEditor.value?.availableChannels?.find(c=>c.channel_id===item.channel_id)?.label;
+      const labels={financial_facts_unconfirmed:'报表资料尚未核对，请核对后勾选上方确认项',pumps_missing:'油交接班表：请在行旁新增油品，填写走字和回罐',pump_or_return_missing:'油交接班表：走字数或回罐量缺失',listed_prices_missing:'油交接班表：请填写单价行',price_allocation_missing:'油交接班表：单价或净量缺失，请核对走字与回罐',price_volume_mismatch:'油交接班表：各行净量与走字减回罐不一致',received_missing:'班结收款明细：请填写实际收款',received_component_missing:'班结收款明细：油品、非油品、充值或赠金仍有空格'};
+      return [labels[item.code]||item.message,item.oil,channel,item.row!=null?'第'+(item.row+19)+'行':null].filter(Boolean).join(' · ');
+    }
     async function locateMissing(item = {}) {
       const code = item.code || '';
       if (code.includes('shift_confirmation')) { document.querySelector('.report-review-confirm')?.scrollIntoView({block:'center'}); return; }
-      if (/received|channel|settlement/.test(code)) { await switchReport('payment'); financialEditor.value?.editFact({group:'settlements', channel_id:item.channel_id}); }
-      else if (/price|allocation/.test(code)) { await switchReport('sales'); await switchSection('price_reference'); financialEditor.value?.editFact({group:'price_tiers',index:item.row,oil:item.oil}); }
-      else if (/pump|return/.test(code)) { await switchReport('sales'); await switchSection('comparison'); financialEditor.value?.editFact({group:'pumps',oil:item.oil}); }
-      else { financialEditor.value?.$el?.querySelector('.report-confirmation')?.scrollIntoView({block:'center'}); financialEditor.value?.$el?.querySelector('.report-confirmation input')?.focus(); }
+      const group = /received|channel|settlement/.test(code) ? 'settlements' : /discount/.test(code) ? 'discount' : /price|allocation/.test(code) ? 'price_tiers' : /pump|return/.test(code) ? 'pumps' : null;
+      if (group) {
+        await switchReport(['settlements','discount'].includes(group)?'payment':'handover');
+        const focused=await reportSheet.value?.focusTarget(t=>t.group===group && (!item.channel_id || t.channel_id===item.channel_id) && (item.row==null || t.index===item.row));
+        if(!focused) {const button=reportSheet.value?.$el.querySelector('.sheet-row-controls button');button?.scrollIntoView({block:'center'});button?.focus();}
+      } else { financialEditor.value?.$el?.querySelector('.report-confirmation')?.scrollIntoView({block:'center'}); financialEditor.value?.$el?.querySelector('.report-confirmation input')?.focus(); }
     }
     async function confirmReportReview() {
       if (busy.value || readOnly.value) return;
@@ -830,9 +844,9 @@ export const PreviewWorkbench = {
       const block = payload.value?.handover?.tank_block;
       if (!block) return;
       tankRows.value = block.rows.filter((row) => row[0]?.value !== "品种合计").map((row) => ({
-        tank_no: row[0]?.value, oil: row[1]?.value, opening_total_height: row[2]?.value, opening_water_height: row[3]?.value,
-        opening_liters: row[4]?.value, incoming_liters: row[5]?.value, transfer_liters: row[6]?.value,
-        closing_total_height: row[7]?.value, closing_liters: row[8]?.value,
+        tank_no: parseAmount(row[0]?.value), oil: row[1]?.value, opening_total_height: parseAmount(row[2]?.value), opening_water_height: parseAmount(row[3]?.value),
+        opening_liters: parseAmount(row[4]?.value), incoming_liters: parseAmount(row[5]?.value), transfer_liters: parseAmount(row[6]?.value, true),
+        closing_total_height: parseAmount(row[7]?.value), closing_liters: parseAmount(row[8]?.value),
       }));
     }
     async function addTankRow() {
@@ -1413,6 +1427,24 @@ export const PreviewWorkbench = {
       }
       return null;
     }
+    async function changeSheetTankRow(action,remove){
+      if(remove){tankSelectedRow.value=action.index;await removeTankRow();}else await addTankRow();
+      scheduleFactPreview();
+    }
+    function applySheetLegacy(key,raw) {
+      let found=findCell(key);
+      if(!found && key.startsWith('tank.')){
+        const parts=key.split('.');const block=payload.value.handover.tank_block;const row=block.rows.filter(r=>r[0]?.key)[Number(parts[1])];const col=row?.findIndex(c=>c.key?.endsWith('.'+parts[2]));
+        if(col>=0)found={block,row:block.rows.indexOf(row),col,cell:row[col]};
+      }
+      if(!found?.cell.editable || readOnly.value || busy.value)return false;
+      const descriptor=found.cell;const value=descriptor.format==='text'?String(raw).trim():raw===''?'':parseAmount(raw,descriptor.allow_negative);
+      if(value===null){cellInputError.value='请输入有效数值。';return false;}
+      const pending=descriptor.pending;descriptor.value=value;descriptor.pending=raw==='';
+      updateChange(descriptor,descriptorLabel(found.block,found.row,found.col),value,pending);
+      if(key.startsWith('tank.'))syncTankRowsFromBlock();
+      recomputeDerived();scheduleFactPreview();return true;
+    }
     function restoreChange(key) {
       if (["classified.structure", "tank.structure"].includes(key)) {
         const prefix = key.split(".")[0];
@@ -1473,8 +1505,9 @@ export const PreviewWorkbench = {
         classifiedImbalanceNote.value = forms.classifiedImbalanceNote; classifiedNote.value = forms.classifiedNote; classifiedRevisionReason.value = forms.classifiedRevisionReason;
       }
       if (hasNonOilDraft.value && nonOilFormBaseline.value) nonOilAmounts.value = JSON.parse(nonOilFormBaseline.value);
-      if (changes.value.some((change) => ["classified.structure", "tank.structure"].includes(change.key))) {
-        stopGrids(); payload.value = JSON.parse(JSON.stringify(baselinePayload)); model.value = payload.value.payment; changes.value = []; recomputeDerived(); nextTick(renderBlocks); return;
+      if (baselinePayload) {
+        stopGrids(); payload.value=JSON.parse(JSON.stringify(baselinePayload));model.value=payload.value.payment;changes.value=[];
+        recomputeDerived();await nextTick();renderBlocks();return;
       }
       [...changes.value].reverse().forEach((change) => restoreChange(change.key));
     }
@@ -1498,7 +1531,7 @@ export const PreviewWorkbench = {
       const knownRevision = payload.value?.supplements?.[category]?.revision ?? payload.value?.supplement_revisions?.[category];
       const reasonKey = `${saveContext.station}|${selectedDate.value}|${category}`;
       if (knownRevision !== undefined) {
-        const reason = window.prompt('请填写本次补录修订原因（必填，最多500字）：', supplementReasonDrafts.get(reasonKey) || '');
+        const reason = financialEditor.value?.reason?.trim() || window.prompt('请填写本次补录修订原因（必填，最多500字）：', supplementReasonDrafts.get(reasonKey) || '');
         if (!reason?.trim() || reason.trim().length > 500) throw new Error('修改既有补录必须填写本次原因，最多500字。');
         body.reason = reason.trim();
         supplementReasonDrafts.set(reasonKey, body.reason);
@@ -1523,7 +1556,7 @@ export const PreviewWorkbench = {
     function shiftMutationReason(saveContext) {
       if (!shiftRevision.value) return '首次录入交接班资料';
       const key = `${saveContext.station}|${selectedDate.value}|shift`;
-      const reason = window.prompt('请填写本次交接班资料修订原因（必填，最多500字）：', supplementReasonDrafts.get(key) || '');
+      const reason = financialEditor.value?.reason?.trim() || window.prompt('请填写本次交接班资料修订原因（必填，最多500字）：', supplementReasonDrafts.get(key) || '');
       if (!reason?.trim() || reason.trim().length > 500) throw new Error('修改既有交接班资料必须填写原因，最多500字。');
       supplementReasonDrafts.set(key, reason.trim());
       return reason.trim();
@@ -1536,11 +1569,6 @@ export const PreviewWorkbench = {
       const saveContext = captureSaveContext();
       try {
         saveInFlight = saveInFlight || saveContext;
-        if (financialEditor.value?.dirty) {
-          if (!(await financialEditor.value.save({ notify: false }))) throw new Error(financialEditor.value?.error || "财务事实尚未保存，无法生成报表。");
-          if (!isCurrentSaveContext(saveContext)) return;
-          generationState.value = "stale";
-        }
         const date = encodeURIComponent(selectedDate.value);
         if (hasFormDraft()) {
           const baseline = JSON.parse(baselineForms);
@@ -1600,9 +1628,9 @@ export const PreviewWorkbench = {
           const gunRows = (gunBlock?.rows || []).map((row) => ({
             gun_no: row[1]?.value,
             oil: row[0]?.value,
-            start_meter: Number(row[3]?.value),
-            end_meter: Number(row[4]?.value),
-          })).filter((row) => row.gun_no != null && Number.isFinite(row.start_meter) && Number.isFinite(row.end_meter));
+            start_meter: parseAmount(row[3]?.value),
+            end_meter: parseAmount(row[4]?.value),
+          })).filter((row) => row.gun_no != null && (row.start_meter != null || row.end_meter != null || [...changedKeys].some(key=>key.startsWith(`gun.${row.gun_no}.`))));
           const okBody = await PetrolStationAPI.request(`/api/shifts/${date}/draft`, {
             method: "PUT", headers: { "Content-Type": "application/json", "X-Station": encodeURIComponent(saveContext.station) },
             body: JSON.stringify({ payload: { gun_rows: gunRows, tank_rows: tankRows.value }, expected_revision: shiftRevision.value, reason: shiftMutationReason(saveContext) }),
@@ -1622,6 +1650,11 @@ export const PreviewWorkbench = {
         }
         if (changes.value.some((item) => item.key.startsWith("classified.")) || (hasFormDraft() && ["classifiedImbalanceNote", "classifiedNote", "classifiedRevisionReason"].some((key) => JSON.parse(baselineForms)[key] !== JSON.parse(formSnapshot())[key]))) {
           await putJson(`/api/business-days/${date}/supplements/classified_sales`, classifiedSaveData(false));
+        }
+        if (financialEditor.value?.dirty) {
+          if (!(await financialEditor.value.save({ notify: false }))) throw new Error(financialEditor.value?.error || "财务事实尚未保存，无法生成报表。");
+          if (!isCurrentSaveContext(saveContext)) return;
+          generationState.value = "stale";
         }
         // 上下文已切换时不重载、不提示，避免把旧上下文的结果写进新上下文。
         if (isCurrentSaveContext(saveContext)) {
@@ -1708,6 +1741,8 @@ export const PreviewWorkbench = {
     }
     async function generateFormal(event) {
       if (financialEditor.value?.actionBusy || financialEditor.value?.busy || busy.value || formalActionPending.value || !selectedDate.value) return;
+      const initialScope=captureSaveContext();
+      if (!(await commitActiveEditor()) || !isCurrentSaveContext(initialScope) || busy.value || formalActionPending.value) return;
       const appBridge = PetrolAppBridge;
       let releaseAction = null;
       if (typeof appBridge?.beginTodayWorkflowAction === "function") {
@@ -2759,7 +2794,7 @@ export const PreviewWorkbench = {
       event.returnValue = "";
     });
     return {
-      revealFactGroup, visibleMissingItems, factPreviewBusy, scheduleFactPreview, locateMissing, confirmReportReview, financialEditor, undoLastChange, financialFactsSaved, readOnly, mutationPermissions, reportStateLabel, reportWarnings, reportNotes, classifiedImbalanceNote, classifiedNote, classifiedRevisionReason, saveClassifiedDraft, cancelNonOilEditor, confirmNoNonOil, hasNonOilDraft, hasUnsaved, todayMode, activeBlock, activeReport, activeReportModel, activeSection, addClassifiedRow, addPriceDetailRow, adoptPriceReference, addTankRow, blocks, businessDays, busy, formalActionPending, canGenerateFormal, cellInputError, changes,
+      missingLabel, reportSheet, changeSheetTankRow, applySheetLegacy, revealFactGroup, visibleMissingItems, factPreviewBusy, scheduleFactPreview, locateMissing, confirmReportReview, financialEditor, undoLastChange, financialFactsSaved, readOnly, mutationPermissions, reportStateLabel, reportWarnings, reportNotes, classifiedImbalanceNote, classifiedNote, classifiedRevisionReason, saveClassifiedDraft, cancelNonOilEditor, confirmNoNonOil, hasNonOilDraft, hasUnsaved, todayMode, activeBlock, activeReport, activeReportModel, activeSection, addClassifiedRow, addPriceDetailRow, adoptPriceReference, addTankRow, blocks, businessDays, busy, formalActionPending, canGenerateFormal, cellInputError, changes,
       classifiedCaliber, classifiedSelectedRow, clearClassifiedCaliber, confirmPaymentReview, display, downloadPreview, error, formalBlockedText, generateFormal, goTo, handoverPerson, jumpToClassified, jumpToSplit, loadPreview, loading, missingCount, payload,
       missingRequirements, inlineRequirements, model, nonOilAmounts, nonOilChannels, nonOilFormOpen, nonOilRequirement, nonOilTotal, notice, openNonOilEditor, openTodayPriceDetail, orderTrafficForOil, priceDetailChecks, priceDetailRecordedBy, priceDetailReason, priceDetailRequirement, priceRowTons, priceRows, removePriceDetailRow, returnOilRows, saveChanges, saveNonOilFromSummary, saveTodayPriceDetail, saveHandoverRequirement, savePriceDetail,
       removeClassifiedRow, removeTankRow, requirementImpact, requirementLabel, saveClassifiedCaliber, saveTankReadings, sectionChangeCount, sections, selectedDate, setActiveGridContainer, shiftCashInput, shiftRevision, showTodayPriceDetailEditor, stationName, successNotice,

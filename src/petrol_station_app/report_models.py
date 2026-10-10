@@ -408,6 +408,10 @@ def _build_legacy_handover_model(order_workbook: OrderWorkbook, shift_input: dic
                          _cell(start if start not in (None, "") else "待录入", format="volume"),
                          _cell(end if end not in (None, "") else "待录入", format="volume"), _cell(walk, format="volume"), _cell("—", format="volume")])
 
+    for row in guns:
+        for col,field in ((0,'oil'),(3,'start_meter'),(4,'end_meter')):
+            row[col].update(key=f"gun.{row[1]['value']}.{field}",editable=True)
+
     data = classified_report_data(order_workbook, shift_input)
     suggested_rows, suggested_totals = data["suggested"], data["suggested_totals"]
     customer_rows = data["customer"]

@@ -1,0 +1,217 @@
+"""One worksheet layout for browser editing and exported customer main sheets.
+
+Bindings are presentation metadata only; Excel receives values and print layout,
+never editor controls. Financial values still come from the confirmed model.
+"""
+from datetime import date, datetime
+from decimal import Decimal, localcontext, ROUND_HALF_UP
+from copy import deepcopy
+from openpyxl import Workbook
+from openpyxl.styles import Alignment, Font, Border, Side, PatternFill
+from openpyxl.comments import Comment
+from openpyxl.utils import get_column_letter
+from .confirmed_report_models import cell, metric
+from .excel_renderer import descriptor_value
+
+
+def put(ws, coordinate, descriptor):
+    descriptor = deepcopy(descriptor)
+    descriptor['missing'] = descriptor.get('value') in (None, '', '待录入', '现场实测（可选）')
+    if descriptor.get('editable') and descriptor.get('key'):
+        descriptor['fact_target'] = {'group':'legacy','field':descriptor['key']}
+    if descriptor['missing']:descriptor['value']=None
+    out = ws[coordinate]
+    out.value = descriptor_value(descriptor)
+    if descriptor.get('fact_target',{}).get('field') in ('scope','kind'):
+        out.value={'detail':'明细','summary':'汇总','price_discount':'价差优惠','consumption_redemption':'消费抵扣','other_confirmed':'其他已核对优惠'}.get(out.value,out.value)
+    if isinstance(out.value, str):
+        out.data_type = 's'
+    out.number_format = {'money': '0.00', 'price': '0.############', 'volume': '0.############', 'tons': '0.0000', 'count': '0'}.get(descriptor.get('format'), 'General')
+    out.comment = Comment(f"{descriptor.get('source', '')}；{descriptor.get('status', '')}", '来源')
+    ws._report_cells[coordinate] = descriptor
+
+
+def bound(data, group, field, *, index=None, **identity):
+    target = dict(group=group, field=field, **identity)
+    if index is not None:
+        target['index'] = index
+    rows = [data] if group in ('discount','report') else data.get(group, [])
+    found = rows[index] if index is not None and index < len(rows) else next((r for r in rows if all(r.get(k) == v for k,v in identity.items())), {})
+    value = found.get(field) if not field.startswith('report_channels.') else (found.get('report_channels') or {}).get(field.split('.')[1])
+    return cell(value, format='text' if field in ('oil','source','evidence_key','group_key','kind','scope','discount_source','payment_note') else 'money' if group in ('settlements','discount','discount_evidence') else 'volume',
+                status='confirmed' if data.get('confirmed') else 'reference', source=data.get('source', ''), fact_target=target)
+
+
+def base(ws, title, width, end):
+    ws._report_cells = {}
+    ws._report_rows = {}
+    ws.merge_cells(start_row=1,start_column=1,end_row=1,end_column=width)
+    ws.cell(1,1,title).data_type='s'
+    ws.row_dimensions[1].height=30
+    for row in ws.iter_rows(min_row=1,max_row=end,min_col=1,max_col=width):
+        for c in row:
+            c.font=Font(name='宋体',size=11,bold=c.row<=3)
+            c.alignment=Alignment(horizontal='center',vertical='center',wrap_text=True)
+            c.border=Border(**{side:Side(style='thin') for side in ('left','right','top','bottom')})
+    for col in range(1,width+1): ws.column_dimensions[get_column_letter(col)].width=15
+    ws.print_area=f'A1:{get_column_letter(width)}{end}'
+    ws.sheet_properties.pageSetUpPr.fitToPage=True
+    ws.page_setup.orientation='landscape' if width>10 else 'portrait'
+    ws.page_setup.paperSize=ws.PAPERSIZE_A4
+    ws.page_setup.fitToWidth=1;ws.page_setup.fitToHeight=1
+    ws.print_options.horizontalCentered=True
+
+
+def write_main_sheets(document, identifier, model, workbook, shift_input):
+    view=shift_input['confirmed_financial'];data=view.get('data') or {}
+    if view.get('source_binding_status')=='changed':data={**data,'confirmed':False,'source':str(data.get('source') or '')+'；原确认来源已变化，待复核'}
+    heading=f"{shift_input['station_name']} {shift_input['business_date']}"
+    if identifier=='sales_daily':
+        ws=document.create_sheet('销售日报',0)
+        rows=model['summary_block']['rows'];end=4+len(rows)
+        base(ws,heading+' 销售日报',7,end)
+        for col,label in enumerate(('品名','销量（升数）','销量（吨）','前日销量','增减情况','车流量（辆）','累计数量'),1):ws.cell(2,col,label)
+        for row,values in enumerate(rows+[model['summary_block']['total_row']],3):
+            for col,descriptor in enumerate(values[:7],1):put(ws,f'{get_column_letter(col)}{row}',descriptor)
+        ws.cell(end,1,'油充值金额');put(ws,f'B{end}',metric(view,'recharge_principal'))
+        return [ws]
+    if identifier=='payment_detail':
+        ws=document.create_sheet('班结收款明细',0);block=model['customer_block'];width=len(block['headers'])
+        base(ws,heading+' 班结收款明细',width,13)
+        for col,label in enumerate(block['headers'],1):
+            ws.cell(2 if col<=3 else 3,col,label).data_type='s'
+            if col<=3:ws.merge_cells(start_row=2,start_column=col,end_row=3,end_column=col)
+        ws.merge_cells('D2:R2')
+        for row,values in enumerate(block['rows'],4):
+            for col,descriptor in enumerate(values,1):put(ws,f'{get_column_letter(col)}{row}',descriptor)
+        for col,descriptor in enumerate(block['total_row'],1):put(ws,f'{get_column_letter(col)}8',descriptor)
+        ws['A7']='充值赠金'
+        for col,identifier in enumerate(block.get('channel_ids',[]),1):
+            if identifier:put(ws,f'{get_column_letter(col)}7',bound(data,'settlements','recharge_bonus',channel_id=identifier))
+        # Compact evidence is part of the printed report notes, with the same cells
+        # in the browser. It is not a second financial entry form.
+        ws.merge_cells('A9:O11');put(ws,'A9',bound(data,'report','payment_note'))
+        ws['T9']='交接班时间：'+shift_input['business_date']+' '+str(shift_input.get('business_day_boundary') or '08:00')+'起'
+        ws.merge_cells('A12:C12');ws['A12']='优惠凭证来源'
+        ws.merge_cells(start_row=12,start_column=4,end_row=12,end_column=width)
+        put(ws,'D12',bound(data,'discount','discount_source'))
+        ws.merge_cells('A13:C13');ws['A13']='待核对差额（非优惠）'
+        put(ws,'D13',metric(view,'unexplained_difference'))
+        ws._report_rows[6]={'action':'channel','label':'新增收款渠道'}
+        for i,evidence in enumerate(data.get('discount_evidence',[])):
+            row=15+i
+            for col,field in enumerate(('source','evidence_key','group_key','scope','kind','amount'),1):
+                put(ws,f'{get_column_letter(col)}{row}',bound(data,'discount_evidence',field,index=i))
+            ws._report_rows[row]={'group':'discount_evidence','index':i,'label':'优惠凭证'}
+        if data.get('discount_evidence'):
+            for col,label in enumerate(('凭证来源','凭证编号','核对范围编号','明细／汇总','优惠分类','优惠金额'),1):ws.cell(14,col,label)
+        ws._report_rows[13]={'group':'discount_evidence','label':'优惠凭证'}
+        ws.print_area=f'A1:{get_column_letter(width)}{14+len(data["discount_evidence"]) if data.get("discount_evidence") else 13}'
+        return [ws]
+    from .handover_layout import write_customer_handover
+    layout=write_customer_handover(document,workbook,shift_input)
+    capacity=layout['total_row']-19
+    sheets=[s for s in document if s.title.startswith(('油交接班表','油交接班续页'))]
+    # Explicit linked rows carry the same facts as the price tiers, so edits to
+    # gross/returns calculate the tier net once. Unlinked historical rows retain
+    # their original identities and are never guessed or silently merged.
+    tiers=data.get('price_tiers',[]);pumps=data.get('pumps',[])
+    linked={r.get('report_row_id'): (i,r) for i,r in enumerate(pumps) if r.get('report_row_id')}
+    needed=max(1,(len(tiers)+capacity-1)//capacity)
+    while len(sheets)<needed:
+        ws=document.copy_worksheet(sheets[0]);ws.title=f'油交接班续页{len(sheets)+1}'
+        ws.print_area=f"A1:J{layout['signature_row']+1}"
+        ws.oddFooter.right.text=sheets[0].oddFooter.right.text
+        sheets.append(ws)
+    for page,ws in enumerate(sheets):
+        ws._report_cells={};ws._report_rows={}
+        ws.merge_cells('A2:H2')
+        ws.oddFooter.center.text=f'第{page+1}/{len(sheets)}页'
+        # A copied continuation page must not repeat the first page's readings.
+        for row in range(4,17):
+            for col in range(1,11):ws.cell(row,col).value=None
+        for gi,values in enumerate(model['gun_block']['rows'][page*26:(page+1)*26]):
+            row=4+gi%13;col=1+(gi//13)*5
+            for offset,index in enumerate((0,1,3,4,5)):
+                put(ws,f'{get_column_letter(col+offset)}{row}',values[index])
+        tank_rows=[r for r in model['tank_block']['rows'] if r[0].get('key')]
+        tank_capacity=layout['signature_row']-layout['tank_header_row']-1
+        for row in range(layout['tank_header_row']+1,layout['signature_row']):
+            for col in range(1,10):ws.cell(row,col).value=None
+        for ti,values in enumerate(tank_rows[page*tank_capacity:(page+1)*tank_capacity],layout['tank_header_row']+1):
+            for col,value in enumerate(values[:9],1):put(ws,f'{get_column_letter(col)}{ti}',value)
+            ws._report_rows[ti]={'group':'legacy-tank','index':page*tank_capacity+ti-layout['tank_header_row']-1,'label':'实体罐'}
+        # The template supplies headings, merged cells, gun/tank/signature slots.
+        for row in range(19,layout['total_row']):
+            for col in range(1,11):ws.cell(row,col).value=None
+        for index,tier in enumerate(tiers[page*capacity:(page+1)*capacity],page*capacity):
+            row=19+index%capacity
+            for col,field in (('A','oil'),('I','unit_price')):put(ws,f'{col}{row}',bound(data,'price_tiers',field,index=index))
+            pair=linked.get(tier.get('report_row_id'))
+            if pair:
+                pi,pump=pair
+                for col,field in (('B','gross_liters'),('C','returned_liters')):put(ws,f'{col}{row}',bound(data,'pumps',field,index=pi))
+                put(ws,f'D{row}',cell(tier.get('net_liters'),format='volume',source='本行走字数－回罐；三表共用'))
+            else:
+                put(ws,f'D{row}',bound(data,'price_tiers','net_liters',index=index))
+            for col,key in (('E','cash'),('F','member'),('G','bank'),('H','third_party')):
+                put(ws,f'{col}{row}',bound(data,'price_tiers','report_channels.'+key,index=index))
+            cash=(tier.get('report_channels') or {}).get('cash');price=tier.get('unit_price')
+            from .confirmed_report_models import numeric
+            with localcontext() as context:
+                context.prec=50
+                amount = (numeric(cash)*numeric(price)).quantize(Decimal('.01'),rounding=ROUND_HALF_UP) if numeric(cash) is not None and numeric(price) is not None else None
+            put(ws,f'J{row}',cell(str(amount) if amount is not None else None,format='money',source='本行现金升数×单价；不是全部实收'))
+            ws._report_rows[row]={'group':'price_tiers','index':index,'label':'油品单价行'}
+        if not tiers and page==0:ws._report_rows[19]={'group':'price_tiers','index':-1,'label':'油品单价行'}
+        for col,key in (('B','gross_liters'),('C','returned_liters')):
+            from .confirmed_report_models import total
+            page_pumps=[linked[t['report_row_id']][1] for t in tiers[page*capacity:(page+1)*capacity] if t.get('report_row_id') in linked]
+            put(ws,f"{col}{layout['total_row']}",cell(total(r.get(key) for r in (pumps if len(sheets)==1 else page_pumps)),format='volume',source='本页走字与回罐合计'))
+        page_net=cell(total(t.get('net_liters') for t in tiers[page*capacity:(page+1)*capacity]),format='volume',source='本页净量合计')
+        put(ws,f"D{layout['total_row']}",metric(view,'net_liters') if len(sheets)==1 else page_net)
+        for col in ('E','F','G','H','J'):
+            from .confirmed_report_models import total
+            vals=[ws[f'{col}{r}'].value for r in range(19,19+len(tiers[page*capacity:(page+1)*capacity]))]
+            put(ws,f"{col}{layout['total_row']}",cell(total(vals),format='money' if col=='J' else 'volume',source='本页分类合计；缺项不补零'))
+        # Preserve unlinked previously saved pump inputs, including duplicate oils.
+        unlinked=[(i,r) for i,r in enumerate(pumps) if not r.get('report_row_id')]
+        if unlinked and page==0:
+            for offset,(index,pump) in enumerate(unlinked,47):
+                for col,field in (('A','oil'),('B','gross_liters'),('C','returned_liters')):put(ws,f'{col}{offset}',bound(data,'pumps',field,index=index))
+                ws._report_rows[offset]={'group':'pumps','index':index,'label':'原有走字记录'}
+            ws.print_area=f'A1:J{46+len(unlinked)}'
+    return sheets
+
+
+def serialize(ws):
+    """Serialize the very worksheet that the export writer uses."""
+    from openpyxl.utils.cell import range_boundaries
+    area=str(ws.print_area).split('!')[-1].replace('$','').strip("'")
+    try:_,_,width,height=range_boundaries(area)
+    except ValueError:width,height=ws.max_column,ws.max_row
+    merged={};covered=set()
+    for r in ws.merged_cells.ranges:
+        merged[(r.min_row,r.min_col)]=(r.max_row-r.min_row+1,r.max_col-r.min_col+1)
+        covered.update((y,x) for y in range(r.min_row,r.max_row+1) for x in range(r.min_col,r.max_col+1) if (y,x)!=(r.min_row,r.min_col))
+    rows=[]
+    for y in range(1,height+1):
+        cells=[]
+        for x in range(1,width+1):
+            if (y,x) in covered:continue
+            c=ws.cell(y,x);value=c.value
+            if isinstance(value,(date,datetime)):value=value.strftime('%Y年%m月%d日')
+            if isinstance(value,Decimal):value=format(value,'f')
+            span=merged.get((y,x),(1,1));descriptor=getattr(ws,'_report_cells',{}).get(c.coordinate,{})
+            display='' if value is None else str(value)
+            if isinstance(c.value,(int,float,Decimal)):
+                fmt=descriptor.get('format')
+                places={'money':2,'tons':4,'count':0}.get(fmt)
+                if places is not None:
+                    with localcontext() as context:
+                        context.prec=50
+                        display=format(Decimal(str(c.value)).quantize(Decimal(1).scaleb(-places),rounding=ROUND_HALF_UP),'f')
+            cells.append(dict(address=c.coordinate,value=value,display=display,rowspan=span[0],colspan=span[1],descriptor=descriptor,
+                style={'textAlign':c.alignment.horizontal or 'center','fontWeight':'bold' if c.font.bold else 'normal','fontSize':f'{c.font.sz or 11}pt'}))
+        rows.append(dict(number=y,height=ws.row_dimensions[y].height or 22,cells=cells,action=getattr(ws,'_report_rows',{}).get(y)))
+    return dict(name=ws.title,rows=rows,widths=[ws.column_dimensions[get_column_letter(i)].width or 13 for i in range(1,width+1)],print_area=str(ws.print_area),orientation=ws.page_setup.orientation,fit_height=ws.page_setup.fitToHeight)

@@ -52,9 +52,21 @@ def canonical_facts(data):
             if not identity:
                 raise FinancialValidationError(f'{group}第{index+1}行缺少{identity_field}。')
             item = {identity_field: identity}
+            if group != 'settlements' and row.get('report_row_id'):
+                identifier = str(row['report_row_id'])
+                if len(identifier) > 80:
+                    raise FinancialValidationError('交接班行标识过长。')
+                item['report_row_id'] = identifier
             for field in fields:
                 item[field] = decimal_text(row.get(field), f'{group}第{index+1}行{field}', optional=True)
+            if group == 'price_tiers' and isinstance(row.get('report_channels'), dict):
+                item['report_channels'] = {key: decimal_text(row['report_channels'].get(key), '交接班分类升数', optional=True) for key in ('cash','member','bank','third_party')}
             result[group].append(item)
+    from .report_row_links import normalize_links
+    normalize_links(result, FinancialValidationError)
+    if 'payment_note' in data:
+        result['payment_note']=str(data['payment_note'] or '').strip()
+        if len(result['payment_note'])>4000:raise FinancialValidationError('收款表备注最多4000字。')
     result['discount_amount'] = decimal_text(data.get('discount_amount'), '明确优惠金额', optional=True)
     result['discount_source'] = str(data.get('discount_source') or '').strip()
     if result['discount_amount'] is not None and not result['discount_source']:

@@ -15,7 +15,7 @@ def test_customer_discount_column_preserves_meaning_and_order(station):
     block = model['customer_block']
     headers = block['headers']
     assert headers[:15] == CUSTOMER_PAYMENT_HEADERS[:15]
-    assert headers[-5:] == CUSTOMER_PAYMENT_HEADERS[-5:]
+    assert headers[15:20] == CUSTOMER_PAYMENT_HEADERS[15:20]
     assert [row[0]['value'] for row in block['rows']] == ['油品销售', '会员充值', '非油品销售']
     assert block['total_row'][0]['value'] == '合计'
     row = dict(zip(headers, block['rows'][0]))

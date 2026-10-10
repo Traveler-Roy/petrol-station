@@ -4,6 +4,7 @@ Economic totals come exclusively from calculate_settlement. Order facts remain
 independent counts and reconciliation references; missing facts never become 0.
 """
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP, localcontext
+import hashlib
 
 from .analytics import build_dashboard_summary
 from .financial_snapshot_model import financial_snapshot_model
@@ -152,8 +153,10 @@ def build_confirmed_sales_model(workbook, shift_input):
     history = shift_input.get('confirmed_sales_history') or {}
     density = shift_input.get('financial_density', shift_input.get('density')) or {}
     rows = []
-    for oil, facts in view['settlement']['oil_metrics'].items():
-        volume = facts['net_liters']
+    known_oils=set(view['settlement']['oil_metrics']) | set(counts)
+    for oil in sorted(known_oils,key=lambda oil: (['92#','95#','0#'].index(oil) if oil in ['92#','95#','0#'] else 3,oil)):
+        facts=view['settlement']['oil_metrics'].get(oil,{})
+        volume = facts.get('net_liters')
         previous = history.get('previous_by_oil', {}).get(oil)
         cumulative = history.get('cumulative_tons_by_oil', {}).get(oil)
         rows.append([cell(oil), cell(volume, format='volume', source='确认泵码毛走字－确认回罐'),
@@ -209,14 +212,14 @@ def build_confirmed_payment_model(workbook, shift_input):
     headers = list(CUSTOMER_PAYMENT_HEADERS[:15])
     fixed_labels = {'现金': '现金', '本站会员卡消费': '本站会员卡消费', '富友收款': '富友收款', '易宝收款': '易宝收款',
                     '电汇': '电汇', '北国': '北国', '滴滴': '滴滴', '团油': '团油', '抖音': '抖音', '交行': '交行'}
-    extra = [channel for channel in channels if channel['label'] not in fixed_labels.values()]
+    fixed_ids = {label: 'legacy-' + hashlib.sha256(label.encode('utf-8')).hexdigest()[:20] for label in fixed_labels}
+    extra = [channel for channel in channels if channel['channel_id'] not in fixed_ids.values()]
     headers += [channel['label'] + ('（渠道）' if channel['label'] in headers else '') for channel in extra] + list(CUSTOMER_PAYMENT_HEADERS[15:])
     def channel_amount(identifier, field):
         descriptor = values.get(identifier, {}).get(field)
         return cell(**descriptor, format='money') if descriptor else cell(None, format='money', source='未登记该渠道分项', status='not_applicable')
     def label_amount(label, field):
-        identifiers = [channel['channel_id'] for channel in channels if channel['label'] == label and channel['channel_id'] in values]
-        return cell(total(channel_amount(identifier, field)['value'] for identifier in identifiers), format='money', source='确认渠道分项', status=None if identifiers else 'not_applicable')
+        return channel_amount(fixed_ids[label], field)
     categories = [('油品销售', 'fuel_sales', 'fuel_settlement'), ('会员充值', 'recharge_principal', 'recharge_principal'),
                   ('非油品销售', 'non_oil_sales', 'non_oil_settlement')]
     refunds = view.get('refunds')
@@ -237,7 +240,7 @@ def build_confirmed_payment_model(workbook, shift_input):
         row += [channel_amount(channel['channel_id'], field) for channel in extra]
         row += [amount, metric(view, 'discount') if index == 0 else cell(None, format='money', status='not_applicable'),
                 cell(None, format='money', source='原栏为回罐金额，未确认金额不以回罐升数替代；回罐量见销售／交接班表', status='not_applicable'),
-                cell(shift_input.get('cash_actual'), format='money', source='已保存人工交班现金') if index == 0 else cell(None, format='money', status='not_applicable'),
+                cell(shift_input.get('cash_actual'), format='money', source='已保存人工交班现金',key='shift_cash',editable=True) if index == 0 else cell(None, format='money', status='not_applicable'),
                 cell('含会员卡消费，不等同资金流入' if index == 0 else '赠金独立，不计本金和资金流入' if index == 1 else '按实际退款业务日扣资金，原消费保留' if index == 3 else '已确认非油品结算')]
         rows.append(row)
         split_rows.append([cell(label)] + [channel_amount(channel['channel_id'], field) for channel in channels])
@@ -269,8 +272,19 @@ def build_confirmed_payment_model(workbook, shift_input):
         'pending_block': block('待确认资料', ['项目', '来源', '影响'],
                                [[cell(item['message']), cell('确认事实检查'), cell('不能正式出报')]
                                 for item in view['settlement']['missing_items']])})
+    # New channels append after the customer's fixed A:T columns. Stable IDs
+    # bind every amount, including two channels with the same display label.
+    if extra:
+        order = list(range(15)) + list(range(15+len(extra),20+len(extra))) + list(range(15,15+len(extra)))
+        customer = result['customer_block']
+        customer['headers'] = [customer['headers'][i] for i in order]
+        customer['rows'] = [[row[i] for i in order] for row in customer['rows']]
+        customer['total_row'] = [customer['total_row'][i] for i in order]
     result['notes'].append('差额(优惠金额）仅列有凭证的明确优惠；待核对差额及全部实际退款在确认财务汇总单列。会员充值实收仅计本金；合计行按R3仅汇总油品和非油品销售结算，非资金流入合计。充值卡退款分类及回罐金额缺确认依据时留空。')
     result['meta']['channel_ids'] = [channel['channel_id'] for channel in channels]
+    result['split_block']['channel_ids'] = [None] + result['meta']['channel_ids']
+    result['customer_block']['channel_ids'] = [None] * 3 + [fixed_ids.get(label) if fixed_ids.get(label) in {c['channel_id'] for c in channels} else None for label in headers[3:15]] + [c['channel_id'] for c in extra] + [None] * 5
+    if extra: result['customer_block']['channel_ids'] = [result['customer_block']['channel_ids'][i] for i in order]
     return result
 
 
