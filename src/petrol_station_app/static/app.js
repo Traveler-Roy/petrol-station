@@ -28,7 +28,7 @@
   };
   var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
 
-  // node_modules/@vue/shared/dist/shared.esm-bundler.js
+  // ../../../node_modules/@vue/shared/dist/shared.esm-bundler.js
   // @__NO_SIDE_EFFECTS__
   function makeMap(str) {
     const map2 = /* @__PURE__ */ Object.create(null);
@@ -236,7 +236,7 @@
   }
   var EMPTY_OBJ, EMPTY_ARR, NOOP, NO, isOn, isModelListener, extend, remove, hasOwnProperty, hasOwn, isArray, isMap, isSet, isDate, isRegExp, isFunction, isString, isSymbol, isObject, isPromise, objectToString, toTypeString, toRawType, isPlainObject, isIntegerKey, isReservedProp, isBuiltInDirective, cacheStringFunction, camelizeRE, camelize, hyphenateRE, hyphenate, capitalize, toHandlerKey, hasChanged, invokeArrayFns, def, looseToNumber, toNumber, _globalThis, getGlobalThis, PatchFlagNames, slotFlagsText, GLOBALS_ALLOWED, isGloballyAllowed, range, listDelimiterRE, propertyDelimiterRE, styleCommentRE, HTML_TAGS, SVG_TAGS, MATH_TAGS, VOID_TAGS, isHTMLTag, isSVGTag, isMathMLTag, isVoidTag, specialBooleanAttrs, isSpecialBooleanAttr, isBooleanAttr, isKnownHtmlAttr, isKnownSvgAttr, cssVarNameEscapeSymbolsRE, isRef, toDisplayString, replacer, stringifySymbol;
   var init_shared_esm_bundler = __esm({
-    "node_modules/@vue/shared/dist/shared.esm-bundler.js"() {
+    "../../../node_modules/@vue/shared/dist/shared.esm-bundler.js"() {
       EMPTY_OBJ = true ? Object.freeze({}) : {};
       EMPTY_ARR = true ? Object.freeze([]) : [];
       NOOP = () => {
@@ -419,7 +419,7 @@
     }
   });
 
-  // node_modules/@vue/reactivity/dist/reactivity.esm-bundler.js
+  // ../../../node_modules/@vue/reactivity/dist/reactivity.esm-bundler.js
   function warn(msg, ...args) {
     console.warn(`[Vue warn] ${msg}`, ...args);
   }
@@ -1449,7 +1449,7 @@
   }
   var activeEffectScope, EffectScope, activeSub, pausedQueueEffects, ReactiveEffect, batchDepth, batchedSub, batchedComputed, shouldTrack, trackStack, globalVersion, Link, Dep, targetMap, ITERATE_KEY, MAP_KEY_ITERATE_KEY, ARRAY_ITERATE_KEY, arrayInstrumentations, arrayProto, isNonTrackableKeys, builtInSymbols, BaseReactiveHandler, MutableReactiveHandler, ReadonlyReactiveHandler, mutableHandlers, readonlyHandlers, shallowReactiveHandlers, shallowReadonlyHandlers, toShallow, getProto, mutableCollectionHandlers, shallowCollectionHandlers, readonlyCollectionHandlers, shallowReadonlyCollectionHandlers, reactiveMap, shallowReactiveMap, readonlyMap, shallowReadonlyMap, toReactive, toReadonly, RefImpl, shallowUnwrapHandlers, CustomRefImpl, ObjectRefImpl, GetterRefImpl, ComputedRefImpl, TrackOpTypes, TriggerOpTypes, INITIAL_WATCHER_VALUE, cleanupMap, activeWatcher;
   var init_reactivity_esm_bundler = __esm({
-    "node_modules/@vue/reactivity/dist/reactivity.esm-bundler.js"() {
+    "../../../node_modules/@vue/reactivity/dist/reactivity.esm-bundler.js"() {
       init_shared_esm_bundler();
       EffectScope = class {
         constructor(detached = false) {
@@ -2206,7 +2206,7 @@
     }
   });
 
-  // node_modules/@vue/runtime-core/dist/runtime-core.esm-bundler.js
+  // ../../../node_modules/@vue/runtime-core/dist/runtime-core.esm-bundler.js
   function pushWarningContext(vnode) {
     stack.push(vnode);
   }
@@ -9359,7 +9359,7 @@ Component that was made reactive: `,
   }
   var stack, isWarning, ErrorCodes, ErrorTypeStrings$1, queue, flushIndex, pendingPostFlushCbs, activePostFlushCbs, postFlushIndex, resolvedPromise, currentFlushPromise, RECURSION_LIMIT, getId, isHmrUpdating, hmrDirtyComponents, map, devtools$1, buffer, devtoolsNotInstalled, devtoolsComponentAdded, devtoolsComponentUpdated, _devtoolsComponentRemoved, devtoolsComponentRemoved, devtoolsPerfStart, devtoolsPerfEnd, currentRenderingInstance, currentScopeId, withScopeId, TeleportEndKey, isTeleport, isTeleportDisabled, isTeleportDeferred, isTargetSVG, isTargetMathML, resolveTarget, TeleportImpl, Teleport, leaveCbKey, enterCbKey, TransitionHookValidator, BaseTransitionPropsValidators, recursiveGetSubtree, BaseTransitionImpl, BaseTransition, knownTemplateRefs, pendingSetRefMap, hasLoggedMismatchError, logMismatchError, isSVGContainer, isMathMLContainer, getContainerType, isComment, allowMismatchAttr, MismatchTypeString, requestIdleCallback, cancelIdleCallback, hydrateOnIdle, hydrateOnVisible, hydrateOnMediaQuery, hydrateOnInteraction, isAsyncWrapper, isKeepAlive, KeepAliveImpl, KeepAlive, createHook, onBeforeMount, onMounted, onBeforeUpdate, onUpdated, onBeforeUnmount, onUnmounted, onServerPrefetch, onRenderTriggered, onRenderTracked, COMPONENTS, DIRECTIVES, NULL_DYNAMIC_COMPONENT, getPublicInstance, publicPropertiesMap, isReservedPrefix, hasSetupBinding, PublicInstanceProxyHandlers, RuntimeCompiledPublicInstanceProxyHandlers, warnRuntimeUsage, shouldCacheAccess, internalOptionMergeStrats, uid$1, currentApp, internalObjectProto, createInternalObject, isInternalObject, mixinPropsCache, isSimpleType, isInternalKey, normalizeSlotValue, normalizeSlot, normalizeObjectSlots, normalizeVNodeSlots, assignSlots, initSlots, updateSlots, supported, perf, queuePostRenderEffect, ssrContextKey, useSSRContext, getModelModifiers, mixinEmitsCache, accessedAttrs, getChildRoot, getFunctionalFallthrough, filterModelListeners, isElementRoot, isSuspense, suspenseId, SuspenseImpl, Suspense, hasWarned, Fragment, Text, Comment, Static, blockStack, currentBlock, isBlockTreeEnabled, vnodeArgsTransformer, createVNodeWithArgsTransform, normalizeKey, normalizeRef, createVNode, emptyAppContext, uid, currentInstance, getCurrentInstance, internalSetCurrentInstance, setInSSRSetupState, setCurrentInstance, unsetCurrentInstance, isBuiltInTag, isInSSRComponentSetup, compile, installWithProxy, isRuntimeOnly, attrsProxyHandlers, classifyRE, classify, computed2, version, warn2, ErrorTypeStrings, devtools, setDevtoolsHook, _ssrUtils, ssrUtils, resolveFilter, compatUtils, DeprecationTypes;
   var init_runtime_core_esm_bundler = __esm({
-    "node_modules/@vue/runtime-core/dist/runtime-core.esm-bundler.js"() {
+    "../../../node_modules/@vue/runtime-core/dist/runtime-core.esm-bundler.js"() {
       init_reactivity_esm_bundler();
       init_reactivity_esm_bundler();
       init_shared_esm_bundler();
@@ -10727,7 +10727,7 @@ Component that was made reactive: `,
     }
   });
 
-  // node_modules/@vue/runtime-dom/dist/runtime-dom.esm-bundler.js
+  // ../../../node_modules/@vue/runtime-dom/dist/runtime-dom.esm-bundler.js
   var runtime_dom_esm_bundler_exports = {};
   __export(runtime_dom_esm_bundler_exports, {
     BaseTransition: () => BaseTransition,
@@ -11790,7 +11790,7 @@ Expected function or array of functions, received type ${typeof value}.`
   }
   var policy, tt, unsafeToTrustedHTML, svgNS, mathmlNS, doc, templateContainer, nodeOps, TRANSITION, ANIMATION, vtcKey, DOMTransitionPropsValidators, TransitionPropsValidators, decorate$1, Transition, callHook2, hasExplicitCallback, endId, vShowOriginalDisplay, vShowHidden, vShow, CSS_VAR_TEXT, displayRE, semicolonRE, importantRE, prefixes, prefixCache, xlinkNS, veiKey, optionsModifierRE, cachedNow, p, getNow, isNativeOn, patchProp, REMOVAL, defineSSRCustomElement, BaseClass, VueElement, positionMap, newPositionMap, moveCbKey, enterCbKey2, decorate, TransitionGroupImpl, TransitionGroup, getModelAssigner, assignKey, vModelText, vModelCheckbox, vModelRadio, vModelSelect, vModelDynamic, systemModifiers, modifierGuards, withModifiers, keyNames, withKeys, rendererOptions, renderer, enabledHydration, render, hydrate, createApp, createSSRApp, ssrDirectiveInitialized, initDirectivesForSSR;
   var init_runtime_dom_esm_bundler = __esm({
-    "node_modules/@vue/runtime-dom/dist/runtime-dom.esm-bundler.js"() {
+    "../../../node_modules/@vue/runtime-dom/dist/runtime-dom.esm-bundler.js"() {
       init_runtime_core_esm_bundler();
       init_runtime_core_esm_bundler();
       init_shared_esm_bundler();
@@ -12738,7 +12738,7 @@ Expected function or array of functions, received type ${typeof value}.`
     }
   });
 
-  // node_modules/@vue/compiler-core/dist/compiler-core.esm-bundler.js
+  // ../../../node_modules/@vue/compiler-core/dist/compiler-core.esm-bundler.js
   function registerRuntimeHelpers(helpers) {
     Object.getOwnPropertySymbols(helpers).forEach((s) => {
       helperNameMap[s] = helpers[s];
@@ -15925,7 +15925,7 @@ Expected function or array of functions, received type ${typeof value}.`
   }
   var FRAGMENT, TELEPORT, SUSPENSE, KEEP_ALIVE, BASE_TRANSITION, OPEN_BLOCK, CREATE_BLOCK, CREATE_ELEMENT_BLOCK, CREATE_VNODE, CREATE_ELEMENT_VNODE, CREATE_COMMENT, CREATE_TEXT, CREATE_STATIC, RESOLVE_COMPONENT, RESOLVE_DYNAMIC_COMPONENT, RESOLVE_DIRECTIVE, RESOLVE_FILTER, WITH_DIRECTIVES, RENDER_LIST, RENDER_SLOT, CREATE_SLOTS, TO_DISPLAY_STRING, MERGE_PROPS, NORMALIZE_CLASS, NORMALIZE_STYLE, NORMALIZE_PROPS, GUARD_REACTIVE_PROPS, TO_HANDLERS, CAMELIZE, CAPITALIZE, TO_HANDLER_KEY, SET_BLOCK_TRACKING, PUSH_SCOPE_ID, POP_SCOPE_ID, WITH_CTX, UNREF, IS_REF, WITH_MEMO, IS_MEMO_SAME, helperNameMap, locStub, defaultDelimitersOpen, defaultDelimitersClose, Sequences, Tokenizer, deprecationData, errorMessages, isStaticExp, nonIdentifierRE, isSimpleIdentifier, validFirstIdentCharRE, validIdentCharRE, whitespaceRE, getExpSource, isMemberExpressionBrowser, isMemberExpression, fnExpRE, isFnExpressionBrowser, isFnExpression, propsHelperSet, forAliasRE, defaultParserOptions, currentOptions, currentRoot, currentInput, currentOpenTag, currentProp, currentAttrValue, currentAttrStartIndex, currentAttrEndIndex, inPre, inVPre, currentVPreBoundary, stack2, tokenizer, forIteratorRE, stripParensRE, specialTemplateDir, windowsNewlineRE, allowHoistedHelperSet, PURE_ANNOTATION, aliasHelper, prohibitedKeywordRE, stripStringRE, transformExpression, transformIf, transformBind, transformBindShorthand, injectPrefix, transformFor, defaultFallback, trackSlotScopes, buildClientSlotFn, directiveImportMap, transformElement, transformSlotOutlet, transformOn, transformText, seen$1, transformOnce, transformModel, validDivisionCharRE, transformFilter, seen, transformMemo, noopDirectiveTransform;
   var init_compiler_core_esm_bundler = __esm({
-    "node_modules/@vue/compiler-core/dist/compiler-core.esm-bundler.js"() {
+    "../../../node_modules/@vue/compiler-core/dist/compiler-core.esm-bundler.js"() {
       init_shared_esm_bundler();
       FRAGMENT = Symbol(true ? `Fragment` : ``);
       TELEPORT = Symbol(true ? `Teleport` : ``);
@@ -18040,7 +18040,7 @@ Use a v-bind binding combined with a v-on listener that emits update:x event ins
     }
   });
 
-  // node_modules/@vue/compiler-dom/dist/compiler-dom.esm-bundler.js
+  // ../../../node_modules/@vue/compiler-dom/dist/compiler-dom.esm-bundler.js
   function decodeHtmlBrowser(raw, asAttr = false) {
     if (!decoder) {
       decoder = document.createElement("div");
@@ -18108,7 +18108,7 @@ Use a v-bind binding combined with a v-on listener that emits update:x event ins
   }
   var V_MODEL_RADIO, V_MODEL_CHECKBOX, V_MODEL_TEXT, V_MODEL_SELECT, V_MODEL_DYNAMIC, V_ON_WITH_MODIFIERS, V_ON_WITH_KEYS, V_SHOW, TRANSITION2, TRANSITION_GROUP, decoder, parserOptions, transformStyle, parseInlineCSS, DOMErrorMessages, transformVHtml, transformVText, transformModel2, isEventOptionModifier, isNonKeyModifier, maybeKeyModifier, isKeyboardEvent, resolveModifiers, transformClick, transformOn2, transformShow, transformTransition, ignoreSideEffectTags, headings, emptySet, onlyValidChildren, onlyValidParents, knownInvalidChildren, knownInvalidParents, validateHtmlNesting, DOMNodeTransforms, DOMDirectiveTransforms;
   var init_compiler_dom_esm_bundler = __esm({
-    "node_modules/@vue/compiler-dom/dist/compiler-dom.esm-bundler.js"() {
+    "../../../node_modules/@vue/compiler-dom/dist/compiler-dom.esm-bundler.js"() {
       init_compiler_core_esm_bundler();
       init_compiler_core_esm_bundler();
       init_shared_esm_bundler();
@@ -18685,7 +18685,7 @@ Use a v-bind binding combined with a v-on listener that emits update:x event ins
     }
   });
 
-  // node_modules/vue/dist/vue.esm-bundler.js
+  // ../../../node_modules/vue/dist/vue.esm-bundler.js
   function initDev() {
     {
       initCustomFormatter();
@@ -18740,7 +18740,7 @@ ${codeFrame}` : message);
   }
   var compileCache;
   var init_vue_esm_bundler = __esm({
-    "node_modules/vue/dist/vue.esm-bundler.js"() {
+    "../../../node_modules/vue/dist/vue.esm-bundler.js"() {
       init_runtime_dom_esm_bundler();
       init_runtime_dom_esm_bundler();
       init_runtime_dom_esm_bundler();
@@ -25866,7 +25866,7 @@ ${codeFrame}` : message);
   init_api();
   init_vue_esm_bundler();
 
-  // node_modules/tabulator-tables/dist/js/tabulator_esm.mjs
+  // ../../../node_modules/tabulator-tables/dist/js/tabulator_esm.mjs
   var CoreFeature = class {
     constructor(table) {
       this.table = table;
@@ -48227,7 +48227,7 @@ ${codeFrame}` : message);
           <div v-if="notice && !todayMode" class="preview-notice" role="status">\u26A0 {{ notice }}</div>
           <div v-if="error && activeReportModel" class="preview-notice" role="alert">\u26A0 {{ error }}</div>
           <div v-if="loading" class="report-preview-loading"><strong>\u6B63\u5728\u751F\u6210\u6240\u89C1\u5373\u6240\u5F97\u9884\u89C8\u2026</strong><span>\u6570\u636E\u4E0D\u4F1A\u79BB\u5F00\u672C\u673A</span></div>
-          <div v-else-if="error && !activeReportModel" class="preview-error"><strong>\u6682\u65F6\u65E0\u6CD5\u663E\u793A\u9884\u89C8</strong><span>{{ error }}</span><button type="button" @click="loadPreview">\u91CD\u65B0\u8BFB\u53D6</button></div>
+          <div v-else-if="error && !activeReportModel" class="preview-error"><strong>\u6682\u65F6\u65E0\u6CD5\u663E\u793A\u9884\u89C8</strong><span>{{ error }}</span><button type="button" @click="loadPreview()">\u91CD\u65B0\u8BFB\u53D6</button></div>
           <div v-else-if="!activeReportModel" class="preview-error"><strong>\u8BF7\u9009\u62E9\u5DF2\u6709\u8BA2\u5355\u7684\u4E1A\u52A1\u65E5</strong><span>\u5BFC\u5165\u8BA2\u5355\u540E\u5373\u53EF\u9884\u89C8\u3002</span></div>
           <ReportSheet v-else-if="payload?.printable_sheets" ref="reportSheet" :sheets="payload.printable_sheets[activeReport]" :sheet-tabs="activeReport==='sales'" :editor="financialEditor" :apply-legacy="applySheetLegacy" :legacy-row-action="changeSheetTankRow" :legacy-changes="changes" :read-only="readOnly" :busy="busy || formalActionPending || financialEditor?.actionBusy" />
           <template v-else>

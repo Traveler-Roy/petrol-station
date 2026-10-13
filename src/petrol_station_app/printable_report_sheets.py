@@ -285,7 +285,9 @@ def serialize(ws):
         for x in range(1,width+1):
             if (y,x) in covered:continue
             c=ws.cell(y,x);value=c.value
-            if isinstance(value,(date,datetime)):value=value.strftime('%Y年%m月%d日')
+            if isinstance(value,(date,datetime)):
+                # Do not pass Chinese literals through the Windows locale codec.
+                value=f'{value.year:04d}年{value.month:02d}月{value.day:02d}日'
             if isinstance(value,Decimal):value=format(value,'f')
             span=merged.get((y,x),(1,1));descriptor=getattr(ws,'_report_cells',{}).get(c.coordinate,{})
             display='' if value is None else str(value)
