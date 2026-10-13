@@ -801,6 +801,15 @@
       "status": "Win7 candidate; targeted Win11 x86 checks passed; actual Win7 pending",
       "build_id": "win7-x86-20261013-9343bd9",
       "installer_sha256": "433a7dcc9471024698500cfa9a32fa594fe1186fa90eded9146172c25ef23012"
+    },
+    {
+      "version": "3.0.0-r3-test.30",
+      "original_snapshot_commit": "023433e29f86dfd8085e80fee9373a1b708a93e9",
+      "source_manifest_sha256": "4f8889050908744aef5ed5877e9f4fd3544d6c472281ba0728ac56e239c96b57",
+      "cloud_commit": "3041e380f46db3a45ff0661b746a8cc64648b8ba",
+      "status": "candidate; locale and targeted Win11 checks passed; actual Win7 retest pending",
+      "build_id": "win7-x86-20261013-023433e",
+      "installer_sha256": "1df2b4f327e23739ce1d1f84c3c66a7d5ea30f65983a8b0d3f1aeb6209319599"
     }
   ],
   "installation_records": [
@@ -841,5 +850,5 @@
       "note": "Superseded by test.13; preliminary installer inherited old naming, excluded from delivery."
     }
   ],
-  "latest_registered_candidate": "3.0.0-r3-test.29"
+  "latest_registered_candidate": "3.0.0-r3-test.30"
 }
