@@ -792,6 +792,15 @@
         "retains_post_upgrade_data": "Synthetic business rows and uploaded/report files compared unchanged",
         "real_database_compatibility": "not verified; complete current data/program backups required before any real deployment; no silent old-data restore"
       }
+    },
+    {
+      "version": "3.0.0-r3-test.29",
+      "original_snapshot_commit": "9343bd968b0eb1af4e0b54ceb1dd50e99766a7f2",
+      "source_manifest_sha256": "02cf8ecb6a351d1d1931119de92065bee964e67a68120f19ff91f82aa2ff5e65",
+      "cloud_commit": "e581193de3875f462bb8309d2487bcb2f0488aa4",
+      "status": "Win7 candidate; targeted Win11 x86 checks passed; actual Win7 pending",
+      "build_id": "win7-x86-20261013-9343bd9",
+      "installer_sha256": "433a7dcc9471024698500cfa9a32fa594fe1186fa90eded9146172c25ef23012"
     }
   ],
   "installation_records": [
@@ -832,5 +841,5 @@
       "note": "Superseded by test.13; preliminary installer inherited old naming, excluded from delivery."
     }
   ],
-  "latest_registered_candidate": "3.0.0-r3-test.13"
+  "latest_registered_candidate": "3.0.0-r3-test.29"
 }
