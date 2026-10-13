@@ -208,10 +208,35 @@ class FinancialFactRepository:
             ORDER BY d.business_date''', (station, cutoff))]
 
     def refunds(self, day_id):
-        return [dict(row) for row in self.connection.execute('''SELECT e.*, o.order_type AS original_order_type,
-            json_extract(o.payload_json,'$.订单号') AS original_order_no
+        rows = self.connection.execute('''SELECT e.*, o.order_type AS original_order_type,
+            o.payload_json AS original_order_payload
             FROM refund_events e LEFT JOIN order_records o ON o.id=e.original_order_record_id
-            WHERE e.business_day_id=? ORDER BY e.event_key''', (day_id,))]
+            WHERE e.business_day_id=? ORDER BY e.event_key''', (day_id,))
+        result = []
+        for row in rows:
+            record = dict(row)
+            payload = record.pop('original_order_payload')
+            # Python 3.8's Windows SQLite may be built without JSON1.
+            record['original_order_no'] = json.loads(payload).get('订单号') if payload else None
+            result.append(record)
+        return result
+
+    def recharge_order_ids(self, station, order_no):
+        """Resolve an exact recharge identity without requiring SQLite JSON1.
+
+        Two matches are sufficient to reject an ambiguous order number.
+        Keep station/type filtering in SQL and stream the candidate payloads.
+        """
+        matches = []
+        rows = self.connection.execute('''SELECT r.id,r.payload_json FROM order_records r
+            JOIN business_days d ON d.id=r.business_day_id
+            WHERE d.station_name=? AND r.order_type='recharge' ''', (station,))
+        for row in rows:
+            if json.loads(row['payload_json']).get('订单号') == order_no:
+                matches.append(row['id'])
+                if len(matches) == 2:
+                    break
+        return matches
 
     def refund(self, station, event_key):
         row = self.connection.execute('''SELECT r.*,d.business_date FROM refund_events r

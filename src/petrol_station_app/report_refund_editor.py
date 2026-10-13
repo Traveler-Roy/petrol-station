@@ -28,11 +28,10 @@ def prepare_rows(service, repo, station, day, drafts):
                 raise FinancialValidationError('充值卡退款必须关联原充值订单。')
             value['original_order_record_id'] = original['id']
         elif order_no:
-            matches = list(repo.connection.execute('''SELECT r.id FROM order_records r JOIN business_days d ON d.id=r.business_day_id
-                WHERE d.station_name=? AND r.order_type='recharge' AND json_extract(r.payload_json,'$.订单号')=?''', (station, order_no)))
+            matches = repo.recharge_order_ids(station, order_no)
             if len(matches) != 1:
                 raise FinancialValidationError('原充值订单号未找到或有重复，请核对退款明细中的原订单号。')
-            value['original_order_record_id'] = matches[0]['id']
+            value['original_order_record_id'] = matches[0]
         else:
             value['original_order_record_id'] = None
         value['source'] = str(value.get('source') or '').strip() or '报表退款补录'
