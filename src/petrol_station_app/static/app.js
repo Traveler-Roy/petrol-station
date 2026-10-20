@@ -25853,6 +25853,20 @@ ${codeFrame}` : message);
     }
   });
 
+  // frontend/desktop-session.js
+  function startDesktopSession() {
+    let connection;
+    const connect = () => {
+      if (!connection) connection = new EventSource("/api/desktop/session");
+    };
+    window.addEventListener("pagehide", () => {
+      connection == null ? void 0 : connection.close();
+      connection = null;
+    });
+    window.addEventListener("pageshow", connect);
+    connect();
+  }
+
   // frontend/component-host.js
   init_history_protection();
   init_navigation();
@@ -52343,6 +52357,7 @@ ${codeFrame}` : message);
   }
 
   // frontend/main.js
+  startDesktopSession();
   startApplication();
   Promise.resolve().then(() => init_page_entry());
 })();

@@ -17,6 +17,7 @@ from .routers import analytics, business_days, customers, imports, reports, syst
 from .routers import refund_evidence
 from .routers.context import bind_request_station, reset_request_station
 from .static_assets import VersionedStaticFiles
+from .desktop_session import router as desktop_router
 
 
 @asynccontextmanager
@@ -46,6 +47,7 @@ async def bind_station_scope(request: Request, call_next):
 # Keep the pre-refactor registration order: several fixed and parameterized
 # paths share prefixes, and static assets must remain last.
 app.include_router(system.router)
+app.include_router(desktop_router)
 app.include_router(imports.router)
 app.include_router(business_days.overview_router)
 app.include_router(imports.history_router)
