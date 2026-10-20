@@ -37,6 +37,10 @@
     "original_snapshot_commit": "504bd1e4c5352483923aae6f0b4798cb3c3dd259",
     "cloud_code_commit": "c514bd273a89d946d350ff9413313b9d7675e36e",
     "tag": "v3.0.0-r3-test.31",
-    "remote_refs_verified": false
-  }
+    "remote_refs_verified": true,
+    "verified_main": "d4f59642759e052ae4c92235e17d1e6f9933900a",
+    "verified_tag": "c514bd273a89d946d350ff9413313b9d7675e36e"
+  },
+  "desktop_delivery": "runtime/report-fixes-test31-20261020/desktop-delivery.json",
+  "desktop_files_verified": true
 }

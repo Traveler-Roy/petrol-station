@@ -903,6 +903,9 @@
     "installer_sha256": {
       "x64": "25c85f87442268177e6f68c8a948e2c563fabebee70ac431475806d33762d20f",
       "win7": "1c9bdd4a7dfe37cbb35d86e2f8c846fa5ee69f2e2899a139589e1d600cce70be"
-    }
+    },
+    "remote_refs_verified": true,
+    "verified_main": "d4f59642759e052ae4c92235e17d1e6f9933900a",
+    "verified_tag": "c514bd273a89d946d350ff9413313b9d7675e36e"
   }
 }
