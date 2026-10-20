@@ -64,8 +64,8 @@ def test_confirmed_facts_persist_as_text_revision_and_raw_orders_unchanged(stati
     assert ready['financial_inputs_complete']
     assert ready['can_generate']
     assert ready['source_revision']>before['source_revision']
-    assert ready['financial_rule_version']=='pump-settlement-v2'
-    assert ready['generated_financial_rule_version']=='pump-settlement-v2'
+    assert ready['financial_rule_version']=='pump-settlement-v3-paid-orders'
+    assert ready['generated_financial_rule_version']=='pump-settlement-v3-paid-orders'
     with database.connect() as connection:
         assert migrations.schema_version(connection)==migrations.CURRENT_SCHEMA_VERSION
         assert connection.execute('SELECT COUNT(*) FROM order_records').fetchone()[0]==2
@@ -206,7 +206,7 @@ def test_three_reference_workbooks_and_preview_share_confirmed_snapshot_and_keep
     service.save(station,'2026-09-30',value,0,'隔离逐项复算')
     preview=BusinessDayApplicationService().report_preview(station,'2026-09-30')['financial_snapshot']
     generated=ReportApplicationService().generate(station,'2026-09-30','preview',{},None)
-    assert generated['financial_rule_version']=='pump-settlement-v2'
+    assert generated['financial_rule_version']=='pump-settlement-v3-paid-orders'
     assert len(generated['files'])==3
     for item in generated['files']:
         workbook=load_workbook(Path(item['path']))
@@ -223,7 +223,7 @@ def test_three_reference_workbooks_and_preview_share_confirmed_snapshot_and_keep
                 assert Decimal(str(actual))==Decimal(expected)
         assert sheet['B4'].value=='10000.000000000001'  # Beyond Excel's 15-digit numeric precision.
         assert any(cell.value=='复核签字：' for row in sheet for cell in row)
-        assert 'pump-settlement-v2' in workbook.properties.subject
+        assert 'pump-settlement-v3-paid-orders' in workbook.properties.subject
     ready=service.readiness(station,'2026-09-30')
     response=TestClient(app).post('/api/reports/generate',headers={'X-Station':quote(station,safe='')},json={'business_date':'2026-09-30','mode':'formal','expected_source_revision':ready['source_revision']})
     assert response.status_code==200, response.text
@@ -421,7 +421,7 @@ def test_raw_shift_confirmation_is_part_of_every_readiness_entry(station, monkey
     from petrol_station_app.shift_report_import_service import ShiftReportImportService
     from petrol_station_app.shift_report_parser import load_shift_report
     from petrol_station_app import financial_fact_service
-    monkeypatch.setattr(financial_fact_service,'GENERATED_FINANCIAL_RULE_VERSION','pump-settlement-v2')
+    monkeypatch.setattr(financial_fact_service,'GENERATED_FINANCIAL_RULE_VERSION','pump-settlement-v3-paid-orders')
     service=FinancialFactService()
     fixture=Path(__file__).parent/'fixtures/shift_report_2026-06-25.xlsx'
     shifts=ShiftReportImportService()
@@ -446,7 +446,7 @@ def test_v2_formal_export_uses_confirmed_facts_without_legacy_order_fallback(sta
     from petrol_station_app import report_batch_repository, report_batch_query_service, paths
     from openpyxl import load_workbook
     # Verify the real source switch; no version monkeypatch can mask a missing activation.
-    assert financial_rules.GENERATED_FINANCIAL_RULE_VERSION == 'pump-settlement-v2'
+    assert financial_rules.GENERATED_FINANCIAL_RULE_VERSION == 'pump-settlement-v3-paid-orders'
     service=FinancialFactService();service.save(station,'2026-09-30',data(),0,'合成独立泵码与财务确认')
     client=TestClient(app);headers={'X-Station':quote(station,safe='')}
     ready=client.get('/api/business-days/2026-09-30/report-readiness',headers=headers).json()
@@ -454,13 +454,13 @@ def test_v2_formal_export_uses_confirmed_facts_without_legacy_order_fallback(sta
     response=client.post('/api/reports/generate',headers=headers,json={'business_date':'2026-09-30',
         'mode':'formal','expected_source_revision':ready['source_revision']})
     assert response.status_code==200,response.text
-    assert response.json()['financial_rule_version']=='pump-settlement-v2'
+    assert response.json()['financial_rule_version']=='pump-settlement-v3-paid-orders'
     exported=list(paths.reports_dir().rglob('*.xlsx'));assert len(exported)==3
     for path in exported:
         book=load_workbook(path,data_only=True)
         financial_sheet = book['确认交接班结算'] if book.worksheets[0].title == '油交接班表' else book['销售快报' if book.worksheets[0].title == '销售日报' else '收款明细']
         assert '确认事实·正式' in financial_sheet['A1'].value
-        assert 'pump-settlement-v2' in book.properties.subject
+        assert 'pump-settlement-v3-paid-orders' in book.properties.subject
         book.close()
 
 

@@ -1,8 +1,16 @@
 import sqlite3
+from datetime import date
 
 import pytest
 
-from petrol_station_app.shift_workflow_service import ShiftWorkflowService
+from petrol_station_app.shift_workflow_service import ShiftWorkflowService, SHIFT_OBJECT_KEY
+
+
+@pytest.fixture(autouse=True)
+def fixed_business_day(monkeypatch):
+    from petrol_station_app.business_date_policy import BusinessDatePolicy
+    monkeypatch.setattr(BusinessDatePolicy, "__init__", lambda self, today=None:
+                        setattr(self, "today", today or (lambda: date(2026, 9, 15))))
 
 
 def _create_schema(database):
@@ -132,3 +140,30 @@ def test_shift_draft_rolls_back_when_audit_logging_fails(tmp_path):
     ]
     connection.close()
     assert counts == [0, 0, 0, 0, 0, 0]
+
+
+@pytest.mark.parametrize("tank_no", [None, "", " ", "abc", 0, -1, 1.5, True, "NaN", "Infinity", 2**63])
+def test_invalid_tank_identity_keeps_existing_draft_and_revision(tmp_path, tank_no):
+    database = tmp_path / "shift-workflow.db"
+    _create_schema(database)
+    service = _service(database)
+    original = service.save_draft("2026-09-15", {
+        "gun_rows": [{"gun_no": 1, "oil": "92#", "start_meter": 100, "end_meter": 120}],
+        "tank_rows": [{"tank_no": 1, "oil": "92#", "closing_liters": 80}],
+    }, "站点甲", 0)
+    with pytest.raises(ValueError, match="第 2 行实体油罐编号需填写正整数"):
+        service.save_draft("2026-09-15", {
+            "gun_rows": [{"gun_no": 1, "oil": "92#", "end_meter": 130}],
+            "tank_rows": [original["tank_rows"][0], {"tank_no": tank_no, "oil": "92#", "closing_liters": 15}],
+        }, "站点甲", original["revision"], reason="新增行尚未完成")
+    restored = service.shift_queries.for_business_day("2026-09-15", "站点甲", SHIFT_OBJECT_KEY)
+    assert restored["revision"] == original["revision"]
+    # Read using the service's public write path as well, with the original CAS
+    # token: the rejected draft must not have consumed a revision.
+    saved = service.save_draft("2026-09-15", {
+        "tank_rows": [original["tank_rows"][0], {"tank_no": 2, "oil": "92#", "closing_liters": 15}],
+    }, "站点甲", original["revision"], reason="补全编号后重试")
+    assert restored["gun_rows"] == original["gun_rows"]
+    assert restored["tank_rows"] == original["tank_rows"]
+    assert saved["revision"] == original["revision"] + 1
+    assert [row["tank_no"] for row in saved["tank_rows"]] == [1, 2]

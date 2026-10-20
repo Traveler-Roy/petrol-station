@@ -46,7 +46,7 @@ window.workbench.loadPreview('2026-09-30');
         browser=pw.chromium.launch(executable_path=chromium_executable(pw),headless=True,args=['--no-sandbox'])
         page=browser.new_page(viewport={'width':1440,'height':1000})
         page.set_default_timeout(10000)
-        errors=[];failed=[]
+        errors=[];failed=[];writes=[]
         page.on('pageerror',lambda error:errors.append(str(error)))
         page.on('dialog',lambda dialog:dialog.accept())
         def route_request(route):
@@ -55,6 +55,7 @@ window.workbench.loadPreview('2026-09-30');
             if path=='/':return route.fulfill(body=html,content_type='text/html')
             if path=='/browser.js':return route.fulfill(body=bundle.read_text(),content_type='text/javascript')
             response=client.request(request.method,path,headers=request.headers,content=request.post_data_buffer)
+            if request.method=='PUT':writes.append((path,response.status_code))
             if response.status_code>=400:failed.append((path,response.status_code,response.text))
             route.fulfill(status=response.status_code,body=response.content,headers=dict(response.headers))
         page.route('**/*',route_request)
@@ -88,12 +89,20 @@ window.workbench.loadPreview('2026-09-30');
         assert page.locator('.report-paper-table tr').count()==initial_rows
         page.get_by_role('button',name='新增油品单价行',exact=True).nth(0).click();count(19,5)
         page.get_by_role('button',name='新增实体罐',exact=True).nth(0).click();count(19,6)
+        edit_tank('tank.1.closing_liters','123')
+        before_writes=len(writes)
+        page.get_by_role('button',name='保存修改',exact=True).click();ready()
+        expect(page.get_by_text('第 2 行实体油罐编号需填写正整数',exact=False)).to_be_visible()
+        assert len(writes)==before_writes
+        assert page.evaluate('window.workbench.hasUnsaved')
+        assert page.evaluate('window.workbench.tankRows[1].closing_liters')==123
         edit_tank('tank.1.tank_no','9');edit_tank('tank.2.closing_liters','222')
         page.get_by_role('button',name='保存修改',exact=True).click()
         page.wait_for_function('!window.workbench.hasUnsaved && !window.workbench.busy');count(19,6)
         page.reload();page.wait_for_function('window.workbench?.financialEditor?.baseline')
         page.get_by_role('tab',name='油交接班表').click();count(19,6)
         assert page.locator('td[data-cell-target*=\'"field":"tank.1.tank_no"\']').inner_text()=='9'
+        assert Decimal(page.locator('td[data-cell-target*=\'"field":"tank.1.closing_liters"\']').inner_text())==123
         assert Decimal(page.locator('td[data-cell-target*=\'"field":"tank.2.closing_liters"\']').inner_text())==222
         page.screenshot(path=str(tmp_path/'dynamic-expanded.png'),full_page=True)
         with page.expect_download() as download:

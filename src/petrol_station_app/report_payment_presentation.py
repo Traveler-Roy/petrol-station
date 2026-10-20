@@ -5,6 +5,9 @@ from .confirmed_report_models import cell, metric, visible_sum, difference
 def apply_customer_payment(model, view):
     data=view.get('data') or {}
     table=model['customer_block'];rows=table['rows'];headers=table['headers']
+    rows[0][headers.index('应收金额')]=cell(
+        (view.get('order_report_reference') or {}).get('fuel_paid_amount'),
+        format='money', source='同站点、同业务日，订单状态为已支付的油品订单实付金额合计')
     received=headers.index('实收金额')
     bonus=metric(view,'recharge_bonus')
     if bonus['value'] is None:
@@ -32,3 +35,4 @@ def apply_customer_payment(model, view):
         else:summed.append(visible_sum([row[col] for row in rows],source='本列油品、充值及非油品合计；空白不作为已确认零值'))
     table['total_row']=summed
     model['notes'].append('按用户确认：班结表充值应收/实收默认含本金与赠金，列合计包含三类业务；赠金仍不计资金净流入。充值、非油品应收可原格修订；油品应收及合计自动计算。')
+    model['notes'].append('班结表油品应收取已支付油品订单实付合计；销售数量仍取交接班净销量，两者来源分别标注。')

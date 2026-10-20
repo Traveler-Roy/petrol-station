@@ -269,8 +269,7 @@ def _history_price_tier_volumes(history_rows: list[dict[str, Any]], current_date
     for row in history_rows:
         date = row["business_date"]
         if date >= current_date: continue
-        status, cancel = str(row.get("order_status") or ""), str(row.get("cancel_status") or "")
-        if status and cancel and (status, cancel) != ("已支付", "已消单"): continue
+        if str(row.get("order_status") or "").strip() != "已支付": continue
         volume, price = number(row.get("volume")), number(row.get("tier_price"))
         if volume <= 0 or price <= 0: continue
         key = (date, normalize_oil_name(str(row.get("oil") or "")), round(price, 2)); values[key] = values.get(key, 0) + volume; dates.add(date)

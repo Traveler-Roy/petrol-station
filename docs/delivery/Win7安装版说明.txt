@@ -1,8 +1,8 @@
 加油站经营数据系统 — Windows 7 安装版
-版本：3.0.0-r3-test.31（交接班动态行、收款表简化及编辑滚动修复）
+版本：3.0.0-r3-test.32（交接班动态行、收款表简化及编辑滚动修复）
 
 安装
-运行 PetrolStationApp-Win7-Setup-3.0.0-r3-test.31.exe，按提示完成安装，再打开桌面带“Win7”的快捷方式。
+运行 PetrolStationApp-Win7-Setup-3.0.0-r3-test.32.exe，按提示完成安装，再打开桌面带“Win7”的快捷方式。
 这是独立的 32 位安装版，面向 Windows 7 SP1 的 32 位和 64 位系统；不需要安装 Python。
 不要使用名称中没有 Win7 的 x64 安装包。不要单独复制安装目录里的程序 EXE，运行库需要随程序保留。
 默认安装位置：%LOCALAPPDATA%\Programs\PetrolStationApp-Win7。

@@ -1,0 +1,75 @@
+{
+  "stage": "paid-order-basis-20261020",
+  "date": "2026-10-20",
+  "status": "源码阶段已核验并归档，未构建安装包、未安装；非可用版本基准",
+  "source_commit": "abc7c2f00e2381645eba4b5c2e7cfcd8d415cbd8",
+  "source_tag": "source/paid-order-basis-20261020",
+  "parent_source_commit": "1eb5b0b3b0da5fc412f06370abe3719d33d86d30",
+  "source_repository": "runtime/paid-order-basis-20261020/source",
+  "source_manifest": "runtime/paid-order-basis-20261020/source-manifest.json",
+  "source_bundle": "runtime/paid-order-basis-20261020/paid-order-source.bundle",
+  "source_bundle_sha256": "2ee86326992a8cf9c499a3f50f16283b3380bfe64d4fd59cf497ab4ea17b96fc",
+  "restore_verification": "runtime/paid-order-basis-20261020/bundle-verification.log",
+  "task_patch": "runtime/paid-order-basis-20261020/task.patch",
+  "changed_files": [
+    "src/petrol_station_app/order_status.py",
+    "src/petrol_station_app/source_payment_channels.py",
+    "src/petrol_station_app/report_import_reference.py",
+    "src/petrol_station_app/report_payment_presentation.py",
+    "src/petrol_station_app/analytics.py",
+    "src/petrol_station_app/financial_rules.py",
+    "src/petrol_station_app/analytics_cache.py",
+    "src/petrol_station_app/customer_metrics_service.py",
+    "src/petrol_station_app/report_calculations.py",
+    "frontend/controllers/shell.js",
+    "frontend/controllers/today.js",
+    "frontend/report-preview.js",
+    "docs/现行规则与验收基线.md",
+    "tests/test_order_status_effective.py",
+    "tests/test_financial_rule_version.py",
+    "tests/test_payment_paid_order_basis.py",
+    "tests/test_financial_fact_service.py",
+    "tests/test_payment_preview_browser.py",
+    "tests/test_customer_metrics_service.py",
+    "src/petrol_station_app/static/app.js",
+    "src/petrol_station_app/static/index.html"
+  ],
+  "changes": [
+    "班结表油品应收取同站同业务日已支付油品订单实付合计，独立于人工价档及渠道映射；预览、导出、差额、合计共享新值",
+    "成功油品和充值订单仅按已支付统计，消单状态不额外排除；缺失状态和退款等排除，原始记录与退款证据保留",
+    "销售数量来源保留交接班净量，未改为订单升数",
+    "更新报表规则版本及分析/客户指标缓存规则，旧报表保留并标记需重新生成"
+  ],
+  "database_schema": 17,
+  "financial_rule_version": "pump-settlement-v3-paid-orders",
+  "previous_financial_rule_version": "pump-settlement-v2",
+  "schema_change": "none",
+  "verification": {
+    "targeted": "36 passed: status matrix, payment preview/export basis, invalid/zero/missing values, station/day isolation, original layout, import reference and rule identity",
+    "regression": "30 passed including browser save/reload/export, channels, report calculations, customer export and refund evidence; 1 pre-existing obsolete Excel comment assertion fails",
+    "cache_and_assets": "7 passed, including persisted old-rule customer cache rebuild without raw order changes",
+    "frontend": "51 passed; 1 pre-existing formal-readiness assertion fails",
+    "customer_copy": "517 paid orders; preview/export C4=104963.99, B4=16116.56, C8=168235.69, Q4=-0.52; raw records and saved manual facts unchanged",
+    "build": "frontend build passed",
+    "restore": "387 file hashes matched"
+  },
+  "known_failures": [
+    {
+      "test": "test_saved_partial_preview_matches_download_with_customer_recharge_total",
+      "cause": "expects Excel comment removed by earlier customer-only export; same failure reproduced on parent checkpoint",
+      "parent_evidence": "runtime/paid-order-basis-20261020/parent-running-totals.log"
+    },
+    {
+      "test": "formal action cannot start while readiness is absent or blocked",
+      "cause": "pre-existing frontend formal-readiness assertion; unchanged from parent stage"
+    }
+  ],
+  "evidence_directory": "runtime/paid-order-basis-20261020",
+  "limitations": [
+    "Desktop installer files remain test.31 and do not contain this change or prior tank-save fix",
+    "No actual installation or real business data updated",
+    "No Windows/Win7 package validation claimed",
+    "No accepted usable baseline or rollback rehearsal",
+    "Source-only checkpoint, no cloud backup claimed; customer evidence remains local"
+  ]
+}

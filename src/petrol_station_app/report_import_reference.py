@@ -4,7 +4,7 @@ from copy import deepcopy
 from decimal import Decimal, InvalidOperation, localcontext
 from .analytics import normalize_oil_name
 from .sales_channel_bindings import order_binding_key, SalesChannelBindings
-from .settlement_calculator import calculate_settlement
+from .settlement_calculator import calculate_settlement, money
 from .source_payment_channels import effective_order, named_channel
 
 
@@ -28,6 +28,8 @@ def imported_reference(repo, day_id, channels):
     volumes, receivables, tiers, receipts, invalid = {}, {}, {}, {}, set()
     receipt_ids = set()
     bonus_values = []
+    fuel_paid_values = []
+    has_fuel_source = any(record['order_type'] == 'fuel' for record in records)
     store_due = []
     with localcontext() as ctx:
         ctx.prec = 50
@@ -36,6 +38,9 @@ def imported_reference(repo, day_id, channels):
             if not effective_order(kind, order):
                 continue
             if kind == 'fuel':
+                # Independent of price tiers, manual receipts and channel
+                # mapping: this is the customer's order-based receivable.
+                fuel_paid_values.append(number(order.get('实付金额')))
                 oil = normalize_oil_name(order.get('油号'))
                 quantity, due, price = number(order.get('油量(升)')), number(order.get('应付金额')), number(order.get('挂牌价(元/升)'))
                 if quantity is not None: volumes[oil] = volumes.get(oil, Decimal(0)) + quantity
@@ -139,7 +144,11 @@ def imported_reference(repo, day_id, channels):
             with localcontext() as context:
                 context.prec=50
                 tier['net_liters']=str(gross-returned) if gross is not None and returned is not None and gross>=returned else None
-    return data, {'non_oil_receivable':str(sum(store_due,Decimal(0))) if store_due and all(v is not None for v in store_due) else None, 'volumes':{oil:str(value) for oil,value in volumes.items() if ('volume',oil) not in invalid},
+    with localcontext() as context:
+        context.prec = 50
+        fuel_paid_amount = money(sum(fuel_paid_values, Decimal(0))) if has_fuel_source and all(v is not None for v in fuel_paid_values) else None
+    return data, {'fuel_paid_amount':fuel_paid_amount, 'paid_fuel_order_count':len(fuel_paid_values),
+                  'non_oil_receivable':str(sum(store_due,Decimal(0))) if store_due and all(v is not None for v in store_due) else None, 'volumes':{oil:str(value) for oil,value in volumes.items() if ('volume',oil) not in invalid},
                   'receivable':str(sum(receivables.values(),Decimal(0))) if receivables and not any(k[0]=='due' for k in invalid) else None}
 
 

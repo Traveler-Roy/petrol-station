@@ -23,7 +23,7 @@ def test_new_batches_have_explicit_implemented_rule_identity(archived):
     _, report = archived
     history = ReportBatchQueryService().history("测试站")
     assert history[0]["financial_rule_version"] == GENERATED_FINANCIAL_RULE_VERSION
-    assert history[0]["financial_rule_label"] == "pump-settlement-v2"
+    assert history[0]["financial_rule_label"] == GENERATED_FINANCIAL_RULE_VERSION
     assert ReportBatchQueryService().registered_report_file(report.name, "测试站") == report
 
 
@@ -84,4 +84,16 @@ def test_orders_v1_archives_keep_label_and_file_but_cannot_be_downloaded_as_v2(a
     with pytest.raises(ValueError, match='旧财务口径'):
         query.registered_report_file(report.name, '测试站')
     assert query.resolve_registered_file(report, '测试站') is None
+    assert report.read_bytes() == b'legacy report content'
+
+
+def test_old_pump_amount_reports_are_preserved_but_need_regeneration(archived):
+    batch_id, report = archived
+    with database.connect() as connection:
+        connection.execute("UPDATE report_batches SET financial_rule_version='pump-settlement-v2' WHERE id=?", (batch_id,))
+    query = ReportBatchQueryService()
+    old = query.history('测试站')[0]
+    assert old['financial_rule_stale'] and old['needs_regeneration']
+    with pytest.raises(ValueError, match='旧财务口径'):
+        query.registered_report_file(report.name, '测试站')
     assert report.read_bytes() == b'legacy report content'

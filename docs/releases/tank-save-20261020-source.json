@@ -1,0 +1,49 @@
+{
+  "stage": "tank-save-20261020",
+  "date": "2026-10-20",
+  "status": "源码修复阶段，已核验及归档，尚未打包或安装；非可用版本基准",
+  "source_commit": "1eb5b0b3b0da5fc412f06370abe3719d33d86d30",
+  "source_tag": "source/tank-save-validated-20261020",
+  "parent_source_commit": "504bd1e4c5352483923aae6f0b4798cb3c3dd259",
+  "source_repository": "runtime/tank-save-20261020/source",
+  "source_manifest": "runtime/tank-save-20261020/source-manifest.json",
+  "source_bundle": "runtime/tank-save-20261020/tank-save-validated-source.bundle",
+  "source_bundle_sha256": "aafb86533fa254b41372bf4d6b6fa3dd323bcfd200e6dcf9faa492c778ea8727",
+  "restore_verification": "runtime/tank-save-20261020/bundle-verification.log",
+  "task_patch": "runtime/tank-save-20261020/task.patch",
+  "changed_files": [
+    "frontend/report-preview.js",
+    "src/petrol_station_app/shift_workflow_service.py",
+    "tests/test_shift_workflow_service.py",
+    "tests/test_report_preview_audit.mjs",
+    "tests/test_handover_dynamic_browser.py",
+    "src/petrol_station_app/static/app.js",
+    "src/petrol_station_app/static/index.html"
+  ],
+  "root_cause": "test.31 _normalized_tanks int(None) crashes on missing tank number; gun-only saves also submitted untouched tank rows; browser regression previously filled tank number before saving",
+  "changes": [
+    "在任何保存请求前验证已修改油罐区编号、品种与重复身份；保留未完成草稿并指出行号",
+    "油枪与油罐分开提交，仅提交实际修改的数据区",
+    "后端将空、非整数、非法及超出安全整数范围的罐号返回可读验证错误，事务回滚保持原值与修订号"
+  ],
+  "verification": {
+    "workflow_and_persistence": "18 passed",
+    "frontend_preview": "51 passed, 1 pre-existing formal readiness failure",
+    "sheet": "7 passed",
+    "browser": "1 passed; new incomplete tank blocks writes, corrected save/reload/export passes",
+    "customer_copy": "read-only SQLite backup; invalid save rejected with row number, original draft unchanged, corrected save/reload/3 report downloads pass",
+    "assets": "4 passed",
+    "bundle": "385 restored file hashes matched"
+  },
+  "evidence_directory": "runtime/tank-save-20261020",
+  "database_schema": 17,
+  "financial_rule_version": "pump-settlement-v2",
+  "schema_change": "none",
+  "limitations": [
+    "Desktop installer aliases remain test.31; this fix is not installed or packaged",
+    "No accepted usable baseline; no rollback exercise",
+    "Customer database copy and raw evidence are local only",
+    "Source checkpoint only, no cloud backup claimed"
+  ],
+  "archive_note": "Initial archive attempt lacked Git author identity; source/tank-save-20261020 and tank-save-source.bundle reference the unmodified parent. They are retained as incomplete attempt; only validated tag and bundle above contain the fix."
+}

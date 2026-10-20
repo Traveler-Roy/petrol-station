@@ -1,8 +1,7 @@
 """F03：有效油品订单状态过滤的单一语义。
 
-现行已确认规则：油品订单必须 `订单状态 == 已支付`；工作簿存在 `消单状态`
-列时还必须 `已消单`。缺消单列不得放行已取消/已退款订单。未知状态、部分
-退款、充值缺状态按 DEC-02 处理，不在本测试臆断。
+2026-10-20 用户规则：油品订单只按 `订单状态 == 已支付` 计为成功；
+消单状态不改变该判断，退款、未知及缺失状态均排除。
 """
 
 from __future__ import annotations
@@ -44,17 +43,16 @@ def _workbook(rows: list[dict]) -> OrderWorkbook:
     )
 
 
-def test_refund_snapshot_keeps_original_paid_consumption():
-    """已退款但有原支付凭证时保留消费；退款资金另按实际日计算。"""
+def test_refund_snapshot_is_excluded_even_with_original_payment_evidence():
     workbook = _workbook([
         _fuel_row("F-1", "已支付", None, volume=10.0, paid=70.0),
         _fuel_row("F-2", "已退款", None, volume=10.0, paid=90.0),
     ])
     summary = build_dashboard_summary(workbook)
-    assert summary.total_fuel_orders == 2
-    assert summary.total_volume_liters == 20.0
-    assert summary.fuel_paid_amount == 160.0
-    assert summary.excluded_fuel_orders == 0
+    assert summary.total_fuel_orders == 1
+    assert summary.total_volume_liters == 10.0
+    assert summary.fuel_paid_amount == 70.0
+    assert summary.excluded_fuel_orders == 1
 
 
 @pytest.mark.parametrize(
@@ -62,14 +60,18 @@ def test_refund_snapshot_keeps_original_paid_consumption():
     [
         ("已支付", None, True),
         ("已取消", None, False),
-        ("已退款", None, True),
-        ("部分退款", None, True),
+        ("已退款", None, False),
+        ("部分退款", None, False),
+        ("已部分退款", None, False),
+        ("退款成功", None, False),
+        ("待支付", None, False),
         ("", None, False),
         ("未知状态", None, False),
         ("已支付", "已消单", True),
-        ("已支付", "", False),
-        ("已支付", "已取消", False),
-        ("已退款", "已消单", True),
+        ("已支付", "", True),
+        ("已支付", "未消单", True),
+        ("已支付", "已取消", True),
+        ("已退款", "已消单", False),
     ],
 )
 def test_status_matrix_consumers_agree(status, cancel, expected):
@@ -100,8 +102,8 @@ def test_refund_without_original_payment_evidence_is_not_consumption(missing):
 
 
 def test_missing_status_column_is_not_treated_as_effective():
-    """缺订单状态列：油品必填列，正常导入不会缺；此时无法判定，保留原样由上层提示。"""
+    """缺状态不作为已支付，正常导入仍由必填列校验拒绝。"""
     rows = [{"订单号": "F-1", "支付时间": "2026-06-25 08:10:00", "支付方式": "现金", "应付金额": 70, "实付金额": 70, "枪号": 1, "油号": "92#", "油量(升)": 10}]
     workbook = _workbook(rows)
     frame = report_calculations.effective_fuel(workbook)
-    assert len(frame) == 1  # 不臆断为无效，交由导入校验（DEC-02 边界）
+    assert frame.empty

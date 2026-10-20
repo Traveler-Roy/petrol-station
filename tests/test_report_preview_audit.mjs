@@ -1147,3 +1147,35 @@ test('all tanks can be removed and an empty section can insert again',async()=>{
   assert.equal(api.applySheetLegacy('tank.0.tank_no','7'),true);
   assert.equal(api.tankRows.value[0].tank_no,7);
 });
+test('unfinished tank blocks every write, retains edits and retries after correction',async()=>{
+  const {api,requests}=harness(tankFixture());await api.loadPreview('2026-06-25');
+  await api.changeSheetTankRow({index:0},false);
+  api.applySheetLegacy('tank.1.closing_liters','222');
+  api.applySheetLegacy('split.油品销售.现金','15');
+  await api.saveChanges();
+  assert.match(api.error.value,/第 2 行实体油罐编号/);
+  assert.equal(requests.length,0);
+  assert.equal(api.hasUnsaved.value,true);
+  assert.equal(api.tankRows.value[1].closing_liters,222);
+  api.applySheetLegacy('tank.1.tank_no','9');
+  await api.saveChanges();
+  const saved=requests.find(r=>r.url.endsWith('/draft'));
+  assert.equal(saved.body.payload.tank_rows[1].tank_no,9);
+  assert.equal(saved.body.payload.tank_rows[1].closing_liters,222);
+  assert.equal('gun_rows' in saved.body.payload,false);
+  assert.equal(api.hasUnsaved.value,false);
+});
+test('gun-only save does not submit or replace untouched tank rows',async()=>{
+  const data=tankFixture();
+  data.handover.tank_block.rows[0][0].value=null;
+  data.handover.gun_block={title:'油枪',headers:Array(6).fill('值'),rows:[[
+    cell(null,'92#','text'),cell(null,1),cell(null,0),cell('gun.1.start_meter',100),cell('gun.1.end_meter',110),cell(null,10),
+  ]]};
+  const {api,requests}=harness(data);await api.loadPreview('2026-06-25');
+  api.applySheetLegacy('gun.1.end_meter','120');
+  await api.saveChanges();
+  const saved=requests.find(r=>r.url.endsWith('/draft'));
+  assert.equal(saved.body.payload.gun_rows[0].end_meter,120);
+  assert.equal('tank_rows' in saved.body.payload,false);
+  assert.equal(api.hasUnsaved.value,false);
+});

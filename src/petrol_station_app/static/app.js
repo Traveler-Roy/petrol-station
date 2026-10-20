@@ -24635,7 +24635,7 @@ ${codeFrame}` : message);
     }
   }
   async function advanceWorkflowView(triggerButton) {
-    var _a, _b, _c;
+    var _a, _b, _c, _d;
     if (todayState.handoverClosing) return;
     const releaseAction = beginTodayWorkflowAction(triggerButton);
     if (!releaseAction) return;
@@ -24649,8 +24649,8 @@ ${codeFrame}` : message);
         renderTodayWorkspace(todayState.latestBusinessDayPayload);
         return;
       }
-      if (step === 3 && !state4.orderOnly && (readiness == null ? void 0 : readiness.generated_financial_rule_version) !== "pump-settlement-v2") {
-        var resolution = await requestTodayPriceDetailResolution((_c = todayState.latestBusinessDayPayload) == null ? void 0 : _c.business_date);
+      if (step === 3 && !state4.orderOnly && !((_c = readiness == null ? void 0 : readiness.generated_financial_rule_version) == null ? void 0 : _c.startsWith("pump-settlement-"))) {
+        var resolution = await requestTodayPriceDetailResolution((_d = todayState.latestBusinessDayPayload) == null ? void 0 : _d.business_date);
         if (resolution === "return") {
           await PetrolAppBridge.openTodayPriceDetail();
           return;
@@ -25235,17 +25235,17 @@ ${codeFrame}` : message);
     return entry.promise;
   }
   function requestTodayPriceDetailResolution(businessDate, statusOverride) {
-    var _a, _b, _c, _d, _e;
-    if (((_b = (_a = todayState.latestBusinessDayPayload) == null ? void 0 : _a.report_readiness) == null ? void 0 : _b.generated_financial_rule_version) === "pump-settlement-v2") return Promise.resolve("later");
-    const date2 = businessDate || ((_c = todayState.latestBusinessDayPayload) == null ? void 0 : _c.business_date) || shellState.activeBusinessDate;
-    const requirement = (((_d = todayState.latestBusinessDayPayload) == null ? void 0 : _d.supplement_requirements) || []).find((item) => item.key === "price_detail");
+    var _a, _b, _c, _d, _e, _f;
+    if ((_c = (_b = (_a = todayState.latestBusinessDayPayload) == null ? void 0 : _a.report_readiness) == null ? void 0 : _b.generated_financial_rule_version) == null ? void 0 : _c.startsWith("pump-settlement-")) return Promise.resolve("later");
+    const date2 = businessDate || ((_d = todayState.latestBusinessDayPayload) == null ? void 0 : _d.business_date) || shellState.activeBusinessDate;
+    const requirement = (((_e = todayState.latestBusinessDayPayload) == null ? void 0 : _e.supplement_requirements) || []).find((item) => item.key === "price_detail");
     const acknowledgementKey = todayHandoverScopeKey(date2);
     const status = statusOverride || (requirement == null ? void 0 : requirement.status);
     if (shellState.pendingTodayPriceDetailResolution && shellState.pendingTodayPriceDetailResolution.key !== acknowledgementKey) {
       invalidateTodayPriceDetailResolution();
     }
     if (status !== "missing") {
-      if (((_e = shellState.pendingTodayPriceDetailResolution) == null ? void 0 : _e.key) === acknowledgementKey) {
+      if (((_f = shellState.pendingTodayPriceDetailResolution) == null ? void 0 : _f.key) === acknowledgementKey) {
         shellState.pendingTodayPriceDetailResolution.finish("complete");
       }
       todayPriceDetailLaterChoices.delete(acknowledgementKey);
@@ -49121,6 +49121,22 @@ ${codeFrame}` : message);
           };
         });
       }
+      function validatedTankRows() {
+        syncTankRowsFromBlock();
+        const seen2 = /* @__PURE__ */ new Set();
+        return tankRows.value.map((row, index) => {
+          if (!Number.isSafeInteger(row.tank_no) || row.tank_no <= 0) {
+            throw new Error(`\u7B2C ${index + 1} \u884C\u5B9E\u4F53\u6CB9\u7F50\u7F16\u53F7\u9700\u586B\u5199\u6B63\u6574\u6570\uFF1B\u8BF7\u8865\u5168\u7F16\u53F7\uFF0C\u6216\u5220\u9664\u4E0D\u9700\u8981\u7684\u7A7A\u884C\u3002\u672C\u6B21\u4FEE\u6539\u4ECD\u4FDD\u7559\u5728\u9875\u9762\u4E2D\u3002`);
+          }
+          if (!["92#", "95#", "0#"].includes(row.oil)) {
+            throw new Error(`\u7B2C ${index + 1} \u884C\u5B9E\u4F53\u6CB9\u7F50\u54C1\u79CD\u9700\u4E3A 92#\u300195# \u6216 0#\u3002\u672C\u6B21\u4FEE\u6539\u4ECD\u4FDD\u7559\u5728\u9875\u9762\u4E2D\u3002`);
+          }
+          const key = `${row.tank_no}|${row.oil}`;
+          if (seen2.has(key)) throw new Error(`\u5B9E\u4F53\u6CB9\u7F50 ${row.tank_no}\u53F7\u7F50\xB7${row.oil} \u91CD\u590D\uFF0C\u8BF7\u6838\u5BF9\u7F16\u53F7\u3002\u672C\u6B21\u4FEE\u6539\u4ECD\u4FDD\u7559\u5728\u9875\u9762\u4E2D\u3002`);
+          seen2.add(key);
+          return __spreadValues({}, row);
+        });
+      }
       async function addTankRow(afterIndex = null) {
         var _a, _b;
         if (readOnly.value) return;
@@ -50064,6 +50080,8 @@ ${codeFrame}` : message);
         try {
           saveInFlight = saveInFlight || saveContext;
           const date2 = encodeURIComponent(selectedDate.value);
+          const tankChanged = changes.value.some((item) => item.key.startsWith("tank."));
+          const tanksToSave = tankChanged ? validatedTankRows() : null;
           if (hasFormDraft()) {
             const baseline = JSON.parse(baselineForms);
             if (baseline.cash !== shiftCashInput.value || baseline.person !== handoverPerson.value || JSON.stringify(baseline.returnOil) !== JSON.stringify(returnOilRows.value)) {
@@ -50117,7 +50135,6 @@ ${codeFrame}` : message);
             await putJson(`/api/business-days/${date2}/supplements/return_oil`, __spreadProps(__spreadValues({}, existing), { cash_actual: cash }));
           }
           if (changes.value.some((item) => item.key.startsWith("tank.") || item.key.startsWith("gun."))) {
-            syncTankRowsFromBlock();
             const gunBlock = (_h = (_g = payload.value) == null ? void 0 : _g.handover) == null ? void 0 : _h.gun_block;
             const gunRows = ((gunBlock == null ? void 0 : gunBlock.rows) || []).map((row) => {
               var _a2, _b2, _c2, _d2;
@@ -50131,7 +50148,7 @@ ${codeFrame}` : message);
             const okBody = await PetrolStationAPI.request(`/api/shifts/${date2}/draft`, {
               method: "PUT",
               headers: { "Content-Type": "application/json", "X-Station": encodeURIComponent(saveContext.station) },
-              body: JSON.stringify({ payload: { gun_rows: gunRows, tank_rows: tankRows.value }, expected_revision: shiftRevision.value, reason: shiftMutationReason(saveContext) }),
+              body: JSON.stringify({ payload: __spreadValues(__spreadValues({}, changes.value.some((item) => item.key.startsWith("gun.")) ? { gun_rows: gunRows } : {}), tankChanged ? { tank_rows: tanksToSave } : {}), expected_revision: shiftRevision.value, reason: shiftMutationReason(saveContext) }),
               fallback: "\u6CB9\u4EA4\u63A5\u73ED\u8868\u4FDD\u5B58\u5931\u8D25\u3002"
             });
             if ((okBody == null ? void 0 : okBody.revision) !== void 0 && isCurrentSaveContext(saveContext)) shiftRevision.value = okBody.revision;
@@ -50237,7 +50254,7 @@ ${codeFrame}` : message);
         }
       }
       async function generateFormal(event) {
-        var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l;
+        var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m;
         if (((_a = financialEditor.value) == null ? void 0 : _a.actionBusy) || ((_b = financialEditor.value) == null ? void 0 : _b.busy) || busy.value || formalActionPending.value || !selectedDate.value) return;
         const initialScope = captureSaveContext();
         if (!await commitActiveEditor() || !isCurrentSaveContext(initialScope) || busy.value || formalActionPending.value) return;
@@ -50259,18 +50276,18 @@ ${codeFrame}` : message);
         try {
           if (!await commitActiveEditor()) return;
           if (!isCurrentReportScope()) return;
-          if (((_f = (_e = payload.value) == null ? void 0 : _e.report_readiness) == null ? void 0 : _f.generated_financial_rule_version) !== "pump-settlement-v2" && missingRequirements.value.some((item) => item.key === "price_detail")) {
-            const resolution = await ((_g = appBridge == null ? void 0 : appBridge.requestTodayPriceDetailResolution) == null ? void 0 : _g.call(appBridge, businessDate, "missing"));
+          if (!((_g = (_f = (_e = payload.value) == null ? void 0 : _e.report_readiness) == null ? void 0 : _f.generated_financial_rule_version) == null ? void 0 : _g.startsWith("pump-settlement-")) && missingRequirements.value.some((item) => item.key === "price_detail")) {
+            const resolution = await ((_h = appBridge == null ? void 0 : appBridge.requestTodayPriceDetailResolution) == null ? void 0 : _h.call(appBridge, businessDate, "missing"));
             if (resolution === "return") {
-              await ((_h = appBridge == null ? void 0 : appBridge.openTodayPriceDetail) == null ? void 0 : _h.call(appBridge));
+              await ((_i = appBridge == null ? void 0 : appBridge.openTodayPriceDetail) == null ? void 0 : _i.call(appBridge));
               return;
             }
             if (resolution === "stale") return;
           }
           if (!isCurrentReportScope()) return;
-          const unsaved = changes.value.length + (hasFormDraft() ? 1 : 0) + (hasNonOilDraft.value ? 1 : 0) + (((_i = financialEditor.value) == null ? void 0 : _i.dirty) ? 1 : 0);
+          const unsaved = changes.value.length + (hasFormDraft() ? 1 : 0) + (hasNonOilDraft.value ? 1 : 0) + (((_j = financialEditor.value) == null ? void 0 : _j.dirty) ? 1 : 0);
           if (readOnly.value && unsaved) throw new Error("\u8BE5\u4E1A\u52A1\u65E5\u5DF2\u53EA\u8BFB\uFF0C\u8BF7\u5148\u64A4\u9500\u672A\u4FDD\u5B58\u8349\u7A3F\uFF0C\u518D\u6309\u5DF2\u4FDD\u5B58\u8D44\u6599\u91CD\u65B0\u751F\u6210\u3002");
-          const reviewMissing = ((_k = (_j = payload.value) == null ? void 0 : _j.report_readiness) == null ? void 0 : _k.generated_financial_rule_version) === "orders-v1" && missingRequirements.value.some((item) => item.key === "payment_review");
+          const reviewMissing = ((_l = (_k = payload.value) == null ? void 0 : _k.report_readiness) == null ? void 0 : _l.generated_financial_rule_version) === "orders-v1" && missingRequirements.value.some((item) => item.key === "payment_review");
           const otherMissing = missingRequirements.value.filter((item) => item.key !== "payment_review").length;
           const lines = ["\u5373\u5C06\u6309\u5F53\u524D\u8868\u5185\u8D44\u6599\u751F\u6210\u62A5\u8868\u3002"];
           if (unsaved) lines.push(`\u6709 ${unsaved} \u5904\u4FEE\u6539\u5C1A\u672A\u4FDD\u5B58\uFF0C\u5C06\u5148\u81EA\u52A8\u4FDD\u5B58\u518D\u751F\u6210\u3002`);
@@ -50304,7 +50321,7 @@ ${codeFrame}` : message);
           if (!isCurrentReportScope()) return;
           await loadPreview(businessDate);
           if (!isCurrentReportScope()) return;
-          await ((_l = appBridge == null ? void 0 : appBridge.refreshBusinessDay) == null ? void 0 : _l.call(appBridge, businessDate));
+          await ((_m = appBridge == null ? void 0 : appBridge.refreshBusinessDay) == null ? void 0 : _m.call(appBridge, businessDate));
           generationState.value = "generated";
           successNotice.value = (body.warnings || []).length ? `\u62A5\u8868\u5DF2\u751F\u6210\u5E76\u5F00\u59CB\u4E0B\u8F7D\uFF08${(body.files || []).length} \u4E2A\u6587\u4EF6\uFF09\uFF1B\u5F85\u6838\u5BF9\u4E8B\u9879\u5DF2\u4FDD\u7559\u5728\u62A5\u8868\u4E2D\u3002` : `\u62A5\u8868\u5DF2\u751F\u6210\u5E76\u5F00\u59CB\u4E0B\u8F7D\uFF08${(body.files || []).length} \u4E2A\u6587\u4EF6\uFF09\uFF1B\u5982\u9700\u8C03\u6574\uFF0C\u4FEE\u6539\u4FDD\u5B58\u540E\u53EF\u518D\u6B21\u751F\u6210\u3002`;
         } catch (caught) {

@@ -62,7 +62,7 @@ def _payload(customer_id, paid, volume, *, phone="", card="", plate="", cancelle
             "手机号": phone,
             "加油卡号": card,
             "客户车牌号": plate,
-            "订单状态": "已支付",
+            "订单状态": "已取消" if cancelled else "已支付",
             "消单状态": "未消单" if cancelled else "已消单",
         },
         ensure_ascii=False,
@@ -156,3 +156,31 @@ def test_daily_metrics_self_heals_and_refresh_in_connection_does_not_commit(tmp_
             ("2026-09-15 12:00:00", _payload("C-3", 80, 40, phone="13700000000")),
         )
     assert {row["customer_id"] for row in service.daily_metrics("站点甲")} == {"C-1", "C-2", "C-3"}
+
+
+def test_old_status_rule_cache_rebuilds_without_changing_source_orders(tmp_path):
+    from petrol_station_app.order_status import ORDER_STATUS_RULE_VERSION
+    database = tmp_path / "customer-status-rule.db"
+    _create_schema(database)
+    _seed(database)
+    refunded = json.loads(_payload("C-1", 90, 9, phone="13800000000"))
+    refunded["订单状态"] = "已退款"
+    paid = json.loads(_payload("C-1", 10, 1, phone="13800000000"))
+    paid["消单状态"] = "未消单"
+    with _connect(database) as connection:
+        connection.executemany("INSERT INTO order_records VALUES (?,1,'fuel',?,?)", [
+            (5, "2026-09-14 12:00:00", json.dumps(refunded)),
+            (6, "2026-09-14 13:00:00", json.dumps(paid)),
+        ])
+        before = [tuple(row) for row in connection.execute("SELECT * FROM order_records ORDER BY id")]
+    old = _service(database)
+    old.is_effective_fuel_payload = lambda row: row.get("订单状态") in ("已支付", "已退款")
+    old.refresh("站点甲")
+    with _connect(database) as connection:
+        connection.execute("UPDATE customer_intelligence_state SET source_signature=replace(source_signature,?, '')",
+                           (ORDER_STATUS_RULE_VERSION + ":",))
+    current = _service(database).daily_metrics("站点甲")
+    customer = next(row for row in current if row["customer_id"] == "C-1")
+    assert customer["paid_amount"] == 60 and customer["order_count"] == 3
+    with _connect(database) as connection:
+        assert before == [tuple(row) for row in connection.execute("SELECT * FROM order_records ORDER BY id")]

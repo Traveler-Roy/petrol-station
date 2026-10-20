@@ -97,13 +97,13 @@ def _payment_rows(frame: pd.DataFrame, label: str, warnings: list[str]) -> pd.Da
 
 
 def effective_recharge(frame: pd.DataFrame) -> pd.DataFrame:
-    """充值本金保留原支付事实，实际退款另列资金事件。"""
+    """成功充值订单仅统计已支付；实际退款另列资金事件。"""
     return effective_fuel_frame(frame)
 
 
 def build_dashboard_summary(order_workbook: OrderWorkbook) -> DashboardSummary:
     raw_fuel = order_workbook.fuel.copy()
-    # F03：按订单状态独立过滤，缺消单列不再放行已取消/已退款订单。
+    # 按订单状态独立过滤，只统计已支付。
     fuel = effective_fuel_frame(raw_fuel)
     recharge = effective_recharge(order_workbook.recharge)
     store = store_order_frame(order_workbook.store)
@@ -113,7 +113,7 @@ def build_dashboard_summary(order_workbook: OrderWorkbook) -> DashboardSummary:
         warnings.append("油品订单为空，请确认订单明细是否导出完整。")
     excluded_fuel_orders = len(raw_fuel) - len(fuel)
     if excluded_fuel_orders:
-        warnings.append(f"已排除 {excluded_fuel_orders} 条已取消或未消单油品订单。")
+        warnings.append(f"已排除 {excluded_fuel_orders} 条非已支付状态油品订单。")
 
     fuel["__oil"] = fuel["油号"].map(normalize_oil_name) if "油号" in fuel else "未知油品"
     fuel["__payment"] = fuel["支付方式"].map(normalize_payment_name) if "支付方式" in fuel else "未标记"
@@ -468,7 +468,7 @@ def _v2_clean_token(value: Any) -> str | None:
 
 
 def _v2_day_orders(workbook: OrderWorkbook) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
-    """提取一个业务日的有效油品订单（已支付；有消单列时已消单）和有效充值记录。"""
+    """提取一个业务日的已支付油品订单和有效充值记录。"""
     fuel = effective_fuel_frame(workbook.fuel)
     orders: list[dict[str, Any]] = []
     for row in fuel.to_dict("records"):

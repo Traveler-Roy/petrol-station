@@ -7,7 +7,7 @@ from typing import Any, Callable, Iterable
 
 from .database import connect, now_text
 from .customer_identity_repository import CustomerIdentityRepository, identity_text
-from .order_status import is_effective_fuel_payload
+from .order_status import is_effective_fuel_payload, ORDER_STATUS_RULE_VERSION
 
 
 class CustomerMetricsRepository:
@@ -30,7 +30,7 @@ class CustomerMetricsRepository:
         lifecycle = 0
         if self.connection.execute("SELECT 1 FROM sqlite_master WHERE type='table' AND name='lifecycle_revision'").fetchone():
             lifecycle = self.connection.execute("SELECT revision FROM lifecycle_revision WHERE id=1").fetchone()[0]
-        return f"identity-v3:{lifecycle}:{int(row['count'])}:{int(row['max_id'])}:{str(row['latest_day_update'])}"
+        return f"identity-v3:{ORDER_STATUS_RULE_VERSION}:{lifecycle}:{int(row['count'])}:{int(row['max_id'])}:{str(row['latest_day_update'])}"
 
     def delete_metrics(self, station_name: str, business_dates: list[str]) -> None:
         if business_dates:

@@ -2,17 +2,17 @@
 import hashlib
 import json
 
-from .order_status import is_effective_fuel_payload, has_original_payment, REFUND_STATUSES
+from .order_status import is_effective_fuel_payload, has_original_payment
 from .sales_channel_bindings import match_channel
 
 
 def effective_order(kind, order):
-    status = str(order.get('订单状态') or '')
-    if kind == 'fuel':
+    status = str(order.get('订单状态') or '').strip()
+    if kind in ('fuel', 'recharge'):
         return is_effective_fuel_payload(order)
     if kind == 'store' and (not status or status in ('已取货', '已完成') and has_original_payment(order)):
         return True
-    return status == '已支付' or status in REFUND_STATUSES and has_original_payment(order)
+    return status == '已支付'
 
 
 def source_channels(repo, day_id, configured):

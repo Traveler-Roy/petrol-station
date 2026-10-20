@@ -870,6 +870,22 @@ export const PreviewWorkbench = {
         closing_total_height: parseAmount(row[7]?.value), closing_liters: parseAmount(row[8]?.value),
       }));
     }
+    function validatedTankRows() {
+      syncTankRowsFromBlock();
+      const seen = new Set();
+      return tankRows.value.map((row, index) => {
+        if (!Number.isSafeInteger(row.tank_no) || row.tank_no <= 0) {
+          throw new Error(`第 ${index + 1} 行实体油罐编号需填写正整数；请补全编号，或删除不需要的空行。本次修改仍保留在页面中。`);
+        }
+        if (!["92#", "95#", "0#"].includes(row.oil)) {
+          throw new Error(`第 ${index + 1} 行实体油罐品种需为 92#、95# 或 0#。本次修改仍保留在页面中。`);
+        }
+        const key = `${row.tank_no}|${row.oil}`;
+        if (seen.has(key)) throw new Error(`实体油罐 ${row.tank_no}号罐·${row.oil} 重复，请核对编号。本次修改仍保留在页面中。`);
+        seen.add(key);
+        return { ...row };
+      });
+    }
     async function addTankRow(afterIndex = null) {
       if (readOnly.value) return;
       const block = payload.value?.handover?.tank_block;
@@ -1608,6 +1624,10 @@ export const PreviewWorkbench = {
       try {
         saveInFlight = saveInFlight || saveContext;
         const date = encodeURIComponent(selectedDate.value);
+        // Validate physical tank identities before any request can persist part
+        // of the draft. Unchanged tank rows must not accompany gun-only edits.
+        const tankChanged = changes.value.some((item) => item.key.startsWith("tank."));
+        const tanksToSave = tankChanged ? validatedTankRows() : null;
         if (hasFormDraft()) {
           const baseline = JSON.parse(baselineForms);
           if (baseline.cash !== shiftCashInput.value || baseline.person !== handoverPerson.value || JSON.stringify(baseline.returnOil) !== JSON.stringify(returnOilRows.value)) {
@@ -1661,7 +1681,6 @@ export const PreviewWorkbench = {
           await putJson(`/api/business-days/${date}/supplements/return_oil`, { ...existing, cash_actual: cash });
         }
         if (changes.value.some((item) => item.key.startsWith("tank.") || item.key.startsWith("gun."))) {
-          syncTankRowsFromBlock();
           const gunBlock = payload.value?.handover?.gun_block;
           const gunRows = (gunBlock?.rows || []).map((row) => ({
             gun_no: row[1]?.value,
@@ -1671,7 +1690,10 @@ export const PreviewWorkbench = {
           })).filter((row) => row.gun_no != null && (row.start_meter != null || row.end_meter != null || [...changedKeys].some(key=>key.startsWith(`gun.${row.gun_no}.`))));
           const okBody = await PetrolStationAPI.request(`/api/shifts/${date}/draft`, {
             method: "PUT", headers: { "Content-Type": "application/json", "X-Station": encodeURIComponent(saveContext.station) },
-            body: JSON.stringify({ payload: { gun_rows: gunRows, tank_rows: tankRows.value }, expected_revision: shiftRevision.value, reason: shiftMutationReason(saveContext) }),
+            body: JSON.stringify({ payload: {
+              ...(changes.value.some((item) => item.key.startsWith("gun.")) ? { gun_rows: gunRows } : {}),
+              ...(tankChanged ? { tank_rows: tanksToSave } : {}),
+            }, expected_revision: shiftRevision.value, reason: shiftMutationReason(saveContext) }),
             fallback: "油交接班表保存失败。",
           });
           if (okBody?.revision !== undefined && isCurrentSaveContext(saveContext)) shiftRevision.value = okBody.revision;
@@ -1803,7 +1825,7 @@ export const PreviewWorkbench = {
       try {
         if (!(await commitActiveEditor())) return;
         if (!isCurrentReportScope()) return;
-        if (payload.value?.report_readiness?.generated_financial_rule_version !== 'pump-settlement-v2' && missingRequirements.value.some((item) => item.key === "price_detail")) {
+        if (!payload.value?.report_readiness?.generated_financial_rule_version?.startsWith('pump-settlement-') && missingRequirements.value.some((item) => item.key === "price_detail")) {
           const resolution = await appBridge?.requestTodayPriceDetailResolution?.(businessDate, "missing");
           if (resolution === "return") { await appBridge?.openTodayPriceDetail?.(); return; }
           if (resolution === "stale") return;

@@ -21,6 +21,7 @@ def test_payment_note_edit_save_reload_and_export(station, tmp_path):
     if not (root/'node_modules/.bin/esbuild').exists():
         pytest.skip('Browser integration requires npm dependencies')
     facts=data();facts.update(confirmed=False,discount_amount='7',discount_source='已有凭证')
+    facts['price_tiers'][0]['unit_price']='20'  # pump amount 200; paid orders 100
     service=FinancialFactService()
     service.save(station,'2026-09-30',facts,0,'合成浏览器数据')
     from test_financial_fact_service import refund
@@ -62,6 +63,8 @@ window.workbench.loadPreview('2026-09-30');
         def ready():
             page.wait_for_function('!window.workbench.factPreviewBusy && !window.workbench.busy && !window.workbench.loading')
         ready()
+        assert Decimal(page.locator('td[data-address="C4"]').inner_text())==100
+        assert Decimal(page.locator('td[data-address="B4"]').inner_text())==10
         expect(page.locator('.report-paper')).to_have_count(1)
         expect(page.locator('.sheet-row-controls button')).to_have_count(0)
         expect(page.get_by_text('新增收款列',exact=True)).to_have_count(0)
@@ -117,6 +120,7 @@ window.workbench.loadPreview('2026-09-30');
         page.wait_for_function('!window.workbench.hasUnsaved && !window.workbench.busy')
         page.reload();page.wait_for_function('window.workbench?.financialEditor?.baseline')
         page.get_by_role('tab',name='班结收款明细').click();ready()
+        assert Decimal(page.locator('td[data-address="C4"]').inner_text())==100
         expect(note).to_have_text('第一行备注\n第二行说明')
         after=service.view(station,'2026-09-30')
         assert after['data']['payment_note']=='第一行备注\n第二行说明'
@@ -130,6 +134,7 @@ window.workbench.loadPreview('2026-09-30');
         from openpyxl import load_workbook
         book=load_workbook(exported);ws=book.active
         assert book.sheetnames==['班结收款明细']
+        assert ws['C4'].value==100 and ws['B4'].value==10
         assert ws['A9'].value=='第一行备注\n第二行说明'
         assert ws['A9'].alignment.vertical=='top' and ws['A9'].alignment.horizontal=='left'
         assert 'A9:O11' in {str(m) for m in ws.merged_cells.ranges}

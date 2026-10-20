@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import sqlite3
+from decimal import Decimal, InvalidOperation
 from typing import Any, Callable
 
 from .business_day_repository import BusinessDayRepository
@@ -526,11 +527,17 @@ class ShiftWorkflowService:
     def _normalized_tanks(self, rows: list[dict[str, Any]]) -> list[dict[str, Any]]:
         normalized = []
         seen_tanks: set[tuple[int, str]] = set()
-        for row in rows:
-            tank_no = int(row["tank_no"])
+        for index, row in enumerate(rows, 1):
+            raw_number = row.get("tank_no")
+            try:
+                number = Decimal(str(raw_number).strip())
+            except (InvalidOperation, ValueError):
+                number = Decimal("NaN")
+            if (not number.is_finite() or number <= 0 or number != number.to_integral_value()
+                    or number > 9007199254740991):
+                raise ValueError(f"第 {index} 行实体油罐编号需填写正整数；请补全编号，或删除不需要的空行。")
+            tank_no = int(number)
             oil = str(row.get("oil") or row.get("product") or "").strip()
-            if tank_no <= 0:
-                raise ValueError("实体油罐罐号需为正整数。")
             if oil not in {"92#", "95#", "0#"}:
                 raise ValueError("实体油罐品种需为 92#、95# 或 0#。")
             key = (tank_no, oil)

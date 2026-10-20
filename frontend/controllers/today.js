@@ -434,7 +434,7 @@ export async function advanceWorkflowView(triggerButton) {
       renderTodayWorkspace(todayState.latestBusinessDayPayload);
       return;
     }
-    if (step === 3 && !state.orderOnly && readiness?.generated_financial_rule_version !== 'pump-settlement-v2') {
+    if (step === 3 && !state.orderOnly && !readiness?.generated_financial_rule_version?.startsWith('pump-settlement-')) {
       var resolution = await requestTodayPriceDetailResolution(todayState.latestBusinessDayPayload?.business_date);
       if (resolution === "return") {
         await PetrolAppBridge.openTodayPriceDetail();
