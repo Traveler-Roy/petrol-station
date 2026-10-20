@@ -1261,6 +1261,63 @@
       },
       "desktop_delivery": "runtime/report-fixes-test31-20261020/desktop-delivery.json",
       "desktop_files_verified": true
+    },
+    {
+      "version": "3.0.0-r3-test.32",
+      "previous_versions": {
+        "x64": "3.0.0-r3-test.31",
+        "win7": "3.0.0-r3-test.31"
+      },
+      "status": "candidate; targeted native Win11 x64/x86 startup, browser and restart passed; user installation and actual Win7 acceptance pending",
+      "source_snapshot_commit": "0c7336cbe9a1996cdb14e715a60f402221a4e4bf",
+      "source_tag": "v3.0.0-r3-test.32",
+      "source_restore_verified": true,
+      "database_schema_version": 17,
+      "financial_rule_version": "pump-settlement-v3-paid-orders",
+      "source_bundle": "/home/roy/petrol-station-clean/deliverable/r3-report-fixes-test.32-20261020-0c7336cb/source-0c7336cb.bundle",
+      "source_bundle_sha256": "b53541370e80b782c1a5b3a98069c651a2fb37cf8a4c12018a100b9eaf95450d",
+      "manifest": "/home/roy/petrol-station-clean/deliverable/r3-report-fixes-test.32-20261020-0c7336cb/manifest.json",
+      "build_ids": {
+        "x64": "win-x64-20261020-0c7336c",
+        "win7": "win7-x86-20261020-0c7336c"
+      },
+      "installer_sha256": {
+        "x64": "e5c4155c55f219922584b050de5e1e0d074a1c5d985d3cc8e8df9fab259dd9e3",
+        "win7": "06c0ef039c9b442063e6b274c8dea2fdc87ea2db14477e54616e36589ef7c3b6"
+      },
+      "changes": [
+        "Payment fuel receivable sums paid-order actual receipts for the selected station and business day; quantity keeps handover basis",
+        "Canceled, refunded and other non-paid orders excluded from successful-order metrics; old report rule and caches invalidated",
+        "Incomplete tank identity produces row-specific error before writes; gun and tank changes saved independently; drafts preserved"
+      ],
+      "real_installation_modified": false,
+      "verification": {
+        "source": "See docs/releases/paid-order-basis-20261020-source.json and tank-save-20261020-source.json",
+        "known_failure": "Two pre-existing assertions remain: formal-generation readiness and removed Excel cell comment",
+        "native": "Both packaged EXEs passed isolated Win11 startup, paid-only receipt, tank validation/save, report generation and restart checks",
+        "excel": "Six workbooks checked; 2/1/1 sheets on each platform; paid receipts C4=90, P4=90, Q4=0",
+        "automation_retry": "First two x86 attempts encountered navigation/mock initialization timing before editing; evidence retained; full fresh-page rerun passed"
+      },
+      "pending": [
+        "User installation and core-function acceptance",
+        "Actual Win7 SP1 runtime acceptance",
+        "Full regression, customer figures, physical printing and signoff"
+      ],
+      "rollback": {
+        "exercised": false,
+        "approved_usable_target": null,
+        "old_desktop_packages": "runtime/report-fixes-test32-20261020/desktop-before.json"
+      },
+      "cloud": {
+        "original_snapshot_commit": "0c7336cbe9a1996cdb14e715a60f402221a4e4bf",
+        "cloud_code_commit": "9c93860c05b30ee80a7e220c65d013b9066b5c56",
+        "tag": "v3.0.0-r3-test.32",
+        "remote_refs_verified": true,
+        "verified_main": "9c93860c05b30ee80a7e220c65d013b9066b5c56",
+        "verified_tag": "9c93860c05b30ee80a7e220c65d013b9066b5c56"
+      },
+      "desktop_delivery": "runtime/report-fixes-test32-20261020/desktop-delivery.json",
+      "desktop_files_verified": true
     }
   ],
   "installation_records": [
@@ -1468,8 +1525,8 @@
       "reason": "SQLite JSON1 absent; report preview failed; replaced by test.29"
     }
   ],
-  "latest_registered_candidate": "3.0.0-r3-test.31",
-  "usable_baseline_status": "Latest test.31 candidate packaged; user installation/core-function acceptance pending; no usable baseline designated",
+  "latest_registered_candidate": "3.0.0-r3-test.32",
+  "usable_baseline_status": "Awaiting user acceptance; no usable baseline declared",
   "internal_build_checkpoints_payment_layout": {
     "test.21": "98378c1cc7ad64e9653c8715ac08d63854590510; internal archived style check; not delivered or installed",
     "test.22": "dedd54afcfbd6ac70448d059fb1f8d9fc834acbe; internal build retained; superseded by corrected-test freeze test.23"
