@@ -12,8 +12,7 @@ def test_downloads_contain_only_customer_sheets_without_comment_markers(station)
     facts = data(); facts['confirmed'] = False
     FinancialFactService().save(station, '2026-09-30', facts, 0, '报表原格保存')
     preview = BusinessDayApplicationService().report_preview(station, '2026-09-30')
-    # Evidence is still available for editing, but explicitly excluded from export.
-    assert any(s['name']=='优惠核对明细' and s['editing_only'] for s in preview['printable_sheets']['payment'])
+    assert [s['name'] for s in preview['printable_sheets']['payment']]==['班结收款明细']
     result = ReportApplicationService().generate(station, '2026-09-30', 'formal', {}, None)
     expected = {'sales_daily':['销售快报','快报明细'], 'payment_detail':['班结收款明细'], 'shift_handover':['油交接班表']}
     for item in result['files']:

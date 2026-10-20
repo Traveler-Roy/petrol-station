@@ -41,7 +41,7 @@ def fit_cell_text(ws):
             alignment = copy(cell.alignment)
             alignment.wrap_text = isinstance(cell.value,str)
             alignment.shrink_to_fit = False
-            alignment.vertical = 'center'
+            alignment.vertical = alignment.vertical or 'center'
             cell.alignment = alignment
             if isinstance(cell.value,str):
                 # A literal backslash-n from a source template is a line break.

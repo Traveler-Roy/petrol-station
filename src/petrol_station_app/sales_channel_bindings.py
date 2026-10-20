@@ -12,8 +12,10 @@ def order_binding_key(record):
 
 
 def match_channel(record, channels, cursor):
-    name = str(record['data'].get('支付方式') or '')
-    matches = [row for row in channels if row['active'] and any(word in name for word in row['keywords'])]
+    name = str(record['data'].get('支付方式') or '').strip()
+    channels = list(channels)
+    exact_source = [row for row in channels if row['active'] and row['channel_id'].startswith('source-') and row['label'] == name]
+    matches = exact_source or [row for row in channels if row['active'] and not row['channel_id'].startswith('source-') and any(word in name for word in row['keywords'])]
     matched = matches[0] if len(matches) == 1 else None
     return {'channel_id': matched['channel_id'] if matched else 'other',
             'channel_revision': matched['revision'] if matched else None,

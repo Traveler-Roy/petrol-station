@@ -49,13 +49,15 @@ class FinancialFactService:
             repo = FinancialFactRepository(connection)
             day_id = repo.day(station, day)
             facts = repo.facts(day_id)
+            stored_facts = facts
             if draft is not None:
                 facts = {**facts, 'data': canonical_facts({**draft, 'source': draft.get('source') or '未保存报表草稿'})}
             current_bindings=repo.source_bindings(day_id)
+            include_reference = not stored_facts['data'] or stored_facts['data'].get('source_bindings') != current_bindings
             source_changed=bool(draft is None and facts['data'] and facts['data'].get('source_bindings') is not None
                 and facts['data']['source_bindings'] != current_bindings)
             calculation_facts={**facts['data'],'confirmed':False} if source_changed else facts['data']
-            channels = repo.channels(station)
+            channels = repo.report_channels(station, day_id)
             refunds = repo.refunds(day_id)
             if draft is not None and '_refunds' in draft:
                 from .report_refund_editor import prepare_rows, preview_rows
@@ -107,7 +109,7 @@ class FinancialFactService:
         refund_rows = draft['_refunds'] if draft is not None and '_refunds' in draft else [
             {**r, 'manually_confirmed':r['status']=='confirmed'} for r in refunds if r.get('original_order_type') in ('recharge', None)]
         return {'station_name':station, 'business_date':day, **facts, 'channels':channels, 'refunds':refunds, 'report_refund_rows':refund_rows,
-                'reference_data':reference_data if facts['data'] is None else None, 'order_report_reference':order_report_reference,
+                'reference_data':reference_data if include_reference else None, 'order_report_reference':order_report_reference,
                 'pending_refunds':pending_refunds,
                 'report_confirmation':report_confirmation,
                 'source_binding_status':'changed' if source_changed else 'bound' if facts['data'] and facts['data'].get('source_bindings') is not None else 'unbound',
@@ -160,6 +162,15 @@ class FinancialFactService:
                         continue
                     writer.save_refund(station, day, item['value'], item['revision'], reason, event_key=item['event_key'])
             data['source_bindings']=repo.source_bindings(day_id)
+            # Reading a preview is side-effect free. Freeze source-discovered
+            # identities only when the user saves facts that reference them.
+            existing_ids = {c['channel_id'] for c in repo.channels(station)}
+            used_ids = {r['channel_id'] for r in data['settlements']}
+            for channel in repo.report_channels(station, day_id):
+                if channel['channel_id'] in used_ids and channel['channel_id'] not in existing_ids:
+                    repo.save_channel(station, channel['channel_id'], channel, 1)
+                    self.revisions.append_fact_in_connection(connection,station,'0001-01-01','settlement_channel',channel['channel_id'],'created',
+                        {'before':None,'after':{**channel,'revision':1}},source_id='原始表支付渠道',reason=reason,revision=1)
             if data['confirmed']:
                 # Server-owned identity metadata; submitted client bindings are ignored.
                 data['order_channel_bindings'] = SalesChannelBindings(repo).resolve(

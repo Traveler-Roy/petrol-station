@@ -61,3 +61,16 @@ test('red edit markers compare saved facts by channel/row identity and clear on 
  assert.equal(s.modified({descriptor:{status:'confirmed',dirty:true}}),false);
  assert.equal(s.text({value:null,descriptor:{placeholder:'备注（选填）'}}),'');
 });
+
+test('opening an editor is clean; changed and invalid buffers remain unsaved until restored or cancelled',()=>{
+ const cell={descriptor:{value:'20'}};
+ const state={editing:null};const dirty=()=>ReportSheet.computed.draftDirty.call(state);
+ assert.equal(dirty(),false);
+ state.editing={cell,value:'20'};assert.equal(dirty(),false);
+ state.editing.value='21';assert.equal(dirty(),true);
+ state.editing.value='invalid';assert.equal(dirty(),true);
+ state.editing.value=' 20 ';assert.equal(dirty(),false);
+ state.editing=null;assert.equal(dirty(),false);
+ state.editing={cell:{descriptor:{value:null}},value:''};assert.equal(dirty(),false);
+ state.editing.value='0';assert.equal(dirty(),true);
+});

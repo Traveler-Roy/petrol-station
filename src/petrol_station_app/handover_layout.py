@@ -1,4 +1,4 @@
-"""Customer handover page: fixed signature slots, independent financial annexes."""
+"""Customer handover table with daily row counts and flowing signature slots."""
 from __future__ import annotations
 
 from copy import deepcopy, copy
@@ -18,8 +18,8 @@ def layout_for_reference(path=None):
     layout = deepcopy(LAYOUT)
     if not path:
         return layout
-    # Historical customer references can have fewer price tiers. The signature
-    # row must follow that particular uploaded original, not today's row count.
+    # References supply section markers and formatting. The daily record counts
+    # are applied later, independently of the reference's reserved rows.
     import pandas as pd
     frame = pd.read_excel(path, sheet_name=0, header=None).fillna('')
     signatures = [i+1 for i, row in frame.iterrows() if str(row.iloc[0]).strip().startswith('交班班长：')]
@@ -61,73 +61,105 @@ def layout_for_reference(path=None):
     return layout
 
 
-def write_customer_handover(document, workbook, shift_input):
+def resize_layout(layout, price_count, tank_count, gun_count):
+    """Retain reference formatting, but size each section to today's records.
+
+    An empty section has one insertion slot. Printing may span paper pages;
+    it never creates another editable copy of the handover form.
+    """
+    result = deepcopy(layout)
+    gun_height = max(13, ceil(gun_count / 2))
+    total, tank, signature = (layout[key] for key in ('total_row', 'tank_header_row', 'signature_row'))
+    source_rows = (list(range(1, 4)) + [min(16, 4+i) for i in range(gun_height)]
+                   + [17, 18] + [min(total-1, 19+i) for i in range(max(1, price_count))]
+                   + [total, tank] + [min(signature-1, tank+1+i) for i in range(max(1, tank_count))]
+                   + [signature])
+    positions = {}
+    for new, old in enumerate(source_rows, 1):
+        positions.setdefault(old, new)
+    result['cell_styles'] = [deepcopy(layout['cell_styles'][old-1]) for old in source_rows]
+    result['heights'] = [layout['heights'][old-1] for old in source_rows]
+    result['labels'] = {}
+    for key, value in layout['labels'].items():
+        row, col = map(int, key.split(','))
+        if row in positions:
+            result['labels'][f'{positions[row]},{col}'] = value
+    result['merges'] = [[positions[r0+1]-1, positions[r1], c0, c1]
+                        for r0, r1, c0, c1 in layout['merges']
+                        if r0+1 in positions and r1 in positions]
+    result.update(total_row=positions[total], tank_header_row=positions[tank],
+                  signature_row=positions[signature], price_start_row=positions[18]+1,
+                  price_header_row=positions[17], gun_height=gun_height)
+    return result
+
+
+def write_customer_handover(document, workbook, shift_input, *, row_counts=None):
     layout=layout_for_reference(shift_input.get('handover_reference_path'))
     data=calculations.classified_report_data(workbook,shift_input)
     rows=data['rows'] if data['confirmed'] else []
     guns,_=calculations.handover_gun_rows(shift_input)
     tanks=list(shift_input.get('tank_rows') or [])
-    capacity=layout['total_row']-19
-    tank_capacity=layout['signature_row']-layout['tank_header_row']-1
-    pages=max(1,ceil(len(rows)/capacity),ceil(len(guns)/26),ceil(len(tanks)/tank_capacity))
-    for page in range(pages):
-        ws=document.create_sheet('油交接班表' if page==0 else f'油交接班续页{page+1}',page)
-        for r, indexes in enumerate(layout['cell_styles'],1):
-            ws.row_dimensions[r].height=layout['heights'][r-1]
-            for c,index in enumerate(indexes,1):
-                spec=layout['styles'][str(index)];cell=ws.cell(r,c)
-                cell.font=Font(**spec['font']);cell.alignment=Alignment(**spec['alignment'])
-                cell.border=Border(**{k:Side(style='thin' if value else None) for k,value in spec['border'].items()})
-                cell.number_format=spec['number_format'] or 'General'
-        for c,width in enumerate(layout['widths'],1):ws.column_dimensions[get_column_letter(c)].width=width
-        for key,value in layout['labels'].items():
-            r,c=map(int,key.split(','));ws.cell(r,c,value)
-        for r0,r1,c0,c1 in layout['merges']:ws.merge_cells(start_row=r0+1,end_row=r1,start_column=c0+1,end_column=c1)
-        ws['A2']=f"站名：{shift_input.get('station_name','')}"
-        ws['I2']=date.fromisoformat(shift_input['business_date']);ws['I2'].number_format='yyyy年m月d日'
-        for index,item in enumerate(guns[page*26:(page+1)*26]):
-            row=4+index%13;col=1+(index//13)*5
-            for offset,key in enumerate(['oil','gun_no','start_meter','end_meter','walk_liters']):
-                ws.cell(row,col+offset,item.get(key))
-        page_rows=rows[page*capacity:(page+1)*capacity]
-        for r,item in enumerate(page_rows,19):
-            values=[item['oil'],item['walk_volume'],item['returned'],item['net_volume']]
-            values += [item['channels'][key]['volume'] for key in ['现金','IC卡','银行卡','第三方']]
-            values += [item['unit_price'],round(item['channels']['现金']['volume']*item['unit_price'],2)]
-            values += [round(item['channels'][key]['volume']*item['unit_price'],2) for key in ('银行卡','第三方','IC卡')]
-            for c,value in enumerate(values,1):ws.cell(r,c,value)
-        for c in [2,3,4,5,6,7,8,10,11,12,13]:
-            if page_rows:ws.cell(layout['total_row'],c,sum(ws.cell(r,c).value or 0 for r in range(19,19+len(page_rows))))
-        ws.cell(17,10).comment=Comment('沿用客户原表：J列为现金升数×单价；整单及渠道结算见确认财务附表，不能作为全部销售金额。','系统')
-        if not data['confirmed']:
-            ws['D19']='分类明细待确认'
-        keys=['tank_no','oil','opening_total_height','opening_water_height','opening_liters','incoming_liters','transfer_liters','closing_total_height','closing_liters']
-        for index,item in enumerate(tanks[page*tank_capacity:(page+1)*tank_capacity],layout['tank_header_row']+1):
-            for c,key in enumerate(keys,1):ws.cell(index,c,item.get(key))
-        for col,label,key in [(1,'交班班长：','handover_leader'),(4,'接班班长：','takeover_leader'),(7,'收银员：','cashier'),(9,'记账员：','bookkeeper')]:
-            ws.cell(layout['signature_row'],col,label+str(shift_input.get(key) or ''))
-        # Give each signature its own area; never spill a name into a neighbour.
-        ws.cell(layout['tank_header_row'],9,'交班净\n油升数')
-        signature = layout['signature_row']
-        for merged in list(ws.merged_cells.ranges):
-            if merged.min_row == signature and merged.max_row == signature:
-                ws.unmerge_cells(str(merged))
-        for left,right in ((1,3),(4,6),(7,8),(9,13)):
-            ws.merge_cells(start_row=signature,end_row=signature,start_column=left,end_column=right)
-        # Original workbook has bank/third-party/member amount columns K:M.
-        # Preserve A:J gun, tank and signature positions while exposing them.
-        for col,label in ((10,'现金金额'),(11,'银行卡金额'),(12,'第三方金额'),(13,'IC卡金额')):
-            ws.cell(17,col,label)
-            ws.column_dimensions[get_column_letter(col)].width=15
-            for row in range(17,layout['total_row']+1):
-                ws.cell(row,col)._style=copy(ws.cell(row,10)._style)
-        ws.print_area=f"A1:M{layout['signature_row']+1}"
-        ws.sheet_properties.pageSetUpPr.fitToPage=True
-        ws.page_setup.orientation='portrait';ws.page_setup.paperSize=ws.PAPERSIZE_A4
-        ws.page_setup.fitToWidth=1;ws.page_setup.fitToHeight=1
-        ws.oddFooter.center.text=f"第{page+1}/{pages}页"
-        ws.oddFooter.left.size=7
-        ws.oddFooter.center.size=8
-        ws.oddFooter.right.text='正式' if shift_input.get('report_mode') == 'formal' else '参考预览（非正式）'
-        ws.oddFooter.right.size=8
+    counts = row_counts or (len(rows), len(tanks), len(guns))
+    layout = resize_layout(layout, *counts)
+    start = layout['price_start_row']
+    # One logical worksheet. Excel handles vertical pagination at print time.
+    ws=document.create_sheet('油交接班表',0)
+    for r, indexes in enumerate(layout['cell_styles'],1):
+        ws.row_dimensions[r].height=layout['heights'][r-1]
+        for c,index in enumerate(indexes,1):
+            spec=layout['styles'][str(index)];cell=ws.cell(r,c)
+            cell.font=Font(**spec['font']);cell.alignment=Alignment(**spec['alignment'])
+            cell.border=Border(**{k:Side(style='thin' if value else None) for k,value in spec['border'].items()})
+            cell.number_format=spec['number_format'] or 'General'
+    for c,width in enumerate(layout['widths'],1):ws.column_dimensions[get_column_letter(c)].width=width
+    for key,value in layout['labels'].items():
+        r,c=map(int,key.split(','));ws.cell(r,c,value)
+    for r0,r1,c0,c1 in layout['merges']:ws.merge_cells(start_row=r0+1,end_row=r1,start_column=c0+1,end_column=c1)
+    ws['A2']=f"站名：{shift_input.get('station_name','')}"
+    ws['I2']=date.fromisoformat(shift_input['business_date']);ws['I2'].number_format='yyyy年m月d日'
+    for index,item in enumerate(guns):
+        row=4+index%layout['gun_height'];col=1+(index//layout['gun_height'])*5
+        for offset,key in enumerate(['oil','gun_no','start_meter','end_meter','walk_liters']):
+            ws.cell(row,col+offset,item.get(key))
+    page_rows=rows[:counts[0]]
+    for r,item in enumerate(page_rows,start):
+        values=[item['oil'],item['walk_volume'],item['returned'],item['net_volume']]
+        values += [item['channels'][key]['volume'] for key in ['现金','IC卡','银行卡','第三方']]
+        values += [item['unit_price'],round(item['channels']['现金']['volume']*item['unit_price'],2)]
+        values += [round(item['channels'][key]['volume']*item['unit_price'],2) for key in ('银行卡','第三方','IC卡')]
+        for c,value in enumerate(values,1):ws.cell(r,c,value)
+    for c in [2,3,4,5,6,7,8,10,11,12,13]:
+        if page_rows:ws.cell(layout['total_row'],c,sum(ws.cell(r,c).value or 0 for r in range(start,start+len(page_rows))))
+    ws.cell(layout['price_header_row'],10).comment=Comment('沿用客户原表：J列为现金升数×单价；整单及渠道结算见确认财务附表，不能作为全部销售金额。','系统')
+    if not data['confirmed'] and row_counts is None:
+        ws.cell(start,4,'分类明细待确认')
+    keys=['tank_no','oil','opening_total_height','opening_water_height','opening_liters','incoming_liters','transfer_liters','closing_total_height','closing_liters']
+    for index,item in enumerate(tanks[:counts[1]],layout['tank_header_row']+1):
+        for c,key in enumerate(keys,1):ws.cell(index,c,item.get(key))
+    for col,label,key in [(1,'交班班长：','handover_leader'),(4,'接班班长：','takeover_leader'),(7,'收银员：','cashier'),(9,'记账员：','bookkeeper')]:
+        ws.cell(layout['signature_row'],col,label+str(shift_input.get(key) or ''))
+    # Give each signature its own area; never spill a name into a neighbour.
+    ws.cell(layout['tank_header_row'],9,'交班净\n油升数')
+    signature = layout['signature_row']
+    for merged in list(ws.merged_cells.ranges):
+        if merged.min_row == signature and merged.max_row == signature:
+            ws.unmerge_cells(str(merged))
+    for left,right in ((1,3),(4,6),(7,8),(9,13)):
+        ws.merge_cells(start_row=signature,end_row=signature,start_column=left,end_column=right)
+    # Original workbook has bank/third-party/member amount columns K:M.
+    # Preserve the customer columns while allowing section rows to move.
+    for col,label in ((10,'现金金额'),(11,'银行卡金额'),(12,'第三方金额'),(13,'IC卡金额')):
+        ws.cell(layout['price_header_row'],col,label)
+        ws.column_dimensions[get_column_letter(col)].width=15
+        for row in range(layout['price_header_row'],layout['total_row']+1):
+            ws.cell(row,col)._style=copy(ws.cell(row,10)._style)
+    ws.print_area=f"A1:M{layout['signature_row']+1}"
+    ws.sheet_properties.pageSetUpPr.fitToPage=True
+    ws.page_setup.orientation='portrait';ws.page_setup.paperSize=ws.PAPERSIZE_A4
+    ws.page_setup.fitToWidth=1;ws.page_setup.fitToHeight=0
+    ws.oddFooter.center.text='第&P/&N页'
+    ws.oddFooter.left.size=7
+    ws.oddFooter.center.size=8
+    ws.oddFooter.right.text='正式' if shift_input.get('report_mode') == 'formal' else '参考预览（非正式）'
+    ws.oddFooter.right.size=8
     return layout

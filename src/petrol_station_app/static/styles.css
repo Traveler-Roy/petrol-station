@@ -7619,3 +7619,12 @@ button.customer-lookup-result:hover:not([disabled]) { border-color: #285f45; box
 .report-paper-table td.sheet-modified::before{content:"";position:absolute;left:0;top:0;border-top:8px solid #d92c2c;border-right:8px solid transparent;pointer-events:none;z-index:3}
 @media print{.report-paper-table td.sheet-modified::before{display:none}}
 .analytics-large-donut > .analytics-quality-note { grid-column: 1 / -1; margin: 0; color: #536477; }
+
+/* Notes remain part of the customer sheet, with a quiet multiline editor. */
+.report-paper-table td.sheet-note { background: #fff; padding: 6px 8px; overflow-wrap: anywhere; }
+.sheet-note-placeholder { color: #718078; font-family: sans-serif; font-size: 12px; }
+.report-paper-table .sheet-note-input { background: #fff; text-align: left; padding: 6px 8px; resize: none; line-height: 1.5; }
+
+/* Reserve the largest status message's space, including narrow-screen wrapping. */
+.preview-edit-status { display: grid; }
+.preview-edit-status > span { grid-area: 1 / 1; }

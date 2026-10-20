@@ -3,9 +3,9 @@ import json
 from copy import deepcopy
 from decimal import Decimal, InvalidOperation, localcontext
 from .analytics import normalize_oil_name
-from .order_status import is_effective_fuel_payload, has_original_payment, REFUND_STATUSES
-from .sales_channel_bindings import match_channel
+from .sales_channel_bindings import order_binding_key, SalesChannelBindings
 from .settlement_calculator import calculate_settlement
+from .source_payment_channels import effective_order, named_channel
 
 
 def number(value):
@@ -20,18 +20,20 @@ def imported_reference(repo, day_id, channels):
     """Only explicit amounts are suggested; absent categories/returns stay absent."""
     data = dict(source='已导入订单明细／综合班报（自动带入，待核对）', confirmed=False,
                 pumps=[], price_tiers=[], settlements=[], discount_amount=None, discount_source='')
-    orders = [(r['order_type'], json.loads(r['payload_json'])) for r in repo.connection.execute(
-        'SELECT order_type,payload_json FROM order_records WHERE business_day_id=? ORDER BY id', (day_id,))]
+    records = [{**dict(r), 'data':json.loads(r['payload_json'])} for r in repo.connection.execute(
+        'SELECT id,import_batch_id,order_type,payload_json FROM order_records WHERE business_day_id=? ORDER BY id', (day_id,))]
+    saved = repo.facts(day_id)['data']
+    day = repo.connection.execute('SELECT station_name,business_date FROM business_days WHERE id=?', (day_id,)).fetchone()
+    bindings = SalesChannelBindings(repo).resolve(day['station_name'], day['business_date'], saved, records)['bindings'] if day and saved else {}
     volumes, receivables, tiers, receipts, invalid = {}, {}, {}, {}, set()
+    receipt_ids = set()
     bonus_values = []
     store_due = []
     with localcontext() as ctx:
         ctx.prec = 50
-        for kind, order in orders:
-            status = str(order.get('订单状态') or '')
-            effective = is_effective_fuel_payload(order) if kind == 'fuel' else status == '已支付' or (status in REFUND_STATUSES and has_original_payment(order))
-            if kind == 'store' and (not status or status in ('已取货','已完成') and has_original_payment(order)): effective = True
-            if not effective:
+        for record in records:
+            kind, order = record['order_type'], record['data']
+            if not effective_order(kind, order):
                 continue
             if kind == 'fuel':
                 oil = normalize_oil_name(order.get('油号'))
@@ -50,9 +52,15 @@ def imported_reference(repo, day_id, channels):
                 channel_order = {**order, '支付方式':'富友'}
                 if '现金／富友按订单来源参考拆分' not in data['source']:
                     data['source'] += '；现金／富友按订单来源参考拆分，须核对实际收款凭证'
-            identifier = match_channel({'data':channel_order}, channels, 0)['channel_id']
+            identifier = named_channel(str(channel_order.get('支付方式') or '').strip(), channels)
+            bound = bindings.get(order_binding_key(record))
+            # Keep the existing cash/double-screen reference split; historical
+            # sales bindings describe the raw method, not that report split.
+            if bound and bound['status'] != 'unconfirmed' and channel_order is order:
+                identifier = bound['channel_id']
             if identifier == 'other':
                 continue  # Ambiguous labels never pick one of several stable IDs.
+            receipt_ids.add(identifier)
             field = {'fuel':'fuel_sales','store':'non_oil_sales','recharge':'recharge_principal'}.get(kind)
             if field:
                 value = number(order.get('实付金额'))
@@ -80,10 +88,11 @@ def imported_reference(repo, day_id, channels):
             finance = json.loads(shift['finance_payload_json']).get('rows', [])
             for row in finance:
                 name = str(row.get('支付类型') or '')
-                matches = [c for c in channels if c['active'] and c['label'] == name]
-                if len(matches) != 1: continue
+                identifier = named_channel(name, channels)
+                if identifier == 'other': continue
+                receipt_ids.add(identifier)
                 for field, source in fields.items():
-                    key=(matches[0]['channel_id'], field); value=number(row.get(source))
+                    key=(identifier, field); value=number(row.get(source))
                     if key not in receipts and key not in invalid and value is not None: receipts[key]=value
         else:
             for (oil, price), quantity in tiers.items():
@@ -119,7 +128,7 @@ def imported_reference(repo, day_id, channels):
             matches=[c for c in channels if c['active'] and (c['label']==label or label in c['keywords'])]
             if len(matches)==1:
                 key=(matches[0]['channel_id'],field);receipts[key]=value;invalid.discard(key)
-        for identifier in sorted({key[0] for key in receipts}):
+        for identifier in sorted(receipt_ids | {key[0] for key in receipts}):
             data['settlements'].append(dict(channel_id=identifier, **{field:str(receipts[(identifier,field)]) if (identifier,field) in receipts and (identifier,field) not in invalid else None
                 for field in ('fuel_sales','non_oil_sales','recharge_principal','recharge_bonus')}))
     linked={p.get('report_row_id'):p for p in data['pumps'] if p.get('report_row_id')}
@@ -140,6 +149,10 @@ def preview_financial_view(view):
     data = view.get('data')
     if data is None: data = view.get('reference_data')
     if not data: return view
+    ids = {r['channel_id'] for r in data.get('settlements', [])}
+    added = [r for r in (view.get('reference_data') or {}).get('settlements', []) if r['channel_id'] not in ids]
+    if added:
+        data = {**data, 'settlements': data.get('settlements', []) + added, 'confirmed': False}
     view['data'] = data
     if data.get('confirmed') and view.get('source_binding_status') != 'changed': return view
     calculated = calculate_settlement({**data, 'confirmed':True}, view.get('refunds',[]),

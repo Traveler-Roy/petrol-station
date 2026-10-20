@@ -17,6 +17,10 @@ def apply_preview_edits(shift_input, edits):
         parts=key.split('.')
         if len(parts)!=3 or parts[0] not in ('gun','tank'):continue
         group,index,field=parts
+        # The complete ordered draft is authoritative after insertion/deletion.
+        # Individual keys still identify the original rows in the frontend.
+        if group=='tank' and isinstance(edits.get('tank_rows'), list):
+            continue
         allowed=('oil','start_meter','end_meter') if group=='gun' else ('tank_no','oil','opening_total_height','opening_water_height','opening_liters','incoming_liters','transfer_liters','closing_total_height','closing_liters')
         if field not in allowed:continue
         rows=result.get('gun_rows' if group=='gun' else 'tank_rows',[])

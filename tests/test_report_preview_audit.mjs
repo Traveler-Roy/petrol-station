@@ -1111,3 +1111,39 @@ test('undo all includes the financial draft', async () => {
   await api.undoAll();
   assert.equal(api.hasUnsaved.value, false);
 });
+
+function tankFixture() {
+  const data=fixture();
+  const fields=['tank_no','oil','opening_total_height','opening_water_height','opening_liters','incoming_liters','transfer_liters','closing_total_height','closing_liters'];
+  data.handover.tank_block={title:'实体罐',headers:fields,rows:[0,1,2].map(i=>fields.map((f,c)=>cell(`tank.${i}.${f}`,c===1?'92#':c===0?i+1:100+i,c===1?'text':'volume')))};
+  return data;
+}
+test('tank insertion is adjacent and edits follow displayed rows after insertion and deletion',async()=>{
+  const {api}=harness(tankFixture());await api.loadPreview('2026-06-25');
+  const added=await api.changeSheetTankRow({index:0},false);
+  assert.equal(added.field,'tank.1.tank_no');
+  assert.equal(api.tankRows.value.length,4);
+  assert.equal(api.tankRows.value[0].tank_no,1);assert.equal(api.tankRows.value[2].tank_no,2);
+  assert.equal(api.applySheetLegacy('tank.1.tank_no','9'),true);
+  assert.equal(api.applySheetLegacy('tank.2.closing_liters','222'),true);
+  assert.equal(api.tankRows.value[1].tank_no,9);
+  assert.equal(api.tankRows.value[2].closing_liters,222);
+  assert.equal(api.tankRows.value[1].closing_liters,null);
+  await api.changeSheetTankRow({index:0},true);
+  assert.equal(api.tankRows.value.length,3);
+  assert.equal(api.applySheetLegacy('tank.1.closing_liters','333'),true);
+  assert.equal(api.tankRows.value[0].tank_no,9);
+  assert.equal(api.tankRows.value[1].tank_no,2);assert.equal(api.tankRows.value[1].closing_liters,333);
+  await api.undoAll();
+  assert.deepEqual(Array.from(api.tankRows.value,r=>r.tank_no),[1,2,3]);
+  assert.equal(api.tankRows.value[1].closing_liters,101);
+});
+test('all tanks can be removed and an empty section can insert again',async()=>{
+  const {api}=harness(tankFixture());await api.loadPreview('2026-06-25');
+  for(let i=0;i<3;i++)await api.changeSheetTankRow({index:0},true);
+  assert.equal(api.tankRows.value.length,0);
+  await api.changeSheetTankRow({index:-1},false);
+  assert.equal(api.tankRows.value.length,1);
+  assert.equal(api.applySheetLegacy('tank.0.tank_no','7'),true);
+  assert.equal(api.tankRows.value[0].tank_no,7);
+});

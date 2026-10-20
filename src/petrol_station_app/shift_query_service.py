@@ -36,13 +36,15 @@ class ShiftQueryRepository:
         ).fetchall()
 
     def tank_rows(self, session_id: int) -> list[sqlite3.Row]:
+        # Draft saves insert the complete list in its displayed order. Reading
+        # by insertion identity keeps newly inserted rows at their chosen place.
         return self.connection.execute(
             """
             SELECT tank_no, oil, opening_total_height, opening_water_height, opening_liters,
                    incoming_liters, transfer_liters, closing_total_height, closing_liters
             FROM shift_tank_readings
             WHERE session_id = ?
-            ORDER BY tank_no, oil
+            ORDER BY rowid
             """,
             (session_id,),
         ).fetchall()

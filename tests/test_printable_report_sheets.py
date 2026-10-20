@@ -38,10 +38,13 @@ def test_physical_tank_edit_bindings_keep_input_order_when_oils_are_interleaved(
     tanks=[{'tank_no':i+1,'oil':oil} for i,oil in enumerate(['0#','92#','0#','95#','92#'])]
     preview=BusinessDayApplicationService().report_preview(station,'2026-09-30',draft=data(),report_edits={'tank_rows':tanks})
     cells={c['address']:c for r in preview['printable_sheets']['handover'][0]['rows'] for c in r['cells']}
-    for i in range(5):
-        assert int(cells[f'A{39+i}']['value'])==i+1
-        assert cells[f'A{39+i}']['descriptor']['fact_target']['field']==f'tank.{i}.tank_no'
-        assert cells[f'B{39+i}']['value']==tanks[i]['oil']
+    rows=[r for r in preview['printable_sheets']['handover'][0]['rows'] if (r.get('action') or {}).get('group')=='legacy-tank']
+    assert len(rows)==5
+    for i,row in enumerate(rows):
+        number=row['number']
+        assert int(cells[f'A{number}']['value'])==i+1
+        assert cells[f'A{number}']['descriptor']['fact_target']['field']==f'tank.{i}.tank_no'
+        assert cells[f'B{number}']['value']==tanks[i]['oil']
 
 
 def test_saved_physical_readings_without_imported_shift_survive_preview_reload(station):
@@ -51,7 +54,8 @@ def test_saved_physical_readings_without_imported_shift_survive_preview_reload(s
     preview=BusinessDayApplicationService().report_preview(station,'2026-09-30')
     cells={c['address']:c for r in preview['printable_sheets']['handover'][0]['rows'] for c in r['cells']}
     assert Decimal(str(cells['C4']['value']))==Decimal('191707.65')
-    assert Decimal(str(cells['I43']['value']))==104
+    closing=next(c for c in cells.values() if c['descriptor'].get('fact_target',{}).get('field')=='tank.4.closing_liters')
+    assert Decimal(str(closing['value']))==104
 
 
 def test_same_named_channels_keep_distinct_cells_and_bindings(station):
@@ -83,6 +87,8 @@ def test_all_main_sheet_cells_merges_and_print_areas_equal_download(station):
     for item in generated['files']:
         book=load_workbook(Path(item['path']),data_only=True)
         for sheet in preview['printable_sheets'][keys[item['type']]]:
+            if sheet.get('editing_only'):
+                continue
             ws=book[sheet['name']]
             assert str(ws.print_area)==sheet['print_area']
             assert ws.page_setup.orientation==sheet['orientation']
@@ -112,16 +118,69 @@ def test_screen_number_format_matches_excel_without_binary_rounding_or_precision
     assert ws['A1'].data_type=='s'
 
 
-def test_nineteenth_linked_row_creates_printable_continuation_without_repeating_totals(station):
-    facts=data();facts['pumps']=[];facts['price_tiers']=[];facts['confirmed']=False
-    for i in range(19):
+@pytest.mark.parametrize('tier_count,tank_count',[(0,0),(1,1),(14,4),(18,5),(19,6),(24,8),(50,12)])
+def test_dynamic_handover_counts_survive_save_reload_and_export(station,tier_count,tank_count):
+    from petrol_station_app.shift_workflow_service import ShiftWorkflowService
+    facts=data();facts.update(pumps=[],price_tiers=[],confirmed=False)
+    for i in range(tier_count):
         facts['pumps'].append(dict(oil='92#',report_row_id=str(i),gross_liters='10',returned_liters='0'))
-        facts['price_tiers'].append(dict(oil='92#',report_row_id=str(i),unit_price='5',net_liters='10'))
-    FinancialFactService().save(station,'2026-09-30',facts,0,'续页测试')
-    sheets=BusinessDayApplicationService().report_preview(station,'2026-09-30')['printable_sheets']['handover']
-    assert len(sheets)==2
-    for sheet,expected in zip(sheets,(180,10)):
-        assert sheet['print_area'].endswith('$A$1:$J$45')
-        cells={c['address']:c for row in sheet['rows'] for c in row['cells']}
-        assert Decimal(str(cells['B37']['value']))==expected and Decimal(str(cells['D37']['value']))==expected
-    assert cells['C4']['value'] is None
+        facts['price_tiers'].append(dict(oil='92#',report_row_id=str(i),unit_price='5',net_liters='10',report_channels={'cash':'10'}))
+    tanks=[dict(tank_no=i+1,oil='92#',closing_liters=100+i) for i in range(tank_count)]
+    service=BusinessDayApplicationService()
+    draft=service.report_preview(station,'2026-09-30',draft=facts,report_edits={'tank_rows':tanks})
+    FinancialFactService().save(station,'2026-09-30',facts,0,'动态行数测试')
+    ShiftWorkflowService().save_draft('2026-09-30',{'gun_rows':[],'tank_rows':tanks},station,0,reason='动态行数测试')
+    reloaded=service.report_preview(station,'2026-09-30')
+    for preview in (draft,reloaded):
+        sheets=preview['printable_sheets']['handover']
+        assert len(sheets)==1
+        sheet=sheets[0];rows=sheet['rows'];cells={c['address']:c for r in rows for c in r['cells']}
+        prices=[r for r in rows if (r.get('action') or {}).get('group')=='price_tiers']
+        stocks=[r for r in rows if (r.get('action') or {}).get('group')=='legacy-tank']
+        assert len(prices)==max(1,tier_count) and len(stocks)==max(1,tank_count)
+        assert [r['action']['index'] for r in prices]==(list(range(tier_count)) or [-1])
+        assert [r['action']['index'] for r in stocks]==(list(range(tank_count)) or [-1])
+        total=19+max(1,tier_count);signature=total+2+max(1,tank_count)
+        assert cells[f'A{total}']['value']=='合计'
+        assert str(cells[f'A{signature}']['value']).startswith('交班班长：')
+        if tier_count:
+            assert Decimal(str(cells[f'B{total}']['value']))==tier_count*10
+            assert Decimal(str(cells[f'D{total}']['value']))==tier_count*10
+            assert Decimal(str(cells[f'J{total}']['value']))==tier_count*50
+        assert sum(c['value']=='交接班表' for c in cells.values())==1
+    generated=ReportApplicationService().generate(station,'2026-09-30','preview',{},None)
+    file=next(f for f in generated['files'] if f['type']=='shift_handover')
+    book=load_workbook(file['path']);ws=book.active
+    assert book.sheetnames==['油交接班表'] and ws.page_setup.fitToHeight==0
+    for row in sheet['rows']:
+        for c in row['cells']:
+            actual=ws[c['address']].value
+            if isinstance(actual,(int,float,Decimal)) and c['value'] is not None:
+                assert Decimal(str(actual))==Decimal(str(c['value']))
+            elif not hasattr(actual,'strftime'):
+                assert actual==c['value'],c['address']
+    book.close()
+
+
+def test_ordered_tank_draft_wins_over_stale_cell_indexes_after_insertion():
+    from petrol_station_app.report_preview_edits import apply_preview_edits
+    rows=[{'tank_no':1,'closing_liters':100},{'tank_no':9,'closing_liters':900},{'tank_no':2,'closing_liters':250}]
+    result=apply_preview_edits({}, {'tank_rows':rows,'tank.1.closing_liters':250})
+    assert result['tank_rows']==rows
+
+
+def test_new_empty_tier_does_not_replace_table_total_with_order_reference(station):
+    facts=data();facts.update(confirmed=False,pumps=[{'oil':'92#','report_row_id':'a','gross_liters':'100','returned_liters':'0'}, {'oil':'92#','report_row_id':'b','gross_liters':'','returned_liters':''}],price_tiers=[{'oil':'92#','report_row_id':'a','unit_price':'5','net_liters':'100'}, {'oil':'92#','report_row_id':'b','unit_price':'','net_liters':''}])
+    preview=BusinessDayApplicationService().report_preview(station,'2026-09-30',draft=facts)
+    cells={c['address']:c for row in preview['printable_sheets']['handover'][0]['rows'] for c in row['cells']}
+    assert cells['D21']['value'] is None
+    facts['pumps'][1].update(gross_liters='25',returned_liters='5')
+    preview=BusinessDayApplicationService().report_preview(station,'2026-09-30',draft=facts)
+    cells={c['address']:c for row in preview['printable_sheets']['handover'][0]['rows'] for c in row['cells']}
+    assert Decimal(str(cells['D21']['value']))==120
+
+
+def test_saved_empty_tanks_are_not_recreated_from_configuration_with_shift_report(station):
+    from petrol_station_app.report_service import assemble_report_input
+    context=assemble_report_input('2026-09-30',station,'preview',None,{'tank_rows':[]},{'guns':[],'tanks':[]}, {}, [])
+    assert context['tank_rows']==[]

@@ -1,0 +1,139 @@
+"""Real Vue clicks + real API, with synthetic data and no listening server."""
+import json
+from decimal import Decimal
+import subprocess
+from pathlib import Path
+
+from fastapi.testclient import TestClient
+import pytest
+
+playwright = pytest.importorskip("playwright.sync_api")
+sync_playwright, expect = playwright.sync_playwright, playwright.expect
+
+from petrol_station_app.app import app
+from petrol_station_app.financial_fact_service import FinancialFactService
+from test_financial_fact_service import station, data
+from report_preview_browser_audit import chromium_executable
+
+
+def test_payment_note_edit_save_reload_and_export(station, tmp_path):
+    root=Path(__file__).resolve().parents[1]
+    if not (root/'node_modules/.bin/esbuild').exists():
+        pytest.skip('Browser integration requires npm dependencies')
+    facts=data();facts.update(confirmed=False,discount_amount='7',discount_source='已有凭证')
+    service=FinancialFactService()
+    service.save(station,'2026-09-30',facts,0,'合成浏览器数据')
+    from test_financial_fact_service import refund
+    service.save_refund(station,'2026-09-30',refund(station),0,'保留已有退款')
+    before=service.view(station,'2026-09-30')
+    entry=tmp_path/'browser-entry.js';bundle=tmp_path/'browser.js'
+    entry.write_text(f"""
+import {{createApp}} from 'vue';
+import {{PreviewWorkbench}} from {json.dumps(str(root/'frontend/report-preview.js'))};
+import {{PetrolAppBridge}} from {json.dumps(str(root/'frontend/app-context.js'))};
+Object.assign(PetrolAppBridge,{{getStationName:()=>{json.dumps(station)},getBusinessDate:()=> '2026-09-30',registerDraftGuard:()=>()=>{{}}}});
+window.workbench=createApp(PreviewWorkbench).mount('#report-preview-app');
+window.workbench.loadPreview('2026-09-30');
+""")
+    subprocess.run([str(root/'node_modules/.bin/esbuild'),str(entry),'--bundle','--format=iife',
+                    '--alias:vue=vue/dist/vue.esm-bundler.js','--loader:.css=empty',
+                    '--define:__VUE_OPTIONS_API__=true','--define:__VUE_PROD_DEVTOOLS__=false',
+                    '--define:__VUE_PROD_HYDRATION_MISMATCH_DETAILS__=false',f'--outfile={bundle}'],cwd=root,check=True,capture_output=True)
+    html='<html><head><link rel="stylesheet" href="/styles.css"></head><body><div id="report-preview-app"></div><script src="/browser.js"></script></body></html>'
+    with TestClient(app) as client, sync_playwright() as pw:
+        browser=pw.chromium.launch(executable_path=chromium_executable(pw),headless=True,args=['--no-sandbox'])
+        page=browser.new_page(viewport={'width':1440,'height':1000})
+        page.set_default_timeout(10000)
+        errors=[];failed=[]
+        page.on('pageerror',lambda error:errors.append(str(error)))
+        page.on('dialog',lambda dialog:dialog.accept())
+        def route_request(route):
+            request=route.request
+            path=request.url.split('http://127.0.0.1:18987',1)[-1]
+            if path=='/':return route.fulfill(body=html,content_type='text/html')
+            if path=='/browser.js':return route.fulfill(body=bundle.read_text(),content_type='text/javascript')
+            response=client.request(request.method,path,headers=request.headers,content=request.post_data_buffer)
+            if response.status_code>=400:failed.append((path,response.status_code,response.text))
+            route.fulfill(status=response.status_code,body=response.content,headers=dict(response.headers))
+        page.route('**/*',route_request)
+        page.goto('http://127.0.0.1:18987/')
+        page.wait_for_function('window.workbench?.financialEditor?.baseline')
+        page.get_by_role('tab',name='班结收款明细').click()
+        def ready():
+            page.wait_for_function('!window.workbench.factPreviewBusy && !window.workbench.busy && !window.workbench.loading')
+        ready()
+        expect(page.locator('.report-paper')).to_have_count(1)
+        expect(page.locator('.sheet-row-controls button')).to_have_count(0)
+        expect(page.get_by_text('新增收款列',exact=True)).to_have_count(0)
+        expect(page.get_by_text('渠道维护与退款待确认资料',exact=True)).to_have_count(0)
+        expect(page.get_by_role('button',name='新增渠道',exact=True)).to_have_count(0)
+        expect(page.locator('[data-sheet="优惠核对明细"], [data-sheet="充值卡退款明细"]')).to_have_count(0)
+        assert page.evaluate('!("_refunds" in window.workbench.financialEditor.document)')
+        # Record every animation frame: an equal final scroll offset alone can
+        # hide a down/up jump during focus or a status-bar transition.
+        for address in ('H5','A9'):
+            target=page.locator(f'td[data-address="{address}"]')
+            target.evaluate("el=>el.scrollIntoView({block:'center',inline:'center'})")
+            ready()
+            page.wait_for_timeout(100)
+            box=target.bounding_box()
+            page.evaluate("""address=>{
+                const cell=document.querySelector(`td[data-address="${address}"]`);
+                const scroller=cell.closest('.report-paper-scroll');
+                window.scrollFrames=[];window.trackingScroll=true;
+                const sample=()=>{if(!window.trackingScroll)return;
+                    const r=cell.getBoundingClientRect();
+                    window.scrollFrames.push([window.scrollX,window.scrollY,scroller.scrollLeft,scroller.scrollTop,r.x,r.y]);
+                    requestAnimationFrame(sample);};sample();
+            }""",address)
+            page.mouse.click(box['x']+box['width']/2,box['y']+box['height']/2)
+            field=page.locator('.sheet-cell-input')
+            expect(field).to_be_focused()
+            assert not page.evaluate('window.workbench.hasUnsaved')
+            original=field.input_value()
+            field.fill('21' if address=='H5' else '临时备注')
+            assert page.evaluate('window.workbench.hasUnsaved')
+            field.fill(original)
+            assert not page.evaluate('window.workbench.hasUnsaved')
+            field.press('Escape')
+            page.wait_for_timeout(100)
+            frames=page.evaluate('window.trackingScroll=false;window.scrollFrames')
+            assert len(frames)>1
+            for frame in frames:
+                assert all(abs(a-b)<=1 for a,b in zip(frame,frames[0])),(address,frames)
+            assert not page.evaluate('window.workbench.hasUnsaved')
+        note=page.locator('td[data-address="A9"]')
+        expect(note).to_contain_text('备注（选填）')
+        assert note.evaluate('(el)=>getComputedStyle(el).backgroundColor')=='rgb(255, 255, 255)'
+        assert note.bounding_box()['height']<140
+        note.click()
+        editor=page.locator('textarea.sheet-note-input')
+        editor.fill('第一行备注');editor.press('Enter');editor.type('第二行说明')
+        expect(editor).to_have_value('第一行备注\n第二行说明')
+        editor.press('Control+Enter');ready()
+        expect(note).to_have_text('第一行备注\n第二行说明')
+        assert note.evaluate('(el)=>getComputedStyle(el).verticalAlign')=='top'
+        page.get_by_role('button',name='保存修改',exact=True).click()
+        page.wait_for_function('!window.workbench.hasUnsaved && !window.workbench.busy')
+        page.reload();page.wait_for_function('window.workbench?.financialEditor?.baseline')
+        page.get_by_role('tab',name='班结收款明细').click();ready()
+        expect(note).to_have_text('第一行备注\n第二行说明')
+        after=service.view(station,'2026-09-30')
+        assert after['data']['payment_note']=='第一行备注\n第二行说明'
+        assert after['data']['discount_amount']==before['data']['discount_amount']
+        assert after['refunds']==before['refunds']
+        assert after['settlement']['metrics']==before['settlement']['metrics']
+        page.screenshot(path=str(tmp_path/'payment-notes.png'),full_page=True)
+        with page.expect_download() as download:
+            page.get_by_role('button',name='下载预览版',exact=True).click()
+        exported=tmp_path/'payment.xlsx';download.value.save_as(exported)
+        from openpyxl import load_workbook
+        book=load_workbook(exported);ws=book.active
+        assert book.sheetnames==['班结收款明细']
+        assert ws['A9'].value=='第一行备注\n第二行说明'
+        assert ws['A9'].alignment.vertical=='top' and ws['A9'].alignment.horizontal=='left'
+        assert 'A9:O11' in {str(m) for m in ws.merged_cells.ranges}
+        book.close()
+        assert not errors,errors
+        assert not failed,failed
+        browser.close()

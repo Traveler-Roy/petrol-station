@@ -3,9 +3,12 @@ import { nextTick } from 'vue';
 // A table cell owns only its transient input buffer. Committed edits go directly
 // into FinancialFactEditor's one document; there is no second form/draft store.
 export const ReportSheet = {
-  props: { sheets:Array, sheetTabs:Boolean, editor:Object, applyLegacy:Function, legacyRowAction:Function, legacyChanges:Array, readOnly:Boolean, busy:Boolean },
-  data:()=>({activeSheet:'',pendingRow:null,editing:null,error:'',channelRow:false,channelId:''}),
-  computed:{savedDocument(){return this.editor?.baseline?JSON.parse(this.editor.baseline):null;}},
+  props: { sheets:Array, sheetTabs:Boolean, editor:Object, applyLegacy:Function, resolveLegacyKey:Function, legacyRowAction:Function, legacyChanges:Array, readOnly:Boolean, busy:Boolean },
+  data:()=>({activeSheet:'',pendingRow:null,editing:null,error:''}),
+  computed:{
+    savedDocument(){return this.editor?.baseline?JSON.parse(this.editor.baseline):null;},
+    draftDirty(){return Boolean(this.editing && String(this.editing.value??'').trim()!==String(this.editing.cell.descriptor.value??'').trim());},
+  },
   watch:{sheets:{flush:'post',handler(){this.revealAddedRow();}}},
   methods:{
     factRow(document,target,currentRow){
@@ -20,7 +23,7 @@ export const ReportSheet = {
     modified(cell){
       const target=cell.descriptor?.fact_target;
       if(!target)return false;
-      if(target.group==='legacy')return Boolean(this.legacyChanges?.some(change=>change.key===target.field));
+      if(target.group==='legacy')return Boolean(this.legacyChanges?.some(change=>change.key===(this.resolveLegacyKey?this.resolveLegacyKey(target.field):target.field)));
       if(!this.savedDocument)return false;
       const current=this.factRow(this.editor?.document,target);
       const saved=this.factRow(this.savedDocument,target,current);
@@ -30,6 +33,10 @@ export const ReportSheet = {
     selectSheet(name){if(this.commit())this.activeSheet=name;},
     async revealAddedRow(){
       const pending=this.pendingRow;if(!pending)return;
+      if(pending.group==='legacy'){
+        if(await this.focusTarget(t=>t.group==='legacy'&&t.field===pending.field))this.pendingRow=null;
+        return;
+      }
       const index=this.editor?.document?.[pending.group]?.findIndex(row=>(row.report_row_id||row.report_tier_id)===pending.report_row_id);
       if(index>=0 && await this.focusTarget(t=>t.group===pending.group&&t.index===index&&t.field===(pending.field||'oil'))) this.pendingRow=null;
     },
@@ -40,13 +47,9 @@ export const ReportSheet = {
       return target?.field==='scope'?[['detail','明细'],['summary','汇总']]:target?.field==='kind'?[['','待核对'],['price_discount','价差优惠'],['consumption_redemption','消费抵扣'],['other_confirmed','其他已核对优惠']]:null;
     },
     async start(cell,sheet){
-      if(cell.descriptor?.detail_action&&!this.readOnly&&!this.busy&&this.commit()){
-        if(!await this.focusTarget(t=>t.group==='_refunds'&&t.field==='amount'))await this.changeRow({group:'_refunds'});
-        return;
-      }
       if(this.readOnly||this.busy||!cell.descriptor?.fact_target||!this.commit())return;
       this.editing={cell,sheet,value:String(cell.descriptor.value??'')};this.error='';
-      await nextTick();this.$el.querySelector('.sheet-cell-input')?.focus();
+      await nextTick();this.$el.querySelector('.sheet-cell-input')?.focus({preventScroll:true});
     },
     commit(){
       if(!this.editing)return true;
@@ -62,13 +65,8 @@ export const ReportSheet = {
     editKey(event,cell,sheet){if(event.key==='Enter'){event.preventDefault();this.start(cell,sheet);}},
     async changeRow(action,remove=false){
       if(this.readOnly||this.busy||!this.commit())return;
-      if(action.action==='channel'){this.channelRow=true;return;}
-      if(action.group==='legacy-tank'){await this.legacyRowAction?.(action,remove);return;}
+      if(action.group==='legacy-tank'){this.pendingRow=await this.legacyRowAction?.(action,remove)||null;return;}
       this.pendingRow=this.editor?.changeReportRow(action,remove)||null;
-    },
-    addChannel(){
-      if(!this.channelId)return;
-      this.editor?.applyCell({group:'settlements',channel_id:this.channelId,field:'fuel_sales'},'');this.channelRow=false;
     },
     async focusTarget(test){
       await nextTick();
@@ -77,7 +75,7 @@ export const ReportSheet = {
         const target=JSON.parse(node.dataset.cellTarget);
         const sheet=this.sheets.find(s=>s.name===node.closest('[data-sheet]')?.dataset.sheet);
         const cell=sheet?.rows.flatMap(r=>r.cells).find(c=>c.address===node.dataset.address);
-        if(test(target,cell)){this.activeSheet=sheet.name;await nextTick();node.scrollIntoView({block:'center',inline:'center'});node.focus();return true;}
+        if(test(target,cell)){this.activeSheet=sheet.name;await nextTick();node.scrollIntoView({block:'center',inline:'center'});node.focus({preventScroll:true});return true;}
       }
       return false;
     },
@@ -97,18 +95,20 @@ export const ReportSheet = {
         <tbody><tr v-for="row in sheet.rows" :key="row.number" :style="{height:row.height*1.33+'px'}">
           <th class="sheet-row-controls"><template v-if="row.action"><button :disabled="readOnly||busy" type="button" :aria-label="'新增'+row.action.label" @click="changeRow(row.action)">＋</button><button v-if="row.action.index>=0" :disabled="readOnly||busy" type="button" :aria-label="'删除第'+(row.action.index+1)+'行'+row.action.label" @click="changeRow(row.action,true)">−</button></template></th>
           <td v-for="cell in row.cells" :key="cell.address" :rowspan="cell.rowspan" :colspan="cell.colspan" :style="cell.style"
-            :class="{'sheet-editable':cell.descriptor.fact_target&&!readOnly,'sheet-modified':modified(cell),'sheet-editing':editing?.sheet===sheet.name&&editing?.cell.address===cell.address}"
+            :class="{'sheet-editable':cell.descriptor.fact_target&&!readOnly,'sheet-note':cell.descriptor.multiline,'sheet-modified':modified(cell),'sheet-editing':editing?.sheet===sheet.name&&editing?.cell.address===cell.address}"
             :data-address="cell.address" :data-cell-target="cell.descriptor.fact_target?JSON.stringify(cell.descriptor.fact_target):null"
-            :tabindex="cell.descriptor.fact_target||cell.descriptor.detail_action?0:null" :title="(modified(cell)?'本次未保存修改；':'')+(cell.descriptor.source||'')+(cell.descriptor.placeholder?'；'+cell.descriptor.placeholder:'')+(cell.descriptor.display_note?'；'+cell.descriptor.display_note:'')+(cell.descriptor.detail_action?'；点击填写本表退款明细':cell.descriptor.fact_target?'；点击原格修改':'；只读')"
+            :tabindex="cell.descriptor.fact_target?0:null" :title="(modified(cell)?'本次未保存修改；':'')+(cell.descriptor.source||'')+(cell.descriptor.placeholder?'；'+cell.descriptor.placeholder:'')+(cell.descriptor.display_note?'；'+cell.descriptor.display_note:'')+(cell.descriptor.fact_target?'；点击原格修改':'；只读')"
             @click="start(cell,sheet.name)" @keydown="editKey($event,cell,sheet.name)">
             <select v-if="editing?.sheet===sheet.name&&editing?.cell.address===cell.address&&options(cell)" class="sheet-cell-input" v-model="editing.value" :aria-label="sheet.name+' '+cell.address" @click.stop @change="commit" @keydown.stop @keydown.esc.prevent="cancel" @blur="commit"><option v-for="option in options(cell)" :value="option[0]" :key="option[0]">{{option[1]}}</option></select>
+            <textarea v-else-if="editing?.sheet===sheet.name&&editing?.cell.address===cell.address&&cell.descriptor.multiline" class="sheet-cell-input sheet-note-input" v-model="editing.value" :aria-label="sheet.name+' '+cell.address" :placeholder="cell.descriptor.placeholder" @click.stop @keydown.stop @keydown.ctrl.enter.prevent="commit" @keydown.esc.prevent="cancel" @blur="commit"></textarea>
             <input v-else-if="editing?.sheet===sheet.name&&editing?.cell.address===cell.address" class="sheet-cell-input" v-model="editing.value" :aria-label="sheet.name+' '+cell.address" @click.stop @keydown.stop @keydown.enter.prevent="commit" @keydown.esc.prevent="cancel" @blur="commit" />
+            <span v-else-if="cell.descriptor.multiline&&!text(cell)" class="sheet-note-placeholder">{{cell.descriptor.placeholder}}</span>
             <template v-else>{{text(cell)}}</template>
           </td>
         </tr></tbody>
       </table></div>
       <p class="sheet-print-note">{{sheet.editing_only ? sheet.name+' · 仅供补录核对，不进入下载文件' : sheet.name+' · 与下载主表共用布局 · 打印范围 '+sheet.print_area}}</p>
     </article>
-    <label v-if="channelRow" class="sheet-channel-choice">新增收款列<select v-model="channelId" aria-label="选择收款渠道"><option value="">选择渠道</option><option v-for="channel in editor.availableChannels" :key="channel.channel_id" :value="channel.channel_id">{{channel.label}} · {{channel.channel_id.slice(-6)}}</option></select><button type="button" @click="addChannel">加入本表</button><button type="button" @click="channelRow=false">取消</button></label>
+
   </section>`,
 };

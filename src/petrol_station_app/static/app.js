@@ -28,7 +28,7 @@
   };
   var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
 
-  // ../../../node_modules/@vue/shared/dist/shared.esm-bundler.js
+  // node_modules/@vue/shared/dist/shared.esm-bundler.js
   // @__NO_SIDE_EFFECTS__
   function makeMap(str) {
     const map2 = /* @__PURE__ */ Object.create(null);
@@ -236,7 +236,7 @@
   }
   var EMPTY_OBJ, EMPTY_ARR, NOOP, NO, isOn, isModelListener, extend, remove, hasOwnProperty, hasOwn, isArray, isMap, isSet, isDate, isRegExp, isFunction, isString, isSymbol, isObject, isPromise, objectToString, toTypeString, toRawType, isPlainObject, isIntegerKey, isReservedProp, isBuiltInDirective, cacheStringFunction, camelizeRE, camelize, hyphenateRE, hyphenate, capitalize, toHandlerKey, hasChanged, invokeArrayFns, def, looseToNumber, toNumber, _globalThis, getGlobalThis, PatchFlagNames, slotFlagsText, GLOBALS_ALLOWED, isGloballyAllowed, range, listDelimiterRE, propertyDelimiterRE, styleCommentRE, HTML_TAGS, SVG_TAGS, MATH_TAGS, VOID_TAGS, isHTMLTag, isSVGTag, isMathMLTag, isVoidTag, specialBooleanAttrs, isSpecialBooleanAttr, isBooleanAttr, isKnownHtmlAttr, isKnownSvgAttr, cssVarNameEscapeSymbolsRE, isRef, toDisplayString, replacer, stringifySymbol;
   var init_shared_esm_bundler = __esm({
-    "../../../node_modules/@vue/shared/dist/shared.esm-bundler.js"() {
+    "node_modules/@vue/shared/dist/shared.esm-bundler.js"() {
       EMPTY_OBJ = true ? Object.freeze({}) : {};
       EMPTY_ARR = true ? Object.freeze([]) : [];
       NOOP = () => {
@@ -419,7 +419,7 @@
     }
   });
 
-  // ../../../node_modules/@vue/reactivity/dist/reactivity.esm-bundler.js
+  // node_modules/@vue/reactivity/dist/reactivity.esm-bundler.js
   function warn(msg, ...args) {
     console.warn(`[Vue warn] ${msg}`, ...args);
   }
@@ -1449,7 +1449,7 @@
   }
   var activeEffectScope, EffectScope, activeSub, pausedQueueEffects, ReactiveEffect, batchDepth, batchedSub, batchedComputed, shouldTrack, trackStack, globalVersion, Link, Dep, targetMap, ITERATE_KEY, MAP_KEY_ITERATE_KEY, ARRAY_ITERATE_KEY, arrayInstrumentations, arrayProto, isNonTrackableKeys, builtInSymbols, BaseReactiveHandler, MutableReactiveHandler, ReadonlyReactiveHandler, mutableHandlers, readonlyHandlers, shallowReactiveHandlers, shallowReadonlyHandlers, toShallow, getProto, mutableCollectionHandlers, shallowCollectionHandlers, readonlyCollectionHandlers, shallowReadonlyCollectionHandlers, reactiveMap, shallowReactiveMap, readonlyMap, shallowReadonlyMap, toReactive, toReadonly, RefImpl, shallowUnwrapHandlers, CustomRefImpl, ObjectRefImpl, GetterRefImpl, ComputedRefImpl, TrackOpTypes, TriggerOpTypes, INITIAL_WATCHER_VALUE, cleanupMap, activeWatcher;
   var init_reactivity_esm_bundler = __esm({
-    "../../../node_modules/@vue/reactivity/dist/reactivity.esm-bundler.js"() {
+    "node_modules/@vue/reactivity/dist/reactivity.esm-bundler.js"() {
       init_shared_esm_bundler();
       EffectScope = class {
         constructor(detached = false) {
@@ -2206,7 +2206,7 @@
     }
   });
 
-  // ../../../node_modules/@vue/runtime-core/dist/runtime-core.esm-bundler.js
+  // node_modules/@vue/runtime-core/dist/runtime-core.esm-bundler.js
   function pushWarningContext(vnode) {
     stack.push(vnode);
   }
@@ -9359,7 +9359,7 @@ Component that was made reactive: `,
   }
   var stack, isWarning, ErrorCodes, ErrorTypeStrings$1, queue, flushIndex, pendingPostFlushCbs, activePostFlushCbs, postFlushIndex, resolvedPromise, currentFlushPromise, RECURSION_LIMIT, getId, isHmrUpdating, hmrDirtyComponents, map, devtools$1, buffer, devtoolsNotInstalled, devtoolsComponentAdded, devtoolsComponentUpdated, _devtoolsComponentRemoved, devtoolsComponentRemoved, devtoolsPerfStart, devtoolsPerfEnd, currentRenderingInstance, currentScopeId, withScopeId, TeleportEndKey, isTeleport, isTeleportDisabled, isTeleportDeferred, isTargetSVG, isTargetMathML, resolveTarget, TeleportImpl, Teleport, leaveCbKey, enterCbKey, TransitionHookValidator, BaseTransitionPropsValidators, recursiveGetSubtree, BaseTransitionImpl, BaseTransition, knownTemplateRefs, pendingSetRefMap, hasLoggedMismatchError, logMismatchError, isSVGContainer, isMathMLContainer, getContainerType, isComment, allowMismatchAttr, MismatchTypeString, requestIdleCallback, cancelIdleCallback, hydrateOnIdle, hydrateOnVisible, hydrateOnMediaQuery, hydrateOnInteraction, isAsyncWrapper, isKeepAlive, KeepAliveImpl, KeepAlive, createHook, onBeforeMount, onMounted, onBeforeUpdate, onUpdated, onBeforeUnmount, onUnmounted, onServerPrefetch, onRenderTriggered, onRenderTracked, COMPONENTS, DIRECTIVES, NULL_DYNAMIC_COMPONENT, getPublicInstance, publicPropertiesMap, isReservedPrefix, hasSetupBinding, PublicInstanceProxyHandlers, RuntimeCompiledPublicInstanceProxyHandlers, warnRuntimeUsage, shouldCacheAccess, internalOptionMergeStrats, uid$1, currentApp, internalObjectProto, createInternalObject, isInternalObject, mixinPropsCache, isSimpleType, isInternalKey, normalizeSlotValue, normalizeSlot, normalizeObjectSlots, normalizeVNodeSlots, assignSlots, initSlots, updateSlots, supported, perf, queuePostRenderEffect, ssrContextKey, useSSRContext, getModelModifiers, mixinEmitsCache, accessedAttrs, getChildRoot, getFunctionalFallthrough, filterModelListeners, isElementRoot, isSuspense, suspenseId, SuspenseImpl, Suspense, hasWarned, Fragment, Text, Comment, Static, blockStack, currentBlock, isBlockTreeEnabled, vnodeArgsTransformer, createVNodeWithArgsTransform, normalizeKey, normalizeRef, createVNode, emptyAppContext, uid, currentInstance, getCurrentInstance, internalSetCurrentInstance, setInSSRSetupState, setCurrentInstance, unsetCurrentInstance, isBuiltInTag, isInSSRComponentSetup, compile, installWithProxy, isRuntimeOnly, attrsProxyHandlers, classifyRE, classify, computed2, version, warn2, ErrorTypeStrings, devtools, setDevtoolsHook, _ssrUtils, ssrUtils, resolveFilter, compatUtils, DeprecationTypes;
   var init_runtime_core_esm_bundler = __esm({
-    "../../../node_modules/@vue/runtime-core/dist/runtime-core.esm-bundler.js"() {
+    "node_modules/@vue/runtime-core/dist/runtime-core.esm-bundler.js"() {
       init_reactivity_esm_bundler();
       init_reactivity_esm_bundler();
       init_shared_esm_bundler();
@@ -10727,7 +10727,7 @@ Component that was made reactive: `,
     }
   });
 
-  // ../../../node_modules/@vue/runtime-dom/dist/runtime-dom.esm-bundler.js
+  // node_modules/@vue/runtime-dom/dist/runtime-dom.esm-bundler.js
   var runtime_dom_esm_bundler_exports = {};
   __export(runtime_dom_esm_bundler_exports, {
     BaseTransition: () => BaseTransition,
@@ -11790,7 +11790,7 @@ Expected function or array of functions, received type ${typeof value}.`
   }
   var policy, tt, unsafeToTrustedHTML, svgNS, mathmlNS, doc, templateContainer, nodeOps, TRANSITION, ANIMATION, vtcKey, DOMTransitionPropsValidators, TransitionPropsValidators, decorate$1, Transition, callHook2, hasExplicitCallback, endId, vShowOriginalDisplay, vShowHidden, vShow, CSS_VAR_TEXT, displayRE, semicolonRE, importantRE, prefixes, prefixCache, xlinkNS, veiKey, optionsModifierRE, cachedNow, p, getNow, isNativeOn, patchProp, REMOVAL, defineSSRCustomElement, BaseClass, VueElement, positionMap, newPositionMap, moveCbKey, enterCbKey2, decorate, TransitionGroupImpl, TransitionGroup, getModelAssigner, assignKey, vModelText, vModelCheckbox, vModelRadio, vModelSelect, vModelDynamic, systemModifiers, modifierGuards, withModifiers, keyNames, withKeys, rendererOptions, renderer, enabledHydration, render, hydrate, createApp, createSSRApp, ssrDirectiveInitialized, initDirectivesForSSR;
   var init_runtime_dom_esm_bundler = __esm({
-    "../../../node_modules/@vue/runtime-dom/dist/runtime-dom.esm-bundler.js"() {
+    "node_modules/@vue/runtime-dom/dist/runtime-dom.esm-bundler.js"() {
       init_runtime_core_esm_bundler();
       init_runtime_core_esm_bundler();
       init_shared_esm_bundler();
@@ -12738,7 +12738,7 @@ Expected function or array of functions, received type ${typeof value}.`
     }
   });
 
-  // ../../../node_modules/@vue/compiler-core/dist/compiler-core.esm-bundler.js
+  // node_modules/@vue/compiler-core/dist/compiler-core.esm-bundler.js
   function registerRuntimeHelpers(helpers) {
     Object.getOwnPropertySymbols(helpers).forEach((s) => {
       helperNameMap[s] = helpers[s];
@@ -15925,7 +15925,7 @@ Expected function or array of functions, received type ${typeof value}.`
   }
   var FRAGMENT, TELEPORT, SUSPENSE, KEEP_ALIVE, BASE_TRANSITION, OPEN_BLOCK, CREATE_BLOCK, CREATE_ELEMENT_BLOCK, CREATE_VNODE, CREATE_ELEMENT_VNODE, CREATE_COMMENT, CREATE_TEXT, CREATE_STATIC, RESOLVE_COMPONENT, RESOLVE_DYNAMIC_COMPONENT, RESOLVE_DIRECTIVE, RESOLVE_FILTER, WITH_DIRECTIVES, RENDER_LIST, RENDER_SLOT, CREATE_SLOTS, TO_DISPLAY_STRING, MERGE_PROPS, NORMALIZE_CLASS, NORMALIZE_STYLE, NORMALIZE_PROPS, GUARD_REACTIVE_PROPS, TO_HANDLERS, CAMELIZE, CAPITALIZE, TO_HANDLER_KEY, SET_BLOCK_TRACKING, PUSH_SCOPE_ID, POP_SCOPE_ID, WITH_CTX, UNREF, IS_REF, WITH_MEMO, IS_MEMO_SAME, helperNameMap, locStub, defaultDelimitersOpen, defaultDelimitersClose, Sequences, Tokenizer, deprecationData, errorMessages, isStaticExp, nonIdentifierRE, isSimpleIdentifier, validFirstIdentCharRE, validIdentCharRE, whitespaceRE, getExpSource, isMemberExpressionBrowser, isMemberExpression, fnExpRE, isFnExpressionBrowser, isFnExpression, propsHelperSet, forAliasRE, defaultParserOptions, currentOptions, currentRoot, currentInput, currentOpenTag, currentProp, currentAttrValue, currentAttrStartIndex, currentAttrEndIndex, inPre, inVPre, currentVPreBoundary, stack2, tokenizer, forIteratorRE, stripParensRE, specialTemplateDir, windowsNewlineRE, allowHoistedHelperSet, PURE_ANNOTATION, aliasHelper, prohibitedKeywordRE, stripStringRE, transformExpression, transformIf, transformBind, transformBindShorthand, injectPrefix, transformFor, defaultFallback, trackSlotScopes, buildClientSlotFn, directiveImportMap, transformElement, transformSlotOutlet, transformOn, transformText, seen$1, transformOnce, transformModel, validDivisionCharRE, transformFilter, seen, transformMemo, noopDirectiveTransform;
   var init_compiler_core_esm_bundler = __esm({
-    "../../../node_modules/@vue/compiler-core/dist/compiler-core.esm-bundler.js"() {
+    "node_modules/@vue/compiler-core/dist/compiler-core.esm-bundler.js"() {
       init_shared_esm_bundler();
       FRAGMENT = Symbol(true ? `Fragment` : ``);
       TELEPORT = Symbol(true ? `Teleport` : ``);
@@ -18040,7 +18040,7 @@ Use a v-bind binding combined with a v-on listener that emits update:x event ins
     }
   });
 
-  // ../../../node_modules/@vue/compiler-dom/dist/compiler-dom.esm-bundler.js
+  // node_modules/@vue/compiler-dom/dist/compiler-dom.esm-bundler.js
   function decodeHtmlBrowser(raw, asAttr = false) {
     if (!decoder) {
       decoder = document.createElement("div");
@@ -18108,7 +18108,7 @@ Use a v-bind binding combined with a v-on listener that emits update:x event ins
   }
   var V_MODEL_RADIO, V_MODEL_CHECKBOX, V_MODEL_TEXT, V_MODEL_SELECT, V_MODEL_DYNAMIC, V_ON_WITH_MODIFIERS, V_ON_WITH_KEYS, V_SHOW, TRANSITION2, TRANSITION_GROUP, decoder, parserOptions, transformStyle, parseInlineCSS, DOMErrorMessages, transformVHtml, transformVText, transformModel2, isEventOptionModifier, isNonKeyModifier, maybeKeyModifier, isKeyboardEvent, resolveModifiers, transformClick, transformOn2, transformShow, transformTransition, ignoreSideEffectTags, headings, emptySet, onlyValidChildren, onlyValidParents, knownInvalidChildren, knownInvalidParents, validateHtmlNesting, DOMNodeTransforms, DOMDirectiveTransforms;
   var init_compiler_dom_esm_bundler = __esm({
-    "../../../node_modules/@vue/compiler-dom/dist/compiler-dom.esm-bundler.js"() {
+    "node_modules/@vue/compiler-dom/dist/compiler-dom.esm-bundler.js"() {
       init_compiler_core_esm_bundler();
       init_compiler_core_esm_bundler();
       init_shared_esm_bundler();
@@ -18685,7 +18685,7 @@ Use a v-bind binding combined with a v-on listener that emits update:x event ins
     }
   });
 
-  // ../../../node_modules/vue/dist/vue.esm-bundler.js
+  // node_modules/vue/dist/vue.esm-bundler.js
   function initDev() {
     {
       initCustomFormatter();
@@ -18740,7 +18740,7 @@ ${codeFrame}` : message);
   }
   var compileCache;
   var init_vue_esm_bundler = __esm({
-    "../../../node_modules/vue/dist/vue.esm-bundler.js"() {
+    "node_modules/vue/dist/vue.esm-bundler.js"() {
       init_runtime_dom_esm_bundler();
       init_runtime_dom_esm_bundler();
       init_runtime_dom_esm_bundler();
@@ -19740,8 +19740,16 @@ ${codeFrame}` : message);
       empty = () => ({ source: "", confirmed: false, pumps: [], price_tiers: [], settlements: [], discount_amount: "", discount_source: "" });
       copy = (value) => JSON.parse(JSON.stringify(value));
       reportDocument = (response, inline) => {
+        var _a;
         const result2 = copy(response.data || inline && response.reference_data || empty());
-        if (inline) result2._refunds = copy(response.report_refund_rows || []);
+        if (inline) {
+          const ids = new Set((result2.settlements || []).map((row) => row.channel_id));
+          const added = (((_a = response.reference_data) == null ? void 0 : _a.settlements) || []).filter((row) => !ids.has(row.channel_id));
+          if (added.length) {
+            result2.settlements.push(...copy(added));
+            result2.confirmed = false;
+          }
+        }
         return result2;
       };
       FinancialFactEditor = {
@@ -20077,7 +20085,7 @@ ${codeFrame}` : message);
       <ul v-if="settlement.warnings?.length"><li v-for="(item,index) in settlement.warnings" :key="index">{{ item.message }}</li></ul>
       <dl class="financial-metrics"><div v-for="(cell,key) in settlement.metrics" :key="key"><dt>{{ {net_liters:'\u6CF5\u7801\u51C0\u91CF/L',fuel_receivable:'\u6CB9\u54C1\u5E94\u6536/\u5143',fuel_settlement:'\u6CB9\u54C1\u7ED3\u7B97/\u5143',non_oil_settlement:'\u975E\u6CB9\u54C1\u7ED3\u7B97/\u5143',sales_settlement:'\u9500\u552E\u7ED3\u7B97/\u5143',member_consumption:'\u4F1A\u5458\u6D88\u8D39/\u5143',recharge_principal:'\u5145\u503C\u672C\u91D1/\u5143',recharge_bonus:'\u5145\u503C\u8D60\u91D1/\u5143',actual_refunds:'\u5B9E\u9645\u9000\u6B3E/\u5143',net_cash_inflow:'\u8D44\u91D1\u51C0\u6D41\u5165/\u5143',discount:'\u660E\u786E\u4F18\u60E0/\u5143',price_discount:'\u4EF7\u5DEE\u4F18\u60E0/\u5143',consumption_redemption:'\u6D88\u8D39\u62B5\u6263/\u5143',other_confirmed_discount:'\u5176\u4ED6\u5DF2\u6838\u5BF9\u4F18\u60E0/\u5143',unexplained_difference:'\u5F85\u6838\u5BF9\u5DEE\u989D/\u5143'}[key] }}</dt><dd>{{ cell.missing ? '\u7F3A\u5931\uFF0F\u5F85\u786E\u8BA4' : cell.value }}</dd></div></dl>
     </section>
-  </details><FinancialMaintenance :ref="setMaintenance" :managed="true" :external-busy="busy || savingAll || externalBusy" v-if="!staged" v-show="!reportInline || activeReport === 'payment'" :business-date="businessDate" :station-name="stationName" @saved="maintenanceSaved" /></div>`
+  </details><FinancialMaintenance :ref="setMaintenance" :managed="true" :external-busy="busy || savingAll || externalBusy" v-if="!staged && !reportInline" :business-date="businessDate" :station-name="stationName" @saved="maintenanceSaved" /></div>`
       };
     }
   });
@@ -25866,7 +25874,7 @@ ${codeFrame}` : message);
   init_api();
   init_vue_esm_bundler();
 
-  // ../../../node_modules/tabulator-tables/dist/js/tabulator_esm.mjs
+  // node_modules/tabulator-tables/dist/js/tabulator_esm.mjs
   var CoreFeature = class {
     constructor(table) {
       this.table = table;
@@ -47978,12 +47986,18 @@ ${codeFrame}` : message);
   // frontend/report-sheet.js
   init_vue_esm_bundler();
   var ReportSheet = {
-    props: { sheets: Array, sheetTabs: Boolean, editor: Object, applyLegacy: Function, legacyRowAction: Function, legacyChanges: Array, readOnly: Boolean, busy: Boolean },
-    data: () => ({ activeSheet: "", pendingRow: null, editing: null, error: "", channelRow: false, channelId: "" }),
-    computed: { savedDocument() {
-      var _a;
-      return ((_a = this.editor) == null ? void 0 : _a.baseline) ? JSON.parse(this.editor.baseline) : null;
-    } },
+    props: { sheets: Array, sheetTabs: Boolean, editor: Object, applyLegacy: Function, resolveLegacyKey: Function, legacyRowAction: Function, legacyChanges: Array, readOnly: Boolean, busy: Boolean },
+    data: () => ({ activeSheet: "", pendingRow: null, editing: null, error: "" }),
+    computed: {
+      savedDocument() {
+        var _a;
+        return ((_a = this.editor) == null ? void 0 : _a.baseline) ? JSON.parse(this.editor.baseline) : null;
+      },
+      draftDirty() {
+        var _a, _b;
+        return Boolean(this.editing && String((_a = this.editing.value) != null ? _a : "").trim() !== String((_b = this.editing.cell.descriptor.value) != null ? _b : "").trim());
+      }
+    },
     watch: { sheets: { flush: "post", handler() {
       this.revealAddedRow();
     } } },
@@ -48001,7 +48015,7 @@ ${codeFrame}` : message);
         var _a, _b, _c;
         const target = (_a = cell.descriptor) == null ? void 0 : _a.fact_target;
         if (!target) return false;
-        if (target.group === "legacy") return Boolean((_b = this.legacyChanges) == null ? void 0 : _b.some((change) => change.key === target.field));
+        if (target.group === "legacy") return Boolean((_b = this.legacyChanges) == null ? void 0 : _b.some((change) => change.key === (this.resolveLegacyKey ? this.resolveLegacyKey(target.field) : target.field)));
         if (!this.savedDocument) return false;
         const current = this.factRow((_c = this.editor) == null ? void 0 : _c.document, target);
         const saved = this.factRow(this.savedDocument, target, current);
@@ -48018,6 +48032,10 @@ ${codeFrame}` : message);
         var _a, _b, _c;
         const pending = this.pendingRow;
         if (!pending) return;
+        if (pending.group === "legacy") {
+          if (await this.focusTarget((t) => t.group === "legacy" && t.field === pending.field)) this.pendingRow = null;
+          return;
+        }
         const index = (_c = (_b = (_a = this.editor) == null ? void 0 : _a.document) == null ? void 0 : _b[pending.group]) == null ? void 0 : _c.findIndex((row) => (row.report_row_id || row.report_tier_id) === pending.report_row_id);
         if (index >= 0 && await this.focusTarget((t) => t.group === pending.group && t.index === index && t.field === (pending.field || "oil"))) this.pendingRow = null;
       },
@@ -48029,16 +48047,12 @@ ${codeFrame}` : message);
         return (target == null ? void 0 : target.field) === "scope" ? [["detail", "\u660E\u7EC6"], ["summary", "\u6C47\u603B"]] : (target == null ? void 0 : target.field) === "kind" ? [["", "\u5F85\u6838\u5BF9"], ["price_discount", "\u4EF7\u5DEE\u4F18\u60E0"], ["consumption_redemption", "\u6D88\u8D39\u62B5\u6263"], ["other_confirmed", "\u5176\u4ED6\u5DF2\u6838\u5BF9\u4F18\u60E0"]] : null;
       },
       async start(cell, sheet) {
-        var _a, _b, _c, _d;
-        if (((_a = cell.descriptor) == null ? void 0 : _a.detail_action) && !this.readOnly && !this.busy && this.commit()) {
-          if (!await this.focusTarget((t) => t.group === "_refunds" && t.field === "amount")) await this.changeRow({ group: "_refunds" });
-          return;
-        }
-        if (this.readOnly || this.busy || !((_b = cell.descriptor) == null ? void 0 : _b.fact_target) || !this.commit()) return;
-        this.editing = { cell, sheet, value: String((_c = cell.descriptor.value) != null ? _c : "") };
+        var _a, _b, _c;
+        if (this.readOnly || this.busy || !((_a = cell.descriptor) == null ? void 0 : _a.fact_target) || !this.commit()) return;
+        this.editing = { cell, sheet, value: String((_b = cell.descriptor.value) != null ? _b : "") };
         this.error = "";
         await nextTick();
-        (_d = this.$el.querySelector(".sheet-cell-input")) == null ? void 0 : _d.focus();
+        (_c = this.$el.querySelector(".sheet-cell-input")) == null ? void 0 : _c.focus({ preventScroll: true });
       },
       commit() {
         var _a, _b, _c;
@@ -48071,21 +48085,11 @@ ${codeFrame}` : message);
       async changeRow(action, remove2 = false) {
         var _a, _b;
         if (this.readOnly || this.busy || !this.commit()) return;
-        if (action.action === "channel") {
-          this.channelRow = true;
-          return;
-        }
         if (action.group === "legacy-tank") {
-          await ((_a = this.legacyRowAction) == null ? void 0 : _a.call(this, action, remove2));
+          this.pendingRow = await ((_a = this.legacyRowAction) == null ? void 0 : _a.call(this, action, remove2)) || null;
           return;
         }
         this.pendingRow = ((_b = this.editor) == null ? void 0 : _b.changeReportRow(action, remove2)) || null;
-      },
-      addChannel() {
-        var _a;
-        if (!this.channelId) return;
-        (_a = this.editor) == null ? void 0 : _a.applyCell({ group: "settlements", channel_id: this.channelId, field: "fuel_sales" }, "");
-        this.channelRow = false;
       },
       async focusTarget(test) {
         await nextTick();
@@ -48101,7 +48105,7 @@ ${codeFrame}` : message);
             this.activeSheet = sheet.name;
             await nextTick();
             node.scrollIntoView({ block: "center", inline: "center" });
-            node.focus();
+            node.focus({ preventScroll: true });
             return true;
           }
         }
@@ -48124,19 +48128,21 @@ ${codeFrame}` : message);
         <tbody><tr v-for="row in sheet.rows" :key="row.number" :style="{height:row.height*1.33+'px'}">
           <th class="sheet-row-controls"><template v-if="row.action"><button :disabled="readOnly||busy" type="button" :aria-label="'\u65B0\u589E'+row.action.label" @click="changeRow(row.action)">\uFF0B</button><button v-if="row.action.index>=0" :disabled="readOnly||busy" type="button" :aria-label="'\u5220\u9664\u7B2C'+(row.action.index+1)+'\u884C'+row.action.label" @click="changeRow(row.action,true)">\u2212</button></template></th>
           <td v-for="cell in row.cells" :key="cell.address" :rowspan="cell.rowspan" :colspan="cell.colspan" :style="cell.style"
-            :class="{'sheet-editable':cell.descriptor.fact_target&&!readOnly,'sheet-modified':modified(cell),'sheet-editing':editing?.sheet===sheet.name&&editing?.cell.address===cell.address}"
+            :class="{'sheet-editable':cell.descriptor.fact_target&&!readOnly,'sheet-note':cell.descriptor.multiline,'sheet-modified':modified(cell),'sheet-editing':editing?.sheet===sheet.name&&editing?.cell.address===cell.address}"
             :data-address="cell.address" :data-cell-target="cell.descriptor.fact_target?JSON.stringify(cell.descriptor.fact_target):null"
-            :tabindex="cell.descriptor.fact_target||cell.descriptor.detail_action?0:null" :title="(modified(cell)?'\u672C\u6B21\u672A\u4FDD\u5B58\u4FEE\u6539\uFF1B':'')+(cell.descriptor.source||'')+(cell.descriptor.placeholder?'\uFF1B'+cell.descriptor.placeholder:'')+(cell.descriptor.display_note?'\uFF1B'+cell.descriptor.display_note:'')+(cell.descriptor.detail_action?'\uFF1B\u70B9\u51FB\u586B\u5199\u672C\u8868\u9000\u6B3E\u660E\u7EC6':cell.descriptor.fact_target?'\uFF1B\u70B9\u51FB\u539F\u683C\u4FEE\u6539':'\uFF1B\u53EA\u8BFB')"
+            :tabindex="cell.descriptor.fact_target?0:null" :title="(modified(cell)?'\u672C\u6B21\u672A\u4FDD\u5B58\u4FEE\u6539\uFF1B':'')+(cell.descriptor.source||'')+(cell.descriptor.placeholder?'\uFF1B'+cell.descriptor.placeholder:'')+(cell.descriptor.display_note?'\uFF1B'+cell.descriptor.display_note:'')+(cell.descriptor.fact_target?'\uFF1B\u70B9\u51FB\u539F\u683C\u4FEE\u6539':'\uFF1B\u53EA\u8BFB')"
             @click="start(cell,sheet.name)" @keydown="editKey($event,cell,sheet.name)">
             <select v-if="editing?.sheet===sheet.name&&editing?.cell.address===cell.address&&options(cell)" class="sheet-cell-input" v-model="editing.value" :aria-label="sheet.name+' '+cell.address" @click.stop @change="commit" @keydown.stop @keydown.esc.prevent="cancel" @blur="commit"><option v-for="option in options(cell)" :value="option[0]" :key="option[0]">{{option[1]}}</option></select>
+            <textarea v-else-if="editing?.sheet===sheet.name&&editing?.cell.address===cell.address&&cell.descriptor.multiline" class="sheet-cell-input sheet-note-input" v-model="editing.value" :aria-label="sheet.name+' '+cell.address" :placeholder="cell.descriptor.placeholder" @click.stop @keydown.stop @keydown.ctrl.enter.prevent="commit" @keydown.esc.prevent="cancel" @blur="commit"></textarea>
             <input v-else-if="editing?.sheet===sheet.name&&editing?.cell.address===cell.address" class="sheet-cell-input" v-model="editing.value" :aria-label="sheet.name+' '+cell.address" @click.stop @keydown.stop @keydown.enter.prevent="commit" @keydown.esc.prevent="cancel" @blur="commit" />
+            <span v-else-if="cell.descriptor.multiline&&!text(cell)" class="sheet-note-placeholder">{{cell.descriptor.placeholder}}</span>
             <template v-else>{{text(cell)}}</template>
           </td>
         </tr></tbody>
       </table></div>
       <p class="sheet-print-note">{{sheet.editing_only ? sheet.name+' \xB7 \u4EC5\u4F9B\u8865\u5F55\u6838\u5BF9\uFF0C\u4E0D\u8FDB\u5165\u4E0B\u8F7D\u6587\u4EF6' : sheet.name+' \xB7 \u4E0E\u4E0B\u8F7D\u4E3B\u8868\u5171\u7528\u5E03\u5C40 \xB7 \u6253\u5370\u8303\u56F4 '+sheet.print_area}}</p>
     </article>
-    <label v-if="channelRow" class="sheet-channel-choice">\u65B0\u589E\u6536\u6B3E\u5217<select v-model="channelId" aria-label="\u9009\u62E9\u6536\u6B3E\u6E20\u9053"><option value="">\u9009\u62E9\u6E20\u9053</option><option v-for="channel in editor.availableChannels" :key="channel.channel_id" :value="channel.channel_id">{{channel.label}} \xB7 {{channel.channel_id.slice(-6)}}</option></select><button type="button" @click="addChannel">\u52A0\u5165\u672C\u8868</button><button type="button" @click="channelRow=false">\u53D6\u6D88</button></label>
+
   </section>`
   };
 
@@ -48205,7 +48211,7 @@ ${codeFrame}` : message);
       <div class="preview-body">
         <main class="preview-workspace">
       <FinancialFactEditor ref="financialEditor" managed report-inline :active-report="activeReport" @draft-change="scheduleFactPreview" @entry-applied="revealFactGroup" :external-busy="busy || formalActionPending" v-if="payload && selectedDate" :business-date="selectedDate" :station-name="payload.station_name" @saved="financialFactsSaved" />
-      <details v-if="visibleMissingItems.length" class="preview-notice report-missing-list"><summary>\u6709 {{visibleMissingItems.length}} \u9879\u8D44\u6599\u5F85\u8865\u5145\u6216\u6838\u5BF9 \xB7 \u70B9\u51FB\u5B9A\u4F4D</summary><ul><li v-for="(item,index) in visibleMissingItems" :key="index"><button type="button" @click="locateMissing(item)">{{ missingLabel(item) }}</button></li></ul></details>
+      <details v-if="visibleMissingItems.length" class="preview-notice report-missing-list"><summary>\u6709 {{visibleMissingItems.length}} \u9879\u8D44\u6599\u5F85\u8865\u5145\u6216\u6838\u5BF9</summary><ul><li v-for="(item,index) in visibleMissingItems" :key="index"><span v-if="/refund|discount/.test(item.code || '')">{{ missingLabel(item) }}</span><button v-else type="button" @click="locateMissing(item)">{{ missingLabel(item) }}</button></li></ul></details>
           <nav v-if="false" class="today-work-tabs" role="tablist" aria-label="\u73ED\u7ED3\u5F55\u5165\u9879\u76EE">
             <button v-for="tab in todayWorkflowTabs" :key="tab.key" type="button" role="tab"
               :class="{ active: activeReport === tab.report && activeSection === tab.section }"
@@ -48219,8 +48225,11 @@ ${codeFrame}` : message);
             <p>\u73ED\u62A5\u6838\u5BF9\u786E\u8BA4\uFF1A\u786E\u8BA4\u539F\u7EFC\u5408\u73ED\u62A5\u4E0E\u8BA2\u5355\u5DEE\u5F02\u5DF2\u9010\u9879\u6838\u5BF9\uFF1B\u8FD9\u4E0E\u4E0A\u65B9\u8868\u5185\u6536\u6B3E\u8D44\u6599\u786E\u8BA4\u5206\u522B\u8BB0\u5F55\uFF0C\u4E0D\u4EE3\u8868\u8D22\u52A1\u7B7E\u5B57\u3002</p>
             <button type="button" :disabled="busy || readOnly" @click="confirmReportReview">\u4FDD\u5B58\u8349\u7A3F\u5E76\u786E\u8BA4\u73ED\u62A5\u6838\u5BF9\u7ED3\u679C</button>
           </section>
-          <p v-if="hasUnsaved" class="preview-notice" role="status">\u5F53\u524D\u663E\u793A\u672A\u4FDD\u5B58\u8349\u7A3F\u8BD5\u7B97\uFF1B\u751F\u6210\u524D\u4F1A\u5148\u4FDD\u5B58\u5E76\u91CD\u65B0\u6821\u9A8C\u3002</p>
-          <p v-if="factPreviewBusy" role="status">\u6B63\u5728\u6309\u5F53\u524D\u8349\u7A3F\u91CD\u65B0\u8BA1\u7B97\u2026</p>
+          <p v-if="payload" class="preview-notice preview-edit-status" role="status">
+            <span :style="{visibility: !hasUnsaved && !factPreviewBusy ? 'visible' : 'hidden'}">\u8868\u5185\u4FEE\u6539\u4FDD\u5B58\u540E\u751F\u6548\u3002</span>
+            <span :style="{visibility: hasUnsaved && !factPreviewBusy ? 'visible' : 'hidden'}">\u6709\u672A\u4FDD\u5B58\u4FEE\u6539\uFF1B\u751F\u6210\u524D\u4F1A\u5148\u4FDD\u5B58\u5E76\u91CD\u65B0\u6821\u9A8C\u3002</span>
+            <span :style="{visibility: factPreviewBusy ? 'visible' : 'hidden'}">\u6B63\u5728\u6309\u5F53\u524D\u8349\u7A3F\u91CD\u65B0\u8BA1\u7B97\u2026</span>
+          </p>
           <div v-if="activeReportModel?.meta?.price_detail_stale" class="preview-notice" role="alert"><strong>\u4EBA\u5DE5\u5FEB\u62A5\u660E\u7EC6\u9700\u590D\u6838</strong>\uFF1A\u8BA2\u5355\u3001\u5206\u7C7B\u3001\u5BC6\u5EA6\u6216\u5386\u53F2\u4F9D\u636E\u53D8\u5316\uFF1B\u5DF2\u4FDD\u7559\u4EBA\u5DE5\u503C\uFF0C\u8BF7\u6838\u5BF9\u540E\u91CD\u65B0\u4FDD\u5B58\u3002</div>
           <details v-if="reportWarnings.length" class="preview-help-details"><summary>\u62A5\u8868\u53E3\u5F84\u4E0E\u6838\u5BF9\u63D0\u9192\uFF08{{ reportWarnings.length }}\uFF09</summary><p v-for="(warning, i) in reportWarnings" :key="i">{{ warning }}</p></details>
           <details v-if="reportNotes.length" class="preview-help-details"><summary>\u62A5\u8868\u5907\u6CE8\u4E0E\u4FEE\u8BA2\u8BF4\u660E\uFF08{{ reportNotes.length }}\uFF09</summary><p v-for="(note, i) in reportNotes" :key="i">{{ note }}</p></details>
@@ -48229,7 +48238,7 @@ ${codeFrame}` : message);
           <div v-if="loading" class="report-preview-loading"><strong>\u6B63\u5728\u751F\u6210\u6240\u89C1\u5373\u6240\u5F97\u9884\u89C8\u2026</strong><span>\u6570\u636E\u4E0D\u4F1A\u79BB\u5F00\u672C\u673A</span></div>
           <div v-else-if="error && !activeReportModel" class="preview-error"><strong>\u6682\u65F6\u65E0\u6CD5\u663E\u793A\u9884\u89C8</strong><span>{{ error }}</span><button type="button" @click="loadPreview()">\u91CD\u65B0\u8BFB\u53D6</button></div>
           <div v-else-if="!activeReportModel" class="preview-error"><strong>\u8BF7\u9009\u62E9\u5DF2\u6709\u8BA2\u5355\u7684\u4E1A\u52A1\u65E5</strong><span>\u5BFC\u5165\u8BA2\u5355\u540E\u5373\u53EF\u9884\u89C8\u3002</span></div>
-          <ReportSheet v-else-if="payload?.printable_sheets" ref="reportSheet" :sheets="payload.printable_sheets[activeReport]" :sheet-tabs="activeReport==='sales'" :editor="financialEditor" :apply-legacy="applySheetLegacy" :legacy-row-action="changeSheetTankRow" :legacy-changes="changes" :read-only="readOnly" :busy="busy || formalActionPending || financialEditor?.actionBusy" />
+          <ReportSheet v-else-if="payload?.printable_sheets" ref="reportSheet" :sheets="payload.printable_sheets[activeReport]" :sheet-tabs="activeReport==='sales'" :editor="financialEditor" :apply-legacy="applySheetLegacy" :resolve-legacy-key="sheetLegacyKey" :legacy-row-action="changeSheetTankRow" :legacy-changes="changes" :read-only="readOnly" :busy="busy || factPreviewBusy || formalActionPending || financialEditor?.actionBusy" />
           <template v-else>
             <section v-if="activeSection === 'summary'" class="preview-summary-cards" aria-label="\u62A5\u8868\u6458\u8981">
               <article v-for="card in activeReportModel.summary_cards" :key="card.label"><span>{{ card.label }}</span><strong>{{ display(card.value, card.format) }}</strong></article>
@@ -48349,7 +48358,7 @@ ${codeFrame}` : message);
             <section v-if="activeBlock && !showTodayPriceDetailEditor" :key="activeBlock.title" class="preview-sheet-block">
               <header>{{ activeBlock.title }}</header>
               <div v-if="activeReport === 'payment' && activeSection === 'customer'" class="preview-cell-legend"><b>\u6309\u5BA2\u6237\u73ED\u7ED3\u6536\u6B3E\u660E\u7EC6\u5217\u5E8F\u5C55\u793A</b>\uFF1B{{ activeReportModel.meta?.confirmed_financial ? '\u9500\u552E\u6570\u91CF\u91C7\u7528\u786E\u8BA4\u6CF5\u7801\u51C0\u91CF\uFF0C\u5E94\u6536\u9010\u6302\u724C\u4EF7\u6863\u8BA1\u7B97\u3002\u4F18\u60E0\u680F\u5C55\u793A\u6709\u51ED\u8BC1\u7684\u660E\u786E\u4F18\u60E0\uFF1B\u5F85\u6838\u5BF9\u5DEE\u989D\u5728\u786E\u8BA4\u8D22\u52A1\u6C47\u603B\u5355\u5217\u3002\u7A7A\u767D\u8868\u793A\u7F3A\u9879\u6216\u4E0D\u9002\u7528\u3002' : '\u9EC4\u5E95\u91D1\u989D\u53EF\u4FEE\u8BA2\uFF1B\u5E94\u6536\u91D1\u989D\u91C7\u7528\u8BA2\u5355\u53C2\u8003\u53E3\u5F84\u3002' }}</div>
-              <div v-if="activeSection === 'split'" class="preview-cell-legend">{{ activeReportModel.meta?.confirmed_financial ? '\u6E20\u9053\u4F7F\u7528\u7A33\u5B9A\u8EAB\u4EFD\uFF0C\u5386\u53F2\u6E20\u9053\u4FDD\u7559\u3002\u70B9\u51FB\u672C\u8868\u9EC4\u8272\u6536\u6B3E\u683C\u4FEE\u8BA2\uFF1B\u65B0\u589E\u6E20\u9053\u6536\u6B3E\u5728\u8868\u683C\u4E0A\u65B9\u64CD\u4F5C\u3002' : '\u9EC4\u5E95\u865A\u7EBF\u683C\u53EF\u4FEE\u6539\uFF0C\u5408\u8BA1\u4E0E\u5DEE\u989D\u5373\u65F6\u8054\u52A8\u3002' }}</div>
+              <div v-if="activeSection === 'split'" class="preview-cell-legend">{{ activeReportModel.meta?.confirmed_financial ? '\u6E20\u9053\u968F\u539F\u59CB\u8868\u5E26\u5165\uFF0C\u5386\u53F2\u6E20\u9053\u4FDD\u7559\u3002\u70B9\u51FB\u672C\u8868\u6536\u6B3E\u683C\u4FEE\u8BA2\u3002' : '\u9EC4\u5E95\u865A\u7EBF\u683C\u53EF\u4FEE\u6539\uFF0C\u5408\u8BA1\u4E0E\u5DEE\u989D\u5373\u65F6\u8054\u52A8\u3002' }}</div>
               <div v-if="activeReport === 'handover' && activeSection === 'guns'" class="preview-cell-legend"><b>\u7EFC\u5408\u73ED\u62A5\u5171 {{ activeReportModel.meta?.gun_count || activeBlock.rows.length }} \u628A\u67AA</b>\uFF1B\u6570\u636E\u5DF2\u81EA\u52A8\u5E26\u5165\uFF0C\u9EC4\u5E95\u54C1\u79CD\u3001\u63A5\u73ED/\u4EA4\u73ED\u5B57\u7801\u53EF\u7F16\u8F91\uFF0C\u8D70\u5B57\u6570\u81EA\u52A8\u8BA1\u7B97\uFF1B\u6CB9\u67AA\u884C\u6570\u4E0D\u4E0E\u4E0B\u65B9\u5BA2\u6237\u5206\u7C7B\u4EF7\u6863\u884C\u6570\u76F8\u7B49\u3002</div>
               <div v-if="activeReport === 'handover' && activeSection === 'guns' && activeReportModel.gun_totals" class="preview-cell-legend"><b>\u73ED\u62A5\u539F\u59CB {{ display(activeReportModel.gun_totals.original_volume, 'volume') }} L</b> \xB7 \u4FEE\u8BA2\u540E {{ display(activeReportModel.gun_totals.revised_volume, 'volume') }} L \xB7 \u5DEE\u5F02 {{ display(activeReportModel.gun_totals.revision_delta, 'volume') }} L</div>
               <div v-if="activeReport === 'handover' && activeSection === 'classified' && !activeReportModel.meta?.confirmed_financial" class="preview-cell-legend"><b>\u6CB9\u54C1\u3001\u5355\u4EF7\u3001\u603B\u8D70\u5B57\u6570\u3001\u56DE\u7F50\u4E0E\u5404\u6E20\u9053\u5347\u6570\u53EF\u7F16\u8F91</b>\uFF1B\u51C0\u9500\u91CF=\u603B\u8D70\u5B57\u6570\u2212\u56DE\u7F50\uFF0C\u767D\u5E95\u53EA\u8BFB\u5E76\u81EA\u52A8\u8BA1\u7B97\uFF1B\u672A\u786E\u8BA4\u65F6\u4E3A\u8BA2\u5355\u63A8\u5BFC\u9884\u586B\uFF0C\u53EF\u6574\u8868\u6E05\u7A7A\u540E\u6309\u5BA2\u6237\u5B9E\u9645\u8868\u624B\u5DE5\u586B\u5199\u3002</div>
@@ -48375,7 +48384,7 @@ ${codeFrame}` : message);
             </section>
           </template>
           <p v-if="cellInputError && payload?.printable_sheets" role="alert">{{cellInputError}}</p>
-          <button v-if="payload?.printable_sheets && hasUnsaved" type="button" :disabled="busy || readOnly" @click="saveChanges">\u4FDD\u5B58\u4FEE\u6539</button>
+          <button v-if="payload?.printable_sheets" type="button" :disabled="!hasUnsaved || busy || readOnly" @click="saveChanges">\u4FDD\u5B58\u4FEE\u6539</button>
           <details v-if="!payload?.printable_sheets && !todayMode && inlineRequirements.length" class="preview-pending-details">
             <summary>\u5F85\u8865\u5F55\u4E0E\u5F85\u786E\u8BA4\uFF08{{ inlineRequirements.length }} \u9879\uFF09</summary>
             <div v-for="req in inlineRequirements" :key="req.key" class="preview-req-card">
@@ -48536,7 +48545,7 @@ ${codeFrame}` : message);
       const financialEditor = ref(null);
       const hasUnsaved = computed2(() => {
         var _a, _b;
-        return changes.value.length > 0 || hasFormDraft() || hasNonOilDraft.value || Boolean((_a = financialEditor.value) == null ? void 0 : _a.dirty) || Boolean((_b = reportSheet.value) == null ? void 0 : _b.editing);
+        return changes.value.length > 0 || hasFormDraft() || hasNonOilDraft.value || Boolean((_a = financialEditor.value) == null ? void 0 : _a.dirty) || Boolean((_b = reportSheet.value) == null ? void 0 : _b.draftDirty);
       });
       const reportStateLabel = computed2(() => error.value ? { load: "\u6570\u636E\u8BFB\u53D6\u5931\u8D25", save: "\u4FDD\u5B58\u5931\u8D25", reload: "\u4FEE\u6539\u5DF2\u4FDD\u5B58\uFF0C\u4F46\u91CD\u65B0\u8BFB\u53D6\u5931\u8D25" }[errorStage.value] || "\u64CD\u4F5C\u5931\u8D25" : loading.value ? "\u6B63\u5728\u8BFB\u53D6" : hasUnsaved.value ? "\u6709\u672A\u4FDD\u5B58\u4FEE\u6539" : generationState.value === "generated" ? "\u5DF2\u751F\u6210\u6700\u65B0\u62A5\u8868" : generationState.value === "stale" ? "\u5DF2\u4FDD\u5B58\uFF0C\u9700\u91CD\u65B0\u751F\u6210" : "\u5DF2\u8F7D\u5165\u4FDD\u5B58\u6570\u636E");
       function clearOperationError() {
@@ -48744,12 +48753,16 @@ ${codeFrame}` : message);
       function scheduleFactPreview() {
         window.clearTimeout(factPreviewTimer);
         const sequence3 = ++factPreviewSequence;
+        factPreviewBusy.value = true;
         factPreviewTimer = window.setTimeout(() => refreshFactPreview(sequence3), 180);
       }
       async function refreshFactPreview(sequence3) {
         var _a;
         const editor = financialEditor.value;
-        if (!(editor == null ? void 0 : editor.baseline) || !payload.value || editor.actionBusy || busy.value) return;
+        if (!(editor == null ? void 0 : editor.baseline) || !payload.value || editor.actionBusy || busy.value) {
+          if (sequence3 === factPreviewSequence) factPreviewBusy.value = false;
+          return;
+        }
         const scope = captureSaveContext(), document2 = JSON.stringify(editor.document);
         factPreviewBusy.value = true;
         try {
@@ -48788,7 +48801,7 @@ ${codeFrame}` : message);
         return [labels2[item.code] || item.message, item.oil, channel, item.row != null ? "\u7B2C" + (item.row + 19) + "\u884C" : null].filter(Boolean).join(" \xB7 ");
       }
       async function locateMissing(item = {}) {
-        var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m;
+        var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l;
         const code = item.code || "";
         if (code.includes("shift_confirmation")) {
           (_a = document.querySelector(".report-review-confirm")) == null ? void 0 : _a.scrollIntoView({ block: "center" });
@@ -48799,37 +48812,33 @@ ${codeFrame}` : message);
           await ((_b = reportSheet.value) == null ? void 0 : _b.focusTarget((t) => t.group === "report" && t.field === "recharge_bonus_total"));
           return;
         }
-        if (code === "refund_unconfirmed") {
-          await switchReport("payment");
-          await ((_c = reportSheet.value) == null ? void 0 : _c.focusTarget((t, c) => t.group === "_refunds" && ((c == null ? void 0 : c.value) == null || c.value === "")));
-          return;
-        }
-        const group = /received|channel|settlement/.test(code) ? "settlements" : /discount/.test(code) ? "discount" : /price|allocation/.test(code) ? "price_tiers" : /pump|return/.test(code) ? "pumps" : null;
+        if (/refund|discount/.test(code)) return;
+        const group = /received|channel|settlement/.test(code) ? "settlements" : /price|allocation/.test(code) ? "price_tiers" : /pump|return/.test(code) ? "pumps" : null;
         if (group) {
-          await switchReport(["settlements", "discount"].includes(group) ? "payment" : "handover");
+          await switchReport(group === "settlements" ? "payment" : "handover");
           const matches2 = (t) => {
             var _a2, _b2, _c2, _d2;
             return t.group === group && (!item.channel_id || t.channel_id === item.channel_id) && (item.row == null || t.index === item.row) && (!item.oil || ((_d2 = (_c2 = (_b2 = (_a2 = financialEditor.value) == null ? void 0 : _a2.document) == null ? void 0 : _b2[group]) == null ? void 0 : _c2[t.index]) == null ? void 0 : _d2.oil) === item.oil);
           };
-          const required = { pumps: ["oil", "gross_liters", "returned_liters"], price_tiers: ["oil", "unit_price", "net_liters"], settlements: ["fuel_sales", "non_oil_sales", "recharge_principal", "recharge_bonus"], discount: ["discount_amount", "discount_source"] };
+          const required = { pumps: ["oil", "gross_liters", "returned_liters"], price_tiers: ["oil", "unit_price", "net_liters"], settlements: ["fuel_sales", "non_oil_sales", "recharge_principal", "recharge_bonus"] };
           const missing = (t, c) => {
             var _a2;
             return matches2(t) && ((_a2 = required[group]) == null ? void 0 : _a2.includes(t.field)) && ((c == null ? void 0 : c.value) == null || c.value === "");
           };
-          let focused = await ((_d = reportSheet.value) == null ? void 0 : _d.focusTarget(missing));
-          if (!focused && group === "price_tiers") focused = await ((_e = reportSheet.value) == null ? void 0 : _e.focusTarget((t, c) => {
+          let focused = await ((_c = reportSheet.value) == null ? void 0 : _c.focusTarget(missing));
+          if (!focused && group === "price_tiers") focused = await ((_d = reportSheet.value) == null ? void 0 : _d.focusTarget((t, c) => {
             var _a2, _b2, _c2, _d2;
             return t.group === "pumps" && ["gross_liters", "returned_liters"].includes(t.field) && (!item.oil || ((_d2 = (_c2 = (_b2 = (_a2 = financialEditor.value) == null ? void 0 : _a2.document) == null ? void 0 : _b2.pumps) == null ? void 0 : _c2[t.index]) == null ? void 0 : _d2.oil) === item.oil) && ((c == null ? void 0 : c.value) == null || c.value === "");
           }));
-          if (!focused) focused = await ((_f = reportSheet.value) == null ? void 0 : _f.focusTarget(matches2));
+          if (!focused) focused = await ((_e = reportSheet.value) == null ? void 0 : _e.focusTarget(matches2));
           if (!focused) {
-            const button = (_g = reportSheet.value) == null ? void 0 : _g.$el.querySelector(".sheet-row-controls button");
+            const button = (_f = reportSheet.value) == null ? void 0 : _f.$el.querySelector(".sheet-row-controls button");
             button == null ? void 0 : button.scrollIntoView({ block: "center" });
             button == null ? void 0 : button.focus();
           }
         } else {
-          (_j = (_i = (_h = financialEditor.value) == null ? void 0 : _h.$el) == null ? void 0 : _i.querySelector(".report-confirmation")) == null ? void 0 : _j.scrollIntoView({ block: "center" });
-          (_m = (_l = (_k = financialEditor.value) == null ? void 0 : _k.$el) == null ? void 0 : _l.querySelector(".report-confirmation input")) == null ? void 0 : _m.focus();
+          (_i = (_h = (_g = financialEditor.value) == null ? void 0 : _g.$el) == null ? void 0 : _h.querySelector(".report-confirmation")) == null ? void 0 : _i.scrollIntoView({ block: "center" });
+          (_l = (_k = (_j = financialEditor.value) == null ? void 0 : _j.$el) == null ? void 0 : _k.querySelector(".report-confirmation input")) == null ? void 0 : _l.focus();
         }
       }
       async function confirmReportReview() {
@@ -49112,7 +49121,7 @@ ${codeFrame}` : message);
           };
         });
       }
-      async function addTankRow() {
+      async function addTankRow(afterIndex = null) {
         var _a, _b;
         if (readOnly.value) return;
         const block = (_b = (_a = payload.value) == null ? void 0 : _a.handover) == null ? void 0 : _b.tank_block;
@@ -49121,7 +49130,12 @@ ${codeFrame}` : message);
           var _a2;
           return ((_a2 = row[0]) == null ? void 0 : _a2.value) === "\u54C1\u79CD\u5408\u8BA1";
         });
-        const index = aggregateIndex < 0 ? block.rows.length : aggregateIndex;
+        const physicalRows = block.rows.filter((row) => {
+          var _a2;
+          return (_a2 = row[0]) == null ? void 0 : _a2.key;
+        });
+        const after = Number.isInteger(afterIndex) ? physicalRows[afterIndex] : null;
+        const index = after ? block.rows.indexOf(after) + 1 : afterIndex === -1 ? 0 : aggregateIndex < 0 ? block.rows.length : aggregateIndex;
         if (!await commitActiveEditor()) return;
         stopGrids();
         block.rows.splice(index, 0, tankRowDescriptor(`new-${++nextRowId}`));
@@ -49129,21 +49143,14 @@ ${codeFrame}` : message);
         changes.value.unshift({ key: "tank.structure", label: "\u5B9E\u4F53\u6CB9\u7F50\u7ED3\u6784", before: "\u539F\u7ED3\u6784", after: "\u5DF2\u65B0\u589E\u5B9E\u4F53\u7F50" });
         await nextTick();
         renderBlocks();
+        return { group: "legacy", field: `tank.${physicalRows.filter((row) => block.rows.indexOf(row) < index).length}.tank_no` };
       }
       async function removeTankRow() {
-        var _a, _b, _c, _d, _e, _f, _g, _h, _i;
+        var _a, _b, _c, _d, _e, _f, _g, _h;
         if (readOnly.value) return;
         const block = (_b = (_a = payload.value) == null ? void 0 : _a.handover) == null ? void 0 : _b.tank_block;
-        const editableRows = ((_c = block == null ? void 0 : block.rows) == null ? void 0 : _c.filter((row) => {
-          var _a2;
-          return ((_a2 = row[0]) == null ? void 0 : _a2.value) !== "\u54C1\u79CD\u5408\u8BA1";
-        })) || [];
-        if (!block || tankSelectedRow.value < 0 || ((_e = (_d = block.rows[tankSelectedRow.value]) == null ? void 0 : _d[0]) == null ? void 0 : _e.value) === "\u54C1\u79CD\u5408\u8BA1") return;
-        if (!window.confirm(`\u5220\u9664\u5B9E\u4F53\u6CB9\u7F50 ${(_g = (_f = block.rows[tankSelectedRow.value]) == null ? void 0 : _f[0]) == null ? void 0 : _g.value}\uFF08${(_i = (_h = block.rows[tankSelectedRow.value]) == null ? void 0 : _h[1]) == null ? void 0 : _i.value}\uFF09\uFF1F\u53EF\u64A4\u9500\u672C\u6B21\u4FEE\u6539\u3002`)) return;
-        if (editableRows.length <= 1) {
-          error.value = "\u81F3\u5C11\u9700\u8981\u4FDD\u7559\u4E00\u4E2A\u5B9E\u4F53\u6CB9\u7F50\u3002";
-          return;
-        }
+        if (!block || tankSelectedRow.value < 0 || ((_d = (_c = block.rows[tankSelectedRow.value]) == null ? void 0 : _c[0]) == null ? void 0 : _d.value) === "\u54C1\u79CD\u5408\u8BA1") return;
+        if (!window.confirm(`\u5220\u9664\u5B9E\u4F53\u6CB9\u7F50 ${(_f = (_e = block.rows[tankSelectedRow.value]) == null ? void 0 : _e[0]) == null ? void 0 : _f.value}\uFF08${(_h = (_g = block.rows[tankSelectedRow.value]) == null ? void 0 : _g[1]) == null ? void 0 : _h.value}\uFF09\uFF1F\u53EF\u64A4\u9500\u672C\u6B21\u4FEE\u6539\u3002`)) return;
         if (!await commitActiveEditor()) return;
         stopGrids();
         block.rows.splice(tankSelectedRow.value, 1);
@@ -49811,27 +49818,37 @@ ${codeFrame}` : message);
         return null;
       }
       async function changeSheetTankRow(action, remove2) {
+        var _a, _b, _c;
+        let added = null;
         if (remove2) {
-          tankSelectedRow.value = action.index;
+          const block = (_b = (_a = payload.value) == null ? void 0 : _a.handover) == null ? void 0 : _b.tank_block;
+          const row = block == null ? void 0 : block.rows.filter((r) => {
+            var _a2;
+            return (_a2 = r[0]) == null ? void 0 : _a2.key;
+          })[action.index];
+          tankSelectedRow.value = (_c = block == null ? void 0 : block.rows.indexOf(row)) != null ? _c : -1;
           await removeTankRow();
-        } else await addTankRow();
+        } else added = await addTankRow(action.index);
         scheduleFactPreview();
+        return added;
+      }
+      function sheetLegacyKey(key) {
+        var _a, _b, _c, _d;
+        if (!key.startsWith("tank.")) return key;
+        const [, index, field] = key.split(".");
+        const row = (_c = (_b = (_a = payload.value) == null ? void 0 : _a.handover) == null ? void 0 : _b.tank_block) == null ? void 0 : _c.rows.filter((r) => {
+          var _a2;
+          return (_a2 = r[0]) == null ? void 0 : _a2.key;
+        })[Number(index)];
+        return (_d = row == null ? void 0 : row.find((c) => {
+          var _a2;
+          return (_a2 = c.key) == null ? void 0 : _a2.endsWith("." + field);
+        })) == null ? void 0 : _d.key;
       }
       function applySheetLegacy(key, raw) {
-        let found = findCell(key);
-        if (!found && key.startsWith("tank.")) {
-          const parts = key.split(".");
-          const block = payload.value.handover.tank_block;
-          const row = block.rows.filter((r) => {
-            var _a;
-            return (_a = r[0]) == null ? void 0 : _a.key;
-          })[Number(parts[1])];
-          const col = row == null ? void 0 : row.findIndex((c) => {
-            var _a;
-            return (_a = c.key) == null ? void 0 : _a.endsWith("." + parts[2]);
-          });
-          if (col >= 0) found = { block, row: block.rows.indexOf(row), col, cell: row[col] };
-        }
+        key = sheetLegacyKey(key);
+        if (!key) return false;
+        const found = findCell(key);
         if (!(found == null ? void 0 : found.cell.editable) || readOnly.value || busy.value) return false;
         const descriptor = found.cell;
         const value = descriptor.format === "text" ? String(raw).trim() : raw === "" ? "" : parseAmount(raw, descriptor.allow_negative);
@@ -49945,6 +49962,7 @@ ${codeFrame}` : message);
             financialEditor.value.reason = frame.factReason;
             financialEditor.value.restoring = false;
           }
+          syncTankRowsFromBlock();
           await nextTick();
           restoringUndo = false;
           lastUndoFrame = captureUndoFrame();
@@ -51351,6 +51369,7 @@ ${codeFrame}` : message);
         missingLabel,
         reportSheet,
         changeSheetTankRow,
+        sheetLegacyKey,
         applySheetLegacy,
         revealFactGroup,
         visibleMissingItems,

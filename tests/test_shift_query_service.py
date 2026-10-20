@@ -136,17 +136,6 @@ def test_shift_query_service_preserves_shift_shape_and_ordering(tmp_path):
         ],
         "tank_rows": [
             {
-                "tank_no": 1,
-                "oil": "92#",
-                "opening_total_height": 1.0,
-                "opening_water_height": 0.0,
-                "opening_liters": 200.0,
-                "incoming_liters": 20.0,
-                "transfer_liters": 0.0,
-                "closing_total_height": 2.0,
-                "closing_liters": 218.0,
-            },
-            {
                 "tank_no": 2,
                 "oil": "95#",
                 "opening_total_height": 1.0,
@@ -156,6 +145,17 @@ def test_shift_query_service_preserves_shift_shape_and_ordering(tmp_path):
                 "transfer_liters": 0.0,
                 "closing_total_height": 2.0,
                 "closing_liters": 108.0,
+            },
+            {
+                "tank_no": 1,
+                "oil": "92#",
+                "opening_total_height": 1.0,
+                "opening_water_height": 0.0,
+                "opening_liters": 200.0,
+                "incoming_liters": 20.0,
+                "transfer_liters": 0.0,
+                "closing_total_height": 2.0,
+                "closing_liters": 218.0,
             },
         ],
     }

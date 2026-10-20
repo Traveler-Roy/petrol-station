@@ -185,10 +185,10 @@ def assemble_report_input(
             elif gun_no is not None and int(gun_no) in returned_by_gun:
                 row["returned_liters"] = returned_by_gun[int(gun_no)]
         # 综合班报“罐号”是按油品汇总的系统槽位，不是现场实体罐号。
-        # 实体罐始终以站点 tank_map 为骨架，仅叠加同一 (罐号, 品种) 的人工读数。
+        # 已保存的实体罐列表（包括主动清空）优先，未录入时才使用站点配置。
         configured_tanks = default_shift_input(settings)["tank_rows"]
         saved_tanks = list((saved_shift or {}).get("tank_rows") or [])
-        shift_input["tank_rows"] = saved_tanks or configured_tanks
+        shift_input["tank_rows"] = saved_tanks if saved_shift is not None else configured_tanks
         shift_input["shift_report_tank_reference"] = list(shift_report.get("tanks") or [])
     # 前日销量/增减/累计：预览和正式报表都注入本地历史（累计自本地最早业务日起算）
     shift_input["sales_history"] = sales_history(business_date, station, settings)

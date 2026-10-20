@@ -161,6 +161,10 @@ class FinancialFactRepository:
         rows = self.connection.execute('SELECT * FROM settlement_channels WHERE station_name=? ORDER BY display_order,channel_id', (station,)).fetchall()
         return [{**dict(row), 'active':bool(row['active']), 'keywords':json.loads(row['keywords_json'])} for row in rows]
 
+    def report_channels(self, station, day_id):
+        from .source_payment_channels import source_channels
+        return source_channels(self, day_id, self.channels(station))
+
     def save_channel(self, station, channel_id, data, revision):
         self.connection.execute('''INSERT INTO settlement_channels VALUES (?,?,?,?,?,?,?,?)
             ON CONFLICT(station_name,channel_id) DO UPDATE SET label=excluded.label,kind=excluded.kind,

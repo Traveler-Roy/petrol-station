@@ -8,7 +8,11 @@ const empty = () => ({ source: '', confirmed: false, pumps: [], price_tiers: [],
 const copy = value => JSON.parse(JSON.stringify(value));
 const reportDocument = (response, inline) => {
   const result=copy(response.data || (inline && response.reference_data) || empty());
-  if(inline)result._refunds=copy(response.report_refund_rows || []);
+  if(inline){
+    const ids=new Set((result.settlements||[]).map(row=>row.channel_id));
+    const added=(response.reference_data?.settlements||[]).filter(row=>!ids.has(row.channel_id));
+    if(added.length){result.settlements.push(...copy(added));result.confirmed=false;}
+  }
   return result;
 };
 
@@ -200,5 +204,5 @@ export const FinancialFactEditor = {
       <ul v-if="settlement.warnings?.length"><li v-for="(item,index) in settlement.warnings" :key="index">{{ item.message }}</li></ul>
       <dl class="financial-metrics"><div v-for="(cell,key) in settlement.metrics" :key="key"><dt>{{ {net_liters:'泵码净量/L',fuel_receivable:'油品应收/元',fuel_settlement:'油品结算/元',non_oil_settlement:'非油品结算/元',sales_settlement:'销售结算/元',member_consumption:'会员消费/元',recharge_principal:'充值本金/元',recharge_bonus:'充值赠金/元',actual_refunds:'实际退款/元',net_cash_inflow:'资金净流入/元',discount:'明确优惠/元',price_discount:'价差优惠/元',consumption_redemption:'消费抵扣/元',other_confirmed_discount:'其他已核对优惠/元',unexplained_difference:'待核对差额/元'}[key] }}</dt><dd>{{ cell.missing ? '缺失／待确认' : cell.value }}</dd></div></dl>
     </section>
-  </details><FinancialMaintenance :ref="setMaintenance" :managed="true" :external-busy="busy || savingAll || externalBusy" v-if="!staged" v-show="!reportInline || activeReport === 'payment'" :business-date="businessDate" :station-name="stationName" @saved="maintenanceSaved" /></div>`,
+  </details><FinancialMaintenance :ref="setMaintenance" :managed="true" :external-busy="busy || savingAll || externalBusy" v-if="!staged && !reportInline" :business-date="businessDate" :station-name="stationName" @saved="maintenanceSaved" /></div>`,
 };
