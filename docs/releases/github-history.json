@@ -925,5 +925,23 @@
     "remote_refs_verified": true,
     "verified_main": "9c93860c05b30ee80a7e220c65d013b9066b5c56",
     "verified_tag": "9c93860c05b30ee80a7e220c65d013b9066b5c56"
+  },
+  "report_fixes_test33": {
+    "version": "3.0.0-r3-test.33",
+    "original_snapshot_commit": "73c387bce22227780ec6f79f2487331df4b96657",
+    "source_manifest_sha256": "8507cceba699e2168bc5d38574768ad89bf88afc82369b29e8556f5ca8468d3d",
+    "cloud_commit": "91bcda64be693cb02fba95b621bc7e881aada500",
+    "status": "candidate; native Win11 x64/x86 concurrent startup, browser-close exit, report and restart checks passed; user installation and actual Win7 pending",
+    "build_ids": {
+      "x64": "win-x64-20261020-73c387b",
+      "win7": "win7-x86-20261020-73c387b"
+    },
+    "installer_sha256": {
+      "x64": "603c11fedb0503518943bde16732b26e89894756cf9dc175335544b6723382ed",
+      "win7": "2b362223ea905594126d5aaa89fcb37f1f0dad8940cd9a189374985f8b686d95"
+    },
+    "remote_refs_verified": true,
+    "verified_main": "91bcda64be693cb02fba95b621bc7e881aada500",
+    "verified_tag": "91bcda64be693cb02fba95b621bc7e881aada500"
   }
 }

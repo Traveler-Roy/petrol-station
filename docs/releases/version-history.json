@@ -1318,6 +1318,61 @@
       },
       "desktop_delivery": "runtime/report-fixes-test32-20261020/desktop-delivery.json",
       "desktop_files_verified": true
+    },
+    {
+      "version": "3.0.0-r3-test.33",
+      "previous_versions": {
+        "x64": "3.0.0-r3-test.32",
+        "win7": "3.0.0-r3-test.32"
+      },
+      "status": "candidate; native Win11 x64/x86 concurrent startup, browser-close exit, report and restart checks passed; user installation and actual Win7 pending",
+      "source_snapshot_commit": "73c387bce22227780ec6f79f2487331df4b96657",
+      "source_tag": "v3.0.0-r3-test.33",
+      "source_restore_verified": true,
+      "database_schema_version": 17,
+      "financial_rule_version": "pump-settlement-v3-paid-orders",
+      "changes": [
+        "Last browser page disconnect gracefully stops desktop after five seconds; refresh and remaining pages keep it alive",
+        "OS instance lock coalesces concurrent starts before business imports; first free port is reserved without full-range scans; local probes bypass proxies"
+      ],
+      "source_bundle": "/home/roy/petrol-station-clean/deliverable/r3-report-fixes-test.33-20261020-73c387bc/source-73c387bc.bundle",
+      "source_bundle_sha256": "5933f2f3035c3dee6ddad222385c83f0050d227adf9f245cb71f7df0fc2a9dde",
+      "manifest": "/home/roy/petrol-station-clean/deliverable/r3-report-fixes-test.33-20261020-73c387bc/manifest.json",
+      "build_ids": {
+        "x64": "win-x64-20261020-73c387b",
+        "win7": "win7-x86-20261020-73c387b"
+      },
+      "installer_sha256": {
+        "x64": "603c11fedb0503518943bde16732b26e89894756cf9dc175335544b6723382ed",
+        "win7": "2b362223ea905594126d5aaa89fcb37f1f0dad8940cd9a189374985f8b686d95"
+      },
+      "real_installation_modified": false,
+      "verification": {
+        "source": "22 launcher/lifecycle/packaging tests passed; Windows source concurrent launch and browser lifecycle passed",
+        "native": "Both packaged builds: two concurrent launchers coalesce; reports save/export/reload; last page closes process; multiple tabs/refresh/cancelled close retain server",
+        "excel": "Both platforms: 2/1/1 sheets, no Excel error cells; payment C4=90/P4=90/Q4=0",
+        "known_failure": "Full regression not rerun; two previously recorded assertions remain: formal-generation readiness and removed Excel comment"
+      },
+      "pending": [
+        "User installation and core-function acceptance",
+        "Actual Win7 SP1 runtime acceptance",
+        "Full regression, customer figures, physical printing and signoff"
+      ],
+      "rollback": {
+        "exercised": false,
+        "approved_usable_target": null,
+        "old_desktop_packages": "runtime/report-fixes-test33-20261020/desktop-before.json"
+      },
+      "cloud": {
+        "original_snapshot_commit": "73c387bce22227780ec6f79f2487331df4b96657",
+        "cloud_code_commit": "91bcda64be693cb02fba95b621bc7e881aada500",
+        "tag": "v3.0.0-r3-test.33",
+        "remote_refs_verified": true,
+        "verified_main": "91bcda64be693cb02fba95b621bc7e881aada500",
+        "verified_tag": "91bcda64be693cb02fba95b621bc7e881aada500"
+      },
+      "desktop_delivery": "runtime/report-fixes-test33-20261020/desktop-delivery.json",
+      "desktop_files_verified": true
     }
   ],
   "installation_records": [
@@ -1525,7 +1580,7 @@
       "reason": "SQLite JSON1 absent; report preview failed; replaced by test.29"
     }
   ],
-  "latest_registered_candidate": "3.0.0-r3-test.32",
+  "latest_registered_candidate": "3.0.0-r3-test.33",
   "usable_baseline_status": "Awaiting user acceptance; no usable baseline declared",
   "internal_build_checkpoints_payment_layout": {
     "test.21": "98378c1cc7ad64e9653c8715ac08d63854590510; internal archived style check; not delivered or installed",
