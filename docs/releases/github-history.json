@@ -889,5 +889,20 @@
     "status": "candidate; locale and targeted Win11 checks passed; actual Win7 retest pending",
     "build_id": "win7-x86-20261013-023433e",
     "installer_sha256": "1df2b4f327e23739ce1d1f84c3c66a7d5ea30f65983a8b0d3f1aeb6209319599"
+  },
+  "report_fixes_test31": {
+    "version": "3.0.0-r3-test.31",
+    "original_snapshot_commit": "504bd1e4c5352483923aae6f0b4798cb3c3dd259",
+    "source_manifest_sha256": "b669d0f162af3e648073f6559019365900413236d9df5db94db708c34ab9f012",
+    "cloud_commit": "c514bd273a89d946d350ff9413313b9d7675e36e",
+    "status": "candidate; targeted native Win11 x64/x86 startup, browser and restart passed; user installation and actual Win7 acceptance pending",
+    "build_ids": {
+      "x64": "win-x64-20261020-504bd1e",
+      "win7": "win7-x86-20261020-504bd1e"
+    },
+    "installer_sha256": {
+      "x64": "25c85f87442268177e6f68c8a948e2c563fabebee70ac431475806d33762d20f",
+      "win7": "1c9bdd4a7dfe37cbb35d86e2f8c846fa5ee69f2e2899a139589e1d600cce70be"
+    }
   }
 }

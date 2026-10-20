@@ -1,0 +1,42 @@
+{
+  "version": "3.0.0-r3-test.31",
+  "previous_versions": {
+    "x64": "3.0.0-r3-test.27",
+    "win7": "3.0.0-r3-test.30"
+  },
+  "status": "candidate; targeted native Win11 x64/x86 startup, browser and restart passed; user installation and actual Win7 acceptance pending",
+  "source_snapshot_commit": "504bd1e4c5352483923aae6f0b4798cb3c3dd259",
+  "source_tag": "v3.0.0-r3-test.31",
+  "source_bundle": "/home/roy/petrol-station-clean/deliverable/r3-report-fixes-test.31-20261020-504bd1e4/source-504bd1e4.bundle",
+  "source_bundle_sha256": "365f2c4b975538a8055ddb297cb65ccd6da9ca2617cdbad0e0e28c1053f28fc9",
+  "source_restore_verified": true,
+  "manifest": "/home/roy/petrol-station-clean/deliverable/r3-report-fixes-test.31-20261020-504bd1e4/manifest.json",
+  "build_ids": {
+    "x64": "win-x64-20261020-504bd1e",
+    "win7": "win7-x86-20261020-504bd1e"
+  },
+  "installer_sha256": {
+    "x64": "25c85f87442268177e6f68c8a948e2c563fabebee70ac431475806d33762d20f",
+    "win7": "1c9bdd4a7dfe37cbb35d86e2f8c846fa5ee69f2e2899a139589e1d600cce70be"
+  },
+  "database_schema_version": 17,
+  "financial_rule_version": "pump-settlement-v2",
+  "real_installation_modified": false,
+  "verification": {
+    "native": "Both packaged EXEs passed Win11 startup/browser/restart in isolated synthetic data directories",
+    "excel": "Both platforms generated 2/1/1 customer sheets; sample values checked",
+    "known_failure": "One pre-existing formal-generation readiness unit assertion remains failing",
+    "actual_win7": "pending"
+  },
+  "rollback": {
+    "exercised": false,
+    "approved_usable_target": null,
+    "old_desktop_packages": "runtime/report-fixes-test31-20261020/desktop-before.json"
+  },
+  "cloud": {
+    "original_snapshot_commit": "504bd1e4c5352483923aae6f0b4798cb3c3dd259",
+    "cloud_code_commit": "c514bd273a89d946d350ff9413313b9d7675e36e",
+    "tag": "v3.0.0-r3-test.31",
+    "remote_refs_verified": false
+  }
+}
