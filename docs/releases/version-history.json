@@ -1624,6 +1624,91 @@
         ],
         "real_installation_modified": false
       }
+    },
+    {
+      "version": "3.0.0-r3-test.38",
+      "previous_versions": {
+        "x64": "3.0.0-r3-test.37",
+        "win7": "3.0.0-r3-test.37"
+      },
+      "status": "candidate archived; two packaged builds passed isolated Win11 launch/restart/report/browser-close checks; user acceptance pending",
+      "source_snapshot_commit": "bc2270a2c2dce9e1ac6b5c0bc498be63d047f922",
+      "source_tag": "v3.0.0-r3-test.38",
+      "source_restore_verified": true,
+      "source_manifest_sha256": "b1e8519c8aecd5438d4a26978bd5b41f5df05d9336b5a3d4f162b70064d29175",
+      "source_bundle": "/home/roy/petrol-station-clean/deliverable/r3-report-preview-test.38-20261021-bc2270a2/source-bc2270a2.bundle",
+      "source_bundle_sha256": "f28585d7274812d97e4f0f9e4bde833acc382b9516e3ec9496a84360c5977635",
+      "manifest": "/home/roy/petrol-station-clean/deliverable/r3-report-preview-test.38-20261021-bc2270a2/manifest.json",
+      "database_schema_version": 17,
+      "financial_rule_version": "pump-settlement-v3-paid-orders",
+      "price_tier_rule_version": "daily-fixed-prices-interval-mean-v1",
+      "return_rule_version": "returns-at-original-price-v1",
+      "schema_migrations_added": false,
+      "build_ids": {
+        "x64": "win-x64-20261021-bc2270a",
+        "win7": "win7-x86-20261021-bc2270a"
+      },
+      "installer_sha256": {
+        "x64": "bfc7cd5ed6f2f6791970e0d04a5085b4a3fc2ca55c891760863beccac11c4b31",
+        "win7": "c889250736ef7d32a9e2442eead76788b1cbbdb8b234036ae14a5175be92e7d5"
+      },
+      "changes": [
+        "Wider sales quick preview, edit markers only after a value changes, independent horizontal scrolling for handover price tiers",
+        "Editable handover leader, takeover leader, cashier and bookkeeper names persist to preview and export",
+        "Unlinked historical pump records are removed from the customer worksheet and retained in a collapsed review area",
+        "Sales quick/detail worksheet switcher has spacing and selected-state styling"
+      ],
+      "verification": {
+        "source": "33 focused Python tests, 7 inline-sheet Node tests and one real browser regression passed in the main workspace; the browser test in a separate restored path could not complete because TestClient startup stalled there",
+        "native": "Win11 host: x64 and x86 each passed two isolated concurrent-launch/browser-close/restart cycles with report editing and persistence",
+        "excel": "Six downloaded workbooks opened with no Excel error cells",
+        "identity": "PE architecture, embedded BUILD_ID, static resource bytes and source bundle restore verified"
+      },
+      "pending": [
+        "User installation and business acceptance",
+        "Actual Windows 7 SP1 acceptance; x86 tested on Win11 only",
+        "Full regression and physical printing",
+        "Real-installation backup and program/data rollback compatibility not verified; no approved usable rollback target"
+      ],
+      "rollback": {
+        "approved_usable_target": null,
+        "exercised": false,
+        "compatibility": "Schema and financial calculation code unchanged from test.37; older program reading new report-signature supplements not verified. Back up complete live data and program before any real upgrade or downgrade.",
+        "real_installation_modified": false
+      },
+      "real_installation_modified": false,
+      "desktop_delivered": true,
+      "desktop_delivery": {
+        "files": [
+          {
+            "platform": "x64",
+            "path": "C:\\Users\\Roy\\Desktop\\PetrolStationApp-Setup.exe",
+            "version": "3.0.0-r3-test.38",
+            "source": "\\home\\roy\\petrol-station-clean\\deliverable\\r3-report-preview-test.38-20261021-bc2270a2\\PetrolStationApp-Setup-3.0.0-r3-test.38.exe",
+            "sha256": "bfc7cd5ed6f2f6791970e0d04a5085b4a3fc2ca55c891760863beccac11c4b31",
+            "previous_sha256": "8c8ad4d61d58b840eb3c397348e494375d8f10aff9682c73a2a99a3299e00d65",
+            "previous_backup": "\\\\wsl.localhost\\Ubuntu-24.04\\home\\roy\\petrol-station-clean\\runtime\\report-preview-test38-20261021\\desktop-before\\PetrolStationApp-Setup.exe"
+          },
+          {
+            "platform": "win7",
+            "path": "C:\\Users\\Roy\\Desktop\\PetrolStationApp-Win7-Setup.exe",
+            "version": "3.0.0-r3-test.38",
+            "source": "\\home\\roy\\petrol-station-clean\\deliverable\\r3-report-preview-test.38-20261021-bc2270a2\\PetrolStationApp-Win7-Setup-3.0.0-r3-test.38.exe",
+            "sha256": "c889250736ef7d32a9e2442eead76788b1cbbdb8b234036ae14a5175be92e7d5",
+            "previous_sha256": "37211a62b0c9d1523fa23183facb5ced03305a89b01bda4b343786c3bf002868",
+            "previous_backup": "\\\\wsl.localhost\\Ubuntu-24.04\\home\\roy\\petrol-station-clean\\runtime\\report-preview-test38-20261021\\desktop-before\\PetrolStationApp-Win7-Setup.exe"
+          }
+        ],
+        "real_installation_modified": false
+      },
+      "cloud": {
+        "original_snapshot_commit": "bc2270a2c2dce9e1ac6b5c0bc498be63d047f922",
+        "cloud_code_commit": "87ffb81d7c83f909faecbb30af4194a6bc895742",
+        "tag": "v3.0.0-r3-test.38",
+        "remote_refs_verified": true,
+        "verified_main_at_code_push": "87ffb81d7c83f909faecbb30af4194a6bc895742",
+        "verified_tag_target": "87ffb81d7c83f909faecbb30af4194a6bc895742"
+      }
     }
   ],
   "installation_records": [
@@ -1831,7 +1916,7 @@
       "reason": "SQLite JSON1 absent; report preview failed; replaced by test.29"
     }
   ],
-  "latest_registered_candidate": "3.0.0-r3-test.37",
+  "latest_registered_candidate": "3.0.0-r3-test.38",
   "usable_baseline_status": "Awaiting user acceptance; no usable baseline declared",
   "internal_build_checkpoints_payment_layout": {
     "test.21": "98378c1cc7ad64e9653c8715ac08d63854590510; internal archived style check; not delivered or installed",
