@@ -997,5 +997,16 @@
     "remote_refs_verified": true,
     "verified_main": "403cdf65cfe3041981cc4b262c1a1e7295d82eb5",
     "verified_tag": "0ec070592cc7cd06c1a213c163cc060b33b21f45"
+  },
+  "return_oil_20261021": {
+    "status": "validated development source; no new installer delivery",
+    "original_snapshot_commit": "a77421dba3be506308c03a961f47c10212d02099",
+    "cloud_commit": "933a493e29e55437f3fce9c7155c56d1a4d20507",
+    "tag": "dev-returns-original-price-20261021",
+    "source_manifest_sha256": "7a2b0b34d44eb39434378eb94b2a1adaf45235f703175d9a6c5f97d3d4d1e7ef",
+    "source_bundle_sha256": "e2bd528f14a4f661de59f6ac8d4333ce53531460f820596c01fb12882dfd2a6e",
+    "local_archive": "runtime/return-oil-20261021/",
+    "verification": "docs/verification/return-oil-20261021.md",
+    "remote_refs_verified": false
   }
 }
