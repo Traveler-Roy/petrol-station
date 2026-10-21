@@ -2,9 +2,11 @@ import { uiActionMixin } from "./ui-actions.js";
 
 import { reactive } from "vue";
 import { todayState } from './today-state.js';
+import { DailyPricesEditor } from './daily-prices-editor.js';
 export const panelState = reactive({ model: { title: "", description: "", actions: [] } });
 
 export const WorkflowTask = {
+  components: { DailyPricesEditor },
   data: () => panelState,
   mixins: [uiActionMixin],
   computed: { today() { return todayState; } },
@@ -12,6 +14,7 @@ export const WorkflowTask = {
   template: `
     <div class="workflow-task-copy"><h2>{{ model.title }}</h2><p>{{ model.description }}</p></div>
     <p v-if="model.status" class="workflow-task-status" role="status">{{ model.status }}</p>
+    <DailyPricesEditor v-if="model.dailyPrices" :business-date="model.businessDate" />
     <dl v-if="model.recap && model.recap.length"><template v-for="row in model.recap" :key="row.label"><dt>{{ row.label }}</dt><dd>{{ row.value }}</dd></template></dl>
     <div v-if="model.confirmationFields" class="workflow-confirmation-fields">
       <label>确认人<input v-model="today.confirmedByDraft" placeholder="姓名或工号（选填）"></label>

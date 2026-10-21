@@ -150,7 +150,12 @@ class FinancialFactRepository:
             separators=(',',':')).encode('utf-8')).hexdigest()
         shifts=[dict(row) for row in self.connection.execute(
             'SELECT id,file_hash FROM shift_report_imports WHERE business_day_id=? ORDER BY id',(day_id,))]
-        return {'order_facts_sha256':order_hash,'shift_sources':shifts}
+        result = {'order_facts_sha256':order_hash,'shift_sources':shifts}
+        prices = self.connection.execute("SELECT payload_json FROM manual_supplements WHERE business_day_id=? AND category='daily_prices'", (day_id,)).fetchone()
+        if prices:
+            from .daily_prices import price_signature
+            result['daily_prices_sha256'] = price_signature(json.loads(prices[0]))
+        return result
 
     def save_facts(self, day_id, data, revision, now):
         self.connection.execute('''INSERT INTO financial_day_facts VALUES (?,?,?,?)

@@ -43,7 +43,7 @@ export const PreviewWorkbench = {
     <div class="preview-shell" :class="{ 'today-handover-shell': todayMode }">
       <p v-if="readOnly" class="preview-status-message" role="status">该业务日只读；允许修改 {{ mutationPermissions?.allowed_from }} 至 {{ mutationPermissions?.allowed_to }}。可查询、下载和按已保存资料重新生成。</p>
       <template v-if="todayMode">
-        <header class="today-handover-heading"><span class="analytics-eyebrow">今日工作 · 第 3 步</span><h2>在报表中补录与核对</h2><p>切换三张报表，点击黄色格填写走字、回罐、单价和实际收款。生成前自动保存；资料未齐也可出报，缺项另行提醒。</p></header>
+        <header class="today-handover-heading"><span class="analytics-eyebrow">今日工作 · 第 4 步</span><h2>在报表中补录与核对</h2><p>切换三张报表，点击黄色格填写走字、回罐、单价和实际收款。生成前自动保存；资料未齐也可出报，缺项另行提醒。</p></header>
       </template>
       <div class="preview-sticky-header">
         <header class="preview-context-bar">

@@ -63,6 +63,8 @@ def canonical_facts(data):
                 item['report_channels'] = {key: decimal_text(row['report_channels'].get(key), '交接班分类升数', optional=True) for key in ('cash','member','bank','third_party')}
             if group == 'price_tiers' and 'report_previous_volume' in row:
                 item['report_previous_volume'] = decimal_text(row.get('report_previous_volume'), '快报前日销量', optional=True)
+            if group == 'price_tiers' and 'report_returned_liters' in row:
+                item['report_returned_liters'] = decimal_text(row.get('report_returned_liters'), '价档回罐升数', optional=True)
             if group == 'price_tiers' and row.get('report_tier_id'):
                 item['report_tier_id'] = str(row['report_tier_id'])[:80]
             result[group].append(item)

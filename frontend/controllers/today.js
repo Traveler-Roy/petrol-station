@@ -14,6 +14,7 @@ import { PetrolTodayWorkflowTask } from "../today-workflow-task.js";
 import { PetrolStationAPI } from "../api.js";
 import { PetrolWorkflow } from "../workflow-state.js";
 import { notify as showToast } from "../notifications.js";
+import { guardDailyPrices } from '../daily-prices-editor.js';
 
 export async function loadDashboardDays() {
   const epoch = shellState.stationSwitchEpoch;
@@ -170,6 +171,12 @@ export function workflowSourceFilename(payload, kind) {
 }
 
 export function buildTodayWorkflowTask(step, payload, state) {
+  if (step === 3 && !dateReadOnly(payload?.mutation_permissions)) return {
+    title: '填写今日优惠价',
+    description: '按油品填写当天固定优惠价，可自由增减；国标价选填。相差不超过0.02元归入最近固定价，其余按相邻固定价区间、支付类别分别平均逐单实付单价。',
+    dailyPrices: true, businessDate: payload?.business_date,
+    actions: payload?.supplements?.daily_prices ? [todayWorkflowAction('workflow-continue-next-step', '继续表内核对')] : [],
+  };
   if (dateReadOnly(payload?.mutation_permissions)) return {
     title: '查看已保存的历史资料',
     description: '该日期只读。人工快报等缺项继续标记缺失；可查询、下载或按既有事实重新生成。',
@@ -189,8 +196,8 @@ export function buildTodayWorkflowTask(step, payload, state) {
     actions: [todayWorkflowAction("workflow-continue-next-step", "继续下一步"), todayWorkflowAction("workflow-order-upload", "重新上传订单", "secondary-button")],
   };
 
-  if (orderOnly && step >= 2 && step <= 4) return {
-    title: step === 2 ? "班报步骤已跳过" : (step === 3 ? "快报明细步骤已跳过" : "班报确认步骤已跳过"),
+  if (orderOnly && (step === 2 || step === 5)) return {
+    title: step === 2 ? "班报步骤已跳过" : (step === 4 ? "快报明细步骤已跳过" : "班报确认步骤已跳过"),
     description: "本业务日暂不上传原班报。订单资料可独立核对，正式出报仍须核对完整的走字、回罐、单价和实际收款。",
     status: "待核对确认财务",
     recap: [["班报状态", "未上传 · 已选择跳过"], ["来源订单", workflowSourceFilename(payload, "order")]]
@@ -207,30 +214,30 @@ export function buildTodayWorkflowTask(step, payload, state) {
     actions: [todayWorkflowAction("workflow-continue-next-step", "继续下一步"), todayWorkflowAction("workflow-shift-upload", "重新选择班报", "secondary-button")],
   };
 
-  if (step === 3 && completed) {
+  if (step === 4 && completed) {
     var quickDetailMissing = (payload?.supplement_requirements || []).some(function missingPriceDetail(item) {
       return item.key === "price_detail" && item.status === "missing";
     });
     return {
       title: "快报明细步骤已处理",
       description: quickDetailMissing ? "快报明细仍待补录；这不会阻止普通页面导航，可稍后返回填写。" : "服务端记录的流程已越过快报明细步骤。",
-      status: quickDetailMissing ? "快报明细待补录" : "第 3 步已完成",
+      status: quickDetailMissing ? "快报明细待补录" : "第 4 步已完成",
       recap: [["快报明细", quickDetailMissing ? "尚未填写" : "已保存"]]
         .map(function toRecap(row) { return { label: row[0], value: row[1] }; }),
       actions: [todayWorkflowAction("workflow-continue-next-step", "继续下一步"), ...(quickDetailMissing ? [todayWorkflowAction("workflow-open-today-price-detail", "返回表内补录与核对", "secondary-button")] : [])],
     };
   }
 
-  if (step === 4 && completed) return {
+  if (step === 5 && completed) return {
     title: "班报核对已确认",
     description: "确认状态来自服务端；可以继续查看报表生成步骤。",
-    status: "第 4 步已完成",
+    status: "第 5 步已完成",
     recap: [["班报状态", "已确认"], ["业务日", payload?.business_date || "—"]]
       .map(function toRecap(row) { return { label: row[0], value: row[1] }; }),
     actions: [todayWorkflowAction("workflow-continue-next-step", "继续下一步")],
   };
 
-  if (step === 5 && state?.complete) {
+  if (step === 6 && state?.complete) {
     var files = payload?.latest_report?.files || {};
     var reportRows = Object.keys(files).map(function reportRecap(type) {
       return { label: type, value: files[type]?.filename || "已生成" };
@@ -238,7 +245,7 @@ export function buildTodayWorkflowTask(step, payload, state) {
     return {
       title: "今日报表已生成",
       description: "生成状态和文件清单均来自服务端，可打开预览查看或重新生成。",
-      status: "第 5 步已完成",
+      status: "第 6 步已完成",
       recap: reportRows,
       actions: [todayWorkflowAction("workflow-open-report-preview", "查看报表"), todayWorkflowAction("workflow-return-to-completed", "返回今日完成", "secondary-button")],
     };
@@ -258,7 +265,7 @@ export function buildTodayWorkflowTask(step, payload, state) {
       ? [todayWorkflowAction("workflow-show-full-shift", "查看油交接班数据", "secondary-button")]
       : [todayWorkflowAction("workflow-shift-upload", "选择综合班报"), todayWorkflowAction("workflow-skip-shift-report", "暂不上传，先在表内核对", "secondary-button")],
   };
-  if (step === 3) {
+  if (step === 4) {
     var shiftCheck = (payload?.reconciliation || []).find(function findShift(row) { return row.key === "shift_net_volume"; });
     var issue = shiftCheck && shiftCheck.status === "difference";
     var reviewText = shiftCheck && shiftCheck.system_value != null
@@ -277,7 +284,7 @@ export function buildTodayWorkflowTask(step, payload, state) {
       afterActions: [todayWorkflowAction(issue ? "workflow-acknowledge-difference" : "workflow-review-complete", issue ? "我已核对差异，继续确认" : "继续确认结果", "secondary-button")],
     };
   }
-  if (step === 4) {
+  if (step === 5) {
     var summary = payload?.summary || {};
     var report = payload?.shift_report || {};
     var comparison = report.comparison || {};
@@ -307,7 +314,7 @@ export function buildTodayWorkflowTask(step, payload, state) {
 
 export function renderCurrentWorkflowTask(step, payload) {
   var taskModel = buildTodayWorkflowTask(step, payload, PetrolWorkflow.derive(payload));
-  if (step > 1 && payload?.shift_report_mode !== "skipped") {
+  if (step > 1) {
     taskModel.backAction = todayWorkflowAction("workflow-return-previous-step", "返回上一步", "secondary-button workflow-back-button");
   }
   PetrolTodayWorkflowTask.render(taskModel);
@@ -315,6 +322,7 @@ export function renderCurrentWorkflowTask(step, payload) {
 }
 
 export function returnToPreviousWorkflowStep() {
+  if (!guardDailyPrices()) return;
   var derived = PetrolWorkflow.derive(todayState.latestBusinessDayPayload);
   var currentStep = todayState.viewedWorkflowStep ?? derived.currentStep;
   if (currentStep <= 1) return;
@@ -326,10 +334,10 @@ export function returnToPreviousWorkflowStep() {
 }
 
 export function renderWorkflowProgress(state, viewedStep) {
-  const labels = ["上传订单", "上传班报", "表内补录与核对", "确认班报", "生成报表"];
+  const labels = ["上传订单", "上传班报", "今日优惠价", "表内补录与核对", "确认班报", "生成报表"];
   const items = labels.map(function createWorkflowProgressItem(label, index) {
     var stepNumber = index + 1;
-    var skipped = Boolean(state.orderOnly) && stepNumber >= 2 && stepNumber <= 4;
+    var skipped = Boolean(state.orderOnly) && (stepNumber === 2 || stepNumber === 5);
     var complete = !skipped && (stepNumber < state.currentStep || state.complete);
     var current = stepNumber === state.currentStep && !state.complete;
     return {
@@ -409,10 +417,10 @@ export function renderTodayWorkspace(payload) {
     return;
   }
   renderCurrentWorkflowTask(workflowStep, payload);
-  // First arrival at step 3 opens the report itself. Returning to the task
+  // First arrival at step 4 opens the report itself. Returning to the task
   // deliberately keeps the task visible until the user opens it again.
   const reportScope = currentTodayHandoverScopeKey();
-  if (workflowStep === 3 && globalNavState.activeView === 'today' && todayState.reportEntryScope !== reportScope) {
+  if (workflowStep === 4 && globalNavState.activeView === 'today' && todayState.reportEntryScope !== reportScope) {
     todayState.reportEntryScope = reportScope;
     requestAnimationFrame(() => {
       if (currentTodayHandoverScopeKey() === reportScope && globalNavState.activeView === 'today') PetrolAppBridge?.openTodayPriceDetail?.();
@@ -422,6 +430,7 @@ export function renderTodayWorkspace(payload) {
 
 export async function advanceWorkflowView(triggerButton) {
   if (todayState.handoverClosing) return;
+  if (!guardDailyPrices()) return;
   const releaseAction = beginTodayWorkflowAction(triggerButton);
   if (!releaseAction) return;
   const actionScope = currentTodayHandoverScopeKey();
@@ -429,12 +438,12 @@ export async function advanceWorkflowView(triggerButton) {
     var state = PetrolWorkflow.derive(todayState.latestBusinessDayPayload);
     var step = todayState.viewedWorkflowStep ?? state.currentStep;
     const readiness = todayState.latestBusinessDayPayload?.report_readiness;
-    if (step >= 5) {
+    if (step >= 6) {
       todayState.viewedWorkflowStep = null;
       renderTodayWorkspace(todayState.latestBusinessDayPayload);
       return;
     }
-    if (step === 3 && !state.orderOnly && !readiness?.generated_financial_rule_version?.startsWith('pump-settlement-')) {
+    if (step === 4 && !state.orderOnly && !readiness?.generated_financial_rule_version?.startsWith('pump-settlement-')) {
       var resolution = await requestTodayPriceDetailResolution(todayState.latestBusinessDayPayload?.business_date);
       if (resolution === "return") {
         await PetrolAppBridge.openTodayPriceDetail();
@@ -443,7 +452,7 @@ export async function advanceWorkflowView(triggerButton) {
       if (resolution === "stale") return;
     }
     if (currentTodayHandoverScopeKey() !== actionScope) return;
-    todayState.viewedWorkflowStep = step + 1;
+    todayState.viewedWorkflowStep = state.orderOnly && step === 4 ? 6 : step + 1;
     renderTodayWorkspace(todayState.latestBusinessDayPayload);
   } finally {
     releaseAction();

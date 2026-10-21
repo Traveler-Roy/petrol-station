@@ -195,6 +195,13 @@ def write_main_sheets(document, identifier, model, workbook, shift_input):
                 put(ws,f'D{row}',cell(tier.get('net_liters'),format='volume',source='本行走字数－回罐；三表共用'))
             else:
                 put(ws,f'D{row}',bound(data,'price_tiers','net_liters',index=index))
+                if 'report_returned_liters' in tier:
+                    from .confirmed_report_models import numeric
+                    returned = numeric(tier.get('report_returned_liters'))
+                    net = numeric(tier.get('net_liters'))
+                    put(ws,f'C{row}',bound(data,'price_tiers','report_returned_liters',index=index))
+                    put(ws,f'B{row}',cell(str(net+returned) if net is not None and returned is not None else None,
+                        format='volume',source='订单价档净量＋本档补录回罐；原始油枪走字另行核对'))
             for col,key in (('E','cash'),('F','member'),('G','bank'),('H','third_party')):
                 put(ws,f'{col}{row}',bound(data,'price_tiers','report_channels.'+key,index=index))
             from .confirmed_report_models import numeric
@@ -209,7 +216,12 @@ def write_main_sheets(document, identifier, model, workbook, shift_input):
         if not tiers and page==0:ws._report_rows[start]={'group':'price_tiers','index':-1,'label':'油品单价行'}
         for col,key in (('B','gross_liters'),('C','returned_liters')):
             from .confirmed_report_models import total
-            put(ws,f"{col}{layout['total_row']}",cell(total(r.get(key) for r in pumps),format='volume',source='走字与回罐合计'))
+            if any('report_returned_liters' in t for t in tiers):
+                value=total(ws[f'{col}{r}'].value for r in range(start,start+len(tiers)))
+                source='价档走字与回罐合计；原油枪记录独立保留'
+            else:
+                value=total(r.get(key) for r in pumps);source='走字与回罐合计'
+            put(ws,f"{col}{layout['total_row']}",cell(value,format='volume',source=source))
         put(ws,f"D{layout['total_row']}",cell(total(t.get('net_liters') for t in tiers),format='volume',source='本表各价档净量合计；缺项不补零'))
         for col in ('E','F','G','H','J','K','L','M'):
             from .confirmed_report_models import total

@@ -15,27 +15,29 @@ export const PetrolWorkflow = (function attachWorkflow(root) {
     if (!payload || !payload.summary) {
       return { mode: "workflow", currentStep: 1, complete: false, attentionCount: 0 };
     }
-    if (!payload.shift_report && payload.shift_report_mode === "skipped") {
-      if (payload.latest_report && payload.latest_report.formal_generated && !payload.latest_report.needs_regeneration) {
-        return { mode: "dashboard", currentStep: 5, complete: true, attentionCount: 0, orderOnly: true };
-      }
-      return { mode: "workflow", currentStep: 5, complete: false, attentionCount: 0, orderOnly: true };
-    }
-    if (!payload.shift_report) {
+    const orderOnly = !payload.shift_report && payload.shift_report_mode === "skipped";
+    if (!payload.shift_report && !orderOnly) {
       return { mode: "workflow", currentStep: 2, complete: false, attentionCount: 0 };
+    }
+    if (!payload.supplements?.daily_prices) {
+      return { mode: "workflow", currentStep: 3, complete: false, attentionCount: 0, orderOnly };
+    }
+    if (orderOnly) {
+      const complete = Boolean(payload.latest_report?.formal_generated && !payload.latest_report.needs_regeneration);
+      return { mode: complete ? "dashboard" : "workflow", currentStep: complete ? 6 : 4, complete, attentionCount: 0, orderOnly: true };
     }
 
     var issues = reconciliationIssues(payload);
     if (issues.length && payload.business_day_status !== "confirmed") {
-      return { mode: "workflow", currentStep: 3, complete: false, attentionCount: issues.length };
+      return { mode: "workflow", currentStep: 4, complete: false, attentionCount: issues.length };
     }
     if (payload.business_day_status !== "confirmed") {
       return { mode: "workflow", currentStep: 4, complete: false, attentionCount: 0 };
     }
     if (!payload.latest_report || !payload.latest_report.formal_generated || payload.latest_report.needs_regeneration) {
-      return { mode: "workflow", currentStep: 5, complete: false, attentionCount: issues.length };
+      return { mode: "workflow", currentStep: 6, complete: false, attentionCount: issues.length };
     }
-    return { mode: "dashboard", currentStep: 5, complete: true, attentionCount: issues.length };
+    return { mode: "dashboard", currentStep: 6, complete: true, attentionCount: issues.length };
   }
 
   return {

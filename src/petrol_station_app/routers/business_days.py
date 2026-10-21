@@ -53,6 +53,38 @@ class FinancialFactRequest(BaseModel):
     reason: str
 
 
+class DailyPriceTrialRequest(BaseModel):
+    config: dict
+
+
+class DailyPriceRequest(DailyPriceTrialRequest):
+    expected_revision: conint(strict=True, ge=0)
+    financial_revision: conint(strict=True, ge=0)
+    source_bindings: dict
+    apply: bool = True
+    reason: str
+
+
+@router.get('/api/business-days/{business_date}/daily-prices')
+def get_daily_prices(business_date: str) -> dict:
+    from ..daily_price_service import DailyPriceService
+    return _financial_read(lambda: DailyPriceService().view(active_station(), business_date))
+
+
+@router.post('/api/business-days/{business_date}/daily-prices/preview')
+def preview_daily_prices(business_date: str, request: DailyPriceTrialRequest) -> dict:
+    from ..daily_price_service import DailyPriceService
+    return _financial_read(lambda: DailyPriceService().view(active_station(), business_date, request.config))
+
+
+@router.put('/api/business-days/{business_date}/daily-prices')
+def save_daily_prices(business_date: str, request: DailyPriceRequest) -> dict:
+    from ..daily_price_service import DailyPriceService
+    return _financial_write(lambda: DailyPriceService().save(active_station(require_explicit=True), business_date,
+        request.config, request.expected_revision, request.financial_revision, request.source_bindings,
+        request.apply, request.reason))
+
+
 def _financial_write(operation):
     try:
         if not requested_station():

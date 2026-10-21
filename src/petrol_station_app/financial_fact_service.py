@@ -65,7 +65,7 @@ class FinancialFactService:
             calculated = calculate_settlement(calculation_facts, refunds, {r['channel_id']:r for r in channels}, order_count=repo.order_count(day_id))
             if source_changed:
                 calculated['missing_items'].append({'code':'financial_source_changed',
-                    'message':'确认时绑定的订单或原班报已修订；保留原确认资料，请核对来源并重新确认财务。'})
+                    'message':'确认时绑定的订单、原班报或今日价格已修订；保留原确认资料，请核对来源、按需重新生成价档后再确认。'})
             order_volumes, incomplete_oils = {}, set()
             for order in repo.fuel_orders(day_id):
                 if not is_effective_fuel_payload(order):
