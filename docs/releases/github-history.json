@@ -1007,6 +1007,8 @@
     "source_bundle_sha256": "e2bd528f14a4f661de59f6ac8d4333ce53531460f820596c01fb12882dfd2a6e",
     "local_archive": "runtime/return-oil-20261021/",
     "verification": "docs/verification/return-oil-20261021.md",
-    "remote_refs_verified": false
+    "remote_refs_verified": true,
+    "verified_main": "0e15b0287c7d96182aab2ac95dcb717265c6feb6",
+    "verified_tag": "933a493e29e55437f3fce9c7155c56d1a4d20507"
   }
 }
