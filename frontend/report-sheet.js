@@ -17,7 +17,7 @@ export const ReportSheet = {
       if(!['money','price','volume','tons','count'].includes(cell.descriptor?.format))return false;
       const normalize=value=>{
         const number=value.replace(/,/g,'');
-        if(!/^\d+(?:\.\d+)?$/.test(number))return null;
+        if(!/^-?\d+(?:\.\d+)?$/.test(number))return null;
         const [whole,fraction='']=number.split('.');
         const decimals=fraction.replace(/0+$/,'');
         return whole.replace(/^0+(?=\d)/,'')+(decimals?'.'+decimals:'');
@@ -50,15 +50,40 @@ export const ReportSheet = {
     modified(cell){
       const target=cell.descriptor?.fact_target;
       if(!target)return false;
+      const hasOrigin=Object.prototype.hasOwnProperty.call(cell.descriptor,'edit_origin');
+      if(hasOrigin){
+        const draft=target.group==='legacy'?cell.descriptor.value:this.factValue(this.editor?.document,target);
+        const current=draft===undefined?cell.descriptor.value:draft;
+        return !this.sameValue(cell,current,cell.descriptor.edit_origin);
+      }
       if(target.group==='legacy')return Boolean(this.legacyChanges?.some(change=>change.key===(this.resolveLegacyKey?this.resolveLegacyKey(target.field):target.field)));
       if(!this.savedDocument)return false;
-      const current=this.factRow(this.editor?.document,target);
-      const saved=this.factRow(this.savedDocument,target,current);
-      const value=row=>String((target.field.startsWith('report_channels.')?row?.report_channels?.[target.field.split('.')[1]]:row?.[target.field])??'').trim();
-      return value(current)!==value(saved);
+      return !this.sameValue(cell,this.factValue(this.editor?.document,target),this.factValue(this.savedDocument,target,this.factRow(this.editor?.document,target)));
+    },
+    factValue(document,target,currentRow){
+      const row=this.factRow(document,target,currentRow);
+      return target.field.startsWith('report_channels.')?row?.report_channels?.[target.field.split('.')[1]]:row?.[target.field];
     },
     marked(cell,sheet){
-      return this.modified(cell)||Boolean(this.editing?.sheet===sheet&&this.editing.cell.address===cell.address&&this.draftDirty);
+      if(this.editing?.sheet===sheet&&this.editing.cell.address===cell.address&&this.draftDirty){
+        if(Object.prototype.hasOwnProperty.call(cell.descriptor,'edit_origin'))
+          return !this.sameValue(cell,this.editing.value,cell.descriptor.edit_origin);
+        return true;
+      }
+      return this.modified(cell);
+    },
+    markerDescription(cell,sheet){
+      if(!this.marked(cell,sheet))return '';
+      const target=cell.descriptor.fact_target;
+      if(this.editing?.sheet===sheet&&this.editing.cell.address===cell.address&&this.draftDirty)return '本次未保存修改；';
+      if(target?.group==='legacy'){
+        const key=this.resolveLegacyKey?this.resolveLegacyKey(target.field):target.field;
+        return this.legacyChanges?.some(change=>change.key===key)?'本次未保存修改；':'已保存编辑，与系统初始值不同；';
+      }
+      if(!this.savedDocument)return '已保存编辑，与系统初始值不同；';
+      const current=this.factRow(this.editor?.document,target);
+      return !this.sameValue(cell,this.factValue(this.editor?.document,target),this.factValue(this.savedDocument,target,current))
+        ?'本次未保存修改；':'已保存编辑，与系统初始值不同；';
     },
     selectSheet(name){if(this.commit())this.activeSheet=name;},
     async revealAddedRow(){
@@ -123,6 +148,7 @@ export const ReportSheet = {
   template:`<section class="report-paper-workspace" aria-label="可直接填写的报表主表">
     <p v-if="error" role="alert">{{error}} <button type="button" @click="cancel">取消本格输入</button></p>
     <nav v-if="sheetTabs&&sheets.length>1" class="report-worksheet-switcher" aria-label="销售日报工作表"><button v-for="sheet in sheets" :key="sheet.name" type="button" :disabled="busy" :aria-pressed="(sheets.some(s=>s.name===activeSheet)?activeSheet:sheets[0]?.name)===sheet.name" @click="selectSheet(sheet.name)">{{sheet.name}}</button></nav>
+    <p class="report-sheet-marker-hint">红色角标表示数值与系统初始输出不同；保存、重新打开后仍会保留，改回初始值后消失。</p>
     <article v-for="sheet in sheets" v-show="!sheetTabs||(sheets.some(s=>s.name===activeSheet)?activeSheet:sheets[0]?.name)===sheet.name" :key="sheet.name" class="report-paper" :class="{'report-paper--sales':sheet.name==='销售快报'}" :data-sheet="sheet.name">
       <div v-for="section in screenSections(sheet)" :key="section.key" class="report-paper-section" :data-section="section.key">
         <h3 v-if="section.label" class="report-section-heading">{{section.label}}</h3>
@@ -133,7 +159,7 @@ export const ReportSheet = {
           <td v-for="cell in sectionCells(row,section)" :key="cell.address" :rowspan="cell.rowspan" :colspan="cell.colspan" :style="cell.style"
             :class="{'sheet-editable':cell.descriptor.fact_target&&!readOnly,'sheet-note':cell.descriptor.multiline,'sheet-modified':marked(cell,sheet.name),'sheet-editing':editing?.sheet===sheet.name&&editing?.cell.address===cell.address}"
             :data-address="cell.address" :data-cell-target="cell.descriptor.fact_target?JSON.stringify(cell.descriptor.fact_target):null"
-            :tabindex="cell.descriptor.fact_target?0:null" :title="(marked(cell,sheet.name)?'本次未保存修改；':'')+(cell.descriptor.source||'')+(cell.descriptor.placeholder?'；'+cell.descriptor.placeholder:'')+(cell.descriptor.display_note?'；'+cell.descriptor.display_note:'')+(cell.descriptor.fact_target?'；点击原格修改':'；只读')"
+            :tabindex="cell.descriptor.fact_target?0:null" :title="markerDescription(cell,sheet.name)+(cell.descriptor.source||'')+(cell.descriptor.placeholder?'；'+cell.descriptor.placeholder:'')+(cell.descriptor.display_note?'；'+cell.descriptor.display_note:'')+(cell.descriptor.fact_target?'；点击原格修改':'；只读')"
             @click="start(cell,sheet.name)" @keydown="editKey($event,cell,sheet.name)">
             <select v-if="editing?.sheet===sheet.name&&editing?.cell.address===cell.address&&options(cell)" class="sheet-cell-input" v-model="editing.value" :aria-label="sheet.name+' '+cell.address" @click.stop @change="commit" @keydown.stop @keydown.esc.prevent="cancel" @blur="commit"><option v-for="option in options(cell)" :value="option[0]" :key="option[0]">{{option[1]}}</option></select>
             <textarea v-else-if="editing?.sheet===sheet.name&&editing?.cell.address===cell.address&&cell.descriptor.multiline" class="sheet-cell-input sheet-note-input" v-model="editing.value" :aria-label="sheet.name+' '+cell.address" :placeholder="cell.descriptor.placeholder" @click.stop @keydown.stop @keydown.ctrl.enter.prevent="commit" @keydown.esc.prevent="cancel" @blur="commit"></textarea>

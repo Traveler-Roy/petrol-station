@@ -5,6 +5,7 @@ to the report domain until the next measured extraction. No HTTP dependencies.
 """
 from __future__ import annotations
 
+from copy import deepcopy
 from datetime import datetime, timedelta
 from typing import Any
 
@@ -120,6 +121,8 @@ def assemble_report_input(
         else StationSettingsService().runtime_settings_for_station(station)
     )
     shift_input = default_shift_input(settings)
+    shift_input['system_gun_rows'] = deepcopy(shift_input.get('gun_rows') or [])
+    shift_input['system_tank_rows'] = deepcopy(shift_input.get('tank_rows') or [])
     shift_input["station_name"] = station
     if saved_shift:
         shift_input.update(saved_shift)
@@ -164,6 +167,7 @@ def assemble_report_input(
             for row in shift_report.get("guns", [])
             if row.get("gun_no") is not None
         }
+        shift_input['system_gun_rows'] = list(imported_guns.values())
         saved_guns = {
             int(row["gun_no"]): row
             for row in (saved_shift or {}).get("gun_rows", [])
@@ -187,6 +191,7 @@ def assemble_report_input(
         # 综合班报“罐号”是按油品汇总的系统槽位，不是现场实体罐号。
         # 已保存的实体罐列表（包括主动清空）优先，未录入时才使用站点配置。
         configured_tanks = default_shift_input(settings)["tank_rows"]
+        shift_input['system_tank_rows'] = deepcopy(configured_tanks)
         saved_tanks = list((saved_shift or {}).get("tank_rows") or [])
         shift_input["tank_rows"] = saved_tanks if saved_shift is not None else configured_tanks
         shift_input["shift_report_tank_reference"] = list(shift_report.get("tanks") or [])
@@ -205,6 +210,8 @@ def assemble_report_input(
     # Report-only names override workflow actors and inferred defaults.  A
     # deliberately empty name is meaningful: leave the printable slot blank.
     signature_data = (supplements.get("report_signatures") or {}).get("data") or {}
+    shift_input['system_signatures'] = {field: str(shift_input.get(field) or '') for field in
+        ("handover_leader", "takeover_leader", "cashier", "bookkeeper")}
     for field in ("handover_leader", "takeover_leader", "cashier", "bookkeeper"):
         if field in signature_data:
             shift_input[field] = signature_data[field]

@@ -1,5 +1,6 @@
 from copy import deepcopy
 from datetime import date
+import json
 from uuid import uuid4
 from urllib.parse import quote
 
@@ -90,6 +91,19 @@ def test_new_station_has_stable_migrated_channels_and_unknown_goes_pending(stati
     value=data();value['settlements'][0]['channel_id']='other'
     service.save(station,'2026-09-30',value,0,'未知渠道保留核对')
     assert not service.readiness(station,'2026-09-30')['financial_inputs_complete']
+
+
+def test_first_report_save_records_system_origin_for_future_edit_markers(station):
+    service = FinancialFactService()
+    facts = data()
+    facts['cumulative_before_92'] = '242.3292'
+    service.save(station, '2026-09-30', facts, 0, '报表原格保存')
+    with database.connect() as connection:
+        audit = connection.execute("SELECT payload_json FROM business_fact_revisions WHERE object_type='financial_facts' AND business_date='2026-09-30'").fetchone()
+    payload = json.loads(audit[0])
+    assert payload['before'] is None
+    assert payload['system_initial'].get('cumulative_before_92') is None
+    assert payload['after']['cumulative_before_92'] == '242.3292'
 
 
 def test_actual_partial_refunds_deduplicate_and_preserve_original_consumption(station):

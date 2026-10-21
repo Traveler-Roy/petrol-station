@@ -28,7 +28,7 @@
   };
   var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
 
-  // node_modules/@vue/shared/dist/shared.esm-bundler.js
+  // ../../../node_modules/@vue/shared/dist/shared.esm-bundler.js
   // @__NO_SIDE_EFFECTS__
   function makeMap(str) {
     const map2 = /* @__PURE__ */ Object.create(null);
@@ -236,7 +236,7 @@
   }
   var EMPTY_OBJ, EMPTY_ARR, NOOP, NO, isOn, isModelListener, extend, remove, hasOwnProperty, hasOwn, isArray, isMap, isSet, isDate, isRegExp, isFunction, isString, isSymbol, isObject, isPromise, objectToString, toTypeString, toRawType, isPlainObject, isIntegerKey, isReservedProp, isBuiltInDirective, cacheStringFunction, camelizeRE, camelize, hyphenateRE, hyphenate, capitalize, toHandlerKey, hasChanged, invokeArrayFns, def, looseToNumber, toNumber, _globalThis, getGlobalThis, PatchFlagNames, slotFlagsText, GLOBALS_ALLOWED, isGloballyAllowed, range, listDelimiterRE, propertyDelimiterRE, styleCommentRE, HTML_TAGS, SVG_TAGS, MATH_TAGS, VOID_TAGS, isHTMLTag, isSVGTag, isMathMLTag, isVoidTag, specialBooleanAttrs, isSpecialBooleanAttr, isBooleanAttr, isKnownHtmlAttr, isKnownSvgAttr, cssVarNameEscapeSymbolsRE, isRef, toDisplayString, replacer, stringifySymbol;
   var init_shared_esm_bundler = __esm({
-    "node_modules/@vue/shared/dist/shared.esm-bundler.js"() {
+    "../../../node_modules/@vue/shared/dist/shared.esm-bundler.js"() {
       EMPTY_OBJ = true ? Object.freeze({}) : {};
       EMPTY_ARR = true ? Object.freeze([]) : [];
       NOOP = () => {
@@ -419,7 +419,7 @@
     }
   });
 
-  // node_modules/@vue/reactivity/dist/reactivity.esm-bundler.js
+  // ../../../node_modules/@vue/reactivity/dist/reactivity.esm-bundler.js
   function warn(msg, ...args) {
     console.warn(`[Vue warn] ${msg}`, ...args);
   }
@@ -1449,7 +1449,7 @@
   }
   var activeEffectScope, EffectScope, activeSub, pausedQueueEffects, ReactiveEffect, batchDepth, batchedSub, batchedComputed, shouldTrack, trackStack, globalVersion, Link, Dep, targetMap, ITERATE_KEY, MAP_KEY_ITERATE_KEY, ARRAY_ITERATE_KEY, arrayInstrumentations, arrayProto, isNonTrackableKeys, builtInSymbols, BaseReactiveHandler, MutableReactiveHandler, ReadonlyReactiveHandler, mutableHandlers, readonlyHandlers, shallowReactiveHandlers, shallowReadonlyHandlers, toShallow, getProto, mutableCollectionHandlers, shallowCollectionHandlers, readonlyCollectionHandlers, shallowReadonlyCollectionHandlers, reactiveMap, shallowReactiveMap, readonlyMap, shallowReadonlyMap, toReactive, toReadonly, RefImpl, shallowUnwrapHandlers, CustomRefImpl, ObjectRefImpl, GetterRefImpl, ComputedRefImpl, TrackOpTypes, TriggerOpTypes, INITIAL_WATCHER_VALUE, cleanupMap, activeWatcher;
   var init_reactivity_esm_bundler = __esm({
-    "node_modules/@vue/reactivity/dist/reactivity.esm-bundler.js"() {
+    "../../../node_modules/@vue/reactivity/dist/reactivity.esm-bundler.js"() {
       init_shared_esm_bundler();
       EffectScope = class {
         constructor(detached = false) {
@@ -2206,7 +2206,7 @@
     }
   });
 
-  // node_modules/@vue/runtime-core/dist/runtime-core.esm-bundler.js
+  // ../../../node_modules/@vue/runtime-core/dist/runtime-core.esm-bundler.js
   function pushWarningContext(vnode) {
     stack.push(vnode);
   }
@@ -9359,7 +9359,7 @@ Component that was made reactive: `,
   }
   var stack, isWarning, ErrorCodes, ErrorTypeStrings$1, queue, flushIndex, pendingPostFlushCbs, activePostFlushCbs, postFlushIndex, resolvedPromise, currentFlushPromise, RECURSION_LIMIT, getId, isHmrUpdating, hmrDirtyComponents, map, devtools$1, buffer, devtoolsNotInstalled, devtoolsComponentAdded, devtoolsComponentUpdated, _devtoolsComponentRemoved, devtoolsComponentRemoved, devtoolsPerfStart, devtoolsPerfEnd, currentRenderingInstance, currentScopeId, withScopeId, TeleportEndKey, isTeleport, isTeleportDisabled, isTeleportDeferred, isTargetSVG, isTargetMathML, resolveTarget, TeleportImpl, Teleport, leaveCbKey, enterCbKey, TransitionHookValidator, BaseTransitionPropsValidators, recursiveGetSubtree, BaseTransitionImpl, BaseTransition, knownTemplateRefs, pendingSetRefMap, hasLoggedMismatchError, logMismatchError, isSVGContainer, isMathMLContainer, getContainerType, isComment, allowMismatchAttr, MismatchTypeString, requestIdleCallback, cancelIdleCallback, hydrateOnIdle, hydrateOnVisible, hydrateOnMediaQuery, hydrateOnInteraction, isAsyncWrapper, isKeepAlive, KeepAliveImpl, KeepAlive, createHook, onBeforeMount, onMounted, onBeforeUpdate, onUpdated, onBeforeUnmount, onUnmounted, onServerPrefetch, onRenderTriggered, onRenderTracked, COMPONENTS, DIRECTIVES, NULL_DYNAMIC_COMPONENT, getPublicInstance, publicPropertiesMap, isReservedPrefix, hasSetupBinding, PublicInstanceProxyHandlers, RuntimeCompiledPublicInstanceProxyHandlers, warnRuntimeUsage, shouldCacheAccess, internalOptionMergeStrats, uid$1, currentApp, internalObjectProto, createInternalObject, isInternalObject, mixinPropsCache, isSimpleType, isInternalKey, normalizeSlotValue, normalizeSlot, normalizeObjectSlots, normalizeVNodeSlots, assignSlots, initSlots, updateSlots, supported, perf, queuePostRenderEffect, ssrContextKey, useSSRContext, getModelModifiers, mixinEmitsCache, accessedAttrs, getChildRoot, getFunctionalFallthrough, filterModelListeners, isElementRoot, isSuspense, suspenseId, SuspenseImpl, Suspense, hasWarned, Fragment, Text, Comment, Static, blockStack, currentBlock, isBlockTreeEnabled, vnodeArgsTransformer, createVNodeWithArgsTransform, normalizeKey, normalizeRef, createVNode, emptyAppContext, uid, currentInstance, getCurrentInstance, internalSetCurrentInstance, setInSSRSetupState, setCurrentInstance, unsetCurrentInstance, isBuiltInTag, isInSSRComponentSetup, compile, installWithProxy, isRuntimeOnly, attrsProxyHandlers, classifyRE, classify, computed2, version, warn2, ErrorTypeStrings, devtools, setDevtoolsHook, _ssrUtils, ssrUtils, resolveFilter, compatUtils, DeprecationTypes;
   var init_runtime_core_esm_bundler = __esm({
-    "node_modules/@vue/runtime-core/dist/runtime-core.esm-bundler.js"() {
+    "../../../node_modules/@vue/runtime-core/dist/runtime-core.esm-bundler.js"() {
       init_reactivity_esm_bundler();
       init_reactivity_esm_bundler();
       init_shared_esm_bundler();
@@ -10727,7 +10727,7 @@ Component that was made reactive: `,
     }
   });
 
-  // node_modules/@vue/runtime-dom/dist/runtime-dom.esm-bundler.js
+  // ../../../node_modules/@vue/runtime-dom/dist/runtime-dom.esm-bundler.js
   var runtime_dom_esm_bundler_exports = {};
   __export(runtime_dom_esm_bundler_exports, {
     BaseTransition: () => BaseTransition,
@@ -11790,7 +11790,7 @@ Expected function or array of functions, received type ${typeof value}.`
   }
   var policy, tt, unsafeToTrustedHTML, svgNS, mathmlNS, doc, templateContainer, nodeOps, TRANSITION, ANIMATION, vtcKey, DOMTransitionPropsValidators, TransitionPropsValidators, decorate$1, Transition, callHook2, hasExplicitCallback, endId, vShowOriginalDisplay, vShowHidden, vShow, CSS_VAR_TEXT, displayRE, semicolonRE, importantRE, prefixes, prefixCache, xlinkNS, veiKey, optionsModifierRE, cachedNow, p, getNow, isNativeOn, patchProp, REMOVAL, defineSSRCustomElement, BaseClass, VueElement, positionMap, newPositionMap, moveCbKey, enterCbKey2, decorate, TransitionGroupImpl, TransitionGroup, getModelAssigner, assignKey, vModelText, vModelCheckbox, vModelRadio, vModelSelect, vModelDynamic, systemModifiers, modifierGuards, withModifiers, keyNames, withKeys, rendererOptions, renderer, enabledHydration, render, hydrate, createApp, createSSRApp, ssrDirectiveInitialized, initDirectivesForSSR;
   var init_runtime_dom_esm_bundler = __esm({
-    "node_modules/@vue/runtime-dom/dist/runtime-dom.esm-bundler.js"() {
+    "../../../node_modules/@vue/runtime-dom/dist/runtime-dom.esm-bundler.js"() {
       init_runtime_core_esm_bundler();
       init_runtime_core_esm_bundler();
       init_shared_esm_bundler();
@@ -12738,7 +12738,7 @@ Expected function or array of functions, received type ${typeof value}.`
     }
   });
 
-  // node_modules/@vue/compiler-core/dist/compiler-core.esm-bundler.js
+  // ../../../node_modules/@vue/compiler-core/dist/compiler-core.esm-bundler.js
   function registerRuntimeHelpers(helpers) {
     Object.getOwnPropertySymbols(helpers).forEach((s) => {
       helperNameMap[s] = helpers[s];
@@ -15925,7 +15925,7 @@ Expected function or array of functions, received type ${typeof value}.`
   }
   var FRAGMENT, TELEPORT, SUSPENSE, KEEP_ALIVE, BASE_TRANSITION, OPEN_BLOCK, CREATE_BLOCK, CREATE_ELEMENT_BLOCK, CREATE_VNODE, CREATE_ELEMENT_VNODE, CREATE_COMMENT, CREATE_TEXT, CREATE_STATIC, RESOLVE_COMPONENT, RESOLVE_DYNAMIC_COMPONENT, RESOLVE_DIRECTIVE, RESOLVE_FILTER, WITH_DIRECTIVES, RENDER_LIST, RENDER_SLOT, CREATE_SLOTS, TO_DISPLAY_STRING, MERGE_PROPS, NORMALIZE_CLASS, NORMALIZE_STYLE, NORMALIZE_PROPS, GUARD_REACTIVE_PROPS, TO_HANDLERS, CAMELIZE, CAPITALIZE, TO_HANDLER_KEY, SET_BLOCK_TRACKING, PUSH_SCOPE_ID, POP_SCOPE_ID, WITH_CTX, UNREF, IS_REF, WITH_MEMO, IS_MEMO_SAME, helperNameMap, locStub, defaultDelimitersOpen, defaultDelimitersClose, Sequences, Tokenizer, deprecationData, errorMessages, isStaticExp, nonIdentifierRE, isSimpleIdentifier, validFirstIdentCharRE, validIdentCharRE, whitespaceRE, getExpSource, isMemberExpressionBrowser, isMemberExpression, fnExpRE, isFnExpressionBrowser, isFnExpression, propsHelperSet, forAliasRE, defaultParserOptions, currentOptions, currentRoot, currentInput, currentOpenTag, currentProp, currentAttrValue, currentAttrStartIndex, currentAttrEndIndex, inPre, inVPre, currentVPreBoundary, stack2, tokenizer, forIteratorRE, stripParensRE, specialTemplateDir, windowsNewlineRE, allowHoistedHelperSet, PURE_ANNOTATION, aliasHelper, prohibitedKeywordRE, stripStringRE, transformExpression, transformIf, transformBind, transformBindShorthand, injectPrefix, transformFor, defaultFallback, trackSlotScopes, buildClientSlotFn, directiveImportMap, transformElement, transformSlotOutlet, transformOn, transformText, seen$1, transformOnce, transformModel, validDivisionCharRE, transformFilter, seen, transformMemo, noopDirectiveTransform;
   var init_compiler_core_esm_bundler = __esm({
-    "node_modules/@vue/compiler-core/dist/compiler-core.esm-bundler.js"() {
+    "../../../node_modules/@vue/compiler-core/dist/compiler-core.esm-bundler.js"() {
       init_shared_esm_bundler();
       FRAGMENT = Symbol(true ? `Fragment` : ``);
       TELEPORT = Symbol(true ? `Teleport` : ``);
@@ -18040,7 +18040,7 @@ Use a v-bind binding combined with a v-on listener that emits update:x event ins
     }
   });
 
-  // node_modules/@vue/compiler-dom/dist/compiler-dom.esm-bundler.js
+  // ../../../node_modules/@vue/compiler-dom/dist/compiler-dom.esm-bundler.js
   function decodeHtmlBrowser(raw, asAttr = false) {
     if (!decoder) {
       decoder = document.createElement("div");
@@ -18108,7 +18108,7 @@ Use a v-bind binding combined with a v-on listener that emits update:x event ins
   }
   var V_MODEL_RADIO, V_MODEL_CHECKBOX, V_MODEL_TEXT, V_MODEL_SELECT, V_MODEL_DYNAMIC, V_ON_WITH_MODIFIERS, V_ON_WITH_KEYS, V_SHOW, TRANSITION2, TRANSITION_GROUP, decoder, parserOptions, transformStyle, parseInlineCSS, DOMErrorMessages, transformVHtml, transformVText, transformModel2, isEventOptionModifier, isNonKeyModifier, maybeKeyModifier, isKeyboardEvent, resolveModifiers, transformClick, transformOn2, transformShow, transformTransition, ignoreSideEffectTags, headings, emptySet, onlyValidChildren, onlyValidParents, knownInvalidChildren, knownInvalidParents, validateHtmlNesting, DOMNodeTransforms, DOMDirectiveTransforms;
   var init_compiler_dom_esm_bundler = __esm({
-    "node_modules/@vue/compiler-dom/dist/compiler-dom.esm-bundler.js"() {
+    "../../../node_modules/@vue/compiler-dom/dist/compiler-dom.esm-bundler.js"() {
       init_compiler_core_esm_bundler();
       init_compiler_core_esm_bundler();
       init_shared_esm_bundler();
@@ -18685,7 +18685,7 @@ Use a v-bind binding combined with a v-on listener that emits update:x event ins
     }
   });
 
-  // node_modules/vue/dist/vue.esm-bundler.js
+  // ../../../node_modules/vue/dist/vue.esm-bundler.js
   function initDev() {
     {
       initCustomFormatter();
@@ -18740,7 +18740,7 @@ ${codeFrame}` : message);
   }
   var compileCache;
   var init_vue_esm_bundler = __esm({
-    "node_modules/vue/dist/vue.esm-bundler.js"() {
+    "../../../node_modules/vue/dist/vue.esm-bundler.js"() {
       init_runtime_dom_esm_bundler();
       init_runtime_dom_esm_bundler();
       init_runtime_dom_esm_bundler();
@@ -26312,7 +26312,7 @@ ${codeFrame}` : message);
   init_api();
   init_vue_esm_bundler();
 
-  // node_modules/tabulator-tables/dist/js/tabulator_esm.mjs
+  // ../../../node_modules/tabulator-tables/dist/js/tabulator_esm.mjs
   var CoreFeature = class {
     constructor(table) {
       this.table = table;
@@ -48446,7 +48446,7 @@ ${codeFrame}` : message);
         if (!["money", "price", "volume", "tons", "count"].includes((_a = cell.descriptor) == null ? void 0 : _a.format)) return false;
         const normalize = (value) => {
           const number3 = value.replace(/,/g, "");
-          if (!/^\d+(?:\.\d+)?$/.test(number3)) return null;
+          if (!/^-?\d+(?:\.\d+)?$/.test(number3)) return null;
           const [whole, fraction = ""] = number3.split(".");
           const decimals = fraction.replace(/0+$/, "");
           return whole.replace(/^0+(?=\d)/, "") + (decimals ? "." + decimals : "");
@@ -48481,22 +48481,45 @@ ${codeFrame}` : message);
         return target.index != null ? rows2[target.index] : rows2.find((row) => row.oil === target.oil);
       },
       modified(cell) {
-        var _a, _b, _c;
+        var _a, _b, _c, _d, _e;
         const target = (_a = cell.descriptor) == null ? void 0 : _a.fact_target;
         if (!target) return false;
-        if (target.group === "legacy") return Boolean((_b = this.legacyChanges) == null ? void 0 : _b.some((change) => change.key === (this.resolveLegacyKey ? this.resolveLegacyKey(target.field) : target.field)));
+        const hasOrigin = Object.prototype.hasOwnProperty.call(cell.descriptor, "edit_origin");
+        if (hasOrigin) {
+          const draft = target.group === "legacy" ? cell.descriptor.value : this.factValue((_b = this.editor) == null ? void 0 : _b.document, target);
+          const current = draft === void 0 ? cell.descriptor.value : draft;
+          return !this.sameValue(cell, current, cell.descriptor.edit_origin);
+        }
+        if (target.group === "legacy") return Boolean((_c = this.legacyChanges) == null ? void 0 : _c.some((change) => change.key === (this.resolveLegacyKey ? this.resolveLegacyKey(target.field) : target.field)));
         if (!this.savedDocument) return false;
-        const current = this.factRow((_c = this.editor) == null ? void 0 : _c.document, target);
-        const saved = this.factRow(this.savedDocument, target, current);
-        const value = (row) => {
-          var _a2, _b2;
-          return String((_b2 = target.field.startsWith("report_channels.") ? (_a2 = row == null ? void 0 : row.report_channels) == null ? void 0 : _a2[target.field.split(".")[1]] : row == null ? void 0 : row[target.field]) != null ? _b2 : "").trim();
-        };
-        return value(current) !== value(saved);
+        return !this.sameValue(cell, this.factValue((_d = this.editor) == null ? void 0 : _d.document, target), this.factValue(this.savedDocument, target, this.factRow((_e = this.editor) == null ? void 0 : _e.document, target)));
+      },
+      factValue(document2, target, currentRow) {
+        var _a;
+        const row = this.factRow(document2, target, currentRow);
+        return target.field.startsWith("report_channels.") ? (_a = row == null ? void 0 : row.report_channels) == null ? void 0 : _a[target.field.split(".")[1]] : row == null ? void 0 : row[target.field];
       },
       marked(cell, sheet) {
         var _a;
-        return this.modified(cell) || Boolean(((_a = this.editing) == null ? void 0 : _a.sheet) === sheet && this.editing.cell.address === cell.address && this.draftDirty);
+        if (((_a = this.editing) == null ? void 0 : _a.sheet) === sheet && this.editing.cell.address === cell.address && this.draftDirty) {
+          if (Object.prototype.hasOwnProperty.call(cell.descriptor, "edit_origin"))
+            return !this.sameValue(cell, this.editing.value, cell.descriptor.edit_origin);
+          return true;
+        }
+        return this.modified(cell);
+      },
+      markerDescription(cell, sheet) {
+        var _a, _b, _c, _d;
+        if (!this.marked(cell, sheet)) return "";
+        const target = cell.descriptor.fact_target;
+        if (((_a = this.editing) == null ? void 0 : _a.sheet) === sheet && this.editing.cell.address === cell.address && this.draftDirty) return "\u672C\u6B21\u672A\u4FDD\u5B58\u4FEE\u6539\uFF1B";
+        if ((target == null ? void 0 : target.group) === "legacy") {
+          const key = this.resolveLegacyKey ? this.resolveLegacyKey(target.field) : target.field;
+          return ((_b = this.legacyChanges) == null ? void 0 : _b.some((change) => change.key === key)) ? "\u672C\u6B21\u672A\u4FDD\u5B58\u4FEE\u6539\uFF1B" : "\u5DF2\u4FDD\u5B58\u7F16\u8F91\uFF0C\u4E0E\u7CFB\u7EDF\u521D\u59CB\u503C\u4E0D\u540C\uFF1B";
+        }
+        if (!this.savedDocument) return "\u5DF2\u4FDD\u5B58\u7F16\u8F91\uFF0C\u4E0E\u7CFB\u7EDF\u521D\u59CB\u503C\u4E0D\u540C\uFF1B";
+        const current = this.factRow((_c = this.editor) == null ? void 0 : _c.document, target);
+        return !this.sameValue(cell, this.factValue((_d = this.editor) == null ? void 0 : _d.document, target), this.factValue(this.savedDocument, target, current)) ? "\u672C\u6B21\u672A\u4FDD\u5B58\u4FEE\u6539\uFF1B" : "\u5DF2\u4FDD\u5B58\u7F16\u8F91\uFF0C\u4E0E\u7CFB\u7EDF\u521D\u59CB\u503C\u4E0D\u540C\uFF1B";
       },
       selectSheet(name) {
         if (this.commit()) this.activeSheet = name;
@@ -48601,6 +48624,7 @@ ${codeFrame}` : message);
     template: `<section class="report-paper-workspace" aria-label="\u53EF\u76F4\u63A5\u586B\u5199\u7684\u62A5\u8868\u4E3B\u8868">
     <p v-if="error" role="alert">{{error}} <button type="button" @click="cancel">\u53D6\u6D88\u672C\u683C\u8F93\u5165</button></p>
     <nav v-if="sheetTabs&&sheets.length>1" class="report-worksheet-switcher" aria-label="\u9500\u552E\u65E5\u62A5\u5DE5\u4F5C\u8868"><button v-for="sheet in sheets" :key="sheet.name" type="button" :disabled="busy" :aria-pressed="(sheets.some(s=>s.name===activeSheet)?activeSheet:sheets[0]?.name)===sheet.name" @click="selectSheet(sheet.name)">{{sheet.name}}</button></nav>
+    <p class="report-sheet-marker-hint">\u7EA2\u8272\u89D2\u6807\u8868\u793A\u6570\u503C\u4E0E\u7CFB\u7EDF\u521D\u59CB\u8F93\u51FA\u4E0D\u540C\uFF1B\u4FDD\u5B58\u3001\u91CD\u65B0\u6253\u5F00\u540E\u4ECD\u4F1A\u4FDD\u7559\uFF0C\u6539\u56DE\u521D\u59CB\u503C\u540E\u6D88\u5931\u3002</p>
     <article v-for="sheet in sheets" v-show="!sheetTabs||(sheets.some(s=>s.name===activeSheet)?activeSheet:sheets[0]?.name)===sheet.name" :key="sheet.name" class="report-paper" :class="{'report-paper--sales':sheet.name==='\u9500\u552E\u5FEB\u62A5'}" :data-sheet="sheet.name">
       <div v-for="section in screenSections(sheet)" :key="section.key" class="report-paper-section" :data-section="section.key">
         <h3 v-if="section.label" class="report-section-heading">{{section.label}}</h3>
@@ -48611,7 +48635,7 @@ ${codeFrame}` : message);
           <td v-for="cell in sectionCells(row,section)" :key="cell.address" :rowspan="cell.rowspan" :colspan="cell.colspan" :style="cell.style"
             :class="{'sheet-editable':cell.descriptor.fact_target&&!readOnly,'sheet-note':cell.descriptor.multiline,'sheet-modified':marked(cell,sheet.name),'sheet-editing':editing?.sheet===sheet.name&&editing?.cell.address===cell.address}"
             :data-address="cell.address" :data-cell-target="cell.descriptor.fact_target?JSON.stringify(cell.descriptor.fact_target):null"
-            :tabindex="cell.descriptor.fact_target?0:null" :title="(marked(cell,sheet.name)?'\u672C\u6B21\u672A\u4FDD\u5B58\u4FEE\u6539\uFF1B':'')+(cell.descriptor.source||'')+(cell.descriptor.placeholder?'\uFF1B'+cell.descriptor.placeholder:'')+(cell.descriptor.display_note?'\uFF1B'+cell.descriptor.display_note:'')+(cell.descriptor.fact_target?'\uFF1B\u70B9\u51FB\u539F\u683C\u4FEE\u6539':'\uFF1B\u53EA\u8BFB')"
+            :tabindex="cell.descriptor.fact_target?0:null" :title="markerDescription(cell,sheet.name)+(cell.descriptor.source||'')+(cell.descriptor.placeholder?'\uFF1B'+cell.descriptor.placeholder:'')+(cell.descriptor.display_note?'\uFF1B'+cell.descriptor.display_note:'')+(cell.descriptor.fact_target?'\uFF1B\u70B9\u51FB\u539F\u683C\u4FEE\u6539':'\uFF1B\u53EA\u8BFB')"
             @click="start(cell,sheet.name)" @keydown="editKey($event,cell,sheet.name)">
             <select v-if="editing?.sheet===sheet.name&&editing?.cell.address===cell.address&&options(cell)" class="sheet-cell-input" v-model="editing.value" :aria-label="sheet.name+' '+cell.address" @click.stop @change="commit" @keydown.stop @keydown.esc.prevent="cancel" @blur="commit"><option v-for="option in options(cell)" :value="option[0]" :key="option[0]">{{option[1]}}</option></select>
             <textarea v-else-if="editing?.sheet===sheet.name&&editing?.cell.address===cell.address&&cell.descriptor.multiline" class="sheet-cell-input sheet-note-input" v-model="editing.value" :aria-label="sheet.name+' '+cell.address" :placeholder="cell.descriptor.placeholder" @click.stop @keydown.stop @keydown.ctrl.enter.prevent="commit" @keydown.esc.prevent="cancel" @blur="commit"></textarea>

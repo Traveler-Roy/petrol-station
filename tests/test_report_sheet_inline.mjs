@@ -62,6 +62,26 @@ test('red edit markers compare saved facts by channel/row identity and clear on 
  assert.equal(s.text({value:null,descriptor:{placeholder:'备注（选填）'}}),'');
 });
 
+test('saved edit marker survives reload and clears only when restored to system origin',()=>{
+ const target={group:'report',field:'cumulative_before_92'};
+ const cell={address:'B9',descriptor:{format:'tons',value:'242.3292',edit_origin:null,fact_target:target}};
+ const saved={cumulative_before_92:'242.3292'};
+ const state={...ReportSheet.methods,editor:{document:{...saved}},savedDocument:{...saved},legacyChanges:[],editing:null,
+   get draftDirty(){return ReportSheet.computed.draftDirty.call(this);}};
+ assert.equal(state.modified(cell),true);
+ assert.equal(state.markerDescription(cell,'销售快报'),'已保存编辑，与系统初始值不同；');
+ state.editor.document.cumulative_before_92=null;
+ assert.equal(state.modified(cell),false);
+ state.editor.document.cumulative_before_92='242.3292';
+ state.editing={sheet:'销售快报',cell,value:''};
+ assert.equal(state.marked(cell,'销售快报'),false);
+ state.editing=null;
+ const signature={descriptor:{format:'text',value:'新收银员',edit_origin:'原收银员',fact_target:{group:'legacy',field:'signature.cashier'}}};
+ assert.equal(state.modified(signature),true);
+ signature.descriptor.value='原收银员';
+ assert.equal(state.modified(signature),false);
+});
+
 test('opening an editor is clean; changed and invalid buffers remain unsaved until restored or cancelled',()=>{
  const cell={descriptor:{value:'20'}};
  const state={editing:null,sameValue:ReportSheet.methods.sameValue};const dirty=()=>ReportSheet.computed.draftDirty.call(state);

@@ -194,11 +194,15 @@ class FinancialFactService:
                     raise FinancialValidationError('请选择已登记渠道；未知来源应归其他／待核对。')
                 if not channels[row['channel_id']]['active'] and not any(r['channel_id'] == row['channel_id'] for r in (before['data'] or {}).get('settlements', [])):
                     raise FinancialValidationError('已停用渠道不能新增交易；历史渠道身份保留。')
+            initial_system_output = None
+            if before['data'] is None:
+                from .report_import_reference import imported_reference
+                initial_system_output, _ = imported_reference(repo, day_id, repo.report_channels(station, day_id))
             day_id = BusinessDayRepository(connection).ensure_day(station,day,self.now())
             revision = before['revision'] + 1
             repo.save_facts(day_id,data,revision,self.now())
             self.revisions.append_fact_in_connection(connection,station,day,'financial_facts','daily','updated' if before['data'] else 'created',
-                {'before':before['data'], 'after':data},source_id=data['source'],reason=reason,revision=revision)
+                {'before':before['data'], 'after':data, 'system_initial':initial_system_output},source_id=data['source'],reason=reason,revision=revision)
         return self.view(station,day)
 
     def channels(self, station):

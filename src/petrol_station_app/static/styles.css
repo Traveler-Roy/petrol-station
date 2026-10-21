@@ -7626,7 +7626,8 @@ button.customer-lookup-result:hover:not([disabled]) { border-color: #285f45; box
 .sheet-row-controls{width:44px!important;min-width:44px!important;border:none;background:white;padding:0!important;font:12px sans-serif}
 .sheet-row-controls button{padding:1px 3px;font-size:13px;border:1px solid #c4d0df;background:#f3f7fe;cursor:pointer}
 .sheet-status{display:block;font:10px sans-serif;color:#746a36}.sheet-print-note{font-size:12px;color:#677586;margin:8px 0 0}
-@media print{.sheet-row-controls,.sheet-status,.sheet-print-note,.sheet-cell-input,.report-section-heading{display:none!important}.report-paper{box-shadow:none;break-after:page;padding:0}.report-paper-section+.report-paper-section{margin:0;padding:0;border:0}.sheet-editable{background:transparent!important}}
+.report-sheet-marker-hint{font-size:12px;color:#5d6b7a;margin:6px 0 10px}
+@media print{.sheet-row-controls,.sheet-status,.sheet-print-note,.sheet-cell-input,.report-section-heading,.report-sheet-marker-hint{display:none!important}.report-paper{box-shadow:none;break-after:page;padding:0}.report-paper-section+.report-paper-section{margin:0;padding:0;border:0}.sheet-editable{background:transparent!important}}
 
 .sheet-status{position:absolute;right:2px;bottom:0;font-size:8px;line-height:9px;pointer-events:none}.report-paper-table td{padding:3px 5px}
 /* Keep the shared worksheet's column widths, row heights and original borders. */
@@ -7634,7 +7635,7 @@ button.customer-lookup-result:hover:not([disabled]) { border-color: #285f45; box
 .report-paper-table td{padding:0 2px;overflow-wrap:normal}
 .report-paper-table td{overflow:hidden}
 
-/* Screen-only marker for a changed input; no annotation text in report cells. */
+/* Screen-only marker for a value changed from its source output. */
 .report-paper-table td.sheet-modified::before{content:"";position:absolute;left:0;top:0;border-top:8px solid #d92c2c;border-right:8px solid transparent;pointer-events:none;z-index:3}
 @media print{.report-paper-table td.sheet-modified::before{display:none}}
 .analytics-large-donut > .analytics-quality-note { grid-column: 1 / -1; margin: 0; color: #536477; }

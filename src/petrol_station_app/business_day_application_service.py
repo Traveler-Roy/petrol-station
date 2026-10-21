@@ -540,4 +540,6 @@ class BusinessDayApplicationService:
         from .reports import confirmed_report_documents
         from .printable_report_sheets import serialize
         result['printable_sheets'] = { {'sales_daily':'sales','payment_detail':'payment','shift_handover':'handover'}[key]: [serialize(sheet) for sheet in item[3]] for key,item in confirmed_report_documents(workbook, shift_input, main_only=True, models=result).items() }
+        from .report_edit_origins import annotate_saved_edit_origins
+        annotate_saved_edit_origins(result['printable_sheets'], station_name, business_date, shift_input)
         return result

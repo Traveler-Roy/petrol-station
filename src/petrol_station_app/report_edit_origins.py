@@ -1,0 +1,133 @@
+"""Recover the value before a saved report edit for printable preview markers.
+
+The audit trail is the durable record.  An automatic price/return regeneration
+becomes the new system baseline only for fields that it actually changes.
+"""
+from __future__ import annotations
+
+import json
+from decimal import Decimal, InvalidOperation
+
+from .database import begin_read, connect
+
+
+AUTOMATIC_REASONS = (
+    '按今日优惠价重新生成订单价档',
+    '按油品核对回罐',
+)
+
+
+def _equal(left, right):
+    if left in (None, '') and right in (None, ''):
+        return True
+    try:
+        return Decimal(str(left)) == Decimal(str(right))
+    except (InvalidOperation, ValueError, TypeError):
+        return str(left) == str(right)
+
+
+def _identity(data, target):
+    group = target['group']
+    if group in ('report', 'discount'):
+        return None
+    rows = (data or {}).get(group) or []
+    index = target.get('index')
+    row = rows[index] if isinstance(index, int) and 0 <= index < len(rows) else None
+    if group == 'settlements':
+        return ('channel_id', target.get('channel_id') or (row or {}).get('channel_id'))
+    if row:
+        for key in ('report_row_id', 'report_tier_id', 'event_key'):
+            if row.get(key):
+                return (key, row[key])
+    return ('index', index)
+
+
+def _value(data, group, field, identity):
+    if not isinstance(data, dict):
+        return None
+    if group in ('report', 'discount'):
+        row = data
+    else:
+        rows = data.get(group) or []
+        if identity and identity[0] == 'index':
+            index = identity[1]
+            row = rows[index] if isinstance(index, int) and 0 <= index < len(rows) else None
+        else:
+            row = next((item for item in rows if item.get(identity[0]) == identity[1]), None) if identity else None
+    if not row:
+        return None
+    if field.startswith('report_channels.'):
+        return (row.get('report_channels') or {}).get(field.split('.', 1)[1])
+    return row.get(field)
+
+
+def _legacy_origin(field, shift_input):
+    if field.startswith('signature.'):
+        return (shift_input.get('system_signatures') or {}).get(field.split('.', 1)[1])
+    if field == 'shift_cash':
+        return None  # Cash is never inferred from the imported sales total.
+    parts = field.split('.')
+    if len(parts) != 3:
+        return None
+    group, index, name = parts
+    if group == 'gun':
+        row = next((item for item in shift_input.get('system_gun_rows') or [] if str(item.get('gun_no')) == index), {})
+    elif group == 'tank' and index.isdigit():
+        rows = shift_input.get('system_tank_rows') or []
+        row = rows[int(index)] if int(index) < len(rows) else {}
+    else:
+        return None
+    return row.get(name)
+
+
+def annotate_saved_edit_origins(sheets, station, business_date, shift_input):
+    """Add an origin to editable cells; never mutate report values or Excel."""
+    data = (shift_input.get('confirmed_financial') or {}).get('data') or {}
+    locations = {}
+    for report_sheets in sheets.values():
+        for sheet in report_sheets:
+            for row in sheet['rows']:
+                for cell in row['cells']:
+                    descriptor = cell.get('descriptor') or {}
+                    target = descriptor.get('fact_target')
+                    if not target:
+                        continue
+                    if target['group'] == 'legacy':
+                        descriptor['edit_origin'] = _legacy_origin(target['field'], shift_input)
+                        continue
+                    group, field = target['group'], target['field']
+                    identity = _identity(data, target)
+                    key = (group, field, identity)
+                    locations.setdefault(key, []).append(descriptor)
+    if not locations:
+        return sheets
+    with connect() as connection:
+        begin_read(connection)
+        revisions = connection.execute('''SELECT r.reason, r.payload_json
+            FROM business_fact_revisions r
+            WHERE r.station_name=? AND r.business_date=? AND r.object_type='financial_facts'
+            ORDER BY r.id''', (station, business_date)).fetchall()
+    origins = {}
+    for revision in revisions:
+        payload = json.loads(revision['payload_json'])
+        before, after = payload.get('before'), payload.get('after')
+        automatic = str(revision['reason'] or '').startswith(AUTOMATIC_REASONS)
+        if not isinstance(before, dict):
+            before = payload.get('system_initial') if not automatic else None
+        if not isinstance(before, dict) or not isinstance(after, dict):
+            continue  # Older first saves have no recoverable source baseline.
+        for key in locations:
+            group, field, identity = key
+            old = _value(before, group, field, identity)
+            new = _value(after, group, field, identity)
+            if _equal(old, new):
+                continue
+            if automatic:
+                origins.pop(key, None)
+            else:
+                origins.setdefault(key, old)
+    for key, descriptors in locations.items():
+        if key in origins:
+            for descriptor in descriptors:
+                descriptor['edit_origin'] = origins[key]
+    return sheets
