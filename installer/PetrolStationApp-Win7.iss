@@ -1,6 +1,6 @@
 #define MyAppName "加油站经营数据系统（Win7）"
 #ifndef MyAppVersion
-  #define MyAppVersion "3.0.0-r3-test.36"
+  #define MyAppVersion "3.0.0-r3-test.37"
 #endif
 #ifndef AppSourceDir
   #define AppSourceDir "..\deliverable\PetrolStationApp-Win7-x86"
