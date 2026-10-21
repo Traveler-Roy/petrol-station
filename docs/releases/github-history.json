@@ -943,5 +943,53 @@
     "remote_refs_verified": true,
     "verified_main": "91bcda64be693cb02fba95b621bc7e881aada500",
     "verified_tag": "91bcda64be693cb02fba95b621bc7e881aada500"
+  },
+  "daily_prices_test34": {
+    "version": "3.0.0-r3-test.34",
+    "original_snapshot_commit": "146a09767ffd4e5bf6bd32cdc02417b52d95308d",
+    "cloud_commit": "8b9845c3304f2c1d66d0785483961a8ac17eef7b",
+    "source_manifest_sha256": "3cf3d80207a82b8df4e7410535c6653e7401bde6494713f23788bc8b3b513f93",
+    "status": "withdrawn before desktop delivery: x86 concurrent startup exposed Windows metadata sharing violation",
+    "build_ids": {
+      "x64": "win-x64-20261020-146a097",
+      "win7": "win7-x86-20261020-146a097"
+    },
+    "installer_sha256": {
+      "x64": "4fde6491b739c82ab00093c2eef453633af1062cf5fc3c8c5557be6500ce0533",
+      "win7": "f501bfe3822dcdf309c87efeb4659991acfbdeb663040fed0cbcfa62f39f7b6e"
+    },
+    "remote_refs_verified": false
+  },
+  "daily_prices_test35": {
+    "version": "3.0.0-r3-test.35",
+    "original_snapshot_commit": "28cd97c4f0c909897abee83e4d2dc03686e0e236",
+    "cloud_commit": "7156b661ab1a266143455c8c7b8ec2f64d11501a",
+    "source_manifest_sha256": "e27f0ce2d14edde2d9a41d88a7b0622d4c60ae8ac4fb503775eef3330494889a",
+    "status": "withdrawn before desktop delivery: x64 fourth close cycle remained active after browser closed",
+    "build_ids": {
+      "x64": "win-x64-20261021-28cd97c",
+      "win7": "win7-x86-20261021-28cd97c"
+    },
+    "installer_sha256": {
+      "x64": "a698746e5509e3343ff05afdb989fdc803245a7f1ec18528fd703b3f10c9ace3",
+      "win7": "f1d7f78b348650ee7edf890113234ff51cb12c15f080149ec81228113bf9f262"
+    },
+    "remote_refs_verified": false
+  },
+  "daily_prices_test36": {
+    "version": "3.0.0-r3-test.36",
+    "original_snapshot_commit": "afdf7ae7e3b9c152bdfdc719ca1fab1190a2d201",
+    "cloud_commit": "0ec070592cc7cd06c1a213c163cc060b33b21f45",
+    "source_manifest_sha256": "4e921311482d9b793db0771848a09ee59e9df72ac768fea89cc63de709709d98",
+    "status": "candidate; two packaged builds passed four isolated concurrent-launch/restart/close cycles and daily price/report browser checks; user acceptance pending",
+    "build_ids": {
+      "x64": "win-x64-20261021-afdf7ae",
+      "win7": "win7-x86-20261021-afdf7ae"
+    },
+    "installer_sha256": {
+      "x64": "e092b505f362cfa09eeef4fd0d567dc0447e1777465e221926c5b964f47321ac",
+      "win7": "6b3c5a0d9f8122830c1f70bda4023e0b77ee32b3d10e91a5c792f5b7d96266bc"
+    },
+    "remote_refs_verified": false
   }
 }

@@ -1373,6 +1373,169 @@
       },
       "desktop_delivery": "runtime/report-fixes-test33-20261020/desktop-delivery.json",
       "desktop_files_verified": true
+    },
+    {
+      "version": "3.0.0-r3-test.34",
+      "previous_versions": {
+        "x64": "3.0.0-r3-test.33",
+        "win7": "3.0.0-r3-test.33"
+      },
+      "status": "withdrawn before desktop delivery: x86 concurrent startup exposed Windows metadata sharing violation",
+      "source_snapshot_commit": "146a09767ffd4e5bf6bd32cdc02417b52d95308d",
+      "source_tag": "v3.0.0-r3-test.34",
+      "source_restore_verified": true,
+      "database_schema_version": 17,
+      "financial_rule_version": "pump-settlement-v3-paid-orders",
+      "changes": [
+        "Daily prices step: arbitrary oil anchors and optional list price; nearest inclusive two-cent match; interval arithmetic mean by oil and payment category",
+        "Atomic price/tier save with source/revision checks; explicit regeneration preserves original pump, receipt, tank and notes; paid-order receivable unchanged"
+      ],
+      "price_tier_rule_version": "daily-fixed-prices-interval-mean-v1",
+      "source_bundle": "/home/roy/petrol-station-clean/deliverable/r3-daily-prices-test.34-20261021-146a0976/source-146a0976.bundle",
+      "source_bundle_sha256": "dce8741f53df6688fe3a0407619cec3737746fed3f095399398156b3d192f86c",
+      "manifest": "/home/roy/petrol-station-clean/deliverable/r3-daily-prices-test.34-20261021-146a0976/manifest.json",
+      "build_ids": {
+        "x64": "win-x64-20261020-146a097",
+        "win7": "win7-x86-20261020-146a097"
+      },
+      "installer_sha256": {
+        "x64": "4fde6491b739c82ab00093c2eef453633af1062cf5fc3c8c5557be6500ce0533",
+        "win7": "f501bfe3822dcdf309c87efeb4659991acfbdeb663040fed0cbcfa62f39f7b6e"
+      },
+      "verification": {
+        "source": "66 passed, 2 old report-fact assertions failed identically in test.33; 14 new allocation/persistence/export tests passed; three frontend test modules passed",
+        "known_failure": "Existing report-fact assertions expect missing preview receivable and non-editable recharge receivable; unchanged baseline failures confirmed",
+        "native": "x64 full test passed; x86 daily prices/report UI passed but a concurrent launcher exited 1 at metadata replace/unlink"
+      },
+      "pending": [
+        "User installation and core-function acceptance",
+        "Actual Win7 SP1 runtime acceptance",
+        "Full regression, customer figures, physical printing and signoff"
+      ],
+      "real_installation_modified": false,
+      "desktop_delivered": false,
+      "rollback": {
+        "approved_usable_target": null,
+        "exercised": false,
+        "compatibility": "not verified; schema17 unchanged but daily-price semantics new; back up data and program and validate isolation before any downgrade"
+      },
+      "cloud": {
+        "original_snapshot_commit": "146a09767ffd4e5bf6bd32cdc02417b52d95308d",
+        "cloud_code_commit": "8b9845c3304f2c1d66d0785483961a8ac17eef7b",
+        "tag": "v3.0.0-r3-test.34",
+        "remote_refs_verified": false
+      }
+    },
+    {
+      "version": "3.0.0-r3-test.35",
+      "previous_versions": {
+        "x64": "3.0.0-r3-test.33",
+        "win7": "3.0.0-r3-test.33"
+      },
+      "status": "withdrawn before desktop delivery: x64 fourth close cycle remained active after browser closed",
+      "source_snapshot_commit": "28cd97c4f0c909897abee83e4d2dc03686e0e236",
+      "source_tag": "v3.0.0-r3-test.35",
+      "source_restore_verified": true,
+      "database_schema_version": 17,
+      "financial_rule_version": "pump-settlement-v3-paid-orders",
+      "changes": [
+        "Daily prices step: arbitrary oil anchors and optional list price; nearest inclusive two-cent match; interval arithmetic mean by oil and payment category",
+        "Atomic price/tier save with source/revision checks; explicit regeneration preserves original pump, receipt, tank and notes; paid-order receivable unchanged",
+        "Retry Windows instance metadata sharing violations and always release instance lock"
+      ],
+      "price_tier_rule_version": "daily-fixed-prices-interval-mean-v1",
+      "source_bundle": "/home/roy/petrol-station-clean/deliverable/r3-daily-prices-test.35-20261021-28cd97c4/source-28cd97c4.bundle",
+      "source_bundle_sha256": "eebe91d0483815d7ea5e6d36a7ddfe9f7043bbafe7915750454ce66e43274df1",
+      "manifest": "/home/roy/petrol-station-clean/deliverable/r3-daily-prices-test.35-20261021-28cd97c4/manifest.json",
+      "build_ids": {
+        "x64": "win-x64-20261021-28cd97c",
+        "win7": "win7-x86-20261021-28cd97c"
+      },
+      "installer_sha256": {
+        "x64": "a698746e5509e3343ff05afdb989fdc803245a7f1ec18528fd703b3f10c9ace3",
+        "win7": "f1d7f78b348650ee7edf890113234ff51cb12c15f080149ec81228113bf9f262"
+      },
+      "verification": {
+        "source": "66 passed, 2 old report-fact assertions failed identically in test.33; 14 new allocation/persistence/export tests passed; three frontend test modules passed",
+        "known_failure": "Existing report-fact assertions expect missing preview receivable and non-editable recharge receivable; unchanged baseline failures confirmed",
+        "native": "x86 passed four cycles; x64 daily prices/report UI and three close cycles passed, fourth close cycle exceeded 20 seconds; replaced by explicit page-close notification fix"
+      },
+      "pending": [
+        "User installation and core-function acceptance",
+        "Actual Win7 SP1 runtime acceptance",
+        "Full regression, customer figures, physical printing and signoff"
+      ],
+      "real_installation_modified": false,
+      "desktop_delivered": false,
+      "rollback": {
+        "approved_usable_target": null,
+        "exercised": false,
+        "compatibility": "not verified; schema17 unchanged but daily-price semantics new; back up data and program and validate isolation before any downgrade"
+      },
+      "cloud": {
+        "original_snapshot_commit": "28cd97c4f0c909897abee83e4d2dc03686e0e236",
+        "cloud_code_commit": "7156b661ab1a266143455c8c7b8ec2f64d11501a",
+        "tag": "v3.0.0-r3-test.35",
+        "remote_refs_verified": false
+      }
+    },
+    {
+      "version": "3.0.0-r3-test.36",
+      "previous_versions": {
+        "x64": "3.0.0-r3-test.33",
+        "win7": "3.0.0-r3-test.33"
+      },
+      "status": "candidate; two packaged builds passed four isolated concurrent-launch/restart/close cycles and daily price/report browser checks; user acceptance pending",
+      "source_snapshot_commit": "afdf7ae7e3b9c152bdfdc719ca1fab1190a2d201",
+      "source_tag": "v3.0.0-r3-test.36",
+      "source_restore_verified": true,
+      "database_schema_version": 17,
+      "financial_rule_version": "pump-settlement-v3-paid-orders",
+      "changes": [
+        "Daily prices step: arbitrary oil anchors and optional list price; nearest inclusive two-cent match; interval arithmetic mean by oil and payment category",
+        "Atomic price/tier save with source/revision checks; explicit regeneration preserves original pump, receipt, tank and notes; paid-order receivable unchanged",
+        "Retry transient Windows instance metadata sharing violations; always release OS ownership lock on close",
+        "Explicit pagehide close notification with idempotent per-page leases; delayed old streams cannot release a new connection or keep a closed page alive"
+      ],
+      "price_tier_rule_version": "daily-fixed-prices-interval-mean-v1",
+      "source_bundle": "/home/roy/petrol-station-clean/deliverable/r3-daily-prices-test.36-20261021-afdf7ae7/source-afdf7ae7.bundle",
+      "source_bundle_sha256": "fc9490667535b3a36b05476472b787f10159c22a0915fb8cbbe0ee16590f0a85",
+      "manifest": "/home/roy/petrol-station-clean/deliverable/r3-daily-prices-test.36-20261021-afdf7ae7/manifest.json",
+      "build_ids": {
+        "x64": "win-x64-20261021-afdf7ae",
+        "win7": "win7-x86-20261021-afdf7ae"
+      },
+      "installer_sha256": {
+        "x64": "e092b505f362cfa09eeef4fd0d567dc0447e1777465e221926c5b964f47321ac",
+        "win7": "6b3c5a0d9f8122830c1f70bda4023e0b77ee32b3d10e91a5c792f5b7d96266bc"
+      },
+      "verification": {
+        "source": "66 passed, 2 old report-fact assertions failed identically in test.33; 14 new allocation/persistence/export tests passed; three frontend test modules passed",
+        "known_failure": "Existing report-fact assertions expect missing preview receivable and non-editable recharge receivable; unchanged baseline failures confirmed",
+        "native": "Win11 host: both architectures, four cycles of two concurrent launchers; one server and browser open; clean exit after last page; daily prices trial/save, reload, report/tank edit, three downloads",
+        "excel": "Six downloaded workbooks: no Excel error cells; paid-only payment C4=90, price tier 9.00/10L/cash90; retained after reload",
+        "source_lifecycle": "12 lifecycle tests passed; four native Windows source cycles passed with multiple tabs, refresh and cancelled unload",
+        "customer": "Both supplied days: each paid order allocated once, liters conserved; June anchors unconfirmed and 19 calculated rows vs customer18, not declared fully reproduced"
+      },
+      "pending": [
+        "Customer installation and business acceptance, especially actual daily fixed-price lists",
+        "Actual Windows7 SP1 runtime acceptance (x86 tested on Win11)",
+        "Full regression and physical printing; two unchanged report-fact assertions remain documented",
+        "Program rollback/data compatibility not verified; no approved usable rollback target"
+      ],
+      "real_installation_modified": false,
+      "desktop_delivered": false,
+      "rollback": {
+        "approved_usable_target": null,
+        "exercised": false,
+        "compatibility": "not verified; schema17 unchanged but daily-price semantics new; back up data and program and validate isolation before any downgrade"
+      },
+      "cloud": {
+        "original_snapshot_commit": "afdf7ae7e3b9c152bdfdc719ca1fab1190a2d201",
+        "cloud_code_commit": "0ec070592cc7cd06c1a213c163cc060b33b21f45",
+        "tag": "v3.0.0-r3-test.36",
+        "remote_refs_verified": false
+      }
     }
   ],
   "installation_records": [
@@ -1580,7 +1743,7 @@
       "reason": "SQLite JSON1 absent; report preview failed; replaced by test.29"
     }
   ],
-  "latest_registered_candidate": "3.0.0-r3-test.33",
+  "latest_registered_candidate": "3.0.0-r3-test.36",
   "usable_baseline_status": "Awaiting user acceptance; no usable baseline declared",
   "internal_build_checkpoints_payment_layout": {
     "test.21": "98378c1cc7ad64e9653c8715ac08d63854590510; internal archived style check; not delivered or installed",

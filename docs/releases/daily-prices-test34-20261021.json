@@ -1,0 +1,52 @@
+{
+  "version": "3.0.0-r3-test.34",
+  "previous_versions": {
+    "x64": "3.0.0-r3-test.33",
+    "win7": "3.0.0-r3-test.33"
+  },
+  "status": "withdrawn before desktop delivery: x86 concurrent startup exposed Windows metadata sharing violation",
+  "source_snapshot_commit": "146a09767ffd4e5bf6bd32cdc02417b52d95308d",
+  "source_tag": "v3.0.0-r3-test.34",
+  "source_restore_verified": true,
+  "database_schema_version": 17,
+  "financial_rule_version": "pump-settlement-v3-paid-orders",
+  "changes": [
+    "Daily prices step: arbitrary oil anchors and optional list price; nearest inclusive two-cent match; interval arithmetic mean by oil and payment category",
+    "Atomic price/tier save with source/revision checks; explicit regeneration preserves original pump, receipt, tank and notes; paid-order receivable unchanged"
+  ],
+  "price_tier_rule_version": "daily-fixed-prices-interval-mean-v1",
+  "source_bundle": "/home/roy/petrol-station-clean/deliverable/r3-daily-prices-test.34-20261021-146a0976/source-146a0976.bundle",
+  "source_bundle_sha256": "dce8741f53df6688fe3a0407619cec3737746fed3f095399398156b3d192f86c",
+  "manifest": "/home/roy/petrol-station-clean/deliverable/r3-daily-prices-test.34-20261021-146a0976/manifest.json",
+  "build_ids": {
+    "x64": "win-x64-20261020-146a097",
+    "win7": "win7-x86-20261020-146a097"
+  },
+  "installer_sha256": {
+    "x64": "4fde6491b739c82ab00093c2eef453633af1062cf5fc3c8c5557be6500ce0533",
+    "win7": "f501bfe3822dcdf309c87efeb4659991acfbdeb663040fed0cbcfa62f39f7b6e"
+  },
+  "verification": {
+    "source": "66 passed, 2 old report-fact assertions failed identically in test.33; 14 new allocation/persistence/export tests passed; three frontend test modules passed",
+    "known_failure": "Existing report-fact assertions expect missing preview receivable and non-editable recharge receivable; unchanged baseline failures confirmed",
+    "native": "x64 full test passed; x86 daily prices/report UI passed but a concurrent launcher exited 1 at metadata replace/unlink"
+  },
+  "pending": [
+    "User installation and core-function acceptance",
+    "Actual Win7 SP1 runtime acceptance",
+    "Full regression, customer figures, physical printing and signoff"
+  ],
+  "real_installation_modified": false,
+  "desktop_delivered": false,
+  "rollback": {
+    "approved_usable_target": null,
+    "exercised": false,
+    "compatibility": "not verified; schema17 unchanged but daily-price semantics new; back up data and program and validate isolation before any downgrade"
+  },
+  "cloud": {
+    "original_snapshot_commit": "146a09767ffd4e5bf6bd32cdc02417b52d95308d",
+    "cloud_code_commit": "8b9845c3304f2c1d66d0785483961a8ac17eef7b",
+    "tag": "v3.0.0-r3-test.34",
+    "remote_refs_verified": false
+  }
+}
