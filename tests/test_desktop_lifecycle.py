@@ -92,3 +92,42 @@ def test_launcher_import_does_not_load_business_app():
     subprocess.run([sys.executable, "-c",
                     "import desktop_launcher,sys; assert 'petrol_station_app.app' not in sys.modules"],
                    cwd=root, check=True)
+
+
+def test_windows_metadata_readers_do_not_break_atomic_publish(tmp_path, monkeypatch):
+    import petrol_station_app.desktop_instance as module
+    monkeypatch.setenv('PETROL_STATION_HOME',str(tmp_path))
+    instance=DesktopInstance('busy-file',8765)
+    assert instance.acquire()
+    replace=module.os.replace;calls=[]
+    def busy_replace(source,target):
+        calls.append(target)
+        if len(calls)<3:raise PermissionError('Windows reader denies delete')
+        return replace(source,target)
+    monkeypatch.setattr(module.os,'replace',busy_replace)
+    monkeypatch.setattr(module.time,'sleep',lambda delay:None)
+    try:
+        instance.publish(8765,ready=True)
+        assert len(calls)==3 and instance.read()['ready']
+    finally:instance.close()
+
+
+def test_persistent_metadata_sharing_violation_still_releases_instance_lock(tmp_path,monkeypatch):
+    import petrol_station_app.desktop_instance as module
+    monkeypatch.setenv('PETROL_STATION_HOME',str(tmp_path))
+    first=DesktopInstance('busy-close',8765);second=DesktopInstance('busy-close',8765)
+    assert first.acquire();first.publish(8765)
+    unlink=Path.unlink
+    def busy_unlink(path,*args,**kwargs):
+        if path==first.path:raise PermissionError('held by reader')
+        return unlink(path,*args,**kwargs)
+    with monkeypatch.context() as patch:
+        patch.setattr(Path,'unlink',busy_unlink)
+        patch.setattr(module.time,'sleep',lambda delay:None)
+        first.close()
+    assert first.file.closed and not first.owned
+    try:
+        assert second.acquire()
+        second.publish(8766)
+        assert second.read()['port']==8766
+    finally:second.close()

@@ -3,9 +3,24 @@ from __future__ import annotations
 
 import json
 import os
+import time
+import logging
 from hashlib import sha256
 
 from .paths import runtime_dir
+
+
+def _metadata_operation(operation):
+    # Windows readers/virus scanners may briefly open the JSON without
+    # FILE_SHARE_DELETE. Keep the OS ownership lock while retrying replacement
+    # or removal; never downgrade to a partially written shared JSON file.
+    for attempt in range(100):
+        try:
+            return operation()
+        except PermissionError:
+            if attempt == 99:
+                raise
+            time.sleep(.02)
 
 
 class DesktopInstance:
@@ -37,7 +52,7 @@ class DesktopInstance:
         temporary = self.path.with_suffix(".tmp")
         temporary.write_text(json.dumps({"pid": os.getpid(), "port": port, "ready": ready}),
                              encoding="utf-8")
-        os.replace(str(temporary), str(self.path))
+        _metadata_operation(lambda: os.replace(str(temporary), str(self.path)))
 
     def read(self):
         try:
@@ -50,10 +65,16 @@ class DesktopInstance:
         return {}
 
     def close(self):
-        if self.owned:
-            try:
-                self.path.unlink()
-            except FileNotFoundError:
-                pass
-        self.file.close()
-        self.owned = False
+        try:
+            if self.owned:
+                try:
+                    _metadata_operation(self.path.unlink)
+                except FileNotFoundError:
+                    pass
+                except PermissionError:
+                    # A stale metadata file is harmless: ownership comes from
+                    # the OS lock and the next owner replaces it before startup.
+                    logging.warning("实例状态文件暂被占用，已释放进程锁，下次启动会更新状态。")
+        finally:
+            self.file.close()
+            self.owned = False
