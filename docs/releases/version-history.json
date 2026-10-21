@@ -1544,6 +1544,86 @@
       },
       "desktop_delivery": "runtime/daily-prices-test36-20261021/desktop-delivery.json",
       "desktop_files_verified": true
+    },
+    {
+      "version": "3.0.0-r3-test.37",
+      "previous_versions": {
+        "x64": "3.0.0-r3-test.36",
+        "win7": "3.0.0-r3-test.36"
+      },
+      "status": "candidate; two packaged builds passed four isolated concurrent-launch/restart/close cycles and original-price return/report browser checks; user acceptance pending",
+      "source_snapshot_commit": "d6e61c1a0856544cfb88172482db024308f8489e",
+      "source_tag": "v3.0.0-r3-test.37",
+      "source_restore_verified": true,
+      "database_schema_version": 17,
+      "financial_rule_version": "pump-settlement-v3-paid-orders",
+      "price_tier_rule_version": "daily-fixed-prices-interval-mean-v1",
+      "return_rule_version": "returns-at-original-price-v1",
+      "changes": [
+        "Per-oil return confirmation follows daily prices; originals autofilled from current shift; returns assigned to original price and increase gross only, without sales or receipts",
+        "Daily prices step: arbitrary oil anchors and optional list price; nearest inclusive two-cent match; interval arithmetic mean by oil and payment category",
+        "Atomic price/tier save with source/revision checks; explicit regeneration preserves original pump, receipt, tank and notes; paid-order receivable unchanged"
+      ],
+      "source_bundle": "/home/roy/petrol-station-clean/deliverable/r3-return-oil-test.37-20261021-d6e61c1a/source-d6e61c1a.bundle",
+      "source_bundle_sha256": "655761ff6ff8d48f438bde5dd2c0c45622a61aae49eb15343f0f419e8d4bc791",
+      "manifest": "/home/roy/petrol-station-clean/deliverable/r3-return-oil-test.37-20261021-d6e61c1a/manifest.json",
+      "build_ids": {
+        "x64": "win-x64-20261021-d6e61c1",
+        "win7": "win7-x86-20261021-d6e61c1"
+      },
+      "installer_sha256": {
+        "x64": "8c8ad4d61d58b840eb3c397348e494375d8f10aff9682c73a2a99a3299e00d65",
+        "win7": "37211a62b0c9d1523fa23183facb5ced03305a89b01bda4b343786c3bf002868"
+      },
+      "verification": {
+        "source": "52 targeted price/return/browser/export tests passed; 24 workflow tests passed; inline sheet tests passed. Extended selection: 61 passed and 8 existing failures reproduced in test.36",
+        "known_failure": "Eight legacy financial/generation assertions reproduced against frozen test.36; see baseline-failures.json",
+        "native": "Win11 host: both architectures, four cycles of two concurrent launchers; one server/browser; clean last-page exit; original prices auto-fill for all three oils; blank returns rejected; 2.5L and explicit zeros saved; report edits and tank edits persist",
+        "excel": "Six downloaded workbooks have no Excel error cells; original-price 7.93 return-only row gross/returns 2.5L, net and money zero; paid-price 9.00 row net10L/cash90; receivable90 unchanged",
+        "harness": "First harness assumed a Continue button; actual workflow advances automatically. Harness corrected; frozen product and packages unchanged."
+      },
+      "pending": [
+        "User installation and business acceptance, including actual daily fixed prices",
+        "Actual Windows7 SP1 acceptance (x86 tested on Win11)",
+        "Full regression and physical printing; eight legacy financial assertions documented",
+        "Program rollback/data compatibility not verified; no approved usable rollback target"
+      ],
+      "real_installation_modified": false,
+      "desktop_delivered": true,
+      "rollback": {
+        "approved_usable_target": null,
+        "exercised": false,
+        "compatibility": "Unverified: schema17 unchanged, new daily-return semantics; isolated compatibility check and full backups required before downgrade"
+      },
+      "cloud": {
+        "original_snapshot_commit": "d6e61c1a0856544cfb88172482db024308f8489e",
+        "cloud_code_commit": "008ec14ba237342e0f8d583ecd70caf7fe32776a",
+        "tag": "v3.0.0-r3-test.37",
+        "remote_refs_verified": true,
+        "verified_main": "008ec14ba237342e0f8d583ecd70caf7fe32776a",
+        "verified_tag": "008ec14ba237342e0f8d583ecd70caf7fe32776a"
+      },
+      "desktop_delivery": {
+        "files": [
+          {
+            "path": "C:\\Users\\Roy\\Desktop\\PetrolStationApp-Setup.exe",
+            "source": "\\\\wsl.localhost\\Ubuntu-24.04\\home\\roy\\petrol-station-clean\\deliverable\\r3-return-oil-test.37-20261021-d6e61c1a\\PetrolStationApp-Setup-3.0.0-r3-test.37.exe",
+            "version": "3.0.0-r3-test.37",
+            "sha256": "8c8ad4d61d58b840eb3c397348e494375d8f10aff9682c73a2a99a3299e00d65",
+            "previous_sha256": "e092b505f362cfa09eeef4fd0d567dc0447e1777465e221926c5b964f47321ac",
+            "previous_backup": "/home/roy/petrol-station-clean/runtime/return-oil-test37-20261021/desktop-before/PetrolStationApp-Setup.exe"
+          },
+          {
+            "path": "C:\\Users\\Roy\\Desktop\\PetrolStationApp-Win7-Setup.exe",
+            "source": "\\\\wsl.localhost\\Ubuntu-24.04\\home\\roy\\petrol-station-clean\\deliverable\\r3-return-oil-test.37-20261021-d6e61c1a\\PetrolStationApp-Win7-Setup-3.0.0-r3-test.37.exe",
+            "version": "3.0.0-r3-test.37",
+            "sha256": "37211a62b0c9d1523fa23183facb5ced03305a89b01bda4b343786c3bf002868",
+            "previous_sha256": "6b3c5a0d9f8122830c1f70bda4023e0b77ee32b3d10e91a5c792f5b7d96266bc",
+            "previous_backup": "/home/roy/petrol-station-clean/runtime/return-oil-test37-20261021/desktop-before/PetrolStationApp-Win7-Setup.exe"
+          }
+        ],
+        "real_installation_modified": false
+      }
     }
   ],
   "installation_records": [
@@ -1751,7 +1831,7 @@
       "reason": "SQLite JSON1 absent; report preview failed; replaced by test.29"
     }
   ],
-  "latest_registered_candidate": "3.0.0-r3-test.36",
+  "latest_registered_candidate": "3.0.0-r3-test.37",
   "usable_baseline_status": "Awaiting user acceptance; no usable baseline declared",
   "internal_build_checkpoints_payment_layout": {
     "test.21": "98378c1cc7ad64e9653c8715ac08d63854590510; internal archived style check; not delivered or installed",

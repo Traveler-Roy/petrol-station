@@ -1010,5 +1010,23 @@
     "remote_refs_verified": true,
     "verified_main": "0e15b0287c7d96182aab2ac95dcb717265c6feb6",
     "verified_tag": "933a493e29e55437f3fce9c7155c56d1a4d20507"
+  },
+  "return_oil_test37": {
+    "version": "3.0.0-r3-test.37",
+    "original_snapshot_commit": "d6e61c1a0856544cfb88172482db024308f8489e",
+    "cloud_commit": "008ec14ba237342e0f8d583ecd70caf7fe32776a",
+    "source_manifest_sha256": "1f04e1e0dc847f19493610382ef86772034f3cd761601b45877cfa4b7bf2a632",
+    "status": "candidate; two packaged builds passed four isolated concurrent-launch/restart/close cycles and original-price return/report browser checks; user acceptance pending",
+    "build_ids": {
+      "x64": "win-x64-20261021-d6e61c1",
+      "win7": "win7-x86-20261021-d6e61c1"
+    },
+    "installer_sha256": {
+      "x64": "8c8ad4d61d58b840eb3c397348e494375d8f10aff9682c73a2a99a3299e00d65",
+      "win7": "37211a62b0c9d1523fa23183facb5ced03305a89b01bda4b343786c3bf002868"
+    },
+    "remote_refs_verified": true,
+    "verified_main": "008ec14ba237342e0f8d583ecd70caf7fe32776a",
+    "verified_tag": "008ec14ba237342e0f8d583ecd70caf7fe32776a"
   }
 }
