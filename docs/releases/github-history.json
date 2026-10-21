@@ -958,7 +958,9 @@
       "x64": "4fde6491b739c82ab00093c2eef453633af1062cf5fc3c8c5557be6500ce0533",
       "win7": "f501bfe3822dcdf309c87efeb4659991acfbdeb663040fed0cbcfa62f39f7b6e"
     },
-    "remote_refs_verified": false
+    "remote_refs_verified": true,
+    "verified_main": "403cdf65cfe3041981cc4b262c1a1e7295d82eb5",
+    "verified_tag": "8b9845c3304f2c1d66d0785483961a8ac17eef7b"
   },
   "daily_prices_test35": {
     "version": "3.0.0-r3-test.35",
@@ -974,7 +976,9 @@
       "x64": "a698746e5509e3343ff05afdb989fdc803245a7f1ec18528fd703b3f10c9ace3",
       "win7": "f1d7f78b348650ee7edf890113234ff51cb12c15f080149ec81228113bf9f262"
     },
-    "remote_refs_verified": false
+    "remote_refs_verified": true,
+    "verified_main": "403cdf65cfe3041981cc4b262c1a1e7295d82eb5",
+    "verified_tag": "7156b661ab1a266143455c8c7b8ec2f64d11501a"
   },
   "daily_prices_test36": {
     "version": "3.0.0-r3-test.36",
@@ -990,6 +994,8 @@
       "x64": "e092b505f362cfa09eeef4fd0d567dc0447e1777465e221926c5b964f47321ac",
       "win7": "6b3c5a0d9f8122830c1f70bda4023e0b77ee32b3d10e91a5c792f5b7d96266bc"
     },
-    "remote_refs_verified": false
+    "remote_refs_verified": true,
+    "verified_main": "403cdf65cfe3041981cc4b262c1a1e7295d82eb5",
+    "verified_tag": "0ec070592cc7cd06c1a213c163cc060b33b21f45"
   }
 }

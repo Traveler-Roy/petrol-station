@@ -47,6 +47,8 @@
     "original_snapshot_commit": "146a09767ffd4e5bf6bd32cdc02417b52d95308d",
     "cloud_code_commit": "8b9845c3304f2c1d66d0785483961a8ac17eef7b",
     "tag": "v3.0.0-r3-test.34",
-    "remote_refs_verified": false
+    "remote_refs_verified": true,
+    "verified_main": "403cdf65cfe3041981cc4b262c1a1e7295d82eb5",
+    "verified_tag": "8b9845c3304f2c1d66d0785483961a8ac17eef7b"
   }
 }

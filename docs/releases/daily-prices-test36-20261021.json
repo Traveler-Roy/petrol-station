@@ -43,7 +43,7 @@
     "Program rollback/data compatibility not verified; no approved usable rollback target"
   ],
   "real_installation_modified": false,
-  "desktop_delivered": false,
+  "desktop_delivered": true,
   "rollback": {
     "approved_usable_target": null,
     "exercised": false,
@@ -53,6 +53,10 @@
     "original_snapshot_commit": "afdf7ae7e3b9c152bdfdc719ca1fab1190a2d201",
     "cloud_code_commit": "0ec070592cc7cd06c1a213c163cc060b33b21f45",
     "tag": "v3.0.0-r3-test.36",
-    "remote_refs_verified": false
-  }
+    "remote_refs_verified": true,
+    "verified_main": "403cdf65cfe3041981cc4b262c1a1e7295d82eb5",
+    "verified_tag": "0ec070592cc7cd06c1a213c163cc060b33b21f45"
+  },
+  "desktop_delivery": "runtime/daily-prices-test36-20261021/desktop-delivery.json",
+  "desktop_files_verified": true
 }
