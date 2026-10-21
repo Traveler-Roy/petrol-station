@@ -48,8 +48,8 @@ export const DailyPricesEditor = {
       event.preventDefault(); event.returnValue = '';
     },
     adopt(config, required = []) {
-      const rows = (config?.oils || []).map(row => ({ oil: row.oil, prices: row.prices.slice(), listed_price: row.listed_price || '' }));
-      for (const oil of required) if (!rows.some(row => row.oil === oil)) rows.push({ oil, prices: [''], listed_price: '' });
+      const rows = (config?.oils || []).map(row => ({ oil: row.oil, prices: row.prices.slice(), listed_price: row.listed_price || this.server?.original_prices?.[row.oil]?.listed_price || '' }));
+      for (const oil of required) if (!rows.some(row => row.oil === oil)) rows.push({ oil, prices: [''], listed_price: this.server?.original_prices?.[oil]?.listed_price || '' });
       this.rows = rows;
     },
     async load() {
@@ -71,17 +71,17 @@ export const DailyPricesEditor = {
     },
     addOil() {
       const oil = this.remainingOils[0];
-      if (oil) this.rows.push({ oil, prices: [''], listed_price: '' });
+      if (oil) this.rows.push({ oil, prices: [''], listed_price: this.server?.original_prices?.[oil]?.listed_price || '' });
     },
     reuse() {
       if (this.unavailable || !this.server.previous) return;
       if (this.dirty && !window.confirm('用上次价格替换当前未保存输入？')) return;
-      this.adopt(this.server.previous.config, this.server.required_oils);
+      this.adopt({ oils: this.server.previous.config.oils.map(row => ({ ...row, listed_price: this.server.original_prices?.[row.oil]?.listed_price || '' })) }, this.server.required_oils);
     },
     async submit(save = false, apply = true) {
       if (this.unavailable) return;
       if (save && apply && this.server.has_saved_tiers && !window.confirm(
-        '重新生成将替换已保存的价档单价、分类升数及价档回罐补录，撤销原确认状态。原始油枪走字、原回罐记录、收款、油罐和备注保留。确认重新生成？')) return;
+        '重新生成将替换已保存的价档单价、分类升数，撤销原确认状态。已在回罐步骤保存的数量会保留并重新归入原价档；旧价档回罐会带入回罐步骤供核对。原始油枪走字、收款、油罐和备注保留。确认重新生成？')) return;
       const seq = this.sequence, scope = this.scope, station = api.currentStationName(), day = this.businessDate;
       const config = JSON.parse(JSON.stringify(this.config));
       this.busy = true; this.error = ''; this.notice = '';
@@ -94,7 +94,7 @@ export const DailyPricesEditor = {
         if (seq !== this.sequence || scope !== this.scope) return;
         if (save) {
           this.server = value; this.adopt(value.config, value.required_oils); this.baseline = JSON.stringify(this.config);
-          this.notice = apply ? '今日价格和价档已保存，请继续表内核对。回罐无订单依据，保留待补录。' : '价格已保存，原价档已保留；需要时再按新价格生成。';
+          this.notice = apply ? '今日价格和价档已保存，请继续回罐核对与补录。' : '价格已保存，原价档已保留；需要时再按新价格生成。';
           todayState.viewedWorkflowStep = 3;
           await bridge.refreshBusinessDay?.(day);
         }
@@ -118,7 +118,10 @@ export const DailyPricesEditor = {
               <button type="button" @click="row.prices.splice(i,1)" :aria-label="'删除'+row.oil+'优惠价'+(i+1)">−</button></span>
           </label>
           <button type="button" class="secondary-button" :disabled="row.prices.length >= 100" @click="row.prices.push('')">＋ 添加优惠价</button>
-          <label>国标价（选填）<input v-model="row.listed_price" inputmode="decimal" :aria-label="row.oil+'国标价'" /></label>
+          <label>原价（回罐归档价）<input v-model="row.listed_price" inputmode="decimal" :aria-label="row.oil+'原价'" /></label>
+          <p v-if="server?.original_prices?.[row.oil]?.prices.length === 1">班报原价：{{ server.original_prices[row.oil].listed_price }} 元/升。可核对后修订。</p>
+          <p v-else-if="server?.original_prices?.[row.oil]?.prices.length > 1" role="alert">班报存在多个原价：{{ server.original_prices[row.oil].prices.join('、') }}，请确认回罐归档原价。</p>
+          <p v-else>班报未提供原价；有回罐时需填写原价。</p>
         </div>
         <button v-if="!server?.required_oils.includes(row.oil)" type="button" class="secondary-button" @click="rows.splice(index,1)">移除此油品</button>
       </div>

@@ -161,6 +161,17 @@ class FinancialFactService:
                     if item['before'] and all(item['before'].get(k) == v for k,v in item['clean'].items()):
                         continue
                     writer.save_refund(station, day, item['value'], item['revision'], reason, event_key=item['event_key'])
+            from .daily_returns import supplement, apply_returns
+            saved_returns = supplement(repo, day_id, 'daily_returns')
+            if saved_returns:
+                price_config = supplement(repo, day_id, 'daily_prices')
+                expected_tiers = apply_returns(data['price_tiers'], price_config, saved_returns)
+                def return_map(rows):
+                    return sorted((r['oil'], Decimal(r.get('unit_price') or '0'), Decimal(r.get('report_returned_liters') or '0')) for r in rows)
+                if return_map(expected_tiers) != return_map(data['price_tiers']):
+                    raise FinancialValidationError('回罐统一归入原价档；请在今日工作“回罐核对”步骤修改，不能在表内移动或删除回罐。')
+                data['price_tiers'] = expected_tiers
+                data['return_oil_totals'] = {r['oil']: r['liters'] for r in saved_returns['rows']}
             data['source_bindings']=repo.source_bindings(day_id)
             # Reading a preview is side-effect free. Freeze source-discovered
             # identities only when the user saves facts that reference them.

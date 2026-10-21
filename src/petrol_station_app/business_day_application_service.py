@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+from .daily_return_service import DailyReturnService
+
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
@@ -205,6 +207,7 @@ class BusinessDayApplicationService:
             "previous_summary": previous_summary,
             "references": references,
             "supplements": supplements,
+            "daily_return_review": DailyReturnService().view(station_name, business_date),
             "supplement_requirements": requirements,
             "payment_preview": self.supplements.payment_preview(
                 workbook, summary, shift_report, supplements
@@ -523,6 +526,7 @@ class BusinessDayApplicationService:
             "mutation_permissions": state["mutation_permissions"],
             "shift_report_mode": state["shift_report_mode"],
             "supplements": supplements,
+            "daily_return_review": DailyReturnService().view(station_name, business_date),
             "supplement_requirements": requirements,
             "shift_revision": int((saved or {}).get("revision", 0)),
             "tank_rows": shift_input.get("tank_rows") or [],

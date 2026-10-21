@@ -20288,8 +20288,12 @@ ${codeFrame}` : message);
             event.returnValue = "";
           },
           adopt(config, required = []) {
-            const rows2 = ((config == null ? void 0 : config.oils) || []).map((row) => ({ oil: row.oil, prices: row.prices.slice(), listed_price: row.listed_price || "" }));
-            for (const oil of required) if (!rows2.some((row) => row.oil === oil)) rows2.push({ oil, prices: [""], listed_price: "" });
+            var _a, _b, _c;
+            const rows2 = ((config == null ? void 0 : config.oils) || []).map((row) => {
+              var _a2, _b2, _c2;
+              return { oil: row.oil, prices: row.prices.slice(), listed_price: row.listed_price || ((_c2 = (_b2 = (_a2 = this.server) == null ? void 0 : _a2.original_prices) == null ? void 0 : _b2[row.oil]) == null ? void 0 : _c2.listed_price) || "" };
+            });
+            for (const oil of required) if (!rows2.some((row) => row.oil === oil)) rows2.push({ oil, prices: [""], listed_price: ((_c = (_b = (_a = this.server) == null ? void 0 : _a.original_prices) == null ? void 0 : _b[oil]) == null ? void 0 : _c.listed_price) || "" });
             this.rows = rows2;
           },
           async load() {
@@ -20321,19 +20325,23 @@ ${codeFrame}` : message);
             await this.load();
           },
           addOil() {
+            var _a, _b, _c;
             const oil = this.remainingOils[0];
-            if (oil) this.rows.push({ oil, prices: [""], listed_price: "" });
+            if (oil) this.rows.push({ oil, prices: [""], listed_price: ((_c = (_b = (_a = this.server) == null ? void 0 : _a.original_prices) == null ? void 0 : _b[oil]) == null ? void 0 : _c.listed_price) || "" });
           },
           reuse() {
             if (this.unavailable || !this.server.previous) return;
             if (this.dirty && !window.confirm("\u7528\u4E0A\u6B21\u4EF7\u683C\u66FF\u6362\u5F53\u524D\u672A\u4FDD\u5B58\u8F93\u5165\uFF1F")) return;
-            this.adopt(this.server.previous.config, this.server.required_oils);
+            this.adopt({ oils: this.server.previous.config.oils.map((row) => {
+              var _a, _b;
+              return __spreadProps(__spreadValues({}, row), { listed_price: ((_b = (_a = this.server.original_prices) == null ? void 0 : _a[row.oil]) == null ? void 0 : _b.listed_price) || "" });
+            }) }, this.server.required_oils);
           },
           async submit(save = false, apply2 = true) {
             var _a, _b;
             if (this.unavailable) return;
             if (save && apply2 && this.server.has_saved_tiers && !window.confirm(
-              "\u91CD\u65B0\u751F\u6210\u5C06\u66FF\u6362\u5DF2\u4FDD\u5B58\u7684\u4EF7\u6863\u5355\u4EF7\u3001\u5206\u7C7B\u5347\u6570\u53CA\u4EF7\u6863\u56DE\u7F50\u8865\u5F55\uFF0C\u64A4\u9500\u539F\u786E\u8BA4\u72B6\u6001\u3002\u539F\u59CB\u6CB9\u67AA\u8D70\u5B57\u3001\u539F\u56DE\u7F50\u8BB0\u5F55\u3001\u6536\u6B3E\u3001\u6CB9\u7F50\u548C\u5907\u6CE8\u4FDD\u7559\u3002\u786E\u8BA4\u91CD\u65B0\u751F\u6210\uFF1F"
+              "\u91CD\u65B0\u751F\u6210\u5C06\u66FF\u6362\u5DF2\u4FDD\u5B58\u7684\u4EF7\u6863\u5355\u4EF7\u3001\u5206\u7C7B\u5347\u6570\uFF0C\u64A4\u9500\u539F\u786E\u8BA4\u72B6\u6001\u3002\u5DF2\u5728\u56DE\u7F50\u6B65\u9AA4\u4FDD\u5B58\u7684\u6570\u91CF\u4F1A\u4FDD\u7559\u5E76\u91CD\u65B0\u5F52\u5165\u539F\u4EF7\u6863\uFF1B\u65E7\u4EF7\u6863\u56DE\u7F50\u4F1A\u5E26\u5165\u56DE\u7F50\u6B65\u9AA4\u4F9B\u6838\u5BF9\u3002\u539F\u59CB\u6CB9\u67AA\u8D70\u5B57\u3001\u6536\u6B3E\u3001\u6CB9\u7F50\u548C\u5907\u6CE8\u4FDD\u7559\u3002\u786E\u8BA4\u91CD\u65B0\u751F\u6210\uFF1F"
             )) return;
             const seq = this.sequence, scope = this.scope, station = PetrolStationAPI.currentStationName(), day = this.businessDate;
             const config = JSON.parse(JSON.stringify(this.config));
@@ -20358,7 +20366,7 @@ ${codeFrame}` : message);
                 this.server = value;
                 this.adopt(value.config, value.required_oils);
                 this.baseline = JSON.stringify(this.config);
-                this.notice = apply2 ? "\u4ECA\u65E5\u4EF7\u683C\u548C\u4EF7\u6863\u5DF2\u4FDD\u5B58\uFF0C\u8BF7\u7EE7\u7EED\u8868\u5185\u6838\u5BF9\u3002\u56DE\u7F50\u65E0\u8BA2\u5355\u4F9D\u636E\uFF0C\u4FDD\u7559\u5F85\u8865\u5F55\u3002" : "\u4EF7\u683C\u5DF2\u4FDD\u5B58\uFF0C\u539F\u4EF7\u6863\u5DF2\u4FDD\u7559\uFF1B\u9700\u8981\u65F6\u518D\u6309\u65B0\u4EF7\u683C\u751F\u6210\u3002";
+                this.notice = apply2 ? "\u4ECA\u65E5\u4EF7\u683C\u548C\u4EF7\u6863\u5DF2\u4FDD\u5B58\uFF0C\u8BF7\u7EE7\u7EED\u56DE\u7F50\u6838\u5BF9\u4E0E\u8865\u5F55\u3002" : "\u4EF7\u683C\u5DF2\u4FDD\u5B58\uFF0C\u539F\u4EF7\u6863\u5DF2\u4FDD\u7559\uFF1B\u9700\u8981\u65F6\u518D\u6309\u65B0\u4EF7\u683C\u751F\u6210\u3002";
                 todayState.viewedWorkflowStep = 3;
                 await ((_b = (_a = PetrolAppBridge).refreshBusinessDay) == null ? void 0 : _b.call(_a, day));
               }
@@ -20385,7 +20393,10 @@ ${codeFrame}` : message);
               <button type="button" @click="row.prices.splice(i,1)" :aria-label="'\u5220\u9664'+row.oil+'\u4F18\u60E0\u4EF7'+(i+1)">\u2212</button></span>
           </label>
           <button type="button" class="secondary-button" :disabled="row.prices.length >= 100" @click="row.prices.push('')">\uFF0B \u6DFB\u52A0\u4F18\u60E0\u4EF7</button>
-          <label>\u56FD\u6807\u4EF7\uFF08\u9009\u586B\uFF09<input v-model="row.listed_price" inputmode="decimal" :aria-label="row.oil+'\u56FD\u6807\u4EF7'" /></label>
+          <label>\u539F\u4EF7\uFF08\u56DE\u7F50\u5F52\u6863\u4EF7\uFF09<input v-model="row.listed_price" inputmode="decimal" :aria-label="row.oil+'\u539F\u4EF7'" /></label>
+          <p v-if="server?.original_prices?.[row.oil]?.prices.length === 1">\u73ED\u62A5\u539F\u4EF7\uFF1A{{ server.original_prices[row.oil].listed_price }} \u5143/\u5347\u3002\u53EF\u6838\u5BF9\u540E\u4FEE\u8BA2\u3002</p>
+          <p v-else-if="server?.original_prices?.[row.oil]?.prices.length > 1" role="alert">\u73ED\u62A5\u5B58\u5728\u591A\u4E2A\u539F\u4EF7\uFF1A{{ server.original_prices[row.oil].prices.join('\u3001') }}\uFF0C\u8BF7\u786E\u8BA4\u56DE\u7F50\u5F52\u6863\u539F\u4EF7\u3002</p>
+          <p v-else>\u73ED\u62A5\u672A\u63D0\u4F9B\u539F\u4EF7\uFF1B\u6709\u56DE\u7F50\u65F6\u9700\u586B\u5199\u539F\u4EF7\u3002</p>
         </div>
         <button v-if="!server?.required_oils.includes(row.oil)" type="button" class="secondary-button" @click="rows.splice(index,1)">\u79FB\u9664\u6B64\u6CB9\u54C1</button>
       </div>
@@ -20410,6 +20421,155 @@ ${codeFrame}` : message);
     }
   });
 
+  // frontend/daily-returns-editor.js
+  function guardDailyReturns() {
+    return mountedEditor2 ? mountedEditor2.guard() : true;
+  }
+  var mountedEditor2, DailyReturnsEditor;
+  var init_daily_returns_editor = __esm({
+    "frontend/daily-returns-editor.js"() {
+      init_api();
+      init_app_context();
+      init_history_protection();
+      init_today_state();
+      mountedEditor2 = null;
+      DailyReturnsEditor = {
+        props: { businessDate: String },
+        data: () => ({ server: null, rows: [], baseline: "", busy: false, error: "", notice: "", sequence: 0, loadedScope: "", unregister: null }),
+        computed: {
+          scope() {
+            return `${PetrolStationAPI.currentStationName()}|${this.businessDate || ""}`;
+          },
+          value() {
+            return { rows: this.rows.map((r) => ({ oil: r.oil, liters: r.liters })) };
+          },
+          dirty() {
+            return this.baseline !== "" && JSON.stringify(this.value) !== this.baseline;
+          },
+          unavailable() {
+            return this.busy || !this.server || dateReadOnly(this.server.mutation_permissions) || this.loadedScope !== this.scope;
+          }
+        },
+        watch: { scope: { immediate: true, handler() {
+          this.load();
+        } } },
+        mounted() {
+          var _a, _b;
+          mountedEditor2 = this;
+          this.unregister = (_b = (_a = PetrolAppBridge).registerDraftGuard) == null ? void 0 : _b.call(_a, () => this.guard(), { owner: "daily-returns", scope: "today" });
+          window.addEventListener("beforeunload", this.beforeUnload);
+        },
+        beforeUnmount() {
+          var _a;
+          this.sequence += 1;
+          if (mountedEditor2 === this) mountedEditor2 = null;
+          (_a = this.unregister) == null ? void 0 : _a.call(this);
+          window.removeEventListener("beforeunload", this.beforeUnload);
+        },
+        methods: {
+          guard() {
+            if (this.busy) return false;
+            if (!this.dirty) return true;
+            if (!window.confirm("\u56DE\u7F50\u6838\u5BF9\u5C1A\u672A\u4FDD\u5B58\u3002\u653E\u5F03\u672C\u6B21\u8F93\u5165\u5E76\u79BB\u5F00\uFF1F")) return false;
+            this.baseline = JSON.stringify(this.value);
+            return true;
+          },
+          beforeUnload(event) {
+            if (this.dirty || this.busy) {
+              event.preventDefault();
+              event.returnValue = "";
+            }
+          },
+          adopt(value) {
+            this.server = value;
+            this.rows = value.rows.map((r) => {
+              var _a;
+              return __spreadProps(__spreadValues({}, r), { liters: (_a = r.liters) != null ? _a : "" });
+            });
+            this.baseline = JSON.stringify(this.value);
+          },
+          async load() {
+            const seq = ++this.sequence, scope = this.scope, station = PetrolStationAPI.currentStationName(), day = this.businessDate;
+            this.server = null;
+            this.rows = [];
+            this.baseline = "";
+            this.loadedScope = "";
+            this.error = "";
+            this.notice = "";
+            if (!station || !day) return;
+            this.busy = true;
+            try {
+              const value = await PetrolStationAPI.request(`/api/business-days/${encodeURIComponent(day)}/daily-returns`, { stationName: station });
+              if (seq !== this.sequence || scope !== this.scope) return;
+              this.adopt(value);
+              this.loadedScope = scope;
+            } catch (error) {
+              if (seq === this.sequence && scope === this.scope) this.error = error.message;
+            } finally {
+              if (seq === this.sequence) this.busy = false;
+            }
+          },
+          async reload() {
+            if (!this.busy && this.guard()) await this.load();
+          },
+          difference(row) {
+            if (row.difference == null || row.liters === "" || !Number.isFinite(Number(row.liters))) return "\u5F85\u6838\u5BF9";
+            return (Number(row.difference) - Number(row.liters)).toFixed(3);
+          },
+          async save() {
+            var _a, _b;
+            if (this.unavailable) return;
+            const seq = this.sequence, scope = this.scope, station = PetrolStationAPI.currentStationName(), day = this.businessDate;
+            this.busy = true;
+            this.error = "";
+            this.notice = "";
+            try {
+              const value = await PetrolStationAPI.request(`/api/business-days/${encodeURIComponent(day)}/daily-returns`, {
+                method: "PUT",
+                stationName: station,
+                headers: { "Content-Type": "application/json" },
+                body: JSON.stringify({
+                  value: this.value,
+                  expected_revision: this.server.revision,
+                  financial_revision: this.server.financial_revision,
+                  source_bindings: this.server.source_bindings,
+                  reason: "\u6309\u6CB9\u54C1\u6838\u5BF9\u56DE\u7F50\uFF0C\u7EDF\u4E00\u5F52\u5165\u539F\u4EF7\u6863"
+                })
+              });
+              if (seq !== this.sequence || scope !== this.scope) return;
+              this.adopt(value);
+              this.notice = "\u56DE\u7F50\u5DF2\u4FDD\u5B58\uFF0C\u4EF7\u6863\u8D70\u5B57\u5DF2\u66F4\u65B0\uFF1B\u9500\u91CF\u548C\u6536\u6B3E\u4E0D\u589E\u52A0\u3002";
+              todayState.viewedWorkflowStep = 4;
+              await ((_b = (_a = PetrolAppBridge).refreshBusinessDay) == null ? void 0 : _b.call(_a, day));
+            } catch (error) {
+              if (seq === this.sequence && scope === this.scope) this.error = error.message;
+            } finally {
+              if (seq === this.sequence) this.busy = false;
+            }
+          }
+        },
+        template: `<section class="daily-prices-editor" aria-label="\u56DE\u7F50\u6838\u5BF9\u4E0E\u8865\u5F55">
+    <p v-if="busy" role="status">\u6B63\u5728\u8BFB\u53D6\u6216\u4FDD\u5B58\u2026</p>
+    <p v-if="error" role="alert" class="daily-price-error">{{ error }} <button type="button" :disabled="busy" @click="reload">\u91CD\u65B0\u8BFB\u53D6</button></p>
+    <p v-if="notice" role="status">{{ notice }}</p>
+    <p>\u73ED\u62A5\u672A\u63D0\u4F9B\u660E\u786E\u56DE\u7F50\u8BB0\u5F55\u3002\u8BF7\u6309\u5B9E\u9645\u8BB0\u5F55\u586B\u5199\uFF1B\u73ED\u62A5\u4E0E\u8BA2\u5355\u7684\u5DEE\u989D\u4EC5\u4F9B\u6838\u5BF9\uFF0C\u4E0D\u81EA\u52A8\u8BA4\u5B9A\u4E3A\u56DE\u7F50\u3002</p>
+    <p v-if="server?.has_saved && !server.confirmed" role="alert">\u4EF7\u683C\u6216\u6765\u6E90\u8D44\u6599\u5DF2\u53D8\u5316\uFF0C\u5DF2\u4FDD\u7559\u56DE\u7F50\u8F93\u5165\uFF0C\u8BF7\u91CD\u65B0\u6838\u5BF9\u5E76\u4FDD\u5B58\u3002</p>
+    <fieldset :disabled="unavailable">
+      <div v-for="row in rows" :key="row.oil" class="daily-price-oil">
+        <h3>{{ row.oil }} \xB7 \u539F\u4EF7 {{ row.listed_price || '\u5F85\u586B\u5199' }} \u5143/\u5347</h3>
+        <p>\u73ED\u62A5\u8D70\u5B57 {{ row.gross_liters ?? '\u672A\u63D0\u4F9B' }} \u5347 \xB7 \u5DF2\u652F\u4ED8\u8BA2\u5355 {{ row.order_liters ?? '\u5F85\u6838\u5BF9' }} \u5347 \xB7 \u5DEE\u989D {{ row.difference ?? '\u65E0\u6CD5\u8BA1\u7B97' }} \u5347</p>
+        <div class="daily-price-inputs"><label>\u56DE\u7F50\u5347\u6570<input v-model="row.liters" inputmode="decimal" :aria-label="row.oil+'\u56DE\u7F50\u5347\u6570'" placeholder="\u5F85\u586B\u5199" /></label>
+          <button type="button" class="secondary-button" @click="row.liters = '0'">\u786E\u8BA4 {{ row.oil }} \u65E0\u56DE\u7F50</button></div>
+        <p>{{ row.source }}\u3002\u6263\u9664\u56DE\u7F50\u540E\uFF0C\u73ED\u62A5\u4E0E\u8BA2\u5355\u5269\u4F59\u5DEE\u989D\uFF1A{{ difference(row) }} \u5347\u3002</p>
+      </div>
+      <p v-if="server && !rows.length">\u5F53\u5929\u65E0\u6CB9\u54C1\u9700\u8981\u6838\u5BF9\uFF0C\u53EF\u4FDD\u5B58\u5B8C\u6210\u6B64\u6B65\u9AA4\u3002</p>
+      <button type="button" class="primary-button" @click="save">\u4FDD\u5B58\u56DE\u7F50\u5E76\u66F4\u65B0\u4EF7\u6863</button>
+    </fieldset>
+  </section>`
+      };
+    }
+  });
+
   // frontend/today-workflow-task.js
   var panelState5, WorkflowTask, PetrolTodayWorkflowTask;
   var init_today_workflow_task = __esm({
@@ -20418,9 +20578,10 @@ ${codeFrame}` : message);
       init_vue_esm_bundler();
       init_today_state();
       init_daily_prices_editor();
+      init_daily_returns_editor();
       panelState5 = reactive({ model: { title: "", description: "", actions: [] } });
       WorkflowTask = {
-        components: { DailyPricesEditor },
+        components: { DailyPricesEditor, DailyReturnsEditor },
         data: () => panelState5,
         mixins: [uiActionMixin],
         computed: { today() {
@@ -20430,6 +20591,7 @@ ${codeFrame}` : message);
     <div class="workflow-task-copy"><h2>{{ model.title }}</h2><p>{{ model.description }}</p></div>
     <p v-if="model.status" class="workflow-task-status" role="status">{{ model.status }}</p>
     <DailyPricesEditor v-if="model.dailyPrices" :business-date="model.businessDate" />
+    <DailyReturnsEditor v-if="model.dailyReturns" :business-date="model.businessDate" />
     <dl v-if="model.recap && model.recap.length"><template v-for="row in model.recap" :key="row.label"><dt>{{ row.label }}</dt><dd>{{ row.value }}</dd></template></dl>
     <div v-if="model.confirmationFields" class="workflow-confirmation-fields">
       <label>\u786E\u8BA4\u4EBA<input v-model="today.confirmedByDraft" placeholder="\u59D3\u540D\u6216\u5DE5\u53F7\uFF08\u9009\u586B\uFF09"></label>
@@ -24443,7 +24605,7 @@ ${codeFrame}` : message);
           return Boolean(payload && payload.summary);
         }
         function derive(payload) {
-          var _a, _b;
+          var _a, _b, _c;
           if (!payload || !payload.summary) {
             return { mode: "workflow", currentStep: 1, complete: false, attentionCount: 0 };
           }
@@ -24454,21 +24616,24 @@ ${codeFrame}` : message);
           if (!((_a = payload.supplements) == null ? void 0 : _a.daily_prices)) {
             return { mode: "workflow", currentStep: 3, complete: false, attentionCount: 0, orderOnly };
           }
+          if (!((_b = payload.daily_return_review) == null ? void 0 : _b.confirmed)) {
+            return { mode: "workflow", currentStep: 4, complete: false, attentionCount: 0, orderOnly };
+          }
           if (orderOnly) {
-            const complete = Boolean(((_b = payload.latest_report) == null ? void 0 : _b.formal_generated) && !payload.latest_report.needs_regeneration);
-            return { mode: complete ? "dashboard" : "workflow", currentStep: complete ? 6 : 4, complete, attentionCount: 0, orderOnly: true };
+            const complete = Boolean(((_c = payload.latest_report) == null ? void 0 : _c.formal_generated) && !payload.latest_report.needs_regeneration);
+            return { mode: complete ? "dashboard" : "workflow", currentStep: complete ? 7 : 5, complete, attentionCount: 0, orderOnly: true };
           }
           var issues = reconciliationIssues(payload);
           if (issues.length && payload.business_day_status !== "confirmed") {
-            return { mode: "workflow", currentStep: 4, complete: false, attentionCount: issues.length };
+            return { mode: "workflow", currentStep: 5, complete: false, attentionCount: issues.length };
           }
           if (payload.business_day_status !== "confirmed") {
-            return { mode: "workflow", currentStep: 4, complete: false, attentionCount: 0 };
+            return { mode: "workflow", currentStep: 5, complete: false, attentionCount: 0 };
           }
           if (!payload.latest_report || !payload.latest_report.formal_generated || payload.latest_report.needs_regeneration) {
-            return { mode: "workflow", currentStep: 6, complete: false, attentionCount: issues.length };
+            return { mode: "workflow", currentStep: 7, complete: false, attentionCount: issues.length };
           }
-          return { mode: "dashboard", currentStep: 6, complete: true, attentionCount: issues.length };
+          return { mode: "dashboard", currentStep: 7, complete: true, attentionCount: issues.length };
         }
         return {
           derive,
@@ -24609,13 +24774,20 @@ ${codeFrame}` : message);
     return (source == null ? void 0 : source.filename) || (kind === "shift_report" ? "\u672A\u627E\u5230\u73ED\u62A5\u6765\u6E90\u6587\u4EF6\u8BB0\u5F55" : "\u672A\u627E\u5230\u8BA2\u5355\u6765\u6E90\u6587\u4EF6\u8BB0\u5F55");
   }
   function buildTodayWorkflowTask(step, payload, state4) {
-    var _a, _b;
+    var _a, _b, _c;
     if (step === 3 && !dateReadOnly(payload == null ? void 0 : payload.mutation_permissions)) return {
       title: "\u586B\u5199\u4ECA\u65E5\u4F18\u60E0\u4EF7",
-      description: "\u6309\u6CB9\u54C1\u586B\u5199\u5F53\u5929\u56FA\u5B9A\u4F18\u60E0\u4EF7\uFF0C\u53EF\u81EA\u7531\u589E\u51CF\uFF1B\u56FD\u6807\u4EF7\u9009\u586B\u3002\u76F8\u5DEE\u4E0D\u8D85\u8FC70.02\u5143\u5F52\u5165\u6700\u8FD1\u56FA\u5B9A\u4EF7\uFF0C\u5176\u4F59\u6309\u76F8\u90BB\u56FA\u5B9A\u4EF7\u533A\u95F4\u3001\u652F\u4ED8\u7C7B\u522B\u5206\u522B\u5E73\u5747\u9010\u5355\u5B9E\u4ED8\u5355\u4EF7\u3002",
+      description: "\u6309\u6CB9\u54C1\u586B\u5199\u5F53\u5929\u56FA\u5B9A\u4F18\u60E0\u4EF7\uFF0C\u53EF\u81EA\u7531\u589E\u51CF\uFF1B\u539F\u4EF7\u4ECE\u73ED\u62A5\u5E26\u5165\uFF0C\u7F3A\u5931\u6216\u591A\u4E2A\u539F\u4EF7\u65F6\u9700\u6838\u5BF9\u3002\u76F8\u5DEE\u4E0D\u8D85\u8FC70.02\u5143\u5F52\u5165\u6700\u8FD1\u56FA\u5B9A\u4EF7\uFF0C\u5176\u4F59\u6309\u76F8\u90BB\u56FA\u5B9A\u4EF7\u533A\u95F4\u3001\u652F\u4ED8\u7C7B\u522B\u5206\u522B\u5E73\u5747\u9010\u5355\u5B9E\u4ED8\u5355\u4EF7\u3002",
       dailyPrices: true,
       businessDate: payload == null ? void 0 : payload.business_date,
-      actions: ((_a = payload == null ? void 0 : payload.supplements) == null ? void 0 : _a.daily_prices) ? [todayWorkflowAction("workflow-continue-next-step", "\u7EE7\u7EED\u8868\u5185\u6838\u5BF9")] : []
+      actions: ((_a = payload == null ? void 0 : payload.supplements) == null ? void 0 : _a.daily_prices) ? [todayWorkflowAction("workflow-continue-next-step", "\u7EE7\u7EED\u56DE\u7F50\u6838\u5BF9")] : []
+    };
+    if (step === 4 && !dateReadOnly(payload == null ? void 0 : payload.mutation_permissions)) return {
+      title: "\u56DE\u7F50\u6838\u5BF9\u4E0E\u8865\u5F55",
+      description: "\u6309\u6CB9\u54C1\u586B\u5199\u56DE\u7F50\uFF0C\u7EDF\u4E00\u5F52\u5165\u539F\u4EF7\u6863\uFF1B\u65E0\u56DE\u7F50\u8BF7\u660E\u786E\u786E\u8BA4\uFF0C\u5DEE\u989D\u4FDD\u7559\u4F9B\u6838\u5BF9\u3002",
+      dailyReturns: true,
+      businessDate: payload == null ? void 0 : payload.business_date,
+      actions: ((_b = payload == null ? void 0 : payload.daily_return_review) == null ? void 0 : _b.confirmed) ? [todayWorkflowAction("workflow-continue-next-step", "\u7EE7\u7EED\u8868\u5185\u6838\u5BF9")] : []
     };
     if (dateReadOnly(payload == null ? void 0 : payload.mutation_permissions)) return {
       title: "\u67E5\u770B\u5DF2\u4FDD\u5B58\u7684\u5386\u53F2\u8D44\u6599",
@@ -24637,8 +24809,8 @@ ${codeFrame}` : message);
       }),
       actions: [todayWorkflowAction("workflow-continue-next-step", "\u7EE7\u7EED\u4E0B\u4E00\u6B65"), todayWorkflowAction("workflow-order-upload", "\u91CD\u65B0\u4E0A\u4F20\u8BA2\u5355", "secondary-button")]
     };
-    if (orderOnly && (step === 2 || step === 5)) return {
-      title: step === 2 ? "\u73ED\u62A5\u6B65\u9AA4\u5DF2\u8DF3\u8FC7" : step === 4 ? "\u5FEB\u62A5\u660E\u7EC6\u6B65\u9AA4\u5DF2\u8DF3\u8FC7" : "\u73ED\u62A5\u786E\u8BA4\u6B65\u9AA4\u5DF2\u8DF3\u8FC7",
+    if (orderOnly && (step === 2 || step === 6)) return {
+      title: step === 2 ? "\u73ED\u62A5\u6B65\u9AA4\u5DF2\u8DF3\u8FC7" : step === 5 ? "\u5FEB\u62A5\u660E\u7EC6\u6B65\u9AA4\u5DF2\u8DF3\u8FC7" : "\u73ED\u62A5\u786E\u8BA4\u6B65\u9AA4\u5DF2\u8DF3\u8FC7",
       description: "\u672C\u4E1A\u52A1\u65E5\u6682\u4E0D\u4E0A\u4F20\u539F\u73ED\u62A5\u3002\u8BA2\u5355\u8D44\u6599\u53EF\u72EC\u7ACB\u6838\u5BF9\uFF0C\u6B63\u5F0F\u51FA\u62A5\u4ECD\u987B\u6838\u5BF9\u5B8C\u6574\u7684\u8D70\u5B57\u3001\u56DE\u7F50\u3001\u5355\u4EF7\u548C\u5B9E\u9645\u6536\u6B3E\u3002",
       status: "\u5F85\u6838\u5BF9\u786E\u8BA4\u8D22\u52A1",
       recap: [["\u73ED\u62A5\u72B6\u6001", "\u672A\u4E0A\u4F20 \xB7 \u5DF2\u9009\u62E9\u8DF3\u8FC7"], ["\u6765\u6E90\u8BA2\u5355", workflowSourceFilename(payload, "order")]].map(function toRecap(row) {
@@ -24655,31 +24827,31 @@ ${codeFrame}` : message);
       }),
       actions: [todayWorkflowAction("workflow-continue-next-step", "\u7EE7\u7EED\u4E0B\u4E00\u6B65"), todayWorkflowAction("workflow-shift-upload", "\u91CD\u65B0\u9009\u62E9\u73ED\u62A5", "secondary-button")]
     };
-    if (step === 4 && completed) {
+    if (step === 5 && completed) {
       var quickDetailMissing = ((payload == null ? void 0 : payload.supplement_requirements) || []).some(function missingPriceDetail(item) {
         return item.key === "price_detail" && item.status === "missing";
       });
       return {
         title: "\u5FEB\u62A5\u660E\u7EC6\u6B65\u9AA4\u5DF2\u5904\u7406",
         description: quickDetailMissing ? "\u5FEB\u62A5\u660E\u7EC6\u4ECD\u5F85\u8865\u5F55\uFF1B\u8FD9\u4E0D\u4F1A\u963B\u6B62\u666E\u901A\u9875\u9762\u5BFC\u822A\uFF0C\u53EF\u7A0D\u540E\u8FD4\u56DE\u586B\u5199\u3002" : "\u670D\u52A1\u7AEF\u8BB0\u5F55\u7684\u6D41\u7A0B\u5DF2\u8D8A\u8FC7\u5FEB\u62A5\u660E\u7EC6\u6B65\u9AA4\u3002",
-        status: quickDetailMissing ? "\u5FEB\u62A5\u660E\u7EC6\u5F85\u8865\u5F55" : "\u7B2C 4 \u6B65\u5DF2\u5B8C\u6210",
+        status: quickDetailMissing ? "\u5FEB\u62A5\u660E\u7EC6\u5F85\u8865\u5F55" : "\u7B2C 5 \u6B65\u5DF2\u5B8C\u6210",
         recap: [["\u5FEB\u62A5\u660E\u7EC6", quickDetailMissing ? "\u5C1A\u672A\u586B\u5199" : "\u5DF2\u4FDD\u5B58"]].map(function toRecap(row) {
           return { label: row[0], value: row[1] };
         }),
         actions: [todayWorkflowAction("workflow-continue-next-step", "\u7EE7\u7EED\u4E0B\u4E00\u6B65"), ...quickDetailMissing ? [todayWorkflowAction("workflow-open-today-price-detail", "\u8FD4\u56DE\u8868\u5185\u8865\u5F55\u4E0E\u6838\u5BF9", "secondary-button")] : []]
       };
     }
-    if (step === 5 && completed) return {
+    if (step === 6 && completed) return {
       title: "\u73ED\u62A5\u6838\u5BF9\u5DF2\u786E\u8BA4",
       description: "\u786E\u8BA4\u72B6\u6001\u6765\u81EA\u670D\u52A1\u7AEF\uFF1B\u53EF\u4EE5\u7EE7\u7EED\u67E5\u770B\u62A5\u8868\u751F\u6210\u6B65\u9AA4\u3002",
-      status: "\u7B2C 5 \u6B65\u5DF2\u5B8C\u6210",
+      status: "\u7B2C 6 \u6B65\u5DF2\u5B8C\u6210",
       recap: [["\u73ED\u62A5\u72B6\u6001", "\u5DF2\u786E\u8BA4"], ["\u4E1A\u52A1\u65E5", (payload == null ? void 0 : payload.business_date) || "\u2014"]].map(function toRecap(row) {
         return { label: row[0], value: row[1] };
       }),
       actions: [todayWorkflowAction("workflow-continue-next-step", "\u7EE7\u7EED\u4E0B\u4E00\u6B65")]
     };
-    if (step === 6 && (state4 == null ? void 0 : state4.complete)) {
-      var files = ((_b = payload == null ? void 0 : payload.latest_report) == null ? void 0 : _b.files) || {};
+    if (step === 7 && (state4 == null ? void 0 : state4.complete)) {
+      var files = ((_c = payload == null ? void 0 : payload.latest_report) == null ? void 0 : _c.files) || {};
       var reportRows = Object.keys(files).map(function reportRecap(type) {
         var _a2;
         return { label: type, value: ((_a2 = files[type]) == null ? void 0 : _a2.filename) || "\u5DF2\u751F\u6210" };
@@ -24687,7 +24859,7 @@ ${codeFrame}` : message);
       return {
         title: "\u4ECA\u65E5\u62A5\u8868\u5DF2\u751F\u6210",
         description: "\u751F\u6210\u72B6\u6001\u548C\u6587\u4EF6\u6E05\u5355\u5747\u6765\u81EA\u670D\u52A1\u7AEF\uFF0C\u53EF\u6253\u5F00\u9884\u89C8\u67E5\u770B\u6216\u91CD\u65B0\u751F\u6210\u3002",
-        status: "\u7B2C 6 \u6B65\u5DF2\u5B8C\u6210",
+        status: "\u7B2C 7 \u6B65\u5DF2\u5B8C\u6210",
         recap: reportRows,
         actions: [todayWorkflowAction("workflow-open-report-preview", "\u67E5\u770B\u62A5\u8868"), todayWorkflowAction("workflow-return-to-completed", "\u8FD4\u56DE\u4ECA\u65E5\u5B8C\u6210", "secondary-button")]
       };
@@ -24702,7 +24874,7 @@ ${codeFrame}` : message);
       description: hasShiftReport ? "\u5DF2\u8F7D\u5165\u5F53\u5929\u7EFC\u5408\u73ED\u62A5\u3002\u53EF\u4EE5\u67E5\u770B\u6CB9\u4EA4\u63A5\u73ED\u6570\u636E\uFF0C\u6216\u8FD4\u56DE\u4E0A\u4E00\u6B65\u91CD\u65B0\u5904\u7406\u8BA2\u5355\u3002" : "\u6709\u73ED\u62A5\u65F6\u53EF\u7EE7\u7EED\u6838\u5BF9\uFF1B\u5F53\u5929\u6CA1\u6709\u73ED\u62A5\uFF0C\u53EF\u5148\u767B\u8BB0\u6682\u4E0D\u4E0A\u4F20\u5E76\u67E5\u770B\u8BA2\u5355\u8D44\u6599\u53C2\u8003\u3002",
       actions: hasShiftReport ? [todayWorkflowAction("workflow-show-full-shift", "\u67E5\u770B\u6CB9\u4EA4\u63A5\u73ED\u6570\u636E", "secondary-button")] : [todayWorkflowAction("workflow-shift-upload", "\u9009\u62E9\u7EFC\u5408\u73ED\u62A5"), todayWorkflowAction("workflow-skip-shift-report", "\u6682\u4E0D\u4E0A\u4F20\uFF0C\u5148\u5728\u8868\u5185\u6838\u5BF9", "secondary-button")]
     };
-    if (step === 4) {
+    if (step === 5) {
       var shiftCheck = ((payload == null ? void 0 : payload.reconciliation) || []).find(function findShift(row) {
         return row.key === "shift_net_volume";
       });
@@ -24721,7 +24893,7 @@ ${codeFrame}` : message);
         afterActions: [todayWorkflowAction(issue ? "workflow-acknowledge-difference" : "workflow-review-complete", issue ? "\u6211\u5DF2\u6838\u5BF9\u5DEE\u5F02\uFF0C\u7EE7\u7EED\u786E\u8BA4" : "\u7EE7\u7EED\u786E\u8BA4\u7ED3\u679C", "secondary-button")]
       };
     }
-    if (step === 5) {
+    if (step === 6) {
       var summary = (payload == null ? void 0 : payload.summary) || {};
       var report = (payload == null ? void 0 : payload.shift_report) || {};
       var comparison = report.comparison || {};
@@ -24762,7 +24934,7 @@ ${codeFrame}` : message);
   }
   function returnToPreviousWorkflowStep() {
     var _a;
-    if (!guardDailyPrices()) return;
+    if (!guardDailyPrices() || !guardDailyReturns()) return;
     var derived = PetrolWorkflow.derive(todayState.latestBusinessDayPayload);
     var currentStep = (_a = todayState.viewedWorkflowStep) != null ? _a : derived.currentStep;
     if (currentStep <= 1) return;
@@ -24776,10 +24948,10 @@ ${codeFrame}` : message);
     });
   }
   function renderWorkflowProgress(state4, viewedStep) {
-    const labels2 = ["\u4E0A\u4F20\u8BA2\u5355", "\u4E0A\u4F20\u73ED\u62A5", "\u4ECA\u65E5\u4F18\u60E0\u4EF7", "\u8868\u5185\u8865\u5F55\u4E0E\u6838\u5BF9", "\u786E\u8BA4\u73ED\u62A5", "\u751F\u6210\u62A5\u8868"];
+    const labels2 = ["\u4E0A\u4F20\u8BA2\u5355", "\u4E0A\u4F20\u73ED\u62A5", "\u4ECA\u65E5\u4F18\u60E0\u4EF7", "\u56DE\u7F50\u6838\u5BF9", "\u8868\u5185\u8865\u5F55\u4E0E\u6838\u5BF9", "\u786E\u8BA4\u73ED\u62A5", "\u751F\u6210\u62A5\u8868"];
     const items = labels2.map(function createWorkflowProgressItem(label, index) {
       var stepNumber = index + 1;
-      var skipped = Boolean(state4.orderOnly) && (stepNumber === 2 || stepNumber === 5);
+      var skipped = Boolean(state4.orderOnly) && (stepNumber === 2 || stepNumber === 6);
       var complete = !skipped && (stepNumber < state4.currentStep || state4.complete);
       var current = stepNumber === state4.currentStep && !state4.complete;
       return {
@@ -24847,7 +25019,7 @@ ${codeFrame}` : message);
     }
     renderCurrentWorkflowTask(workflowStep, payload);
     const reportScope = currentTodayHandoverScopeKey();
-    if (workflowStep === 4 && globalNavState.activeView === "today" && todayState.reportEntryScope !== reportScope) {
+    if (workflowStep === 5 && globalNavState.activeView === "today" && todayState.reportEntryScope !== reportScope) {
       todayState.reportEntryScope = reportScope;
       requestAnimationFrame(() => {
         var _a, _b;
@@ -24858,7 +25030,7 @@ ${codeFrame}` : message);
   async function advanceWorkflowView(triggerButton) {
     var _a, _b, _c, _d;
     if (todayState.handoverClosing) return;
-    if (!guardDailyPrices()) return;
+    if (!guardDailyPrices() || !guardDailyReturns()) return;
     const releaseAction = beginTodayWorkflowAction(triggerButton);
     if (!releaseAction) return;
     const actionScope = currentTodayHandoverScopeKey();
@@ -24866,12 +25038,12 @@ ${codeFrame}` : message);
       var state4 = PetrolWorkflow.derive(todayState.latestBusinessDayPayload);
       var step = (_a = todayState.viewedWorkflowStep) != null ? _a : state4.currentStep;
       const readiness = (_b = todayState.latestBusinessDayPayload) == null ? void 0 : _b.report_readiness;
-      if (step >= 6) {
+      if (step >= 7) {
         todayState.viewedWorkflowStep = null;
         renderTodayWorkspace(todayState.latestBusinessDayPayload);
         return;
       }
-      if (step === 4 && !state4.orderOnly && !((_c = readiness == null ? void 0 : readiness.generated_financial_rule_version) == null ? void 0 : _c.startsWith("pump-settlement-"))) {
+      if (step === 5 && !state4.orderOnly && !((_c = readiness == null ? void 0 : readiness.generated_financial_rule_version) == null ? void 0 : _c.startsWith("pump-settlement-"))) {
         var resolution = await requestTodayPriceDetailResolution((_d = todayState.latestBusinessDayPayload) == null ? void 0 : _d.business_date);
         if (resolution === "return") {
           await PetrolAppBridge.openTodayPriceDetail();
@@ -24880,7 +25052,7 @@ ${codeFrame}` : message);
         if (resolution === "stale") return;
       }
       if (currentTodayHandoverScopeKey() !== actionScope) return;
-      todayState.viewedWorkflowStep = state4.orderOnly && step === 4 ? 6 : step + 1;
+      todayState.viewedWorkflowStep = state4.orderOnly && step === 5 ? 7 : step + 1;
       renderTodayWorkspace(todayState.latestBusinessDayPayload);
     } finally {
       releaseAction();
@@ -25085,6 +25257,7 @@ ${codeFrame}` : message);
       init_workflow_state();
       init_notifications();
       init_daily_prices_editor();
+      init_daily_returns_editor();
     }
   });
 
@@ -48426,7 +48599,7 @@ ${codeFrame}` : message);
     <div class="preview-shell" :class="{ 'today-handover-shell': todayMode }">
       <p v-if="readOnly" class="preview-status-message" role="status">\u8BE5\u4E1A\u52A1\u65E5\u53EA\u8BFB\uFF1B\u5141\u8BB8\u4FEE\u6539 {{ mutationPermissions?.allowed_from }} \u81F3 {{ mutationPermissions?.allowed_to }}\u3002\u53EF\u67E5\u8BE2\u3001\u4E0B\u8F7D\u548C\u6309\u5DF2\u4FDD\u5B58\u8D44\u6599\u91CD\u65B0\u751F\u6210\u3002</p>
       <template v-if="todayMode">
-        <header class="today-handover-heading"><span class="analytics-eyebrow">\u4ECA\u65E5\u5DE5\u4F5C \xB7 \u7B2C 4 \u6B65</span><h2>\u5728\u62A5\u8868\u4E2D\u8865\u5F55\u4E0E\u6838\u5BF9</h2><p>\u5207\u6362\u4E09\u5F20\u62A5\u8868\uFF0C\u70B9\u51FB\u9EC4\u8272\u683C\u586B\u5199\u8D70\u5B57\u3001\u56DE\u7F50\u3001\u5355\u4EF7\u548C\u5B9E\u9645\u6536\u6B3E\u3002\u751F\u6210\u524D\u81EA\u52A8\u4FDD\u5B58\uFF1B\u8D44\u6599\u672A\u9F50\u4E5F\u53EF\u51FA\u62A5\uFF0C\u7F3A\u9879\u53E6\u884C\u63D0\u9192\u3002</p></header>
+        <header class="today-handover-heading"><span class="analytics-eyebrow">\u4ECA\u65E5\u5DE5\u4F5C \xB7 \u7B2C 5 \u6B65</span><h2>\u5728\u62A5\u8868\u4E2D\u8865\u5F55\u4E0E\u6838\u5BF9</h2><p>\u5207\u6362\u4E09\u5F20\u62A5\u8868\uFF0C\u70B9\u51FB\u9EC4\u8272\u683C\u586B\u5199\u8D70\u5B57\u3001\u56DE\u7F50\u3001\u5355\u4EF7\u548C\u5B9E\u9645\u6536\u6B3E\u3002\u751F\u6210\u524D\u81EA\u52A8\u4FDD\u5B58\uFF1B\u8D44\u6599\u672A\u9F50\u4E5F\u53EF\u51FA\u62A5\uFF0C\u7F3A\u9879\u53E6\u884C\u63D0\u9192\u3002</p></header>
       </template>
       <div class="preview-sticky-header">
         <header class="preview-context-bar">
@@ -52462,7 +52635,8 @@ ${codeFrame}` : message);
   var workflowSteps = [
     { title: "\u4E0A\u4F20\u8BA2\u5355", description: "\u9009\u62E9\u5F53\u5929\u5BFC\u51FA\u7684\u8BA2\u5355\u660E\u7EC6\uFF0C\u7CFB\u7EDF\u6839\u636E\u8868\u5185\u652F\u4ED8\u65F6\u95F4\u8BC6\u522B\u65E5\u671F\u3002" },
     { title: "\u4E0A\u4F20\u73ED\u62A5", description: "\u5355\u72EC\u9009\u62E9\u7EFC\u5408\u73ED\u62A5\uFF0C\u7CFB\u7EDF\u4F1A\u5148\u6838\u5BF9\u5B83\u4E0E\u8BA2\u5355\u662F\u5426\u5C5E\u4E8E\u540C\u4E00\u4E1A\u52A1\u65E5\u3002" },
-    { title: "\u4ECA\u65E5\u4F18\u60E0\u4EF7", description: "\u6309\u6CB9\u54C1\u5F55\u5165\u56FA\u5B9A\u4F18\u60E0\u4EF7\u4E0E\u9009\u586B\u56FD\u6807\u4EF7\u3002\u5DEE\u503C\u4E0D\u8D85\u8FC70.02\u5143\u5F52\u5165\u6700\u8FD1\u56FA\u5B9A\u4EF7\uFF0C\u5176\u4F59\u6309\u533A\u95F4\u548C\u652F\u4ED8\u7C7B\u522B\u5E73\u5747\u9010\u5355\u5B9E\u9645\u5355\u4EF7\u3002" },
+    { title: "\u4ECA\u65E5\u4F18\u60E0\u4EF7", description: "\u6309\u6CB9\u54C1\u5F55\u5165\u56FA\u5B9A\u4F18\u60E0\u4EF7\uFF1B\u539F\u4EF7\u4ECE\u73ED\u62A5\u5E26\u5165\u5E76\u6838\u5BF9\u3002\u5DEE\u503C\u4E0D\u8D85\u8FC70.02\u5143\u5F52\u5165\u6700\u8FD1\u56FA\u5B9A\u4EF7\uFF0C\u5176\u4F59\u6309\u533A\u95F4\u548C\u652F\u4ED8\u7C7B\u522B\u5E73\u5747\u9010\u5355\u5B9E\u9645\u5355\u4EF7\u3002" },
+    { title: "\u56DE\u7F50\u6838\u5BF9", description: "\u6309\u6CB9\u54C1\u786E\u8BA4\u56DE\u7F50\u5347\u6570\uFF0C\u65E0\u56DE\u7F50\u660E\u786E\u586B0\uFF1B\u56DE\u7F50\u5F52\u5165\u539F\u4EF7\u6863\uFF0C\u53EA\u589E\u52A0\u8D70\u5B57\uFF0C\u4E0D\u589E\u52A0\u9500\u91CF\u6216\u6536\u6B3E\u3002\u73ED\u62A5\u5DEE\u989D\u4EC5\u4F9B\u6838\u5BF9\u3002" },
     { title: "\u6838\u5BF9\u5DEE\u5F02", description: "\u5148\u770B\u7ED3\u8BBA\uFF1B\u53EA\u6709\u53D1\u73B0\u5DEE\u5F02\u65F6\u624D\u9700\u8981\u5C55\u5F00\u9010\u67AA\u548C\u8865\u5145\u6570\u636E\u3002" },
     { title: "\u786E\u8BA4\u7ED3\u679C", description: "\u786E\u8BA4\u4E1A\u52A1\u65E5\u3001\u8BA2\u5355\u53E3\u5F84\u548C\u73ED\u62A5\u53E3\u5F84\u65E0\u8BEF\u3002" },
     { title: "\u751F\u6210\u62A5\u8868", description: "\u5B8C\u6210\u540E\u81EA\u52A8\u8FDB\u5165\u7ECF\u8425\u770B\u677F\uFF0C\u53EF\u4E0B\u8F7D\u5168\u90E8\u62A5\u8868\u3002" }

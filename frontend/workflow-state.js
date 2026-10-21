@@ -22,22 +22,25 @@ export const PetrolWorkflow = (function attachWorkflow(root) {
     if (!payload.supplements?.daily_prices) {
       return { mode: "workflow", currentStep: 3, complete: false, attentionCount: 0, orderOnly };
     }
+    if (!payload.daily_return_review?.confirmed) {
+      return { mode: "workflow", currentStep: 4, complete: false, attentionCount: 0, orderOnly };
+    }
     if (orderOnly) {
       const complete = Boolean(payload.latest_report?.formal_generated && !payload.latest_report.needs_regeneration);
-      return { mode: complete ? "dashboard" : "workflow", currentStep: complete ? 6 : 4, complete, attentionCount: 0, orderOnly: true };
+      return { mode: complete ? "dashboard" : "workflow", currentStep: complete ? 7 : 5, complete, attentionCount: 0, orderOnly: true };
     }
 
     var issues = reconciliationIssues(payload);
     if (issues.length && payload.business_day_status !== "confirmed") {
-      return { mode: "workflow", currentStep: 4, complete: false, attentionCount: issues.length };
+      return { mode: "workflow", currentStep: 5, complete: false, attentionCount: issues.length };
     }
     if (payload.business_day_status !== "confirmed") {
-      return { mode: "workflow", currentStep: 4, complete: false, attentionCount: 0 };
+      return { mode: "workflow", currentStep: 5, complete: false, attentionCount: 0 };
     }
     if (!payload.latest_report || !payload.latest_report.formal_generated || payload.latest_report.needs_regeneration) {
-      return { mode: "workflow", currentStep: 6, complete: false, attentionCount: issues.length };
+      return { mode: "workflow", currentStep: 7, complete: false, attentionCount: issues.length };
     }
-    return { mode: "dashboard", currentStep: 6, complete: true, attentionCount: issues.length };
+    return { mode: "dashboard", currentStep: 7, complete: true, attentionCount: issues.length };
   }
 
   return {

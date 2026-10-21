@@ -85,6 +85,27 @@ def save_daily_prices(business_date: str, request: DailyPriceRequest) -> dict:
         request.apply, request.reason))
 
 
+class DailyReturnRequest(BaseModel):
+    value: dict
+    expected_revision: int
+    financial_revision: int
+    source_bindings: dict
+    reason: str
+
+
+@router.get('/api/business-days/{business_date}/daily-returns')
+def get_daily_returns(business_date: str) -> dict:
+    from ..daily_return_service import DailyReturnService
+    return _financial_read(lambda: DailyReturnService().view(active_station(), business_date))
+
+
+@router.put('/api/business-days/{business_date}/daily-returns')
+def save_daily_returns(business_date: str, request: DailyReturnRequest) -> dict:
+    from ..daily_return_service import DailyReturnService
+    return _financial_write(lambda: DailyReturnService().save(active_station(require_explicit=True), business_date,
+        request.value, request.expected_revision, request.financial_revision, request.source_bindings, request.reason))
+
+
 def _financial_write(operation):
     try:
         if not requested_station():

@@ -76,6 +76,12 @@ def canonical_facts(data):
             if len(result[field])>4000:raise FinancialValidationError('收款表备注最多4000字。')
     if 'return_oil_amount' in data:
         result['return_oil_amount']=decimal_text(data.get('return_oil_amount'),'凭证回罐金额',optional=True)
+    for return_field in ('return_oil_totals', 'return_review_suggestions'):
+        if return_field not in data: continue
+        values = data[return_field]
+        if not isinstance(values, dict) or any(o not in ('92#', '95#', '0#') for o in values):
+            raise FinancialValidationError('按油品回罐记录格式不正确。')
+        result[return_field] = {o: decimal_text(v, '已确认回罐升数', optional=False) for o,v in values.items()}
     result['discount_amount'] = decimal_text(data.get('discount_amount'), '明确优惠金额', optional=True)
     if 'recharge_bonus_total' in data:
         result['recharge_bonus_total'] = decimal_text(data.get('recharge_bonus_total'), '当日充值返利', optional=True)
@@ -132,6 +138,14 @@ def _calculate(facts, refunds, channels, order_count):
     volume_by_oil = {}
     gross_by_oil = {}
     return_by_oil = {}
+    if 'return_oil_totals' in data:
+        # Aggregate physical meters without inventing a per-gun return mapping.
+        grouped = {}
+        for row in pumps:
+            grouped.setdefault(row['oil'], []).append(row.get('gross_liters'))
+        pumps = [dict(oil=oil,
+            gross_liters=str(sum(Decimal(v) for v in values)) if all(v is not None for v in values) else None,
+            returned_liters=data['return_oil_totals'].get(oil)) for oil, values in grouped.items()]
     for row in pumps:
         oil = row['oil']
         if row.get('gross_liters') is None or row.get('returned_liters') is None:

@@ -1,5 +1,6 @@
 """Daily prices share supplement revisions and financial-fact transactions."""
 from copy import deepcopy
+from decimal import Decimal
 import json
 
 from .database import connect, begin_read, borrow_transaction
@@ -12,6 +13,7 @@ from .manual_supplement_query_service import ManualSupplementWriteService
 from .report_import_reference import imported_reference
 from .revision_service import RevisionConflictError
 from .daily_prices import allocate_prices, canonical_prices
+from .daily_returns import shift_reference, supplement, apply_returns
 
 
 class DailyPriceService:
@@ -33,11 +35,16 @@ class DailyPriceService:
                 ORDER BY d.business_date DESC LIMIT 1""", (station, day)).fetchone()
             orders = repo.fuel_orders(day_id)
             result = allocate_prices(orders, config if config is not None else saved or {'oils': []})
+            returns = supplement(repo, day_id, 'daily_returns')
+            if returns:
+                result['price_tiers'] = apply_returns(result['price_tiers'], config if config is not None else saved or {'oils': []}, returns)
             facts = repo.facts(day_id)
+            originals = shift_reference(repo, day_id)
             from .analytics import normalize_oil_name
             from .order_status import is_effective_fuel_payload
             return {'station_name': station, 'business_date': day, 'config': saved,
-                'required_oils': sorted({normalize_oil_name(o.get('油号')) for o in orders if is_effective_fuel_payload(o)}),
+                'original_prices': originals,
+                'required_oils': sorted({normalize_oil_name(o.get('油号')) for o in orders if is_effective_fuel_payload(o)} | {oil for oil,item in originals.items() if item['gross_liters'] is not None and Decimal(item['gross_liters']) > 0}),
                 'revision': revision[0] if revision else 0, 'financial_revision': facts['revision'],
                 'has_saved_tiers': bool((facts['data'] or {}).get('price_tiers')),
                 'source_bindings': repo.source_bindings(day_id),
@@ -64,6 +71,10 @@ class DailyPriceService:
             if result['issues']:
                 first = result['issues'][0]
                 raise ValueError(f"有{len(result['issues'])}笔订单待核对：{first['oil']}／{first['order_no']}：{first['message']}")
+            returns = supplement(repo, day_id, 'daily_returns')
+            if returns:
+                # Validate before committing even when retaining existing tiers.
+                result['price_tiers'] = apply_returns(result['price_tiers'], config, returns)
             ManualSupplementWriteService(connection_factory=lambda: borrow_transaction(connection), require_active_station=True).save(
                 day, 'daily_prices', config, station_name=station, reason=reason, recorded_by='',
                 expected_revision=expected_revision)
@@ -75,7 +86,17 @@ class DailyPriceService:
                 # They no longer share row identities with freshly allocated tiers.
                 for pump in data.get('pumps', []):
                     pump.pop('report_row_id', None)
+                # Carry legacy per-tier inputs into the new review step before replacing tiers.
+                suggestions = dict(data.get('return_review_suggestions') or {})
+                for oil in {r['oil'] for r in data['price_tiers']}:
+                    values = [r.get('report_returned_liters') for r in data['price_tiers'] if r['oil'] == oil and r.get('report_returned_liters') is not None]
+                    if values: suggestions[oil] = str(sum(Decimal(v) for v in values))
+                if suggestions: data['return_review_suggestions'] = suggestions
                 data['price_tiers'] = result['price_tiers']
+                returns = supplement(repo, day_id, 'daily_returns')
+                if returns:
+                    data['price_tiers'] = apply_returns(data['price_tiers'], config, returns)
+                    data['return_oil_totals'] = {r['oil']: r['liters'] for r in returns['rows']}
                 data['confirmed'] = False
                 data['source'] = '今日优惠价与已支付订单自动分档；原走字、回罐和收款资料保留待核对'
                 FinancialFactService(lambda: borrow_transaction(connection)).save(

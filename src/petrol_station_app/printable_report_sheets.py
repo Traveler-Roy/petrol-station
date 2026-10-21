@@ -199,7 +199,7 @@ def write_main_sheets(document, identifier, model, workbook, shift_input):
                     from .confirmed_report_models import numeric
                     returned = numeric(tier.get('report_returned_liters'))
                     net = numeric(tier.get('net_liters'))
-                    put(ws,f'C{row}',bound(data,'price_tiers','report_returned_liters',index=index))
+                    put(ws,f'C{row}',cell(tier.get('report_returned_liters'), format='volume', source='按油品确认回罐，统一归入原价档；在今日工作回罐核对步骤修改') if 'return_oil_totals' in data else bound(data,'price_tiers','report_returned_liters',index=index))
                     put(ws,f'B{row}',cell(str(net+returned) if net is not None and returned is not None else None,
                         format='volume',source='订单价档净量＋本档补录回罐；原始油枪走字另行核对'))
             for col,key in (('E','cash'),('F','member'),('G','bank'),('H','third_party')):
@@ -231,7 +231,8 @@ def write_main_sheets(document, identifier, model, workbook, shift_input):
         unlinked=[(i,r) for i,r in enumerate(pumps) if not r.get('report_row_id')]
         if unlinked and page==0:
             for offset,(index,pump) in enumerate(unlinked,layout['signature_row']+3):
-                for col,field in (('A','oil'),('B','gross_liters'),('C','returned_liters')):put(ws,f'{col}{offset}',bound(data,'pumps',field,index=index))
+                for col,field in (('A','oil'),('B','gross_liters'),('C','returned_liters')):
+                    put(ws,f'{col}{offset}',cell(pump.get(field), format='volume', source='原有逐枪回罐记录，仅保留供核对；当前回罐以今日工作回罐核对步骤为准') if col == 'C' and 'return_oil_totals' in data else bound(data,'pumps',field,index=index))
                 ws._report_rows[offset]={'group':'pumps','index':index,'label':'原有走字记录'}
             ws.print_area=f"A1:M{layout['signature_row']+2+len(unlinked)}"
     return sheets
