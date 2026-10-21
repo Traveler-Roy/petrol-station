@@ -14,6 +14,14 @@ def apply_preview_edits(shift_input, edits):
             result['cash_actual']=decimal_text(None if value is None else str(value),'交班表现金',optional=True)
             result.setdefault('return_oil_supplement',{})['cash_actual']=result['cash_actual']
             continue
+        if key.startswith('signature.'):
+            from .manual_supplement_service import SupplementValidationError, _canonicalize_report_signatures_data
+            field=key.split('.',1)[1]
+            try:
+                result[field]=_canonicalize_report_signatures_data({field:value})[field]
+            except SupplementValidationError as exc:
+                raise FinancialValidationError(str(exc)) from exc
+            continue
         parts=key.split('.')
         if len(parts)!=3 or parts[0] not in ('gun','tank'):continue
         group,index,field=parts

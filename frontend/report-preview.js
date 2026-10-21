@@ -16,6 +16,11 @@ function currentStationName() {
   return PetrolAppBridge?.getStationName?.() || "";
 }
 
+const SIGNATURE_LABELS = {
+  handover_leader: '交班班长', takeover_leader: '接班班长',
+  cashier: '收银员', bookkeeper: '记账员',
+};
+
 function isEditorMountActive(mountId) {
   const mount = document.getElementById(mountId);
   if (!mount?.isConnected) return false;
@@ -348,6 +353,8 @@ export const PreviewWorkbench = {
     const returnOilRows = ref([{ oil: "92#", liters: "" }, { oil: "95#", liters: "" }, { oil: "0#", liters: "" }]);
     const shiftCashInput = ref("");
     const handoverPerson = ref("");
+    const signatureValues = ref({});
+    let signatureBaseline = {};
     const classifiedImbalanceNote = ref("");
     const classifiedNote = ref("");
     const classifiedRevisionReason = ref("");
@@ -608,7 +615,7 @@ export const PreviewWorkbench = {
       try {
         const next = await PetrolStationAPI.request(`/api/business-days/${encodeURIComponent(scope.date)}/report-draft-preview`, {
           method:'POST', stationName:scope.station, headers:{'Content-Type':'application/json'},
-          body:JSON.stringify({data:editor.document, expected_revision:editor.revision, reason:editor.reason, report_edits:{...Object.fromEntries(changes.value.map(c=>[c.key,findCell(c.key)?.cell.value])),...(changes.value.some(c=>c.key.startsWith('tank.'))?{tank_rows:tankRows.value}:{})}}),
+          body:JSON.stringify({data:editor.document, expected_revision:editor.revision, reason:editor.reason, report_edits:{...Object.fromEntries(changes.value.map(c=>[c.key,c.key.startsWith('signature.')?signatureValues.value[c.key.slice('signature.'.length)]:findCell(c.key)?.cell.value])),...(changes.value.some(c=>c.key.startsWith('tank.'))?{tank_rows:tankRows.value}:{})}}),
         });
         if (sequence !== factPreviewSequence || !isCurrentSaveContext(scope) || document !== JSON.stringify(editor.document) || busy.value) return;
         // Only replace financial blocks; independent gun/tank/manual drafts survive.
@@ -649,6 +656,12 @@ export const PreviewWorkbench = {
         let focused=await reportSheet.value?.focusTarget(missing);
         if(!focused && group==='price_tiers')focused=await reportSheet.value?.focusTarget((t,c)=>t.group==='pumps' && ['gross_liters','returned_liters'].includes(t.field) && (!item.oil || financialEditor.value?.document?.pumps?.[t.index]?.oil===item.oil) && (c?.value==null || c.value===''));
         if(!focused)focused=await reportSheet.value?.focusTarget(matches);
+        if(!focused && group==='pumps') {
+          const panel=financialEditor.value?.$el?.querySelector('.legacy-pump-review');
+          const index=item.row ?? financialEditor.value?.unlinkedPumps?.find(entry=>!item.oil||entry.row.oil===item.oil)?.index;
+          const input=panel?.querySelector(`[data-pump-index="${index}"]`) || panel?.querySelector('[data-pump-field="gross_liters"]');
+          if(input){panel.open=true;await nextTick();input.scrollIntoView({block:'center'});input.focus({preventScroll:true});focused=true;}
+        }
         if(!focused) {const button=reportSheet.value?.$el.querySelector('.sheet-row-controls button');button?.scrollIntoView({block:'center'});button?.focus();}
       } else { financialEditor.value?.$el?.querySelector('.report-confirmation')?.scrollIntoView({block:'center'}); financialEditor.value?.$el?.querySelector('.report-confirmation input')?.focus(); }
     }
@@ -1465,6 +1478,18 @@ export const PreviewWorkbench = {
       }
       return null;
     }
+    function signatureCell(field, source = payload.value) {
+      for (const sheet of source?.printable_sheets?.handover || []) {
+        for (const row of sheet.rows || []) {
+          const cell = row.cells.find(item=>item.descriptor?.fact_target?.field===`signature.${field}`);
+          if (cell) return cell;
+        }
+      }
+      return null;
+    }
+    function readSignatureValues(source) {
+      return Object.fromEntries(Object.keys(SIGNATURE_LABELS).map(field=>[field,String(signatureCell(field,source)?.descriptor?.value??'')]));
+    }
     async function changeSheetTankRow(action,remove){
       let added=null;
       if(remove){
@@ -1485,6 +1510,27 @@ export const PreviewWorkbench = {
     function applySheetLegacy(key,raw) {
       key=sheetLegacyKey(key);
       if(!key)return false;
+      if(key.startsWith('signature.')) {
+        const field=key.slice('signature.'.length);
+        if(!Object.prototype.hasOwnProperty.call(SIGNATURE_LABELS,field)||readOnly.value||busy.value)return false;
+        const value=String(raw??'').trim();
+        if(value.length>50||/[\x00-\x1f\x7f]/.test(value)){
+          if(financialEditor.value)financialEditor.value.error='签字姓名不得超过50字，且不能包含换行或控制字符。';
+          return false;
+        }
+        if(value===signatureValues.value[field])return true;
+        signatureValues.value={...signatureValues.value,[field]:value};
+        const index=changes.value.findIndex(change=>change.key===key);
+        if(value===String(signatureBaseline[field]??'')){
+          if(index>=0)changes.value.splice(index,1);
+        }else{
+          const entry={key,label:SIGNATURE_LABELS[field],before:signatureBaseline[field]||'未填写',after:value||'已清空'};
+          if(index>=0)changes.value.splice(index,1,entry);
+          else changes.value.unshift(entry);
+        }
+        if(financialEditor.value)financialEditor.value.error='';
+        scheduleFactPreview();return true;
+      }
       const found=findCell(key);
       if(!found?.cell.editable || readOnly.value || busy.value)return false;
       const descriptor=found.cell;const value=descriptor.format==='text'?String(raw).trim():raw===''?'':parseAmount(raw,descriptor.allow_negative);
@@ -1495,6 +1541,15 @@ export const PreviewWorkbench = {
       recomputeDerived();scheduleFactPreview();return true;
     }
     function restoreChange(key) {
+      if(key.startsWith('signature.')) {
+        const field=key.slice('signature.'.length),value=signatureBaseline[field]||'';
+        signatureValues.value={...signatureValues.value,[field]:value};
+        const index=changes.value.findIndex(item=>item.key===key);
+        if(index>=0)changes.value.splice(index,1);
+        const cell=signatureCell(field);
+        if(cell){cell.descriptor.value=value||null;cell.value=cell.display=`${cell.descriptor.display_prefix||''}${value}`;}
+        scheduleFactPreview();return;
+      }
       if (["classified.structure", "tank.structure"].includes(key)) {
         const prefix = key.split(".")[0];
         stopGrids();
@@ -1518,11 +1573,11 @@ export const PreviewWorkbench = {
     function captureUndoFrame() {
       return JSON.parse(JSON.stringify({payload:payload.value, changes:changes.value, forms:JSON.parse(formSnapshot()),
         nonOil:nonOilAmounts.value, priceReason:priceDetailReason.value, pricePerson:priceDetailRecordedBy.value,
-        facts:financialEditor.value?.document, factReason:financialEditor.value?.reason}));
+        signatures:signatureValues.value,facts:financialEditor.value?.document, factReason:financialEditor.value?.reason}));
     }
     watch(() => JSON.stringify({changes:changes.value, forms:formSnapshot(), nonOil:nonOilAmounts.value,
       priceReason:priceDetailReason.value, pricePerson:priceDetailRecordedBy.value,
-      facts:financialEditor.value?.document, factReason:financialEditor.value?.reason}), () => {
+      signatures:signatureValues.value,facts:financialEditor.value?.document, factReason:financialEditor.value?.reason}), () => {
       if (restoringUndo || !payload.value) return;
       if (busy.value || loading.value || !hasUnsaved.value) { undoFrames=[]; lastUndoFrame=captureUndoFrame(); return; }
       if (lastUndoFrame) { undoFrames.push(lastUndoFrame); if (undoFrames.length>50) undoFrames.shift(); }
@@ -1537,6 +1592,7 @@ export const PreviewWorkbench = {
       if (undoFrames.length) {
         const frame=undoFrames.pop(); restoringUndo=true;
         stopGrids(); payload.value=frame.payload; model.value=frame.payload.payment; changes.value=frame.changes;
+        signatureValues.value=frame.signatures||{...signatureBaseline};
         const f=frame.forms; returnOilRows.value=f.returnOil; shiftCashInput.value=f.cash; handoverPerson.value=f.person;
         priceRows.value=f.price; classifiedImbalanceNote.value=f.classifiedImbalanceNote; classifiedNote.value=f.classifiedNote; classifiedRevisionReason.value=f.classifiedRevisionReason;
         nonOilAmounts.value=frame.nonOil; priceDetailReason.value=frame.priceReason; priceDetailRecordedBy.value=frame.pricePerson;
@@ -1561,6 +1617,7 @@ export const PreviewWorkbench = {
       if (hasNonOilDraft.value && nonOilFormBaseline.value) nonOilAmounts.value = JSON.parse(nonOilFormBaseline.value);
       if (baselinePayload) {
         stopGrids(); payload.value=JSON.parse(JSON.stringify(baselinePayload));model.value=payload.value.payment;changes.value=[];
+        signatureValues.value={...signatureBaseline};
         recomputeDerived();await nextTick();renderBlocks();return;
       }
       [...changes.value].reverse().forEach((change) => restoreChange(change.key));
@@ -1679,6 +1736,12 @@ export const PreviewWorkbench = {
           if (cash === undefined) throw new Error("交班表现金金额无效，请重新输入。");
           const existing = payload.value?.supplements?.return_oil?.data || {};
           await putJson(`/api/business-days/${date}/supplements/return_oil`, { ...existing, cash_actual: cash });
+        }
+        const signatureKeys=[...changedKeys].filter(key=>key.startsWith('signature.'));
+        if(signatureKeys.length){
+          const data={...(payload.value?.supplements?.report_signatures?.data||{})};
+          for(const key of signatureKeys)data[key.slice('signature.'.length)]=signatureValues.value[key.slice('signature.'.length)];
+          await putJson(`/api/business-days/${date}/supplements/report_signatures`,data);
         }
         if (changes.value.some((item) => item.key.startsWith("tank.") || item.key.startsWith("gun."))) {
           const gunBlock = payload.value?.handover?.gun_block;
@@ -2694,6 +2757,8 @@ export const PreviewWorkbench = {
           : (reportSections[0]?.key || "summary");
         baselineValues.clear();
         baselinePayload = JSON.parse(JSON.stringify(nextPayload));
+        signatureValues.value=readSignatureValues(nextPayload);
+        signatureBaseline={...signatureValues.value};
         // Reconnect the customer-facing cells to the same editable descriptors
         // as the detailed split table after JSON transport breaks object sharing.
         if (nextPayload.payment?.customer_block) recomputePaymentModel();
@@ -2774,6 +2839,8 @@ export const PreviewWorkbench = {
       returnOilRows.value = [{ oil: "92#", liters: "" }, { oil: "95#", liters: "" }, { oil: "0#", liters: "" }];
       shiftCashInput.value = "";
       handoverPerson.value = "";
+      signatureValues.value = {};
+      signatureBaseline = {};
       classifiedImbalanceNote.value = "";
       classifiedNote.value = "";
       classifiedRevisionReason.value = "";

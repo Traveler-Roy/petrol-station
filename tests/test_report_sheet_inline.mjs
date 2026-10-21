@@ -37,7 +37,7 @@ test('unchanged empty cells do not create phantom drafts and saving/read-only lo
 test('invalid cell retains its buffer and identifies the cell; cancelling restores an editable workspace',()=>{
  const saved={fuel_sales:'787'};
  const cell={address:'D4',value:'787',display:'787.00',descriptor:{value:'787',fact_target:{group:'settlements',channel_id:'cash',field:'fuel_sales'}}};
- const sheet={...ReportSheet.methods,editing:{sheet:'班结收款明细',cell,value:'1,500.00'},error:'',editor:{error:'金额格式不正确',applyCell:()=>false,document:saved}};
+ const sheet={...ReportSheet.methods,get draftDirty(){return ReportSheet.computed.draftDirty.call(this);},editing:{sheet:'班结收款明细',cell,value:'1,500.00'},error:'',editor:{error:'金额格式不正确',applyCell:()=>false,document:saved}};
  assert.equal(sheet.commit(),false);
  assert.equal(sheet.editing.value,'1,500.00');assert.equal(cell.value,'787');assert.equal(saved.fuel_sales,'787');
  assert.match(sheet.error,/班结收款明细 D4/);
@@ -64,7 +64,7 @@ test('red edit markers compare saved facts by channel/row identity and clear on 
 
 test('opening an editor is clean; changed and invalid buffers remain unsaved until restored or cancelled',()=>{
  const cell={descriptor:{value:'20'}};
- const state={editing:null};const dirty=()=>ReportSheet.computed.draftDirty.call(state);
+ const state={editing:null,sameValue:ReportSheet.methods.sameValue};const dirty=()=>ReportSheet.computed.draftDirty.call(state);
  assert.equal(dirty(),false);
  state.editing={cell,value:'20'};assert.equal(dirty(),false);
  state.editing.value='21';assert.equal(dirty(),true);

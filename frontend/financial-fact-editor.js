@@ -30,6 +30,7 @@ export const FinancialFactEditor = {
     datePermissions() { return effectivePermissions(this.permissions); },
     readOnly() { return dateReadOnly(this.permissions); },
     availableChannels() { return this.channels.filter(row => row.active || this.document.settlements.some(item => item.channel_id === row.channel_id)); },
+    unlinkedPumps() { return (this.document.pumps || []).map((row,index) => ({row,index})).filter(item => !item.row.report_row_id); },
   },
   watch: {
     businessDate() { this.reset(); }, stationName() { this.reset(); },

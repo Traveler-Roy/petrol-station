@@ -65,6 +65,27 @@ def test_return_oil_supplement_is_saved_by_oil_rows(monkeypatch, tmp_path):
     assert restored["return_oil"]["recorded_by"] == "站长"
 
 
+def test_report_signatures_save_trimmed_names_and_explicit_blank(monkeypatch, tmp_path):
+    monkeypatch.setattr(paths, "runtime_dir", lambda: Path(tmp_path) / "runtime")
+    saved = ManualSupplementService().save(
+        DEFAULT_STATION, "2026-06-25", "report_signatures",
+        {"handover_leader": "  张三  ", "bookkeeper": ""},
+        recorded_by="报表录入", reason="核对签字栏",
+    )["supplement"]
+    assert saved["data"] == {"handover_leader": "张三", "bookkeeper": ""}
+    restored = ManualSupplementQueryService().supplements_for_business_day(DEFAULT_STATION, "2026-06-25")
+    assert restored["report_signatures"]["data"] == saved["data"]
+
+
+@pytest.mark.parametrize("invalid", [
+    {"unknown": "张三"}, {"cashier": 123}, {"cashier": "a" * 51},
+    {"cashier": "张三\n李四"}, {},
+])
+def test_report_signatures_reject_invalid_names(invalid):
+    with pytest.raises(SupplementValidationError, match="报表签字人员"):
+        ManualSupplementService().save(DEFAULT_STATION, "2026-06-25", "report_signatures", invalid)
+
+
 def test_classified_sales_walk_volume_is_primary_manual_input(monkeypatch, tmp_path):
     monkeypatch.setattr(paths, "runtime_dir", lambda: Path(tmp_path) / "runtime")
 

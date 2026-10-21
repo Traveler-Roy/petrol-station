@@ -202,6 +202,12 @@ def assemble_report_input(
         shift_input["handover_leader"] = str(return_oil_data["handover_person"]).strip()
     if not shift_input.get("bookkeeper") and return_oil_record.get("recorded_by"):
         shift_input["bookkeeper"] = str(return_oil_record["recorded_by"]).strip()
+    # Report-only names override workflow actors and inferred defaults.  A
+    # deliberately empty name is meaningful: leave the printable slot blank.
+    signature_data = (supplements.get("report_signatures") or {}).get("data") or {}
+    for field in ("handover_leader", "takeover_leader", "cashier", "bookkeeper"):
+        if field in signature_data:
+            shift_input[field] = signature_data[field]
     # 交班表现金只能来自人工补录或已保存交接班，不能用班报现金销售合计代替。
     if shift_input.get("cash_actual") in (None, "") and saved_shift and saved_shift.get("cash_actual") is not None:
         shift_input["cash_actual"] = saved_shift["cash_actual"]

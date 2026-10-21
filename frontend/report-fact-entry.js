@@ -1,6 +1,13 @@
 // The report editor and historical import form share FinancialFactEditor's
 // document, save/CAS, permissions, audit reasons and navigation guard.
 export const reportFactMethods = {
+  commitHistoricalPump(target, event) {
+    const input = event.target;
+    const previous = String(this.document.pumps?.[target.index]?.[target.field] ?? '');
+    if (input.value === previous) return;
+    if (!this.applyCell(target, input.value)) input.value = previous;
+    else input.value = String(this.document.pumps?.[target.index]?.[target.field] ?? '');
+  },
   applyCell(target, value) {
     if (this.actionBusy || this.externalBusy || this.readOnly || !this.baseline) return false;
     const {group, field} = target;
@@ -97,6 +104,13 @@ export const reportEntryFields = {
 export const reportFactTemplate = `<section v-if="reportInline" class="report-fact-entry" aria-label="表内补录与确认">
   <p class="preview-cell-legend">黄色格点击修订；油品应收、合计、差额由系统计算；充值和非油品应收可修订。空白保留未填状态，0表示实际为零；参考资料须人工核对。撤销只影响本次未保存修改。</p>
   <p v-if="error" role="alert">{{ error }}</p><p v-if="notice" role="status">{{ notice }}</p>
+  <details v-if="activeReport==='handover' && unlinkedPumps.length" class="legacy-pump-review">
+    <summary>历史泵码记录（{{ unlinkedPumps.length }} 条，仅供核对）</summary>
+    <p>这些旧记录没有对应价档行，已从正式交接班表移出。原记录继续保留，可在此核对、修订并保存。{{ document.return_oil_totals ? '回罐以今日工作核对结果为准。' : '原回罐记录可在此修订。' }}</p>
+    <div class="legacy-pump-review-scroll"><table><thead><tr><th>油品</th><th>原走字/L</th><th>原回罐/L</th></tr></thead><tbody>
+      <tr v-for="item in unlinkedPumps" :key="item.index"><td><input :value="item.row.oil" :data-pump-index="item.index" data-pump-field="oil" :aria-label="'第'+(item.index+1)+'条历史油品'" :disabled="actionBusy || externalBusy || readOnly || !baseline" @change="commitHistoricalPump({group:'pumps',index:item.index,field:'oil'},$event)" /></td><td><input :value="item.row.gross_liters" inputmode="decimal" :data-pump-index="item.index" data-pump-field="gross_liters" :aria-label="item.row.oil+'历史走字'" :disabled="actionBusy || externalBusy || readOnly || !baseline" @change="commitHistoricalPump({group:'pumps',index:item.index,field:'gross_liters'},$event)" /></td><td><span v-if="document.return_oil_totals">{{ item.row.returned_liters || '—' }}</span><input v-else :value="item.row.returned_liters" inputmode="decimal" :data-pump-index="item.index" data-pump-field="returned_liters" :aria-label="item.row.oil+'历史回罐'" :disabled="actionBusy || externalBusy || readOnly || !baseline" @change="commitHistoricalPump({group:'pumps',index:item.index,field:'returned_liters'},$event)" /></td></tr>
+    </tbody></table></div>
+  </details>
   <fieldset :disabled="actionBusy || externalBusy || readOnly || !baseline" class="report-confirmation">
     <label>资料来源<input v-model="document.source" placeholder="班报、挂牌记录、收款凭证" maxlength="500" /></label>
 

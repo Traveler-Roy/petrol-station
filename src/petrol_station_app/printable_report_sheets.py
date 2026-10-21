@@ -166,6 +166,23 @@ def write_main_sheets(document, identifier, model, workbook, shift_input):
     for page,ws in enumerate(sheets):
         ws._report_cells={};ws._report_rows={}
         ws._report_reference = view.get('preview_reference', False)
+        # Screen sections follow today's row counts. The exported workbook is
+        # still the single, uninterrupted customer worksheet.
+        ws._report_screen_sections=[
+            dict(key='guns',label='油枪走字',start=1,end=layout['price_header_row']-1,columns=10),
+            dict(key='prices',label='价档明细',start=layout['price_header_row'],end=layout['total_row'],columns=13),
+            dict(key='tanks',label='油罐与签字',start=layout['tank_header_row'],end=None,columns=10),
+        ]
+        # Keep each name editable without changing the signed handover actors.
+        # The worksheet retains the customer's "角色：姓名" display, while the
+        # browser edits only the name portion through a report supplement.
+        for col,label,field in ((1,'交班班长：','handover_leader'),(4,'接班班长：','takeover_leader'),
+                                (7,'收银员：','cashier'),(9,'记账员：','bookkeeper')):
+            coordinate=f"{get_column_letter(col)}{layout['signature_row']}"
+            ws._report_cells[coordinate]=cell(str(shift_input.get(field) or ''),format='text',
+                source='报表签字人员；不更改交接班流程人员身份',editable=True,
+                key=f'signature.{field}',fact_target={'group':'legacy','field':f'signature.{field}'},
+                display_prefix=label,max_length=50,pending=False)
         ws.merge_cells('A2:H2')
         ws.oddFooter.center.text='第&P/&N页'
         # Bind all readings to the same dynamically sized worksheet.
@@ -227,14 +244,9 @@ def write_main_sheets(document, identifier, model, workbook, shift_input):
             from .confirmed_report_models import total
             vals=[ws[f'{col}{r}'].value for r in range(start,start+len(tiers))]
             put(ws,f"{col}{layout['total_row']}",cell(total(vals),format='money' if col in ('J','K','L','M') else 'volume',source='分类合计；缺项不补零'))
-        # Preserve unlinked previously saved pump inputs, including duplicate oils.
-        unlinked=[(i,r) for i,r in enumerate(pumps) if not r.get('report_row_id')]
-        if unlinked and page==0:
-            for offset,(index,pump) in enumerate(unlinked,layout['signature_row']+3):
-                for col,field in (('A','oil'),('B','gross_liters'),('C','returned_liters')):
-                    put(ws,f'{col}{offset}',cell(pump.get(field), format='volume', source='原有逐枪回罐记录，仅保留供核对；当前回罐以今日工作回罐核对步骤为准') if col == 'C' and 'return_oil_totals' in data else bound(data,'pumps',field,index=index))
-                ws._report_rows[offset]={'group':'pumps','index':index,'label':'原有走字记录'}
-            ws.print_area=f"A1:M{layout['signature_row']+2+len(unlinked)}"
+        # Unlinked pump facts remain in the financial document for audit; they
+        # are not a fourth, repeated table below the customer's signature row.
+        ws.print_area=f"A1:M{layout['signature_row']}"
     return sheets
 
 
@@ -281,6 +293,6 @@ def serialize(ws):
                 line=border.style if border.style in ('dashed','dotted','double') else 'solid'
                 color='#'+border.color.rgb[-6:] if border.color and border.color.type=='rgb' else '#000'
                 style['border'+side.title()]=f'{weight} {line} {color}' if border.style else 'none'
-            cells.append(dict(address=c.coordinate,value=value,display=display,rowspan=span[0],colspan=span[1],descriptor=descriptor,style=style))
+            cells.append(dict(address=c.coordinate,column=x,value=value,display=display,rowspan=span[0],colspan=span[1],descriptor=descriptor,style=style))
         rows.append(dict(number=y,height=getattr(ws,'_report_screen_heights',{}).get(y,ws.row_dimensions[y].height or 22),cells=cells,action=getattr(ws,'_report_rows',{}).get(y)))
-    return dict(name=ws.title,editing_only=getattr(ws,'_report_editing_only',False),rows=rows,widths=[ws.column_dimensions[get_column_letter(i)].width or 13 for i in range(1,width+1)],print_area=str(ws.print_area),orientation=ws.page_setup.orientation,fit_height=ws.page_setup.fitToHeight)
+    return dict(name=ws.title,editing_only=getattr(ws,'_report_editing_only',False),rows=rows,widths=[ws.column_dimensions[get_column_letter(i)].width or 13 for i in range(1,width+1)],print_area=str(ws.print_area),orientation=ws.page_setup.orientation,fit_height=ws.page_setup.fitToHeight,screen_sections=getattr(ws,'_report_screen_sections',None))

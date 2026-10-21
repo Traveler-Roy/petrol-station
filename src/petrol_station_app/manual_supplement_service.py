@@ -46,6 +46,7 @@ _PAYMENT_REVIEW_FIELDS = (
 _NON_OIL_CHANNELS = ("现金", "富友", "易宝", "会员卡", "电汇")
 _SUPPLEMENT_OILS = {"92#", "95#", "0#"}
 _CLASSIFIED_SALES_FIELDS = ("cash", "ic_card", "bank_card", "third_party", "other")
+_REPORT_SIGNATURE_FIELDS = ("handover_leader", "takeover_leader", "cashier", "bookkeeper")
 SUPPLEMENT_CATEGORIES = frozenset(
     {
         "non_oil",
@@ -54,6 +55,7 @@ SUPPLEMENT_CATEGORIES = frozenset(
         "payment_review",
         "return_oil",
         "classified_sales",
+        "report_signatures",
     }
 )
 
@@ -186,6 +188,20 @@ def _canonicalize_return_oil_data(data: Any) -> dict[str, Any]:
         normalized["cash_actual"] = _require_finite_number(
             data.get("cash_actual"), "交班现金", minimum=0
         )
+    return normalized
+
+
+def _canonicalize_report_signatures_data(data: Any) -> dict[str, str]:
+    if not isinstance(data, dict) or not data or any(field not in _REPORT_SIGNATURE_FIELDS for field in data):
+        raise _error("报表签字人员格式不正确。")
+    normalized: dict[str, str] = {}
+    for field, value in data.items():
+        if not isinstance(value, str):
+            raise _error("报表签字人员姓名需为文字。")
+        name = value.strip()
+        if len(name) > 50 or any(ord(character) < 32 or ord(character) == 127 for character in name):
+            raise _error("报表签字人员姓名最多50字，不能包含换行或控制字符。")
+        normalized[field] = name
     return normalized
 
 
@@ -413,6 +429,8 @@ class ManualSupplementService:
             normalized = _canonicalize_classified_sales_data(data)
         elif category == "return_oil":
             normalized = _canonicalize_return_oil_data(data)
+        elif category == "report_signatures":
+            normalized = _canonicalize_report_signatures_data(data)
         elif category == "price_detail":
             normalized = _canonicalize_price_detail_data(data)
             workbook = OrderRecordQueryService().load_business_day_workbook(

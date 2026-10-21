@@ -58,6 +58,58 @@ def test_saved_physical_readings_without_imported_shift_survive_preview_reload(s
     assert Decimal(str(closing['value']))==104
 
 
+def test_report_signature_supplement_edits_preview_and_export_without_rewriting_shift_actors(station):
+    from petrol_station_app.manual_supplement_service import ManualSupplementService
+    from petrol_station_app.shift_workflow_service import ShiftWorkflowService
+    service=ManualSupplementService()
+    ShiftWorkflowService().save_draft('2026-09-30',{'tank_rows':[]},station,0,reason='保留交班草稿')
+    service.save(station,'2026-09-30','return_oil',{'handover_person':'回罐交班人'},recorded_by='回罐记账人',reason='回罐记录')
+    service.save(station,'2026-09-30','report_signatures',
+        {'handover_leader':'','takeover_leader':'接班甲','cashier':'收银乙','bookkeeper':''},
+        recorded_by='报表录入',reason='按交接班表核对签字栏')
+    FinancialFactService().save(station,'2026-09-30',data(),0,'核对')
+    preview=BusinessDayApplicationService().report_preview(station,'2026-09-30')
+    sheet=preview['printable_sheets']['handover'][0]
+    signature_row=sheet['screen_sections'][2]['start']+len([r for r in sheet['rows'] if (r.get('action') or {}).get('group')=='legacy-tank'])+1
+    cells={c['address']:c for row in sheet['rows'] for c in row['cells']}
+    expected={'A':('交班班长：',''),'D':('接班班长：接班甲','接班甲'),
+              'G':('收银员：收银乙','收银乙'),'I':('记账员：','')}
+    for col,(display,name) in expected.items():
+        item=cells[f'{col}{signature_row}']
+        assert item['value']==display
+        assert item['descriptor']['value']==name
+        assert item['descriptor']['display_prefix']==display.split('：')[0]+'：'
+        assert item['descriptor']['fact_target']=={'group':'legacy','field':f'signature.{dict(A="handover_leader",D="takeover_leader",G="cashier",I="bookkeeper")[col]}'}
+    assert sheet['rows'][-1]['number']==signature_row
+    assert sheet['print_area'].endswith(f'$M${signature_row}')
+    assert preview['shift_revision']==1
+    temporary=BusinessDayApplicationService().report_preview(station,'2026-09-30',
+        report_edits={'signature.handover_leader':'临时交班','signature.bookkeeper':'临时记账'})
+    temporary_cells={c['address']:c for row in temporary['printable_sheets']['handover'][0]['rows'] for c in row['cells']}
+    assert temporary_cells[f'A{signature_row}']['value']=='交班班长：临时交班'
+    assert temporary_cells[f'I{signature_row}']['value']=='记账员：临时记账'
+    reloaded=BusinessDayApplicationService().report_preview(station,'2026-09-30')
+    assert next(c['value'] for row in reloaded['printable_sheets']['handover'][0]['rows'] for c in row['cells'] if c['address']==f'A{signature_row}')=='交班班长：'
+    generated=ReportApplicationService().generate(station,'2026-09-30','preview',{},None)
+    report=next(item for item in generated['files'] if item['type']=='shift_handover')
+    book=load_workbook(report['path'],data_only=True)
+    assert [book.active[f'{col}{signature_row}'].value for col in expected]==[item[0] for item in expected.values()]
+    book.close()
+
+
+def test_unlinked_pump_facts_do_not_append_a_second_table_after_signatures(station):
+    facts=data()
+    assert facts['pumps'][0].get('report_row_id') is None
+    FinancialFactService().save(station,'2026-09-30',facts,0,'保留原始走字事实')
+    preview=BusinessDayApplicationService().report_preview(station,'2026-09-30')
+    sheet=preview['printable_sheets']['handover'][0]
+    signature=next(row['number'] for row in sheet['rows'] if any(str(c['value']).startswith('交班班长：') for c in row['cells']))
+    assert sheet['rows'][-1]['number']==signature
+    assert sheet['print_area'].endswith(f'$M${signature}')
+    assert all((row.get('action') or {}).get('group')!='pumps' for row in sheet['rows'])
+    assert FinancialFactService().view(station,'2026-09-30')['data']['pumps']==facts['pumps']
+
+
 def test_same_named_channels_keep_distinct_cells_and_bindings(station):
     service=FinancialFactService()
     for identifier in ('cash','same-name'):
