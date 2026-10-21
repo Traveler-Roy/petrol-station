@@ -36,6 +36,33 @@ def test_failed_browser_open_does_not_leave_permanent_server():
     assert session.should_stop()
 
 
+def test_page_release_is_idempotent_and_old_stream_cannot_release_reconnection():
+    now=[0];session=DesktopSession(clock=lambda:now[0])
+    old=session.connect('tab-a');other=session.connect('tab-b')
+    current=session.connect('tab-a')
+    assert session.clients==2
+    assert not session.connected(old) and session.connected(current)
+    session.disconnect(old)
+    assert session.clients==2
+    session.release_page('tab-a')
+    session.disconnect(current)
+    assert session.clients==1
+    session.disconnect(other)
+    now[0]=4
+    session.release_page('tab-a')  # Late duplicate must not extend shutdown grace.
+    assert not session.should_stop()
+    now[0]=5
+    assert session.should_stop()
+
+
+def test_close_beacon_can_arrive_before_event_stream():
+    session=DesktopSession()
+    session.release_page('closing-page')
+    assert not session.connect('closing-page')
+    assert session.clients==0
+    assert session.connect('new-page')
+
+
 def test_standalone_server_does_not_enable_browser_shutdown():
     with TestClient(app) as client:
         assert client.get("/api/desktop/session").status_code == 204
@@ -47,6 +74,20 @@ def test_foreign_origin_cannot_keep_desktop_alive(monkeypatch):
     with TestClient(app) as client:
         assert client.get("/api/desktop/session", headers={"origin": "http://evil.example"}).status_code == 403
     assert session.clients == 0
+
+
+def test_close_endpoint_releases_only_its_page_and_rejects_foreign_origin(monkeypatch):
+    session=DesktopSession()
+    monkeypatch.setattr(app.state,'desktop_session',session,raising=False)
+    first=session.connect('page-one');session.connect('page-two')
+    with TestClient(app) as client:
+        path='/api/desktop/session/page-one/close'
+        assert client.post(path,headers={'origin':'http://evil.example'}).status_code==403
+        assert session.clients==2
+        assert client.post(path,headers={'origin':'http://testserver'}).status_code==204
+        assert session.clients==1 and not session.connected(first)
+        assert client.post(path).status_code==204
+        assert session.clients==1
 
 
 def test_instance_lock_serializes_launchers_and_recovers_after_crash(tmp_path, monkeypatch):

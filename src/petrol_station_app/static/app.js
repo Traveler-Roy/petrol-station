@@ -26079,12 +26079,22 @@ ${codeFrame}` : message);
   // frontend/desktop-session.js
   function startDesktopSession() {
     let connection;
+    let clientId;
     const connect = () => {
-      if (!connection) connection = new EventSource("/api/desktop/session");
+      if (!connection) {
+        clientId = crypto.randomUUID();
+        connection = new EventSource("/api/desktop/session?client_id=" + clientId);
+      }
     };
     window.addEventListener("pagehide", () => {
       connection == null ? void 0 : connection.close();
       connection = null;
+      if (clientId) {
+        const url = "/api/desktop/session/" + clientId + "/close";
+        if (!navigator.sendBeacon(url)) fetch(url, { method: "POST", keepalive: true }).catch(() => {
+        });
+        clientId = null;
+      }
     });
     window.addEventListener("pageshow", connect);
     connect();
