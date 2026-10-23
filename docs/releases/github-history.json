@@ -1074,5 +1074,24 @@
     "source_bundle_sha256": "0576b908c9f946e78616e7285f4e5462c9a21205973ab9998f044236f56bf224",
     "remote_code_ref_verified": true,
     "installer_build": "not built; test.39 delivery remains unchanged"
+  },
+  "handover_editor_test40": {
+    "version": "3.0.0-r3-test.40",
+    "original_snapshot_commit": "153b8df012fefe90a44d5520a45a7199bf5d8de2",
+    "cloud_commit": "edcc6f18f8034cb46819628be8215371e74ef82f",
+    "source_manifest_sha256": "a6813e685dce43342199fa6bb8d1e4ff2ca3564df691369ba72175aec94b4e16",
+    "source_bundle_sha256": "f66ef8e9acfd8411a0c35111a57803c5d175f801bbdcc96790232b484c018181",
+    "status": "candidate archived; two packaged builds passed isolated Win11 launch/restart/report/browser-close checks; user acceptance pending",
+    "build_ids": {
+      "x64": "win-x64-20261023-153b8df",
+      "win7": "win7-x86-20261023-153b8df"
+    },
+    "installer_sha256": {
+      "x64": "fe719eeb0aa0ed21e3afaa5c54455eb8b4e917a7bf1c543b24a6aadb5c0311ff",
+      "win7": "bbbd43f3f57258a56c3c7260b8c462a36f82f892fbcc1e3ce6f697503617fc77"
+    },
+    "remote_refs_verified": true,
+    "verified_main_at_code_push": "edcc6f18f8034cb46819628be8215371e74ef82f",
+    "verified_tag_target": "edcc6f18f8034cb46819628be8215371e74ef82f"
   }
 }

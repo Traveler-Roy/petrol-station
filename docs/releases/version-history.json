@@ -1793,6 +1793,91 @@
         "verified_main_at_code_push": "1d58b4bc4f2d956729e5c9503faf405e3d3a45ef",
         "verified_tag_target": "1d58b4bc4f2d956729e5c9503faf405e3d3a45ef"
       }
+    },
+    {
+      "version": "3.0.0-r3-test.40",
+      "previous_versions": {
+        "x64": "3.0.0-r3-test.39",
+        "win7": "3.0.0-r3-test.39"
+      },
+      "status": "candidate archived; two packaged builds passed isolated Win11 launch/restart/report/browser-close checks; user acceptance pending",
+      "source_snapshot_commit": "153b8df012fefe90a44d5520a45a7199bf5d8de2",
+      "source_tag": "v3.0.0-r3-test.40",
+      "source_restore_verified": true,
+      "source_manifest_sha256": "a6813e685dce43342199fa6bb8d1e4ff2ca3564df691369ba72175aec94b4e16",
+      "source_bundle": "/home/roy/petrol-station-clean/deliverable/r3-handover-editor-test.40-20261023-153b8df0/source-153b8df0.bundle",
+      "source_bundle_sha256": "f66ef8e9acfd8411a0c35111a57803c5d175f801bbdcc96790232b484c018181",
+      "manifest": "/home/roy/petrol-station-clean/deliverable/r3-handover-editor-test.40-20261023-153b8df0/manifest.json",
+      "database_schema_version": 17,
+      "financial_rule_version": "pump-settlement-v3-paid-orders",
+      "price_tier_rule_version": "daily-fixed-prices-interval-mean-v1",
+      "return_rule_version": "returns-at-original-price-v1",
+      "schema_migrations_added": false,
+      "build_ids": {
+        "x64": "win-x64-20261023-153b8df",
+        "win7": "win7-x86-20261023-153b8df"
+      },
+      "installer_sha256": {
+        "x64": "fe719eeb0aa0ed21e3afaa5c54455eb8b4e917a7bf1c543b24a6aadb5c0311ff",
+        "win7": "bbbd43f3f57258a56c3c7260b8c462a36f82f892fbcc1e3ce6f697503617fc77"
+      },
+      "changes": [
+        "Channel edits retain independent net quantity, gross and return readings, with per-row channel imbalance messages",
+        "Manual and recalculated cells have distinct persistent markers, precise before/after changes and calculation details",
+        "Session undo and redo support saved edits, keyboard shortcuts and clearing redo after new edits",
+        "Draft preview preserves row order and restores authoritative return metadata; automatic traffic defaults avoid false edit markers"
+      ],
+      "verification": {
+        "source": "47 focused Python/Chromium checks and 9 Node checks passed; two isolated existing-data dates retained all 105 tier gross/return/net cells after channel edits",
+        "native": "Win11 host: x64 and x86 each passed two isolated concurrent-launch/browser-close/restart cycles, per-row channel checks, undo/redo across saving and persisted manual/derived markers",
+        "excel": "Eight downloaded workbooks opened with no Excel error cells; corrected channel quantities and calculated amounts verified in both post-edit handover exports",
+        "identity": "PE architecture, embedded BUILD_ID, static resource bytes and source bundle restore verified"
+      },
+      "pending": [
+        "User installation and business acceptance",
+        "Actual Windows 7 SP1 acceptance; x86 tested on Win11 only",
+        "Full regression and physical printing",
+        "Real-installation backup and program/data rollback compatibility not verified; no approved usable rollback target"
+      ],
+      "rollback": {
+        "approved_usable_target": null,
+        "exercised": false,
+        "compatibility": "No schema migration or settlement rule version change from test.39; older program reading the new audit origin flag has not been verified. Back up complete live data and program before any real upgrade or downgrade.",
+        "real_installation_modified": false
+      },
+      "real_installation_modified": false,
+      "desktop_delivered": true,
+      "desktop_delivery": {
+        "files": [
+          {
+            "platform": "x64",
+            "path": "C:\\Users\\Roy\\Desktop\\PetrolStationApp-Setup.exe",
+            "version": "3.0.0-r3-test.40",
+            "source": "\\home\\roy\\petrol-station-clean\\deliverable\\r3-handover-editor-test.40-20261023-153b8df0\\PetrolStationApp-Setup-3.0.0-r3-test.40.exe",
+            "sha256": "fe719eeb0aa0ed21e3afaa5c54455eb8b4e917a7bf1c543b24a6aadb5c0311ff",
+            "previous_sha256": "c3526938f22bfed342543729ee0c9db371da94d934c57edcbab52a68c8993074",
+            "previous_backup": "\\\\wsl.localhost\\Ubuntu-24.04\\home\\roy\\petrol-station-clean\\runtime\\handover-editor-test40-20261023\\desktop-before\\PetrolStationApp-Setup.exe"
+          },
+          {
+            "platform": "win7",
+            "path": "C:\\Users\\Roy\\Desktop\\PetrolStationApp-Win7-Setup.exe",
+            "version": "3.0.0-r3-test.40",
+            "source": "\\home\\roy\\petrol-station-clean\\deliverable\\r3-handover-editor-test.40-20261023-153b8df0\\PetrolStationApp-Win7-Setup-3.0.0-r3-test.40.exe",
+            "sha256": "bbbd43f3f57258a56c3c7260b8c462a36f82f892fbcc1e3ce6f697503617fc77",
+            "previous_sha256": "7de518d820471ad8ce6d7294547dfb994ebdff1bea0f2ddb361b87196ee3975a",
+            "previous_backup": "\\\\wsl.localhost\\Ubuntu-24.04\\home\\roy\\petrol-station-clean\\runtime\\handover-editor-test40-20261023\\desktop-before\\PetrolStationApp-Win7-Setup.exe"
+          }
+        ],
+        "real_installation_modified": false
+      },
+      "cloud": {
+        "original_snapshot_commit": "153b8df012fefe90a44d5520a45a7199bf5d8de2",
+        "cloud_code_commit": "edcc6f18f8034cb46819628be8215371e74ef82f",
+        "tag": "v3.0.0-r3-test.40",
+        "remote_refs_verified": true,
+        "verified_main_at_code_push": "edcc6f18f8034cb46819628be8215371e74ef82f",
+        "verified_tag_target": "edcc6f18f8034cb46819628be8215371e74ef82f"
+      }
     }
   ],
   "installation_records": [
@@ -2000,7 +2085,7 @@
       "reason": "SQLite JSON1 absent; report preview failed; replaced by test.29"
     }
   ],
-  "latest_registered_candidate": "3.0.0-r3-test.39",
+  "latest_registered_candidate": "3.0.0-r3-test.40",
   "usable_baseline_status": "Awaiting user acceptance; no usable baseline declared",
   "internal_build_checkpoints_payment_layout": {
     "test.21": "98378c1cc7ad64e9653c8715ac08d63854590510; internal archived style check; not delivered or installed",
