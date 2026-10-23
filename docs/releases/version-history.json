@@ -1962,6 +1962,92 @@
         "verified_main_at_code_push": "3212fac07435481fceb0606b133e9bc400b66002",
         "verified_tag_target": "3212fac07435481fceb0606b133e9bc400b66002"
       }
+    },
+    {
+      "version": "3.0.0-r3-test.43",
+      "previous_versions": {
+        "x64": "3.0.0-r3-test.41",
+        "win7": "3.0.0-r3-test.41"
+      },
+      "status": "candidate archived; two packaged builds passed isolated Win11 launch/restart/report/browser-close checks; user acceptance pending",
+      "source_snapshot_commit": "d17ce33a28100217556c68946f35ada49a3d996b",
+      "source_tag": "v3.0.0-r3-test.43",
+      "source_restore_verified": true,
+      "source_manifest_sha256": "64b5f57d34790ce5aaffe8c19748a575840a889fc6a91ca9e2daafca961906f3",
+      "source_bundle": "/home/roy/petrol-station-clean/deliverable/r3-all-report-consistency-test.43-20261023-d17ce33a/source-d17ce33a.bundle",
+      "source_bundle_sha256": "a5a1ae79e211f81a0f086c56f9dcf7f9995a613426ea7df473af284ee4ea915d",
+      "manifest": "/home/roy/petrol-station-clean/deliverable/r3-all-report-consistency-test.43-20261023-d17ce33a/manifest.json",
+      "database_schema_version": 17,
+      "financial_rule_version": "pump-settlement-v3-paid-orders",
+      "price_tier_rule_version": "daily-fixed-prices-interval-mean-v1",
+      "return_rule_version": "returns-at-original-price-v1",
+      "schema_migrations_added": false,
+      "build_ids": {
+        "x64": "win-x64-20261023-d17ce33",
+        "win7": "win7-x86-20261023-d17ce33"
+      },
+      "installer_sha256": {
+        "x64": "6cbb246990e53e9cfed141676a80332f848def17c9492c909bcdfac6206240d7",
+        "win7": "6a54b18ecc5d518115fd34dc66634974d15df20efc43f26d21967aa8e05887b2"
+      },
+      "changes": [
+        "Extend detail/subtotal consistency to sales daily, quick detail, payment rows and columns, guns and tanks",
+        "Persistent red manual markers and blue calculated markers, change details, missing-input navigation and undo/redo across all reports",
+        "Known-item subtotals retain numeric Excel values with explicit missing-count warnings; independent sources keep separate values and reconciliation differences",
+        "Group gun/tank volumes by oil without adding heights or inventing per-tank sales; cleared gun input remains missing",
+        "Synchronize installer display and numeric file version to test.43 / 3.0.0.43; test.42 remains internal and undelivered"
+      ],
+      "verification": {
+        "source": "66 Python cases passed; added default-bonus case and final 12 targeted checks passed; four Chromium report scenarios and 10 Node checks passed; frozen frontend production build retained",
+        "native": "Win11 host: x64 and x86 each passed isolated concurrent launches, all-report edits, red/blue markers, totals, undo/redo, save/reload, cleared-gun handling, restart and final-page exit",
+        "excel": "Sixteen downloaded workbooks opened with no Excel error cells; numeric subtotal warnings and final sales/payment/tank values verified",
+        "identity": "Installer numeric version, PE architecture, embedded BUILD_ID, static source bytes and source bundle restore verified"
+      },
+      "pending": [
+        "User installation and business acceptance",
+        "Actual Windows 7 SP1 acceptance; x86 tested on Win11 only",
+        "Full regression and physical printing",
+        "Real-installation backup and program/data rollback compatibility not verified; no approved usable rollback target"
+      ],
+      "rollback": {
+        "approved_usable_target": null,
+        "exercised": false,
+        "compatibility": "No schema migration or settlement rule version change from test.40; changes concern report totals, provenance, reconciliation and cleared-gun presentation. Program/data rollback compatibility has not been exercised. Back up complete live data and program before any real upgrade or downgrade.",
+        "real_installation_modified": false
+      },
+      "real_installation_modified": false,
+      "desktop_delivered": true,
+      "desktop_delivery": {
+        "files": [
+          {
+            "platform": "x64",
+            "path": "C:\\Users\\Roy\\Desktop\\PetrolStationApp-Setup.exe",
+            "version": "3.0.0-r3-test.43",
+            "source": "\\\\wsl.localhost\\Ubuntu-24.04\\home\\roy\\petrol-station-clean\\deliverable\\r3-all-report-consistency-test.43-20261023-d17ce33a\\PetrolStationApp-Setup-3.0.0-r3-test.43.exe",
+            "sha256": "6cbb246990e53e9cfed141676a80332f848def17c9492c909bcdfac6206240d7",
+            "previous_sha256": "d5d045a808ae0f0b32fb3740e45b15a2e2af1e58c95c1f9a8e340e214ab72d94",
+            "previous_backup": "\\\\wsl.localhost\\Ubuntu-24.04\\home\\roy\\petrol-station-clean\\runtime\\all-report-consistency-test43-20261023\\desktop-before\\PetrolStationApp-Setup.exe"
+          },
+          {
+            "platform": "win7",
+            "path": "C:\\Users\\Roy\\Desktop\\PetrolStationApp-Win7-Setup.exe",
+            "version": "3.0.0-r3-test.43",
+            "source": "\\\\wsl.localhost\\Ubuntu-24.04\\home\\roy\\petrol-station-clean\\deliverable\\r3-all-report-consistency-test.43-20261023-d17ce33a\\PetrolStationApp-Win7-Setup-3.0.0-r3-test.43.exe",
+            "sha256": "6a54b18ecc5d518115fd34dc66634974d15df20efc43f26d21967aa8e05887b2",
+            "previous_sha256": "8d472038bd8e29661a4c1caaa26918a029ef01686adb41f58aecb8e703f60d55",
+            "previous_backup": "\\\\wsl.localhost\\Ubuntu-24.04\\home\\roy\\petrol-station-clean\\runtime\\all-report-consistency-test43-20261023\\desktop-before\\PetrolStationApp-Win7-Setup.exe"
+          }
+        ],
+        "real_installation_modified": false
+      },
+      "cloud": {
+        "original_snapshot_commit": "d17ce33a28100217556c68946f35ada49a3d996b",
+        "cloud_code_commit": "095bcb89fa80c655181d1cba3edaf575cb98baed",
+        "tag": "v3.0.0-r3-test.43",
+        "remote_refs_verified": true,
+        "verified_main_at_code_push": "095bcb89fa80c655181d1cba3edaf575cb98baed",
+        "verified_tag_target": "095bcb89fa80c655181d1cba3edaf575cb98baed"
+      }
     }
   ],
   "installation_records": [
@@ -2167,9 +2253,20 @@
       "source_snapshot_commit": "1049690db4a64bf286134f92bb86a922d471d02e",
       "source_bundle": "runtime/win7-installer-20261013/internal-test28/source-test28.bundle",
       "reason": "SQLite JSON1 absent; report preview failed; replaced by test.29"
+    },
+    {
+      "version": "3.0.0-r3-test.42",
+      "status": "internal candidate; never delivered or installed over real app",
+      "source_snapshot_commit": "e593581127a38212c483353020ad6a65d212b4c2",
+      "source_tag": "v3.0.0-r3-test.42",
+      "reason": "Installer numeric version resource retained 3.0.0.41; superseded by test.43 without moving existing tag",
+      "native_test_status": "initial browser harness stopped at a busy-cell timing check; not accepted",
+      "desktop_replaced": false,
+      "source_bundle": "runtime/all-report-consistency-test42-20261023/source-test42.bundle",
+      "source_bundle_sha256": "df3842debd641c2bfec554288363b625288d0efc2902a81ba442f0cd7f7e32db"
     }
   ],
-  "latest_registered_candidate": "3.0.0-r3-test.41",
+  "latest_registered_candidate": "3.0.0-r3-test.43",
   "usable_baseline_status": "Awaiting user acceptance; no usable baseline declared",
   "internal_build_checkpoints_payment_layout": {
     "test.21": "98378c1cc7ad64e9653c8715ac08d63854590510; internal archived style check; not delivered or installed",

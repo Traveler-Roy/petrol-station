@@ -680,7 +680,8 @@
     "47891d79dc7bedbf8b2cedcd0cc788fb58b1a536": "fa96c4f834d74ac09a85f629ccbbfdbacf114a66",
     "6d9a1a8c6f69e57a3285c60094369c5a2df5310f": "9ef95efe00107b86fc4a7299f45636376af579a3",
     "d3d5e2ae23711db88290674e805fb61589dcb879": "8ec5b38aa24f8901589f58facfda3cb20f5ea20b",
-    "55ac23fc736aa1a926f6beff085bb7feee3e26b9": "e1ea7b794872f55cf4d5f7247fbac17e58caf29f"
+    "55ac23fc736aa1a926f6beff085bb7feee3e26b9": "e1ea7b794872f55cf4d5f7247fbac17e58caf29f",
+    "d17ce33a28100217556c68946f35ada49a3d996b": "095bcb89fa80c655181d1cba3edaf575cb98baed"
   },
   "versions": [
     {
@@ -1125,5 +1126,24 @@
     "verification_document": "docs/verification/all-report-consistency-20261023.md",
     "schema_change": false,
     "financial_rule_version_change": false
+  },
+  "all_report_consistency_test43": {
+    "version": "3.0.0-r3-test.43",
+    "original_snapshot_commit": "d17ce33a28100217556c68946f35ada49a3d996b",
+    "cloud_commit": "095bcb89fa80c655181d1cba3edaf575cb98baed",
+    "source_manifest_sha256": "64b5f57d34790ce5aaffe8c19748a575840a889fc6a91ca9e2daafca961906f3",
+    "source_bundle_sha256": "a5a1ae79e211f81a0f086c56f9dcf7f9995a613426ea7df473af284ee4ea915d",
+    "status": "candidate archived; two packaged builds passed isolated Win11 launch/restart/report/browser-close checks; user acceptance pending",
+    "build_ids": {
+      "x64": "win-x64-20261023-d17ce33",
+      "win7": "win7-x86-20261023-d17ce33"
+    },
+    "installer_sha256": {
+      "x64": "6cbb246990e53e9cfed141676a80332f848def17c9492c909bcdfac6206240d7",
+      "win7": "6a54b18ecc5d518115fd34dc66634974d15df20efc43f26d21967aa8e05887b2"
+    },
+    "remote_refs_verified": true,
+    "verified_main_at_code_push": "095bcb89fa80c655181d1cba3edaf575cb98baed",
+    "verified_tag_target": "095bcb89fa80c655181d1cba3edaf575cb98baed"
   }
 }
