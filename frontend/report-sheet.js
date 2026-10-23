@@ -4,6 +4,7 @@ import { decimalDifference } from './report-number.js';
 // A table cell owns only its transient input buffer. Committed edits go directly
 // into FinancialFactEditor's one document; there is no second form/draft store.
 export const ReportSheet = {
+  emits:['locate-input'],
   props: { sheets:Array, sheetTabs:Boolean, editor:Object, applyLegacy:Function, resolveLegacyKey:Function, legacyRowAction:Function, legacyChanges:Array, readOnly:Boolean, busy:Boolean },
   data:()=>({activeSheet:'',pendingRow:null,editing:null,error:'',reviewOpen:false,selectedAddress:null,flashed:[],previousValues:null,previousScope:null,flashTimer:null}),
   computed:{
@@ -11,29 +12,32 @@ export const ReportSheet = {
     draftDirty(){return Boolean(this.editing && !this.sameValue(this.editing.cell,this.editing.value,this.editing.cell.descriptor.value));},
     reviewSheets(){return (this.sheets||[]).filter(sheet=>!this.sheetTabs||sheet.name===(this.activeSheet||this.sheets[0]?.name));},
     reviewChanges(){
-      return this.reviewSheets.flatMap(sheet=>sheet.rows.flatMap(row=>row.cells.flatMap(cell=>{
+      return this.reviewSheets.flatMap(sheet=>this.reviewCells(sheet).flatMap(cell=>{
         const derived=this.derived(cell),manual=this.marked(cell,sheet.name),partial=cell.descriptor?.subtotal&&cell.descriptor.partial;
         if(!derived&&!manual&&!partial)return [];
         const d=cell.descriptor,original=(derived||partial)?d.calculated_origin:('edit_origin' in d?d.edit_origin:this.factValue(this.savedDocument,d.fact_target));
         return [{key:sheet.name+':'+cell.address,sheet:sheet.name,cell,kind:derived?'联动':manual?'手动':'小计',original,current:d.value,
           label:d.change_label||sheet.name+' '+cell.address,delta:decimalDifference(d.value,original)}];
-      })));
+      }));
     },
     manualCount(){return this.reviewChanges.filter(c=>c.kind==='手动').length;},
     derivedCount(){return this.reviewChanges.filter(c=>c.kind==='联动').length;},
+    checkRows(){return this.reviewSheets.flatMap(sheet=>(sheet.checks||[]).filter(check=>check.status!=='balanced').map(check=>({sheet:sheet.name,check})));},
     balanceRows(){return this.reviewSheets.flatMap(sheet=>sheet.rows.filter(row=>row.balance&&row.balance.status!=='balanced').map(row=>({sheet:sheet.name,row})));},
-    mismatchCount(){return this.balanceRows.filter(item=>item.row.balance.status==='mismatch').length;},
-    incompleteCount(){return this.balanceRows.filter(item=>item.row.balance.status==='incomplete').length;},
+    mismatchCount(){return this.balanceRows.filter(item=>item.row.balance.status==='mismatch').length+this.checkRows.filter(item=>item.check.status==='mismatch').length;},
+    incompleteCount(){return this.balanceRows.filter(item=>item.row.balance.status==='incomplete').length+this.checkRows.filter(item=>item.check.status==='incomplete').length;},
     shownChanges(){return this.selectedAddress?this.reviewChanges.filter(c=>c.key===this.selectedAddress):this.reviewChanges;},
   },
   watch:{sheets:{flush:'post',handler(){this.revealAddedRow();this.flashUpdated();}}},
   mounted(){this.flashUpdated();},
   beforeUnmount(){clearTimeout(this.flashTimer);},
   methods:{
-    derived(cell){return Boolean(cell.descriptor?.calculation&&!cell.descriptor.fact_target&&!this.sameValue(cell,cell.descriptor.value,cell.descriptor.calculated_origin));},
+    reviewCells(sheet){return [...sheet.rows.flatMap(row=>row.cells),...(sheet.review_outputs||[]).map(address=>({address,descriptor:sheet.calculation_inputs[address]}))];},
+    sectionOutputs(sheet,section){return this.reviewCells(sheet).filter(cell=>cell.descriptor.review_output&&cell.descriptor.section===section.key);},
+    derived(cell){return Boolean(cell.descriptor?.calculation&&(!cell.descriptor.fact_target||cell.descriptor.automatic_default)&&!this.sameValue(cell,cell.descriptor.value,cell.descriptor.calculated_origin));},
     flashUpdated(){
       const scope=(this.sheets||[]).map(sheet=>sheet.name).join('|');
-      const values=Object.fromEntries((this.sheets||[]).flatMap(sheet=>sheet.rows.flatMap(row=>row.cells.filter(c=>c.descriptor.calculation).map(c=>[sheet.name+':'+c.address,c.descriptor.value]))));
+      const values=Object.fromEntries((this.sheets||[]).flatMap(sheet=>this.reviewCells(sheet).filter(c=>c.descriptor.calculation).map(c=>[sheet.name+':'+c.address,c.descriptor.value])));
       this.flashed=this.previousValues&&this.previousScope===scope?Object.keys(values).filter(key=>key in this.previousValues&&String(values[key]??'')!==String(this.previousValues[key]??'')):[];
       if(this.previousScope!==scope){this.reviewOpen=false;this.selectedAddress=null;}
       this.previousValues=values;this.previousScope=scope;clearTimeout(this.flashTimer);
@@ -43,6 +47,12 @@ export const ReportSheet = {
     async locateReview(sheetName,address){
       this.activeSheet=sheetName;await nextTick();
       const node=[...this.$el.querySelectorAll('[data-address]')].find(el=>el.dataset.address===address&&el.closest('[data-sheet]')?.dataset.sheet===sheetName);
+      if(!node){
+        const sheet=this.sheets.find(s=>s.name===sheetName);
+        const output=sheet?.calculation_inputs?.[address];
+        if(output?.calculation?.refs?.length){const ref=output.calculation.refs[0];const [name,addr]=ref.includes('!')?ref.split('!'):[sheetName,ref];return this.locateReview(name,addr);}
+        this.$emit('locate-input',{sheet:sheetName,address});return;
+      }
       node?.scrollIntoView({block:'center',inline:'center'});node?.focus({preventScroll:true});
     },
     reviewValue(value){return value==null||value===''?'未填':String(value);},
@@ -84,7 +94,7 @@ export const ReportSheet = {
     },
     modified(cell){
       const target=cell.descriptor?.fact_target;
-      if(!target)return false;
+      if(!target||cell.descriptor.automatic_default)return false;
       const hasOrigin=Object.prototype.hasOwnProperty.call(cell.descriptor,'edit_origin');
       if(hasOrigin){
         const draft=target.group==='legacy'?cell.descriptor.value:this.factValue(this.editor?.document,target);
@@ -137,7 +147,7 @@ export const ReportSheet = {
       return target?.field==='scope'?[['detail','明细'],['summary','汇总']]:target?.field==='kind'?[['','待核对'],['price_discount','价差优惠'],['consumption_redemption','消费抵扣'],['other_confirmed','其他已核对优惠']]:null;
     },
     async start(cell,sheet){
-      if(this.derived(cell)||(cell.descriptor?.subtotal&&cell.descriptor.partial)){this.openReview(cell,sheet);return;}
+      if((this.derived(cell)&&!cell.descriptor.fact_target)||(cell.descriptor?.subtotal&&cell.descriptor.partial&&!cell.descriptor.fact_target)){this.openReview(cell,sheet);return;}
       if(this.readOnly||this.busy||!cell.descriptor?.fact_target||!this.commit())return;
       this.editing={cell,sheet,value:String(cell.descriptor.value??'')};this.error='';
       await nextTick();this.$el.querySelector('.sheet-cell-input')?.focus({preventScroll:true});
@@ -186,7 +196,7 @@ export const ReportSheet = {
     <p v-if="error" role="alert">{{error}} <button type="button" @click="cancel">取消本格输入</button></p>
     <nav v-if="sheetTabs&&sheets.length>1" class="report-worksheet-switcher" aria-label="销售日报工作表"><button v-for="sheet in sheets" :key="sheet.name" type="button" :disabled="busy" :aria-pressed="(sheets.some(s=>s.name===activeSheet)?activeSheet:sheets[0]?.name)===sheet.name" @click="selectSheet(sheet.name)">{{sheet.name}}</button></nav>
     <p class="report-sheet-marker-hint">红色角标：手动修改。蓝色角标：计算联动。与系统初始结果不同的标记在保存、重新打开后保留；改回初始结果后消失。</p>
-    <div class="report-review-summary" role="status"><span>手动修改 {{manualCount}} 格 · 联动变化 {{derivedCount}} 格</span><span v-if="mismatchCount" class="sheet-balance-summary">⚠ {{mismatchCount}} 行不平衡</span><span v-if="incompleteCount">{{incompleteCount}} 行未填齐</span><button type="button" @click="openReview(null)">查看变化与核对</button></div>
+    <div class="report-review-summary" role="status"><span>手动修改 {{manualCount}} 格 · 联动变化 {{derivedCount}} 格</span><span v-if="mismatchCount" class="sheet-balance-summary">⚠ {{mismatchCount}} 项差额待核对</span><span v-if="incompleteCount">{{incompleteCount}} 项未填齐</span><button type="button" @click="openReview(null)">查看变化与核对</button></div>
     <aside v-if="reviewOpen" class="sheet-review-panel" role="region" aria-label="修改与联动详情" @keydown.esc.stop="reviewOpen=false">
       <header><strong>修改与联动详情</strong><button type="button" class="sheet-review-close" @click="reviewOpen=false">关闭详情</button></header>
       <button v-if="selectedAddress" type="button" @click="selectedAddress=null">查看全部变化</button>
@@ -195,15 +205,17 @@ export const ReportSheet = {
         <strong>{{item.kind}} · {{item.label}}</strong><p>系统初始 {{reviewValue(item.original)}} → 当前 {{reviewValue(item.current)}}<span v-if="item.delta!==null">（{{item.delta}}）</span></p>
         <p v-if="item.kind==='联动'">{{item.cell.descriptor.source}}</p>
         <p v-if="item.cell.descriptor.subtotal&&item.cell.descriptor.partial" class="sheet-partial-explanation">{{item.cell.descriptor.display_note}}。缺项未计入，当前数值仅供核对。</p>
-        <ul v-if="item.cell.descriptor.missing_inputs?.length"><li v-for="input in item.cell.descriptor.missing_inputs" :key="input.address"><button type="button" @click="locateReview(item.sheet,input.address)">定位待补齐：{{input.label}}（{{input.address}}）</button></li></ul>
+        <ul v-if="item.cell.descriptor.missing_inputs?.length"><li v-for="input in item.cell.descriptor.missing_inputs" :key="input.address"><button type="button" @click="locateReview(input.sheet||item.sheet,input.address)">定位待补齐：{{input.label}}（{{input.address}}）</button></li></ul>
         <details v-if="item.cell.descriptor.calculation_sources?.length"><summary>计算依据</summary><ul><li v-for="source in item.cell.descriptor.calculation_sources" :key="source.address">{{source.label}}：{{reviewValue(source.value)}}</li></ul></details>
         <button type="button" @click="locateReview(item.sheet,item.cell.address)">定位单元格 {{item.cell.address}}</button>
       </article>
+      <article v-for="item in checkRows" :key="item.sheet+item.check.label" class="sheet-review-balance"><strong>{{item.check.label}}</strong><p>{{item.check.message}}</p><button type="button" @click="locateReview(item.sheet,item.check.address)">定位核对位置</button></article>
       <article v-for="item in balanceRows" :key="item.sheet+item.row.number" class="sheet-review-balance"><strong>{{item.row.balance.status==='mismatch'?'⚠ 渠道不平衡':'渠道未填齐'}}</strong><p>{{item.row.balance.message}}</p><button type="button" @click="locateReview(item.sheet,'D'+item.row.number)">定位第 {{item.row.action.index+1}} 个价档</button></article>
     </aside>
     <article v-for="sheet in sheets" v-show="!sheetTabs||(sheets.some(s=>s.name===activeSheet)?activeSheet:sheets[0]?.name)===sheet.name" :key="sheet.name" class="report-paper" :class="{'report-paper--sales':sheet.name==='销售快报'}" :data-sheet="sheet.name">
       <div v-for="section in screenSections(sheet)" :key="section.key" class="report-paper-section" :data-section="section.key">
         <h3 v-if="section.label" class="report-section-heading">{{section.label}}</h3>
+        <div v-if="sectionOutputs(sheet,section).length" class="report-section-totals" aria-label="分区汇总核对"><button v-for="cell in sectionOutputs(sheet,section)" :key="cell.address" type="button" :class="{'sheet-derived':derived(cell),'sheet-calculation-flash':flashed.includes(sheet.name+':'+cell.address)}" :data-summary-address="cell.address" @click="openReview(cell,sheet.name)"><span>{{cell.descriptor.change_label}}</span><strong>{{reviewValue(cell.descriptor.value)}} 升</strong><small v-if="cell.descriptor.partial">{{cell.descriptor.display_note}}</small></button></div>
         <div class="report-paper-scroll"><table class="report-paper-table" :aria-label="section.label||sheet.name" :style="tableStyle(sheet,section)">
         <colgroup><col class="sheet-row-controls"/><col v-for="(width,index) in sheet.widths.slice(0,section.columns)" :key="index" :style="{width:(width*7+5)+'px',minWidth:(width*7+5)+'px'}"/></colgroup>
         <tbody><tr v-for="row in sectionRows(sheet,section)" :key="row.number" :style="{height:rowHeight(sheet,row)}">

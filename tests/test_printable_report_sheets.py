@@ -225,7 +225,9 @@ def test_new_empty_tier_does_not_replace_table_total_with_order_reference(statio
     facts=data();facts.update(confirmed=False,pumps=[{'oil':'92#','report_row_id':'a','gross_liters':'100','returned_liters':'0'}, {'oil':'92#','report_row_id':'b','gross_liters':'','returned_liters':''}],price_tiers=[{'oil':'92#','report_row_id':'a','unit_price':'5','net_liters':'100'}, {'oil':'92#','report_row_id':'b','unit_price':'','net_liters':''}])
     preview=BusinessDayApplicationService().report_preview(station,'2026-09-30',draft=facts)
     cells={c['address']:c for row in preview['printable_sheets']['handover'][0]['rows'] for c in row['cells']}
-    assert cells['D21']['value'] is None
+    assert Decimal(str(cells['D21']['value']))==100
+    assert cells['D21']['descriptor']['partial']
+    assert cells['D21']['descriptor']['missing_count']==2
     facts['pumps'][1].update(gross_liters='25',returned_liters='5')
     preview=BusinessDayApplicationService().report_preview(station,'2026-09-30',draft=facts)
     cells={c['address']:c for row in preview['printable_sheets']['handover'][0]['rows'] for c in row['cells']}

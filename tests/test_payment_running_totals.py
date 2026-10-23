@@ -62,7 +62,9 @@ def test_saved_partial_preview_matches_download_with_customer_recharge_total(sta
     sheet = book['班结收款明细']
     assert Decimal(str(sheet['P8'].value)) == Decimal(str(preview['P8']['value']))
     assert sheet['P8'].data_type == 'n'
-    assert '已填小计' in sheet['P8'].comment.text
+    assert sheet['P8'].comment is None
+    assert '" *"' in sheet['P8'].number_format
+    assert '缺项未计入' in sheet.oddFooter.left.text
     assert '资料未完整' in sheet.oddFooter.right.text
     assert sheet['A9'].value is None  # Editor placeholder never enters the Excel.
     book.close()

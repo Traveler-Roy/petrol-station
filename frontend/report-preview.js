@@ -108,7 +108,7 @@ export const PreviewWorkbench = {
           <div v-if="loading" class="report-preview-loading"><strong>正在生成所见即所得预览…</strong><span>数据不会离开本机</span></div>
           <div v-else-if="error && !activeReportModel" class="preview-error"><strong>暂时无法显示预览</strong><span>{{ error }}</span><button type="button" @click="loadPreview()">重新读取</button></div>
           <div v-else-if="!activeReportModel" class="preview-error"><strong>请选择已有订单的业务日</strong><span>导入订单后即可预览。</span></div>
-          <ReportSheet v-else-if="payload?.printable_sheets" ref="reportSheet" :sheets="payload.printable_sheets[activeReport]" :sheet-tabs="activeReport==='sales'" :editor="financialEditor" :apply-legacy="applySheetLegacy" :resolve-legacy-key="sheetLegacyKey" :legacy-row-action="changeSheetTankRow" :legacy-changes="changes" :read-only="readOnly" :busy="busy || factPreviewBusy || formalActionPending || financialEditor?.actionBusy" />
+          <ReportSheet @locate-input="locateSheetInput" v-else-if="payload?.printable_sheets" ref="reportSheet" :sheets="payload.printable_sheets[activeReport]" :sheet-tabs="activeReport==='sales'" :editor="financialEditor" :apply-legacy="applySheetLegacy" :resolve-legacy-key="sheetLegacyKey" :legacy-row-action="changeSheetTankRow" :legacy-changes="changes" :read-only="readOnly" :busy="busy || factPreviewBusy || formalActionPending || financialEditor?.actionBusy" />
           <template v-else>
             <section v-if="activeSection === 'summary'" class="preview-summary-cards" aria-label="报表摘要">
               <article v-for="card in activeReportModel.summary_cards" :key="card.label"><span>{{ card.label }}</span><strong>{{ display(card.value, card.format) }}</strong></article>
@@ -629,6 +629,20 @@ export const PreviewWorkbench = {
         await nextTick(); renderBlocks();
       } catch (caught) { if (sequence === factPreviewSequence && isCurrentSaveContext(scope)) cellInputError.value = caught.message; }
       finally { if (sequence === factPreviewSequence) factPreviewBusy.value = false; }
+    }
+    async function locateSheetInput({sheet,address}) {
+      const report=Object.keys(payload.value?.printable_sheets||{}).find(key=>payload.value.printable_sheets[key].some(item=>item.name===sheet));
+      if(!report)return;
+      await switchReport(report);await nextTick();
+      if(address.startsWith('@pump:')){
+        const [,index,field]=address.split(':');
+        const panel=financialEditor.value?.$el?.querySelector('.legacy-pump-review');
+        const input=panel?.querySelector(`[data-pump-index="${index}"][data-pump-field="${field}"]`);
+        if(input){panel.open=true;await nextTick();input.scrollIntoView({block:'center'});input.focus({preventScroll:true});}
+        return;
+      }
+      const target=payload.value.printable_sheets[report].find(item=>item.name===sheet);
+      if(target?.rows.some(row=>row.cells.some(cell=>cell.address===address)))await reportSheet.value?.locateReview(sheet,address);
     }
     async function revealFactGroup(group) {
       if (group === 'price_tiers') await switchSection(activeReport.value === 'sales' ? 'price_reference' : 'tiers');
@@ -2967,7 +2981,7 @@ export const PreviewWorkbench = {
     });
     return {
       canUndo, canRedo, redoLastChange, historyKeydown,
-      missingLabel, reportSheet, changeSheetTankRow, sheetLegacyKey, applySheetLegacy, revealFactGroup, visibleMissingItems, factPreviewBusy, scheduleFactPreview, locateMissing, confirmReportReview, financialEditor, undoLastChange, financialFactsSaved, readOnly, mutationPermissions, reportStateLabel, reportWarnings, reportNotes, classifiedImbalanceNote, classifiedNote, classifiedRevisionReason, saveClassifiedDraft, cancelNonOilEditor, confirmNoNonOil, hasNonOilDraft, hasUnsaved, todayMode, activeBlock, activeReport, activeReportModel, activeSection, addClassifiedRow, addPriceDetailRow, adoptPriceReference, addTankRow, blocks, businessDays, busy, formalActionPending, canGenerateFormal, cellInputError, changes,
+      missingLabel, locateSheetInput, reportSheet, changeSheetTankRow, sheetLegacyKey, applySheetLegacy, revealFactGroup, visibleMissingItems, factPreviewBusy, scheduleFactPreview, locateMissing, confirmReportReview, financialEditor, undoLastChange, financialFactsSaved, readOnly, mutationPermissions, reportStateLabel, reportWarnings, reportNotes, classifiedImbalanceNote, classifiedNote, classifiedRevisionReason, saveClassifiedDraft, cancelNonOilEditor, confirmNoNonOil, hasNonOilDraft, hasUnsaved, todayMode, activeBlock, activeReport, activeReportModel, activeSection, addClassifiedRow, addPriceDetailRow, adoptPriceReference, addTankRow, blocks, businessDays, busy, formalActionPending, canGenerateFormal, cellInputError, changes,
       classifiedCaliber, classifiedSelectedRow, clearClassifiedCaliber, confirmPaymentReview, display, downloadPreview, error, formalBlockedText, generateFormal, goTo, handoverPerson, jumpToClassified, jumpToSplit, loadPreview, loading, missingCount, payload,
       missingRequirements, inlineRequirements, model, nonOilAmounts, nonOilChannels, nonOilFormOpen, nonOilRequirement, nonOilTotal, notice, openNonOilEditor, openTodayPriceDetail, orderTrafficForOil, priceDetailChecks, priceDetailRecordedBy, priceDetailReason, priceDetailRequirement, priceRowTons, priceRows, removePriceDetailRow, returnOilRows, saveChanges, saveNonOilFromSummary, saveTodayPriceDetail, saveHandoverRequirement, savePriceDetail,
       removeClassifiedRow, removeTankRow, requirementImpact, requirementLabel, saveClassifiedCaliber, saveTankReadings, sectionChangeCount, sections, selectedDate, setActiveGridContainer, shiftCashInput, shiftRevision, showTodayPriceDetailEditor, stationName, successNotice,

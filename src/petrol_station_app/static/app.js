@@ -48442,6 +48442,7 @@ ${codeFrame}` : message);
 
   // frontend/report-sheet.js
   var ReportSheet = {
+    emits: ["locate-input"],
     props: { sheets: Array, sheetTabs: Boolean, editor: Object, applyLegacy: Function, resolveLegacyKey: Function, legacyRowAction: Function, legacyChanges: Array, readOnly: Boolean, busy: Boolean },
     data: () => ({ activeSheet: "", pendingRow: null, editing: null, error: "", reviewOpen: false, selectedAddress: null, flashed: [], previousValues: null, previousScope: null, flashTimer: null }),
     computed: {
@@ -48459,7 +48460,7 @@ ${codeFrame}` : message);
         });
       },
       reviewChanges() {
-        return this.reviewSheets.flatMap((sheet) => sheet.rows.flatMap((row) => row.cells.flatMap((cell) => {
+        return this.reviewSheets.flatMap((sheet) => this.reviewCells(sheet).flatMap((cell) => {
           var _a;
           const derived = this.derived(cell), manual = this.marked(cell, sheet.name), partial = ((_a = cell.descriptor) == null ? void 0 : _a.subtotal) && cell.descriptor.partial;
           if (!derived && !manual && !partial) return [];
@@ -48474,7 +48475,7 @@ ${codeFrame}` : message);
             label: d.change_label || sheet.name + " " + cell.address,
             delta: decimalDifference(d.value, original)
           }];
-        })));
+        }));
       },
       manualCount() {
         return this.reviewChanges.filter((c) => c.kind === "\u624B\u52A8").length;
@@ -48482,14 +48483,17 @@ ${codeFrame}` : message);
       derivedCount() {
         return this.reviewChanges.filter((c) => c.kind === "\u8054\u52A8").length;
       },
+      checkRows() {
+        return this.reviewSheets.flatMap((sheet) => (sheet.checks || []).filter((check) => check.status !== "balanced").map((check) => ({ sheet: sheet.name, check })));
+      },
       balanceRows() {
         return this.reviewSheets.flatMap((sheet) => sheet.rows.filter((row) => row.balance && row.balance.status !== "balanced").map((row) => ({ sheet: sheet.name, row })));
       },
       mismatchCount() {
-        return this.balanceRows.filter((item) => item.row.balance.status === "mismatch").length;
+        return this.balanceRows.filter((item) => item.row.balance.status === "mismatch").length + this.checkRows.filter((item) => item.check.status === "mismatch").length;
       },
       incompleteCount() {
-        return this.balanceRows.filter((item) => item.row.balance.status === "incomplete").length;
+        return this.balanceRows.filter((item) => item.row.balance.status === "incomplete").length + this.checkRows.filter((item) => item.check.status === "incomplete").length;
       },
       shownChanges() {
         return this.selectedAddress ? this.reviewChanges.filter((c) => c.key === this.selectedAddress) : this.reviewChanges;
@@ -48506,13 +48510,19 @@ ${codeFrame}` : message);
       clearTimeout(this.flashTimer);
     },
     methods: {
+      reviewCells(sheet) {
+        return [...sheet.rows.flatMap((row) => row.cells), ...(sheet.review_outputs || []).map((address) => ({ address, descriptor: sheet.calculation_inputs[address] }))];
+      },
+      sectionOutputs(sheet, section) {
+        return this.reviewCells(sheet).filter((cell) => cell.descriptor.review_output && cell.descriptor.section === section.key);
+      },
       derived(cell) {
         var _a;
-        return Boolean(((_a = cell.descriptor) == null ? void 0 : _a.calculation) && !cell.descriptor.fact_target && !this.sameValue(cell, cell.descriptor.value, cell.descriptor.calculated_origin));
+        return Boolean(((_a = cell.descriptor) == null ? void 0 : _a.calculation) && (!cell.descriptor.fact_target || cell.descriptor.automatic_default) && !this.sameValue(cell, cell.descriptor.value, cell.descriptor.calculated_origin));
       },
       flashUpdated() {
         const scope = (this.sheets || []).map((sheet) => sheet.name).join("|");
-        const values = Object.fromEntries((this.sheets || []).flatMap((sheet) => sheet.rows.flatMap((row) => row.cells.filter((c) => c.descriptor.calculation).map((c) => [sheet.name + ":" + c.address, c.descriptor.value]))));
+        const values = Object.fromEntries((this.sheets || []).flatMap((sheet) => this.reviewCells(sheet).filter((c) => c.descriptor.calculation).map((c) => [sheet.name + ":" + c.address, c.descriptor.value])));
         this.flashed = this.previousValues && this.previousScope === scope ? Object.keys(values).filter((key) => {
           var _a, _b;
           return key in this.previousValues && String((_a = values[key]) != null ? _a : "") !== String((_b = this.previousValues[key]) != null ? _b : "");
@@ -48536,12 +48546,24 @@ ${codeFrame}` : message);
         (_a = this.$el.querySelector(".sheet-review-close")) == null ? void 0 : _a.focus({ preventScroll: true });
       },
       async locateReview(sheetName, address) {
+        var _a, _b, _c;
         this.activeSheet = sheetName;
         await nextTick();
         const node = [...this.$el.querySelectorAll("[data-address]")].find((el2) => {
-          var _a;
-          return el2.dataset.address === address && ((_a = el2.closest("[data-sheet]")) == null ? void 0 : _a.dataset.sheet) === sheetName;
+          var _a2;
+          return el2.dataset.address === address && ((_a2 = el2.closest("[data-sheet]")) == null ? void 0 : _a2.dataset.sheet) === sheetName;
         });
+        if (!node) {
+          const sheet = this.sheets.find((s) => s.name === sheetName);
+          const output = (_a = sheet == null ? void 0 : sheet.calculation_inputs) == null ? void 0 : _a[address];
+          if ((_c = (_b = output == null ? void 0 : output.calculation) == null ? void 0 : _b.refs) == null ? void 0 : _c.length) {
+            const ref2 = output.calculation.refs[0];
+            const [name, addr] = ref2.includes("!") ? ref2.split("!") : [sheetName, ref2];
+            return this.locateReview(name, addr);
+          }
+          this.$emit("locate-input", { sheet: sheetName, address });
+          return;
+        }
         node == null ? void 0 : node.scrollIntoView({ block: "center", inline: "center" });
         node == null ? void 0 : node.focus({ preventScroll: true });
       },
@@ -48592,7 +48614,7 @@ ${codeFrame}` : message);
       modified(cell) {
         var _a, _b, _c, _d, _e;
         const target = (_a = cell.descriptor) == null ? void 0 : _a.fact_target;
-        if (!target) return false;
+        if (!target || cell.descriptor.automatic_default) return false;
         const hasOrigin = Object.prototype.hasOwnProperty.call(cell.descriptor, "edit_origin");
         if (hasOrigin) {
           const draft = target.group === "legacy" ? cell.descriptor.value : this.factValue((_b = this.editor) == null ? void 0 : _b.document, target);
@@ -48653,7 +48675,7 @@ ${codeFrame}` : message);
       },
       async start(cell, sheet) {
         var _a, _b, _c, _d;
-        if (this.derived(cell) || ((_a = cell.descriptor) == null ? void 0 : _a.subtotal) && cell.descriptor.partial) {
+        if (this.derived(cell) && !cell.descriptor.fact_target || ((_a = cell.descriptor) == null ? void 0 : _a.subtotal) && cell.descriptor.partial && !cell.descriptor.fact_target) {
           this.openReview(cell, sheet);
           return;
         }
@@ -48739,7 +48761,7 @@ ${codeFrame}` : message);
     <p v-if="error" role="alert">{{error}} <button type="button" @click="cancel">\u53D6\u6D88\u672C\u683C\u8F93\u5165</button></p>
     <nav v-if="sheetTabs&&sheets.length>1" class="report-worksheet-switcher" aria-label="\u9500\u552E\u65E5\u62A5\u5DE5\u4F5C\u8868"><button v-for="sheet in sheets" :key="sheet.name" type="button" :disabled="busy" :aria-pressed="(sheets.some(s=>s.name===activeSheet)?activeSheet:sheets[0]?.name)===sheet.name" @click="selectSheet(sheet.name)">{{sheet.name}}</button></nav>
     <p class="report-sheet-marker-hint">\u7EA2\u8272\u89D2\u6807\uFF1A\u624B\u52A8\u4FEE\u6539\u3002\u84DD\u8272\u89D2\u6807\uFF1A\u8BA1\u7B97\u8054\u52A8\u3002\u4E0E\u7CFB\u7EDF\u521D\u59CB\u7ED3\u679C\u4E0D\u540C\u7684\u6807\u8BB0\u5728\u4FDD\u5B58\u3001\u91CD\u65B0\u6253\u5F00\u540E\u4FDD\u7559\uFF1B\u6539\u56DE\u521D\u59CB\u7ED3\u679C\u540E\u6D88\u5931\u3002</p>
-    <div class="report-review-summary" role="status"><span>\u624B\u52A8\u4FEE\u6539 {{manualCount}} \u683C \xB7 \u8054\u52A8\u53D8\u5316 {{derivedCount}} \u683C</span><span v-if="mismatchCount" class="sheet-balance-summary">\u26A0 {{mismatchCount}} \u884C\u4E0D\u5E73\u8861</span><span v-if="incompleteCount">{{incompleteCount}} \u884C\u672A\u586B\u9F50</span><button type="button" @click="openReview(null)">\u67E5\u770B\u53D8\u5316\u4E0E\u6838\u5BF9</button></div>
+    <div class="report-review-summary" role="status"><span>\u624B\u52A8\u4FEE\u6539 {{manualCount}} \u683C \xB7 \u8054\u52A8\u53D8\u5316 {{derivedCount}} \u683C</span><span v-if="mismatchCount" class="sheet-balance-summary">\u26A0 {{mismatchCount}} \u9879\u5DEE\u989D\u5F85\u6838\u5BF9</span><span v-if="incompleteCount">{{incompleteCount}} \u9879\u672A\u586B\u9F50</span><button type="button" @click="openReview(null)">\u67E5\u770B\u53D8\u5316\u4E0E\u6838\u5BF9</button></div>
     <aside v-if="reviewOpen" class="sheet-review-panel" role="region" aria-label="\u4FEE\u6539\u4E0E\u8054\u52A8\u8BE6\u60C5" @keydown.esc.stop="reviewOpen=false">
       <header><strong>\u4FEE\u6539\u4E0E\u8054\u52A8\u8BE6\u60C5</strong><button type="button" class="sheet-review-close" @click="reviewOpen=false">\u5173\u95ED\u8BE6\u60C5</button></header>
       <button v-if="selectedAddress" type="button" @click="selectedAddress=null">\u67E5\u770B\u5168\u90E8\u53D8\u5316</button>
@@ -48748,15 +48770,17 @@ ${codeFrame}` : message);
         <strong>{{item.kind}} \xB7 {{item.label}}</strong><p>\u7CFB\u7EDF\u521D\u59CB {{reviewValue(item.original)}} \u2192 \u5F53\u524D {{reviewValue(item.current)}}<span v-if="item.delta!==null">\uFF08{{item.delta}}\uFF09</span></p>
         <p v-if="item.kind==='\u8054\u52A8'">{{item.cell.descriptor.source}}</p>
         <p v-if="item.cell.descriptor.subtotal&&item.cell.descriptor.partial" class="sheet-partial-explanation">{{item.cell.descriptor.display_note}}\u3002\u7F3A\u9879\u672A\u8BA1\u5165\uFF0C\u5F53\u524D\u6570\u503C\u4EC5\u4F9B\u6838\u5BF9\u3002</p>
-        <ul v-if="item.cell.descriptor.missing_inputs?.length"><li v-for="input in item.cell.descriptor.missing_inputs" :key="input.address"><button type="button" @click="locateReview(item.sheet,input.address)">\u5B9A\u4F4D\u5F85\u8865\u9F50\uFF1A{{input.label}}\uFF08{{input.address}}\uFF09</button></li></ul>
+        <ul v-if="item.cell.descriptor.missing_inputs?.length"><li v-for="input in item.cell.descriptor.missing_inputs" :key="input.address"><button type="button" @click="locateReview(input.sheet||item.sheet,input.address)">\u5B9A\u4F4D\u5F85\u8865\u9F50\uFF1A{{input.label}}\uFF08{{input.address}}\uFF09</button></li></ul>
         <details v-if="item.cell.descriptor.calculation_sources?.length"><summary>\u8BA1\u7B97\u4F9D\u636E</summary><ul><li v-for="source in item.cell.descriptor.calculation_sources" :key="source.address">{{source.label}}\uFF1A{{reviewValue(source.value)}}</li></ul></details>
         <button type="button" @click="locateReview(item.sheet,item.cell.address)">\u5B9A\u4F4D\u5355\u5143\u683C {{item.cell.address}}</button>
       </article>
+      <article v-for="item in checkRows" :key="item.sheet+item.check.label" class="sheet-review-balance"><strong>{{item.check.label}}</strong><p>{{item.check.message}}</p><button type="button" @click="locateReview(item.sheet,item.check.address)">\u5B9A\u4F4D\u6838\u5BF9\u4F4D\u7F6E</button></article>
       <article v-for="item in balanceRows" :key="item.sheet+item.row.number" class="sheet-review-balance"><strong>{{item.row.balance.status==='mismatch'?'\u26A0 \u6E20\u9053\u4E0D\u5E73\u8861':'\u6E20\u9053\u672A\u586B\u9F50'}}</strong><p>{{item.row.balance.message}}</p><button type="button" @click="locateReview(item.sheet,'D'+item.row.number)">\u5B9A\u4F4D\u7B2C {{item.row.action.index+1}} \u4E2A\u4EF7\u6863</button></article>
     </aside>
     <article v-for="sheet in sheets" v-show="!sheetTabs||(sheets.some(s=>s.name===activeSheet)?activeSheet:sheets[0]?.name)===sheet.name" :key="sheet.name" class="report-paper" :class="{'report-paper--sales':sheet.name==='\u9500\u552E\u5FEB\u62A5'}" :data-sheet="sheet.name">
       <div v-for="section in screenSections(sheet)" :key="section.key" class="report-paper-section" :data-section="section.key">
         <h3 v-if="section.label" class="report-section-heading">{{section.label}}</h3>
+        <div v-if="sectionOutputs(sheet,section).length" class="report-section-totals" aria-label="\u5206\u533A\u6C47\u603B\u6838\u5BF9"><button v-for="cell in sectionOutputs(sheet,section)" :key="cell.address" type="button" :class="{'sheet-derived':derived(cell),'sheet-calculation-flash':flashed.includes(sheet.name+':'+cell.address)}" :data-summary-address="cell.address" @click="openReview(cell,sheet.name)"><span>{{cell.descriptor.change_label}}</span><strong>{{reviewValue(cell.descriptor.value)}} \u5347</strong><small v-if="cell.descriptor.partial">{{cell.descriptor.display_note}}</small></button></div>
         <div class="report-paper-scroll"><table class="report-paper-table" :aria-label="section.label||sheet.name" :style="tableStyle(sheet,section)">
         <colgroup><col class="sheet-row-controls"/><col v-for="(width,index) in sheet.widths.slice(0,section.columns)" :key="index" :style="{width:(width*7+5)+'px',minWidth:(width*7+5)+'px'}"/></colgroup>
         <tbody><tr v-for="row in sectionRows(sheet,section)" :key="row.number" :style="{height:rowHeight(sheet,row)}">
@@ -48881,7 +48905,7 @@ ${codeFrame}` : message);
           <div v-if="loading" class="report-preview-loading"><strong>\u6B63\u5728\u751F\u6210\u6240\u89C1\u5373\u6240\u5F97\u9884\u89C8\u2026</strong><span>\u6570\u636E\u4E0D\u4F1A\u79BB\u5F00\u672C\u673A</span></div>
           <div v-else-if="error && !activeReportModel" class="preview-error"><strong>\u6682\u65F6\u65E0\u6CD5\u663E\u793A\u9884\u89C8</strong><span>{{ error }}</span><button type="button" @click="loadPreview()">\u91CD\u65B0\u8BFB\u53D6</button></div>
           <div v-else-if="!activeReportModel" class="preview-error"><strong>\u8BF7\u9009\u62E9\u5DF2\u6709\u8BA2\u5355\u7684\u4E1A\u52A1\u65E5</strong><span>\u5BFC\u5165\u8BA2\u5355\u540E\u5373\u53EF\u9884\u89C8\u3002</span></div>
-          <ReportSheet v-else-if="payload?.printable_sheets" ref="reportSheet" :sheets="payload.printable_sheets[activeReport]" :sheet-tabs="activeReport==='sales'" :editor="financialEditor" :apply-legacy="applySheetLegacy" :resolve-legacy-key="sheetLegacyKey" :legacy-row-action="changeSheetTankRow" :legacy-changes="changes" :read-only="readOnly" :busy="busy || factPreviewBusy || formalActionPending || financialEditor?.actionBusy" />
+          <ReportSheet @locate-input="locateSheetInput" v-else-if="payload?.printable_sheets" ref="reportSheet" :sheets="payload.printable_sheets[activeReport]" :sheet-tabs="activeReport==='sales'" :editor="financialEditor" :apply-legacy="applySheetLegacy" :resolve-legacy-key="sheetLegacyKey" :legacy-row-action="changeSheetTankRow" :legacy-changes="changes" :read-only="readOnly" :busy="busy || factPreviewBusy || formalActionPending || financialEditor?.actionBusy" />
           <template v-else>
             <section v-if="activeSection === 'summary'" class="preview-summary-cards" aria-label="\u62A5\u8868\u6458\u8981">
               <article v-for="card in activeReportModel.summary_cards" :key="card.label"><span>{{ card.label }}</span><strong>{{ display(card.value, card.format) }}</strong></article>
@@ -49434,6 +49458,27 @@ ${codeFrame}` : message);
         } finally {
           if (sequence3 === factPreviewSequence) factPreviewBusy.value = false;
         }
+      }
+      async function locateSheetInput({ sheet, address }) {
+        var _a, _b, _c, _d;
+        const report = Object.keys(((_a = payload.value) == null ? void 0 : _a.printable_sheets) || {}).find((key) => payload.value.printable_sheets[key].some((item) => item.name === sheet));
+        if (!report) return;
+        await switchReport(report);
+        await nextTick();
+        if (address.startsWith("@pump:")) {
+          const [, index, field] = address.split(":");
+          const panel = (_c = (_b = financialEditor.value) == null ? void 0 : _b.$el) == null ? void 0 : _c.querySelector(".legacy-pump-review");
+          const input2 = panel == null ? void 0 : panel.querySelector(`[data-pump-index="${index}"][data-pump-field="${field}"]`);
+          if (input2) {
+            panel.open = true;
+            await nextTick();
+            input2.scrollIntoView({ block: "center" });
+            input2.focus({ preventScroll: true });
+          }
+          return;
+        }
+        const target = payload.value.printable_sheets[report].find((item) => item.name === sheet);
+        if (target == null ? void 0 : target.rows.some((row) => row.cells.some((cell) => cell.address === address))) await ((_d = reportSheet.value) == null ? void 0 : _d.locateReview(sheet, address));
       }
       async function revealFactGroup(group) {
         if (group === "price_tiers") await switchSection(activeReport.value === "sales" ? "price_reference" : "tiers");
@@ -52181,6 +52226,7 @@ ${codeFrame}` : message);
         redoLastChange,
         historyKeydown,
         missingLabel,
+        locateSheetInput,
         reportSheet,
         changeSheetTankRow,
         sheetLegacyKey,

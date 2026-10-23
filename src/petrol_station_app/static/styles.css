@@ -7687,3 +7687,10 @@ button.customer-lookup-result:hover:not([disabled]) { border-color: #285f45; box
 .legacy-pump-review th, .legacy-pump-review td { padding: 6px 10px; border: 1px solid #d8dfe5; text-align: left; }
 .legacy-pump-review input { width: 130px; max-width: 100%; box-sizing: border-box; }
 @media print { .report-worksheet-switcher, .legacy-pump-review { display: none !important; } }
+
+.report-section-totals { display: flex; flex-wrap: wrap; gap: 10px; margin: 8px 0 14px; }
+.report-section-totals button { position: relative; display: flex; flex-direction: column; align-items: flex-start; gap: 4px; padding: 10px 14px; border: 1px solid #cbdad6; border-radius: 6px; background: #f6faf8; color: #24453d; cursor: pointer; }
+.report-section-totals small { color: #946000; }
+
+.report-section-totals button.sheet-derived::before { content: ""; position: absolute; left: 0; top: 0; border-top: 8px solid #2765bb; border-right: 8px solid transparent; pointer-events: none; }
+@media print { .report-section-totals { display: none !important; } }

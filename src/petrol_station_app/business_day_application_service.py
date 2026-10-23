@@ -553,4 +553,6 @@ class BusinessDayApplicationService:
         annotate_saved_edit_origins(result['printable_sheets'], station_name, business_date, shift_input)
         from .handover_review import annotate_handover_review
         annotate_handover_review(result['printable_sheets'].get('handover', []))
+        from .report_consistency_review import annotate_report_consistency
+        annotate_report_consistency(result['printable_sheets'], station_name, business_date, shift_input, workbook)
         return result

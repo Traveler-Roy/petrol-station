@@ -391,8 +391,8 @@ def _build_legacy_handover_model(order_workbook: OrderWorkbook, shift_input: dic
             effective = effective_guns.get(int(gun_no), {}) if gun_no is not None else {}
             saved = saved_guns.get(int(gun_no), {}) if gun_no is not None else {}
             oil = effective.get("oil") or raw.get("oil")
-            start = effective.get("start_meter") if effective.get("start_meter") not in (None, "") else raw.get("start_volume")
-            end = effective.get("end_meter") if effective.get("end_meter") not in (None, "") else raw.get("end_volume")
+            start = effective["start_meter"] if "start_meter" in effective else raw.get("start_volume")
+            end = effective["end_meter"] if "end_meter" in effective else raw.get("end_volume")
             walk = round(number(end) - number(start), 2) if start not in (None, "") and end not in (None, "") else raw.get("volume")
             source = "客户修订" if saved else "综合班报·油枪泵码表"
             guns.append([_cell(oil, key=f"gun.{gun_no}.oil", editable=True, source=source, dirty=source == "客户修订"), _cell(gun_no, format="count"), _cell(raw.get("price"), format="price"),

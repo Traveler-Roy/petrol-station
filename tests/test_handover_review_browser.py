@@ -62,7 +62,7 @@ window.workbench.loadPreview('2026-09-30');
         redo=page.get_by_role('button',name='恢复上一步修改',exact=True)
         expect(undo).to_be_disabled();expect(redo).to_be_disabled()
         edit('E19','3')
-        expect(page.locator('.sheet-balance-summary')).to_contain_text('1 行不平衡')
+        expect(page.locator('.sheet-balance-summary')).to_contain_text('1 项差额待核对')
         expect(cell('D19')).to_have_class(re.compile('sheet-unbalanced'))
         expect(cell('E19')).to_have_class(re.compile('sheet-modified'))
         expect(cell('J19')).to_have_class(re.compile('sheet-derived'))

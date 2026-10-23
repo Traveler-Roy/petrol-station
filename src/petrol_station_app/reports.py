@@ -588,6 +588,8 @@ def confirmed_report_documents(workbook, shift_input, *, main_only=False, models
         from .customer_report_export import readable_sheet
         for sheet in mains:
             readable_sheet(sheet, identifier)
+    from .report_sheet_consistency import install_sheet_consistency
+    install_sheet_consistency(documents, shift_input, workbook)
     return documents
 
 

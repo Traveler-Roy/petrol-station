@@ -74,7 +74,10 @@ def _legacy_origin(field, shift_input):
         row = next((item for item in shift_input.get('system_gun_rows') or [] if str(item.get('gun_no')) == index), {})
     elif group == 'tank' and index.isdigit():
         rows = shift_input.get('system_tank_rows') or []
-        row = rows[int(index)] if int(index) < len(rows) else {}
+        current=shift_input.get('tank_rows') or []
+        tank=current[int(index)].get('tank_no') if int(index)<len(current) else None
+        matches=[item for item in rows if tank is not None and str(item.get('tank_no'))==str(tank)]
+        row=matches[0] if len(matches)==1 else rows[int(index)] if tank is None and int(index)<len(rows) else {}
     else:
         return None
     return row.get(name)
@@ -86,7 +89,7 @@ def annotate_saved_edit_origins(sheets, station, business_date, shift_input):
     locations = {}
     for report_sheets in sheets.values():
         for sheet in report_sheets:
-            for row in sheet['rows']:
+            for row in sheet['rows']+[{'cells':[{'descriptor':d} for d in sheet.get('calculation_inputs',{}).values()]}]:
                 for cell in row['cells']:
                     descriptor = cell.get('descriptor') or {}
                     target = descriptor.get('fact_target')
@@ -100,6 +103,7 @@ def annotate_saved_edit_origins(sheets, station, business_date, shift_input):
                     key = (group, field, identity)
                     locations.setdefault(key, []).append(descriptor)
     if not locations:
+        shift_input['system_report_facts']=shift_input.get('saved_report_facts',data)
         return sheets
     with connect() as connection:
         begin_read(connection)
@@ -108,6 +112,8 @@ def annotate_saved_edit_origins(sheets, station, business_date, shift_input):
             WHERE r.station_name=? AND r.business_date=? AND r.object_type='financial_facts'
             ORDER BY r.id''', (station, business_date)).fetchall()
     origins = {}
+    from .report_origin_document import recover_system_document
+    shift_input['system_report_facts']=recover_system_document(shift_input.get('saved_report_facts',data),revisions)
     for revision in revisions:
         payload = json.loads(revision['payload_json'])
         before, after = payload.get('before'), payload.get('after')
