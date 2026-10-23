@@ -21,7 +21,12 @@ def annotate_handover_review(sheets):
             if formula:
                 values = [origin(ref) for ref in formula['refs']]
                 value = None
-                if values and all(v is not None for v in values):
+                known=[v for v in values if v is not None]
+                if formula['operation']=='known_sum':
+                    with localcontext() as context:
+                        context.prec=50
+                        value=sum(known,Decimal(0)) if known else None
+                elif values and len(known)==len(values):
                     with localcontext() as context:
                         context.prec = 50
                         if formula['operation'] == 'sum':
@@ -43,6 +48,14 @@ def annotate_handover_review(sheets):
                     {'address': ref, 'label': cells.get(ref, {}).get('change_label', ref),
                      'value': cells.get(ref, {}).get('value')}
                     for ref in descriptor['calculation']['refs']]
+                if descriptor.get('subtotal') and descriptor.get('partial'):
+                    def missing_inputs(ref):
+                        source=cells.get(ref,{})
+                        if numeric(source.get('value')) is not None:return []
+                        if source.get('fact_target'):return [ref]
+                        return [item for dep in source.get('calculation',{}).get('refs',[]) for item in missing_inputs(dep)]
+                    refs=dict.fromkeys(ref for dep in descriptor['calculation']['refs'] for ref in missing_inputs(dep))
+                    descriptor['missing_inputs']=[{'address':ref,'label':cells[ref].get('change_label',ref)} for ref in refs]
         for row in sheet['rows']:
             if (row.get('action') or {}).get('group') != 'price_tiers' or row['action']['index'] < 0:
                 continue

@@ -7653,6 +7653,9 @@ button.customer-lookup-result:hover:not([disabled]) { border-color: #285f45; box
 .sheet-review-panel p{margin:6px 0;overflow-wrap:anywhere;line-height:1.5}
 .sheet-review-panel button{font-size:12px;padding:5px 8px;min-height:28px}
 .sheet-review-panel ul{padding-left:20px}
+.report-paper-table .sheet-subtotal-note{display:block;margin:2px auto;padding:1px 2px!important;min-height:0!important;max-width:100%;font:10px/1.3 sans-serif;white-space:normal;color:#824200;background:#fff4da;border:1px solid #dca957;border-radius:3px;cursor:pointer}
+.sheet-partial-explanation{color:#824200;font-weight:600}
+@media print{.sheet-subtotal-note{border:0!important;background:none!important;color:#000!important}}
 .sheet-calculation-flash{animation:sheet-calculation-update 1.8s ease-out}
 @keyframes sheet-calculation-update{from{box-shadow:inset 0 0 0 100px #b7d6ff}to{box-shadow:inset 0 0 0 100px transparent}}
 @media(prefers-reduced-motion:reduce){.sheet-calculation-flash{animation:none;outline:2px solid #2765bb}}

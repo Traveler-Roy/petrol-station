@@ -258,10 +258,32 @@ def write_main_sheets(document, identifier, model, workbook, shift_input):
             else:put(ws,f"{col}{layout['total_row']}",descriptor)
         calculated(ws,f"D{layout['total_row']}",cell(total(t.get('net_liters') for t in tiers),format='volume',source='本表各价档净量合计；缺项不补零'), 'sum', [f'D{r}' for r in range(start,start+len(tiers))], '净销量合计')
         for col in ('E','F','G','H','J','K','L','M'):
-            from .confirmed_report_models import total
-            vals=[ws[f'{col}{r}'].value for r in range(start,start+len(tiers))]
+            from .confirmed_report_models import visible_sum
+            refs=[f'{col}{r}' for r in range(start,start+len(tiers))]
+            inputs=[ws._report_cells[ref] for ref in refs]
             label={'E':'现金升数合计','F':'IC卡升数合计','G':'银行卡升数合计','H':'第三方升数合计','J':'现金金额合计','K':'银行卡金额合计','L':'第三方金额合计','M':'IC卡金额合计'}[col]
-            calculated(ws,f"{col}{layout['total_row']}",cell(total(vals),format='money' if col in ('J','K','L','M') else 'volume',source='分类合计；缺项不补零'), 'sum', [f'{col}{r}' for r in range(start,start+len(tiers))], label)
+            descriptor=visible_sum(inputs,source='本列已填数值相加；缺项不补零，未填齐时仅为已填小计')
+            descriptor.update(format='money' if col in ('J','K','L','M') else 'volume',subtotal=True)
+            missing=sum(numeric(d.get('value')) is None for d in inputs)
+            if missing:
+                descriptor.update(partial=True,missing_count=missing,
+                    display_note=f'{"已填小计" if descriptor["value"] is not None else "待补齐"}，缺 {missing} 项')
+            address=f"{col}{layout['total_row']}"
+            calculated(ws,address,descriptor,'known_sum',refs,label)
+            if missing:
+                if descriptor['value'] is None:
+                    ws[address]=descriptor['display_note'];ws[address].data_type='s'
+                elif ws[address].data_type!='s':
+                    places=2 if descriptor['format']=='money' else max(0,-numeric(descriptor['value']).normalize().as_tuple().exponent)
+                    ws[address].number_format=('0'+('.'+'0'*places if places else ''))+'" *"'
+                if not hasattr(ws,'_report_screen_heights'):ws._report_screen_heights={}
+                ws._report_screen_heights[layout['total_row']]=36
+        incomplete=[d for d in ws._report_cells.values() if d.get('subtotal') and d.get('partial')]
+        if incomplete:
+            notes=[f"{d['change_label'].replace('合计','')}缺{d['missing_count']}项" for d in incomplete]
+            ws._report_subtotal_footer='* 为已填小计，缺项未计入\n'+'\n'.join('、'.join(notes[i:i+2]) for i in range(0,len(notes),2))
+            ws.oddFooter.left.text=ws._report_subtotal_footer
+            ws.oddFooter.left.size=8
         # Unlinked pump facts remain in the financial document for audit; they
         # are not a fourth, repeated table below the customer's signature row.
         ws.print_area=f"A1:M{layout['signature_row']}"

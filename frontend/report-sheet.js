@@ -12,10 +12,10 @@ export const ReportSheet = {
     reviewSheets(){return (this.sheets||[]).filter(sheet=>!this.sheetTabs||sheet.name===(this.activeSheet||this.sheets[0]?.name));},
     reviewChanges(){
       return this.reviewSheets.flatMap(sheet=>sheet.rows.flatMap(row=>row.cells.flatMap(cell=>{
-        const derived=this.derived(cell),manual=this.marked(cell,sheet.name);
-        if(!derived&&!manual)return [];
-        const d=cell.descriptor,original=derived?d.calculated_origin:('edit_origin' in d?d.edit_origin:this.factValue(this.savedDocument,d.fact_target));
-        return [{key:sheet.name+':'+cell.address,sheet:sheet.name,cell,kind:derived?'联动':'手动',original,current:d.value,
+        const derived=this.derived(cell),manual=this.marked(cell,sheet.name),partial=cell.descriptor?.subtotal&&cell.descriptor.partial;
+        if(!derived&&!manual&&!partial)return [];
+        const d=cell.descriptor,original=(derived||partial)?d.calculated_origin:('edit_origin' in d?d.edit_origin:this.factValue(this.savedDocument,d.fact_target));
+        return [{key:sheet.name+':'+cell.address,sheet:sheet.name,cell,kind:derived?'联动':manual?'手动':'小计',original,current:d.value,
           label:d.change_label||sheet.name+' '+cell.address,delta:decimalDifference(d.value,original)}];
       })));
     },
@@ -137,7 +137,7 @@ export const ReportSheet = {
       return target?.field==='scope'?[['detail','明细'],['summary','汇总']]:target?.field==='kind'?[['','待核对'],['price_discount','价差优惠'],['consumption_redemption','消费抵扣'],['other_confirmed','其他已核对优惠']]:null;
     },
     async start(cell,sheet){
-      if(this.derived(cell)){this.openReview(cell,sheet);return;}
+      if(this.derived(cell)||(cell.descriptor?.subtotal&&cell.descriptor.partial)){this.openReview(cell,sheet);return;}
       if(this.readOnly||this.busy||!cell.descriptor?.fact_target||!this.commit())return;
       this.editing={cell,sheet,value:String(cell.descriptor.value??'')};this.error='';
       await nextTick();this.$el.querySelector('.sheet-cell-input')?.focus({preventScroll:true});
@@ -176,6 +176,7 @@ export const ReportSheet = {
     },
     text(cell){
       const d=cell.descriptor||{};
+      if(d.subtotal&&d.partial&&d.value==null)return '—';
       if(d.pending&&cell.value==null)return '';
       if(cell.value==null)return '';
       return cell.display ?? String(cell.value);
@@ -190,9 +191,11 @@ export const ReportSheet = {
       <header><strong>修改与联动详情</strong><button type="button" class="sheet-review-close" @click="reviewOpen=false">关闭详情</button></header>
       <button v-if="selectedAddress" type="button" @click="selectedAddress=null">查看全部变化</button>
       <p v-if="!shownChanges.length">当前范围没有数值变化。</p>
-      <article v-for="item in shownChanges" :key="item.key" :class="{'sheet-review-derived':item.kind==='联动'}">
+      <article v-for="item in shownChanges" :key="item.key" :class="{'sheet-review-derived':item.kind==='联动','sheet-review-balance':item.cell.descriptor.partial}">
         <strong>{{item.kind}} · {{item.label}}</strong><p>系统初始 {{reviewValue(item.original)}} → 当前 {{reviewValue(item.current)}}<span v-if="item.delta!==null">（{{item.delta}}）</span></p>
         <p v-if="item.kind==='联动'">{{item.cell.descriptor.source}}</p>
+        <p v-if="item.cell.descriptor.subtotal&&item.cell.descriptor.partial" class="sheet-partial-explanation">{{item.cell.descriptor.display_note}}。缺项未计入，当前数值仅供核对。</p>
+        <ul v-if="item.cell.descriptor.missing_inputs?.length"><li v-for="input in item.cell.descriptor.missing_inputs" :key="input.address"><button type="button" @click="locateReview(item.sheet,input.address)">定位待补齐：{{input.label}}（{{input.address}}）</button></li></ul>
         <details v-if="item.cell.descriptor.calculation_sources?.length"><summary>计算依据</summary><ul><li v-for="source in item.cell.descriptor.calculation_sources" :key="source.address">{{source.label}}：{{reviewValue(source.value)}}</li></ul></details>
         <button type="button" @click="locateReview(item.sheet,item.cell.address)">定位单元格 {{item.cell.address}}</button>
       </article>
@@ -208,13 +211,14 @@ export const ReportSheet = {
           <td v-for="cell in sectionCells(row,section)" :key="cell.address" :rowspan="cell.rowspan" :colspan="cell.colspan" :style="cell.style"
             :class="{'sheet-editable':cell.descriptor.fact_target&&!readOnly,'sheet-note':cell.descriptor.multiline,'sheet-modified':marked(cell,sheet.name),'sheet-derived':derived(cell),'sheet-calculation-flash':flashed.includes(sheet.name+':'+cell.address),'sheet-unbalanced':row.balance?.status==='mismatch'&&cell.address==='D'+row.number,'sheet-editing':editing?.sheet===sheet.name&&editing?.cell.address===cell.address}"
             :data-address="cell.address" :data-cell-target="cell.descriptor.fact_target?JSON.stringify(cell.descriptor.fact_target):null"
-            :tabindex="cell.descriptor.fact_target||derived(cell)?0:null" :title="(derived(cell)?'计算联动；初始 '+reviewValue(cell.descriptor.calculated_origin)+' → 当前 '+reviewValue(cell.descriptor.value)+'；点击查看依据；':markerDescription(cell,sheet.name))+(cell.descriptor.source||'')+(cell.descriptor.placeholder?'；'+cell.descriptor.placeholder:'')+(cell.descriptor.display_note?'；'+cell.descriptor.display_note:'')+(cell.descriptor.fact_target?'；点击原格修改':'；只读')"
+            :tabindex="cell.descriptor.fact_target||derived(cell)||cell.descriptor.partial?0:null" :title="(derived(cell)?'计算联动；初始 '+reviewValue(cell.descriptor.calculated_origin)+' → 当前 '+reviewValue(cell.descriptor.value)+'；点击查看依据；':markerDescription(cell,sheet.name))+(cell.descriptor.source||'')+(cell.descriptor.placeholder?'；'+cell.descriptor.placeholder:'')+(cell.descriptor.display_note?'；'+cell.descriptor.display_note:'')+(cell.descriptor.fact_target?'；点击原格修改':'；只读')"
             @click="start(cell,sheet.name)" @keydown="editKey($event,cell,sheet.name)">
             <select v-if="editing?.sheet===sheet.name&&editing?.cell.address===cell.address&&options(cell)" class="sheet-cell-input" v-model="editing.value" :aria-label="sheet.name+' '+cell.address" @click.stop @change="commit" @keydown.stop @keydown.esc.prevent="cancel" @blur="commit"><option v-for="option in options(cell)" :value="option[0]" :key="option[0]">{{option[1]}}</option></select>
             <textarea v-else-if="editing?.sheet===sheet.name&&editing?.cell.address===cell.address&&cell.descriptor.multiline" class="sheet-cell-input sheet-note-input" v-model="editing.value" :aria-label="sheet.name+' '+cell.address" :placeholder="cell.descriptor.placeholder" @click.stop @keydown.stop @keydown.ctrl.enter.prevent="commit" @keydown.esc.prevent="cancel" @blur="commit"></textarea>
             <input v-else-if="editing?.sheet===sheet.name&&editing?.cell.address===cell.address" class="sheet-cell-input" v-model="editing.value" :aria-label="sheet.name+' '+cell.address" :maxlength="cell.descriptor.max_length||null" @click.stop @keydown.stop @keydown.enter.prevent="commit" @keydown.esc.prevent="cancel" @blur="commit" />
             <span v-else-if="cell.descriptor.multiline&&!text(cell)" class="sheet-note-placeholder">{{cell.descriptor.placeholder}}</span>
             <template v-else>{{text(cell)}}</template>
+            <button v-if="cell.descriptor.subtotal&&cell.descriptor.partial" type="button" class="sheet-subtotal-note" :aria-label="cell.descriptor.change_label+'：'+cell.descriptor.display_note+'，查看缺项'" @click.stop="openReview(cell,sheet.name)">{{cell.descriptor.display_note}}</button>
             <button v-if="row.balance?.status==='mismatch'&&cell.address==='D'+row.number" type="button" class="sheet-balance-indicator" :aria-label="row.balance.message" :title="row.balance.message" @click.stop="openReview(null)">!</button>
           </td>
         </tr></tbody>

@@ -48460,14 +48460,15 @@ ${codeFrame}` : message);
       },
       reviewChanges() {
         return this.reviewSheets.flatMap((sheet) => sheet.rows.flatMap((row) => row.cells.flatMap((cell) => {
-          const derived = this.derived(cell), manual = this.marked(cell, sheet.name);
-          if (!derived && !manual) return [];
-          const d = cell.descriptor, original = derived ? d.calculated_origin : "edit_origin" in d ? d.edit_origin : this.factValue(this.savedDocument, d.fact_target);
+          var _a;
+          const derived = this.derived(cell), manual = this.marked(cell, sheet.name), partial = ((_a = cell.descriptor) == null ? void 0 : _a.subtotal) && cell.descriptor.partial;
+          if (!derived && !manual && !partial) return [];
+          const d = cell.descriptor, original = derived || partial ? d.calculated_origin : "edit_origin" in d ? d.edit_origin : this.factValue(this.savedDocument, d.fact_target);
           return [{
             key: sheet.name + ":" + cell.address,
             sheet: sheet.name,
             cell,
-            kind: derived ? "\u8054\u52A8" : "\u624B\u52A8",
+            kind: derived ? "\u8054\u52A8" : manual ? "\u624B\u52A8" : "\u5C0F\u8BA1",
             original,
             current: d.value,
             label: d.change_label || sheet.name + " " + cell.address,
@@ -48651,16 +48652,16 @@ ${codeFrame}` : message);
         return (target == null ? void 0 : target.field) === "scope" ? [["detail", "\u660E\u7EC6"], ["summary", "\u6C47\u603B"]] : (target == null ? void 0 : target.field) === "kind" ? [["", "\u5F85\u6838\u5BF9"], ["price_discount", "\u4EF7\u5DEE\u4F18\u60E0"], ["consumption_redemption", "\u6D88\u8D39\u62B5\u6263"], ["other_confirmed", "\u5176\u4ED6\u5DF2\u6838\u5BF9\u4F18\u60E0"]] : null;
       },
       async start(cell, sheet) {
-        var _a, _b, _c;
-        if (this.derived(cell)) {
+        var _a, _b, _c, _d;
+        if (this.derived(cell) || ((_a = cell.descriptor) == null ? void 0 : _a.subtotal) && cell.descriptor.partial) {
           this.openReview(cell, sheet);
           return;
         }
-        if (this.readOnly || this.busy || !((_a = cell.descriptor) == null ? void 0 : _a.fact_target) || !this.commit()) return;
-        this.editing = { cell, sheet, value: String((_b = cell.descriptor.value) != null ? _b : "") };
+        if (this.readOnly || this.busy || !((_b = cell.descriptor) == null ? void 0 : _b.fact_target) || !this.commit()) return;
+        this.editing = { cell, sheet, value: String((_c = cell.descriptor.value) != null ? _c : "") };
         this.error = "";
         await nextTick();
-        (_c = this.$el.querySelector(".sheet-cell-input")) == null ? void 0 : _c.focus({ preventScroll: true });
+        (_d = this.$el.querySelector(".sheet-cell-input")) == null ? void 0 : _d.focus({ preventScroll: true });
       },
       commit() {
         var _a, _b, _c;
@@ -48728,6 +48729,7 @@ ${codeFrame}` : message);
       text(cell) {
         var _a;
         const d = cell.descriptor || {};
+        if (d.subtotal && d.partial && d.value == null) return "\u2014";
         if (d.pending && cell.value == null) return "";
         if (cell.value == null) return "";
         return (_a = cell.display) != null ? _a : String(cell.value);
@@ -48742,9 +48744,11 @@ ${codeFrame}` : message);
       <header><strong>\u4FEE\u6539\u4E0E\u8054\u52A8\u8BE6\u60C5</strong><button type="button" class="sheet-review-close" @click="reviewOpen=false">\u5173\u95ED\u8BE6\u60C5</button></header>
       <button v-if="selectedAddress" type="button" @click="selectedAddress=null">\u67E5\u770B\u5168\u90E8\u53D8\u5316</button>
       <p v-if="!shownChanges.length">\u5F53\u524D\u8303\u56F4\u6CA1\u6709\u6570\u503C\u53D8\u5316\u3002</p>
-      <article v-for="item in shownChanges" :key="item.key" :class="{'sheet-review-derived':item.kind==='\u8054\u52A8'}">
+      <article v-for="item in shownChanges" :key="item.key" :class="{'sheet-review-derived':item.kind==='\u8054\u52A8','sheet-review-balance':item.cell.descriptor.partial}">
         <strong>{{item.kind}} \xB7 {{item.label}}</strong><p>\u7CFB\u7EDF\u521D\u59CB {{reviewValue(item.original)}} \u2192 \u5F53\u524D {{reviewValue(item.current)}}<span v-if="item.delta!==null">\uFF08{{item.delta}}\uFF09</span></p>
         <p v-if="item.kind==='\u8054\u52A8'">{{item.cell.descriptor.source}}</p>
+        <p v-if="item.cell.descriptor.subtotal&&item.cell.descriptor.partial" class="sheet-partial-explanation">{{item.cell.descriptor.display_note}}\u3002\u7F3A\u9879\u672A\u8BA1\u5165\uFF0C\u5F53\u524D\u6570\u503C\u4EC5\u4F9B\u6838\u5BF9\u3002</p>
+        <ul v-if="item.cell.descriptor.missing_inputs?.length"><li v-for="input in item.cell.descriptor.missing_inputs" :key="input.address"><button type="button" @click="locateReview(item.sheet,input.address)">\u5B9A\u4F4D\u5F85\u8865\u9F50\uFF1A{{input.label}}\uFF08{{input.address}}\uFF09</button></li></ul>
         <details v-if="item.cell.descriptor.calculation_sources?.length"><summary>\u8BA1\u7B97\u4F9D\u636E</summary><ul><li v-for="source in item.cell.descriptor.calculation_sources" :key="source.address">{{source.label}}\uFF1A{{reviewValue(source.value)}}</li></ul></details>
         <button type="button" @click="locateReview(item.sheet,item.cell.address)">\u5B9A\u4F4D\u5355\u5143\u683C {{item.cell.address}}</button>
       </article>
@@ -48760,13 +48764,14 @@ ${codeFrame}` : message);
           <td v-for="cell in sectionCells(row,section)" :key="cell.address" :rowspan="cell.rowspan" :colspan="cell.colspan" :style="cell.style"
             :class="{'sheet-editable':cell.descriptor.fact_target&&!readOnly,'sheet-note':cell.descriptor.multiline,'sheet-modified':marked(cell,sheet.name),'sheet-derived':derived(cell),'sheet-calculation-flash':flashed.includes(sheet.name+':'+cell.address),'sheet-unbalanced':row.balance?.status==='mismatch'&&cell.address==='D'+row.number,'sheet-editing':editing?.sheet===sheet.name&&editing?.cell.address===cell.address}"
             :data-address="cell.address" :data-cell-target="cell.descriptor.fact_target?JSON.stringify(cell.descriptor.fact_target):null"
-            :tabindex="cell.descriptor.fact_target||derived(cell)?0:null" :title="(derived(cell)?'\u8BA1\u7B97\u8054\u52A8\uFF1B\u521D\u59CB '+reviewValue(cell.descriptor.calculated_origin)+' \u2192 \u5F53\u524D '+reviewValue(cell.descriptor.value)+'\uFF1B\u70B9\u51FB\u67E5\u770B\u4F9D\u636E\uFF1B':markerDescription(cell,sheet.name))+(cell.descriptor.source||'')+(cell.descriptor.placeholder?'\uFF1B'+cell.descriptor.placeholder:'')+(cell.descriptor.display_note?'\uFF1B'+cell.descriptor.display_note:'')+(cell.descriptor.fact_target?'\uFF1B\u70B9\u51FB\u539F\u683C\u4FEE\u6539':'\uFF1B\u53EA\u8BFB')"
+            :tabindex="cell.descriptor.fact_target||derived(cell)||cell.descriptor.partial?0:null" :title="(derived(cell)?'\u8BA1\u7B97\u8054\u52A8\uFF1B\u521D\u59CB '+reviewValue(cell.descriptor.calculated_origin)+' \u2192 \u5F53\u524D '+reviewValue(cell.descriptor.value)+'\uFF1B\u70B9\u51FB\u67E5\u770B\u4F9D\u636E\uFF1B':markerDescription(cell,sheet.name))+(cell.descriptor.source||'')+(cell.descriptor.placeholder?'\uFF1B'+cell.descriptor.placeholder:'')+(cell.descriptor.display_note?'\uFF1B'+cell.descriptor.display_note:'')+(cell.descriptor.fact_target?'\uFF1B\u70B9\u51FB\u539F\u683C\u4FEE\u6539':'\uFF1B\u53EA\u8BFB')"
             @click="start(cell,sheet.name)" @keydown="editKey($event,cell,sheet.name)">
             <select v-if="editing?.sheet===sheet.name&&editing?.cell.address===cell.address&&options(cell)" class="sheet-cell-input" v-model="editing.value" :aria-label="sheet.name+' '+cell.address" @click.stop @change="commit" @keydown.stop @keydown.esc.prevent="cancel" @blur="commit"><option v-for="option in options(cell)" :value="option[0]" :key="option[0]">{{option[1]}}</option></select>
             <textarea v-else-if="editing?.sheet===sheet.name&&editing?.cell.address===cell.address&&cell.descriptor.multiline" class="sheet-cell-input sheet-note-input" v-model="editing.value" :aria-label="sheet.name+' '+cell.address" :placeholder="cell.descriptor.placeholder" @click.stop @keydown.stop @keydown.ctrl.enter.prevent="commit" @keydown.esc.prevent="cancel" @blur="commit"></textarea>
             <input v-else-if="editing?.sheet===sheet.name&&editing?.cell.address===cell.address" class="sheet-cell-input" v-model="editing.value" :aria-label="sheet.name+' '+cell.address" :maxlength="cell.descriptor.max_length||null" @click.stop @keydown.stop @keydown.enter.prevent="commit" @keydown.esc.prevent="cancel" @blur="commit" />
             <span v-else-if="cell.descriptor.multiline&&!text(cell)" class="sheet-note-placeholder">{{cell.descriptor.placeholder}}</span>
             <template v-else>{{text(cell)}}</template>
+            <button v-if="cell.descriptor.subtotal&&cell.descriptor.partial" type="button" class="sheet-subtotal-note" :aria-label="cell.descriptor.change_label+'\uFF1A'+cell.descriptor.display_note+'\uFF0C\u67E5\u770B\u7F3A\u9879'" @click.stop="openReview(cell,sheet.name)">{{cell.descriptor.display_note}}</button>
             <button v-if="row.balance?.status==='mismatch'&&cell.address==='D'+row.number" type="button" class="sheet-balance-indicator" :aria-label="row.balance.message" :title="row.balance.message" @click.stop="openReview(null)">!</button>
           </td>
         </tr></tbody>

@@ -19,6 +19,16 @@ test('derived markers distinguish actual changes and exact decimal deltas',()=>{
  assert.equal(decimalDifference(null,'0.01'),null);
  cell.descriptor.value='0.3';assert.equal(state.derived(cell),false);
 });
+test('incomplete subtotals remain reviewable when their numeric value is unchanged',()=>{
+ const cell={address:'E21',descriptor:{format:'volume',value:'3',subtotal:true,partial:true,
+  calculated_origin:'3',calculation:{operation:'known_sum',refs:['E19','E20']},change_label:'现金升数合计'}};
+ const state={...ReportSheet.methods,reviewSheets:[{name:'油交接班表',rows:[{cells:[cell]}]}],editing:null};
+ assert.equal(state.derived(cell),false);
+ const changes=ReportSheet.computed.reviewChanges.call(state);
+ assert.equal(changes.length,1);assert.equal(changes[0].kind,'小计');assert.equal(changes[0].delta,'0');
+ assert.equal(state.text({value:'待补齐，缺 2 项',descriptor:{subtotal:true,partial:true,value:null}}),'—');
+ assert.equal(state.text({value:0,display:'0.00',descriptor:{subtotal:true,partial:true,value:'0'}}),'0.00');
+});
 const scope={crypto:{randomUUID:()=> 'unique-row'},JSON};
 vm.createContext(scope);
 vm.runInContext(fs.readFileSync('frontend/report-fact-entry.js','utf8').replaceAll('export const ','const ')+'\nglobalThis.methods=reportFactMethods;',scope);
