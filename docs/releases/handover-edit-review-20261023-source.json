@@ -1,0 +1,46 @@
+{
+  "stage": "handover-edit-review-20261023",
+  "date": "2026-10-23",
+  "status": "已核验并归档的源码阶段；未打包或安装，非可用版本基准",
+  "parent_candidate": "3.0.0-r3-test.39",
+  "parent_source_commit": "c4671a6a33b31fc719fd1b99a0da21c3e7933750",
+  "source_commit": "4c52e54ad5a006b9bf525fd0bbee5f65b3c06377",
+  "source_repository": "runtime/tier-editor-20261023/source",
+  "source_bundle": "runtime/tier-editor-20261023/source-4c52e54a.bundle",
+  "source_bundle_sha256": "0576b908c9f946e78616e7285f4e5462c9a21205973ab9998f044236f56bf224",
+  "source_manifest": "runtime/tier-editor-20261023/source-manifest.json",
+  "source_manifest_sha256": "946f71b271727b690ea929dacb3a1344651f2d21f984609be7ebbe7b362ecc4b",
+  "source_restore_verified": true,
+  "root_scope_record": "runtime/tier-editor-20261023/root-sync.json",
+  "changes": [
+    "保留净销量独立依据，渠道合计与净销量逐行提示差额，未填不补零",
+    "直接修改红标、计算联动蓝标，显示初始值、当前值、精确差额及计算依据，保存重读后保留",
+    "草稿预览按已保存回罐恢复必要元数据，保持草稿行顺序，防止编辑目标随预览排序错位",
+    "会话级撤销和恢复，支持快捷键、保存后撤销，以及新编辑清除后续恢复记录",
+    "区分系统自动带入的车流量及累计历史基数，避免误标为手动修改"
+  ],
+  "verification": {
+    "python_and_chromium": "47 passed across related runs, including 2 real-browser regressions",
+    "node": "9 passed",
+    "static_frontend": "production build and whitespace checks passed",
+    "existing_data_copy": "two isolated copies/dates: all 105 tier gross, return and net cells unchanged after channel edits",
+    "source_restore": "all tracked file hashes matched restored bundle",
+    "visual": "linked-change drawer screenshot inspected"
+  },
+  "database_schema": 17,
+  "financial_rule_version": "pump-settlement-v3-paid-orders",
+  "schema_change": "none; system-generated origin flag added only to audit metadata",
+  "real_installation_modified": false,
+  "desktop_installers_modified": false,
+  "latest_registered_candidate_unchanged": "3.0.0-r3-test.39",
+  "limitations": [
+    "New Windows installers not built",
+    "Windows native testing and full regression pending",
+    "No accepted usable rollback target or new rollback exercise"
+  ],
+  "cloud": {
+    "code_commit": "0576f48ab79ded6e866a55be8fc7b3924bbf0528",
+    "code_ref_verified": true,
+    "customer_source_data_uploaded": false
+  }
+}

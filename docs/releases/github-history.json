@@ -1066,5 +1066,13 @@
     "remote_refs_verified": true,
     "verified_main_at_code_push": "1d58b4bc4f2d956729e5c9503faf405e3d3a45ef",
     "verified_tag_target": "1d58b4bc4f2d956729e5c9503faf405e3d3a45ef"
+  },
+  "handover_edit_review_20261023": {
+    "status": "已核验并归档的源码阶段；未打包或安装，非可用版本基准",
+    "original_snapshot_commit": "4c52e54ad5a006b9bf525fd0bbee5f65b3c06377",
+    "cloud_code_commit": "0576f48ab79ded6e866a55be8fc7b3924bbf0528",
+    "source_bundle_sha256": "0576b908c9f946e78616e7285f4e5462c9a21205973ab9998f044236f56bf224",
+    "remote_code_ref_verified": true,
+    "installer_build": "not built; test.39 delivery remains unchanged"
   }
 }
