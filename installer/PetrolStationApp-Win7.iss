@@ -1,6 +1,6 @@
 #define MyAppName "加油站经营数据系统（Win7）"
 #ifndef MyAppVersion
-  #define MyAppVersion "3.0.0-r3-test.44"
+  #define MyAppVersion "3.0.0-r3-test.45"
 #endif
 #ifndef AppSourceDir
   #define AppSourceDir "..\deliverable\PetrolStationApp-Win7-x86"
@@ -31,7 +31,7 @@ SetupLogging=yes
 CloseApplications=yes
 RestartApplications=no
 UninstallDisplayIcon={app}\{#MyAppExeName}
-VersionInfoVersion=3.0.0.44
+VersionInfoVersion=3.0.0.45
 VersionInfoDescription={#MyAppName} 安装程序
 
 [Tasks]
