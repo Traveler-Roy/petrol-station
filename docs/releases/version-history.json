@@ -2048,6 +2048,91 @@
         "verified_main_at_code_push": "095bcb89fa80c655181d1cba3edaf575cb98baed",
         "verified_tag_target": "095bcb89fa80c655181d1cba3edaf575cb98baed"
       }
+    },
+    {
+      "version": "3.0.0-r3-test.44",
+      "previous_versions": {
+        "x64": "3.0.0-r3-test.43",
+        "win7": "3.0.0-r3-test.43"
+      },
+      "status": "candidate archived; two packaged builds passed isolated Win11 launch/restart/report/browser-close checks; user acceptance pending",
+      "source_snapshot_commit": "ed060dc6ae2cf97b8ee842ab0ae2c0b54fc55592",
+      "source_tag": "v3.0.0-r3-test.44",
+      "source_restore_verified": true,
+      "source_manifest_sha256": "4b4c8a409cbf1dc9fed3c347fa22bca88914cd63b01d4dbbbe090b41bab7c79d",
+      "source_bundle": "/home/roy/petrol-station-clean/deliverable/r3-report-preview-cleanup-test.44-20261023-ed060dc6/source-ed060dc6.bundle",
+      "source_bundle_sha256": "6ef67650c8e2f6a7424b55878606047211d9af73f009e0418b7e96b27d83b52d",
+      "manifest": "/home/roy/petrol-station-clean/deliverable/r3-report-preview-cleanup-test.44-20261023-ed060dc6/manifest.json",
+      "database_schema_version": 17,
+      "financial_rule_version": "pump-settlement-v3-paid-orders",
+      "price_tier_rule_version": "daily-fixed-prices-interval-mean-v1",
+      "return_rule_version": "returns-at-original-price-v1",
+      "schema_migrations_added": false,
+      "build_ids": {
+        "x64": "win-x64-20261023-ed060dc",
+        "win7": "win7-x86-20261023-ed060dc"
+      },
+      "installer_sha256": {
+        "x64": "e31cf0a2bc8e21efb536985e7e54bab44ef3f9b12d8855ffbed7e045862a88e9",
+        "win7": "edba4e0b7c3e11b07228058f43a4d1fc13aa6c573f5755ea94cc637439a27eed"
+      },
+      "changes": [
+        "Remove added pending-input badges, missing counts and export subtotal stars from sales and payment sheets; unused fields remain blank",
+        "Remove added gun/tank summary cards and virtual inventory outputs; retain the three original handover sections",
+        "Retain detail/total recalculation, red manual and blue calculated markers, saved origins and undo/redo",
+        "Do not fabricate historical values or write zero into unused input facts; all-empty groups remain blank"
+      ],
+      "verification": {
+        "source": "42 relevant Python checks, two Chromium scenarios and 10 Node checks passed; production frontend bundle retained from verified source stage",
+        "native": "Win11 host: x64 and x86 each passed isolated concurrent launch, quiet blank display, absence of summary cards, edits/totals/markers, save/reload/undo/redo, restart and final-page exit",
+        "excel": "Sixteen downloaded workbooks opened with no Excel error cells; sales/payment contain no added pending labels, subtotal star formats or missing-column footer; original price subtotal warnings retained",
+        "identity": "Installer numeric version 3.0.0.44, PE architecture, embedded BUILD_ID, static source bytes and source bundle restore verified"
+      },
+      "pending": [
+        "User installation and business acceptance",
+        "Actual Windows 7 SP1 acceptance; x86 tested on Win11 only",
+        "Full regression and physical printing",
+        "Real-installation backup and program/data rollback compatibility not verified; no approved usable rollback target"
+      ],
+      "rollback": {
+        "approved_usable_target": null,
+        "exercised": false,
+        "compatibility": "No schema migration or settlement rule version change from test.43; changes concern optional-blank report display and removal of extra summary cards. Program/data rollback compatibility has not been exercised. Back up complete live data and program before any real upgrade or downgrade.",
+        "real_installation_modified": false
+      },
+      "real_installation_modified": false,
+      "desktop_delivered": true,
+      "desktop_delivery": {
+        "files": [
+          {
+            "platform": "x64",
+            "path": "C:\\Users\\Roy\\Desktop\\PetrolStationApp-Setup.exe",
+            "version": "3.0.0-r3-test.44",
+            "source": "\\\\wsl.localhost\\Ubuntu-24.04\\home\\roy\\petrol-station-clean\\deliverable\\r3-report-preview-cleanup-test.44-20261023-ed060dc6\\PetrolStationApp-Setup-3.0.0-r3-test.44.exe",
+            "sha256": "e31cf0a2bc8e21efb536985e7e54bab44ef3f9b12d8855ffbed7e045862a88e9",
+            "previous_sha256": "6cbb246990e53e9cfed141676a80332f848def17c9492c909bcdfac6206240d7",
+            "previous_backup": "\\\\wsl.localhost\\Ubuntu-24.04\\home\\roy\\petrol-station-clean\\runtime\\report-preview-cleanup-test44-20261023\\desktop-before\\PetrolStationApp-Setup.exe"
+          },
+          {
+            "platform": "win7",
+            "path": "C:\\Users\\Roy\\Desktop\\PetrolStationApp-Win7-Setup.exe",
+            "version": "3.0.0-r3-test.44",
+            "source": "\\\\wsl.localhost\\Ubuntu-24.04\\home\\roy\\petrol-station-clean\\deliverable\\r3-report-preview-cleanup-test.44-20261023-ed060dc6\\PetrolStationApp-Win7-Setup-3.0.0-r3-test.44.exe",
+            "sha256": "edba4e0b7c3e11b07228058f43a4d1fc13aa6c573f5755ea94cc637439a27eed",
+            "previous_sha256": "6a54b18ecc5d518115fd34dc66634974d15df20efc43f26d21967aa8e05887b2",
+            "previous_backup": "\\\\wsl.localhost\\Ubuntu-24.04\\home\\roy\\petrol-station-clean\\runtime\\report-preview-cleanup-test44-20261023\\desktop-before\\PetrolStationApp-Win7-Setup.exe"
+          }
+        ],
+        "real_installation_modified": false
+      },
+      "cloud": {
+        "original_snapshot_commit": "ed060dc6ae2cf97b8ee842ab0ae2c0b54fc55592",
+        "cloud_code_commit": "f50e5bdde97baedf43aa426434894562a13cbe28",
+        "tag": "v3.0.0-r3-test.44",
+        "remote_refs_verified": true,
+        "verified_main_at_code_push": "f50e5bdde97baedf43aa426434894562a13cbe28",
+        "verified_tag_target": "f50e5bdde97baedf43aa426434894562a13cbe28"
+      }
     }
   ],
   "installation_records": [
@@ -2266,7 +2351,7 @@
       "source_bundle_sha256": "df3842debd641c2bfec554288363b625288d0efc2902a81ba442f0cd7f7e32db"
     }
   ],
-  "latest_registered_candidate": "3.0.0-r3-test.43",
+  "latest_registered_candidate": "3.0.0-r3-test.44",
   "usable_baseline_status": "Awaiting user acceptance; no usable baseline declared",
   "internal_build_checkpoints_payment_layout": {
     "test.21": "98378c1cc7ad64e9653c8715ac08d63854590510; internal archived style check; not delivered or installed",
