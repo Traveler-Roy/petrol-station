@@ -48484,7 +48484,7 @@ ${codeFrame}` : message);
         return this.reviewChanges.filter((c) => c.kind === "\u8054\u52A8").length;
       },
       checkRows() {
-        return this.reviewSheets.flatMap((sheet) => (sheet.checks || []).filter((check) => check.status !== "balanced").map((check) => ({ sheet: sheet.name, check })));
+        return this.reviewSheets.flatMap((sheet) => (sheet.checks || []).filter((check) => check.status === "mismatch").map((check) => ({ sheet: sheet.name, check })));
       },
       balanceRows() {
         return this.reviewSheets.flatMap((sheet) => sheet.rows.filter((row) => row.balance && row.balance.status !== "balanced").map((row) => ({ sheet: sheet.name, row })));
@@ -48511,10 +48511,7 @@ ${codeFrame}` : message);
     },
     methods: {
       reviewCells(sheet) {
-        return [...sheet.rows.flatMap((row) => row.cells), ...(sheet.review_outputs || []).map((address) => ({ address, descriptor: sheet.calculation_inputs[address] }))];
-      },
-      sectionOutputs(sheet, section) {
-        return this.reviewCells(sheet).filter((cell) => cell.descriptor.review_output && cell.descriptor.section === section.key);
+        return sheet.rows.flatMap((row) => row.cells);
       },
       derived(cell) {
         var _a;
@@ -48780,7 +48777,6 @@ ${codeFrame}` : message);
     <article v-for="sheet in sheets" v-show="!sheetTabs||(sheets.some(s=>s.name===activeSheet)?activeSheet:sheets[0]?.name)===sheet.name" :key="sheet.name" class="report-paper" :class="{'report-paper--sales':sheet.name==='\u9500\u552E\u5FEB\u62A5'}" :data-sheet="sheet.name">
       <div v-for="section in screenSections(sheet)" :key="section.key" class="report-paper-section" :data-section="section.key">
         <h3 v-if="section.label" class="report-section-heading">{{section.label}}</h3>
-        <div v-if="sectionOutputs(sheet,section).length" class="report-section-totals" aria-label="\u5206\u533A\u6C47\u603B\u6838\u5BF9"><button v-for="cell in sectionOutputs(sheet,section)" :key="cell.address" type="button" :class="{'sheet-derived':derived(cell),'sheet-calculation-flash':flashed.includes(sheet.name+':'+cell.address)}" :data-summary-address="cell.address" @click="openReview(cell,sheet.name)"><span>{{cell.descriptor.change_label}}</span><strong>{{reviewValue(cell.descriptor.value)}} \u5347</strong><small v-if="cell.descriptor.partial">{{cell.descriptor.display_note}}</small></button></div>
         <div class="report-paper-scroll"><table class="report-paper-table" :aria-label="section.label||sheet.name" :style="tableStyle(sheet,section)">
         <colgroup><col class="sheet-row-controls"/><col v-for="(width,index) in sheet.widths.slice(0,section.columns)" :key="index" :style="{width:(width*7+5)+'px',minWidth:(width*7+5)+'px'}"/></colgroup>
         <tbody><tr v-for="row in sectionRows(sheet,section)" :key="row.number" :style="{height:rowHeight(sheet,row)}">

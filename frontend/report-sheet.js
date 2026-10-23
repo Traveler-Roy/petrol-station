@@ -22,7 +22,7 @@ export const ReportSheet = {
     },
     manualCount(){return this.reviewChanges.filter(c=>c.kind==='手动').length;},
     derivedCount(){return this.reviewChanges.filter(c=>c.kind==='联动').length;},
-    checkRows(){return this.reviewSheets.flatMap(sheet=>(sheet.checks||[]).filter(check=>check.status!=='balanced').map(check=>({sheet:sheet.name,check})));},
+    checkRows(){return this.reviewSheets.flatMap(sheet=>(sheet.checks||[]).filter(check=>check.status==='mismatch').map(check=>({sheet:sheet.name,check})));},
     balanceRows(){return this.reviewSheets.flatMap(sheet=>sheet.rows.filter(row=>row.balance&&row.balance.status!=='balanced').map(row=>({sheet:sheet.name,row})));},
     mismatchCount(){return this.balanceRows.filter(item=>item.row.balance.status==='mismatch').length+this.checkRows.filter(item=>item.check.status==='mismatch').length;},
     incompleteCount(){return this.balanceRows.filter(item=>item.row.balance.status==='incomplete').length+this.checkRows.filter(item=>item.check.status==='incomplete').length;},
@@ -32,8 +32,7 @@ export const ReportSheet = {
   mounted(){this.flashUpdated();},
   beforeUnmount(){clearTimeout(this.flashTimer);},
   methods:{
-    reviewCells(sheet){return [...sheet.rows.flatMap(row=>row.cells),...(sheet.review_outputs||[]).map(address=>({address,descriptor:sheet.calculation_inputs[address]}))];},
-    sectionOutputs(sheet,section){return this.reviewCells(sheet).filter(cell=>cell.descriptor.review_output&&cell.descriptor.section===section.key);},
+    reviewCells(sheet){return sheet.rows.flatMap(row=>row.cells);},
     derived(cell){return Boolean(cell.descriptor?.calculation&&(!cell.descriptor.fact_target||cell.descriptor.automatic_default)&&!this.sameValue(cell,cell.descriptor.value,cell.descriptor.calculated_origin));},
     flashUpdated(){
       const scope=(this.sheets||[]).map(sheet=>sheet.name).join('|');
@@ -215,7 +214,6 @@ export const ReportSheet = {
     <article v-for="sheet in sheets" v-show="!sheetTabs||(sheets.some(s=>s.name===activeSheet)?activeSheet:sheets[0]?.name)===sheet.name" :key="sheet.name" class="report-paper" :class="{'report-paper--sales':sheet.name==='销售快报'}" :data-sheet="sheet.name">
       <div v-for="section in screenSections(sheet)" :key="section.key" class="report-paper-section" :data-section="section.key">
         <h3 v-if="section.label" class="report-section-heading">{{section.label}}</h3>
-        <div v-if="sectionOutputs(sheet,section).length" class="report-section-totals" aria-label="分区汇总核对"><button v-for="cell in sectionOutputs(sheet,section)" :key="cell.address" type="button" :class="{'sheet-derived':derived(cell),'sheet-calculation-flash':flashed.includes(sheet.name+':'+cell.address)}" :data-summary-address="cell.address" @click="openReview(cell,sheet.name)"><span>{{cell.descriptor.change_label}}</span><strong>{{reviewValue(cell.descriptor.value)}} 升</strong><small v-if="cell.descriptor.partial">{{cell.descriptor.display_note}}</small></button></div>
         <div class="report-paper-scroll"><table class="report-paper-table" :aria-label="section.label||sheet.name" :style="tableStyle(sheet,section)">
         <colgroup><col class="sheet-row-controls"/><col v-for="(width,index) in sheet.widths.slice(0,section.columns)" :key="index" :style="{width:(width*7+5)+'px',minWidth:(width*7+5)+'px'}"/></colgroup>
         <tbody><tr v-for="row in sectionRows(sheet,section)" :key="row.number" :style="{height:rowHeight(sheet,row)}">

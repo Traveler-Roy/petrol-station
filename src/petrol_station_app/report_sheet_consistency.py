@@ -3,11 +3,15 @@
 Only additive report totals are recalculated here. Independent measurements and
 accounting sources remain independent and are compared rather than overwritten.
 """
-from decimal import Decimal, ROUND_HALF_UP, localcontext
+from decimal import Decimal, localcontext
 from openpyxl.utils import get_column_letter
 
 from .confirmed_report_models import cell, numeric, visible_sum
 from .printable_report_sheets import put
+
+
+def optional_blanks(ws):
+    return ws.title in ('销售快报','快报明细','班结收款明细')
 
 
 def formula(ws, address, refs, label, operation='reference', *, subtotal=False):
@@ -16,35 +20,16 @@ def formula(ws, address, refs, label, operation='reference', *, subtotal=False):
     descriptor.update(calculation={'operation':operation,'refs':refs},change_label=label)
     if not subtotal:return
     inputs=[ws._report_cells.get(ref,cell(None)) for ref in refs]
-    result=visible_sum(inputs,source='本组已填明细相加；缺项保留提示，不视为零')
+    result=visible_sum(inputs,source='本组已填明细相加；未使用项可留空' if optional_blanks(ws) else '本组已填明细相加；缺项保留提示，不视为零')
     applicable=[d for d in inputs if d.get('status')!='not_applicable']
     missing=sum((d.get('missing_count',1) if d.get('partial') else 1) for d in applicable if d.get('partial') or numeric(d.get('value')) is None)
     result.update(format=descriptor['format'],subtotal=True,calculation={'operation':'known_sum','refs':refs},change_label=label)
-    if missing:result.update(partial=True,missing_count=missing,display_note=f'{"已填小计" if result["value"] is not None else "待补齐"}，缺 {missing} 项')
+    if missing and not optional_blanks(ws):result.update(partial=True,missing_count=missing,display_note=f'{"已填小计" if result["value"] is not None else "待补齐"}，缺 {missing} 项')
     put(ws,address,result)
 
 
-def output(ws,address,label,refs,operation,section,fmt='volume'):
-    """A compact screen summary, outside the customer's original print layout."""
-    sources=[ws._report_cells.get(ref,{}) for ref in refs]
-    result=visible_sum(sources,source='同油品已填数据汇总；缺项不作零') if operation=='known_sum' else cell(None,format=fmt)
-    values=[numeric(d.get('value')) for d in sources]
-    missing=sum(numeric(d.get('value')) is None or d.get('partial',False) for d in sources)
-    if operation=='inventory' and all(v is not None for v in values) and not missing:
-        with localcontext() as context:
-            context.prec=50
-            result['value']=format(values[0]+values[1]+values[2]-values[3],'f')
-    if operation=='subtract' and all(v is not None for v in values) and not missing:
-        result['value']=format(values[0]-values[1],'f')
-    result.update(format=fmt,subtotal=True,change_label=label,section=section,
-                  calculation={'operation':operation,'refs':refs},review_output=True)
-    if missing:result.update(partial=True,missing_count=missing,display_note=f'{"已填小计" if result["value"] is not None else "待补齐"}，缺 {missing} 项')
-    ws._report_cells[address]=result
-    ws._report_outputs.append(address)
-    return result
-
-
 def finish_subtotals(ws):
+    if optional_blanks(ws):return
     notes=[]
     for address,d in ws._report_cells.items():
         if not d.get('subtotal') or not d.get('partial') or address.startswith('@'):continue
@@ -70,8 +55,6 @@ def install_sheet_consistency(documents, shift_input, workbook):
     end=next(r for r in range(3,sales.max_row+1) if sales[f'A{r}'].value=='合计')
     detail_end=next(r for r in range(3,detail.max_row+1) if detail[f'A{r}'].value=='合计')
     handover=next(ws for name,ws in sheets.items() if name.startswith('油交接班表'))
-    from .analytics import build_dashboard_summary
-    order_volumes={item['name']:item['volume'] for item in build_dashboard_summary(workbook).oil_breakdown}
     for oil,value in density.items():
         detail._report_cells[f'@density:{oil}']=cell(value,format='price',source='当日生效密度',change_label=f'{oil} · 当日密度')
         sales._report_cells[f'@density:{oil}']=dict(detail._report_cells[f'@density:{oil}'])
@@ -164,50 +147,29 @@ def install_sheet_consistency(documents, shift_input, workbook):
         for address,d in list(ws._report_cells.items()):
             if not address.startswith('@') and ws[f'A{ws[address].row}'].value=='合计' and d.get('calculation',{}).get('operation')=='sum':
                 formula(ws,address,d['calculation']['refs'],d['change_label'],subtotal=True)
-        guns={};tanks={}
+        guns={}
         for address,d in list(ws._report_cells.items()):
             key=(d.get('fact_target') or {}).get('field','')
             if key.startswith('gun.'):
                 _,gun,field=key.split('.');guns.setdefault(gun,{})[field]=address
                 d['change_label']=f'{gun}号枪 · '+{'start_meter':'接班字码','end_meter':'交班字码','oil':'油品'}.get(field,field)
-            if key.startswith('tank.'):
-                _,index,field=key.split('.');tanks.setdefault(index,{})[field]=address
-                labels={'tank_no':'罐号','oil':'油品','opening_total_height':'接班油水总高','opening_water_height':'接班水高','opening_liters':'接班净油','incoming_liters':'原发进油','transfer_liters':'站内移库','closing_total_height':'交班油水总高','closing_liters':'交班净油'}
-                d['change_label']=f'{int(index)+1}号罐 · {labels.get(field,field)}'
         for gun,fields in guns.items():
             start,endaddr=fields.get('start_meter'),fields.get('end_meter')
             if not start or not endaddr:continue
             row=ws[endaddr].row;col=get_column_letter(ws[endaddr].column+1);address=f'{col}{row}'
             formula(ws,address,[endaddr,start],f'{gun}号枪 · 走字数','subtract')
-            oil=ws._report_cells.get(fields.get('oil'),{}).get('value')
-            fields['walk']=address;fields['oil_value']=oil
-        for oil in dict.fromkeys(f.get('oil_value') for f in guns.values()):
-            refs=[f['walk'] for f in guns.values() if f.get('oil_value')==oil and 'walk' in f]
-            if refs:output(ws,f'@guns:{oil}',f'{oil} · 油枪走字合计',refs,'known_sum','guns')
-            pump_refs=[f'销售快报!@pump:{index}:gross_liters' for index,pump in enumerate(data.get('pumps',[])) if pump.get('oil')==oil]
-            if refs and pump_refs:ws._report_checks.append(dict(label=f'{oil} · 油枪实测与报表走字核对',left=[f'@guns:{oil}'],right=pump_refs,address=refs[0],unit='升'))
-        for oil in dict.fromkeys(ws._report_cells.get(f.get('oil'),{}).get('value') for f in tanks.values()):
-            grouped=[f for f in tanks.values() if ws._report_cells.get(f.get('oil'),{}).get('value')==oil]
-            addresses=[]
-            for field,label in (('opening_liters','接班净油'),('incoming_liters','原发进油'),('transfer_liters','站内移库'),('closing_liters','交班净油')):
-                refs=[f[field] for f in grouped if field in f]
-                key=f'@tanks:{oil}:{field}';output(ws,key,f'{oil} · {label}合计',refs,'known_sum','tanks');addresses.append(key)
-            sale=f'@tank-order-sales:{oil}'
-            ws._report_cells[sale]=cell(order_volumes.get(oil),format='volume',source='有效油品订单升数；与油枪实测独立核对',change_label=f'{oil} · 订单销量')
-            if sale:
-                expected=f'@tanks:{oil}:expected';output(ws,expected,f'{oil} · 理论库存',addresses[:3]+[sale],'inventory','tanks')
-                output(ws,f'@tanks:{oil}:difference',f'{oil} · 实存减理论库存',[addresses[3],expected],'subtract','tanks')
-                ws._report_checks.append(dict(label=f'{oil} · 库存核对',left=[addresses[3]],right=[expected],address=addresses[3],unit='升'))
         finish_subtotals(ws)
-    # Resolve cross-sheet copies and supplementary inventory arithmetic after
+    # Resolve cross-sheet copies and totals after
     # every sheet exists. No source facts are changed by this presentation pass.
     cache={}
     def resolve(ws,address):
         key=(ws.title,address)
         if key in cache:return cache[key]
         d=ws._report_cells.get(address,{})
+        if optional_blanks(ws):
+            for field in ('partial','missing_count','display_note','missing_inputs'):d.pop(field,None)
         f=d.get('calculation') or {};op=f.get('operation')
-        if op in ('copy','inventory','known_sum','subtract') or d.get('review_output'):
+        if op in ('copy','known_sum','subtract'):
             inputs=[]
             for ref in f.get('refs',[]):
                 name,addr=ref.split('!',1) if '!' in ref else (ws.title,ref)
@@ -221,11 +183,10 @@ def install_sheet_consistency(documents, shift_input, workbook):
                 if op=='known_sum':value=sum((v for v in values if v is not None),Decimal(0)) if any(v is not None for v in values) else None
                 elif values and not missing:
                     if op=='copy':value=values[0]
-                    elif op=='inventory':value=values[0]+values[1]+values[2]-values[3]
                     elif op=='subtract':value=values[0]-values[1]
             d.update(value=format(value,'f') if value is not None else None,missing=value is None,pending=value is None)
             for field in ('partial','missing_count','display_note'):d.pop(field,None)
-            if missing:d.update(partial=True,missing_count=missing,display_note=f'{"已填小计" if value is not None else "待补齐"}，缺 {missing} 项')
+            if missing and not optional_blanks(ws):d.update(partial=True,missing_count=missing,display_note=f'{"已填小计" if value is not None else "待补齐"}，缺 {missing} 项')
             if not address.startswith('@'):put(ws,address,d);d=ws._report_cells[address]
         cache[key]=d
         return d

@@ -44,7 +44,7 @@ def test_sales_quantity_tons_cumulative_and_traffic_link_and_keep_origins_after_
     assert saved['data']['pumps'][0]['gross_liters']=='11'
 
 
-def test_payment_details_rows_columns_and_differences_recalculate_with_partial_export(station):
+def test_payment_details_rows_columns_and_differences_allow_unused_blanks(station):
     financial=FinancialFactService();financial.save(station,'2026-09-30',data(),0,'合成核对')
     saved=financial.view(station,'2026-09-30');draft=deepcopy(saved['data'])
     draft['settlements'][0]['fuel_sales']='70';draft['settlements'][0]['recharge_principal']='110'
@@ -60,22 +60,24 @@ def test_payment_details_rows_columns_and_differences_recalculate_with_partial_e
     assert any(c['status']=='mismatch' and c['label'].startswith('油品销售') for c in pay['checks'])
     column=next(c['address'].rstrip('0123456789') for row in pay['rows'] for c in row['cells'] if c['descriptor'].get('fact_target')=={'group':'settlements','field':'fuel_sales','channel_id':'cash'})
     draft['settlements'][0]['non_oil_sales']=None
+    draft['payment_non_oil_receivable']='0'
     pending=cells(sheet(service.report_preview(station,'2026-09-30',draft=draft),'payment'))
     assert Decimal(pending[column+'8']['value'])==180
-    assert pending[column+'8']['partial'] and pending[column+'8']['missing_inputs']
-    assert pending['Q6']['value'] is None
+    assert not pending[column+'8'].get('partial')
+    assert Decimal(pending['Q6']['value'])==0
+    assert pending[column+'6']['value'] is None
     financial.save(station,'2026-09-30',draft,saved['revision'],'保存收款缺项草稿')
     generated=ReportApplicationService().generate(station,'2026-09-30','preview',{},None)
     book=load_workbook(next(f['path'] for f in generated['files'] if f['type']=='payment_detail'),data_only=True)
     output=book['班结收款明细'][column+'8']
-    assert output.value==180 and '" *"' in output.number_format
-    assert '缺项未计入' in book['班结收款明细'].oddFooter.left.text
+    assert output.value==180 and '*' not in output.number_format
+    assert '缺项未计入' not in (book['班结收款明细'].oddFooter.left.text or '')
     book.close()
     reloaded=cells(sheet(service.report_preview(station,'2026-09-30'),'payment'))
     assert reloaded['P4']['calculated_origin']==current['P4']['calculated_origin']
 
 
-def test_gun_and_tank_summaries_do_not_sum_heights_or_allocate_sales_per_tank(station):
+def test_original_gun_and_tank_tables_keep_edits_without_extra_summary_cards(station):
     prepare_cash(station);confirm(station,'2.5')
     from petrol_station_app import database
     from test_daily_returns import shift
@@ -86,24 +88,20 @@ def test_gun_and_tank_summaries_do_not_sum_heights_or_allocate_sales_per_tank(st
     service=BusinessDayApplicationService()
     result=service.report_preview(station,'2026-09-30',report_edits={'tank_rows':tanks,'gun.1.end_meter':112})
     handover=sheet(result,'handover');current=cells(handover)
-    assert Decimal(current['@guns:92#']['value'])==12
-    assert Decimal(current['@guns:92#']['calculated_origin'])==11
-    assert Decimal(current['@tanks:92#:opening_liters']['value'])==400
-    assert Decimal(current['@tanks:92#:transfer_liters']['value'])==-5
-    # The fixture has 10 L of paid orders. Inventory retains that source.
-    assert Decimal(current['@tanks:92#:expected']['value'])==415
-    assert Decimal(current['@tanks:92#:difference']['value'])==5
-    assert not any('height' in ref for ref in handover['review_outputs'])
-    assert current['@tanks:92#:difference']['calculated_origin'] is None
+    assert Decimal(current['E4']['value'])==12
+    assert Decimal(current['E4']['calculated_origin'])==11
+    assert handover['review_outputs']==[]
+    assert not any(k.startswith(('@guns:','@tanks:','@tank-order-sales:')) for k in current)
+    for index in range(2):
+        opening=next(d for d in current.values() if d.get('fact_target',{}).get('field')==f'tank.{index}.opening_liters')
+        assert Decimal(str(opening['value']))==200
     tanks[1]['closing_liters']=None
     missing=cells(sheet(service.report_preview(station,'2026-09-30',report_edits={'tank_rows':tanks}),'handover'))
-    assert Decimal(missing['@tanks:92#:closing_liters']['value'])==210
-    assert missing['@tanks:92#:closing_liters']['partial']
-    assert missing['@tanks:92#:difference']['value'] is None
-    assert missing['@tanks:92#:closing_liters']['missing_inputs'][0]['label']=='2号罐 · 交班净油'
+    closing=next(d for d in missing.values() if d.get('fact_target',{}).get('field')=='tank.1.closing_liters')
+    assert closing['value'] is None
 
 
-def test_previous_quantity_partial_subtotals_are_shared_between_sales_worksheets(station):
+def test_previous_quantity_totals_allow_unused_rows_without_filling_history(station):
     prepare_cash(station);confirm(station,'2.5')
     facts=FinancialFactService().view(station,'2026-09-30')['data']
     facts['price_tiers'][0]['report_previous_volume']='12.3'
@@ -111,9 +109,12 @@ def test_previous_quantity_partial_subtotals_are_shared_between_sales_worksheets
     result=BusinessDayApplicationService().report_preview(station,'2026-09-30',draft=facts)
     main=cells(sheet(result,'sales','销售快报'))
     assert Decimal(main['D3']['value'])==Decimal('12.3')
-    assert main['D3']['partial']
-    assert main['D3']['missing_inputs'][0]['sheet']=='快报明细'
-    assert main['E3']['value'] is None and main['E3']['partial']
+    assert not main['D3'].get('partial')
+    assert Decimal(main['E3']['value'])==Decimal('-2.3')
+    assert main['G3']['value'] is None
+    assert not any(d.get('partial') or d.get('display_note') for d in main.values())
+    detail=cells(sheet(result,'sales','快报明细'))
+    assert detail['E4']['value'] is None
 
 
 def test_system_document_reconstructs_removed_rows_and_keeps_automatic_regeneration():
@@ -140,3 +141,22 @@ def test_automatic_recharge_bonus_changes_are_derived_until_explicitly_overridde
     manual=cells(sheet(BusinessDayApplicationService().report_preview(station,'2026-09-30',draft=draft),'payment'))
     assert not manual['H5'].get('automatic_default')
     assert Decimal(manual['H5']['value'])==25
+
+
+def test_unused_blank_business_fields_stay_blank_without_prompt_or_invented_history(station):
+    facts=data();facts['confirmed']=False
+    for row in facts['settlements']:
+        for field in ('fuel_sales','non_oil_sales','recharge_principal','recharge_bonus'):row[field]=None
+    original=deepcopy(facts)
+    result=BusinessDayApplicationService().report_preview(station,'2026-09-30',draft=facts)
+    pay=cells(sheet(result,'payment'))
+    assert pay['P4']['value'] is None
+    assert pay['Q4']['value'] is None
+    for report in ('sales','payment'):
+        for ws in result['printable_sheets'][report]:
+            for d in cells(ws).values():
+                assert not d.get('partial')
+                assert not d.get('display_note')
+    sales=cells(sheet(result,'sales','销售快报'))
+    assert sales['G3']['value'] is None
+    assert facts==original

@@ -26,8 +26,8 @@ def test_partial_sales_recalculate_without_filling_missing_or_claiming_confirmat
     assert Decimal(str(first_cells['P4']['value'])) == Decimal('80.0')
     assert Decimal(str(first_cells['P8']['value'])) == Decimal('200.0')
     assert 'fact_target' not in first_cells['P4']['descriptor']
-    assert first_cells['P4']['descriptor']['partial']
-    assert first_cells['P4']['descriptor']['missing_count'] == 1
+    assert not first_cells['P4']['descriptor'].get('partial')
+    assert Decimal(str(first_cells['Q4']['value']))==20
     assert first['fact_settlement']['metrics']['fuel_settlement']['value'] is None
     assert not first['fact_settlement']['can_generate']
     assert draft == before
@@ -40,7 +40,7 @@ def test_partial_sales_recalculate_without_filling_missing_or_claiming_confirmat
     third = cells(service.report_preview(station, '2026-09-30', draft=draft))
     assert Decimal(str(third['P4']['value'])) == Decimal('90.52')
     assert Decimal(str(third['P8']['value'])) == Decimal('210.52')
-    assert third['P8']['descriptor']['missing_count'] == 1
+    assert not third['P8']['descriptor'].get('partial')
     assert third['A8']['value'] == '合计'
     assert third['A9']['value'] is None
     assert third['A9']['descriptor']['placeholder'].startswith('备注（选填）')
@@ -63,8 +63,8 @@ def test_saved_partial_preview_matches_download_with_customer_recharge_total(sta
     assert Decimal(str(sheet['P8'].value)) == Decimal(str(preview['P8']['value']))
     assert sheet['P8'].data_type == 'n'
     assert sheet['P8'].comment is None
-    assert '" *"' in sheet['P8'].number_format
-    assert '缺项未计入' in sheet.oddFooter.left.text
+    assert '*' not in sheet['P8'].number_format
+    assert '缺项未计入' not in (sheet.oddFooter.left.text or '')
     assert '资料未完整' in sheet.oddFooter.right.text
     assert sheet['A9'].value is None  # Editor placeholder never enters the Excel.
     book.close()
