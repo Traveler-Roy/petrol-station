@@ -31,7 +31,11 @@ def test_aligned_standalone_net_keeps_returns_and_original_sources_with_saved_bl
     assert cells[f'D{r}']['descriptor']['automatic_alignment']
     assert Decimal(cells[f'D{r}']['descriptor']['calculated_origin'])==10
     financial.save(station,'2026-09-30',draft,saved['revision'],'按已填渠道对齐净销量')
-    loaded,_,_=cells_and_rows(service.report_preview(station,'2026-09-30'))
+    reloaded=service.report_preview(station,'2026-09-30')
+    detail=next(sheet for sheet in reloaded['printable_sheets']['sales'] if sheet['name']=='快报明细')
+    quick_net=next(cell['descriptor'] for row in detail['rows'] for cell in row['cells'] if cell['address']=='C3')
+    assert quick_net['automatic_alignment'] and Decimal(quick_net['calculated_origin'])==10
+    loaded,_,_=cells_and_rows(reloaded)
     assert loaded[f'D{r}']['descriptor']['automatic_alignment']
     assert Decimal(loaded[f'D{r}']['descriptor']['calculated_origin'])==10
     generated=ReportApplicationService().generate(station,'2026-09-30','preview',{},None)
