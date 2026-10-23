@@ -56,15 +56,12 @@ window.workbench=createApp(PreviewWorkbench).mount('#report-preview-app');window
         for address,amount in [('E21','10'),('J21','100.00')]:
             expect(cell(address)).to_contain_text(amount)
             expect(cell(address).locator('.sheet-subtotal-note')).to_have_text('已填小计，缺 1 项')
-            # Same number, changed completeness: a missing warning still opens.
+            # Same number: the badge locates the missing input without creating a value-change entry.
             expect(cell(address)).not_to_have_class(re.compile(r'\bsheet-derived\b'))
         cell('J21').locator('.sheet-subtotal-note').click()
-        panel=page.get_by_role('region',name='修改与联动详情')
-        expect(panel).to_contain_text('已填小计，缺 1 项')
-        panel.get_by_role('button',name=re.compile('定位待补齐：.*现金升数')).click()
+        expect(page.get_by_role('region',name='修改与联动详情')).to_have_count(0)
         expect(cell('E20')).to_be_focused()
         page.screenshot(path=str(tmp_path/'cash-subtotal-missing-input.png'))
-        panel.get_by_role('button',name='关闭详情',exact=True).click()
         edit('E20','0');expect(page.locator('.sheet-subtotal-note')).to_have_count(0)
         edit('E19','')
         expect(cell('E21')).to_contain_text('0');expect(cell('J21')).to_contain_text('0.00')

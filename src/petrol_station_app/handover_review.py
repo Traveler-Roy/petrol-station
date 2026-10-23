@@ -62,17 +62,19 @@ def annotate_handover_review(sheets):
             number = row['number']
             net = numeric(cells.get(f'D{number}', {}).get('value'))
             channels = [numeric(cells.get(f'{col}{number}', {}).get('value')) for col in 'EFGH']
+            known=[value for value in channels if value is not None]
             balance = {'status': 'incomplete', 'net': text(net), 'channel_total': None, 'delta': None,
-                       'message': '净销量或渠道升数未填齐；未填不等于0。'}
-            if all(value is not None for value in channels):
+                       'message': '请先填写渠道升数；四项全空时不生成净销量。'}
+            if known:
                 with localcontext() as context:
                     context.prec = 50
-                    total = sum(channels, Decimal(0))
+                    total = sum(known, Decimal(0))
                     balance['channel_total'] = text(total)
                     if net is not None:
                         delta = total - net
                         balance.update(status='balanced' if delta == 0 else 'mismatch', delta=text(delta),
                                        message='渠道合计与净销量一致。' if delta == 0 else
                                        f'渠道合计 {text(total)} 升，净销量 {text(net)} 升，{"多出" if delta > 0 else "少了"} {text(abs(delta))} 升。')
+                    else:balance['message']=f'已填渠道合计 {text(total)} 升，可点击对齐净销量。'
             row['balance'] = balance
     return sheets

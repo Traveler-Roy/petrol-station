@@ -59,6 +59,9 @@ def canonical_facts(data):
                 item['report_row_id'] = identifier
             for field in fields:
                 item[field] = decimal_text(row.get(field), f'{group}第{index+1}行{field}', optional=True)
+            alignment = 'report_aligned_net_liters' if group == 'price_tiers' else 'report_aligned_gross_liters' if group == 'pumps' else None
+            if alignment and alignment in row:
+                item[alignment] = decimal_text(row[alignment], '价档对齐记录', optional=True)
             if group == 'price_tiers' and isinstance(row.get('report_channels'), dict):
                 item['report_channels'] = {key: decimal_text(row['report_channels'].get(key), '交接班分类升数', optional=True) for key in ('cash','member','bank','third_party')}
             if group == 'price_tiers' and 'report_previous_volume' in row:
@@ -70,6 +73,10 @@ def canonical_facts(data):
             result[group].append(item)
     from .report_row_links import normalize_links
     normalize_links(result, FinancialValidationError)
+    for group, marker, field in (('price_tiers','report_aligned_net_liters','net_liters'),('pumps','report_aligned_gross_liters','gross_liters')):
+        for row in result[group]:
+            if row.get(marker) is None or row.get(field) is None or Decimal(row[marker]) != Decimal(row[field]):
+                row.pop(marker, None)
     for field in ('payment_note','payment_fuel_note','payment_recharge_note','payment_non_oil_note'):
         if field in data:
             result[field]=str(data[field] or '').strip()

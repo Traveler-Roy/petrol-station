@@ -53,13 +53,13 @@ def annotate_report_consistency(sheets,station,business_date,shift_input,workboo
                     dynamic=True
                     mapped=f'{col}{row_map[r]}' if row_map[r] is not None else None
             before=previous.get(mapped,{})
-            if not dynamic and d.get('change_label') in labeled and (not d.get('fact_target') or d.get('automatic_default')):
+            if not dynamic and d.get('change_label') in labeled and (not d.get('fact_target') or d.get('automatic_default') or d.get('automatic_alignment')):
                 before=labeled[d['change_label']]
             if d.get('fact_target',{}).get('group') not in (None,'legacy'):
                 from .report_edit_origins import _identity,_value
                 t=d['fact_target'];identity=_identity(data,t)
                 d['edit_origin']=before.get('value') if t['group']=='report' and t['field'] not in old_data else _value(old_data,t['group'],t['field'],identity)
-            if not d.get('fact_target') or d.get('automatic_default'):
+            if not d.get('fact_target') or d.get('automatic_default') or d.get('automatic_alignment'):
                 if d.get('format') in ('money','price','volume','tons','count'):
                     d.setdefault('calculation',{'operation':'reference','refs':[]})
                     d['calculated_origin']=before.get('value')

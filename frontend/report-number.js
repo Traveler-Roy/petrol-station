@@ -1,4 +1,13 @@
 // Decimal text arithmetic for change descriptions, without binary rounding.
+export function decimalSum(values) {
+  const numbers=values.filter(value=>value!=null&&String(value).trim()!=='').map(value=>String(value).trim());
+  if(!numbers.length||numbers.some(value=>!/^\d+(?:\.\d+)?$/.test(value)))return null;
+  const parts=numbers.map(value=>value.split('.')),places=Math.max(...parts.map(([,fraction=''])=>fraction.length));
+  const sum=parts.reduce((result,[whole,fraction=''])=>result+BigInt(whole+fraction.padEnd(places,'0')),BigInt(0));
+  const digits=sum.toString().padStart(places+1,'0'),fraction=places?digits.slice(-places).replace(/0+$/,''):'';
+  return (places?digits.slice(0,-places):digits)+(fraction?'.'+fraction:'');
+}
+
 export function decimalDifference(current, original) {
   const parse=value=>{
     const match=String(value??'').match(/^(-?)(\d+)(?:\.(\d+))?$/);

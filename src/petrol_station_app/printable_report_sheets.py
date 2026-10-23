@@ -229,6 +229,12 @@ def write_main_sheets(document, identifier, model, workbook, shift_input):
             for col,key in (('E','cash'),('F','member'),('G','bank'),('H','third_party')):
                 put(ws,f'{col}{row}',bound(data,'price_tiers','report_channels.'+key,index=index))
             from .confirmed_report_models import numeric
+            for col,record,marker,field in (('D',tier,'report_aligned_net_liters','net_liters'),('B',pair[1] if pair else {},'report_aligned_gross_liters','gross_liters')):
+                if numeric(record.get(marker)) is not None and numeric(record.get(marker)) == numeric(record.get(field)):
+                    descriptor=ws._report_cells[f'{col}{row}']
+                    descriptor.update(automatic_alignment=True,source='按已填渠道升数一键对齐；继续修改渠道后可再次对齐')
+                    descriptor.setdefault('calculation',{'operation':'reference','refs':[f'{c}{row}' for c in 'EFGH']})
+            from .confirmed_report_models import numeric
             price=numeric(tier.get('unit_price'))
             for col,key,label in (('J','cash','现金'),('K','bank','银行卡'),('L','third_party','第三方'),('M','member','IC卡')):
                 volume=numeric((tier.get('report_channels') or {}).get(key))
@@ -241,7 +247,7 @@ def write_main_sheets(document, identifier, model, workbook, shift_input):
                 descriptor=ws._report_cells.get(f'{col}{row}')
                 if descriptor is not None:
                     descriptor['change_label']=f"{tier['oil']} · {tier.get('unit_price') or '未填价'} 元/升 · {label}"
-            ws._report_rows[row]={'group':'price_tiers','index':index,'label':'油品单价行'}
+            ws._report_rows[row]={'group':'price_tiers','index':index,'label':'油品单价行',**{key:tier[key] for key in ('report_row_id','report_tier_id') if tier.get(key)}}
             if 'return_oil_totals' in data and numeric(tier.get('report_returned_liters')) not in (None, Decimal(0)):
                 ws._report_rows[row]['remove_disabled']=True
         if not tiers and page==0:ws._report_rows[start]={'group':'price_tiers','index':-1,'label':'油品单价行'}

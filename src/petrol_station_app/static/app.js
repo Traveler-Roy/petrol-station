@@ -5636,9 +5636,9 @@ If you want to remount the same app, move your app creation logic into a factory
       const types = isArray(type) ? type : [type];
       const expectedTypes = [];
       for (let i = 0; i < types.length && !isValid; i++) {
-        const { valid, expectedType } = assertType(value, types[i]);
+        const { valid: valid2, expectedType } = assertType(value, types[i]);
         expectedTypes.push(expectedType || "");
-        isValid = valid;
+        isValid = valid2;
       }
       if (!isValid) {
         warn$1(getInvalidTypeMessage(name, value, expectedTypes));
@@ -5650,25 +5650,25 @@ If you want to remount the same app, move your app creation logic into a factory
     }
   }
   function assertType(value, type) {
-    let valid;
+    let valid2;
     const expectedType = getType(type);
     if (expectedType === "null") {
-      valid = value === null;
+      valid2 = value === null;
     } else if (isSimpleType(expectedType)) {
       const t = typeof value;
-      valid = t === expectedType.toLowerCase();
-      if (!valid && t === "object") {
-        valid = value instanceof type;
+      valid2 = t === expectedType.toLowerCase();
+      if (!valid2 && t === "object") {
+        valid2 = value instanceof type;
       }
     } else if (expectedType === "Object") {
-      valid = isObject(value);
+      valid2 = isObject(value);
     } else if (expectedType === "Array") {
-      valid = isArray(value);
+      valid2 = isArray(value);
     } else {
-      valid = value instanceof type;
+      valid2 = value instanceof type;
     }
     return {
-      valid,
+      valid: valid2,
       expectedType
     };
   }
@@ -19288,11 +19288,101 @@ ${codeFrame}` : message);
     }
   });
 
+  // frontend/report-number.js
+  function decimalSum(values) {
+    const numbers = values.filter((value) => value != null && String(value).trim() !== "").map((value) => String(value).trim());
+    if (!numbers.length || numbers.some((value) => !/^\d+(?:\.\d+)?$/.test(value))) return null;
+    const parts = numbers.map((value) => value.split(".")), places = Math.max(...parts.map(([, fraction2 = ""]) => fraction2.length));
+    const sum = parts.reduce((result2, [whole, fraction2 = ""]) => result2 + BigInt(whole + fraction2.padEnd(places, "0")), BigInt(0));
+    const digits = sum.toString().padStart(places + 1, "0"), fraction = places ? digits.slice(-places).replace(/0+$/, "") : "";
+    return (places ? digits.slice(0, -places) : digits) + (fraction ? "." + fraction : "");
+  }
+  function decimalDifference(current, original) {
+    const parse = (value) => {
+      const match = String(value != null ? value : "").match(/^(-?)(\d+)(?:\.(\d+))?$/);
+      return match ? { negative: match[1], whole: match[2], fraction: match[3] || "" } : null;
+    };
+    const a = parse(current), b = parse(original);
+    if (!a || !b) return null;
+    const places = Math.max(a.fraction.length, b.fraction.length);
+    const integer = (n) => BigInt((n.negative || "") + n.whole + n.fraction.padEnd(places, "0"));
+    const difference = integer(a) - integer(b), zero = BigInt(0), sign = difference < zero ? "-" : difference > zero ? "+" : "";
+    const digits = (difference < zero ? -difference : difference).toString().padStart(places + 1, "0");
+    const fraction = places ? digits.slice(-places).replace(/0+$/, "") : "";
+    return sign + (places ? digits.slice(0, -places) : digits) + (fraction ? "." + fraction : "");
+  }
+  var init_report_number = __esm({
+    "frontend/report-number.js"() {
+    }
+  });
+
+  // frontend/report-net-alignment.js
+  function planNetAlignment(document2, action) {
+    var _a;
+    const tiers = (document2 == null ? void 0 : document2.price_tiers) || [];
+    const index = action.report_row_id ? tiers.findIndex((row) => row.report_row_id === action.report_row_id) : action.report_tier_id ? tiers.findIndex((row) => row.report_tier_id === action.report_tier_id) : action.index;
+    const tier = tiers[index];
+    if (!tier) return { error: "\u4EF7\u6863\u884C\u5DF2\u53D8\u5316\uFF0C\u8BF7\u91CD\u65B0\u8BFB\u53D6\u540E\u518D\u5BF9\u9F50\u3002" };
+    const values = ["cash", "member", "bank", "third_party"].map((key) => {
+      var _a2;
+      return (_a2 = tier.report_channels) == null ? void 0 : _a2[key];
+    }).filter((value) => value != null && String(value).trim() !== "");
+    if (!values.length) return { error: "\u8BF7\u5148\u586B\u5199\u81F3\u5C11\u4E00\u9879\u6E20\u9053\u5347\u6570\u3002" };
+    if (values.some((value) => !valid(value))) return { changed: true, error: "\u6E20\u9053\u5347\u6570\u683C\u5F0F\u4E0D\u6B63\u786E\uFF0C\u8BF7\u5148\u4FEE\u6B63\u3002" };
+    const net = decimalSum(values);
+    if (!valid(net)) return { net, changed: true, error: "\u6E20\u9053\u5408\u8BA1\u8D85\u51FA\u5141\u8BB8\u7684\u6570\u503C\u8303\u56F4\u3002" };
+    let pumpIndex = -1, gross = null, current = tier.net_liters;
+    if (tier.report_row_id) {
+      const matches2 = (document2.pumps || []).map((row, index2) => ({ row, index: index2 })).filter((item) => item.row.report_row_id === tier.report_row_id);
+      if (matches2.length !== 1 || matches2[0].row.oil !== tier.oil) return { net, changed: true, error: "\u5BF9\u5E94\u7684\u4EF7\u6863\u8D70\u5B57\u8BB0\u5F55\u5DF2\u53D8\u5316\uFF0C\u8BF7\u91CD\u65B0\u8BFB\u53D6\u3002" };
+      const pump = matches2[0].row;
+      pumpIndex = matches2[0].index;
+      if (!valid(pump.returned_liters)) return { net, changed: true, error: "\u8BF7\u5148\u786E\u8BA4\u672C\u4EF7\u6863\u56DE\u7F50\u5347\u6570\uFF08\u65E0\u56DE\u7F50\u586B0\uFF09\uFF0C\u518D\u5BF9\u9F50\u3002" };
+      gross = decimalSum([net, pump.returned_liters]);
+      if (!valid(gross)) return { net, changed: true, error: "\u5BF9\u9F50\u540E\u7684\u8D70\u5B57\u6570\u8D85\u51FA\u5141\u8BB8\u8303\u56F4\u3002" };
+      current = (_a = decimalDifference(pump.gross_liters, pump.returned_liters)) == null ? void 0 : _a.replace(/^\+/, "");
+    }
+    return { index, net, pumpIndex, gross, changed: decimalDifference(net, current) !== "0" };
+  }
+  var valid;
+  var init_report_net_alignment = __esm({
+    "frontend/report-net-alignment.js"() {
+      init_report_number();
+      valid = (value) => {
+        const match = String(value != null ? value : "").match(/^(\d+)(?:\.(\d{1,12}))?$/);
+        return Boolean(match && match[1].replace(/^0+/, "").length <= 13);
+      };
+    }
+  });
+
   // frontend/report-fact-entry.js
   var reportFactMethods, reportEntryFields, reportFactTemplate;
   var init_report_fact_entry = __esm({
     "frontend/report-fact-entry.js"() {
+      init_report_net_alignment();
       reportFactMethods = {
+        netAlignment(action) {
+          return planNetAlignment(this.document, action);
+        },
+        alignNet(action) {
+          if (this.actionBusy || this.externalBusy || this.readOnly || !this.baseline) return false;
+          const plan = planNetAlignment(this.document, action);
+          if (plan.error) {
+            this.error = plan.error;
+            return false;
+          }
+          if (!plan.changed) return false;
+          const next = JSON.parse(JSON.stringify(this.document));
+          next.price_tiers[plan.index].net_liters = plan.net;
+          next.price_tiers[plan.index].report_aligned_net_liters = plan.net;
+          if (plan.pumpIndex >= 0) {
+            next.pumps[plan.pumpIndex].gross_liters = plan.gross;
+            next.pumps[plan.pumpIndex].report_aligned_gross_liters = plan.gross;
+          }
+          this.document = next;
+          this.error = "";
+          return true;
+        },
         commitHistoricalPump(target, event) {
           var _a, _b, _c, _d, _e, _f;
           const input2 = event.target;
@@ -23396,9 +23486,9 @@ ${codeFrame}` : message);
     if (!target) return;
     const rows2 = Array.isArray(payload.monthly_series) ? payload.monthly_series : [];
     const hasValue = (row) => row.has_data && row[analysisState.analyticsMonthlyMetric] !== null && row[analysisState.analyticsMonthlyMetric] !== void 0 && Number.isFinite(Number(row[analysisState.analyticsMonthlyMetric]));
-    const valid = rows2.filter(hasValue);
+    const valid2 = rows2.filter(hasValue);
     const meta = ANALYTICS_TREND_METRICS[analysisState.analyticsMonthlyMetric] || ANALYTICS_TREND_METRICS.paid_amount;
-    const maximum = Math.max(...valid.map((row) => Number(row[analysisState.analyticsMonthlyMetric])), 1);
+    const maximum = Math.max(...valid2.map((row) => Number(row[analysisState.analyticsMonthlyMetric])), 1);
     const points = rows2.map((row, index) => ({
       row,
       x: 35 + index * (1030 / Math.max(rows2.length - 1, 1)),
@@ -23415,7 +23505,7 @@ ${codeFrame}` : message);
       drawing = true;
     });
     const monthlyModel = {
-      empty: !valid.length,
+      empty: !valid2.length,
       unit: meta.unit,
       ariaLabel: `\u6700\u8FD1 12 \u4E2A\u6708${meta.label}\u8D8B\u52BF\uFF0C\u5355\u4F4D${meta.unit}`,
       path: path.trim(),
@@ -27391,12 +27481,12 @@ ${codeFrame}` : message);
       return output;
     }
     checkPasteOrigin(e) {
-      var valid = true;
+      var valid2 = true;
       var blocked = this.confirm("clipboard-paste", [e]);
       if (blocked || !["DIV", "SPAN"].includes(e.target.tagName)) {
-        valid = false;
+        valid2 = false;
       }
-      return valid;
+      return valid2;
     }
     getPasteData(e) {
       var data;
@@ -32583,8 +32673,8 @@ ${codeFrame}` : message);
       }
       function success(value) {
         if (self2.currentCell === cell && !editFinished) {
-          var valid = self2.chain("edit-success", [cell, value], true, true);
-          if (valid === true || self2.table.options.validationMode === "highlight") {
+          var valid2 = self2.chain("edit-success", [cell, value], true, true);
+          if (valid2 === true || self2.table.options.validationMode === "highlight") {
             editFinished = true;
             self2.clearEditor();
             if (!cell.modules.edit) {
@@ -32596,7 +32686,7 @@ ${codeFrame}` : message);
             }
             value = self2.transformEmptyValues(value, cell);
             cell.setValue(value, true);
-            return valid === true;
+            return valid2 === true;
           } else {
             editFinished = true;
             self2.invalidEdit = true;
@@ -36457,8 +36547,8 @@ ${codeFrame}` : message);
         input2.type = "file";
         input2.accept = extensions2;
         input2.addEventListener("change", (e) => {
-          var file = input2.files[0], reader = new FileReader(), valid = this.validateFile(file);
-          if (valid === true) {
+          var file = input2.files[0], reader = new FileReader(), valid2 = this.validateFile(file);
+          if (valid2 === true) {
             this.dispatch("import-importing", input2.files);
             this.dispatchExternal("importImporting", input2.files);
             switch (importReader || this.table.options.importReader) {
@@ -36483,7 +36573,7 @@ ${codeFrame}` : message);
               reject(e2);
             };
           } else {
-            reject(valid);
+            reject(valid2);
           }
         });
         this.dispatch("import-choose");
@@ -43532,14 +43622,14 @@ ${codeFrame}` : message);
     ///////// Event Handling //////////
     ///////////////////////////////////
     editValidate(cell, value, previousValue) {
-      var valid = this.table.options.validationMode !== "manual" ? this.validate(cell.column.modules.validate, cell, value) : true;
-      if (valid !== true) {
+      var valid2 = this.table.options.validationMode !== "manual" ? this.validate(cell.column.modules.validate, cell, value) : true;
+      if (valid2 !== true) {
         setTimeout(() => {
           cell.getElement().classList.add("tabulator-validation-fail");
-          this.dispatchExternal("validationFailed", cell.getComponent(), value, valid);
+          this.dispatchExternal("validationFailed", cell.getComponent(), value, valid2);
         });
       }
-      return valid;
+      return valid2;
     }
     editorClear(cell, cancelled) {
       if (cancelled) {
@@ -43605,9 +43695,9 @@ ${codeFrame}` : message);
       var output = [];
       this.table.rowManager.rows.forEach((row) => {
         row = row.getComponent();
-        var valid = row.validate();
-        if (valid !== true) {
-          output = output.concat(valid);
+        var valid2 = row.validate();
+        if (valid2 !== true) {
+          output = output.concat(valid2);
         }
       });
       return output.length ? output : true;
@@ -48423,24 +48513,7 @@ ${codeFrame}` : message);
 
   // frontend/report-sheet.js
   init_vue_esm_bundler();
-
-  // frontend/report-number.js
-  function decimalDifference(current, original) {
-    const parse = (value) => {
-      const match = String(value != null ? value : "").match(/^(-?)(\d+)(?:\.(\d+))?$/);
-      return match ? { negative: match[1], whole: match[2], fraction: match[3] || "" } : null;
-    };
-    const a = parse(current), b = parse(original);
-    if (!a || !b) return null;
-    const places = Math.max(a.fraction.length, b.fraction.length);
-    const integer = (n) => BigInt((n.negative || "") + n.whole + n.fraction.padEnd(places, "0"));
-    const difference = integer(a) - integer(b), zero = BigInt(0), sign = difference < zero ? "-" : difference > zero ? "+" : "";
-    const digits = (difference < zero ? -difference : difference).toString().padStart(places + 1, "0");
-    const fraction = places ? digits.slice(-places).replace(/0+$/, "") : "";
-    return sign + (places ? digits.slice(0, -places) : digits) + (fraction ? "." + fraction : "");
-  }
-
-  // frontend/report-sheet.js
+  init_report_number();
   var ReportSheet = {
     emits: ["locate-input"],
     props: { sheets: Array, sheetTabs: Boolean, editor: Object, applyLegacy: Function, resolveLegacyKey: Function, legacyRowAction: Function, legacyChanges: Array, readOnly: Boolean, busy: Boolean },
@@ -48461,15 +48534,14 @@ ${codeFrame}` : message);
       },
       reviewChanges() {
         return this.reviewSheets.flatMap((sheet) => this.reviewCells(sheet).flatMap((cell) => {
-          var _a;
-          const derived = this.derived(cell), manual = this.marked(cell, sheet.name), partial = ((_a = cell.descriptor) == null ? void 0 : _a.subtotal) && cell.descriptor.partial;
-          if (!derived && !manual && !partial) return [];
-          const d = cell.descriptor, original = derived || partial ? d.calculated_origin : "edit_origin" in d ? d.edit_origin : this.factValue(this.savedDocument, d.fact_target);
+          const derived = this.derived(cell), manual = this.marked(cell, sheet.name);
+          if (!derived && !manual) return [];
+          const d = cell.descriptor, original = derived ? d.calculated_origin : "edit_origin" in d ? d.edit_origin : this.factValue(this.savedDocument, d.fact_target);
           return [{
             key: sheet.name + ":" + cell.address,
             sheet: sheet.name,
             cell,
-            kind: derived ? "\u8054\u52A8" : manual ? "\u624B\u52A8" : "\u5C0F\u8BA1",
+            kind: derived ? "\u8054\u52A8" : "\u624B\u52A8",
             original,
             current: d.value,
             label: d.change_label || sheet.name + " " + cell.address,
@@ -48515,7 +48587,7 @@ ${codeFrame}` : message);
       },
       derived(cell) {
         var _a;
-        return Boolean(((_a = cell.descriptor) == null ? void 0 : _a.calculation) && (!cell.descriptor.fact_target || cell.descriptor.automatic_default) && !this.sameValue(cell, cell.descriptor.value, cell.descriptor.calculated_origin));
+        return Boolean(((_a = cell.descriptor) == null ? void 0 : _a.calculation) && (!cell.descriptor.fact_target || cell.descriptor.automatic_default || cell.descriptor.automatic_alignment) && !this.sameValue(cell, cell.descriptor.value, cell.descriptor.calculated_origin));
       },
       flashUpdated() {
         const scope = (this.sheets || []).map((sheet) => sheet.name).join("|");
@@ -48541,6 +48613,11 @@ ${codeFrame}` : message);
         this.reviewOpen = true;
         await nextTick();
         (_a = this.$el.querySelector(".sheet-review-close")) == null ? void 0 : _a.focus({ preventScroll: true });
+      },
+      locateMissing(cell, sheet) {
+        var _a, _b;
+        const input2 = (_b = (_a = cell.descriptor) == null ? void 0 : _a.missing_inputs) == null ? void 0 : _b[0];
+        if (input2) this.locateReview(input2.sheet || sheet, input2.address);
       },
       async locateReview(sheetName, address) {
         var _a, _b, _c;
@@ -48611,7 +48688,7 @@ ${codeFrame}` : message);
       modified(cell) {
         var _a, _b, _c, _d, _e;
         const target = (_a = cell.descriptor) == null ? void 0 : _a.fact_target;
-        if (!target || cell.descriptor.automatic_default) return false;
+        if (!target || cell.descriptor.automatic_default || cell.descriptor.automatic_alignment) return false;
         const hasOrigin = Object.prototype.hasOwnProperty.call(cell.descriptor, "edit_origin");
         if (hasOrigin) {
           const draft = target.group === "legacy" ? cell.descriptor.value : this.factValue((_b = this.editor) == null ? void 0 : _b.document, target);
@@ -48652,6 +48729,16 @@ ${codeFrame}` : message);
       selectSheet(name) {
         if (this.commit()) this.activeSheet = name;
       },
+      alignment(row) {
+        var _a, _b, _c;
+        return ((_a = row.action) == null ? void 0 : _a.group) === "price_tiers" ? ((_c = (_b = this.editor) == null ? void 0 : _b.netAlignment) == null ? void 0 : _c.call(_b, row.action)) || {} : {};
+      },
+      alignRow(row) {
+        var _a, _b, _c;
+        if (this.readOnly || this.busy || !this.commit()) return;
+        if (!((_b = (_a = this.editor) == null ? void 0 : _a.alignNet) == null ? void 0 : _b.call(_a, row.action)) && ((_c = this.editor) == null ? void 0 : _c.error)) this.error = this.editor.error;
+        else this.error = "";
+      },
       async revealAddedRow() {
         var _a, _b, _c;
         const pending = this.pendingRow;
@@ -48672,8 +48759,12 @@ ${codeFrame}` : message);
       },
       async start(cell, sheet) {
         var _a, _b, _c, _d;
-        if (this.derived(cell) && !cell.descriptor.fact_target || ((_a = cell.descriptor) == null ? void 0 : _a.subtotal) && cell.descriptor.partial && !cell.descriptor.fact_target) {
+        if (this.derived(cell) && !cell.descriptor.fact_target) {
           this.openReview(cell, sheet);
+          return;
+        }
+        if (((_a = cell.descriptor) == null ? void 0 : _a.subtotal) && cell.descriptor.partial && !cell.descriptor.fact_target) {
+          this.locateMissing(cell, sheet);
           return;
         }
         if (this.readOnly || this.busy || !((_b = cell.descriptor) == null ? void 0 : _b.fact_target) || !this.commit()) return;
@@ -48758,21 +48849,14 @@ ${codeFrame}` : message);
     <p v-if="error" role="alert">{{error}} <button type="button" @click="cancel">\u53D6\u6D88\u672C\u683C\u8F93\u5165</button></p>
     <nav v-if="sheetTabs&&sheets.length>1" class="report-worksheet-switcher" aria-label="\u9500\u552E\u65E5\u62A5\u5DE5\u4F5C\u8868"><button v-for="sheet in sheets" :key="sheet.name" type="button" :disabled="busy" :aria-pressed="(sheets.some(s=>s.name===activeSheet)?activeSheet:sheets[0]?.name)===sheet.name" @click="selectSheet(sheet.name)">{{sheet.name}}</button></nav>
     <p class="report-sheet-marker-hint">\u7EA2\u8272\u89D2\u6807\uFF1A\u624B\u52A8\u4FEE\u6539\u3002\u84DD\u8272\u89D2\u6807\uFF1A\u8BA1\u7B97\u8054\u52A8\u3002\u4E0E\u7CFB\u7EDF\u521D\u59CB\u7ED3\u679C\u4E0D\u540C\u7684\u6807\u8BB0\u5728\u4FDD\u5B58\u3001\u91CD\u65B0\u6253\u5F00\u540E\u4FDD\u7559\uFF1B\u6539\u56DE\u521D\u59CB\u7ED3\u679C\u540E\u6D88\u5931\u3002</p>
-    <div class="report-review-summary" role="status"><span>\u624B\u52A8\u4FEE\u6539 {{manualCount}} \u683C \xB7 \u8054\u52A8\u53D8\u5316 {{derivedCount}} \u683C</span><span v-if="mismatchCount" class="sheet-balance-summary">\u26A0 {{mismatchCount}} \u9879\u5DEE\u989D\u5F85\u6838\u5BF9</span><span v-if="incompleteCount">{{incompleteCount}} \u9879\u672A\u586B\u9F50</span><button type="button" @click="openReview(null)">\u67E5\u770B\u53D8\u5316\u4E0E\u6838\u5BF9</button></div>
+    <div class="report-review-summary" role="status"><span>\u624B\u52A8\u4FEE\u6539 {{manualCount}} \u683C \xB7 \u8054\u52A8\u53D8\u5316 {{derivedCount}} \u683C</span><span v-if="mismatchCount" class="sheet-balance-summary">\u26A0 {{mismatchCount}} \u9879\u5DEE\u989D\u5F85\u6838\u5BF9</span><span v-if="incompleteCount">{{incompleteCount}} \u9879\u672A\u586B\u9F50</span><button type="button" @click="openReview(null)">\u67E5\u770B\u6570\u636E\u53D8\u5316</button></div>
     <aside v-if="reviewOpen" class="sheet-review-panel" role="region" aria-label="\u4FEE\u6539\u4E0E\u8054\u52A8\u8BE6\u60C5" @keydown.esc.stop="reviewOpen=false">
-      <header><strong>\u4FEE\u6539\u4E0E\u8054\u52A8\u8BE6\u60C5</strong><button type="button" class="sheet-review-close" @click="reviewOpen=false">\u5173\u95ED\u8BE6\u60C5</button></header>
+      <header><strong>\u4FEE\u6539\u4E0E\u8054\u52A8\u8BE6\u60C5</strong><button type="button" class="sheet-review-close" aria-label="\u5173\u95ED\u8BE6\u60C5" title="\u5173\u95ED" @click="reviewOpen=false">\xD7</button></header>
       <button v-if="selectedAddress" type="button" @click="selectedAddress=null">\u67E5\u770B\u5168\u90E8\u53D8\u5316</button>
       <p v-if="!shownChanges.length">\u5F53\u524D\u8303\u56F4\u6CA1\u6709\u6570\u503C\u53D8\u5316\u3002</p>
-      <article v-for="item in shownChanges" :key="item.key" :class="{'sheet-review-derived':item.kind==='\u8054\u52A8','sheet-review-balance':item.cell.descriptor.partial}">
+      <article v-for="item in shownChanges" :key="item.key" :class="{'sheet-review-derived':item.kind==='\u8054\u52A8'}">
         <strong>{{item.kind}} \xB7 {{item.label}}</strong><p>\u7CFB\u7EDF\u521D\u59CB {{reviewValue(item.original)}} \u2192 \u5F53\u524D {{reviewValue(item.current)}}<span v-if="item.delta!==null">\uFF08{{item.delta}}\uFF09</span></p>
-        <p v-if="item.kind==='\u8054\u52A8'">{{item.cell.descriptor.source}}</p>
-        <p v-if="item.cell.descriptor.subtotal&&item.cell.descriptor.partial" class="sheet-partial-explanation">{{item.cell.descriptor.display_note}}\u3002\u7F3A\u9879\u672A\u8BA1\u5165\uFF0C\u5F53\u524D\u6570\u503C\u4EC5\u4F9B\u6838\u5BF9\u3002</p>
-        <ul v-if="item.cell.descriptor.missing_inputs?.length"><li v-for="input in item.cell.descriptor.missing_inputs" :key="input.address"><button type="button" @click="locateReview(input.sheet||item.sheet,input.address)">\u5B9A\u4F4D\u5F85\u8865\u9F50\uFF1A{{input.label}}\uFF08{{input.address}}\uFF09</button></li></ul>
-        <details v-if="item.cell.descriptor.calculation_sources?.length"><summary>\u8BA1\u7B97\u4F9D\u636E</summary><ul><li v-for="source in item.cell.descriptor.calculation_sources" :key="source.address">{{source.label}}\uFF1A{{reviewValue(source.value)}}</li></ul></details>
-        <button type="button" @click="locateReview(item.sheet,item.cell.address)">\u5B9A\u4F4D\u5355\u5143\u683C {{item.cell.address}}</button>
       </article>
-      <article v-for="item in checkRows" :key="item.sheet+item.check.label" class="sheet-review-balance"><strong>{{item.check.label}}</strong><p>{{item.check.message}}</p><button type="button" @click="locateReview(item.sheet,item.check.address)">\u5B9A\u4F4D\u6838\u5BF9\u4F4D\u7F6E</button></article>
-      <article v-for="item in balanceRows" :key="item.sheet+item.row.number" class="sheet-review-balance"><strong>{{item.row.balance.status==='mismatch'?'\u26A0 \u6E20\u9053\u4E0D\u5E73\u8861':'\u6E20\u9053\u672A\u586B\u9F50'}}</strong><p>{{item.row.balance.message}}</p><button type="button" @click="locateReview(item.sheet,'D'+item.row.number)">\u5B9A\u4F4D\u7B2C {{item.row.action.index+1}} \u4E2A\u4EF7\u6863</button></article>
     </aside>
     <article v-for="sheet in sheets" v-show="!sheetTabs||(sheets.some(s=>s.name===activeSheet)?activeSheet:sheets[0]?.name)===sheet.name" :key="sheet.name" class="report-paper" :class="{'report-paper--sales':sheet.name==='\u9500\u552E\u5FEB\u62A5'}" :data-sheet="sheet.name">
       <div v-for="section in screenSections(sheet)" :key="section.key" class="report-paper-section" :data-section="section.key">
@@ -48784,15 +48868,16 @@ ${codeFrame}` : message);
           <td v-for="cell in sectionCells(row,section)" :key="cell.address" :rowspan="cell.rowspan" :colspan="cell.colspan" :style="cell.style"
             :class="{'sheet-editable':cell.descriptor.fact_target&&!readOnly,'sheet-note':cell.descriptor.multiline,'sheet-modified':marked(cell,sheet.name),'sheet-derived':derived(cell),'sheet-calculation-flash':flashed.includes(sheet.name+':'+cell.address),'sheet-unbalanced':row.balance?.status==='mismatch'&&cell.address==='D'+row.number,'sheet-editing':editing?.sheet===sheet.name&&editing?.cell.address===cell.address}"
             :data-address="cell.address" :data-cell-target="cell.descriptor.fact_target?JSON.stringify(cell.descriptor.fact_target):null"
-            :tabindex="cell.descriptor.fact_target||derived(cell)||cell.descriptor.partial?0:null" :title="(derived(cell)?'\u8BA1\u7B97\u8054\u52A8\uFF1B\u521D\u59CB '+reviewValue(cell.descriptor.calculated_origin)+' \u2192 \u5F53\u524D '+reviewValue(cell.descriptor.value)+'\uFF1B\u70B9\u51FB\u67E5\u770B\u4F9D\u636E\uFF1B':markerDescription(cell,sheet.name))+(cell.descriptor.source||'')+(cell.descriptor.placeholder?'\uFF1B'+cell.descriptor.placeholder:'')+(cell.descriptor.display_note?'\uFF1B'+cell.descriptor.display_note:'')+(cell.descriptor.fact_target?'\uFF1B\u70B9\u51FB\u539F\u683C\u4FEE\u6539':'\uFF1B\u53EA\u8BFB')"
+            :tabindex="cell.descriptor.fact_target||derived(cell)||cell.descriptor.partial?0:null" :title="(derived(cell)?'\u8BA1\u7B97\u8054\u52A8\uFF1B\u521D\u59CB '+reviewValue(cell.descriptor.calculated_origin)+' \u2192 \u5F53\u524D '+reviewValue(cell.descriptor.value)+'\uFF1B\u70B9\u51FB\u67E5\u770B\u53D8\u5316\uFF1B':markerDescription(cell,sheet.name))+(cell.descriptor.source||'')+(cell.descriptor.placeholder?'\uFF1B'+cell.descriptor.placeholder:'')+(cell.descriptor.display_note?'\uFF1B'+cell.descriptor.display_note:'')+(cell.descriptor.fact_target?'\uFF1B\u70B9\u51FB\u539F\u683C\u4FEE\u6539':'\uFF1B\u53EA\u8BFB')"
             @click="start(cell,sheet.name)" @keydown="editKey($event,cell,sheet.name)">
             <select v-if="editing?.sheet===sheet.name&&editing?.cell.address===cell.address&&options(cell)" class="sheet-cell-input" v-model="editing.value" :aria-label="sheet.name+' '+cell.address" @click.stop @change="commit" @keydown.stop @keydown.esc.prevent="cancel" @blur="commit"><option v-for="option in options(cell)" :value="option[0]" :key="option[0]">{{option[1]}}</option></select>
             <textarea v-else-if="editing?.sheet===sheet.name&&editing?.cell.address===cell.address&&cell.descriptor.multiline" class="sheet-cell-input sheet-note-input" v-model="editing.value" :aria-label="sheet.name+' '+cell.address" :placeholder="cell.descriptor.placeholder" @click.stop @keydown.stop @keydown.ctrl.enter.prevent="commit" @keydown.esc.prevent="cancel" @blur="commit"></textarea>
             <input v-else-if="editing?.sheet===sheet.name&&editing?.cell.address===cell.address" class="sheet-cell-input" v-model="editing.value" :aria-label="sheet.name+' '+cell.address" :maxlength="cell.descriptor.max_length||null" @click.stop @keydown.stop @keydown.enter.prevent="commit" @keydown.esc.prevent="cancel" @blur="commit" />
             <span v-else-if="cell.descriptor.multiline&&!text(cell)" class="sheet-note-placeholder">{{cell.descriptor.placeholder}}</span>
-            <template v-else>{{text(cell)}}</template>
-            <button v-if="cell.descriptor.subtotal&&cell.descriptor.partial" type="button" class="sheet-subtotal-note" :aria-label="cell.descriptor.change_label+'\uFF1A'+cell.descriptor.display_note+'\uFF0C\u67E5\u770B\u7F3A\u9879'" @click.stop="openReview(cell,sheet.name)">{{cell.descriptor.display_note}}</button>
-            <button v-if="row.balance?.status==='mismatch'&&cell.address==='D'+row.number" type="button" class="sheet-balance-indicator" :aria-label="row.balance.message" :title="row.balance.message" @click.stop="openReview(null)">!</button>
+            <span v-else class="sheet-cell-value">{{text(cell)}}</span>
+            <button v-if="cell.descriptor.subtotal&&cell.descriptor.partial" type="button" class="sheet-subtotal-note" :aria-label="cell.descriptor.change_label+'\uFF1A'+cell.descriptor.display_note+'\uFF0C\u5B9A\u4F4D\u672A\u586B\u9879'" @click.stop="locateMissing(cell,sheet.name)">{{cell.descriptor.display_note}}</button>
+            <button v-if="row.balance?.status==='mismatch'&&cell.address==='D'+row.number" type="button" class="sheet-balance-indicator" :aria-label="row.balance.message" :title="row.balance.message" @click.stop="locateReview(sheet.name,'D'+row.number)">!</button>
+            <button v-if="cell.address==='D'+row.number&&alignment(row).changed" type="button" class="sheet-net-align" :disabled="readOnly||busy||!!alignment(row).error" :aria-label="'\u5BF9\u9F50\u7B2C'+(row.action.index+1)+'\u4E2A\u4EF7\u6863\u51C0\u9500\u91CF'" :title="alignment(row).error||'\u6309\u5DF2\u586B\u6E20\u9053\u5408\u8BA1\u5BF9\u9F50\u4E3A '+alignment(row).net+' \u5347\uFF1B\u672C\u884C\u8D70\u5B57\u6309\u51C0\u9500\u91CF\u52A0\u56DE\u7F50\u540C\u6B65\u8BA1\u7B97'" @click.stop="alignRow(row)">\u5BF9\u9F50\u51C0\u9500\u91CF</button>
           </td>
         </tr></tbody>
       </table></div></div>
@@ -51569,20 +51654,20 @@ ${codeFrame}` : message);
           if (!descriptor.editable) return true;
           const isEmpty = value === "" || value === null || value === void 0;
           if (descriptor.format === "text") {
-            const valid2 = Boolean(String(value != null ? value : "").trim());
-            if (!valid2) cellInputError.value = `${descriptorLabel(block, row, col)}\u4E0D\u80FD\u4E3A\u7A7A\u3002`;
-            return valid2;
+            const valid3 = Boolean(String(value != null ? value : "").trim());
+            if (!valid3) cellInputError.value = `${descriptorLabel(block, row, col)}\u4E0D\u80FD\u4E3A\u7A7A\u3002`;
+            return valid3;
           }
           if (isEmpty) {
             if (descriptor.pending) return true;
             cellInputError.value = `${descriptorLabel(block, row, col)}\u4E0D\u80FD\u4E3A\u7A7A\uFF0C\u53EA\u80FD\u8F93\u5165\u6570\u5B57\u3002`;
             return false;
           }
-          const valid = parseAmount(value, descriptor.allow_negative) !== null;
-          if (!valid) {
+          const valid2 = parseAmount(value, descriptor.allow_negative) !== null;
+          if (!valid2) {
             cellInputError.value = descriptor.allow_negative ? `${descriptorLabel(block, row, col)}\u53EA\u80FD\u8F93\u5165\u6570\u5B57\u3002` : `${descriptorLabel(block, row, col)}\u53EA\u80FD\u8F93\u5165\u5927\u4E8E\u7B49\u4E8E 0 \u7684\u6570\u5B57\u3002`;
           }
-          return valid;
+          return valid2;
         };
         const setGridEditing = (editing) => {
           container.classList.toggle("preview-grid-editing", editing);

@@ -7649,10 +7649,11 @@ button.customer-lookup-result:hover:not([disabled]) { border-color: #285f45; box
 .sheet-review-panel header{display:flex;justify-content:space-between;align-items:center;gap:12px;position:sticky;top:-14px;background:white;padding:8px 0;border-bottom:1px solid #dce3eb;z-index:1}
 .sheet-review-panel article{margin:12px 0;padding:10px;border-left:3px solid #ca3636;background:#f8fafc}
 .sheet-review-panel .sheet-review-derived{border-color:#2765bb}
-.sheet-review-panel .sheet-review-balance{border-color:#b96a0c;background:#fff8e9}
 .sheet-review-panel p{margin:6px 0;overflow-wrap:anywhere;line-height:1.5}
 .sheet-review-panel button{font-size:12px;padding:5px 8px;min-height:28px}
-.sheet-review-panel ul{padding-left:20px}
+.sheet-review-panel .sheet-review-close{display:flex;align-items:center;justify-content:center;width:32px;height:32px;min-height:32px;padding:0;border:0;border-radius:6px;background:transparent;color:#475569;font-size:26px;line-height:1}
+.sheet-review-panel .sheet-review-close:hover{background:#eef2f6;color:#172333}
+.sheet-review-panel .sheet-review-close:focus-visible{outline:2px solid #2765bb;outline-offset:2px}
 .report-paper-table .sheet-subtotal-note{display:block;margin:2px auto;padding:1px 2px!important;min-height:0!important;max-width:100%;font:10px/1.3 sans-serif;white-space:normal;color:#824200;background:#fff4da;border:1px solid #dca957;border-radius:3px;cursor:pointer}
 .sheet-partial-explanation{color:#824200;font-weight:600}
 @media print{.sheet-subtotal-note{border:0!important;background:none!important;color:#000!important}}
@@ -7687,3 +7688,8 @@ button.customer-lookup-result:hover:not([disabled]) { border-color: #285f45; box
 .legacy-pump-review th, .legacy-pump-review td { padding: 6px 10px; border: 1px solid #d8dfe5; text-align: left; }
 .legacy-pump-review input { width: 130px; max-width: 100%; box-sizing: border-box; }
 @media print { .report-worksheet-switcher, .legacy-pump-review { display: none !important; } }
+
+.sheet-net-align{display:block;max-width:100%;margin:4px auto 0;padding:2px 4px!important;min-height:24px!important;font:11px/1.4 sans-serif;color:#075b45;background:#eef8f2;border:1px solid #8eb8a5;border-radius:4px;cursor:pointer}
+.sheet-net-align:hover:not(:disabled){background:#dfeee5}
+.sheet-net-align:disabled{opacity:.55;cursor:default}
+@media print{.sheet-net-align{display:none!important}}

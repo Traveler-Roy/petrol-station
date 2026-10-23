@@ -1,6 +1,23 @@
 // The report editor and historical import form share FinancialFactEditor's
 // document, save/CAS, permissions, audit reasons and navigation guard.
+import { planNetAlignment } from './report-net-alignment.js';
+
 export const reportFactMethods = {
+  netAlignment(action) {return planNetAlignment(this.document,action);},
+  alignNet(action) {
+    if(this.actionBusy||this.externalBusy||this.readOnly||!this.baseline)return false;
+    const plan=planNetAlignment(this.document,action);
+    if(plan.error){this.error=plan.error;return false;}
+    if(!plan.changed)return false;
+    const next=JSON.parse(JSON.stringify(this.document));
+    next.price_tiers[plan.index].net_liters=plan.net;
+    next.price_tiers[plan.index].report_aligned_net_liters=plan.net;
+    if(plan.pumpIndex>=0){
+      next.pumps[plan.pumpIndex].gross_liters=plan.gross;
+      next.pumps[plan.pumpIndex].report_aligned_gross_liters=plan.gross;
+    }
+    this.document=next;this.error='';return true;
+  },
   commitHistoricalPump(target, event) {
     const input = event.target;
     const previous = String(this.document.pumps?.[target.index]?.[target.field] ?? '');

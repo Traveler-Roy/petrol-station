@@ -96,5 +96,8 @@ def test_balance_keeps_missing_distinct_from_zero_and_uses_decimal_precision():
     assert row['balance']['status'] == 'balanced'
     row['cells'][-1]['descriptor']['value'] = None
     annotate_handover_review([sheet])
-    assert row['balance']['status'] == 'incomplete'
-    assert row['balance']['channel_total'] is None
+    assert row['balance']['status'] == 'balanced'
+    assert Decimal(row['balance']['channel_total'])==Decimal('0.3')
+    for cell in row['cells'][1:]:cell['descriptor']['value']=None
+    annotate_handover_review([sheet])
+    assert row['balance']['status']=='incomplete' and row['balance']['channel_total'] is None

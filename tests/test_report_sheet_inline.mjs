@@ -4,7 +4,8 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import { compile } from 'vue';
 import { ReportSheet } from '../frontend/report-sheet.js';
-import { decimalDifference } from '../frontend/report-number.js';
+import { planNetAlignment } from '../frontend/report-net-alignment.js';
+import { decimalDifference, decimalSum } from '../frontend/report-number.js';
 test('report worksheet template compiles in the production Vue compiler',()=>{
  assert.equal(typeof compile(ReportSheet.template,{onError:e=>{throw e;}}),'function');
 });
@@ -19,19 +20,21 @@ test('derived markers distinguish actual changes and exact decimal deltas',()=>{
  assert.equal(decimalDifference(null,'0.01'),null);
  cell.descriptor.value='0.3';assert.equal(state.derived(cell),false);
 });
-test('incomplete subtotals remain reviewable when their numeric value is unchanged',()=>{
+test('unchanged partial subtotals stay out of value changes while their missing input remains locatable',()=>{
  const cell={address:'E21',descriptor:{format:'volume',value:'3',subtotal:true,partial:true,
-  calculated_origin:'3',calculation:{operation:'known_sum',refs:['E19','E20']},change_label:'现金升数合计'}};
+  calculated_origin:'3',calculation:{operation:'known_sum',refs:['E19','E20']},change_label:'现金升数合计',missing_inputs:[{sheet:'油交接班表',address:'E20'}]}};
  const state={...ReportSheet.methods,reviewSheets:[{name:'油交接班表',rows:[{cells:[cell]}]}],editing:null};
  assert.equal(state.derived(cell),false);
  const changes=ReportSheet.computed.reviewChanges.call(state);
- assert.equal(changes.length,1);assert.equal(changes[0].kind,'小计');assert.equal(changes[0].delta,'0');
+ assert.equal(changes.length,0);
+ let location;state.locateReview=(...args)=>{location=args;};state.locateMissing(cell,'油交接班表');assert.deepEqual(location,['油交接班表','E20']);
+ cell.descriptor.value='4';const changed=ReportSheet.computed.reviewChanges.call(state);assert.equal(changed[0].kind,'联动');assert.equal(changed[0].delta,'+1');
  assert.equal(state.text({value:'待补齐，缺 2 项',descriptor:{subtotal:true,partial:true,value:null}}),'—');
  assert.equal(state.text({value:0,display:'0.00',descriptor:{subtotal:true,partial:true,value:'0'}}),'0.00');
 });
-const scope={crypto:{randomUUID:()=> 'unique-row'},JSON};
+const scope={planNetAlignment,crypto:{randomUUID:()=> 'unique-row'},JSON};
 vm.createContext(scope);
-vm.runInContext(fs.readFileSync('frontend/report-fact-entry.js','utf8').replaceAll('export const ','const ')+'\nglobalThis.methods=reportFactMethods;',scope);
+vm.runInContext(fs.readFileSync('frontend/report-fact-entry.js','utf8').replace(/^import .*$/gm,'').replaceAll('export const ','const ')+'\nglobalThis.methods=reportFactMethods;',scope);
 const editor=()=>({...scope.methods,baseline:'loaded',document:{pumps:[],price_tiers:[],settlements:[{channel_id:'one',fuel_sales:'10'},{channel_id:'two',fuel_sales:'20'}]}});
 
 test('in-cell edit binds stable channel identity and retains all decimal digits',()=>{
@@ -115,4 +118,37 @@ test('opening an editor is clean; changed and invalid buffers remain unsaved unt
  state.editing=null;assert.equal(dirty(),false);
  state.editing={cell:{descriptor:{value:null}},value:''};assert.equal(dirty(),false);
  state.editing.value='0';assert.equal(dirty(),true);
+});
+
+test('one-click alignment uses exact current channels, ignores blanks and commits a linked pair atomically',()=>{
+ const e=editor();let writes=0;let facts={pumps:[{report_row_id:'row',oil:'92#',gross_liters:'11',returned_liters:'1'}],price_tiers:[{report_row_id:'row',oil:'92#',net_liters:'10',report_channels:{cash:'0.1',member:'0.2',bank:'',third_party:null}}],settlements:[{channel_id:'cash',fuel_sales:'123'}]};
+ Object.defineProperty(e,'document',{get:()=>facts,set:value=>{facts=value;writes++;}});
+ assert.equal(decimalSum(['0.1','0.2']), '0.3');
+ assert.equal(decimalSum(['9999999999999.999999999998','0.000000000001']),'9999999999999.999999999999');
+ assert.equal(decimalSum([null,'']),null);
+ assert.equal(e.alignNet({index:0,report_row_id:'row'}),true);assert.equal(writes,1);
+ assert.equal(facts.price_tiers[0].net_liters,'0.3');assert.equal(facts.price_tiers[0].report_aligned_net_liters,'0.3');
+ assert.equal(facts.pumps[0].gross_liters,'1.3');assert.equal(facts.pumps[0].returned_liters,'1');
+ assert.equal(facts.settlements[0].fuel_sales,'123');assert.equal(facts.price_tiers[0].report_channels.bank,'');
+ assert.equal(e.alignNet({index:0}),false);assert.equal(writes,1);
+});
+test('standalone alignment keeps original pump records and rejects empty, invalid and oversized plans without writes',()=>{
+ const e=editor();e.document.pumps=[{oil:'92#',gross_liters:'11',returned_liters:'1'}];
+ e.document.price_tiers=[{oil:'92#',report_tier_id:'tier',net_liters:'10',report_channels:{cash:'3',member:'8'}}];
+ assert.equal(e.alignNet({index:9,report_tier_id:'tier'}),true);assert.equal(e.document.price_tiers[0].net_liters,'11');
+ assert.equal(e.document.pumps[0].gross_liters,'11');
+ for(const channels of [{},{cash:'-1'},{cash:'9999999999999',member:'1'}]){
+  e.document.price_tiers[0].report_channels=channels;const before=JSON.stringify(e.document);
+  assert.equal(e.alignNet({index:0}),false);assert.equal(JSON.stringify(e.document),before);
+ }
+ e.document.price_tiers[0].report_channels={cash:'0',bank:null};assert.equal(e.alignNet({index:0}),true);assert.equal(e.document.price_tiers[0].net_liters,'0');
+ e.readOnly=true;e.document.price_tiers[0].report_channels.cash='1';const before=JSON.stringify(e.document);assert.equal(e.alignNet({index:0}),false);assert.equal(JSON.stringify(e.document),before);
+ e.readOnly=false;e.externalBusy=true;assert.equal(e.alignNet({index:0}),false);
+});
+
+test('linked alignment cannot invent returns or edit stale identities',()=>{
+ const e=editor();e.document.pumps=[{report_row_id:'a',oil:'92#',gross_liters:'11',returned_liters:''}];
+ e.document.price_tiers=[{report_row_id:'a',oil:'92#',net_liters:null,report_channels:{cash:'3'}}];
+ const before=JSON.stringify(e.document);assert.equal(e.alignNet({index:0,report_row_id:'a'}),false);assert.match(e.error,/回罐/);assert.equal(JSON.stringify(e.document),before);
+ assert.equal(e.alignNet({index:0,report_row_id:'removed'}),false);assert.equal(JSON.stringify(e.document),before);
 });
