@@ -681,7 +681,8 @@
     "6d9a1a8c6f69e57a3285c60094369c5a2df5310f": "9ef95efe00107b86fc4a7299f45636376af579a3",
     "d3d5e2ae23711db88290674e805fb61589dcb879": "8ec5b38aa24f8901589f58facfda3cb20f5ea20b",
     "55ac23fc736aa1a926f6beff085bb7feee3e26b9": "e1ea7b794872f55cf4d5f7247fbac17e58caf29f",
-    "d17ce33a28100217556c68946f35ada49a3d996b": "095bcb89fa80c655181d1cba3edaf575cb98baed"
+    "d17ce33a28100217556c68946f35ada49a3d996b": "095bcb89fa80c655181d1cba3edaf575cb98baed",
+    "89a8394b99815ec3b31b1075d2ff7d52c81efb04": "c18f59dad26ee9d46e26c86615c7100bec23f442"
   },
   "versions": [
     {
@@ -1145,5 +1146,17 @@
     "remote_refs_verified": true,
     "verified_main_at_code_push": "095bcb89fa80c655181d1cba3edaf575cb98baed",
     "verified_tag_target": "095bcb89fa80c655181d1cba3edaf575cb98baed"
+  },
+  "report_preview_cleanup_20261023": {
+    "status": "已核验并归档的源码阶段；未打包或安装，非可用版本基准",
+    "original_snapshot_commit": "89a8394b99815ec3b31b1075d2ff7d52c81efb04",
+    "cloud_code_commit": "c18f59dad26ee9d46e26c86615c7100bec23f442",
+    "source_bundle_sha256": "1f18b2039f2ae4ba72138bbd17e1e1f3ae8efe45cc090d1abdd1917376f57e74",
+    "source_bundle_restored_commit": "89a8394b99815ec3b31b1075d2ff7d52c81efb04",
+    "remote_code_ref_verified": true,
+    "installer_build": "not built; test.43 desktop delivery remains unchanged",
+    "verification_document": "docs/verification/report-preview-cleanup-20261023.md",
+    "schema_change": false,
+    "financial_rule_version_change": false
   }
 }
