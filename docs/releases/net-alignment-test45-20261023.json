@@ -1,0 +1,86 @@
+{
+  "version": "3.0.0-r3-test.45",
+  "previous_versions": {
+    "x64": "3.0.0-r3-test.44",
+    "win7": "3.0.0-r3-test.44"
+  },
+  "status": "candidate archived; two packaged builds passed isolated Win11 launch/restart/report/browser-close checks; user acceptance pending",
+  "source_snapshot_commit": "038bf1051b321a31a926225ccb7f4116a23bfb52",
+  "source_tag": "v3.0.0-r3-test.45",
+  "source_restore_verified": true,
+  "source_manifest_sha256": "2490c9826868e3265d379573abb45e8db8d802c5bcab06feeac7d62fbdc58a28",
+  "source_bundle": "/home/roy/petrol-station-clean/deliverable/r3-net-alignment-test.45-20261023-038bf105/source-038bf105.bundle",
+  "source_bundle_sha256": "0faca4f0cf7b1487826843ac841d03b4eae4cf2a09d6038805f3da9010a95ff4",
+  "manifest": "/home/roy/petrol-station-clean/deliverable/r3-net-alignment-test.45-20261023-038bf105/manifest.json",
+  "database_schema_version": 17,
+  "financial_rule_version": "pump-settlement-v3-paid-orders",
+  "price_tier_rule_version": "daily-fixed-prices-interval-mean-v1",
+  "return_rule_version": "returns-at-original-price-v1",
+  "schema_migrations_added": false,
+  "build_ids": {
+    "x64": "win-x64-20261023-038bf10",
+    "win7": "win7-x86-20261023-038bf10"
+  },
+  "installer_sha256": {
+    "x64": "44ae4e6a2c89aa7f99b752c34f36f662e3b52174198b74fb6f3f818d1320dd6b",
+    "win7": "c979b3e5e709f8a80fd59d5602fc4cd1c5211af203811f5b10f59f47b7119489"
+  },
+  "changes": [
+    "Explicitly align each price-tier net volume to today's filled cash/member/bank/third-party liters; preserve blanks and returns",
+    "Update dependent gross/total values atomically, retain undo/redo and persist blue provenance across handover and quick-detail cells",
+    "Simplify change details to item, initial/current value and delta; replace the close label with an accessible multiplication-sign button",
+    "Retain quiet optional-blank display and removal of extra summary cards from test.44"
+  ],
+  "verification": {
+    "source": "37 targeted Python checks plus 11 financial-maintenance cases passed; 13 Node checks and three Chromium scenarios passed; shared provenance follow-up passed two Python cases and the full alignment browser scenario",
+    "native": "Win11 host: x64/x86 isolated concurrent launch, quiet report UI, compact details and close controls, alignment/atomic undo-redo, cross-report saved blue marks, restart and final-page exit",
+    "excel": "Twenty-two downloaded workbooks opened with no error cells; original/partial/aligned values checked, including aligned net/gross and preserved return quantities",
+    "identity": "Installer numeric version 3.0.0.45, PE architecture, bundled BUILD_ID/static bytes and complete source-bundle restore verified"
+  },
+  "pending": [
+    "User installation and business acceptance",
+    "Actual Windows 7 SP1 acceptance; x86 tested on Win11 only",
+    "Full regression and physical printing",
+    "Nine financial-suite failures reproduce unchanged on test.44: legacy assertions, missing local original fixtures and old unlinked-row origin recovery; not declared passed",
+    "Real-installation backup and program/data rollback compatibility not verified; no approved usable rollback target"
+  ],
+  "rollback": {
+    "approved_usable_target": null,
+    "exercised": false,
+    "compatibility": "No database schema migration or settlement rule version change from test.44; alignment stores optional provenance fields in fact JSON. Old-program/data rollback compatibility has not been exercised. Program/data rollback compatibility has not been exercised. Back up complete live data and program before any real upgrade or downgrade.",
+    "real_installation_modified": false
+  },
+  "real_installation_modified": false,
+  "desktop_delivered": true,
+  "desktop_delivery": {
+    "files": [
+      {
+        "platform": "x64",
+        "path": "C:\\Users\\Roy\\Desktop\\PetrolStationApp-Setup.exe",
+        "version": "3.0.0-r3-test.45",
+        "source": "\\\\wsl.localhost\\Ubuntu-24.04\\home\\roy\\petrol-station-clean\\deliverable\\r3-net-alignment-test.45-20261023-038bf105\\PetrolStationApp-Setup-3.0.0-r3-test.45.exe",
+        "sha256": "44ae4e6a2c89aa7f99b752c34f36f662e3b52174198b74fb6f3f818d1320dd6b",
+        "previous_sha256": "e31cf0a2bc8e21efb536985e7e54bab44ef3f9b12d8855ffbed7e045862a88e9",
+        "previous_backup": "\\\\wsl.localhost\\Ubuntu-24.04\\home\\roy\\petrol-station-clean\\runtime\\net-alignment-test45-20261023\\desktop-before\\PetrolStationApp-Setup.exe"
+      },
+      {
+        "platform": "win7",
+        "path": "C:\\Users\\Roy\\Desktop\\PetrolStationApp-Win7-Setup.exe",
+        "version": "3.0.0-r3-test.45",
+        "source": "\\\\wsl.localhost\\Ubuntu-24.04\\home\\roy\\petrol-station-clean\\deliverable\\r3-net-alignment-test.45-20261023-038bf105\\PetrolStationApp-Win7-Setup-3.0.0-r3-test.45.exe",
+        "sha256": "c979b3e5e709f8a80fd59d5602fc4cd1c5211af203811f5b10f59f47b7119489",
+        "previous_sha256": "edba4e0b7c3e11b07228058f43a4d1fc13aa6c573f5755ea94cc637439a27eed",
+        "previous_backup": "\\\\wsl.localhost\\Ubuntu-24.04\\home\\roy\\petrol-station-clean\\runtime\\net-alignment-test45-20261023\\desktop-before\\PetrolStationApp-Win7-Setup.exe"
+      }
+    ],
+    "real_installation_modified": false
+  },
+  "cloud": {
+    "original_snapshot_commit": "038bf1051b321a31a926225ccb7f4116a23bfb52",
+    "cloud_code_commit": "d7f514e417bba0566cbc2f0ce24de84c5b30648f",
+    "tag": "v3.0.0-r3-test.45",
+    "remote_refs_verified": true,
+    "verified_main_at_code_push": "d7f514e417bba0566cbc2f0ce24de84c5b30648f",
+    "verified_tag_target": "d7f514e417bba0566cbc2f0ce24de84c5b30648f"
+  }
+}
