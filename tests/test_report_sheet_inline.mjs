@@ -4,8 +4,20 @@ import fs from 'node:fs';
 import vm from 'node:vm';
 import { compile } from 'vue';
 import { ReportSheet } from '../frontend/report-sheet.js';
+import { decimalDifference } from '../frontend/report-number.js';
 test('report worksheet template compiles in the production Vue compiler',()=>{
  assert.equal(typeof compile(ReportSheet.template,{onError:e=>{throw e;}}),'function');
+});
+test('derived markers distinguish actual changes and exact decimal deltas',()=>{
+ const state={...ReportSheet.methods};
+ const cell={descriptor:{format:'money',value:'0.30',calculated_origin:'0.3',calculation:{operation:'sum',refs:[]}}};
+ assert.equal(state.derived(cell),false);
+ cell.descriptor.value='0.31';assert.equal(state.derived(cell),true);
+ assert.equal(decimalDifference('0.31','0.30'),'+0.01');
+ assert.equal(decimalDifference('9999999999999.999999999999','9999999999999.999999999998'),'+0.000000000001');
+ assert.equal(decimalDifference('0','0.01'),'-0.01');
+ assert.equal(decimalDifference(null,'0.01'),null);
+ cell.descriptor.value='0.3';assert.equal(state.derived(cell),false);
 });
 const scope={crypto:{randomUUID:()=> 'unique-row'},JSON};
 vm.createContext(scope);

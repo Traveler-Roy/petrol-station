@@ -34,6 +34,11 @@ def put(ws, coordinate, descriptor):
     ws._report_cells[coordinate] = descriptor
 
 
+def calculated(ws, coordinate, descriptor, operation, refs, label):
+    descriptor = {**descriptor, 'calculation': {'operation': operation, 'refs': refs}, 'change_label': label}
+    put(ws, coordinate, descriptor)
+
+
 def bound(data, group, field, *, index=None, **identity):
     target = dict(group=group, field=field, **identity)
     if index is not None:
@@ -173,6 +178,8 @@ def write_main_sheets(document, identifier, model, workbook, shift_input):
             dict(key='prices',label='价档明细',start=layout['price_header_row'],end=layout['total_row'],columns=13),
             dict(key='tanks',label='油罐与签字',start=layout['tank_header_row'],end=None,columns=10),
         ]
+        ws.cell(layout['price_header_row'],4,'净销量及渠道分配（升）')
+        ws.cell(layout['price_header_row']+1,4,'净销量（升）')
         # Keep each name editable without changing the signed handover actors.
         # The worksheet retains the customer's "角色：姓名" display, while the
         # browser edits only the name portion through a report supplement.
@@ -209,7 +216,7 @@ def write_main_sheets(document, identifier, model, workbook, shift_input):
             if pair:
                 pi,pump=pair
                 for col,field in (('B','gross_liters'),('C','returned_liters')):put(ws,f'{col}{row}',bound(data,'pumps',field,index=pi))
-                put(ws,f'D{row}',cell(tier.get('net_liters'),format='volume',source='本行走字数－回罐；三表共用'))
+                calculated(ws,f'D{row}',cell(tier.get('net_liters'),format='volume',source='本行走字数－回罐；三表共用'), 'subtract', [f'B{row}',f'C{row}'], '本档净销量')
             else:
                 put(ws,f'D{row}',bound(data,'price_tiers','net_liters',index=index))
                 if 'report_returned_liters' in tier:
@@ -217,8 +224,8 @@ def write_main_sheets(document, identifier, model, workbook, shift_input):
                     returned = numeric(tier.get('report_returned_liters'))
                     net = numeric(tier.get('net_liters'))
                     put(ws,f'C{row}',cell(tier.get('report_returned_liters'), format='volume', source='按油品确认回罐，统一归入原价档；在今日工作回罐核对步骤修改') if 'return_oil_totals' in data else bound(data,'price_tiers','report_returned_liters',index=index))
-                    put(ws,f'B{row}',cell(str(net+returned) if net is not None and returned is not None else None,
-                        format='volume',source='订单价档净量＋本档补录回罐；原始油枪走字另行核对'))
+                    calculated(ws,f'B{row}',cell(str(net+returned) if net is not None and returned is not None else None,
+                        format='volume',source='订单价档净量＋本档补录回罐；原始油枪走字另行核对'), 'sum', [f'D{row}',f'C{row}'], '本档走字数')
             for col,key in (('E','cash'),('F','member'),('G','bank'),('H','third_party')):
                 put(ws,f'{col}{row}',bound(data,'price_tiers','report_channels.'+key,index=index))
             from .confirmed_report_models import numeric
@@ -228,8 +235,15 @@ def write_main_sheets(document, identifier, model, workbook, shift_input):
                 with localcontext() as context:
                     context.prec=50
                     amount=(volume*price).quantize(Decimal('.01'),rounding=ROUND_HALF_UP) if volume is not None and price is not None else None
-                put(ws,f'{col}{row}',cell(str(amount) if amount is not None else None,format='money',source=f'本行{label}升数×单价；分类计算金额，不替代实际收款'))
+                volume_col={'cash':'E','member':'F','bank':'G','third_party':'H'}[key]
+                calculated(ws,f'{col}{row}',cell(str(amount) if amount is not None else None,format='money',source=f'本行{label}升数×单价；分类计算金额，不替代实际收款'), 'money_product', [f'{volume_col}{row}',f'I{row}'], f'{label}金额')
+            for col,label in (('B','走字数'),('C','回罐'),('D','净销量'),('E','现金升数'),('F','IC卡升数'),('G','银行卡升数'),('H','第三方升数'),('I','单价'),('J','现金金额'),('K','银行卡金额'),('L','第三方金额'),('M','IC卡金额')):
+                descriptor=ws._report_cells.get(f'{col}{row}')
+                if descriptor is not None:
+                    descriptor['change_label']=f"{tier['oil']} · {tier.get('unit_price') or '未填价'} 元/升 · {label}"
             ws._report_rows[row]={'group':'price_tiers','index':index,'label':'油品单价行'}
+            if 'return_oil_totals' in data and numeric(tier.get('report_returned_liters')) not in (None, Decimal(0)):
+                ws._report_rows[row]['remove_disabled']=True
         if not tiers and page==0:ws._report_rows[start]={'group':'price_tiers','index':-1,'label':'油品单价行'}
         for col,key in (('B','gross_liters'),('C','returned_liters')):
             from .confirmed_report_models import total
@@ -238,12 +252,16 @@ def write_main_sheets(document, identifier, model, workbook, shift_input):
                 source='价档走字与回罐合计；原油枪记录独立保留'
             else:
                 value=total(r.get(key) for r in pumps);source='走字与回罐合计'
-            put(ws,f"{col}{layout['total_row']}",cell(value,format='volume',source=source))
-        put(ws,f"D{layout['total_row']}",cell(total(t.get('net_liters') for t in tiers),format='volume',source='本表各价档净量合计；缺项不补零'))
+            descriptor=cell(value,format='volume',source=source)
+            if any('report_returned_liters' in t for t in tiers) or (tiers and len(pumps)==len(tiers) and all(t.get('report_row_id') in linked for t in tiers)):
+                calculated(ws,f"{col}{layout['total_row']}",descriptor,'sum',[f'{col}{r}' for r in range(start,start+len(tiers))], '走字数合计' if col=='B' else '回罐合计')
+            else:put(ws,f"{col}{layout['total_row']}",descriptor)
+        calculated(ws,f"D{layout['total_row']}",cell(total(t.get('net_liters') for t in tiers),format='volume',source='本表各价档净量合计；缺项不补零'), 'sum', [f'D{r}' for r in range(start,start+len(tiers))], '净销量合计')
         for col in ('E','F','G','H','J','K','L','M'):
             from .confirmed_report_models import total
             vals=[ws[f'{col}{r}'].value for r in range(start,start+len(tiers))]
-            put(ws,f"{col}{layout['total_row']}",cell(total(vals),format='money' if col in ('J','K','L','M') else 'volume',source='分类合计；缺项不补零'))
+            label={'E':'现金升数合计','F':'IC卡升数合计','G':'银行卡升数合计','H':'第三方升数合计','J':'现金金额合计','K':'银行卡金额合计','L':'第三方金额合计','M':'IC卡金额合计'}[col]
+            calculated(ws,f"{col}{layout['total_row']}",cell(total(vals),format='money' if col in ('J','K','L','M') else 'volume',source='分类合计；缺项不补零'), 'sum', [f'{col}{r}' for r in range(start,start+len(tiers))], label)
         # Unlinked pump facts remain in the financial document for audit; they
         # are not a fourth, repeated table below the customer's signature row.
         ws.print_area=f"A1:M{layout['signature_row']}"

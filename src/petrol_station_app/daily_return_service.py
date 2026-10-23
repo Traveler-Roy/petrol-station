@@ -52,5 +52,5 @@ class DailyReturnService:
             value['source_bindings'] = source_bindings
             ManualSupplementWriteService(connection_factory=lambda: borrow_transaction(connection), require_active_station=True).save(
                 day, 'daily_returns', value, station_name=station, reason=reason, recorded_by='', expected_revision=expected_revision)
-            FinancialFactService(lambda: borrow_transaction(connection)).save(station, day, data, financial_revision, reason)
+            FinancialFactService(lambda: borrow_transaction(connection)).save(station, day, data, financial_revision, reason, system_update=True)
         return self.view(station, day)

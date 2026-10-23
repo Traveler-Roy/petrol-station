@@ -65,7 +65,7 @@ def canonical_returns(value, required):
     return {'rows': rows, 'rule': 'returns-at-original-price-v1'}
 
 
-def apply_returns(tiers, config, value):
+def apply_returns(tiers, config, value, *, preserve_order=False):
     """Idempotent: assign totals, never add to previously assigned returns."""
     result = deepcopy(tiers)
     prices = {r['oil']: r.get('listed_price') for r in config['oils']}
@@ -86,7 +86,7 @@ def apply_returns(tiers, config, value):
                 report_tier_id='daily-price-' + oil.replace('#', '') + '-' + original)
             result.append(target)
         target['report_returned_liters'] = str(liters)
-    return sorted(result, key=lambda r: (OILS.index(r['oil']) if r['oil'] in OILS else 9, Decimal(r.get('unit_price') or '0')))
+    return result if preserve_order else sorted(result, key=lambda r: (OILS.index(r['oil']) if r['oil'] in OILS else 9, Decimal(r.get('unit_price') or '0')))
 
 
 def return_view(repo, day_id):

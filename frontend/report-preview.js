@@ -45,7 +45,7 @@ export const PreviewWorkbench = {
   components: { FinancialFactEditor, ReportSheet },
   props: { todayMode: { type: Boolean, default: false } },
   template: `
-    <div class="preview-shell" :class="{ 'today-handover-shell': todayMode }">
+    <div class="preview-shell" :class="{ 'today-handover-shell': todayMode }" @keydown="historyKeydown">
       <p v-if="readOnly" class="preview-status-message" role="status">该业务日只读；允许修改 {{ mutationPermissions?.allowed_from }} 至 {{ mutationPermissions?.allowed_to }}。可查询、下载和按已保存资料重新生成。</p>
       <template v-if="todayMode">
         <header class="today-handover-heading"><span class="analytics-eyebrow">今日工作 · 第 5 步</span><h2>在报表中补录与核对</h2><p>切换三张报表，点击黄色格填写走字、回罐、单价和实际收款。生成前自动保存；资料未齐也可出报，缺项另行提醒。</p></header>
@@ -55,7 +55,8 @@ export const PreviewWorkbench = {
           <h1>报表预览</h1>
           <span class="preview-data-status" :class="{ warning: error }">● {{ reportStateLabel }}</span>
           <div class="preview-top-actions" aria-label="报表操作">
-            <button type="button" :disabled="!hasUnsaved || busy || formalActionPending || financialEditor?.actionBusy" @click="undoLastChange">撤销上一步修改</button>
+            <button type="button" :disabled="!canUndo || readOnly || busy || formalActionPending || financialEditor?.actionBusy" title="Ctrl+Z" @click="undoLastChange">撤销上一步修改</button>
+            <button type="button" :disabled="!canRedo || readOnly || busy || formalActionPending || financialEditor?.actionBusy" title="Ctrl+Y / Ctrl+Shift+Z" @click="redoLastChange">恢复上一步修改</button>
             <button type="button" :disabled="!hasUnsaved || busy || formalActionPending || financialEditor?.actionBusy" @click="undoAll">撤销全部修改</button>
             <button type="button" class="primary" :disabled="!selectedDate || busy || formalActionPending || financialEditor?.actionBusy" @click="generateFormal($event)">{{ formalActionPending ? '正在生成…' : '生成报表' }}</button>
           </div>
@@ -1569,7 +1570,10 @@ export const PreviewWorkbench = {
       recomputeDerived();
     }
     async function undoChange(key) { if (await commitActiveEditor()) restoreChange(key); }
-    let undoFrames = [], lastUndoFrame = null, restoringUndo = false;
+    const undoFrames = ref([]), redoFrames = ref([]);
+    let lastUndoFrame = null, restoringUndo = false, historyLoading = false;
+    const canUndo = computed(() => undoFrames.value.length>0 || Boolean(reportSheet.value?.draftDirty) || Boolean(financialEditor.value?.entry));
+    const canRedo = computed(() => redoFrames.value.length>0);
     function captureUndoFrame() {
       return JSON.parse(JSON.stringify({payload:payload.value, changes:changes.value, forms:JSON.parse(formSnapshot()),
         nonOil:nonOilAmounts.value, priceReason:priceDetailReason.value, pricePerson:priceDetailRecordedBy.value,
@@ -1578,32 +1582,65 @@ export const PreviewWorkbench = {
     watch(() => JSON.stringify({changes:changes.value, forms:formSnapshot(), nonOil:nonOilAmounts.value,
       priceReason:priceDetailReason.value, pricePerson:priceDetailRecordedBy.value,
       signatures:signatureValues.value,facts:financialEditor.value?.document, factReason:financialEditor.value?.reason}), () => {
-      if (restoringUndo || !payload.value) return;
-      if (busy.value || loading.value || !hasUnsaved.value) { undoFrames=[]; lastUndoFrame=captureUndoFrame(); return; }
-      if (lastUndoFrame) { undoFrames.push(lastUndoFrame); if (undoFrames.length>50) undoFrames.shift(); }
+      if (restoringUndo || historyLoading || !payload.value || busy.value || loading.value || !financialEditor.value?.baseline || financialEditor.value?.actionBusy) return;
+      if (lastUndoFrame?.facts) { undoFrames.value.push(lastUndoFrame); if (undoFrames.value.length>50) undoFrames.value.shift(); }
+      redoFrames.value=[];
       lastUndoFrame=captureUndoFrame();
     }, {flush:'post'});
     async function undoLastChange() {
+      if (busy.value || readOnly.value || financialEditor.value?.actionBusy || formalActionPending.value) return;
       // An invalid in-cell buffer is itself the latest unsaved change. Undo must
       // be able to cancel it without first requiring it to pass validation.
       if (reportSheet.value?.editing) { reportSheet.value.cancel(); return; }
       if (!(await commitActiveEditor())) return;
       if (financialEditor.value?.entry) { financialEditor.value.entry=null; return; }
-      if (undoFrames.length) {
-        const frame=undoFrames.pop(); restoringUndo=true;
+      if (undoFrames.value.length) {
+        redoFrames.value.push(captureUndoFrame());
+        await restoreUndoFrame(undoFrames.value.pop());
+      } else if (financialEditor.value?.dirty) { financialEditor.value.undo(); scheduleFactPreview(); }
+      else if (changes.value.length) await undoChange(changes.value[0].key);
+    }
+    async function redoLastChange() {
+      if (busy.value || readOnly.value || financialEditor.value?.actionBusy || formalActionPending.value || !redoFrames.value.length) return;
+      if (reportSheet.value?.editing) { reportSheet.value.cancel(); return; }
+      undoFrames.value.push(captureUndoFrame());
+      await restoreUndoFrame(redoFrames.value.pop());
+    }
+    function rebaseRestoredChanges() {
+      changes.value=[];
+      const seen=new Set();
+      for (const block of allBlocks()) for (const [rowIndex,row] of [...(block.rows||[]),...(block.total_row?[block.total_row]:[])].entries()) for (const [col,cell] of row.entries()) {
+        if (!cell?.editable || !cell.key || seen.has(cell.key)) continue;
+        seen.add(cell.key);
+        const baseline=baselineValues.get(cell.key);
+        if (!ReportSheet.methods.sameValue({descriptor:cell},cell.value,baseline)) changes.value.push({key:cell.key,label:descriptorLabel(block,rowIndex,col),before:baseline??'待录入',after:cell.value??'已清空'});
+      }
+      for (const field of Object.keys(SIGNATURE_LABELS)) if (String(signatureValues.value[field]??'')!==String(signatureBaseline[field]??'')) changes.value.push({key:'signature.'+field,label:SIGNATURE_LABELS[field],before:signatureBaseline[field]||'未填写',after:signatureValues.value[field]||'已清空'});
+      if ((payload.value?.handover?.tank_block?.rows?.length||0)!==(baselinePayload?.handover?.tank_block?.rows?.length||0)) changes.value.push({key:'tank.structure',label:'实体油罐结构',before:'已保存结构',after:'已恢复结构修改'});
+    }
+    async function restoreUndoFrame(frame) {
+        restoringUndo=true;
+        const current=payload.value;
         stopGrids(); payload.value=frame.payload; model.value=frame.payload.payment; changes.value=frame.changes;
+        for (const key of ['report_readiness','supplement_revisions','shift_revision','mutation_permissions','report_confirmation']) payload.value[key]=current[key];
         signatureValues.value=frame.signatures||{...signatureBaseline};
         const f=frame.forms; returnOilRows.value=f.returnOil; shiftCashInput.value=f.cash; handoverPerson.value=f.person;
         priceRows.value=f.price; classifiedImbalanceNote.value=f.classifiedImbalanceNote; classifiedNote.value=f.classifiedNote; classifiedRevisionReason.value=f.classifiedRevisionReason;
         nonOilAmounts.value=frame.nonOil; priceDetailReason.value=frame.priceReason; priceDetailRecordedBy.value=frame.pricePerson;
         if (financialEditor.value && frame.facts) { financialEditor.value.restoring=true; financialEditor.value.document=frame.facts; financialEditor.value.reason=frame.factReason; financialEditor.value.restoring=false; }
         syncTankRowsFromBlock();
+        rebaseRestoredChanges();
         await nextTick(); restoringUndo=false; lastUndoFrame=captureUndoFrame(); renderBlocks(); scheduleFactPreview();
-      } else if (financialEditor.value?.dirty) { financialEditor.value.undo(); scheduleFactPreview(); }
-      else if (changes.value.length) await undoChange(changes.value[0].key);
+    }
+    function historyKeydown(event) {
+      if (!(event.ctrlKey||event.metaKey) || event.altKey || event.target?.closest?.('input,textarea,select,[contenteditable="true"]')) return;
+      const key=event.key.toLowerCase(),redo=key==='y'||(key==='z'&&event.shiftKey),undo=key==='z'&&!event.shiftKey;
+      if ((!redo&&!undo) || busy.value || readOnly.value || formalActionPending.value || financialEditor.value?.actionBusy) return;
+      event.preventDefault();if(redo)redoLastChange();else undoLastChange();
     }
     async function undoAll() {
       if (hasUnsaved.value && !window.confirm("将撤销全部未保存修改，恢复到本次载入的已保存数据。")) return;
+      const previous=captureUndoFrame();restoringUndo=true;
       reportSheet.value?.cancel();
       groupedEditor?.cancel();
       financialEditor.value?.discard();
@@ -1618,9 +1655,11 @@ export const PreviewWorkbench = {
       if (baselinePayload) {
         stopGrids(); payload.value=JSON.parse(JSON.stringify(baselinePayload));model.value=payload.value.payment;changes.value=[];
         signatureValues.value={...signatureBaseline};
-        recomputeDerived();await nextTick();renderBlocks();return;
+        recomputeDerived();await nextTick();renderBlocks();
+        undoFrames.value=[];redoFrames.value=[previous];lastUndoFrame=captureUndoFrame();restoringUndo=false;return;
       }
       [...changes.value].reverse().forEach((change) => restoreChange(change.key));
+      await nextTick();undoFrames.value=[];redoFrames.value=[previous];lastUndoFrame=captureUndoFrame();restoringUndo=false;
     }
     function editableValues(prefixes) {
       const values = {};
@@ -1805,7 +1844,7 @@ export const PreviewWorkbench = {
         throw caught;
       } finally {
         if (saveInFlight === saveContext) saveInFlight = null;
-        if (isCurrentSaveContext(saveContext)) busy.value = false;
+        if (isCurrentSaveContext(saveContext)) { busy.value = false; lastUndoFrame=captureUndoFrame(); }
       }
     }
     async function saveChanges() {
@@ -2746,6 +2785,7 @@ export const PreviewWorkbench = {
           generationState.value = "loaded";
         }
         if (nextPayload.latest_report) generationState.value = nextPayload.latest_report.generated ? "generated" : "stale";
+        historyLoading=true;
         payload.value = nextPayload;
         shiftRevision.value = Number(nextPayload.shift_revision || 0);
         model.value = nextPayload.payment;
@@ -2798,6 +2838,9 @@ export const PreviewWorkbench = {
         loading.value = false;
         await nextTick();
         renderBlocks();
+        if (!options.fromSave) {undoFrames.value=[];redoFrames.value=[];}
+        lastUndoFrame=financialEditor.value?.baseline?captureUndoFrame():null;
+        historyLoading=false;
       } catch (caught) {
         if (requestId !== previewRequestId) return;
         if (!options.fromSave) model.value = null;
@@ -2810,12 +2853,14 @@ export const PreviewWorkbench = {
           throw caught;
         }
       } finally {
+        historyLoading=false;
         if (requestId === previewRequestId) loading.value = false;
       }
     }
     // 站点切换是新的数据作用域：丢弃本页模型、表单和 Tabulator 编辑上下文，
     // 但不从 app.js 接收或写入任何内部 ref。新站点就绪事件再走本组件自身加载入口。
     function resetPreviewForStation() {
+      undoFrames.value=[];redoFrames.value=[];lastUndoFrame=null;
       previewRequestId += 1;
       reportScopeGeneration += 1;
       saveGeneration += 1;
@@ -2921,6 +2966,7 @@ export const PreviewWorkbench = {
       event.returnValue = "";
     });
     return {
+      canUndo, canRedo, redoLastChange, historyKeydown,
       missingLabel, reportSheet, changeSheetTankRow, sheetLegacyKey, applySheetLegacy, revealFactGroup, visibleMissingItems, factPreviewBusy, scheduleFactPreview, locateMissing, confirmReportReview, financialEditor, undoLastChange, financialFactsSaved, readOnly, mutationPermissions, reportStateLabel, reportWarnings, reportNotes, classifiedImbalanceNote, classifiedNote, classifiedRevisionReason, saveClassifiedDraft, cancelNonOilEditor, confirmNoNonOil, hasNonOilDraft, hasUnsaved, todayMode, activeBlock, activeReport, activeReportModel, activeSection, addClassifiedRow, addPriceDetailRow, adoptPriceReference, addTankRow, blocks, businessDays, busy, formalActionPending, canGenerateFormal, cellInputError, changes,
       classifiedCaliber, classifiedSelectedRow, clearClassifiedCaliber, confirmPaymentReview, display, downloadPreview, error, formalBlockedText, generateFormal, goTo, handoverPerson, jumpToClassified, jumpToSplit, loadPreview, loading, missingCount, payload,
       missingRequirements, inlineRequirements, model, nonOilAmounts, nonOilChannels, nonOilFormOpen, nonOilRequirement, nonOilTotal, notice, openNonOilEditor, openTodayPriceDetail, orderTrafficForOil, priceDetailChecks, priceDetailRecordedBy, priceDetailReason, priceDetailRequirement, priceRowTons, priceRows, removePriceDetailRow, returnOilRows, saveChanges, saveNonOilFromSummary, saveTodayPriceDetail, saveHandoverRequirement, savePriceDetail,

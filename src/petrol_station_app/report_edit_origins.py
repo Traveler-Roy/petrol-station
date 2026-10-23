@@ -111,7 +111,7 @@ def annotate_saved_edit_origins(sheets, station, business_date, shift_input):
     for revision in revisions:
         payload = json.loads(revision['payload_json'])
         before, after = payload.get('before'), payload.get('after')
-        automatic = str(revision['reason'] or '').startswith(AUTOMATIC_REASONS)
+        automatic = payload.get('system_update') is True if 'system_update' in payload else str(revision['reason'] or '').startswith(AUTOMATIC_REASONS)
         if not isinstance(before, dict):
             before = payload.get('system_initial') if not automatic else None
         if not isinstance(before, dict) or not isinstance(after, dict):
@@ -119,6 +119,8 @@ def annotate_saved_edit_origins(sheets, station, business_date, shift_input):
         for key in locations:
             group, field, identity = key
             old = _value(before, group, field, identity)
+            if group in ('report','discount') and field not in before and field in shift_input.get('system_report_defaults', {}):
+                old = shift_input['system_report_defaults'][field]
             new = _value(after, group, field, identity)
             if _equal(old, new):
                 continue
@@ -127,7 +129,11 @@ def annotate_saved_edit_origins(sheets, station, business_date, shift_input):
             else:
                 origins.setdefault(key, old)
     for key, descriptors in locations.items():
-        if key in origins:
+        if key in origins or 'saved_report_facts' in shift_input:
+            group, field, identity = key
+            origin = origins[key] if key in origins else _value(shift_input['saved_report_facts'], group, field, identity)
+            if key not in origins and group in ('report','discount') and field not in shift_input['saved_report_facts'] and field in shift_input.get('system_report_defaults', {}):
+                origin = shift_input['system_report_defaults'][field]
             for descriptor in descriptors:
-                descriptor['edit_origin'] = origins[key]
+                descriptor['edit_origin'] = origin
     return sheets

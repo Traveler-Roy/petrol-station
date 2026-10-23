@@ -124,7 +124,9 @@ window.workbench.loadPreview('2026-09-30');
         cashier=signature_row.locator('td[data-cell-target*=\'"field":"signature.cashier"\']')
         cashier.click();page.locator('.sheet-cell-input').fill('');page.locator('.sheet-cell-input').press('Enter');ready()
         expect(cashier).to_have_text('收银员：')
-        expect(cashier).to_have_class(re.compile(r'\bsheet-modified\b'))
+        # Clearing the name restores the system's initial blank value, even
+        # though this is a new unsaved change relative to the last save.
+        expect(cashier).not_to_have_class(re.compile(r'\bsheet-modified\b'))
         page.get_by_role('button',name='保存修改',exact=True).click()
         page.wait_for_function('!window.workbench.hasUnsaved && !window.workbench.busy')
         page.reload();page.wait_for_function('window.workbench?.financialEditor?.baseline')
@@ -198,7 +200,8 @@ window.workbench.loadPreview('2026-09-30');
         assert len(writes)==writes_before_focus
         page.get_by_role('tab',name='油交接班表').click();ready()
         tank_cell=page.locator('td[data-cell-target*=\'"field":"tank.0.closing_liters"\']')
-        expect(tank_cell).not_to_have_class(re.compile(r'\bsheet-modified\b'))
+        # This value was manually saved above; its system origin is blank.
+        expect(tank_cell).to_have_class(re.compile(r'\bsheet-modified\b'))
         tank_cell.click()
         original=page.locator('.sheet-cell-input').input_value()
         page.locator('.sheet-cell-input').fill(str(Decimal(original)+1))
@@ -209,7 +212,7 @@ window.workbench.loadPreview('2026-09-30');
         tank_cell.click()
         page.locator('.sheet-cell-input').fill(original)
         page.locator('.sheet-cell-input').press('Enter');ready()
-        expect(tank_cell).not_to_have_class(re.compile(r'\bsheet-modified\b'))
+        expect(tank_cell).to_have_class(re.compile(r'\bsheet-modified\b'))
         assert not page.evaluate('window.workbench.hasUnsaved')
         page.set_viewport_size({'width':1440,'height':1000})
         initial_rows=page.locator('.report-paper-table tr').count()

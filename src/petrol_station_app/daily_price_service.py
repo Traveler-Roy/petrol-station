@@ -100,5 +100,5 @@ class DailyPriceService:
                 data['confirmed'] = False
                 data['source'] = '今日优惠价与已支付订单自动分档；原走字、回罐和收款资料保留待核对'
                 FinancialFactService(lambda: borrow_transaction(connection)).save(
-                    station, day, data, financial_revision, reason)
+                    station, day, data, financial_revision, reason, system_update=True)
         return self.view(station, day)

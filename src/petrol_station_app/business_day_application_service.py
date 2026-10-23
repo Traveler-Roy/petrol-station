@@ -489,9 +489,10 @@ class BusinessDayApplicationService:
             station_name, business_date
         )
         supplements = supplement_snapshot['supplements']
+        order_summary = build_dashboard_summary(workbook)
         requirements = build_supplement_requirements(
             workbook,
-            build_dashboard_summary(workbook),
+            order_summary,
             shift_report,
             supplements,
             saved,
@@ -511,6 +512,14 @@ class BusinessDayApplicationService:
             from .report_preview_edits import apply_preview_edits
             shift_input = apply_preview_edits(shift_input, report_edits)
         state = BusinessDayQueryService().state(station_name, business_date)
+        shift_input['saved_report_facts'] = shift_input['confirmed_financial'].get('data') or {}
+        order_counts = {row['name']: row['orders'] for row in order_summary.oil_breakdown}
+        shift_input['system_report_defaults'] = {
+            field: order_counts.get(oil, 0) for oil, field in
+            (('92#','traffic_92'),('95#','traffic_95'),('0#','traffic_0'))}
+        shift_input['system_report_defaults'].update({
+            field: (shift_input.get('confirmed_sales_history') or {}).get('cumulative_before_tons_by_oil', {}).get(oil)
+            for oil, field in (('92#','cumulative_before_92'),('95#','cumulative_before_95'),('0#','cumulative_before_0'))})
         if draft is not None:
             from .financial_snapshot_model import financial_snapshot_model
             from .report_import_reference import preview_financial_view
@@ -542,4 +551,6 @@ class BusinessDayApplicationService:
         result['printable_sheets'] = { {'sales_daily':'sales','payment_detail':'payment','shift_handover':'handover'}[key]: [serialize(sheet) for sheet in item[3]] for key,item in confirmed_report_documents(workbook, shift_input, main_only=True, models=result).items() }
         from .report_edit_origins import annotate_saved_edit_origins
         annotate_saved_edit_origins(result['printable_sheets'], station_name, business_date, shift_input)
+        from .handover_review import annotate_handover_review
+        annotate_handover_review(result['printable_sheets'].get('handover', []))
         return result

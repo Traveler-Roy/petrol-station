@@ -52,6 +52,17 @@ class FinancialFactService:
             stored_facts = facts
             if draft is not None:
                 facts = {**facts, 'data': canonical_facts({**draft, 'source': draft.get('source') or '未保存报表草稿'})}
+                # Price-tier returns are owned by the daily return step. Match
+                # the save path even when a stale cell document omits them.
+                from .daily_returns import supplement, apply_returns
+                saved_returns = supplement(repo, day_id, 'daily_returns')
+                if saved_returns:
+                    tiers = facts['data']['price_tiers']
+                    restored = apply_returns(tiers, supplement(repo, day_id, 'daily_prices'), saved_returns, preserve_order=True)
+                    if len(restored) != len(tiers):
+                        raise FinancialValidationError('含回罐的原价档不能移除或改价；请在今日工作调整原价或回罐后重新生成。')
+                    facts['data']['price_tiers'] = restored
+                    facts['data']['return_oil_totals'] = {r['oil']: r['liters'] for r in saved_returns['rows']}
             current_bindings=repo.source_bindings(day_id)
             include_reference = not stored_facts['data'] or stored_facts['data'].get('source_bindings') != current_bindings
             source_changed=bool(draft is None and facts['data'] and facts['data'].get('source_bindings') is not None
@@ -138,7 +149,7 @@ class FinancialFactService:
                 'reference_label':('确认财务参考预览；不替代正式文件' if enabled else '确认财务参考预览；正式规则待验收启用'),
                 'sources':{'facts':view['revision'], 'refunds':{r['event_key']:r['revision'] for r in view['refunds']}}}
 
-    def save(self, station, day, data, expected_revision, reason):
+    def save(self, station, day, data, expected_revision, reason, *, system_update=False):
         day = business_date_text(day)
         refund_drafts = data.get('_refunds')
         data = canonical_facts(data)
@@ -202,7 +213,7 @@ class FinancialFactService:
             revision = before['revision'] + 1
             repo.save_facts(day_id,data,revision,self.now())
             self.revisions.append_fact_in_connection(connection,station,day,'financial_facts','daily','updated' if before['data'] else 'created',
-                {'before':before['data'], 'after':data, 'system_initial':initial_system_output},source_id=data['source'],reason=reason,revision=revision)
+                {'before':before['data'], 'after':data, 'system_initial':initial_system_output, 'system_update':system_update},source_id=data['source'],reason=reason,revision=revision)
         return self.view(station,day)
 
     def channels(self, station):
