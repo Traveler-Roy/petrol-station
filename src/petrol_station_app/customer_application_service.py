@@ -38,9 +38,11 @@ class CustomerApplicationService:
             "platform_account_count": result["model"]["platform_account_count"],
         }
 
-    def overview(self, station_name: str, cutoff: str | None) -> dict:
-        requested = self._cutoff(cutoff)
-        result = self.queries.load_v2(station_name, requested)
+    def overview(self, station_name: str, cutoff: str | None, business_date: str | None = None) -> dict:
+        requested = self._cutoff(business_date if business_date is not None else cutoff)
+        if business_date is not None and cutoff is not None and self._cutoff(cutoff) != requested:
+            raise CustomerApplicationError('业务日与统计截止日必须一致。', 422)
+        result = self.queries.load_selected_day(station_name, requested) if business_date is not None else self.queries.load_v2(station_name, requested)
         output = {key: value for key, value in result.items() if key != "_customers"}
         output["customer_intelligence"] = self._overview_intelligence(
             self.queries.load_customer_intelligence(station_name, requested)

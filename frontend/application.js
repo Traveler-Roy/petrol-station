@@ -7,6 +7,7 @@ import { todayState, loadCurrentDashboard, loadDashboardDay, renderShiftReportPa
 import { PetrolAppBridge } from "./app-context.js";
 import { PetrolSupplementEditor } from "./supplement-editor.js";
 import { notify as showToast } from "./notifications.js";
+import { loadAnalyticsDashboard } from "./controllers/analysis.js";
 
 // Child components must publish their DOM before controller event adapters bind.
 // This also lets page templates retire native placeholder forms entirely.
@@ -75,6 +76,9 @@ if (PetrolSupplementEditor && typeof PetrolSupplementEditor.setOnSaved === "func
 checkHealth();
 monitorProtection();
 watch(() => [historyProtection.revision, historyProtection.allowed_to], () => renderTodayWorkspace(todayState.latestBusinessDayPayload));
+watch(() => shellState.activeBusinessDate, () => {
+  if (navigation.view === 'analytics') loadAnalyticsDashboard();
+});
 
 loadStationSettings().then((ready) => {
   if (!ready) {

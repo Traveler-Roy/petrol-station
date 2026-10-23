@@ -20924,7 +20924,7 @@ ${codeFrame}` : message);
         },
         template: `
     <section class="analytics-core-panel" aria-labelledby="analytics-rolling-title">
-      <div class="analytics-section-heading"><div><span class="analytics-eyebrow">\u622A\u81F3\u6700\u65B0\u4E1A\u52A1\u65E5</span><h2 id="analytics-rolling-title">\u6700\u8FD1 30 \u65E5\u603B\u89C8</h2></div><span>{{ mode === 'ready' && hasData ? dates.length + ' \u4E2A\u6709\u8BA2\u5355\u4E1A\u52A1\u65E5' : '\u2014' }}</span></div>
+      <div class="analytics-section-heading"><div><span class="analytics-eyebrow">{{ payload?.selected_business_date ? '\u622A\u81F3\u6240\u9009\u4E1A\u52A1\u65E5' : '\u622A\u81F3\u6700\u65B0\u4E1A\u52A1\u65E5' }}</span><h2 id="analytics-rolling-title">\u6700\u8FD1 30 \u65E5\u603B\u89C8</h2></div><span>{{ mode === 'ready' && hasData ? dates.length + ' \u4E2A\u6709\u8BA2\u5355\u4E1A\u52A1\u65E5' : '\u2014' }}</span></div>
       <div v-if="mode === 'ready' && hasData" class="analytics-rolling-kpi-grid">
         <article v-for="metric in metrics" :key="metric.label" class="analytics-rolling-kpi"><span>{{ metric.label }}</span><strong>{{ metric.value }}</strong><small class="analytics-rolling-change" :class="metric.changeClass">{{ metric.change }}</small></article>
       </div>
@@ -21038,6 +21038,8 @@ ${codeFrame}` : message);
             return this.payload && this.payload.current_day_summary || {};
           },
           hasBusinessDay() {
+            var _a;
+            if ((_a = this.payload) == null ? void 0 : _a.selected_business_date) return this.payload.current_day_has_orders || Object.values(this.summary.metrics || {}).some((metric) => metric.value != null);
             return Number(this.quality.confirmed_day_count || 0) > 0;
           },
           currentDate() {
@@ -21102,7 +21104,7 @@ ${codeFrame}` : message);
         template: `
     <section class="analytics-core-panel" aria-labelledby="analytics-current-day-title">
       <div class="analytics-section-heading">
-        <div><span class="analytics-eyebrow">\u6700\u65B0\u6709\u8BA2\u5355\u4E1A\u52A1\u65E5</span><h2 id="analytics-current-day-title"><span>{{ mode === 'ready' ? currentDate : '\u2014' }}</span> \u7ECF\u8425\u7ED3\u679C</h2></div>
+        <div><span class="analytics-eyebrow">{{ payload?.selected_business_date ? '\u6240\u9009\u4E1A\u52A1\u65E5' : '\u6700\u65B0\u6709\u8BA2\u5355\u4E1A\u52A1\u65E5' }}</span><h2 id="analytics-current-day-title"><span>{{ mode === 'ready' ? currentDate : '\u2014' }}</span> \u7ECF\u8425\u7ED3\u679C</h2></div>
         <span>{{ mode === 'loading' ? '\u6B63\u5728\u52A0\u8F7D\u2026' : (mode === 'error' ? '\u52A0\u8F7D\u5931\u8D25' : (hasBusinessDay ? (summary.completeness?.complete ? '\u5DF2\u6838\u5BF9\u8D44\u6599' : '\u5DF2\u6709\u8D44\u6599 \xB7 \u5F85\u6838\u5BF9') : '\u6682\u65E0\u8BA2\u5355\u4E1A\u52A1\u65E5')) }}</span>
       </div>
       <div v-if="mode === 'ready' && hasBusinessDay" class="analytics-kpi-strip analytics-today-kpi-strip">
@@ -23566,6 +23568,8 @@ ${codeFrame}` : message);
     if (["analytics-oil-breakdown", "analytics-payment-chart"].includes(target.id)) PetrolAnalyticsDonut.setState(target.id, title, note);
   }
   function renderAnalyticsLoading() {
+    analysisState.analyticsOverviewPayload = null;
+    analysisState.structureDate = "\u2014";
     if (PetrolAnalyticsToday) PetrolAnalyticsToday.setLoading();
     if (PetrolAnalyticsRolling) PetrolAnalyticsRolling.setLoading();
     if (PetrolAnalyticsTrendDetails) PetrolAnalyticsTrendDetails.setLoading();
@@ -23634,6 +23638,10 @@ ${codeFrame}` : message);
   function renderAnalyticsSummary(payload) {
     var _a, _b;
     const quality = payload.data_quality || {};
+    const currentDate = payload.current_business_date || quality.cutoff || "\u2014";
+    analysisState.structureDate = `${currentDate} \u6570\u636E`;
+    renderAnalyticsToday(payload);
+    renderAnalyticsRollingOverview(payload);
     if (!quality.confirmed_day_count) {
       renderAnalyticsTrendDetails(payload);
       analyticsSetState(el("analytics-trend-chart"), "analytics-trend-chart", "empty-state", "\u6682\u65E0\u6570\u636E", "\u8BF7\u5148\u5BFC\u5165\u8BA2\u5355\u660E\u7EC6");
@@ -23642,12 +23650,8 @@ ${codeFrame}` : message);
       analyticsSetState(el("analytics-monthly-chart"), "analytics-monthly-chart", "empty-state", "\u6682\u65E0\u6570\u636E", "\u8BF7\u5148\u5BFC\u5165\u8BA2\u5355\u660E\u7EC6");
       return;
     }
-    renderAnalyticsToday(payload);
-    renderAnalyticsRollingOverview(payload);
     renderAnalyticsMonthlyTrend(payload);
     const summary = payload.recent_summary || {};
-    const currentDate = payload.current_business_date || quality.cutoff || "\u2014";
-    analysisState.structureDate = `${currentDate} \u6570\u636E`;
     renderAnalyticsTrend(el("analytics-trend-chart"), payload.daily_series, analysisState.analyticsActiveMetric);
     renderAnalyticsTrendSelection(analysisState.analyticsSelectedTrendDate);
     renderAnalyticsTrendDetails(payload);
@@ -23945,18 +23949,29 @@ ${codeFrame}` : message);
     });
   }
   function loadAnalyticsOverview(onLoaded) {
-    analyticsV2.cutoff = "";
+    var _a, _b;
+    const view = analyticsActiveView();
+    const businessDate = view === "analytics" ? ((_b = (_a = PetrolAppBridge).getBusinessDate) == null ? void 0 : _b.call(_a)) || "" : "";
+    analyticsV2.cutoff = businessDate;
     analysisState.analyticsSelectedTrendDate = "";
     renderAnalyticsLoading();
     const scope = analyticsBeginScope("overview");
-    const query = PetrolAnalyticsUI.buildOverviewQuery(analyticsV2);
-    fetchJson(`/api/analytics/overview${query ? `?${query}` : ""}`, scope.options).then((payload) => {
-      if (!PetrolAnalyticsUI.isCurrentRequest(analyticsV2, "overview", scope.token)) return;
+    const current = () => {
+      var _a2, _b2;
+      return PetrolAnalyticsUI.isCurrentRequest(analyticsV2, "overview", scope.token) && analyticsActiveView() === view && (view !== "analytics" || businessDate === (((_b2 = (_a2 = PetrolAppBridge).getBusinessDate) == null ? void 0 : _b2.call(_a2)) || ""));
+    };
+    if (view === "analytics" && !businessDate) {
+      renderAnalyticsOverviewError(new Error("\u8BF7\u5148\u9009\u62E9\u4E1A\u52A1\u65E5\u3002"));
+      return;
+    }
+    const query = businessDate ? `business_date=${encodeURIComponent(businessDate)}` : PetrolAnalyticsUI.buildOverviewQuery(analyticsV2);
+    return fetchJson(`/api/analytics/overview${query ? `?${query}` : ""}`, scope.options).then((payload) => {
+      if (!current()) return;
       renderAnalyticsOverview(payload);
       if (typeof onLoaded === "function") onLoaded(payload);
     }).catch((error) => {
       if (analyticsIsAbort(error)) return;
-      if (!PetrolAnalyticsUI.isCurrentRequest(analyticsV2, "overview", scope.token)) return;
+      if (!current()) return;
       renderAnalyticsOverviewError(error);
       analysisState.sampleNote = "\u5BA2\u6237\u5206\u6790\u8303\u56F4\u8BFB\u53D6\u5931\u8D25\uFF0C\u8BF7\u91CD\u8BD5\u3002";
     });
@@ -24107,6 +24122,7 @@ ${codeFrame}` : message);
       init_customer_workbench();
       init_analytics_ui();
       init_notifications();
+      init_app_context();
       analyticsControllers = { overview: null, customers: null, detail: null };
       ANALYTICS_METRIC_LABELS = {
         paid_amount: { label: "\u9500\u552E\u7ED3\u7B97", unit: "\u5143" },
@@ -26325,6 +26341,9 @@ ${codeFrame}` : message);
     checkHealth();
     monitorProtection();
     watch2(() => [historyProtection.revision, historyProtection.allowed_to], () => renderTodayWorkspace(todayState.latestBusinessDayPayload));
+    watch2(() => shellState.activeBusinessDate, () => {
+      if (navigation.view === "analytics") loadAnalyticsDashboard();
+    });
     loadStationSettings().then((ready) => {
       if (!ready) {
         notify("error", "\u7AD9\u70B9\u914D\u7F6E\u8BFB\u53D6\u5931\u8D25\uFF0C\u8BF7\u5237\u65B0\u9875\u9762\u91CD\u8BD5\u3002\u4E1A\u52A1\u6570\u636E\u5C1A\u672A\u52A0\u8F7D\u3002");
@@ -26345,6 +26364,7 @@ ${codeFrame}` : message);
       init_app_context();
       init_supplement_editor();
       init_notifications();
+      init_analysis();
       initializeControllers().catch((error) => toastError("\u754C\u9762\u521D\u59CB\u5316\u5931\u8D25\uFF1A", error));
     }
   });

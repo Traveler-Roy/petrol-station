@@ -41,9 +41,9 @@ def _configuration_write(operation):
 
 
 @router.get("/api/analytics/overview")
-def analytics_v2_overview(cutoff: Optional[str] = None) -> dict:
+def analytics_v2_overview(cutoff: Optional[str] = None, business_date: Optional[str] = None) -> dict:
     try:
-        return _customers.overview(active_station(), cutoff)
+        return _customers.overview(active_station(), cutoff, business_date)
     except CustomerApplicationError as exc:
         raise HTTPException(status_code=exc.status_code, detail=exc.detail) from exc
 

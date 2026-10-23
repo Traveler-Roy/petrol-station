@@ -17,6 +17,7 @@ import { PetrolCustomerLookupResults } from "../customer-lookup-results.js";
 import { PetrolCustomerWorkbench } from "../customer-workbench.js";
 import { PetrolAnalyticsUI } from "../analytics-ui.js";
 import { notify as showToast } from "../notifications.js";
+import { PetrolAppBridge } from "../app-context.js";
 
 export const analyticsControllers = { overview: null, customers: null, detail: null };
 
@@ -308,6 +309,8 @@ export function analyticsSetState(target, baseClass, stateClass, title, note) {
 }
 
 export function renderAnalyticsLoading() {
+  analysisState.analyticsOverviewPayload = null;
+  analysisState.structureDate = '—';
   if (PetrolAnalyticsToday) PetrolAnalyticsToday.setLoading();
   if (PetrolAnalyticsRolling) PetrolAnalyticsRolling.setLoading();
   if (PetrolAnalyticsTrendDetails) PetrolAnalyticsTrendDetails.setLoading();
@@ -380,6 +383,10 @@ export function renderAnalyticsQuality(payload) {
 
 export function renderAnalyticsSummary(payload) {
   const quality = payload.data_quality || {};
+  const currentDate = payload.current_business_date || quality.cutoff || "—";
+  analysisState.structureDate = `${currentDate} 数据`;
+  renderAnalyticsToday(payload);
+  renderAnalyticsRollingOverview(payload);
   if (!quality.confirmed_day_count) {
     renderAnalyticsTrendDetails(payload);
     analyticsSetState(el("analytics-trend-chart"), "analytics-trend-chart", "empty-state", "暂无数据", "请先导入订单明细");
@@ -388,12 +395,8 @@ export function renderAnalyticsSummary(payload) {
     analyticsSetState(el("analytics-monthly-chart"), "analytics-monthly-chart", "empty-state", "暂无数据", "请先导入订单明细");
     return;
   }
-  renderAnalyticsToday(payload);
-  renderAnalyticsRollingOverview(payload);
   renderAnalyticsMonthlyTrend(payload);
   const summary = payload.recent_summary || {};
-  const currentDate = payload.current_business_date || quality.cutoff || "—";
-  analysisState.structureDate = `${currentDate} 数据`;
 
   renderAnalyticsTrend(el("analytics-trend-chart"), payload.daily_series, analysisState.analyticsActiveMetric);
   renderAnalyticsTrendSelection(analysisState.analyticsSelectedTrendDate);
@@ -713,20 +716,26 @@ export function loadCustomerPlatformAccounts() {
 }
 
 export function loadAnalyticsOverview(onLoaded) {
-  analyticsV2.cutoff = "";
+  const view=analyticsActiveView();
+  const businessDate=view==='analytics'?(PetrolAppBridge.getBusinessDate?.()||''):'';
+  analyticsV2.cutoff = businessDate;
   analysisState.analyticsSelectedTrendDate = "";
   renderAnalyticsLoading();
   const scope = analyticsBeginScope("overview");
-  const query = PetrolAnalyticsUI.buildOverviewQuery(analyticsV2);
-  fetchJson(`/api/analytics/overview${query ? `?${query}` : ""}`, scope.options)
+  const current=()=>PetrolAnalyticsUI.isCurrentRequest(analyticsV2,"overview",scope.token)
+    && analyticsActiveView()===view
+    && (view!=='analytics'||businessDate===(PetrolAppBridge.getBusinessDate?.()||''));
+  if(view==='analytics'&&!businessDate){renderAnalyticsOverviewError(new Error('请先选择业务日。'));return;}
+  const query = businessDate ? `business_date=${encodeURIComponent(businessDate)}` : PetrolAnalyticsUI.buildOverviewQuery(analyticsV2);
+  return fetchJson(`/api/analytics/overview${query ? `?${query}` : ""}`, scope.options)
     .then((payload) => {
-      if (!PetrolAnalyticsUI.isCurrentRequest(analyticsV2, "overview", scope.token)) return;
+      if (!current()) return;
       renderAnalyticsOverview(payload);
       if (typeof onLoaded === "function") onLoaded(payload);
     })
     .catch((error) => {
       if (analyticsIsAbort(error)) return;
-      if (!PetrolAnalyticsUI.isCurrentRequest(analyticsV2, "overview", scope.token)) return;
+      if (!current()) return;
       renderAnalyticsOverviewError(error);
       analysisState.sampleNote = "客户分析范围读取失败，请重试。";
     });

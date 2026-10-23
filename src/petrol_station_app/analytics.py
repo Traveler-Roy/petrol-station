@@ -959,6 +959,7 @@ def build_analytics_v2(
     temporary: list[tuple[str, OrderWorkbook]],
     cutoff: str,
     requested_cutoff: str | None = None,
+    selected_business_date: str | None = None,
 ) -> dict[str, Any]:
     """经营分析 V2：正式指标只基于有订单业务日，未确认业务日独立观察。
 
@@ -1040,7 +1041,7 @@ def build_analytics_v2(
         dashboard_summaries,
     )
     comparison = _v2_comparison(recent_summary, previous_summary)
-    current_business_date = confirmed_dates[-1] if confirmed_dates else None
+    current_business_date = selected_business_date if selected_business_date is not None else (confirmed_dates[-1] if confirmed_dates else None)
     current_day_summary = _v2_apply_dashboard_totals(
         _v2_window_summary(
             confirmed_orders,
@@ -1196,6 +1197,8 @@ def build_analytics_v2(
             ),
         },
         "current_business_date": current_business_date,
+        "selected_business_date": selected_business_date,
+        "current_day_has_orders": current_business_date in confirmed_dates,
         "current_day_summary": current_day_summary,
         "current_day_customer_count": current_day_customer_count,
         "customer_metrics": customer_metrics,

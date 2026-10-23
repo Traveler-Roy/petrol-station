@@ -56,6 +56,11 @@ class AnalyticsQueryService:
     def load_v2(self, station: str, requested_cutoff: str | None) -> dict:
         return load_analytics_v2(station, requested_cutoff, self.build_v2)
 
+    def load_selected_day(self, station: str, business_date: str) -> dict:
+        return load_analytics_v2(station, business_date,
+            lambda name, day: self.build_v2(name, day, selected_business_date=day),
+            namespace="analytics-selected-day-v1")
+
     def load_customer_intelligence(self, station: str, requested_cutoff: str | None) -> dict:
         return load_analytics_v2(
             station,
@@ -74,7 +79,7 @@ class AnalyticsQueryService:
             requested_cutoff,
         )
 
-    def build_v2(self, station: str, requested_cutoff: str | None) -> dict:
+    def build_v2(self, station: str, requested_cutoff: str | None, *, selected_business_date: str | None = None) -> dict:
         """Build the V2 analytic model from structured order facts."""
         days = BusinessDayQueryService().analytics_days(station, cutoff=requested_cutoff)
         usable_meta = list(days)
@@ -82,7 +87,7 @@ class AnalyticsQueryService:
             latest = max((item["business_date"] for item in usable_meta), default=None)
             requested_cutoff = latest or date.today().isoformat()
         latest_available = max((item["business_date"] for item in usable_meta), default=None)
-        effective_cutoff = min(requested_cutoff, latest_available) if latest_available else requested_cutoff
+        effective_cutoff = selected_business_date or (min(requested_cutoff, latest_available) if latest_available else requested_cutoff)
 
         metrics = CustomerMetricsService().daily_metrics(station, cutoff=requested_cutoff)
         identities = {(row['latest_phone'], row['customer_id']): row for row in metrics}
@@ -103,5 +108,6 @@ class AnalyticsQueryService:
                     frame['customer_key'] = [identity_key(row) for row in frame.to_dict('records')]
                     setattr(workbook, name, frame)
                 order_days.append((item["business_date"], workbook))
-        payload = build_analytics_v2(order_days, [], effective_cutoff, requested_cutoff=requested_cutoff)
+        payload = build_analytics_v2(order_days, [], effective_cutoff, requested_cutoff=requested_cutoff,
+                                     selected_business_date=selected_business_date)
         return FinancialAnalyticsService().apply(station, payload)

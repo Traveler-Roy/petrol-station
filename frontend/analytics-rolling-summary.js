@@ -80,7 +80,7 @@ export const AnalyticsRollingSummary = {
   },
   template: `
     <section class="analytics-core-panel" aria-labelledby="analytics-rolling-title">
-      <div class="analytics-section-heading"><div><span class="analytics-eyebrow">截至最新业务日</span><h2 id="analytics-rolling-title">最近 30 日总览</h2></div><span>{{ mode === 'ready' && hasData ? dates.length + ' 个有订单业务日' : '—' }}</span></div>
+      <div class="analytics-section-heading"><div><span class="analytics-eyebrow">{{ payload?.selected_business_date ? '截至所选业务日' : '截至最新业务日' }}</span><h2 id="analytics-rolling-title">最近 30 日总览</h2></div><span>{{ mode === 'ready' && hasData ? dates.length + ' 个有订单业务日' : '—' }}</span></div>
       <div v-if="mode === 'ready' && hasData" class="analytics-rolling-kpi-grid">
         <article v-for="metric in metrics" :key="metric.label" class="analytics-rolling-kpi"><span>{{ metric.label }}</span><strong>{{ metric.value }}</strong><small class="analytics-rolling-change" :class="metric.changeClass">{{ metric.change }}</small></article>
       </div>

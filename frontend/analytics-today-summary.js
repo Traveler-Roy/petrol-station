@@ -30,6 +30,7 @@ export const AnalyticsTodaySummary = {
       return (this.payload && this.payload.current_day_summary) || {};
     },
     hasBusinessDay() {
+      if(this.payload?.selected_business_date)return this.payload.current_day_has_orders||Object.values(this.summary.metrics||{}).some(metric=>metric.value!=null);
       return Number(this.quality.confirmed_day_count || 0) > 0;
     },
     currentDate() {
@@ -94,7 +95,7 @@ export const AnalyticsTodaySummary = {
   template: `
     <section class="analytics-core-panel" aria-labelledby="analytics-current-day-title">
       <div class="analytics-section-heading">
-        <div><span class="analytics-eyebrow">最新有订单业务日</span><h2 id="analytics-current-day-title"><span>{{ mode === 'ready' ? currentDate : '—' }}</span> 经营结果</h2></div>
+        <div><span class="analytics-eyebrow">{{ payload?.selected_business_date ? '所选业务日' : '最新有订单业务日' }}</span><h2 id="analytics-current-day-title"><span>{{ mode === 'ready' ? currentDate : '—' }}</span> 经营结果</h2></div>
         <span>{{ mode === 'loading' ? '正在加载…' : (mode === 'error' ? '加载失败' : (hasBusinessDay ? (summary.completeness?.complete ? '已核对资料' : '已有资料 · 待核对') : '暂无订单业务日')) }}</span>
       </div>
       <div v-if="mode === 'ready' && hasBusinessDay" class="analytics-kpi-strip analytics-today-kpi-strip">
