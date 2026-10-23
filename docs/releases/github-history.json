@@ -687,7 +687,8 @@
     "f791ce690694f0f87ced676f9d2661a2835a392c": "6836294dbc7fbf1e0cb53e17a51339a841b84224",
     "2e594db70b6a865fc7c11965ed07fb10e4b20deb": "c959e22b58aaadb2e5dc2b7b85f62c959c79d111",
     "038bf1051b321a31a926225ccb7f4116a23bfb52": "d7f514e417bba0566cbc2f0ce24de84c5b30648f",
-    "08014b4a4412efd171dcf21184d31fe26e5681ba": "732ed05f0debe923efc2050e249419dd397551bc"
+    "08014b4a4412efd171dcf21184d31fe26e5681ba": "732ed05f0debe923efc2050e249419dd397551bc",
+    "9af44852e21e839ba6181b13c8d7f822b96ee85f": "6e8fb67af8123764743566fda368c4fbe6ca776f"
   },
   "versions": [
     {
@@ -1233,6 +1234,29 @@
       "existing_python_browser_regressions": 23,
       "new_browser_scenarios": 1,
       "node_test_files": 2,
+      "production_build": "passed",
+      "static_url_hashes": "passed"
+    },
+    "real_installation_modified": false
+  },
+  "analytics_selected_day_source_20261023": {
+    "status": "已完成专项验证并归档的源码阶段；未构建安装包，非可用版本基准",
+    "original_snapshot_commit": "9af44852e21e839ba6181b13c8d7f822b96ee85f",
+    "cloud_code_commit": "6e8fb67af8123764743566fda368c4fbe6ca776f",
+    "source_bundle_sha256": "4c2590c0a411472d9b780b2957406455cad12308cc9f903c8837869cbb5bf0b1",
+    "source_manifest_sha256": "01d373dd8c095965438f240fa722f736f305fb436e44fd35efd8bd7aa9366d59",
+    "source_bundle_restored_commit": "9af44852e21e839ba6181b13c8d7f822b96ee85f",
+    "remote_code_ref_verified": true,
+    "installer_build": "not built; test.45 desktop delivery remains unchanged",
+    "verification_document": "docs/verification/analytics-selected-day-20261023.md",
+    "schema_change": false,
+    "financial_rule_version_change": false,
+    "verification": {
+      "api_scenarios": 2,
+      "full_shell_browser_scenarios": 1,
+      "node_test_files": 3,
+      "existing_regressions_passed": 19,
+      "baseline_failures_reproduced": 3,
       "production_build": "passed",
       "static_url_hashes": "passed"
     },
