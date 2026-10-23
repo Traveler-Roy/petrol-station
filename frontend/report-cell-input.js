@@ -1,0 +1,17 @@
+// Keep decimal input as text: number inputs allow exponent notation and can
+// silently clear pasted text. Never strip letters and turn a bad paste into money.
+export function numericCell(descriptor = {}) {
+  return ['money', 'price', 'volume', 'tons', 'count'].includes(descriptor.format);
+}
+
+export function validNumericDraft(value, descriptor = {}) {
+  const pattern = descriptor.format === 'count' ? /^\d*$/
+    : descriptor.allow_negative ? /^-?\d*(?:\.\d{0,12})?$/ : /^\d*(?:\.\d{0,12})?$/;
+  return pattern.test(value) && value.replace(/^-/, '').split('.')[0].replace(/^0+/, '').length <= 13;
+}
+
+export function numericValue(value, descriptor = {}) {
+  const raw = String(value ?? '').trim();
+  if (!validNumericDraft(raw, descriptor) || !/\d/.test(raw) && raw !== '') return null;
+  return raw.replace(/^(-?)\./, (_, sign) => sign + '0.').replace(/\.$/, '');
+}

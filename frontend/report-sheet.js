@@ -1,5 +1,6 @@
 import { nextTick } from 'vue';
 import { decimalDifference } from './report-number.js';
+import { numericCell, validNumericDraft, numericValue } from './report-cell-input.js';
 
 // A table cell owns only its transient input buffer. Committed edits go directly
 // into FinancialFactEditor's one document; there is no second form/draft store.
@@ -148,6 +149,10 @@ export const ReportSheet = {
     },
     options(cell){
       const target=cell.descriptor.fact_target;
+      if(target?.field==='oil'||target?.group==='legacy'&&target.field.endsWith('.oil')){
+        const oils=['92#','95#','0#',String(cell.descriptor.value||'')].filter(Boolean);
+        return [...new Set(oils)].map(oil=>[oil,oil]);
+      }
       if(target?.group==='_refunds'&&target.field==='channel_id')return [['','请选择'],...(this.editor?.availableChannels||[]).filter(c=>c.kind==='receipt').map(c=>[c.channel_id,c.label])];
       if(target?.field==='manually_confirmed')return [['false','待核对'],['true','已逐笔核对']];
       return target?.field==='scope'?[['detail','明细'],['summary','汇总']]:target?.field==='kind'?[['','待核对'],['price_discount','价差优惠'],['consumption_redemption','消费抵扣'],['other_confirmed','其他已核对优惠']]:null;
@@ -156,11 +161,18 @@ export const ReportSheet = {
       if(this.derived(cell)&&!cell.descriptor.fact_target){this.openReview(cell,sheet);return;}
       if(cell.descriptor?.subtotal&&cell.descriptor.partial&&!cell.descriptor.fact_target){this.locateMissing(cell,sheet);return;}
       if(this.readOnly||this.busy||!cell.descriptor?.fact_target||!this.commit())return;
-      this.editing={cell,sheet,value:String(cell.descriptor.value??'')};this.error='';
+      this.editing={cell,sheet,value:String(cell.descriptor.value??''),composing:false};this.error='';
       await nextTick();this.$el.querySelector('.sheet-cell-input')?.focus({preventScroll:true});
     },
     commit(){
       if(!this.editing)return true;
+      if(this.editing.composing)return false;
+      const descriptor=this.editing.cell.descriptor;
+      if(numericCell(descriptor)){
+        const value=numericValue(this.editing.value,descriptor);
+        if(value===null){this.error='请输入有效数字；可取消本格输入。';return false;}
+        this.editing.value=value;
+      }
       if(!this.draftDirty){this.editing=null;this.error='';return true;}
       const target=this.editing.cell.descriptor.fact_target;
       const ok=target.group==='legacy'?this.applyLegacy?.(target.field,this.editing.value):this.editor?.applyCell(target,this.editing.value);
@@ -174,6 +186,30 @@ export const ReportSheet = {
       this.editing.cell.descriptor.pending=!prefix&&this.editing.value==='';this.editing=null;this.error='';return true;
     },
     cancel(){if(this.error&&this.editor)this.editor.error='';this.editing=null;this.error='';},
+    numericCell,
+    beforeCellInput(event,cell){
+      if(!numericCell(cell.descriptor)||event.isComposing||!event.cancelable||event.data==null||!event.inputType?.startsWith('insert'))return;
+      const input=event.target;
+      const next=input.value.slice(0,input.selectionStart)+event.data+input.value.slice(input.selectionEnd);
+      if(!validNumericDraft(next,cell.descriptor))event.preventDefault();
+    },
+    cellInput(event,cell){
+      if(!this.editing||this.editing.cell!==cell)return;
+      if(event.isComposing||this.editing.composing)return;
+      const input=event.target;
+      if(numericCell(cell.descriptor)&&!validNumericDraft(input.value,cell.descriptor)){
+        const cursor=input.selectionStart;
+        input.value=this.editing.value;
+        input.setSelectionRange(cursor,cursor);
+        return;
+      }
+      this.editing.value=input.value;
+    },
+    endCellComposition(event,cell){
+      if(!this.editing)return;
+      this.editing.composing=false;this.cellInput(event,cell);
+    },
+    commitCellKey(event){if(!event.isComposing&&event.keyCode!==229)this.commit();},
     editKey(event,cell,sheet){if(['Enter',' '].includes(event.key)&&(!this.editing||event.key==='Enter')){event.preventDefault();this.start(cell,sheet);}},
     async changeRow(action,remove=false){
       if(this.readOnly||this.busy||!this.commit())return;
@@ -226,7 +262,7 @@ export const ReportSheet = {
             @click="start(cell,sheet.name)" @keydown="editKey($event,cell,sheet.name)">
             <select v-if="editing?.sheet===sheet.name&&editing?.cell.address===cell.address&&options(cell)" class="sheet-cell-input" v-model="editing.value" :aria-label="sheet.name+' '+cell.address" @click.stop @change="commit" @keydown.stop @keydown.esc.prevent="cancel" @blur="commit"><option v-for="option in options(cell)" :value="option[0]" :key="option[0]">{{option[1]}}</option></select>
             <textarea v-else-if="editing?.sheet===sheet.name&&editing?.cell.address===cell.address&&cell.descriptor.multiline" class="sheet-cell-input sheet-note-input" v-model="editing.value" :aria-label="sheet.name+' '+cell.address" :placeholder="cell.descriptor.placeholder" @click.stop @keydown.stop @keydown.ctrl.enter.prevent="commit" @keydown.esc.prevent="cancel" @blur="commit"></textarea>
-            <input v-else-if="editing?.sheet===sheet.name&&editing?.cell.address===cell.address" class="sheet-cell-input" v-model="editing.value" :aria-label="sheet.name+' '+cell.address" :maxlength="cell.descriptor.max_length||null" @click.stop @keydown.stop @keydown.enter.prevent="commit" @keydown.esc.prevent="cancel" @blur="commit" />
+            <input v-else-if="editing?.sheet===sheet.name&&editing?.cell.address===cell.address" class="sheet-cell-input" :value="editing.value" :inputmode="numericCell(cell.descriptor)?(cell.descriptor.format==='count'?'numeric':'decimal'):null" :aria-label="sheet.name+' '+cell.address" :maxlength="cell.descriptor.max_length||null" @beforeinput="beforeCellInput($event,cell)" @input="cellInput($event,cell)" @compositionstart="editing.composing=true" @compositionend="endCellComposition($event,cell)" @click.stop @keydown.stop @keydown.enter.prevent="commitCellKey($event)" @keydown.esc.prevent="cancel" @blur="commit" />
             <span v-else-if="cell.descriptor.multiline&&!text(cell)" class="sheet-note-placeholder">{{cell.descriptor.placeholder}}</span>
             <span v-else class="sheet-cell-value">{{text(cell)}}</span>
             <button v-if="cell.descriptor.subtotal&&cell.descriptor.partial" type="button" class="sheet-subtotal-note" :aria-label="cell.descriptor.change_label+'：'+cell.descriptor.display_note+'，定位未填项'" @click.stop="locateMissing(cell,sheet.name)">{{cell.descriptor.display_note}}</button>

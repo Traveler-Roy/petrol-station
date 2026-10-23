@@ -48514,6 +48514,22 @@ ${codeFrame}` : message);
   // frontend/report-sheet.js
   init_vue_esm_bundler();
   init_report_number();
+
+  // frontend/report-cell-input.js
+  function numericCell(descriptor = {}) {
+    return ["money", "price", "volume", "tons", "count"].includes(descriptor.format);
+  }
+  function validNumericDraft(value, descriptor = {}) {
+    const pattern = descriptor.format === "count" ? /^\d*$/ : descriptor.allow_negative ? /^-?\d*(?:\.\d{0,12})?$/ : /^\d*(?:\.\d{0,12})?$/;
+    return pattern.test(value) && value.replace(/^-/, "").split(".")[0].replace(/^0+/, "").length <= 13;
+  }
+  function numericValue(value, descriptor = {}) {
+    const raw = String(value != null ? value : "").trim();
+    if (!validNumericDraft(raw, descriptor) || !/\d/.test(raw) && raw !== "") return null;
+    return raw.replace(/^(-?)\./, (_, sign) => sign + "0.").replace(/\.$/, "");
+  }
+
+  // frontend/report-sheet.js
   var ReportSheet = {
     emits: ["locate-input"],
     props: { sheets: Array, sheetTabs: Boolean, editor: Object, applyLegacy: Function, resolveLegacyKey: Function, legacyRowAction: Function, legacyChanges: Array, readOnly: Boolean, busy: Boolean },
@@ -48753,6 +48769,10 @@ ${codeFrame}` : message);
       options(cell) {
         var _a;
         const target = cell.descriptor.fact_target;
+        if ((target == null ? void 0 : target.field) === "oil" || (target == null ? void 0 : target.group) === "legacy" && target.field.endsWith(".oil")) {
+          const oils = ["92#", "95#", "0#", String(cell.descriptor.value || "")].filter(Boolean);
+          return [...new Set(oils)].map((oil) => [oil, oil]);
+        }
         if ((target == null ? void 0 : target.group) === "_refunds" && target.field === "channel_id") return [["", "\u8BF7\u9009\u62E9"], ...(((_a = this.editor) == null ? void 0 : _a.availableChannels) || []).filter((c) => c.kind === "receipt").map((c) => [c.channel_id, c.label])];
         if ((target == null ? void 0 : target.field) === "manually_confirmed") return [["false", "\u5F85\u6838\u5BF9"], ["true", "\u5DF2\u9010\u7B14\u6838\u5BF9"]];
         return (target == null ? void 0 : target.field) === "scope" ? [["detail", "\u660E\u7EC6"], ["summary", "\u6C47\u603B"]] : (target == null ? void 0 : target.field) === "kind" ? [["", "\u5F85\u6838\u5BF9"], ["price_discount", "\u4EF7\u5DEE\u4F18\u60E0"], ["consumption_redemption", "\u6D88\u8D39\u62B5\u6263"], ["other_confirmed", "\u5176\u4ED6\u5DF2\u6838\u5BF9\u4F18\u60E0"]] : null;
@@ -48768,7 +48788,7 @@ ${codeFrame}` : message);
           return;
         }
         if (this.readOnly || this.busy || !((_b = cell.descriptor) == null ? void 0 : _b.fact_target) || !this.commit()) return;
-        this.editing = { cell, sheet, value: String((_c = cell.descriptor.value) != null ? _c : "") };
+        this.editing = { cell, sheet, value: String((_c = cell.descriptor.value) != null ? _c : ""), composing: false };
         this.error = "";
         await nextTick();
         (_d = this.$el.querySelector(".sheet-cell-input")) == null ? void 0 : _d.focus({ preventScroll: true });
@@ -48776,6 +48796,16 @@ ${codeFrame}` : message);
       commit() {
         var _a, _b, _c;
         if (!this.editing) return true;
+        if (this.editing.composing) return false;
+        const descriptor = this.editing.cell.descriptor;
+        if (numericCell(descriptor)) {
+          const value = numericValue(this.editing.value, descriptor);
+          if (value === null) {
+            this.error = "\u8BF7\u8F93\u5165\u6709\u6548\u6570\u5B57\uFF1B\u53EF\u53D6\u6D88\u672C\u683C\u8F93\u5165\u3002";
+            return false;
+          }
+          this.editing.value = value;
+        }
         if (!this.draftDirty) {
           this.editing = null;
           this.error = "";
@@ -48800,6 +48830,34 @@ ${codeFrame}` : message);
         if (this.error && this.editor) this.editor.error = "";
         this.editing = null;
         this.error = "";
+      },
+      numericCell,
+      beforeCellInput(event, cell) {
+        var _a;
+        if (!numericCell(cell.descriptor) || event.isComposing || !event.cancelable || event.data == null || !((_a = event.inputType) == null ? void 0 : _a.startsWith("insert"))) return;
+        const input2 = event.target;
+        const next = input2.value.slice(0, input2.selectionStart) + event.data + input2.value.slice(input2.selectionEnd);
+        if (!validNumericDraft(next, cell.descriptor)) event.preventDefault();
+      },
+      cellInput(event, cell) {
+        if (!this.editing || this.editing.cell !== cell) return;
+        if (event.isComposing || this.editing.composing) return;
+        const input2 = event.target;
+        if (numericCell(cell.descriptor) && !validNumericDraft(input2.value, cell.descriptor)) {
+          const cursor2 = input2.selectionStart;
+          input2.value = this.editing.value;
+          input2.setSelectionRange(cursor2, cursor2);
+          return;
+        }
+        this.editing.value = input2.value;
+      },
+      endCellComposition(event, cell) {
+        if (!this.editing) return;
+        this.editing.composing = false;
+        this.cellInput(event, cell);
+      },
+      commitCellKey(event) {
+        if (!event.isComposing && event.keyCode !== 229) this.commit();
       },
       editKey(event, cell, sheet) {
         if (["Enter", " "].includes(event.key) && (!this.editing || event.key === "Enter")) {
@@ -48872,7 +48930,7 @@ ${codeFrame}` : message);
             @click="start(cell,sheet.name)" @keydown="editKey($event,cell,sheet.name)">
             <select v-if="editing?.sheet===sheet.name&&editing?.cell.address===cell.address&&options(cell)" class="sheet-cell-input" v-model="editing.value" :aria-label="sheet.name+' '+cell.address" @click.stop @change="commit" @keydown.stop @keydown.esc.prevent="cancel" @blur="commit"><option v-for="option in options(cell)" :value="option[0]" :key="option[0]">{{option[1]}}</option></select>
             <textarea v-else-if="editing?.sheet===sheet.name&&editing?.cell.address===cell.address&&cell.descriptor.multiline" class="sheet-cell-input sheet-note-input" v-model="editing.value" :aria-label="sheet.name+' '+cell.address" :placeholder="cell.descriptor.placeholder" @click.stop @keydown.stop @keydown.ctrl.enter.prevent="commit" @keydown.esc.prevent="cancel" @blur="commit"></textarea>
-            <input v-else-if="editing?.sheet===sheet.name&&editing?.cell.address===cell.address" class="sheet-cell-input" v-model="editing.value" :aria-label="sheet.name+' '+cell.address" :maxlength="cell.descriptor.max_length||null" @click.stop @keydown.stop @keydown.enter.prevent="commit" @keydown.esc.prevent="cancel" @blur="commit" />
+            <input v-else-if="editing?.sheet===sheet.name&&editing?.cell.address===cell.address" class="sheet-cell-input" :value="editing.value" :inputmode="numericCell(cell.descriptor)?(cell.descriptor.format==='count'?'numeric':'decimal'):null" :aria-label="sheet.name+' '+cell.address" :maxlength="cell.descriptor.max_length||null" @beforeinput="beforeCellInput($event,cell)" @input="cellInput($event,cell)" @compositionstart="editing.composing=true" @compositionend="endCellComposition($event,cell)" @click.stop @keydown.stop @keydown.enter.prevent="commitCellKey($event)" @keydown.esc.prevent="cancel" @blur="commit" />
             <span v-else-if="cell.descriptor.multiline&&!text(cell)" class="sheet-note-placeholder">{{cell.descriptor.placeholder}}</span>
             <span v-else class="sheet-cell-value">{{text(cell)}}</span>
             <button v-if="cell.descriptor.subtotal&&cell.descriptor.partial" type="button" class="sheet-subtotal-note" :aria-label="cell.descriptor.change_label+'\uFF1A'+cell.descriptor.display_note+'\uFF0C\u5B9A\u4F4D\u672A\u586B\u9879'" @click.stop="locateMissing(cell,sheet.name)">{{cell.descriptor.display_note}}</button>
