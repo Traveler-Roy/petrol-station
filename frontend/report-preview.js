@@ -81,7 +81,6 @@ export const PreviewWorkbench = {
       <div class="preview-body">
         <main class="preview-workspace">
       <FinancialFactEditor ref="financialEditor" managed report-inline :active-report="activeReport" @draft-change="scheduleFactPreview" @entry-applied="revealFactGroup" :external-busy="busy || formalActionPending" v-if="payload && selectedDate" :business-date="selectedDate" :station-name="payload.station_name" @saved="financialFactsSaved" />
-      <details v-if="visibleMissingItems.length" class="preview-notice report-missing-list"><summary>有 {{visibleMissingItems.length}} 项资料待补充或核对</summary><ul><li v-for="(item,index) in visibleMissingItems" :key="index"><span v-if="/refund|discount/.test(item.code || '')">{{ missingLabel(item) }}</span><button v-else type="button" @click="locateMissing(item)">{{ missingLabel(item) }}</button></li></ul></details>
           <nav v-if="false" class="today-work-tabs" role="tablist" aria-label="班结录入项目">
             <button v-for="tab in todayWorkflowTabs" :key="tab.key" type="button" role="tab"
               :class="{ active: activeReport === tab.report && activeSection === tab.section }"
@@ -593,9 +592,6 @@ export const PreviewWorkbench = {
       await nextTick();
       renderBlocks();
     }
-    const visibleMissingItems = computed(() => financialEditor.value?.factDirty && payload.value?.fact_settlement
-      ? [...payload.value.fact_settlement.missing_items, ...(payload.value.report_readiness?.missing_items || []).filter(item => item.code === 'shift_confirmation_missing')]
-      : payload.value?.report_readiness?.missing_items || []);
     const factPreviewBusy = ref(false);
     let factPreviewTimer = null, factPreviewSequence = 0;
     onBeforeUnmount(() => { window.clearTimeout(factPreviewTimer); factPreviewSequence++; });
@@ -647,11 +643,6 @@ export const PreviewWorkbench = {
     async function revealFactGroup(group) {
       if (group === 'price_tiers') await switchSection(activeReport.value === 'sales' ? 'price_reference' : 'tiers');
       if (group === 'pumps') await switchSection(activeReport.value === 'sales' ? 'comparison' : 'classified');
-    }
-    function missingLabel(item){
-      const channel=financialEditor.value?.availableChannels?.find(c=>c.channel_id===item.channel_id)?.label;
-      const labels={financial_facts_unconfirmed:'报表资料尚未核对，请核对后勾选上方确认项',pumps_missing:'油交接班表：请在行旁新增油品，填写走字和回罐',pump_or_return_missing:'油交接班表：走字数或回罐量缺失',listed_prices_missing:'油交接班表：请填写单价行',price_allocation_missing:'油交接班表：单价或净量缺失，请核对走字与回罐',price_volume_mismatch:'油交接班表：各行净量与走字减回罐不一致',received_missing:'班结收款明细：请填写实际收款',received_component_missing:'班结收款明细：油品、非油品、充值或赠金仍有空格'};
-      return [labels[item.code]||item.message,item.oil,channel,item.row!=null?'第'+(item.row+19)+'行':null].filter(Boolean).join(' · ');
     }
     async function locateMissing(item = {}) {
       const code = item.code || '';
@@ -2981,7 +2972,7 @@ export const PreviewWorkbench = {
     });
     return {
       canUndo, canRedo, redoLastChange, historyKeydown,
-      missingLabel, locateSheetInput, reportSheet, changeSheetTankRow, sheetLegacyKey, applySheetLegacy, revealFactGroup, visibleMissingItems, factPreviewBusy, scheduleFactPreview, locateMissing, confirmReportReview, financialEditor, undoLastChange, financialFactsSaved, readOnly, mutationPermissions, reportStateLabel, reportWarnings, reportNotes, classifiedImbalanceNote, classifiedNote, classifiedRevisionReason, saveClassifiedDraft, cancelNonOilEditor, confirmNoNonOil, hasNonOilDraft, hasUnsaved, todayMode, activeBlock, activeReport, activeReportModel, activeSection, addClassifiedRow, addPriceDetailRow, adoptPriceReference, addTankRow, blocks, businessDays, busy, formalActionPending, canGenerateFormal, cellInputError, changes,
+      locateSheetInput, reportSheet, changeSheetTankRow, sheetLegacyKey, applySheetLegacy, revealFactGroup, factPreviewBusy, scheduleFactPreview, locateMissing, confirmReportReview, financialEditor, undoLastChange, financialFactsSaved, readOnly, mutationPermissions, reportStateLabel, reportWarnings, reportNotes, classifiedImbalanceNote, classifiedNote, classifiedRevisionReason, saveClassifiedDraft, cancelNonOilEditor, confirmNoNonOil, hasNonOilDraft, hasUnsaved, todayMode, activeBlock, activeReport, activeReportModel, activeSection, addClassifiedRow, addPriceDetailRow, adoptPriceReference, addTankRow, blocks, businessDays, busy, formalActionPending, canGenerateFormal, cellInputError, changes,
       classifiedCaliber, classifiedSelectedRow, clearClassifiedCaliber, confirmPaymentReview, display, downloadPreview, error, formalBlockedText, generateFormal, goTo, handoverPerson, jumpToClassified, jumpToSplit, loadPreview, loading, missingCount, payload,
       missingRequirements, inlineRequirements, model, nonOilAmounts, nonOilChannels, nonOilFormOpen, nonOilRequirement, nonOilTotal, notice, openNonOilEditor, openTodayPriceDetail, orderTrafficForOil, priceDetailChecks, priceDetailRecordedBy, priceDetailReason, priceDetailRequirement, priceRowTons, priceRows, removePriceDetailRow, returnOilRows, saveChanges, saveNonOilFromSummary, saveTodayPriceDetail, saveHandoverRequirement, savePriceDetail,
       removeClassifiedRow, removeTankRow, requirementImpact, requirementLabel, saveClassifiedCaliber, saveTankReadings, sectionChangeCount, sections, selectedDate, setActiveGridContainer, shiftCashInput, shiftRevision, showTodayPriceDetailEditor, stationName, successNotice,

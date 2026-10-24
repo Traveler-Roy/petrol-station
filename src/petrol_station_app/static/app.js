@@ -49037,7 +49037,6 @@ ${codeFrame}` : message);
       <div class="preview-body">
         <main class="preview-workspace">
       <FinancialFactEditor ref="financialEditor" managed report-inline :active-report="activeReport" @draft-change="scheduleFactPreview" @entry-applied="revealFactGroup" :external-busy="busy || formalActionPending" v-if="payload && selectedDate" :business-date="selectedDate" :station-name="payload.station_name" @saved="financialFactsSaved" />
-      <details v-if="visibleMissingItems.length" class="preview-notice report-missing-list"><summary>\u6709 {{visibleMissingItems.length}} \u9879\u8D44\u6599\u5F85\u8865\u5145\u6216\u6838\u5BF9</summary><ul><li v-for="(item,index) in visibleMissingItems" :key="index"><span v-if="/refund|discount/.test(item.code || '')">{{ missingLabel(item) }}</span><button v-else type="button" @click="locateMissing(item)">{{ missingLabel(item) }}</button></li></ul></details>
           <nav v-if="false" class="today-work-tabs" role="tablist" aria-label="\u73ED\u7ED3\u5F55\u5165\u9879\u76EE">
             <button v-for="tab in todayWorkflowTabs" :key="tab.key" type="button" role="tab"
               :class="{ active: activeReport === tab.report && activeSection === tab.section }"
@@ -49568,10 +49567,6 @@ ${codeFrame}` : message);
         await nextTick();
         renderBlocks();
       }
-      const visibleMissingItems = computed2(() => {
-        var _a, _b, _c, _d, _e;
-        return ((_a = financialEditor.value) == null ? void 0 : _a.factDirty) && ((_b = payload.value) == null ? void 0 : _b.fact_settlement) ? [...payload.value.fact_settlement.missing_items, ...(((_c = payload.value.report_readiness) == null ? void 0 : _c.missing_items) || []).filter((item) => item.code === "shift_confirmation_missing")] : ((_e = (_d = payload.value) == null ? void 0 : _d.report_readiness) == null ? void 0 : _e.missing_items) || [];
-      });
       const factPreviewBusy = ref(false);
       let factPreviewTimer = null, factPreviewSequence = 0;
       onBeforeUnmount(() => {
@@ -49642,12 +49637,6 @@ ${codeFrame}` : message);
       async function revealFactGroup(group) {
         if (group === "price_tiers") await switchSection(activeReport.value === "sales" ? "price_reference" : "tiers");
         if (group === "pumps") await switchSection(activeReport.value === "sales" ? "comparison" : "classified");
-      }
-      function missingLabel(item) {
-        var _a, _b, _c;
-        const channel = (_c = (_b = (_a = financialEditor.value) == null ? void 0 : _a.availableChannels) == null ? void 0 : _b.find((c) => c.channel_id === item.channel_id)) == null ? void 0 : _c.label;
-        const labels2 = { financial_facts_unconfirmed: "\u62A5\u8868\u8D44\u6599\u5C1A\u672A\u6838\u5BF9\uFF0C\u8BF7\u6838\u5BF9\u540E\u52FE\u9009\u4E0A\u65B9\u786E\u8BA4\u9879", pumps_missing: "\u6CB9\u4EA4\u63A5\u73ED\u8868\uFF1A\u8BF7\u5728\u884C\u65C1\u65B0\u589E\u6CB9\u54C1\uFF0C\u586B\u5199\u8D70\u5B57\u548C\u56DE\u7F50", pump_or_return_missing: "\u6CB9\u4EA4\u63A5\u73ED\u8868\uFF1A\u8D70\u5B57\u6570\u6216\u56DE\u7F50\u91CF\u7F3A\u5931", listed_prices_missing: "\u6CB9\u4EA4\u63A5\u73ED\u8868\uFF1A\u8BF7\u586B\u5199\u5355\u4EF7\u884C", price_allocation_missing: "\u6CB9\u4EA4\u63A5\u73ED\u8868\uFF1A\u5355\u4EF7\u6216\u51C0\u91CF\u7F3A\u5931\uFF0C\u8BF7\u6838\u5BF9\u8D70\u5B57\u4E0E\u56DE\u7F50", price_volume_mismatch: "\u6CB9\u4EA4\u63A5\u73ED\u8868\uFF1A\u5404\u884C\u51C0\u91CF\u4E0E\u8D70\u5B57\u51CF\u56DE\u7F50\u4E0D\u4E00\u81F4", received_missing: "\u73ED\u7ED3\u6536\u6B3E\u660E\u7EC6\uFF1A\u8BF7\u586B\u5199\u5B9E\u9645\u6536\u6B3E", received_component_missing: "\u73ED\u7ED3\u6536\u6B3E\u660E\u7EC6\uFF1A\u6CB9\u54C1\u3001\u975E\u6CB9\u54C1\u3001\u5145\u503C\u6216\u8D60\u91D1\u4ECD\u6709\u7A7A\u683C" };
-        return [labels2[item.code] || item.message, item.oil, channel, item.row != null ? "\u7B2C" + (item.row + 19) + "\u884C" : null].filter(Boolean).join(" \xB7 ");
       }
       async function locateMissing(item = {}) {
         var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r;
@@ -52384,14 +52373,12 @@ ${codeFrame}` : message);
         canRedo,
         redoLastChange,
         historyKeydown,
-        missingLabel,
         locateSheetInput,
         reportSheet,
         changeSheetTankRow,
         sheetLegacyKey,
         applySheetLegacy,
         revealFactGroup,
-        visibleMissingItems,
         factPreviewBusy,
         scheduleFactPreview,
         locateMissing,
