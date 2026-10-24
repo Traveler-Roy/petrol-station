@@ -1,6 +1,6 @@
 import { nextTick } from 'vue';
 import { decimalDifference } from './report-number.js';
-import { numericCell, validNumericDraft, numericValue } from './report-cell-input.js';
+import { numericCell, validNumericDraft, numericValue, cellEditValue } from './report-cell-input.js';
 
 // A table cell owns only its transient input buffer. Committed edits go directly
 // into FinancialFactEditor's one document; there is no second form/draft store.
@@ -161,12 +161,13 @@ export const ReportSheet = {
       if(this.derived(cell)&&!cell.descriptor.fact_target){this.openReview(cell,sheet);return;}
       if(cell.descriptor?.subtotal&&cell.descriptor.partial&&!cell.descriptor.fact_target){this.locateMissing(cell,sheet);return;}
       if(this.readOnly||this.busy||!cell.descriptor?.fact_target||!this.commit())return;
-      this.editing={cell,sheet,value:String(cell.descriptor.value??''),composing:false};this.error='';
+      this.editing={cell,sheet,value:cellEditValue(cell.descriptor.value,cell.descriptor),composing:false};this.error='';
       await nextTick();this.$el.querySelector('.sheet-cell-input')?.focus({preventScroll:true});
     },
     commit(){
       if(!this.editing)return true;
       if(this.editing.composing)return false;
+      if(!this.draftDirty){this.editing=null;this.error='';return true;}
       const descriptor=this.editing.cell.descriptor;
       if(numericCell(descriptor)){
         const value=numericValue(this.editing.value,descriptor);

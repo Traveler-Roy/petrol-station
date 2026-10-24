@@ -19361,6 +19361,9 @@ ${codeFrame}` : message);
     "frontend/report-fact-entry.js"() {
       init_report_net_alignment();
       reportFactMethods = {
+        historicalOilOptions(row) {
+          return [...new Set(["92#", "95#", "0#", row.oil].filter(Boolean))];
+        },
         netAlignment(action) {
           return planNetAlignment(this.document, action);
         },
@@ -19406,6 +19409,10 @@ ${codeFrame}` : message);
           if (existing && String(previous != null ? previous : "") === raw) {
             this.error = "";
             return true;
+          }
+          if (field === "oil" && !["92#", "95#", "0#"].includes(raw)) {
+            this.error = "\u8BF7\u4ECE\u6CB9\u54C1\u9009\u9879\u4E2D\u9009\u62E992#\u300195#\u62160#\uFF1B\u672A\u4FEE\u6539\u62A5\u8868\u3002";
+            return false;
           }
           const next = JSON.parse(JSON.stringify(this.document));
           if (["discount", "report"].includes(group)) next[field] = raw;
@@ -19526,7 +19533,7 @@ ${codeFrame}` : message);
     <summary>\u5386\u53F2\u6CF5\u7801\u8BB0\u5F55\uFF08{{ unlinkedPumps.length }} \u6761\uFF0C\u4EC5\u4F9B\u6838\u5BF9\uFF09</summary>
     <p>\u8FD9\u4E9B\u65E7\u8BB0\u5F55\u6CA1\u6709\u5BF9\u5E94\u4EF7\u6863\u884C\uFF0C\u5DF2\u4ECE\u6B63\u5F0F\u4EA4\u63A5\u73ED\u8868\u79FB\u51FA\u3002\u539F\u8BB0\u5F55\u7EE7\u7EED\u4FDD\u7559\uFF0C\u53EF\u5728\u6B64\u6838\u5BF9\u3001\u4FEE\u8BA2\u5E76\u4FDD\u5B58\u3002{{ document.return_oil_totals ? '\u56DE\u7F50\u4EE5\u4ECA\u65E5\u5DE5\u4F5C\u6838\u5BF9\u7ED3\u679C\u4E3A\u51C6\u3002' : '\u539F\u56DE\u7F50\u8BB0\u5F55\u53EF\u5728\u6B64\u4FEE\u8BA2\u3002' }}</p>
     <div class="legacy-pump-review-scroll"><table><thead><tr><th>\u6CB9\u54C1</th><th>\u539F\u8D70\u5B57/L</th><th>\u539F\u56DE\u7F50/L</th></tr></thead><tbody>
-      <tr v-for="item in unlinkedPumps" :key="item.index"><td><input :value="item.row.oil" :data-pump-index="item.index" data-pump-field="oil" :aria-label="'\u7B2C'+(item.index+1)+'\u6761\u5386\u53F2\u6CB9\u54C1'" :disabled="actionBusy || externalBusy || readOnly || !baseline" @change="commitHistoricalPump({group:'pumps',index:item.index,field:'oil'},$event)" /></td><td><input :value="item.row.gross_liters" inputmode="decimal" :data-pump-index="item.index" data-pump-field="gross_liters" :aria-label="item.row.oil+'\u5386\u53F2\u8D70\u5B57'" :disabled="actionBusy || externalBusy || readOnly || !baseline" @change="commitHistoricalPump({group:'pumps',index:item.index,field:'gross_liters'},$event)" /></td><td><span v-if="document.return_oil_totals">{{ item.row.returned_liters || '\u2014' }}</span><input v-else :value="item.row.returned_liters" inputmode="decimal" :data-pump-index="item.index" data-pump-field="returned_liters" :aria-label="item.row.oil+'\u5386\u53F2\u56DE\u7F50'" :disabled="actionBusy || externalBusy || readOnly || !baseline" @change="commitHistoricalPump({group:'pumps',index:item.index,field:'returned_liters'},$event)" /></td></tr>
+      <tr v-for="item in unlinkedPumps" :key="item.index"><td><select :value="item.row.oil" :data-pump-index="item.index" data-pump-field="oil" :aria-label="'\u7B2C'+(item.index+1)+'\u6761\u5386\u53F2\u6CB9\u54C1'" :disabled="actionBusy || externalBusy || readOnly || !baseline" @change="commitHistoricalPump({group:'pumps',index:item.index,field:'oil'},$event)"><option v-for="oil in historicalOilOptions(item.row)" :key="oil" :value="oil">{{oil}}</option></select></td><td><input :value="item.row.gross_liters" inputmode="decimal" :data-pump-index="item.index" data-pump-field="gross_liters" :aria-label="item.row.oil+'\u5386\u53F2\u8D70\u5B57'" :disabled="actionBusy || externalBusy || readOnly || !baseline" @change="commitHistoricalPump({group:'pumps',index:item.index,field:'gross_liters'},$event)" /></td><td><span v-if="document.return_oil_totals">{{ item.row.returned_liters || '\u2014' }}</span><input v-else :value="item.row.returned_liters" inputmode="decimal" :data-pump-index="item.index" data-pump-field="returned_liters" :aria-label="item.row.oil+'\u5386\u53F2\u56DE\u7F50'" :disabled="actionBusy || externalBusy || readOnly || !baseline" @change="commitHistoricalPump({group:'pumps',index:item.index,field:'returned_liters'},$event)" /></td></tr>
     </tbody></table></div>
   </details>
   <fieldset :disabled="actionBusy || externalBusy || readOnly || !baseline" class="report-confirmation">
@@ -48539,6 +48546,10 @@ ${codeFrame}` : message);
   function numericCell(descriptor = {}) {
     return ["money", "price", "volume", "tons", "count"].includes(descriptor.format);
   }
+  function cellEditValue(value, descriptor = {}) {
+    const raw = String(value != null ? value : "");
+    return descriptor.format === "count" && /^\d+\.0+$/.test(raw) ? raw.split(".")[0] : raw;
+  }
   function validNumericDraft(value, descriptor = {}) {
     const pattern = descriptor.format === "count" ? /^\d*$/ : descriptor.allow_negative ? /^-?\d*(?:\.\d{0,12})?$/ : /^\d*(?:\.\d{0,12})?$/;
     return pattern.test(value) && value.replace(/^-/, "").split(".")[0].replace(/^0+/, "").length <= 13;
@@ -48798,7 +48809,7 @@ ${codeFrame}` : message);
         return (target == null ? void 0 : target.field) === "scope" ? [["detail", "\u660E\u7EC6"], ["summary", "\u6C47\u603B"]] : (target == null ? void 0 : target.field) === "kind" ? [["", "\u5F85\u6838\u5BF9"], ["price_discount", "\u4EF7\u5DEE\u4F18\u60E0"], ["consumption_redemption", "\u6D88\u8D39\u62B5\u6263"], ["other_confirmed", "\u5176\u4ED6\u5DF2\u6838\u5BF9\u4F18\u60E0"]] : null;
       },
       async start(cell, sheet) {
-        var _a, _b, _c, _d;
+        var _a, _b, _c;
         if (this.derived(cell) && !cell.descriptor.fact_target) {
           this.openReview(cell, sheet);
           return;
@@ -48808,15 +48819,20 @@ ${codeFrame}` : message);
           return;
         }
         if (this.readOnly || this.busy || !((_b = cell.descriptor) == null ? void 0 : _b.fact_target) || !this.commit()) return;
-        this.editing = { cell, sheet, value: String((_c = cell.descriptor.value) != null ? _c : ""), composing: false };
+        this.editing = { cell, sheet, value: cellEditValue(cell.descriptor.value, cell.descriptor), composing: false };
         this.error = "";
         await nextTick();
-        (_d = this.$el.querySelector(".sheet-cell-input")) == null ? void 0 : _d.focus({ preventScroll: true });
+        (_c = this.$el.querySelector(".sheet-cell-input")) == null ? void 0 : _c.focus({ preventScroll: true });
       },
       commit() {
         var _a, _b, _c;
         if (!this.editing) return true;
         if (this.editing.composing) return false;
+        if (!this.draftDirty) {
+          this.editing = null;
+          this.error = "";
+          return true;
+        }
         const descriptor = this.editing.cell.descriptor;
         if (numericCell(descriptor)) {
           const value = numericValue(this.editing.value, descriptor);

@@ -1,7 +1,8 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { numericCell, validNumericDraft, numericValue } from '../frontend/report-cell-input.js';
+import { numericCell, validNumericDraft, numericValue, cellEditValue } from '../frontend/report-cell-input.js';
 import { ReportSheet } from '../frontend/report-sheet.js';
+import { reportFactMethods } from '../frontend/report-fact-entry.js';
 
 test('decimal fields keep exact precision and reject text, exponents and malformed pasted numbers',()=>{
   for(const format of ['money','volume','price','tons']){
@@ -35,4 +36,33 @@ test('a failed decimal commit cannot reach either fact or legacy mutation or alt
     state.editing.value='-';state.editing.cell.descriptor.allow_negative=true;
     assert.equal(state.commit(),false);assert.equal(writes,0);
   }
+});
+
+test('opening a legacy integer fact is clean and does not rewrite saved data or create history',async()=>{
+  for(const stored of ['2.0','002.000','0.0']){
+    const cell={address:'F3',value:stored,descriptor:{format:'count',value:stored,edit_origin:stored,fact_target:{group:'report',field:'traffic_92'}}};
+    let writes=0;
+    const state={...ReportSheet.methods,editing:null,readOnly:false,busy:false,error:'',savedDocument:{traffic_92:stored},
+      $el:{querySelector:()=>null},editor:{document:{traffic_92:stored},applyCell(){writes++;return true;}},
+      get draftDirty(){return ReportSheet.computed.draftDirty.call(this);}};
+    await state.start(cell,'销售快报');
+    assert.equal(state.editing.value,stored.split('.')[0]);assert.equal(state.draftDirty,false);
+    assert.equal(state.marked(cell,'销售快报'),false);assert.equal(state.commit(),true);
+    assert.equal(state.editing,null);assert.equal(state.error,'');assert.equal(writes,0);
+    assert.equal(cell.descriptor.value,stored);assert.equal(state.editor.document.traffic_92,stored);
+    state.editing={cell,sheet:'销售快报',value:stored};assert.equal(state.commit(),true);assert.equal(writes,0);
+  }
+  assert.equal(cellEditValue('2.5',{format:'count'}),'2.5');
+  assert.equal(cellEditValue('姓名2.0',{format:'text'}),'姓名2.0');
+});
+test('historical oil edits use explicit choices and reject unknown new values before mutating a linked pair',()=>{
+  const editor={...reportFactMethods,baseline:'loaded',document:{pumps:[{oil:'92#',report_row_id:'a'}],price_tiers:[{oil:'92#',report_row_id:'a'}]}};
+  const before=JSON.stringify(editor.document);const target={group:'pumps',index:0,field:'oil'};
+  for(const value of ['abc','','98#']){assert.equal(editor.applyCell(target,value),false);assert.equal(JSON.stringify(editor.document),before);}
+  const input={value:'abc'};editor.commitHistoricalPump(target,{target:input});assert.equal(input.value,'92#');
+  assert.equal(editor.applyCell(target,'95#'),true);assert.equal(editor.document.pumps[0].oil,'95#');assert.equal(editor.document.price_tiers[0].oil,'95#');
+  editor.readOnly=true;assert.equal(editor.applyCell(target,'0#'),false);assert.equal(editor.document.pumps[0].oil,'95#');
+  editor.readOnly=false;editor.document.pumps[0].oil='旧油品';const unchanged=editor.document;
+  assert.deepEqual(editor.historicalOilOptions(editor.document.pumps[0]),['92#','95#','0#','旧油品']);
+  assert.equal(editor.applyCell(target,'旧油品'),true);assert.equal(editor.document,unchanged);
 });

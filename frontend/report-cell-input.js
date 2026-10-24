@@ -4,6 +4,13 @@ export function numericCell(descriptor = {}) {
   return ['money', 'price', 'volume', 'tons', 'count'].includes(descriptor.format);
 }
 
+export function cellEditValue(value, descriptor = {}) {
+  const raw = String(value ?? '');
+  // Old integer facts may be stored as "2.0". Normalize only their input
+  // buffer; opening/closing a cell must not rewrite saved facts or history.
+  return descriptor.format === 'count' && /^\d+\.0+$/.test(raw) ? raw.split('.')[0] : raw;
+}
+
 export function validNumericDraft(value, descriptor = {}) {
   const pattern = descriptor.format === 'count' ? /^\d*$/
     : descriptor.allow_negative ? /^-?\d*(?:\.\d{0,12})?$/ : /^\d*(?:\.\d{0,12})?$/;

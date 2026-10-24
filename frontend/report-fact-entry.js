@@ -3,6 +3,7 @@
 import { planNetAlignment } from './report-net-alignment.js';
 
 export const reportFactMethods = {
+  historicalOilOptions(row) {return [...new Set(['92#','95#','0#',row.oil].filter(Boolean))];},
   netAlignment(action) {return planNetAlignment(this.document,action);},
   alignNet(action) {
     if(this.actionBusy||this.externalBusy||this.readOnly||!this.baseline)return false;
@@ -36,6 +37,9 @@ export const reportFactMethods = {
     const existing=['discount','report'].includes(group)?this.document:(this.document[group]||[])[target.index??(this.document[group]||[]).findIndex(row=>target.channel_id?row.channel_id===target.channel_id:row.oil===target.oil)];
     const previous=field.startsWith('report_channels.')?existing?.report_channels?.[field.split('.')[1]]:existing?.[field];
     if(existing && String(previous??'')===raw){this.error='';return true;}
+    if(field==='oil'&&!['92#','95#','0#'].includes(raw)){
+      this.error='请从油品选项中选择92#、95#或0#；未修改报表。';return false;
+    }
     const next=JSON.parse(JSON.stringify(this.document));
     if(['discount','report'].includes(group))next[field]=raw;
     else {
@@ -125,7 +129,7 @@ export const reportFactTemplate = `<section v-if="reportInline" class="report-fa
     <summary>历史泵码记录（{{ unlinkedPumps.length }} 条，仅供核对）</summary>
     <p>这些旧记录没有对应价档行，已从正式交接班表移出。原记录继续保留，可在此核对、修订并保存。{{ document.return_oil_totals ? '回罐以今日工作核对结果为准。' : '原回罐记录可在此修订。' }}</p>
     <div class="legacy-pump-review-scroll"><table><thead><tr><th>油品</th><th>原走字/L</th><th>原回罐/L</th></tr></thead><tbody>
-      <tr v-for="item in unlinkedPumps" :key="item.index"><td><input :value="item.row.oil" :data-pump-index="item.index" data-pump-field="oil" :aria-label="'第'+(item.index+1)+'条历史油品'" :disabled="actionBusy || externalBusy || readOnly || !baseline" @change="commitHistoricalPump({group:'pumps',index:item.index,field:'oil'},$event)" /></td><td><input :value="item.row.gross_liters" inputmode="decimal" :data-pump-index="item.index" data-pump-field="gross_liters" :aria-label="item.row.oil+'历史走字'" :disabled="actionBusy || externalBusy || readOnly || !baseline" @change="commitHistoricalPump({group:'pumps',index:item.index,field:'gross_liters'},$event)" /></td><td><span v-if="document.return_oil_totals">{{ item.row.returned_liters || '—' }}</span><input v-else :value="item.row.returned_liters" inputmode="decimal" :data-pump-index="item.index" data-pump-field="returned_liters" :aria-label="item.row.oil+'历史回罐'" :disabled="actionBusy || externalBusy || readOnly || !baseline" @change="commitHistoricalPump({group:'pumps',index:item.index,field:'returned_liters'},$event)" /></td></tr>
+      <tr v-for="item in unlinkedPumps" :key="item.index"><td><select :value="item.row.oil" :data-pump-index="item.index" data-pump-field="oil" :aria-label="'第'+(item.index+1)+'条历史油品'" :disabled="actionBusy || externalBusy || readOnly || !baseline" @change="commitHistoricalPump({group:'pumps',index:item.index,field:'oil'},$event)"><option v-for="oil in historicalOilOptions(item.row)" :key="oil" :value="oil">{{oil}}</option></select></td><td><input :value="item.row.gross_liters" inputmode="decimal" :data-pump-index="item.index" data-pump-field="gross_liters" :aria-label="item.row.oil+'历史走字'" :disabled="actionBusy || externalBusy || readOnly || !baseline" @change="commitHistoricalPump({group:'pumps',index:item.index,field:'gross_liters'},$event)" /></td><td><span v-if="document.return_oil_totals">{{ item.row.returned_liters || '—' }}</span><input v-else :value="item.row.returned_liters" inputmode="decimal" :data-pump-index="item.index" data-pump-field="returned_liters" :aria-label="item.row.oil+'历史回罐'" :disabled="actionBusy || externalBusy || readOnly || !baseline" @change="commitHistoricalPump({group:'pumps',index:item.index,field:'returned_liters'},$event)" /></td></tr>
     </tbody></table></div>
   </details>
   <fieldset :disabled="actionBusy || externalBusy || readOnly || !baseline" class="report-confirmation">

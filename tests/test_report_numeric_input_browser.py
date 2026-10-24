@@ -20,6 +20,10 @@ def test_report_numeric_input_and_text_exceptions(station, tmp_path):
     ShiftWorkflowService().save_draft('2026-09-30',{'gun_rows':[], 'tank_rows':[
         {'tank_no':1,'oil':'92#','opening_liters':1234,'closing_liters':1200,'transfer_liters':0}]},station,0,reason='数值输入隔离验证')
     prepare_cash(station); confirm(station, '2.5')
+    from petrol_station_app.financial_fact_service import FinancialFactService
+    financial=FinancialFactService();saved=financial.view(station,'2026-09-30');facts=saved['data']
+    facts['traffic_92']='2.0';facts['pumps']=[{'oil':'92#','gross_liters':'12.5','returned_liters':'2.5'}]
+    financial.save(station,'2026-09-30',facts,saved['revision'],'整数历史格式及原泵码选择测试')
     root = Path(__file__).resolve().parents[1]
     entry = tmp_path / 'entry.js'; bundle = tmp_path / 'bundle.js'
     entry.write_text(f'''
@@ -75,10 +79,25 @@ window.workbench.loadPreview('2026-09-30');
         reject_text('销售快报',anchor.get_attribute('data-address'))
         count=cell('销售快报','F3');count.click();field=page.locator('.sheet-cell-input')
         expect(field).to_have_attribute('inputmode','numeric');original=field.input_value()
+        assert original=='2'
+        field.press('Enter');expect(page.locator('.sheet-cell-input')).to_have_count(0)
+        assert not page.evaluate('window.workbench.hasUnsaved')
+        assert page.evaluate('window.workbench.financialEditor.document.traffic_92')=='2.0'
+        expect(page.get_by_role('button',name='撤销上一步修改',exact=True)).to_be_disabled()
+        count.click();field=page.locator('.sheet-cell-input')
         field.fill('2.5');expect(field).to_have_value(original);field.press('Escape')
         page.get_by_role('tab',name='班结收款明细',exact=True).click();ready()
         reject_text('班结收款明细','D4')
         page.get_by_role('tab',name='油交接班表',exact=True).click();ready()
+        legacy=page.locator('.legacy-pump-review');legacy.locator('summary').click()
+        oil_select=legacy.locator('select[data-pump-field="oil"]')
+        expect(oil_select).to_have_count(1);expect(legacy.locator('input[data-pump-field="oil"]')).to_have_count(0)
+        oil_select.select_option('95#');ready()
+        assert page.evaluate('window.workbench.financialEditor.document.pumps[0].oil')=='95#'
+        page.get_by_role('button',name='撤销上一步修改',exact=True).click();ready();expect(oil_select).to_have_value('92#')
+        page.get_by_role('button',name='恢复上一步修改',exact=True).click();ready();expect(oil_select).to_have_value('95#')
+        page.get_by_role('button',name='撤销上一步修改',exact=True).click();ready();expect(oil_select).to_have_value('92#')
+        assert not page.evaluate('window.workbench.hasUnsaved')
         reject_text('油交接班表','E19')
         # Oil labels cannot receive arbitrary text; use the same explicit selector.
         cell('油交接班表','A19').click();expect(page.locator('select.sheet-cell-input')).to_be_visible()
@@ -103,6 +122,7 @@ window.workbench.loadPreview('2026-09-30');
         # Existing signature names and multiline notes remain editable text.
         signature=page.locator('[data-sheet="油交接班表"] td[data-cell-target*="signature.cashier"]')
         signature.click();page.locator('.sheet-cell-input').fill('张三');page.locator('.sheet-cell-input').press('Enter');ready()
+        oil_select.select_option('95#');ready()
         page.get_by_role('tab',name='班结收款明细',exact=True).click();ready()
         cell('班结收款明细','A9').click();note=page.locator('textarea.sheet-note-input')
         note.fill('备注第一行\n保留中文 123 元');note.press('Control+Enter');ready()
@@ -116,6 +136,8 @@ window.workbench.loadPreview('2026-09-30');
         expect(cell('班结收款明细','A9')).to_have_text('备注第一行\n保留中文 123 元')
         page.get_by_role('tab',name='油交接班表',exact=True).click();ready()
         expect(page.locator('[data-sheet="油交接班表"] td[data-cell-target*="signature.cashier"]')).to_contain_text('张三')
+        legacy=page.locator('.legacy-pump-review');legacy.locator('summary').click()
+        expect(legacy.locator('select[data-pump-field="oil"]')).to_have_value('95#')
         assert not failed,failed
         assert not errors,errors
         browser.close()
