@@ -690,7 +690,8 @@
     "08014b4a4412efd171dcf21184d31fe26e5681ba": "732ed05f0debe923efc2050e249419dd397551bc",
     "9af44852e21e839ba6181b13c8d7f822b96ee85f": "6e8fb67af8123764743566fda368c4fbe6ca776f",
     "49e42bdc9d5b6809553b7c1ad795316086550fe5": "59019fc69674e3badc1d3deee11edfa487a31792",
-    "98da95c03c896a1b890768ec4220d65ecdb9dea7": "11d6c693b71e416f5f78a5f788e8e361ae1664ef"
+    "98da95c03c896a1b890768ec4220d65ecdb9dea7": "11d6c693b71e416f5f78a5f788e8e361ae1664ef",
+    "c9552d551a97360b3abfe160117b65dab6660034": "efc29f9ec512aaa268a412121af9caf7ce1d5bf3"
   },
   "versions": [
     {
@@ -1305,5 +1306,24 @@
       "static_url_hashes": "passed"
     },
     "real_installation_modified": false
+  },
+  "editor_guards_test47": {
+    "version": "3.0.0-r3-test.47",
+    "original_snapshot_commit": "c9552d551a97360b3abfe160117b65dab6660034",
+    "cloud_commit": "efc29f9ec512aaa268a412121af9caf7ce1d5bf3",
+    "source_manifest_sha256": "84f26de6ac39a2240f6fbcfe951490c2b50b7b702e168c6dc4a04fe3c43676ef",
+    "source_bundle_sha256": "394acf1679560a9e11bcaff7e412f6ac88b3009c7506f7ccce061953482a9d26",
+    "status": "candidate archived; two packaged builds passed isolated Win11 launch/restart/report/browser-close checks; user acceptance pending",
+    "build_ids": {
+      "x64": "win-x64-20261024-c9552d5",
+      "win7": "win7-x86-20261024-c9552d5"
+    },
+    "installer_sha256": {
+      "x64": "6c6865bef112e73c900a921d6b7d046fd7072ee2ccf76820d256a6e3a35ad243",
+      "win7": "3a77c3653dd853334e823161c57de81a9ed89a349c111931c6de50ca887cb9ae"
+    },
+    "remote_refs_verified": true,
+    "verified_main_at_code_push": "efc29f9ec512aaa268a412121af9caf7ce1d5bf3",
+    "verified_tag_target": "efc29f9ec512aaa268a412121af9caf7ce1d5bf3"
   }
 }
