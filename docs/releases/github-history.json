@@ -689,7 +689,8 @@
     "038bf1051b321a31a926225ccb7f4116a23bfb52": "d7f514e417bba0566cbc2f0ce24de84c5b30648f",
     "08014b4a4412efd171dcf21184d31fe26e5681ba": "732ed05f0debe923efc2050e249419dd397551bc",
     "9af44852e21e839ba6181b13c8d7f822b96ee85f": "6e8fb67af8123764743566fda368c4fbe6ca776f",
-    "49e42bdc9d5b6809553b7c1ad795316086550fe5": "59019fc69674e3badc1d3deee11edfa487a31792"
+    "49e42bdc9d5b6809553b7c1ad795316086550fe5": "59019fc69674e3badc1d3deee11edfa487a31792",
+    "98da95c03c896a1b890768ec4220d65ecdb9dea7": "11d6c693b71e416f5f78a5f788e8e361ae1664ef"
   },
   "versions": [
     {
@@ -1281,5 +1282,28 @@
     "remote_refs_verified": true,
     "verified_main_at_code_push": "59019fc69674e3badc1d3deee11edfa487a31792",
     "verified_tag_target": "59019fc69674e3badc1d3deee11edfa487a31792"
+  },
+  "remove_preview_reminders_source_20261024": {
+    "status": "已核验并归档的源码阶段；未打包，非可用版本基准",
+    "original_snapshot_commit": "98da95c03c896a1b890768ec4220d65ecdb9dea7",
+    "cloud_code_commit": "11d6c693b71e416f5f78a5f788e8e361ae1664ef",
+    "source_bundle_sha256": "f9552e69f6a148348dc8dd25b96848ec685ae5e40d64c2917a6a22cf89950578",
+    "source_manifest_sha256": "090cfb20688917c4d5d05de0f661ab317f116a89e233df676103f14f63c176eb",
+    "source_bundle_restored_commit": "98da95c03c896a1b890768ec4220d65ecdb9dea7",
+    "remote_code_ref_verified": true,
+    "installer_build": "not built; test.46 desktop delivery remains unchanged",
+    "verification_document": "docs/verification/remove-preview-reminders-20261024.md",
+    "schema_change": false,
+    "financial_rule_version_change": false,
+    "verification": {
+      "preview_audit_passed": 51,
+      "preview_audit_failed": 1,
+      "same_failure_reproduced_on_test46": true,
+      "inline_report_tests": "passed",
+      "vue_template_compile": "passed",
+      "production_build": "passed",
+      "static_url_hashes": "passed"
+    },
+    "real_installation_modified": false
   }
 }
