@@ -544,7 +544,7 @@ export function confirmBatchDeletion(batch) {
       `业务日：${days.join("、") || "无"}`,
       "删除后该业务日回到待上传班报状态；相关报表失效，原文件保留审计。",
       "当天全部来源删完后，补录、价格、回罐、走字、油罐和报表修改将同时清空，重新上传从头开始。",
-      "原始 Excel 文件保留；删除原因会追加登记。",
+      "原始 Excel 文件保留。",
     ].join("\n"));
   }
   const flaggedDays = days.filter((day) => flags[day]?.has_shift || flags[day]?.has_reports);
@@ -557,7 +557,7 @@ export function confirmBatchDeletion(batch) {
     lines.push(`业务日 ${flaggedDays.join("、")} 已有交接班/报表数据；删除订单后相关报表失效，原文件保留审计。`);
   }
   lines.push("当天全部来源删完后，补录、价格、回罐、走字、油罐和报表修改将同时清空，重新上传从头开始。");
-  lines.push("原始 Excel 文件保留；删除原因会追加登记。");
+  lines.push("原始 Excel 文件保留。");
   return window.confirm(lines.join("\n"));
 }
 

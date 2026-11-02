@@ -371,10 +371,9 @@ def test_cached_workbook_frames_unchanged_after_reuse(monkeypatch):
     fuel_rows = len(workbook.fuel)
     assert fuel_rows == 4
 
-    # 第二个预览复用同一缓存对象完成完整提交路径；两次预览各解析一次，
-    # 两次确认导入均未产生额外解析。
+    # 相同内容的第二次预览和两次确认均复用解析结果，归日仍独立计算。
     result_b = _preview_and_commit(station_b, content)
     assert result_b["imported_count"] == 1
-    assert calls["count"] == 2
+    assert calls["count"] == 1
     assert len(workbook.fuel) == fuel_rows
     assert list(workbook.fuel["订单号"]) == [f"F-2026-08-22-{i}" for i in range(4)]

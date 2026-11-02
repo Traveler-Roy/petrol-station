@@ -19077,7 +19077,7 @@ ${codeFrame}` : message);
       if (!enabled) {
         const answer = await requestDecision({
           title: "\u5173\u95ED\u5386\u53F2\u6570\u636E\u4FEE\u6539\u4FDD\u62A4\uFF1F",
-          text: "\u5173\u95ED\u540E\uFF0C\u672C\u673A\u5168\u90E8\u7AD9\u70B9\u7684\u5386\u53F2\u4E1A\u52A1\u65E5\u5747\u53EF\u5220\u9664\u9519\u8BEF\u6765\u6E90\u3001\u91CD\u65B0\u4E0A\u4F20\u3001\u91CD\u65B0\u6838\u5BF9\u548C\u4FEE\u8BA2\u3002\u672A\u6765\u65E5\u671F\u4ECD\u7981\u6B62\u4FEE\u6539\uFF0C\u4FEE\u6539\u6216\u5220\u9664\u5DF2\u6709\u8D44\u6599\u4ECD\u987B\u586B\u5199\u539F\u56E0\u3002",
+          text: "\u5173\u95ED\u540E\uFF0C\u672C\u673A\u5168\u90E8\u7AD9\u70B9\u7684\u5386\u53F2\u4E1A\u52A1\u65E5\u5747\u53EF\u5220\u9664\u9519\u8BEF\u6765\u6E90\u3001\u91CD\u65B0\u4E0A\u4F20\u3001\u91CD\u65B0\u6838\u5BF9\u548C\u4FEE\u8BA2\u3002\u672A\u6765\u65E5\u671F\u4ECD\u7981\u6B62\u4FEE\u6539\uFF1B\u5220\u9664\u6765\u6E90\u53EA\u9700\u786E\u8BA4\uFF0C\u65E0\u9700\u586B\u5199\u539F\u56E0\u3002",
           note: "\u7CFB\u7EDF\u5C06\u5148\u521B\u5EFA\u5E76\u6821\u9A8C\u5B8C\u6574\u5907\u4EFD\uFF1B\u5907\u4EFD\u5931\u8D25\u5219\u4FDD\u6301\u5F00\u542F\u3002\u518D\u6B21\u5F00\u542F\u4F1A\u6062\u590D\u6700\u8FD130\u5929\u7684\u65E5\u671F\u9650\u5236\uFF0C\u5DF2\u7ECF\u5B8C\u6210\u7684\u4FEE\u6539\u4F1A\u4FDD\u7559\u3002",
           cancel: false,
           className: "workflow-price-detail-dialog",
@@ -19130,7 +19130,7 @@ ${codeFrame}` : message);
     <p>\u4F5C\u7528\u8303\u56F4\uFF1A\u672C\u673A\u5168\u90E8\u7AD9\u70B9\uFF0C\u5207\u6362\u7AD9\u70B9\u4E0D\u6539\u53D8\u6B64\u8BBE\u7F6E\u3002\u8BBE\u7F6E\u5373\u65F6\u751F\u6548\uFF0C\u91CD\u542F\u540E\u4FDD\u7559\u3002</p>
     <label><input type="checkbox" role="switch" aria-label="\u5386\u53F2\u6570\u636E\u4FEE\u6539\u4FDD\u62A4" :checked="state.enabled" :disabled="state.busy || state.revision === null" @change="$event.target.checked = state.enabled; changeProtection(!state.enabled)">\u5386\u53F2\u6570\u636E\u4FEE\u6539\u4FDD\u62A4\uFF08{{ state.enabled ? '\u5DF2\u5F00\u542F' : '\u5DF2\u5173\u95ED' }}\uFF09</label>
     <p>\u9ED8\u8BA4\u5F00\u542F\uFF0C\u4EC5\u6700\u8FD130\u5929\uFF08\u542B\u4ECA\u5929\uFF09\u53EF\u4FEE\u6539\u3002\u5173\u95ED\u540E\u53EF\u7EA0\u6B63\u66F4\u65E9\u7684\u5386\u53F2\u8D44\u6599\uFF1B\u672A\u6765\u65E5\u671F\u59CB\u7EC8\u7981\u6B62\u4FEE\u6539\u3002\u9996\u6B21\u5BFC\u5165\u5386\u53F2\u8D44\u6599\u7684\u73B0\u6709\u89C4\u5219\u4E0D\u53D8\u3002</p>
-    <p>\u5173\u95ED\u524D\u9700\u786E\u8BA4\u5E76\u81EA\u52A8\u521B\u5EFA\u5B8C\u6574\u5907\u4EFD\uFF08\u6570\u636E\u5E93\u3001\u5404\u7AD9\u70B9\u4E0A\u4F20\u6765\u6E90\u548C\u5DF2\u751F\u6210\u62A5\u8868\uFF09\uFF1B\u5907\u4EFD\u5931\u8D25\u4E0D\u5F97\u5173\u95ED\u3002\u91CD\u65B0\u5F00\u542F\u4FDD\u7559\u5DF2\u7ECF\u5B8C\u6210\u7684\u4FEE\u6539\uFF0C\u4FEE\u6539\u3001\u5220\u9664\u65E2\u6709\u8D44\u6599\u4ECD\u987B\u586B\u5199\u539F\u56E0\u3002</p>
+    <p>\u5173\u95ED\u524D\u9700\u786E\u8BA4\u5E76\u81EA\u52A8\u521B\u5EFA\u5B8C\u6574\u5907\u4EFD\uFF08\u6570\u636E\u5E93\u3001\u5404\u7AD9\u70B9\u4E0A\u4F20\u6765\u6E90\u548C\u5DF2\u751F\u6210\u62A5\u8868\uFF09\uFF1B\u5907\u4EFD\u5931\u8D25\u4E0D\u5F97\u5173\u95ED\u3002\u91CD\u65B0\u5F00\u542F\u4FDD\u7559\u5DF2\u7ECF\u5B8C\u6210\u7684\u4FEE\u6539\u3002\u5220\u9664\u6765\u6E90\u53EA\u9700\u786E\u8BA4\uFF0C\u65E0\u9700\u586B\u5199\u539F\u56E0\u3002</p>
     <p v-if="state.busy" role="status">\u6B63\u5728\u5904\u7406\u4FDD\u62A4\u8BBE\u7F6E\uFF1B\u5173\u95ED\u65F6\u6B63\u5728\u521B\u5EFA\u5E76\u6821\u9A8C\u5B8C\u6574\u5907\u4EFD\uFF0C\u8BF7\u7A0D\u5019\u2026</p>
     <p v-if="state.backup_path">\u6700\u8FD1\u5173\u95ED\u524D\u5B8C\u6574\u5907\u4EFD\uFF1A{{ state.backup_path }}</p>
     <p v-if="state.notice" role="status">{{ state.notice }}</p><p v-if="state.error || state.loadError" role="alert">{{ state.error || state.loadError }}</p>
@@ -22437,7 +22437,6 @@ ${codeFrame}` : message);
       historyState = reactive({ detailOpen: false, section: "", boundaryNote: "\u6B63\u5728\u8BFB\u53D6\u4E1A\u52A1\u65E5\u5207\u5206\u89C4\u5219\u3002" });
       historyState.historicalBusinessDayPayload = null;
       historyState.historyDetailRequestToken = 0;
-      historyState.deletionReasonDrafts = {};
     }
   });
 
@@ -25245,7 +25244,7 @@ ${codeFrame}` : message);
         `\u4E1A\u52A1\u65E5\uFF1A${days.join("\u3001") || "\u65E0"}`,
         "\u5220\u9664\u540E\u8BE5\u4E1A\u52A1\u65E5\u56DE\u5230\u5F85\u4E0A\u4F20\u73ED\u62A5\u72B6\u6001\uFF1B\u76F8\u5173\u62A5\u8868\u5931\u6548\uFF0C\u539F\u6587\u4EF6\u4FDD\u7559\u5BA1\u8BA1\u3002",
         "\u5F53\u5929\u5168\u90E8\u6765\u6E90\u5220\u5B8C\u540E\uFF0C\u8865\u5F55\u3001\u4EF7\u683C\u3001\u56DE\u7F50\u3001\u8D70\u5B57\u3001\u6CB9\u7F50\u548C\u62A5\u8868\u4FEE\u6539\u5C06\u540C\u65F6\u6E05\u7A7A\uFF0C\u91CD\u65B0\u4E0A\u4F20\u4ECE\u5934\u5F00\u59CB\u3002",
-        "\u539F\u59CB Excel \u6587\u4EF6\u4FDD\u7559\uFF1B\u5220\u9664\u539F\u56E0\u4F1A\u8FFD\u52A0\u767B\u8BB0\u3002"
+        "\u539F\u59CB Excel \u6587\u4EF6\u4FDD\u7559\u3002"
       ].join("\n"));
     }
     const flaggedDays = days.filter((day) => {
@@ -25261,7 +25260,7 @@ ${codeFrame}` : message);
       lines.push(`\u4E1A\u52A1\u65E5 ${flaggedDays.join("\u3001")} \u5DF2\u6709\u4EA4\u63A5\u73ED/\u62A5\u8868\u6570\u636E\uFF1B\u5220\u9664\u8BA2\u5355\u540E\u76F8\u5173\u62A5\u8868\u5931\u6548\uFF0C\u539F\u6587\u4EF6\u4FDD\u7559\u5BA1\u8BA1\u3002`);
     }
     lines.push("\u5F53\u5929\u5168\u90E8\u6765\u6E90\u5220\u5B8C\u540E\uFF0C\u8865\u5F55\u3001\u4EF7\u683C\u3001\u56DE\u7F50\u3001\u8D70\u5B57\u3001\u6CB9\u7F50\u548C\u62A5\u8868\u4FEE\u6539\u5C06\u540C\u65F6\u6E05\u7A7A\uFF0C\u91CD\u65B0\u4E0A\u4F20\u4ECE\u5934\u5F00\u59CB\u3002");
-    lines.push("\u539F\u59CB Excel \u6587\u4EF6\u4FDD\u7559\uFF1B\u5220\u9664\u539F\u56E0\u4F1A\u8FFD\u52A0\u767B\u8BB0\u3002");
+    lines.push("\u539F\u59CB Excel \u6587\u4EF6\u4FDD\u7559\u3002");
     return window.confirm(lines.join("\n"));
   }
   function round2(value) {
@@ -25539,19 +25538,11 @@ ${codeFrame}` : message);
       day_flags: {}
     });
     if (!confirmBatchDeletion(batch2)) return;
-    var reason = window.prompt("\u8BF7\u586B\u5199\u5220\u9664\u8BE5\u5BFC\u5165\u6765\u6E90\u7684\u539F\u56E0\uFF08\u5FC5\u586B\uFF0C\u6700\u591A500\u5B57\uFF09\uFF1A", historyState.deletionReasonDrafts[batchId] || "");
-    if (reason === null) return;
-    historyState.deletionReasonDrafts[batchId] = reason;
-    if (!reason.trim() || reason.trim().length > 500) {
-      notify("error", "\u5220\u9664\u65E2\u6709\u8D44\u6599\u5FC5\u987B\u586B\u5199\u539F\u56E0\uFF0C\u6700\u591A500\u5B57\u3002");
-      return;
-    }
     var payload = await fetchJson("/api/imports/" + encodeURIComponent(batchId), {
       method: "DELETE",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ reason: reason.trim(), expected_revision: source.revision })
+      body: JSON.stringify({ expected_revision: source.revision })
     });
-    delete historyState.deletionReasonDrafts[batchId];
     var message = payload.kind === "shift_report" ? "\u5DF2\u5220\u9664\u73ED\u62A5\u5BFC\u5165\u8BB0\u5F55\u201C" + payload.filename + "\u201D\u3002" + shiftReportDeletionStatus(payload) : "\u5DF2\u5220\u9664\u6765\u6E90\u8BB0\u5F55\u201C" + payload.filename + "\u201D\u3002" + sourceDeletionCleanupStatus(payload);
     notify("success", message);
     var days = await loadBusinessDayHistory();
@@ -49058,7 +49049,7 @@ ${codeFrame}` : message);
 
       <div class="preview-body">
         <main class="preview-workspace">
-      <FinancialFactEditor ref="financialEditor" managed report-inline :active-report="activeReport" @draft-change="scheduleFactPreview" @entry-applied="revealFactGroup" :external-busy="busy || formalActionPending" v-if="payload && selectedDate" :business-date="selectedDate" :station-name="payload.station_name" @saved="financialFactsSaved" />
+      <FinancialFactEditor ref="financialEditor" :key="financialEditorKey" managed report-inline :active-report="activeReport" @draft-change="scheduleFactPreview" @entry-applied="revealFactGroup" :external-busy="busy || formalActionPending" v-if="payload && selectedDate" :business-date="selectedDate" :station-name="payload.station_name" @saved="financialFactsSaved" />
           <nav v-if="false" class="today-work-tabs" role="tablist" aria-label="\u73ED\u7ED3\u5F55\u5165\u9879\u76EE">
             <button v-for="tab in todayWorkflowTabs" :key="tab.key" type="button" role="tab"
               :class="{ active: activeReport === tab.report && activeSection === tab.section }"
@@ -49392,6 +49383,7 @@ ${codeFrame}` : message);
         return sum + ((_a = parseAmount(nonOilAmounts.value[channel.key])) != null ? _a : 0);
       }, 0) * 100) / 100);
       const financialEditor = ref(null);
+      const financialEditorKey = ref(0);
       const hasUnsaved = computed2(() => {
         var _a, _b;
         return changes.value.length > 0 || hasFormDraft() || hasNonOilDraft.value || Boolean((_a = financialEditor.value) == null ? void 0 : _a.dirty) || Boolean((_b = reportSheet.value) == null ? void 0 : _b.draftDirty);
@@ -49476,7 +49468,7 @@ ${codeFrame}` : message);
         if (choice === "discard") {
           (_d = reportSheet.value) == null ? void 0 : _d.cancel();
           (_e = financialEditor.value) == null ? void 0 : _e.discard();
-          await loadPreview(loadedDate);
+          await loadPreview(loadedDate, { discardDraft: true });
           return !error.value;
         }
         return false;
@@ -52178,6 +52170,8 @@ ${codeFrame}` : message);
         const requestId = ++previewRequestId;
         const nextDate = date2 || "";
         const nextStation = currentStationName();
+        const preserveDraft = () => !options.fromSave && !options.discardDraft && loadedDate === nextDate && loadedStation === nextStation && hasUnsaved.value;
+        if (preserveDraft()) return;
         if (nextDate !== selectedDate.value || nextStation !== stationName.value) reportScopeGeneration += 1;
         selectedDate.value = nextDate;
         stationName.value = nextStation;
@@ -52195,6 +52189,7 @@ ${codeFrame}` : message);
           );
           if (requestId !== previewRequestId) return;
           if (!options.fromSave && saveInFlight && isCurrentSaveContext(saveInFlight)) return;
+          if (preserveDraft()) return;
           if (loadedDate !== selectedDate.value || loadedStation !== currentStationName()) {
             saveGeneration += 1;
             if (saveInFlight && !isCurrentSaveContext(saveInFlight)) busy.value = false;
@@ -52202,6 +52197,7 @@ ${codeFrame}` : message);
           }
           if (nextPayload.latest_report) generationState.value = nextPayload.latest_report.generated ? "generated" : "stale";
           historyLoading = true;
+          financialEditorKey.value += 1;
           payload.value = nextPayload;
           shiftRevision.value = Number(nextPayload.shift_revision || 0);
           model.value = nextPayload.payment;
@@ -52406,6 +52402,7 @@ ${codeFrame}` : message);
         locateMissing,
         confirmReportReview,
         financialEditor,
+        financialEditorKey,
         undoLastChange,
         financialFactsSaved,
         readOnly,

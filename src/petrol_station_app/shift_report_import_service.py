@@ -15,7 +15,7 @@ from .operation_log_repository import OperationLogRepository
 from .report_batch_repository import ReportBatchRepository
 from .revision_service import RevisionService, RevisionConflictError
 from .import_revision_repository import ImportRevisionRepository
-from .import_mutation_service import validate_import_mutation, ImportRevisionConflictError
+from .import_mutation_service import validate_import_mutation, validate_import_deletion, ImportRevisionConflictError
 from .shift_report_query_service import shift_report_from_row
 from .source_deletion_cleanup import clear_sourceless_days
 
@@ -273,7 +273,7 @@ class ShiftReportImportService:
             business_date = str(row["business_date"])
             assert_business_dates_writable(connection, station_name, [business_date])
             snapshot = ImportRevisionRepository(connection).snapshot(import_id, station_name, 'shift_report')
-            reason = validate_import_mutation(snapshot, expected_revision, reason)
+            reason = validate_import_deletion(snapshot, expected_revision, reason)
             self.revisions.append_fact_in_connection(
                 connection,
                 station_name,

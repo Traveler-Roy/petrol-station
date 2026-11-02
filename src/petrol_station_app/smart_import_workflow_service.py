@@ -357,7 +357,7 @@ class SmartImportWorkflowService:
                 reset_initial_import(initial_token)
             _CREATED_IMPORT_SOURCES.reset(copy_token)
         if result['imported_count']:
-            self.analytics_queries.warm_v2(station)
+            self.analytics_queries.warm_v2(station, result['business_dates'][-1])
         try:
             remove_preview(preview_id)
         except PermissionError as exc:

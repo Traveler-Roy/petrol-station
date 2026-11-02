@@ -40,7 +40,7 @@ export async function changeProtection(enabled) {
     const revision = historyProtection.revision;
     if (!enabled) {
       const answer = await requestDecision({ title: '关闭历史数据修改保护？',
-        text: '关闭后，本机全部站点的历史业务日均可删除错误来源、重新上传、重新核对和修订。未来日期仍禁止修改，修改或删除已有资料仍须填写原因。',
+        text: '关闭后，本机全部站点的历史业务日均可删除错误来源、重新上传、重新核对和修订。未来日期仍禁止修改；删除来源只需确认，无需填写原因。',
         note: '系统将先创建并校验完整备份；备份失败则保持开启。再次开启会恢复最近30天的日期限制，已经完成的修改会保留。',
         cancel: false, className: 'workflow-price-detail-dialog', actionsClass: 'workflow-price-detail-actions',
         buttons: [{ label: '取消', value: false, className: 'ghost-button' }, { label: '创建备份并关闭保护', value: true, className: 'danger-button' }],
@@ -65,7 +65,7 @@ export const HistoryProtectionControl = {
     <p>作用范围：本机全部站点，切换站点不改变此设置。设置即时生效，重启后保留。</p>
     <label><input type="checkbox" role="switch" aria-label="历史数据修改保护" :checked="state.enabled" :disabled="state.busy || state.revision === null" @change="$event.target.checked = state.enabled; changeProtection(!state.enabled)">历史数据修改保护（{{ state.enabled ? '已开启' : '已关闭' }}）</label>
     <p>默认开启，仅最近30天（含今天）可修改。关闭后可纠正更早的历史资料；未来日期始终禁止修改。首次导入历史资料的现有规则不变。</p>
-    <p>关闭前需确认并自动创建完整备份（数据库、各站点上传来源和已生成报表）；备份失败不得关闭。重新开启保留已经完成的修改，修改、删除既有资料仍须填写原因。</p>
+    <p>关闭前需确认并自动创建完整备份（数据库、各站点上传来源和已生成报表）；备份失败不得关闭。重新开启保留已经完成的修改。删除来源只需确认，无需填写原因。</p>
     <p v-if="state.busy" role="status">正在处理保护设置；关闭时正在创建并校验完整备份，请稍候…</p>
     <p v-if="state.backup_path">最近关闭前完整备份：{{ state.backup_path }}</p>
     <p v-if="state.notice" role="status">{{ state.notice }}</p><p v-if="state.error || state.loadError" role="alert">{{ state.error || state.loadError }}</p>

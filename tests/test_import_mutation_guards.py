@@ -52,16 +52,37 @@ def request_delete(station, batch, body):
         headers={'X-Station': quote(station, safe='')}, json=body)
 
 
-def test_delete_cannot_omit_revision_or_reason_and_keeps_facts(source_station):
+def test_delete_requires_current_revision_and_rejects_invalid_metadata(source_station):
     batch = seed(source_station)
     valid = deletion_args(batch, source_station)
-    for body in ({}, {'reason': '删除'}, {'expected_revision': valid['expected_revision']},
-                 {**valid, 'reason': '   '}, {**valid, 'expected_revision': 0}):
+    for body in ({}, {'reason': '删除'}, {**valid, 'reason': 'x' * 501},
+                 {**valid, 'expected_revision': 0}):
         response = request_delete(source_station, batch, body)
         assert response.status_code == 422
     with database.connect() as connection:
         assert connection.execute('SELECT COUNT(*) FROM order_records WHERE import_batch_id=?', (batch,)).fetchone()[0] == 1
     assert not any(item['action'] == 'deleted' for item in RevisionService().fact_history(source_station, '2026-10-08'))
+
+
+@pytest.mark.parametrize('kind', ['order', 'shift_report'])
+@pytest.mark.parametrize('reason', [None, '', '   '])
+def test_delete_without_user_reason_removes_order_or_shift_source(source_station, kind, reason):
+    if kind == 'order':
+        batch = seed(source_station)
+    else:
+        fixture = Path(__file__).parent / 'fixtures/shift_report_2026-06-25.xlsx'
+        batch = ShiftReportImportService().record('synthetic-reference.xlsx', uuid4().hex, fixture,
+            load_shift_report(fixture), '2026-10-08', source_station)['import_id']
+    body = {'expected_revision': deletion_args(batch, source_station, kind)['expected_revision']}
+    if reason is not None:
+        body['reason'] = reason
+    response = request_delete(source_station, batch, body)
+    assert response.status_code == 200, response.text
+    assert response.json()['cleared_business_dates'] == ['2026-10-08']
+    assert request_delete(source_station, batch, body).status_code == 404
+    audit = next(item for item in RevisionService().fact_history(source_station, '2026-10-08')
+                 if item['action'] == 'deleted')
+    assert audit['reason'] == '用户确认删除来源'
 
 
 def test_delete_stale_order_source_is_rejected_after_controlled_replacement(source_station):

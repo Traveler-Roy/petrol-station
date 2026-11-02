@@ -16,7 +16,7 @@ from .operation_log_repository import OperationLogRepository
 from .report_batch_repository import ReportBatchRepository
 from .revision_service import RevisionService
 from .import_revision_repository import ImportRevisionRepository
-from .import_mutation_service import validate_import_mutation, validate_source_revision, ImportRevisionConflictError
+from .import_mutation_service import validate_import_deletion, validate_source_revision, ImportRevisionConflictError
 from .source_deletion_cleanup import clear_sourceless_days
 
 
@@ -234,7 +234,7 @@ class OrderImportWorkflowService:
             if dependencies:
                 raise ValueError('原订单已关联实际退款事件，必须保留原消费事实，不能删除该批次。')
             snapshot = ImportRevisionRepository(connection).snapshot(batch_id, station_name, 'order')
-            reason = validate_import_mutation(snapshot, expected_revision, reason)
+            reason = validate_import_deletion(snapshot, expected_revision, reason)
             for business_date in business_dates:
                 self.revisions.append_fact_in_connection(
                     connection, station_name, business_date, 'order_import', batch_id, 'deleted',

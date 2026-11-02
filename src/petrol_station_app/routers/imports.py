@@ -58,7 +58,7 @@ class SmartImportSelection(BaseModel):
 
 class DeleteImportRequest(BaseModel):
     expected_revision: str = Field(..., min_length=64, max_length=64)
-    reason: str = Field(..., min_length=1, max_length=500)
+    reason: str = Field('', max_length=500)
 
 
 class SmartImportSupplement(BaseModel):

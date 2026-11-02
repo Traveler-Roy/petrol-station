@@ -12,6 +12,7 @@ _load_v2_analytics 每次请求都要逐日重建 DataFrame 并全量 build_anal
 from __future__ import annotations
 
 import threading
+from concurrent.futures import Future
 from collections import OrderedDict
 from datetime import date
 from typing import Any, Callable
@@ -122,6 +123,8 @@ class _LruCache:
 
 
 _cache = _LruCache(_CACHE_CAPACITY)
+_build_lock = threading.Lock()
+_building: dict[tuple, Future] = {}
 
 
 def load_analytics_v2(
@@ -142,9 +145,29 @@ def load_analytics_v2(
     cached = _cache.get(key)
     if cached is not _MISS:
         return cached
-    result = builder(station, requested_cutoff)
-    _cache.put(key, result)
-    return result
+    with _build_lock:
+        # The preceding builder may have completed while we acquired the lock.
+        cached = _cache.get(key)
+        if cached is not _MISS:
+            return cached
+        pending = _building.get(key)
+        owner = pending is None
+        if owner:
+            pending = Future()
+            _building[key] = pending
+    if not owner:
+        return pending.result()
+    try:
+        result = builder(station, requested_cutoff)
+        _cache.put(key, result)
+        pending.set_result(result)
+        return result
+    except BaseException as exc:
+        pending.set_exception(exc)
+        raise
+    finally:
+        with _build_lock:
+            _building.pop(key, None)
 
 
 def clear_cache() -> None:
@@ -163,8 +186,11 @@ _warm_running: set = set()
 def warm_async(
     station: str,
     builder: Callable[[str, str | None], dict],
+    *,
+    requested_cutoff: str | None = None,
+    namespace: str = 'analytics-v2',
 ) -> bool:
-    """导入/确认后后台预热默认 cutoff 的分析缓存。
+    """导入/确认后后台预热对应日期和用途的分析缓存。
 
     大库（两年百万订单）下首次全量构建可能需要数十秒；导入成功后立即
     在后台预构建，站长打开经营分析时即可命中热缓存。每站点同时只允许
@@ -178,7 +204,7 @@ def warm_async(
 
     def _run() -> None:
         try:
-            load_analytics_v2(station, None, builder)
+            load_analytics_v2(station, requested_cutoff, builder, namespace=namespace)
         except Exception:
             pass
         finally:

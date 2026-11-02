@@ -15,6 +15,7 @@ from .business_days import AmbiguousBusinessDateError, infer_order_workbook_busi
 from .order_import_query_service import OrderImportQueryService
 from .parser import (
     cache_order_workbook_parse,
+    get_cached_order_workbook_parse,
     exclude_invalid_order_rows,
     inspect_order_workbook,
 )
@@ -78,7 +79,8 @@ def _messages(exc: Exception) -> list[str]:
 
 def classify_file(path: Path, boundary: str, file_hash: str | None = None) -> dict[str, Any]:
     """Classify with order first, then shift report, then reference."""
-    validation, workbook = inspect_order_workbook(path)
+    cached = get_cached_order_workbook_parse(file_hash) if file_hash else None
+    validation, workbook = cached if cached is not None else inspect_order_workbook(path)
     if workbook is not None and (validation.ok or validation.row_errors):
         if file_hash:
             # 确认导入会再次解析同一内容；按内容哈希缓存供其复用。
@@ -194,7 +196,7 @@ def create_preview(
             # read-only classification so the UI can return the user to the
             # already-imported business day instead of leaving the workflow
             # at its upload step.
-            classified = persisted_duplicates.get(file_hash) or classify_file(staged, boundary)
+            classified = persisted_duplicates.get(file_hash) or classify_file(staged, boundary, file_hash=file_hash)
             original_kind = str(classified.get("kind") or "unknown")
             item.update({
                 "kind": "duplicate",

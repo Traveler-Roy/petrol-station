@@ -12,7 +12,7 @@ import pytest
 from petrol_station_app import report_calculations
 from petrol_station_app.analytics import _v2_day_orders, build_dashboard_summary
 from petrol_station_app.models import OrderWorkbook
-from petrol_station_app.order_status import is_effective_fuel_payload
+from petrol_station_app.order_status import is_effective_fuel_payload, effective_fuel_frame
 from petrol_station_app.supplement_requirements import _fuel_cash_fuyou_reference
 
 
@@ -107,3 +107,25 @@ def test_missing_status_column_is_not_treated_as_effective():
     workbook = _workbook(rows)
     frame = report_calculations.effective_fuel(workbook)
     assert frame.empty
+
+
+def test_status_filter_matches_scalar_for_whitespace_missing_and_mixed_values():
+    states = ['已支付', ' 已支付\t', '已取消', '已退款', '部分退款', None, pd.NA, float('nan'), 1, '']
+    frame = pd.DataFrame({'订单状态': states, '订单号': [f'00{i}' for i in range(len(states))],
+                          '金额': pd.Series(range(len(states)), dtype='Int64')})
+    original = frame.copy(deep=True)
+    expected = [i for i, status in enumerate(states) if is_effective_fuel_payload({'订单状态':status})]
+    result = effective_fuel_frame(frame)
+    pd.testing.assert_frame_equal(result, original.loc[expected])
+    pd.testing.assert_frame_equal(frame, original)
+    result.loc[result.index[0], '订单号'] = 'edited'
+    pd.testing.assert_frame_equal(frame, original)
+
+
+def test_wide_order_filter_never_materializes_entire_rows(monkeypatch):
+    frame = pd.DataFrame({**{f'字段{i}':range(20000) for i in range(60)},
+                          '订单状态':['已支付','已退款'] * 10000})
+    def no_row_apply(*args, **kwargs):
+        raise AssertionError('状态筛选不能逐行转换整个订单')
+    monkeypatch.setattr(pd.DataFrame, 'apply', no_row_apply)
+    assert len(effective_fuel_frame(frame)) == 10000

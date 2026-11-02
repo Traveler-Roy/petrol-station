@@ -264,7 +264,7 @@ class OrderImportApplicationService:
                 raise ImportApplicationError(
                     ["没有可导入的订单明细，请检查文件格式。"], 400
                 )
-            self.analytics_queries.warm_v2(station_name)
+            self.analytics_queries.warm_v2(station_name, max(imported_days) if imported_days else None)
             return {
                 "files": outcomes,
                 "business_days": [
@@ -445,7 +445,7 @@ class OrderImportApplicationService:
             batch["day_flags"] = {day: flags[day] for day in batch["business_dates"]}
         return {"batches": merged}
 
-    def delete_batch(self, station_name: str, batch_id: str, *, expected_revision: str, reason: str) -> dict:
+    def delete_batch(self, station_name: str, batch_id: str, *, expected_revision: str, reason: str = '') -> dict:
         if batch_id.startswith("shiftreport_"):
             try:
                 result = ShiftReportImportService().delete(batch_id, station_name, expected_revision=expected_revision, reason=reason)

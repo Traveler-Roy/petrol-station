@@ -69,9 +69,14 @@ class AnalyticsQueryService:
             namespace="customer-intelligence-v5-actions",
         )
 
-    def warm_v2(self, station: str) -> None:
-        """Warm the default-cutoff cache after a write changes source facts."""
-        warm_async(station, self.build_v2)
+    def warm_v2(self, station: str, business_date: str | None = None) -> None:
+        """Precompute the same date/namespace the imported day will display."""
+        if business_date is None:
+            warm_async(station, self.build_v2)
+        else:
+            warm_async(station,
+                lambda name, day: self.build_v2(name, day, selected_business_date=day),
+                requested_cutoff=business_date, namespace='analytics-selected-day-v1')
 
     def build_customer_intelligence(self, station: str, requested_cutoff: str | None) -> dict:
         return build_customer_intelligence(

@@ -1,0 +1,86 @@
+{
+  "status": "源码阶段，未发布",
+  "version": null,
+  "created_at": "20261102T093542Z",
+  "source_commit": "935a07ac06e8ce402d32b36e991514f5ce6c641a",
+  "source_tag": "source-stage-order-performance-20261102T093542Z",
+  "source_repository": "/home/roy/petrol-station-clean/runtime/order-performance-20261102/source-stage-20261102T093542Z/source",
+  "source_bundle": "/home/roy/petrol-station-clean/runtime/order-performance-20261102/source-stage-20261102T093542Z/source-935a07ac06e8.bundle",
+  "source_bundle_sha256": "465af2f621f050c9f3c5fc11364c27bbbd41f034ed94e1e83e2d9f18df2588e1",
+  "restore_verified": true,
+  "parent_source_stage": "7e761d3238f01fc1a9138f4fe926ced79c795f14",
+  "changed_files": [
+    "src/petrol_station_app/order_status.py",
+    "src/petrol_station_app/smart_import.py",
+    "src/petrol_station_app/parser.py",
+    "src/petrol_station_app/analytics_cache.py",
+    "src/petrol_station_app/analytics_query_service.py",
+    "src/petrol_station_app/smart_import_workflow_service.py",
+    "src/petrol_station_app/order_import_application_service.py",
+    "tests/test_order_status_effective.py",
+    "tests/test_import_performance.py",
+    "tests/test_analysis_concurrent_builds.py",
+    "docs/verification/order-performance-20261102.md"
+  ],
+  "comparison": {
+    "platform": "Windows 11 x64",
+    "rounds": 3,
+    "dataset": "user-designated 2026-06-25 orders",
+    "comparison": {
+      "upload_preview": {
+        "before_median_seconds": 0.1989,
+        "after_median_seconds": 0.1972,
+        "change_percent": -0.9
+      },
+      "same_file_preview": {
+        "before_median_seconds": 0.2331,
+        "after_median_seconds": 0.0536,
+        "change_percent": -77.0
+      },
+      "confirm_import": {
+        "before_median_seconds": 0.2581,
+        "after_median_seconds": 0.2582,
+        "change_percent": 0.0
+      },
+      "day_view": {
+        "before_median_seconds": 0.3861,
+        "after_median_seconds": 0.3335,
+        "change_percent": -13.6
+      },
+      "analysis_first": {
+        "before_median_seconds": 0.1803,
+        "after_median_seconds": 0.0075,
+        "change_percent": -95.8
+      },
+      "analysis_cached": {
+        "before_median_seconds": 0.0085,
+        "after_median_seconds": 0.0071,
+        "change_percent": -16.5
+      },
+      "report_preview": {
+        "before_median_seconds": 1.0756,
+        "after_median_seconds": 0.9402,
+        "change_percent": -12.6
+      }
+    },
+    "analysis_outputs_identical": true,
+    "analysis_hash": "c1f7abb7404784f09ec0861deb9a9f5c7b055bab6539753220212d871e388c83",
+    "method": "Alternate frozen baseline/current code with a fresh isolated data home each run; standard prewarm enabled; no profiler"
+  },
+  "regression": {
+    "passed": 68,
+    "unchanged_baseline_failures": 2,
+    "baseline_failure_tests": [
+      "test_signature_changes_and_rebuilds_after_order_import_and_delete",
+      "test_smart_import_conflict_requires_second_reasoned_confirmation_and_retains_preview"
+    ]
+  },
+  "evidence_directory": "/home/roy/petrol-station-clean/runtime/order-performance-20261102",
+  "original_dataset_hashes_unchanged": true,
+  "packaged": false,
+  "installed": false,
+  "real_database_modified": false,
+  "cloud_backed_up": false,
+  "rollback_exercised": false,
+  "usable_baseline": "待定"
+}

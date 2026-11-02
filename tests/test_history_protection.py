@@ -93,8 +93,8 @@ def test_default_unlock_complete_correction_relock_and_restart(isolated, day):
     future = client.put('/api/business-days/2026-10-10/financial-facts', headers=headers(),
         json={'data': data(), 'reason': '未来日期仍不可写', 'expected_revision': 0})
     assert future.status_code == 409 and 'future_business_date' in future.text
-    assert client.request('DELETE', '/api/imports/' + batch, headers=headers(), json={**args, 'reason': ' '}).status_code == 422
-    assert client.request('DELETE', '/api/imports/' + batch, headers=headers(), json=args).status_code == 200
+    assert client.request('DELETE', '/api/imports/' + batch, headers=headers(),
+        json={'expected_revision': args['expected_revision']}).status_code == 200
     shift_args = deletion_args(shift_id, '隔离甲', 'shift_report')
     assert client.request('DELETE', '/api/imports/' + shift_id, headers=headers(), json=shift_args).status_code == 200
     # Reupload the corrected order through the real HTTP import workflow.

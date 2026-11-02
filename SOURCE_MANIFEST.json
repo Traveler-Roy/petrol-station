@@ -1,0 +1,1754 @@
+{
+  "status": "candidate-frozen",
+  "version": "3.0.0-r3-test.49",
+  "origin": "/home/roy/petrol-station-clean",
+  "parent_source_stage": "935a07ac06e8ce402d32b36e991514f5ce6c641a",
+  "platforms": [
+    "Win11 x64"
+  ],
+  "customer_data_included": false,
+  "changed_files": [
+    "frontend/report-preview.js",
+    "installer/PetrolStationApp.iss",
+    "src/petrol_station_app/static/app.js",
+    "src/petrol_station_app/static/index.html",
+    "tests/test_report_editor_refresh_browser.py",
+    "docs/verification/report-editor-refresh-20261102.md",
+    "docs/releases/order-performance-20261102-source.json",
+    "docs/releases/delete-confirm-only-20261102-source.json"
+  ],
+  "files": [
+    {
+      "path": ".gitignore",
+      "sha256": "2311572d258b12037bbae28361f70137b63e44da17522a80d3b6074194ff8dd6"
+    },
+    {
+      "path": "AGENTS.md",
+      "sha256": "caab925688ab9ab360e76d53119810cec6b32e8b484266e950d983cc95a28625"
+    },
+    {
+      "path": "DESIGN.md",
+      "sha256": "19aac07d8cb6a3f2d83f9e48b312c5b4c4868204fea6d543f27f38ed936a97cd"
+    },
+    {
+      "path": "PRD-加油站表单智能整理系统.md",
+      "sha256": "d6a5d44b7019cc6fd25b855a8ab57679861c46e9fdf4dfea7c684bbcbc6ddde1"
+    },
+    {
+      "path": "PRODUCT.md",
+      "sha256": "4a5eda39f0cbf418c207804c720385a9b3ebde13cc73a2694aea6bda0605a7d5"
+    },
+    {
+      "path": "README.md",
+      "sha256": "8ffdc7d7d81096b5f60b23d165c8e9df936064db844684ae8a228fc5fbe26d4d"
+    },
+    {
+      "path": "build_exe.py",
+      "sha256": "2117e49b60e82a6e0e9ffe0e005b8dc45923aa619cef9c4f3beb9abe970f0cde"
+    },
+    {
+      "path": "build_win7_x86.py",
+      "sha256": "961bb7bc44fa38151eaeba2b716d1f3ad45075bdd49df0064476a9899e8cb972"
+    },
+    {
+      "path": "desktop_launcher.py",
+      "sha256": "2cd48fc5c210dd4432e80e9a8cc2cd40187826cd0717afe2cebd3ea94276c448"
+    },
+    {
+      "path": "docs/delivery/Win7安装版说明.txt",
+      "sha256": "65d858df2760c0de4330b504213752adf812f706c72920bc4cd3262fe1de9385"
+    },
+    {
+      "path": "docs/delivery/Windows7使用说明.txt",
+      "sha256": "de37a406627cb67a5a41fba37c7adc248922efc48b53f6b32ba376054db95e8d"
+    },
+    {
+      "path": "docs/delivery/Windows使用说明.txt",
+      "sha256": "f4fc29bc5c166e7f1bcd27611479e69813476e31c2d728a1dbd1a21d091c1764"
+    },
+    {
+      "path": "docs/releases/delete-confirm-only-20261102-source.json",
+      "sha256": "f72e902a5608dd3a071c119349d9fbc53b4d8bd48f44e6d09649282b5cd9d38f"
+    },
+    {
+      "path": "docs/releases/order-performance-20261102-source.json",
+      "sha256": "9560d48c3b70cc57ef1553c5602899ac64def7421364ae473a875da0f4a3ebb7"
+    },
+    {
+      "path": "docs/releases/source-deletion-cleanup-20261102-source.json",
+      "sha256": "3fde196fc28b3ff230ff2bbaf9b5d4f21f869a9f6f7a8161c077281814517975"
+    },
+    {
+      "path": "docs/verification/delete-confirm-only-20261102.md",
+      "sha256": "72c2bc6f8fcfaed576aeb5f1e280c61a39487a6f519af104e97f5b4ead2f54d6"
+    },
+    {
+      "path": "docs/verification/order-performance-20261102.md",
+      "sha256": "469af7d383fb28ce7d153d942f664503b29faafb5aaf3c8ca3312983f15d2b93"
+    },
+    {
+      "path": "docs/verification/report-editor-refresh-20261102.md",
+      "sha256": "36b329a84e3af2c257148b7409ffc8f0ddcce64a4193b2d6e6a7a338a7cd672f"
+    },
+    {
+      "path": "docs/verification/source-deletion-cleanup-20261102.md",
+      "sha256": "0e3c99a156d27e8266a5eeff25d5b931d24675eabd3338df5de866d5fa5bc153"
+    },
+    {
+      "path": "docs/交付验收操作规程.md",
+      "sha256": "3c4bc916a11fe3e7cefc42fd7be3ff610b4d18084a11e3b056bfbbd2639b467b"
+    },
+    {
+      "path": "docs/现行规则与验收基线.md",
+      "sha256": "a4d23e89c8d12a306243e085ba72f6e6a33c57d0d710444a58fa6aca3cfff61e"
+    },
+    {
+      "path": "environment.yml",
+      "sha256": "757a0c3e4d289755afdbec262ad119131353e0e392817d412d29333fc2e7d8be"
+    },
+    {
+      "path": "frontend/analysis-state.js",
+      "sha256": "cb4f0740de005e984dda0e270e73c7d7ae595ad28a54d74f910a2e44a6e02994"
+    },
+    {
+      "path": "frontend/analytics-donut.js",
+      "sha256": "c45cab6ebd1ca029860f0a97afe19c9023cb8dc0e4a5ddcd5e79e062d4857b5c"
+    },
+    {
+      "path": "frontend/analytics-monthly-chart.js",
+      "sha256": "071686452be226c6bee27ce30d9fc7031652ccadd5b8afcfce0bbad79e62c4d0"
+    },
+    {
+      "path": "frontend/analytics-quality-panel.js",
+      "sha256": "4692dca39156c2979145c1270b013f357cbba3561e6645dc928e15141cf4278c"
+    },
+    {
+      "path": "frontend/analytics-rolling-summary.js",
+      "sha256": "a3be782efd3127096ed3a0fd89aa2ffa12f624b07e128b6eaa704bc18a16886d"
+    },
+    {
+      "path": "frontend/analytics-selection-summary.js",
+      "sha256": "6065595b33ea82842c9b0fd44b7efd64a308cc3d3e9d93b51a0a37c7bda30338"
+    },
+    {
+      "path": "frontend/analytics-temporary-observation.js",
+      "sha256": "a91c11cd25c662a1a9dd8321af9861ca7b0ba18ed54972c00daa57602bc44b15"
+    },
+    {
+      "path": "frontend/analytics-today-summary.js",
+      "sha256": "64b40b411e42cc4324fa77e0baa92a4e7dcb6c7809481045f7bf5325b681e487"
+    },
+    {
+      "path": "frontend/analytics-trend-chart.js",
+      "sha256": "4ae6ea710c6d555bed26506f461427b30ccf966ed33d7b80ba4501abf9f56190"
+    },
+    {
+      "path": "frontend/analytics-trend-details.js",
+      "sha256": "b38d78e3aeef842caae0e1f7160dd90179adc51ec9917449ffd087a68aa9bdf9"
+    },
+    {
+      "path": "frontend/analytics-ui.js",
+      "sha256": "4c314ad694ae5fd31c8b7138a0d58be5757c04381a8761a8a815ed0fe7e30520"
+    },
+    {
+      "path": "frontend/api.js",
+      "sha256": "be701755d67bdbd9dd67e4e7327e341befdc370f33807d025493ae617f85ddc6"
+    },
+    {
+      "path": "frontend/app-context.js",
+      "sha256": "2018f6066a5be989acdd2cc3f153099833cbf31a09cfc35132b90316de2bd4c3"
+    },
+    {
+      "path": "frontend/application.js",
+      "sha256": "63f8dd8c4035beeebe115699030bb342cfb8d4b01d2b28fcfc0669d49d40470f"
+    },
+    {
+      "path": "frontend/completed-report-list.js",
+      "sha256": "b7ad0552cbc022faf0b0a7147250b9425d3d155d4f32e532e97be2e8028255ba"
+    },
+    {
+      "path": "frontend/completed-summary.js",
+      "sha256": "1e373bebef7a698d62e5c6ff19c1d575666bf3f238bfc15bbe742eccea2d7441"
+    },
+    {
+      "path": "frontend/component-host.js",
+      "sha256": "421691bd8217aeefde9bf5eacf8087b3c8547987b7c3444ea08b991abb7881c1"
+    },
+    {
+      "path": "frontend/controllers/analysis.js",
+      "sha256": "655de421eacfd8f6259ac75aeb66c2b7af9e0ef8e675ffc1e6b82945aeb3722b"
+    },
+    {
+      "path": "frontend/controllers/history.js",
+      "sha256": "a6523b780760e66ccfdcfa222241371b1d9c5ba8503ff34c62e4371f6de2d2fe"
+    },
+    {
+      "path": "frontend/controllers/imports.js",
+      "sha256": "21643835a2354865dc4f7030a3e87b1d057fbdd96b42750ef7cfd090ce474dfe"
+    },
+    {
+      "path": "frontend/controllers/settings.js",
+      "sha256": "0af1cc96ee1518dddcd697a1174d72dce54a99811e165daa028cdb2c8b876285"
+    },
+    {
+      "path": "frontend/controllers/shell.js",
+      "sha256": "b3a0c0fa68985226802c2eb91e9cbd67495b25d12dcb0938db04ef86af835243"
+    },
+    {
+      "path": "frontend/controllers/today.js",
+      "sha256": "4044067f5d432d23c25f443f4da39d3fb290bca707a18f4109ca900ab3a60681"
+    },
+    {
+      "path": "frontend/customer-detail-data.js",
+      "sha256": "74523c56f6d269c7cba9389a16c68561a18444317e0a0ffbe976ba90bc2eb732"
+    },
+    {
+      "path": "frontend/customer-detail.js",
+      "sha256": "84a3010f49e226c346c737160805e05f5797494307522d669768fde9109a7dc8"
+    },
+    {
+      "path": "frontend/customer-followup-history.js",
+      "sha256": "7e9250f9099cad98737beeb2bd2d9c5d4a1e323a25ebea982bc43ea581ef9580"
+    },
+    {
+      "path": "frontend/customer-followup-summary.js",
+      "sha256": "bd9d617b5f1bb96053810e4370a096c14df97c212387fa49f0a2177f7ba2c2cf"
+    },
+    {
+      "path": "frontend/customer-identity-review.js",
+      "sha256": "9a259d28bbdd1876525388e6cfeda64eefd3047374a6e2f31f7c93134358ba3a"
+    },
+    {
+      "path": "frontend/customer-lookup-results.js",
+      "sha256": "40e3d53cd2c3f201a91a0f0447be4e2f278f8c4dbcf993b78124aaf0e7606e9f"
+    },
+    {
+      "path": "frontend/customer-operations-header.js",
+      "sha256": "624769f0afecbd1a13a630925da4a6cf7f74aa6b60d98ef0c1e3ba54c88d2655"
+    },
+    {
+      "path": "frontend/customer-profile.js",
+      "sha256": "c7a05c36d58d883a5b54b161dd33a390b0ec2f2e9096de3931f2800ef618689b"
+    },
+    {
+      "path": "frontend/customer-recommendation.js",
+      "sha256": "c47466b6b7d36fb8cd32dd43e6c73cdb12c81c23c09f06c97d9962fe060583e4"
+    },
+    {
+      "path": "frontend/customer-rfm.js",
+      "sha256": "5979cb0ff85cba53b5f98b33026ba0ddb9257d99a9f7edd3eb64702273ac3da0"
+    },
+    {
+      "path": "frontend/customer-trend.js",
+      "sha256": "f72bba17097d640565082274c657bb996099e6f75ec0faf20f883395bd38f28b"
+    },
+    {
+      "path": "frontend/customer-workbench.js",
+      "sha256": "8e64b43838d54d2122e0e7ca437285e1e2e4b1184480396b1d82e0c79b5d73ec"
+    },
+    {
+      "path": "frontend/daily-prices-editor.js",
+      "sha256": "7627cd6bc1bf3612515d144234fe2f428d5712835e96418e4faedcca38ce4140"
+    },
+    {
+      "path": "frontend/daily-returns-editor.js",
+      "sha256": "21e77e40945a051b59854853b655493c779a5b8558bd7d7f0af6537bfe8eb5cc"
+    },
+    {
+      "path": "frontend/decision-dialog.js",
+      "sha256": "f6bb4eeb07ad339500b4ec6c41558edaeb93d5e7cc93fdbc2b15faf1955e5115"
+    },
+    {
+      "path": "frontend/desktop-session.js",
+      "sha256": "bc09dc5e4e93f61627cc002193fd3c6b1ffb7963546af0a981f3399e3636b0a6"
+    },
+    {
+      "path": "frontend/financial-fact-editor.js",
+      "sha256": "8fc7c7daee0a3e19628eb81311ae704f8a641bb746e0b567063f8d19a37285ee"
+    },
+    {
+      "path": "frontend/financial-maintenance.js",
+      "sha256": "f5015cabec1e26f7c303c95d0010d3018d70ebe4d4b83c783e786d9241495a27"
+    },
+    {
+      "path": "frontend/global-navigation.js",
+      "sha256": "c630e621c078b77a5ff58381065ede573827aa2fbd877745980175a858fc9efd"
+    },
+    {
+      "path": "frontend/help-page.js",
+      "sha256": "986f13579de72bea4c55361f7e5901b5f325b21b9aba7d5212ca9b23290f7d75"
+    },
+    {
+      "path": "frontend/historical-import-details.js",
+      "sha256": "517eff7870066acb3a9a1e1c77e526744ba5cd07974aa62262c91e11fbfdaaa4"
+    },
+    {
+      "path": "frontend/history-attention.js",
+      "sha256": "b2c2ae500292956dcb9b429dd65f87e19159d78945a155b74d730f60c937fa18"
+    },
+    {
+      "path": "frontend/history-page.js",
+      "sha256": "cf61f24209c33ebb3024a8b8a82ed536185a058233b0ff1f04bddea2da77db1b"
+    },
+    {
+      "path": "frontend/history-protection.js",
+      "sha256": "f55c90c5c66ecf531f686db1b021c16b2ec8c01b726d9d48ab839c5bc9696c82"
+    },
+    {
+      "path": "frontend/history-reports.js",
+      "sha256": "c7276a1544b643274213b00804ae4a001fc0fbe77c3b2aa644183a1f5088dc8d"
+    },
+    {
+      "path": "frontend/history-results.js",
+      "sha256": "97669daf60c7dd5aec7533fb49e60a20b57d919ba616f20a01b5a07d333397d0"
+    },
+    {
+      "path": "frontend/history-sources.js",
+      "sha256": "69f94362006f121e77bf5a304210230b84ca2d6ebc686eb62f24be140ea1ad7c"
+    },
+    {
+      "path": "frontend/history-state.js",
+      "sha256": "dc32469a7dff56c036a85454ef23377403cbbf45d6a6073d34145add536802b8"
+    },
+    {
+      "path": "frontend/imports-state.js",
+      "sha256": "f42f0688af6de9bb9c69ec871a71525ed017ac9a1787b8f116f002df315b38ce"
+    },
+    {
+      "path": "frontend/main.js",
+      "sha256": "5e454a328d33af688dda416851e837d95487537a854923fe9bd36bfe8f1063e9"
+    },
+    {
+      "path": "frontend/navigation.js",
+      "sha256": "becdaeaf4de2508c49d3be7263f3f582f64253b7080295cc05ce708775bda9ae"
+    },
+    {
+      "path": "frontend/notifications.js",
+      "sha256": "d8e79f663258487a57df01621f2da1400bbbe90fa1d7d17572556237c30b6740"
+    },
+    {
+      "path": "frontend/operation-log.js",
+      "sha256": "4dfc15efdbe8da0a673eea7877280374db1fa0d3de9664078740dcc87f789e55"
+    },
+    {
+      "path": "frontend/operational-analysis.js",
+      "sha256": "0b53c57062f4dfdbde8a597e2bac05f75c4511bfd429b7db34c3cacb1489d582"
+    },
+    {
+      "path": "frontend/package.json",
+      "sha256": "1239d4d885dcad42201a27ed9324f8f0f760b78700d8db9ced39a511cffe7eae"
+    },
+    {
+      "path": "frontend/page-entry.js",
+      "sha256": "2c49852c9a0a454930bd4c71b47ec6bc83ea657a518565174025de34816882d0"
+    },
+    {
+      "path": "frontend/pages/analytics.html",
+      "sha256": "5eefb6469528131ac306d2e29f73cdd97f62d48f309ff5be970e416da1acfcd5"
+    },
+    {
+      "path": "frontend/pages/analytics.js",
+      "sha256": "129ae320faf4b3ef9e76e83de1319877dc3e84d5f56321b1445a30911943c222"
+    },
+    {
+      "path": "frontend/pages/customer-analysis.html",
+      "sha256": "43a568488be82ed19fe550dcdee6b58bf8b96e617321e6bc765407acc1a7ddca"
+    },
+    {
+      "path": "frontend/pages/customer-analysis.js",
+      "sha256": "9267e1362d2d85390892d5a1cbab485702599d6d7c712b321fb96f72d6fc789a"
+    },
+    {
+      "path": "frontend/pages/help.html",
+      "sha256": "9c25b77ba319be590eb2102ca8c30541eb4a744d51f33a46f0707526622ab9c1"
+    },
+    {
+      "path": "frontend/pages/help.js",
+      "sha256": "991769d61a35f165874ae1a22a04582f5e9ea40355e3a71a2b68ee52e477c971"
+    },
+    {
+      "path": "frontend/pages/history.html",
+      "sha256": "5a016a1d22f6974765dd3b4b732deaf19202a8e05774712312494461cb34f340"
+    },
+    {
+      "path": "frontend/pages/history.js",
+      "sha256": "7a06a6576f70afe6e1d2422bf68d5988358aff58fd43d4d4b607621c6867715b"
+    },
+    {
+      "path": "frontend/pages/report-preview.html",
+      "sha256": "35758ef59cc0f9f00a830e1824057590e7644ca9577111a7b94e76253c430df8"
+    },
+    {
+      "path": "frontend/pages/report-preview.js",
+      "sha256": "4f3e0689f5822c4dae913f6262c6c5b8d9158c37a47480a2b3154329769ef740"
+    },
+    {
+      "path": "frontend/pages/settings.html",
+      "sha256": "047fcb898084a0f8e63078d96e6bc95e9abf9b7bbd8928a0585f21b071dd076e"
+    },
+    {
+      "path": "frontend/pages/settings.js",
+      "sha256": "0ba659805ae268a41b68f2ff240bf6b2e143d37c988313b0ead9fcd5a4d033ae"
+    },
+    {
+      "path": "frontend/pages/today.html",
+      "sha256": "4bd892620f59583d53bbf4b1e6e226f8636dbe07d30f06fcd3d051decb12820c"
+    },
+    {
+      "path": "frontend/pages/today.js",
+      "sha256": "53405a1353c43162a9d3772d961980cbb50692ef55e49a39caaec2a4cbd9c441"
+    },
+    {
+      "path": "frontend/preview-boundary.js",
+      "sha256": "c946794bda8a70cc8386c4aa1f774cc80e05715e451dda89c069816a663e1f10"
+    },
+    {
+      "path": "frontend/reconciliation-list.js",
+      "sha256": "cc0e0f437b569ceacac3d05d813939e120cc240627d9ba25f7f4e040d1cdfa45"
+    },
+    {
+      "path": "frontend/report-cell-input.js",
+      "sha256": "449ff972776e29b5eaed8ee0b3434f80ac0b8e20e9a68c55e248c560a51ca991"
+    },
+    {
+      "path": "frontend/report-fact-entry.js",
+      "sha256": "5c6ab76e2636fb22a403954083f842d5a839b038ae9ccf67d865d4e8c3a3dd7d"
+    },
+    {
+      "path": "frontend/report-net-alignment.js",
+      "sha256": "90d7768070a102d6abd2ca0b64bf669968a42ccd9b89a2f3c0c025d381aed2c7"
+    },
+    {
+      "path": "frontend/report-number.js",
+      "sha256": "43105da97f5d717146778ea8fd3a862ace89c17cb6c398074fcbf7fd937ca5b3"
+    },
+    {
+      "path": "frontend/report-preview.js",
+      "sha256": "0e2eb2ca8d52aa536a8e95a6aa3a2187f2b0c503e5095a5a80ba2e8e6a778564"
+    },
+    {
+      "path": "frontend/report-sheet.js",
+      "sha256": "40c804d4dcd830a73bcf1e40f894f51ef5569e30521452f664779edcece42958"
+    },
+    {
+      "path": "frontend/settings-basic-form.js",
+      "sha256": "166f24bcb3ad7916f99cb3af3e8cb0440106fd2a2db07cf89efadc17217c0203"
+    },
+    {
+      "path": "frontend/settings-map-rows.js",
+      "sha256": "bf8a49f8bb4e8e5c7adf87ae87268970b777caa55642c638628635c8bf829f52"
+    },
+    {
+      "path": "frontend/settings-state.js",
+      "sha256": "e6bd0251dee84a61fb2f719c78cdff955639d2e6f62dbd9642cee2b708b0b2bc"
+    },
+    {
+      "path": "frontend/shell.html",
+      "sha256": "907d5ce5ab35b3694c7ff8ab1c47698c512a9cf5f84cef7fa699f9df575f1f05"
+    },
+    {
+      "path": "frontend/shift-report-panel.js",
+      "sha256": "7d725321c7577edbce4a6d8866b849c945b64a0f74c09085a85d5184de3581b5"
+    },
+    {
+      "path": "frontend/smart-import-preview-list.js",
+      "sha256": "729036f5d761294cdae3761128383297829545b32b9d730e2f3c84467d0a8f73"
+    },
+    {
+      "path": "frontend/smart-import-results.js",
+      "sha256": "96be3f0fabb4c5f8060204dcfe3dd8a5c655441fec7d68859f3e7ed6f40d09b8"
+    },
+    {
+      "path": "frontend/station-management-list.js",
+      "sha256": "0aac32f2f03b57334cdf447e554a798517d6cbff75d43c3f1de1df38c633281d"
+    },
+    {
+      "path": "frontend/supplement-editor.js",
+      "sha256": "96f357c8ca74462f140b657f2575faed1077619186a91880ebcf46cee9149a1a"
+    },
+    {
+      "path": "frontend/today-state.js",
+      "sha256": "ed91393bc73c5ab1bba91641fe15d96e6cce619b8995086d0e85ae34eed7bd98"
+    },
+    {
+      "path": "frontend/today-workflow-progress.js",
+      "sha256": "88c079038efc7eea419fe44416d5f2b96b5ab60138c71aa7134504397c31beae"
+    },
+    {
+      "path": "frontend/today-workflow-task.js",
+      "sha256": "53ba84ab59e04b13356b4bb1e118bbe3711540c8aa74c26d129f50849e56916b"
+    },
+    {
+      "path": "frontend/ui-actions.js",
+      "sha256": "461e47f8ca587a1ae761da74849f7fed9e2e316e8d8629835c27ef00d17e0412"
+    },
+    {
+      "path": "frontend/workflow-state.js",
+      "sha256": "8b34b6984badcce4d315f3da899468d41dbed678fa01f49222178ea554efa88d"
+    },
+    {
+      "path": "installer/PetrolStationApp-Win7.iss",
+      "sha256": "0489ab6e330d887731382e0e8b04a9685d704974e05b8fc424109352bf4c3774"
+    },
+    {
+      "path": "installer/PetrolStationApp.iss",
+      "sha256": "cda7e300a3b4a83871d2ec530d0afc6a34b277d0f0f8a49da7ac6dde10ae84ee"
+    },
+    {
+      "path": "package-lock.json",
+      "sha256": "8a60a5b7cbbd77bb229a46b1b41abe7b6b4c85bb34a6cf3cab6901a74640ac40"
+    },
+    {
+      "path": "package.json",
+      "sha256": "e267321b081d91f8f569e2b3530c7bde27fd11abd8de20fb04fced28d2f115d3"
+    },
+    {
+      "path": "pytest.ini",
+      "sha256": "7b6946d1d522e29c20bb0c39d1d1db90aaebe92eaccf541369fe8f2ff584dd1e"
+    },
+    {
+      "path": "requirements-win7-x86.txt",
+      "sha256": "08ba24d9dc47e5118962bbe8562d0bc0e9d835ea785786c8f53f86316c69c5ef"
+    },
+    {
+      "path": "requirements.txt",
+      "sha256": "02cda5ee4f7359ee3597130a86537a0b0867dd38c05f41222314c81150d9d2f6"
+    },
+    {
+      "path": "run_server.py",
+      "sha256": "36ef33d22e38064941a3b786a8e402653633941dc90a0b10db50b488e750d740"
+    },
+    {
+      "path": "scripts/stamp-static-assets.mjs",
+      "sha256": "79a92ddc597c9d81c75d940a44853a631ed6fde1997d61079d8edd633fbeb859"
+    },
+    {
+      "path": "scripts/strip-trailing-whitespace.mjs",
+      "sha256": "f780e952949d80e89eb7d046355d0406a390e52572143d8c78d4f2c34e45056e"
+    },
+    {
+      "path": "src/petrol_station_app/__init__.py",
+      "sha256": "7d13e95dbae86f9853bb83c4aee3245b5d02d07fb9ff7a3b04dad0a1b98b21fd"
+    },
+    {
+      "path": "src/petrol_station_app/analysis_configuration_repository.py",
+      "sha256": "66944f46aa888190f1399527334142b07a4ec99a26d2579499fcc70c21aab2db"
+    },
+    {
+      "path": "src/petrol_station_app/analysis_configuration_service.py",
+      "sha256": "0bd01f88c6cd06b86374004a6cfb3b4d9fab525212668088b4f89fbd8e49a534"
+    },
+    {
+      "path": "src/petrol_station_app/analytics.py",
+      "sha256": "a55f60bf5b47882f6b5ea463e0c500f352ba0af4388805f57bdcbbd909473913"
+    },
+    {
+      "path": "src/petrol_station_app/analytics_cache.py",
+      "sha256": "b86aa7cfb91badc6d84c5781053c395c312e39865dbc5ae04fb5314dbc484c53"
+    },
+    {
+      "path": "src/petrol_station_app/analytics_query_service.py",
+      "sha256": "70cc78b0af58134f7b0bc98630ea77e5fae753fbf4d63e070a6665f509a6c5f3"
+    },
+    {
+      "path": "src/petrol_station_app/app.py",
+      "sha256": "97ec37dcd122f09ca580cde6c049b9a133f832c6915771a76fbbd8a152313f68"
+    },
+    {
+      "path": "src/petrol_station_app/backup_service.py",
+      "sha256": "a9ee3d443a3db406fdff39bc6db26fcd420db237c74f0f24b5397f3f40bd9746"
+    },
+    {
+      "path": "src/petrol_station_app/build_info.py",
+      "sha256": "7934a3caca8498cd5edbf17796b652019b68f720cd2808966add87dde2891524"
+    },
+    {
+      "path": "src/petrol_station_app/business_date_policy.py",
+      "sha256": "84b1628cb34254b03b3e4f980e1884c9e03ffdcc507ad64893ab029d95162942"
+    },
+    {
+      "path": "src/petrol_station_app/business_day_application_service.py",
+      "sha256": "6eb16180fc6703756afc9649ecdd04c005f9f11297e2c4f0a642fe39142a0777"
+    },
+    {
+      "path": "src/petrol_station_app/business_day_query_service.py",
+      "sha256": "b0189dab1ad0f56e988a55215929605c80c8a77f9b794bb0844477a8f2f3e694"
+    },
+    {
+      "path": "src/petrol_station_app/business_day_repository.py",
+      "sha256": "686adca1cbb520b979d022011f2f97ffb0abed3644b18bde1af791e5e27de051"
+    },
+    {
+      "path": "src/petrol_station_app/business_day_workflow_service.py",
+      "sha256": "1b71cdb55e57241be8babd3e188f97da6549351e0c9513d6b0ab1fc33e709213"
+    },
+    {
+      "path": "src/petrol_station_app/business_days.py",
+      "sha256": "620c5b29f04b94238b07728fcfdd14e1758f074e455e44f642cf501b5b95b3fa"
+    },
+    {
+      "path": "src/petrol_station_app/confirmed_report_history.py",
+      "sha256": "534ac486e07f502d6546a1fc8c539724931b4b622da783a95bca4f1e493903b3"
+    },
+    {
+      "path": "src/petrol_station_app/confirmed_report_models.py",
+      "sha256": "1f908f683bb51cd2753c513bc2bebf93158d61cde89e931ee931a72a27a4ad01"
+    },
+    {
+      "path": "src/petrol_station_app/customer_application_service.py",
+      "sha256": "35e0b86d3390cbc9bcc9a88773ce56e9a8b1192f991799ca6e994f54e9434ccc"
+    },
+    {
+      "path": "src/petrol_station_app/customer_followup_service.py",
+      "sha256": "82c139571bb04599d779add3db56775ab2fb7feea121536d257a231bea867bea"
+    },
+    {
+      "path": "src/petrol_station_app/customer_identity_repository.py",
+      "sha256": "afb07b3d75c02e929f9a3be6868aad641956703664dbfab3033affadc48c094c"
+    },
+    {
+      "path": "src/petrol_station_app/customer_identity_service.py",
+      "sha256": "7d5931a5893224800f4e4a97c5ddb0c9651f4f0bdf874f7ed91b93d6876b0d0f"
+    },
+    {
+      "path": "src/petrol_station_app/customer_intelligence.py",
+      "sha256": "5864db918929114cc793ad3df1b3677e1345aa66d6e2fa5dd0ab691684874f0c"
+    },
+    {
+      "path": "src/petrol_station_app/customer_metrics_service.py",
+      "sha256": "496db3342ae9ba65c0e3513f90d1e5caeb77c910e55fac8b6e4a07283fd21034"
+    },
+    {
+      "path": "src/petrol_station_app/customer_report_export.py",
+      "sha256": "11473c4e521b4696338c78ded9adcb4b297120444416531b49a15990444bb38f"
+    },
+    {
+      "path": "src/petrol_station_app/daily_price_service.py",
+      "sha256": "7ffa888b7a07bf9c80c35570e7844ce0257880bbdaf7606672c1767dec5d753f"
+    },
+    {
+      "path": "src/petrol_station_app/daily_prices.py",
+      "sha256": "272e658e42c93084faec4b2d65fd62f75e256ed2bd7ba307d75cafee26a191fe"
+    },
+    {
+      "path": "src/petrol_station_app/daily_return_service.py",
+      "sha256": "cc0d869b66649f8a7598989963b3cd93f6cc71e93a7895c377237ab4313f480c"
+    },
+    {
+      "path": "src/petrol_station_app/daily_returns.py",
+      "sha256": "1be3298c5c871ac03abdb65b077bc3eda8545e01c04f38eb49a35f6cf40af74c"
+    },
+    {
+      "path": "src/petrol_station_app/database.py",
+      "sha256": "534cbdd703262b71023751493e969cbf0aea0d210aa9f1d2230c105a0227ad7b"
+    },
+    {
+      "path": "src/petrol_station_app/database_schema.py",
+      "sha256": "19de11497f4e79414ad89effa5019877cedfbb60de69d56f931b78904c238fc9"
+    },
+    {
+      "path": "src/petrol_station_app/desktop_instance.py",
+      "sha256": "4a790881c3c270f6b73ceaca2164f56753da9356c7078e494cf4232849186d85"
+    },
+    {
+      "path": "src/petrol_station_app/desktop_session.py",
+      "sha256": "507662759f1061516b95baa2420d3bcdc50b33e1cc4fee5c4e0616912c3194fd"
+    },
+    {
+      "path": "src/petrol_station_app/diagnostics.py",
+      "sha256": "57b112a3b6c97b1a159b5d8c16c45c14ab15d51405b4127ce014a39aec7f90fc"
+    },
+    {
+      "path": "src/petrol_station_app/discount_evidence.py",
+      "sha256": "b66dd80ab5e79c77d940dfd37ea3a1c6143f819adfd4ede38664dad08a69be6a"
+    },
+    {
+      "path": "src/petrol_station_app/excel_renderer.py",
+      "sha256": "bbab8b9af2ad306c86004accecfa36f49f6f62604f0ae05070cfa5e255537816"
+    },
+    {
+      "path": "src/petrol_station_app/file_identity.py",
+      "sha256": "6e00937f3dbb0d1378743dae5e9ba800b49a87e24df4957f667604399c04322c"
+    },
+    {
+      "path": "src/petrol_station_app/file_utils.py",
+      "sha256": "680e6b4a80f95e6d9cf4641e4026304c9f24071c055de997657f68722e741fc6"
+    },
+    {
+      "path": "src/petrol_station_app/financial_analytics_service.py",
+      "sha256": "9fb4223e9975f6911c5c5de00ed9425058a9b96cebbb1655c37fe7b957ac9d61"
+    },
+    {
+      "path": "src/petrol_station_app/financial_display.py",
+      "sha256": "cc4c788936269b30aa8c5c3ea27a8ec76f779fcb92a58ac86a6d1441980a0846"
+    },
+    {
+      "path": "src/petrol_station_app/financial_fact_repository.py",
+      "sha256": "a6561660bbd0e2d8c007d9a8336882683b38eb4f09cfb65bfc22c111367eb7cc"
+    },
+    {
+      "path": "src/petrol_station_app/financial_fact_service.py",
+      "sha256": "84a8e956bd54b75d683906c13d42d25cd150dfef57e4fa04e6893b51bc8a6eaf"
+    },
+    {
+      "path": "src/petrol_station_app/financial_rules.py",
+      "sha256": "3dd1481eaf522ec0b74ca5c3a20142c246e64bf42fc6b86a72fd93bbffc42b0a"
+    },
+    {
+      "path": "src/petrol_station_app/financial_snapshot_model.py",
+      "sha256": "fe139a4198baf69da4d5a52d586c2316855c9513c51b6af26f3c3228ddf0b895"
+    },
+    {
+      "path": "src/petrol_station_app/handover_layout.py",
+      "sha256": "8617c4e7e59dfd28d167634f99a45df0c22e183ba621c2aafdb6997b4ab81503"
+    },
+    {
+      "path": "src/petrol_station_app/handover_review.py",
+      "sha256": "ebf52c260f507b1ced26a7fdbfbb0389df84a2db66e92fd63a6c7dfe0574de28"
+    },
+    {
+      "path": "src/petrol_station_app/handover_template.py",
+      "sha256": "20a68d0bd724c2bbf4f8b000baa0d05456ae1decb40dc9774035c05de894b129"
+    },
+    {
+      "path": "src/petrol_station_app/history_protection_repository.py",
+      "sha256": "06a6bf3ae2314d5d7bcdade3c2c19a02de6b979d7a9c34779ea7d64474b5d3f5"
+    },
+    {
+      "path": "src/petrol_station_app/history_protection_service.py",
+      "sha256": "a2aa2e21c8a84dcca258d0a117a16ff6949752ffbbc0a9b6f580be9c90b41712"
+    },
+    {
+      "path": "src/petrol_station_app/import_mutation_service.py",
+      "sha256": "909cccb917321a8c7d02fee519eb05b08d3d8dddc00cda252b14c51a4d6efdb3"
+    },
+    {
+      "path": "src/petrol_station_app/import_revision_repository.py",
+      "sha256": "980e8872b7881b72ce33bdf844143870f4bcf8b67abf33beee7ea36868a977be"
+    },
+    {
+      "path": "src/petrol_station_app/manual_supplement_query_service.py",
+      "sha256": "95c76b2e7715fda6fc8882c45f2345df7d5836e2c40ae7d5849da8b0c7381377"
+    },
+    {
+      "path": "src/petrol_station_app/manual_supplement_service.py",
+      "sha256": "fcb8345dc57c13c0a576369756fa02907d19ff4ab5f947a14a77a95680236567"
+    },
+    {
+      "path": "src/petrol_station_app/migrations.py",
+      "sha256": "e07726e5e5c33eb9d0877d96a177fcf92060c46e047d8fa96d104e7ad4a29874"
+    },
+    {
+      "path": "src/petrol_station_app/models.py",
+      "sha256": "b2a7edf371b96a9214ab61ffbe041bfa2466ea9b75ab2b8e0c90b66a3004aa29"
+    },
+    {
+      "path": "src/petrol_station_app/operation_log_repository.py",
+      "sha256": "32ec67169896b66c106f568ed29b1b30e815160aca6dc8fda0e7a2bb7c5aec2a"
+    },
+    {
+      "path": "src/petrol_station_app/operational_analysis_service.py",
+      "sha256": "4b6861a83bd8442c30f067db1039625caeb791d07d839da6b007fde030e8d39b"
+    },
+    {
+      "path": "src/petrol_station_app/order_import_application_service.py",
+      "sha256": "b34732cbfc3ae069056316c5be909af62a431d3774c2fd6aab2929269316de19"
+    },
+    {
+      "path": "src/petrol_station_app/order_import_query_service.py",
+      "sha256": "126d7ab9badff6ac9ab237229ac815fccd1b152fc5972133ca99fe2d6c75cd90"
+    },
+    {
+      "path": "src/petrol_station_app/order_import_workflow_service.py",
+      "sha256": "661d835658fd06eeb0388b7ee0881929ece08595eca871f13c329e1c22bf80bb"
+    },
+    {
+      "path": "src/petrol_station_app/order_record_query_service.py",
+      "sha256": "a9a36d8c1a338d06141e7ccb3f5bf23d4e1eae0834e74ac2fd3f1f1679fc5534"
+    },
+    {
+      "path": "src/petrol_station_app/order_status.py",
+      "sha256": "5df5a4261bbcb0085d7c0b8d376ca2083198180816d9c53e22b2ac43cf14d3ad"
+    },
+    {
+      "path": "src/petrol_station_app/parser.py",
+      "sha256": "26d3c55dd21d438f0321ac16b8ba3d03d388fe35bbf1c1282effd339f4088459"
+    },
+    {
+      "path": "src/petrol_station_app/paths.py",
+      "sha256": "e5397de1c3e8732f1ca09c12cd4cb5911d80fc7f234d3a47a3af3a0cca9ffcf8"
+    },
+    {
+      "path": "src/petrol_station_app/payment_layout.py",
+      "sha256": "f2b4150cc00ec077eb1d804a9b16964e693e935917f19c7411b99b301fa784ff"
+    },
+    {
+      "path": "src/petrol_station_app/payment_template.py",
+      "sha256": "3a7100b99a9a0d504b9183c270abe7036acd60eb811435bd9fbb4db9fcad7f3b"
+    },
+    {
+      "path": "src/petrol_station_app/printable_report_sheets.py",
+      "sha256": "78564b602b4c76571bb7861c8db646bed38b9349b566d7139941de8923122329"
+    },
+    {
+      "path": "src/petrol_station_app/reconciliation.py",
+      "sha256": "6a063170b019f2bd56756f77be1287cc79f2030893c50b4720f648dba1141521"
+    },
+    {
+      "path": "src/petrol_station_app/reference_import_service.py",
+      "sha256": "5f9d7362c2dce9701977bb684195584c37ec75909bec688a35b2e34439b719d4"
+    },
+    {
+      "path": "src/petrol_station_app/references.py",
+      "sha256": "8cbc85edc5f07b79c95bff49b6a3c43080afd64c708691d46acb7dbe55b970d3"
+    },
+    {
+      "path": "src/petrol_station_app/refund_import_repository.py",
+      "sha256": "17e965f3c92d27ef092865ca53f9bc1c5bcc2525abf7cd8e0ccbd288cfbc95a6"
+    },
+    {
+      "path": "src/petrol_station_app/refund_import_service.py",
+      "sha256": "a834c2be4875d3474b7ec0e00e7c7fdcb4b10931dce76888178ad0bb9ad41abf"
+    },
+    {
+      "path": "src/petrol_station_app/report_application_service.py",
+      "sha256": "6322b38019d65bf00553bde3689aeafa9dfdc6ab685bbc1a89418d4ca47b2aa9"
+    },
+    {
+      "path": "src/petrol_station_app/report_batch_query_service.py",
+      "sha256": "de6d0b690f00f1f262d8210e7cb9669edfb93cb7b1e494bc203535af8b546ae1"
+    },
+    {
+      "path": "src/petrol_station_app/report_batch_repository.py",
+      "sha256": "428a38d022933c2eb1f0e13df7af9277cf7c030bdbb01eeb717062a537b350c8"
+    },
+    {
+      "path": "src/petrol_station_app/report_batch_workflow_service.py",
+      "sha256": "5cdce7095a4f7d656839e84cd43658192b87d6247f966dab4062daabd45e8031"
+    },
+    {
+      "path": "src/petrol_station_app/report_calculations.py",
+      "sha256": "e6407ccedcee52bbf40beba92d96840e4cc0ae833d248a143be901aa5a29a820"
+    },
+    {
+      "path": "src/petrol_station_app/report_cell_semantics.py",
+      "sha256": "118858d4d23fe57b8261de76622096569a872b46c6255b50acb781eabab44e9f"
+    },
+    {
+      "path": "src/petrol_station_app/report_consistency_review.py",
+      "sha256": "a53ce1d94129f46be34d41e8e4a1989cada17654b0c1fae472479c122e4a21ca"
+    },
+    {
+      "path": "src/petrol_station_app/report_edit_origins.py",
+      "sha256": "24091a82713167f6435eaa2f6498561bb13299c7e194cc5e4f7cb071da9ee75b"
+    },
+    {
+      "path": "src/petrol_station_app/report_fact_cells.py",
+      "sha256": "fbea1d54fd64116a4f29dd3b38b3ed377d18a4751c29d61691ad322dbbfab470"
+    },
+    {
+      "path": "src/petrol_station_app/report_import_reference.py",
+      "sha256": "151590590e592ebaed445790e4f96c46846f85a3e4bbf82af2559bde663d89f6"
+    },
+    {
+      "path": "src/petrol_station_app/report_models.py",
+      "sha256": "4117685a45cb05a1e02f1c7fc381026db2e2ff1b63178d71b050748f83630d3c"
+    },
+    {
+      "path": "src/petrol_station_app/report_origin_document.py",
+      "sha256": "e0c7348a71c7d2c2151a7965806b97453ed6bf132961f78eef23301085c98141"
+    },
+    {
+      "path": "src/petrol_station_app/report_payment_presentation.py",
+      "sha256": "13d42bda1d43b2c7c1c813efb81a828e61ea48eac4d2152da853464e5f8b9cbf"
+    },
+    {
+      "path": "src/petrol_station_app/report_preview_edits.py",
+      "sha256": "9f29e1479ccbe7e90d645eb3da2ce5c2d42d75474b403efd15cdfc205587a673"
+    },
+    {
+      "path": "src/petrol_station_app/report_refund_editor.py",
+      "sha256": "f56193727b430d3739ae41f6ce2f0b80dd97624897ac9525ca5eec762afbef5f"
+    },
+    {
+      "path": "src/petrol_station_app/report_row_links.py",
+      "sha256": "01849b157562a187d024609b00dc35dd8da84fa697f741e51aa23e64fbdec676"
+    },
+    {
+      "path": "src/petrol_station_app/report_service.py",
+      "sha256": "51c61fb2f8197526a79d277c428aee6e33f88181621469c22bebf5aa8adcdcf2"
+    },
+    {
+      "path": "src/petrol_station_app/report_sheet_consistency.py",
+      "sha256": "8294ad9af1cdc84152322a1ce9b5c133569f10e7cf1e37bdf6eea28c35179e7f"
+    },
+    {
+      "path": "src/petrol_station_app/reports.py",
+      "sha256": "2bb6555646d337899d8f4f7cedbe5352b64520470efde2a14b7c03b3644bd684"
+    },
+    {
+      "path": "src/petrol_station_app/revision_service.py",
+      "sha256": "31937493e379eaa0eeab758048e1968e56dba8fd6ef091c7aed76643670238a6"
+    },
+    {
+      "path": "src/petrol_station_app/routers/__init__.py",
+      "sha256": "ef84671f6fd16ae2f54702bf1fcba380a231e497d797663d86d8e154891093e9"
+    },
+    {
+      "path": "src/petrol_station_app/routers/analytics.py",
+      "sha256": "f012cddf851da16d377b23f3820bb8e31be112c686f1142a5dc39d2272f23479"
+    },
+    {
+      "path": "src/petrol_station_app/routers/business_days.py",
+      "sha256": "d71a38930480b58d4e19d5fd0c2738d6eb9aa20e7e1645bccb933a8b6e7e8268"
+    },
+    {
+      "path": "src/petrol_station_app/routers/context.py",
+      "sha256": "da792b7eb13fa94cc95a78444c8c880c88b4e62f0beb8dd827296abed1a9f571"
+    },
+    {
+      "path": "src/petrol_station_app/routers/customers.py",
+      "sha256": "14f674a2229d2c4d02cc1234351beba67f519e057d273f038515e34237ea646a"
+    },
+    {
+      "path": "src/petrol_station_app/routers/imports.py",
+      "sha256": "f85913e5074e6b398bbb4fec36bc9560038a5f66bae262e1f6ca99bf57ba949a"
+    },
+    {
+      "path": "src/petrol_station_app/routers/refund_evidence.py",
+      "sha256": "fd948a06d47243ce4317467b09c8c54f3f95e4f1007d41b7e82dac53efaecb01"
+    },
+    {
+      "path": "src/petrol_station_app/routers/reports.py",
+      "sha256": "e1447329b37e01adbc3ced4b3e98a19550b3169ed0d6845f54825f2f35fef5d1"
+    },
+    {
+      "path": "src/petrol_station_app/routers/system.py",
+      "sha256": "815c5cf77a6a1b3f60006618f7065ed7a550514dc55d5193b6686caa45d19801"
+    },
+    {
+      "path": "src/petrol_station_app/sales_channel_bindings.py",
+      "sha256": "67a423b09383b4dbde308df58da06950f0d67e408accbdf32965ff5ebba5efb9"
+    },
+    {
+      "path": "src/petrol_station_app/sales_quick_sheet.py",
+      "sha256": "d902cf83581182da65425c2aa6d4bcdb0e56dc31f49b563c9992160b1193f885"
+    },
+    {
+      "path": "src/petrol_station_app/settlement_calculator.py",
+      "sha256": "8f2dddd40c29e8dbdd17a5af2ffc01ea26f1c18c25e48108a6e6ac99227aec46"
+    },
+    {
+      "path": "src/petrol_station_app/shift.py",
+      "sha256": "560c0ab06845ca635ffbda178dc88d453b862118900cc9512086d5d3b2e42095"
+    },
+    {
+      "path": "src/petrol_station_app/shift_query_service.py",
+      "sha256": "b509ba16fa6b4799116ec58c7f7e5136562694566e04175088dfff82a9715af4"
+    },
+    {
+      "path": "src/petrol_station_app/shift_report_import_service.py",
+      "sha256": "9da7607c03adea156186525a831a095c350c48e14ae48ee446aeec46903535f4"
+    },
+    {
+      "path": "src/petrol_station_app/shift_report_parser.py",
+      "sha256": "a7d9d01b898f02533a2e1671c62958cf913da707ad145ab52bdbd708fe783928"
+    },
+    {
+      "path": "src/petrol_station_app/shift_report_query_service.py",
+      "sha256": "f7013cada4eee61df2a60475313679b53c21161b817dd68f1160f4c5b5a4299a"
+    },
+    {
+      "path": "src/petrol_station_app/shift_workflow_service.py",
+      "sha256": "e6d636e8a4689e0b76138fbc53c2f1f94a412ccb40f69f91033bc1286a783c75"
+    },
+    {
+      "path": "src/petrol_station_app/smart_import.py",
+      "sha256": "780e5a9b00140792ae35a24fc3939eb4e5f0b1b846d72c22e7d8e6d1da1ff40d"
+    },
+    {
+      "path": "src/petrol_station_app/smart_import_workflow_service.py",
+      "sha256": "e4c2b921316cbd6a88cbc8f304908a34979ac54f9f6685432f67884c6d1a52fa"
+    },
+    {
+      "path": "src/petrol_station_app/source_deletion_cleanup.py",
+      "sha256": "aa9c95fbb682dacff8a170706dff6d7315df10a7255ab36262a0e2a429371dca"
+    },
+    {
+      "path": "src/petrol_station_app/source_payment_channels.py",
+      "sha256": "045b43cda6ee3c7719924a020f863100ff3e3328b4e9e3d4ab00b3bb01ed415b"
+    },
+    {
+      "path": "src/petrol_station_app/static/THIRD_PARTY_LICENSES.txt",
+      "sha256": "aea86026c02055614d17ed5128c403f15a121543d606005cc21644d62fa6c938"
+    },
+    {
+      "path": "src/petrol_station_app/static/app.css",
+      "sha256": "2bf98e204c44910f4fcf43cab84b52f24bb815a2a2ce5c7ed430e6c584809ac2"
+    },
+    {
+      "path": "src/petrol_station_app/static/app.js",
+      "sha256": "04192252be02e9f0989bb2eaf7bd41c8bbe34a2f5d795da068f528ac8a5145ad"
+    },
+    {
+      "path": "src/petrol_station_app/static/index.html",
+      "sha256": "6909abbcb678259a35b117d5e34121f0a067504b814e2664d3065ef4a7ebd08e"
+    },
+    {
+      "path": "src/petrol_station_app/static/styles.css",
+      "sha256": "b6659b2130039b20ffde30746164112ff593e0ef525fe6bfd7eb7d2ced7e83e9"
+    },
+    {
+      "path": "src/petrol_station_app/static_assets.py",
+      "sha256": "16e0fc0ff2352a11135029778a766c776dc214ea4e4b0575a49fde4b84b6e3b8"
+    },
+    {
+      "path": "src/petrol_station_app/station_application_service.py",
+      "sha256": "a92828d0f88acf781fa65d2112a90f2c9469950b8c878cbf38aa82caab267668"
+    },
+    {
+      "path": "src/petrol_station_app/station_configuration.py",
+      "sha256": "fd8c92d7e9e4d0aaf612af8acd5beb3c611a330903835b8f3e0f00d566b01bb7"
+    },
+    {
+      "path": "src/petrol_station_app/station_data_query_service.py",
+      "sha256": "16ba2342d49145d6fb7a76869d130138ad73d2ca5e4e43cc9e66da6f28c646cc"
+    },
+    {
+      "path": "src/petrol_station_app/station_settings_service.py",
+      "sha256": "b4f45ba06bc77763fce75a8455538bfae1183255719bae39c4e2f371f9dfeccf"
+    },
+    {
+      "path": "src/petrol_station_app/station_write_service.py",
+      "sha256": "4f1722b1ebae1436f059bb68a908af15b89670e0ec7a6ecd60048d1747d824c6"
+    },
+    {
+      "path": "src/petrol_station_app/store_orders.py",
+      "sha256": "1d4f1105509c2090f6388f6bc45be320ec5841172239a32453b7d4d164a5de79"
+    },
+    {
+      "path": "src/petrol_station_app/supplement_requirements.py",
+      "sha256": "8070303c98c21a4d85285eef33c11f0c9bea06b43e2c09e34519ff0b134eec56"
+    },
+    {
+      "path": "src/petrol_station_app/upload_record_service.py",
+      "sha256": "33c84d0a390a0f663475d2a9b3c27c4f4c9fe5e8339b1fe70a8f7a86a2104ada"
+    },
+    {
+      "path": "start-app.bat",
+      "sha256": "f34ab0bdfe3c5b0a97bbcb6867d290aba64dae9a0442cc85bba70d62ab0d8ee4"
+    },
+    {
+      "path": "tests/conftest.py",
+      "sha256": "22c0600eec17107c2d22350c82ae3beadfe8663de88d4bced25030dd6ce2e439"
+    },
+    {
+      "path": "tests/frontend-fixture-source.mjs",
+      "sha256": "0fc7ca0995da0980cc5f62a8d914b473a37089097a5f2349a4d12d36ffe6c768"
+    },
+    {
+      "path": "tests/frontend_sources.py",
+      "sha256": "58541bbaedd4a7d1df84abe5ee228444dc4b79759fe25eae9bafe8d82e6f49d9"
+    },
+    {
+      "path": "tests/import_mutations.py",
+      "sha256": "1c0719a5031d56e54cdd2632a9a6872dd4d0ac2e31ba220dabda37c969c56c6a"
+    },
+    {
+      "path": "tests/report_preview_browser_audit.py",
+      "sha256": "fa477037f5859a141d44e1d18d499dcafb7150621cf0c4238a9f663b8733f97e"
+    },
+    {
+      "path": "tests/station_client.py",
+      "sha256": "1779d193d7c3fe81e7592598ae07f6bbdd994da77fcd8239285383fbc02b1692"
+    },
+    {
+      "path": "tests/test_acceptance_tools.py",
+      "sha256": "47bf3ebe68911023aaa21e9cc529029edca18a795a09e47c382f186bc57ea500"
+    },
+    {
+      "path": "tests/test_all_report_consistency.py",
+      "sha256": "b5814a838f7a634bac8d758b6aafef53420590de179ed1cd8d6ebffaa80c532b"
+    },
+    {
+      "path": "tests/test_all_report_consistency_browser.py",
+      "sha256": "744692f650c4ffa03265b06b35c8990669f09ff7c7059023045faec1ff2e01c7"
+    },
+    {
+      "path": "tests/test_analysis_concurrent_builds.py",
+      "sha256": "258a8c4b0bbc4d9afba1b952dd61ee899f1d016628adbab878889c9ff22c8732"
+    },
+    {
+      "path": "tests/test_analytics.py",
+      "sha256": "f3432c9929db426bc632c67c7286abe2e50755c750ba62271032aaf2da09ca2a"
+    },
+    {
+      "path": "tests/test_analytics_cache.py",
+      "sha256": "d69813678df69ec041bad2db5fade644a31192087d42650e059cd22c1e762a1d"
+    },
+    {
+      "path": "tests/test_analytics_performance.py",
+      "sha256": "506f12a30f0d3b29c8b2e1f84ebf9c9a82ecf96a4dabe4725a7979139250a68c"
+    },
+    {
+      "path": "tests/test_analytics_selected_day.mjs",
+      "sha256": "53ef551b8bfff464b6eb7d66235464f41943d9aa9de079fba987e5ba12a6494e"
+    },
+    {
+      "path": "tests/test_analytics_selected_day.py",
+      "sha256": "8973bd44b0975281007f55aab54e7cb1864cd3ed2a6b1af58773fcf203a89bd6"
+    },
+    {
+      "path": "tests/test_analytics_selected_day_browser.py",
+      "sha256": "93ba2dc6dc1e4b29fdc837278a4ce2ebb704d7c7b50fce472f0c17f8dae5c33a"
+    },
+    {
+      "path": "tests/test_analytics_ui.mjs",
+      "sha256": "95c697c68f33e0121b9be32701ac13145df156b80f3784d7c6c4a4c9d50fcfb0"
+    },
+    {
+      "path": "tests/test_analytics_v2.py",
+      "sha256": "d45b5f09446bec84ca889750302057115f93ff1d3c16910c8c8848833120c1fc"
+    },
+    {
+      "path": "tests/test_analytics_v2_api.py",
+      "sha256": "51ca773169489093af730f1f38b2445e8f40911a5c234be9a3fd9375bdc98120"
+    },
+    {
+      "path": "tests/test_api.py",
+      "sha256": "3d1d218553d8de447a29b2837fdb7029faee65d78cbc3bb5ade3b5b8603b292c"
+    },
+    {
+      "path": "tests/test_api_client.mjs",
+      "sha256": "ed4912f2b15a70d0fd0391d4d07fcb08c64c7c2ea2dda2c435679a4fc6b65a77"
+    },
+    {
+      "path": "tests/test_application_services.py",
+      "sha256": "0d69d1fa553308decc4b8f6f7a1ad79abc19eb03f35484be5710f9f735cf565a"
+    },
+    {
+      "path": "tests/test_architecture_boundaries.py",
+      "sha256": "a57436cd5cb0a96c6ad2ef64952edca9c907c7426e00554e88428e1cfad6daab"
+    },
+    {
+      "path": "tests/test_atomic_write_scope.py",
+      "sha256": "5ace0c2aac6773c320fb87005c457d515affaadf4424eac3569e27469d70e5b0"
+    },
+    {
+      "path": "tests/test_audit_api_remediation.py",
+      "sha256": "726173f89561518dc40c18c6c568b336c80496b9176653000a0e3fdf26fc0587"
+    },
+    {
+      "path": "tests/test_backend_lifecycle_regressions.py",
+      "sha256": "df5cbae90d35166bc7a11be774360a18de97ebc866cca197ebd30b928941e6cf"
+    },
+    {
+      "path": "tests/test_business_date_policy.py",
+      "sha256": "e60c6ec38ad40019dd8d8840645e7fbd84712450f2ab4c1a5776998ad1f63914"
+    },
+    {
+      "path": "tests/test_business_date_write_guards.py",
+      "sha256": "291ba9d18230e4c0d27cd10e35bc8bafdbb137fa9010a05ec8a39157cbeb96d4"
+    },
+    {
+      "path": "tests/test_business_day_query_service.py",
+      "sha256": "d818145839f5a5fee4ca281081dde842ab37bd45eb612ce00baa66fdb7f52790"
+    },
+    {
+      "path": "tests/test_business_day_storage.py",
+      "sha256": "7ebc740651192c39fdb325e6dd4bc33e80bb8e6c09195c54bf494e8b2df19d2b"
+    },
+    {
+      "path": "tests/test_business_day_workflow_service.py",
+      "sha256": "6d8917fd3c480f15bd9604594f00b2656521fa0908e795e93e7d8433c3122292"
+    },
+    {
+      "path": "tests/test_business_days.py",
+      "sha256": "0ba054e61e94ee05ec0ee2b5811daab3b06f47130c4fd8c122c4800bb025686f"
+    },
+    {
+      "path": "tests/test_chart_detail_ui.mjs",
+      "sha256": "e5e935ae3cf169d0caba3c5500dd17f67fb7092b28128563ba170cde32d7986c"
+    },
+    {
+      "path": "tests/test_concurrent_edit_revision.py",
+      "sha256": "0561d1e7cd9653ec15cfb94003f44afc001f07e5aa6c3b88d5304a44e3ec8979"
+    },
+    {
+      "path": "tests/test_customer_alignment_fixes.py",
+      "sha256": "40ab9cecab1db3f066fab27a8b370d18e1735e4318fd20adb4b73395f741f109"
+    },
+    {
+      "path": "tests/test_customer_followup_service.py",
+      "sha256": "cff6982ed02c6a198efb28405dedb297b9532fc8bc7e48738153864a0a5b1e36"
+    },
+    {
+      "path": "tests/test_customer_identity_repository.py",
+      "sha256": "ca97d916a4b9e40cc1946b33d09249a713c814e1219de159494f08ac1c10871d"
+    },
+    {
+      "path": "tests/test_customer_intelligence.py",
+      "sha256": "3387edc34ff6f5c9483f3c282c280f1a5a078c5e1ac73229830e8ac4de10c75a"
+    },
+    {
+      "path": "tests/test_customer_lookup_ui.mjs",
+      "sha256": "2592ac5cdf7256eea194d9f7d76997ac842010b16173eb8c63297e4aaa26d30a"
+    },
+    {
+      "path": "tests/test_customer_metrics_service.py",
+      "sha256": "23d9b0c3f0be150be69fbc3a19f5cf7b76949a85c13f9d8bda3f470b5d22d864"
+    },
+    {
+      "path": "tests/test_customer_phone_access.py",
+      "sha256": "3cb634f3d63580b6ca744866bba4da58419eb6ac0537ce1cf07361c2475764f3"
+    },
+    {
+      "path": "tests/test_customer_report_export.py",
+      "sha256": "3eb97a20f10b7427cb09b4ba98b3d9957df139e4e4ec30aed55e7ec19ddd0c25"
+    },
+    {
+      "path": "tests/test_customer_search.py",
+      "sha256": "16758e2fa78ec3c6c8e67c9816899db2ff461e6fa9938e3b22cccf2c5e587a03"
+    },
+    {
+      "path": "tests/test_daily_prices.py",
+      "sha256": "9ff152095b228c5a27a124bb91ebbaba4b0cd82107e9957dac6eaf3d832638a9"
+    },
+    {
+      "path": "tests/test_daily_returns.py",
+      "sha256": "02c002e325fde714fee12747348b6b51d8bba8be6cbb90a927bf5a8b82fa8c48"
+    },
+    {
+      "path": "tests/test_daily_returns_browser.py",
+      "sha256": "87d7dac875a516b20e5c4ab868016f46f06baf22b00449d2f4a4e971389b9606"
+    },
+    {
+      "path": "tests/test_database_migrations.py",
+      "sha256": "ea4c31e5e3362adf8e34c15466c708dee8c8d8b20f5db45452594d6577ee061d"
+    },
+    {
+      "path": "tests/test_day_request_epoch_runtime.mjs",
+      "sha256": "d506290f7d325c695ad41c474b4eb31111c04795ec969db6502e0a34d3741528"
+    },
+    {
+      "path": "tests/test_desktop_lifecycle.py",
+      "sha256": "30d1f2ded34fc85dfa6390f297ac9895e0463e4f6a974e606b6c1f36992389b5"
+    },
+    {
+      "path": "tests/test_diagnostics.py",
+      "sha256": "8e179bcf88fed49b3555e7da042d0b19edd0c90e1b07d5551a8c1677441b0d3b"
+    },
+    {
+      "path": "tests/test_discount_evidence.py",
+      "sha256": "5bef4b11eba16d2071f69b78e00402841f13e215a21a7fa01de4e414162c242c"
+    },
+    {
+      "path": "tests/test_financial_fact_service.py",
+      "sha256": "4127f6c87ad657c3ee8c49f589d16a4d0b5870e8ad3b3385115fb55840e8797c"
+    },
+    {
+      "path": "tests/test_financial_maintenance_drafts.mjs",
+      "sha256": "9608c23d2facdcfbfc071223047d77c8497a8e4d7daedab65cba643da85ff1b9"
+    },
+    {
+      "path": "tests/test_financial_rule_version.py",
+      "sha256": "03917ec188d728a7405522ce2d1a1703094141bb9b174b0fe3101f84985420c5"
+    },
+    {
+      "path": "tests/test_frontend_architecture.mjs",
+      "sha256": "7fccaf8ce8947a97230269fb1200381ed55b14aa0bda65e3a717d34982ed242d"
+    },
+    {
+      "path": "tests/test_frontend_state_ownership_runtime.mjs",
+      "sha256": "ce2ac0be0ee759ddd428abf5210f19e5db7eb3224f3951c06e40c1631ff5e2a4"
+    },
+    {
+      "path": "tests/test_full_backup.py",
+      "sha256": "f08e70eb7a4cec80644fb0bb737a6dcdfb20bb289141c0ee561aa2f11f4c1f1f"
+    },
+    {
+      "path": "tests/test_handover_close_runtime.mjs",
+      "sha256": "b31c7a147e5c503bdcf759aee58682b683e4dd33876fd80f87fe13ca655ae000"
+    },
+    {
+      "path": "tests/test_handover_dynamic_browser.py",
+      "sha256": "2fd991c1e9d2e9bc85d7c8dc05996651413e3b25b4389500df6afa13cbfa956e"
+    },
+    {
+      "path": "tests/test_handover_original_layout.py",
+      "sha256": "3a5c9016e0b36cd70f5a03c887ba19f692fa2d644302f1838c878e1db4de38c7"
+    },
+    {
+      "path": "tests/test_handover_review.py",
+      "sha256": "93e288a9f56227426420610cabd00c51a2094f673db3a4fbdb4e90a9e307f741"
+    },
+    {
+      "path": "tests/test_handover_review_browser.py",
+      "sha256": "ec60b46d32ea07737e2295ffc0c303a7e6d4b70dcba3a1899bce47e595a10ce5"
+    },
+    {
+      "path": "tests/test_handover_subtotals.py",
+      "sha256": "1d51a30cb566dd3778a32f4f6a08b64ab2723ec5fdce35ecc24855d0d1b3d2f0"
+    },
+    {
+      "path": "tests/test_handover_subtotals_browser.py",
+      "sha256": "d528a64a634d64549b64922a1f0bc54944ee605ee26bb2c463b7f1958ef88f8f"
+    },
+    {
+      "path": "tests/test_history_protection.py",
+      "sha256": "1ec7bce831467cb1e43a5d08e7b27ae5a174cb75c49363769588d27a5116ecf3"
+    },
+    {
+      "path": "tests/test_history_protection_ui.mjs",
+      "sha256": "b382df99ff8c6144fe828dd1660802164fdbfff0a9f0a077adc973ef3c564b72"
+    },
+    {
+      "path": "tests/test_import_batches.py",
+      "sha256": "e96995e03747ea853415d1188c8d1744740d2e243541bdb1e41fcd973b8e254b"
+    },
+    {
+      "path": "tests/test_import_mutation_guards.py",
+      "sha256": "4a3e62293601e6b7845343c033ba764c6d7f9a2341a0011e6c04a15942a76ae5"
+    },
+    {
+      "path": "tests/test_import_performance.py",
+      "sha256": "79d346c54b24bbe477323e66fe0c811c82375c4106e6995e832f4174576c115d"
+    },
+    {
+      "path": "tests/test_inno_installer.py",
+      "sha256": "e7562a4bba0afce9b3523d6f10559d1b1575a756e239dfe680ebba0cfc4cac59"
+    },
+    {
+      "path": "tests/test_instance_followup_regressions.py",
+      "sha256": "b5ec62a6c2ccd838230e22f6ac7d90d6eeb6e0746a6287d7daf8797b79a8d62d"
+    },
+    {
+      "path": "tests/test_launcher_reservation.py",
+      "sha256": "31f85c33e933530e63c4b4bda94612e15c4984d3d3fdb8bdbdff1ead6e965644"
+    },
+    {
+      "path": "tests/test_legacy_report_entry_retired.py",
+      "sha256": "ae69d80f597ddeb9b7dccedf569adacc78f47e31829e016cf070bb4349089058"
+    },
+    {
+      "path": "tests/test_manual_supplement_query_service.py",
+      "sha256": "f37aa4a6d1c784aab93559e0a5a31bb6131fd18d8e6d49ee33726a6c95f00b53"
+    },
+    {
+      "path": "tests/test_manual_supplements.py",
+      "sha256": "f3e042cd36209d526c365b037bcadb4417c04f1de98eca7372b0ad5cd57db8a8"
+    },
+    {
+      "path": "tests/test_multi_station.py",
+      "sha256": "58eb6acbf89e30a03c617b74dd7e5f940572b28a10f8412177cbf2b19bdbde1f"
+    },
+    {
+      "path": "tests/test_net_alignment.py",
+      "sha256": "b1d9d3223f2397b190261721a74c0e4fbf35e1e10dfde38d7fff80f0a4c0844e"
+    },
+    {
+      "path": "tests/test_operational_analysis.py",
+      "sha256": "5d058926dc002f40eac20a83b9f363f91ec85e69367b6d2c625253a0e9d2a026"
+    },
+    {
+      "path": "tests/test_order_conflict_api.py",
+      "sha256": "d8aeeaab920cf1af2e9bf30bac2fcb9800159e2ab65595f1ff18be691c3a5dd4"
+    },
+    {
+      "path": "tests/test_order_id_text.py",
+      "sha256": "3283a3a0037802abb237a7821093cacdc7d85979965fb6cda9520214e9320bba"
+    },
+    {
+      "path": "tests/test_order_import_query_service.py",
+      "sha256": "c3af7a858694ab35a2e883d71bde9e96afd9ba17262a7d1270a747ef74ca1627"
+    },
+    {
+      "path": "tests/test_order_import_workflow_service.py",
+      "sha256": "2195f4c44e68e73fd7bb61c348e7ef939b95a2a51ccc6a4258dddf016b087246"
+    },
+    {
+      "path": "tests/test_order_record_query_service.py",
+      "sha256": "7d496ed7383ae077bd022da1f4fb10c9cafb5b175bc2370e4e513827c74d8ce5"
+    },
+    {
+      "path": "tests/test_order_status_effective.py",
+      "sha256": "e40645597864e0f9f080d6eb7dfcde71be27ebc96ec3b42967f9e2eaea7ffb53"
+    },
+    {
+      "path": "tests/test_packaging.py",
+      "sha256": "2663caa1d8e71741ee391a4f318db330d53bf2e5fe8146faa454a38cc4414a2c"
+    },
+    {
+      "path": "tests/test_parser.py",
+      "sha256": "2da7b148d1f10e712d13aff3864c1eed340d7e05e70175b8855ae5a7190ca247"
+    },
+    {
+      "path": "tests/test_payment_original_layout.py",
+      "sha256": "c405e40e2498bffbfc1bcafcaae08d2869d80174a5527faa73bcd58af1ac1333"
+    },
+    {
+      "path": "tests/test_payment_paid_order_basis.py",
+      "sha256": "3712f1090ae1cf1fd8ffe3baaaca1520dea9ddcb6b6a31584ba501842b9e6a4d"
+    },
+    {
+      "path": "tests/test_payment_preview_browser.py",
+      "sha256": "992ba431c0d31c585609e2033e77bd69fffa71d4f03163260d40d0352212dd14"
+    },
+    {
+      "path": "tests/test_payment_running_totals.py",
+      "sha256": "cf672844ab7234bb37439606cbe1d93381e2aa668a3f79300332090b38227765"
+    },
+    {
+      "path": "tests/test_preview_delivery_assets.py",
+      "sha256": "8db2eadac5fa083fb93c47c56e1146a7e71745d76752f47f56a7c3c288cf53ed"
+    },
+    {
+      "path": "tests/test_preview_editor_styles.mjs",
+      "sha256": "38e05fecbb9b550342ff8142d1e090d3e27465f57e1552655cf58129146167a5"
+    },
+    {
+      "path": "tests/test_price_detail_signature_regression.py",
+      "sha256": "6a4814f5aba66eecf59196e77e1f30e03b5f76d33b5398dd0bab6de91be0b8af"
+    },
+    {
+      "path": "tests/test_printable_report_sheets.py",
+      "sha256": "37874ee222f54c3da2bc2c3bde945dbf246cad383d8a01e1c4e2f79c079c8c19"
+    },
+    {
+      "path": "tests/test_python38_compatibility.py",
+      "sha256": "e4e64bdb4f38c9b60e2149492c717451c7df932b3b355e6238b25282246a50ce"
+    },
+    {
+      "path": "tests/test_reconciliation.py",
+      "sha256": "fdf038e650af3e87732a6b20d17a762d01376a684719e551ac12b7db7e7ea649"
+    },
+    {
+      "path": "tests/test_redate_mutation_guards.py",
+      "sha256": "0de0c267a407cc8eab1b9515f79b593eee0e6af13b9fa5b02070f7eee5cd3b88"
+    },
+    {
+      "path": "tests/test_reference_import_service.py",
+      "sha256": "5dfd67c59683fd90dd16176a83dcb45cc3262485a9b77278b987de866d5e4708"
+    },
+    {
+      "path": "tests/test_references.py",
+      "sha256": "a6fee355072f310d995da1a63ed73b3d116f5944e04d8af32c7a08db38dc7cfb"
+    },
+    {
+      "path": "tests/test_refund_evidence_resolution.py",
+      "sha256": "2c948f738f689e0f762968c87726d9bc8d548634660073f549371693d1cf9432"
+    },
+    {
+      "path": "tests/test_remediation_safety.py",
+      "sha256": "ea39de3d9b368b7a77fbf9e6613f5800b05e0311b0fcd13a81e20136fcdd3a4f"
+    },
+    {
+      "path": "tests/test_report_archive.py",
+      "sha256": "93690484ec0a465b8768295d12bd6fd4c41d224023e45a9a010dd9a671e892bd"
+    },
+    {
+      "path": "tests/test_report_batch_query_service.py",
+      "sha256": "b018c5d0b545f94bf9731aad91927a93f7128161eeb847e975484f7c5f7264f3"
+    },
+    {
+      "path": "tests/test_report_batch_workflow_service.py",
+      "sha256": "122c56a886cc168807b21346335a8594474610a06d49bd70737b3083e8ff869e"
+    },
+    {
+      "path": "tests/test_report_business_consistency.py",
+      "sha256": "57bb0dba66e0e6c8cad131e276d9e9257e3dc03917bb2ce8835a31a82c1025e1"
+    },
+    {
+      "path": "tests/test_report_calculations.py",
+      "sha256": "d8fe5c96fedeac6cb04c8d06005574ffe9c99496af81d636e1ab4c5ffd67a064"
+    },
+    {
+      "path": "tests/test_report_edit_origins.py",
+      "sha256": "523963125e0ccf5f40c253560e6439091d3c8a767a43ba12bb6e268100067c5c"
+    },
+    {
+      "path": "tests/test_report_editor_refresh_browser.py",
+      "sha256": "5268a898c1bdcd2eb767e4c2721136bb6f7d98ef596b70553147ea15a8bba0a6"
+    },
+    {
+      "path": "tests/test_report_fact_cells.py",
+      "sha256": "62f843882b8b71ff1fd7dad3cbf7d6f78209734fb1941fb6d78abe5588ee59e0"
+    },
+    {
+      "path": "tests/test_report_flexibility.py",
+      "sha256": "f53d9255406228ea7e43f1d1deb86b13054668fbe2fabc749d31b3b959436e65"
+    },
+    {
+      "path": "tests/test_report_import_reference.py",
+      "sha256": "8a4153f4d0968072d0840d1b5baf4d232f10cc8f5fef59eaea7f7b9f73fe8e33"
+    },
+    {
+      "path": "tests/test_report_models.py",
+      "sha256": "8906938c84e76553d67180711779feede7165d2e6fcf8f2905f49183395d4e48"
+    },
+    {
+      "path": "tests/test_report_numeric_input.mjs",
+      "sha256": "85cd08b97f328820d8256f0fc6fd6d959ab61599c83b95865d3ecb7ebd80c29d"
+    },
+    {
+      "path": "tests/test_report_numeric_input_browser.py",
+      "sha256": "b94d6feb7ebdcaf5c25fc78a2942e109510e2cbafa82dc9a303ef0e552cc391f"
+    },
+    {
+      "path": "tests/test_report_preview_audit.mjs",
+      "sha256": "2c6a37373637eeb6506c82ff3dd27d5798badd682aad85b4baec86d4ec0a1ac1"
+    },
+    {
+      "path": "tests/test_report_purpose.py",
+      "sha256": "baa5418c6737786a6635379491669aa553f092979654c3c280b866240c442b5b"
+    },
+    {
+      "path": "tests/test_report_refund_editor.py",
+      "sha256": "8fdf880e2a590193c67069ba4d0a668ac1028b5ec16713b173dae6cb4a2903f9"
+    },
+    {
+      "path": "tests/test_report_sheet_inline.mjs",
+      "sha256": "f1f3f96a681998df5991f9fe0677342b648b9d075016288c555b8186b2a42f7d"
+    },
+    {
+      "path": "tests/test_reports.py",
+      "sha256": "b20084037588ff4faa3c51cef592a5b24b1665d867941fc67874a08fe3d15b1e"
+    },
+    {
+      "path": "tests/test_return_oil_revision.mjs",
+      "sha256": "31897f55b9d7c9b401b577a73679aad4b6da905737b91867f1288e30da8a3444"
+    },
+    {
+      "path": "tests/test_review_analytics_ui.mjs",
+      "sha256": "f7d6a4fef8b639387044ed9b8b2f203de41c175aeabeb93747946ba587e1e660"
+    },
+    {
+      "path": "tests/test_review_five_fixes.py",
+      "sha256": "688023743d2fb50694e9fc253a3959db07fabe8d2474562b9be9f7ae8f6334c9"
+    },
+    {
+      "path": "tests/test_sales_channel_bindings.py",
+      "sha256": "189d4c20e1839cd3bfe1640df981c1a1dc8cb550985850ccb774a8a5d819ba7a"
+    },
+    {
+      "path": "tests/test_sales_quick_sheet.py",
+      "sha256": "9f65ef9452ec7747a758cb91bdfc16e47d249a8b92b8b97d36e385ba68024856"
+    },
+    {
+      "path": "tests/test_schema_upgrade_guard.py",
+      "sha256": "b22672b0b3a6f14f1ee247309123190eb263c3d0a346079d26f705d621aaaea0"
+    },
+    {
+      "path": "tests/test_settings.py",
+      "sha256": "e0558095371b2c8164fbec1379c08f4247eef2d1d9f98bbb4c6519aa5d90f2c5"
+    },
+    {
+      "path": "tests/test_settlement_calculator.py",
+      "sha256": "1956445de17354ffa1289fd0b3981c73f7d11a75f3045cd0d4e6778a5fb015e8"
+    },
+    {
+      "path": "tests/test_shift.py",
+      "sha256": "4c1ac18bdb8d5f3a29187a7299f9ae9a3f78188db58923a76f07da3578c1eb13"
+    },
+    {
+      "path": "tests/test_shift_mutation_guards.py",
+      "sha256": "978a3a6dea50e3d05e4516689ea7f433ab1b412fd46165e3cdbc5d6bedaad16b"
+    },
+    {
+      "path": "tests/test_shift_persistence.py",
+      "sha256": "28e7e0392192e86883a32a3609d236db4117cc94a3fcb75867ccaa2fadab3cc1"
+    },
+    {
+      "path": "tests/test_shift_query_service.py",
+      "sha256": "51af12eb8ae28d06c8e06e35ea28db9e1cddecbaf9b6148cc912e21f4ae7f273"
+    },
+    {
+      "path": "tests/test_shift_report_import_service.py",
+      "sha256": "0d72c0ed140981bc01c8185a9c9588fea9b5772a6e1d596ae8a2b3f07cbad8e0"
+    },
+    {
+      "path": "tests/test_shift_report_parser.py",
+      "sha256": "f6c00cd02b89e253c95e2ed6506d453d1922fdc95965a72708a4e4d2620c14f6"
+    },
+    {
+      "path": "tests/test_shift_report_query_service.py",
+      "sha256": "2479a730d0bd8a7ba3a90f9ac1632c605e71d8ed2ca769feac2511af9437968a"
+    },
+    {
+      "path": "tests/test_shift_report_storage.py",
+      "sha256": "6ab0d653a136105c99a992ccf20681af8799dd160a2e56e178b19f25c2bfa413"
+    },
+    {
+      "path": "tests/test_shift_workflow_service.py",
+      "sha256": "46e039d607aac585341c0c576befcb2029ad6762c4334a0de2b7485b98d77f3e"
+    },
+    {
+      "path": "tests/test_smart_import.py",
+      "sha256": "efb85f9bc1dd2bdf9bfb631dc942ee17b956905d7568d727f11686e4541a24fb"
+    },
+    {
+      "path": "tests/test_smart_import_ui.mjs",
+      "sha256": "c2ee4795f6b370cd96325ef3aff0194c10a2d73b749db322a5672b2fec21f763"
+    },
+    {
+      "path": "tests/test_source_deletion_cleanup.py",
+      "sha256": "14e8bb076fb21f5a04a774af251584810774f1ce6d8fe8deb66954e22fce5e72"
+    },
+    {
+      "path": "tests/test_source_deletion_cleanup_browser.py",
+      "sha256": "82e147929bf08520e866d647f2b34743493f62b88694d735da1a8cd457b74638"
+    },
+    {
+      "path": "tests/test_source_payment_channels.py",
+      "sha256": "2ddf16c45f0d27c869256de348669ec2a0fefd27ed87dc711a87212da45c02ef"
+    },
+    {
+      "path": "tests/test_static_asset_cache.py",
+      "sha256": "fbbb6ccf175dd1fe645f97ba5924abec8b4e0bfccb04ac665eb5c9c6a422cf6b"
+    },
+    {
+      "path": "tests/test_static_asset_versions.mjs",
+      "sha256": "311cf7c36454c2a88645789b9704e84132de43f326a8662ac65a1ef7da78d918"
+    },
+    {
+      "path": "tests/test_static_ui.py",
+      "sha256": "e6d9ec166e464598bb123b4746ef79ac8c684bd73592ba76ce18dfd2c7fc83b5"
+    },
+    {
+      "path": "tests/test_station_config_normalization.py",
+      "sha256": "01aeec2fbd169f4910dabf0b5264703570b949fbdf321f5f2b311f8ccab2bf6a"
+    },
+    {
+      "path": "tests/test_station_list_sync.mjs",
+      "sha256": "17487c4bc61b24a90ce154c3c522bd39b730d09c23ee09c640b7d42c1c24967e"
+    },
+    {
+      "path": "tests/test_station_request_scope.py",
+      "sha256": "4e5f52285b312b507a57206c060f4299203624055db0f5b13b102e60f14ff571"
+    },
+    {
+      "path": "tests/test_station_settings_audit.py",
+      "sha256": "202695cb3692132cc756ca3609f534c5304456be3b2a01a071ad71ff0aa75a84"
+    },
+    {
+      "path": "tests/test_station_settings_frontend.py",
+      "sha256": "cc3fead0b26d33e60690ac3932d4b1369d27fd52434bb1fa3754c46ef9f4bff3"
+    },
+    {
+      "path": "tests/test_station_settings_service.py",
+      "sha256": "04f4b79492fdd00a120607c7882bb920a5011b26523a7c298e65d0b6138c5d2c"
+    },
+    {
+      "path": "tests/test_store_multi_product.py",
+      "sha256": "dc2c9268c78eb2e602e497984c282b1b0c2b3eeab4b782fcb392046cdf299915"
+    },
+    {
+      "path": "tests/test_supplement_editor_runtime.mjs",
+      "sha256": "38f7c2ac1ea684cd8b445fd6cb55d2a71a391f753320e7ff8752930ba113af43"
+    },
+    {
+      "path": "tests/test_supplement_editor_vue.mjs",
+      "sha256": "3789d06d5a45eebf716f8d3f74a93f11e77994107d65f15afdafdecbb311072d"
+    },
+    {
+      "path": "tests/test_supplement_mutation_guards.py",
+      "sha256": "59d815a10922a9e09d02ff75acf5fd908742a4027e28eb10c87e5565734261ae"
+    },
+    {
+      "path": "tests/test_supplement_requirements.py",
+      "sha256": "dc782a681741acb03568672964d97bc2a5b05d523f7746bc6572f2ab5cacf278"
+    },
+    {
+      "path": "tests/test_supplement_validation.py",
+      "sha256": "267fbb28f50942ea70c52f84c4afa4b123de77d8b1bc8764c5dd16c3ffa0c18c"
+    },
+    {
+      "path": "tests/test_upload_partial_failure.py",
+      "sha256": "40656831b7e4e41a7ff151041b1f2fa2508ad3635f8878bcfcbd4a8ccbeeecc5"
+    },
+    {
+      "path": "tests/test_upload_record_service.py",
+      "sha256": "5b9c047464169c886498b44a11f6cabf1b5e45d8617ffb249b8dbb917cf50dd3"
+    },
+    {
+      "path": "tests/test_upload_streaming.py",
+      "sha256": "1a102eb091e7c94f4008527187c7a193b355604c374dd51cd3e07ab418929cf2"
+    },
+    {
+      "path": "tests/test_view_navigation_race.mjs",
+      "sha256": "3521d54b0883cf94f25383ad3859ae3ecb7a89727191a3afc819b9844c66af45"
+    },
+    {
+      "path": "tests/test_workflow_reactive_lock.mjs",
+      "sha256": "eae810299aa3c3f526abcbf1a6768a887a0028b13b8f34a984c37ef0a18eb6b6"
+    },
+    {
+      "path": "tests/test_workflow_state_ui.mjs",
+      "sha256": "f7c5a43e1a4d957141eb3b1686ba2c57bbe64e48f58f91bfaf5db5da34aec6fc"
+    },
+    {
+      "path": "tools/accept_win7.ps1",
+      "sha256": "d3c9cd133a24c069539af274db7fbfb00158387821d34c68f2589b60fe9f2e27"
+    },
+    {
+      "path": "tools/audit_customer_reports.py",
+      "sha256": "df13e617a0fddc1d0f617a05ddfd7f8e32f989f3fd2f6c85ac147a2b54e63549"
+    },
+    {
+      "path": "tools/audit_r3_customer_reports.py",
+      "sha256": "145ee54b65151cfb60b8a216bf8626521adc748454eae22845ff3a78f8a701ae"
+    },
+    {
+      "path": "tools/benchmark_analytics.py",
+      "sha256": "06cedc6437f8b2b4f798ab2830492ccd7fd9df177d38f56ce0abdc94bb8ef469"
+    },
+    {
+      "path": "tools/benchmark_import.py",
+      "sha256": "894b9d1ac49ae49acc0391714d6a82c03b26404de14b70bae90c1f81d8dec317"
+    },
+    {
+      "path": "tools/benchmark_report_assembly.py",
+      "sha256": "e7781d3681c743d3b1c3727f90e9827436fccf33b0024e51ae33701b83f982c2"
+    },
+    {
+      "path": "tools/build_inno_installer.ps1",
+      "sha256": "39bddc863ddbdb717a20da062516c509568758236c8ad0b3bfa5b7493ebe2e4b"
+    },
+    {
+      "path": "tools/build_win7_installer.py",
+      "sha256": "622aa5d36448694d4c9fa784b6721c8297a8902a568e9af5955a170287230fb3"
+    },
+    {
+      "path": "tools/build_win7_local_output.py",
+      "sha256": "601f184267b0e6aa89ed77fca7800293841a828472b0ad5d1a9233cded234e77"
+    },
+    {
+      "path": "tools/build_win7_x86.ps1",
+      "sha256": "0a02f27f7e8b637a05289b874c2543978ee294ccfe51ce0c0605233205d7a6c4"
+    },
+    {
+      "path": "tools/capture_runtime_identity.py",
+      "sha256": "962c9c63f8f47ba8496c5c2d0270b74d9f0f9b4809c9a29a614671b3d6654b89"
+    },
+    {
+      "path": "tools/diagnose_reconciliation.py",
+      "sha256": "03f1babcd31f24fd1bb26dcc968e2524f101ae1ba3b331e414858dfa9f128ebc"
+    },
+    {
+      "path": "tools/reproduce_preview_on_db_copy.py",
+      "sha256": "f8a7a2b32e7aa3f7294628550a7d43905c198c4c5b18f850bc336fb6d98be55c"
+    },
+    {
+      "path": "tools/verify_customer_regression.py",
+      "sha256": "72d506f2234b8a4a0105c5e735bbd0139f0bbdf6848db7acd39ad16dc8e3d574"
+    },
+    {
+      "path": "tools/verify_release.py",
+      "sha256": "fe3cf750ce0e4104e994f9969d14ba7a35206b31130acbbee25560a3367b9b6c"
+    },
+    {
+      "path": "tools/verify_shift_report_regression.py",
+      "sha256": "2b8bd06f5e79ea26091468d1ce57ecdb17e8d63c1d3efd23afe7078379813e01"
+    }
+  ]
+}

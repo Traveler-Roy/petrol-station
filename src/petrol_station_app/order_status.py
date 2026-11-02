@@ -40,5 +40,7 @@ def effective_fuel_frame(frame: pd.DataFrame) -> pd.DataFrame:
         return frame.copy()
     if ORDER_STATUS_COLUMN not in frame.columns:
         return frame.iloc[0:0].copy()
-    mask = frame.apply(lambda row: is_effective_fuel_payload(row.to_dict()), axis=1)
+    # Only this column determines success. Avoid materializing every order's
+    # full row repeatedly in dashboards, reports and customer analysis.
+    mask = frame[ORDER_STATUS_COLUMN].astype(str).str.strip().eq(EFFECTIVE_ORDER_STATUS)
     return frame[mask].copy()

@@ -160,18 +160,10 @@ export async function deleteHistoricalSourceBatch(batchId) {
     day_flags: {},
   });
   if (!confirmBatchDeletion(batch)) return;
-  var reason = window.prompt("请填写删除该导入来源的原因（必填，最多500字）：", historyState.deletionReasonDrafts[batchId] || "");
-  if (reason === null) return;
-  historyState.deletionReasonDrafts[batchId] = reason;
-  if (!reason.trim() || reason.trim().length > 500) {
-    showToast("error", "删除既有资料必须填写原因，最多500字。");
-    return;
-  }
   var payload = await fetchJson("/api/imports/" + encodeURIComponent(batchId), {
     method: "DELETE", headers: { "Content-Type": "application/json" },
-    body: JSON.stringify({ reason: reason.trim(), expected_revision: source.revision }),
+    body: JSON.stringify({ expected_revision: source.revision }),
   });
-  delete historyState.deletionReasonDrafts[batchId];
   var message = payload.kind === "shift_report"
     ? "已删除班报导入记录“" + payload.filename + "”。" + shiftReportDeletionStatus(payload)
     : "已删除来源记录“" + payload.filename + "”。" + sourceDeletionCleanupStatus(payload);

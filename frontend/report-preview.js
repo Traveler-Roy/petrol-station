@@ -80,7 +80,7 @@ export const PreviewWorkbench = {
 
       <div class="preview-body">
         <main class="preview-workspace">
-      <FinancialFactEditor ref="financialEditor" managed report-inline :active-report="activeReport" @draft-change="scheduleFactPreview" @entry-applied="revealFactGroup" :external-busy="busy || formalActionPending" v-if="payload && selectedDate" :business-date="selectedDate" :station-name="payload.station_name" @saved="financialFactsSaved" />
+      <FinancialFactEditor ref="financialEditor" :key="financialEditorKey" managed report-inline :active-report="activeReport" @draft-change="scheduleFactPreview" @entry-applied="revealFactGroup" :external-busy="busy || formalActionPending" v-if="payload && selectedDate" :business-date="selectedDate" :station-name="payload.station_name" @saved="financialFactsSaved" />
           <nav v-if="false" class="today-work-tabs" role="tablist" aria-label="班结录入项目">
             <button v-for="tab in todayWorkflowTabs" :key="tab.key" type="button" role="tab"
               :class="{ active: activeReport === tab.report && activeSection === tab.section }"
@@ -405,6 +405,7 @@ export const PreviewWorkbench = {
     const hasNonOilDraft = computed(() => Boolean(nonOilFormBaseline.value && nonOilFormBaseline.value !== nonOilSnapshot()));
     const nonOilTotal = computed(() => Math.round(nonOilChannels.reduce((sum, channel) => sum + (parseAmount(nonOilAmounts.value[channel.key]) ?? 0), 0) * 100) / 100);
     const financialEditor = ref(null);
+    const financialEditorKey = ref(0);
     const hasUnsaved = computed(() => changes.value.length > 0 || hasFormDraft() || hasNonOilDraft.value || Boolean(financialEditor.value?.dirty) || Boolean(reportSheet.value?.draftDirty));
     const reportStateLabel = computed(() => error.value
       ? ({ load: "数据读取失败", save: "保存失败", reload: "修改已保存，但重新读取失败" }[errorStage.value] || "操作失败")
@@ -482,7 +483,7 @@ export const PreviewWorkbench = {
       if (choice === "discard") {
         reportSheet.value?.cancel();
         financialEditor.value?.discard();
-        await loadPreview(loadedDate);
+        await loadPreview(loadedDate, { discardDraft: true });
         return !error.value;
       }
       return false;
@@ -2767,6 +2768,10 @@ export const PreviewWorkbench = {
       const requestId = ++previewRequestId;
       const nextDate = date || "";
       const nextStation = currentStationName();
+      // A background workflow refresh must not replace a draft or silently
+      // attach the latest CAS revision to values read before another save.
+      const preserveDraft = () => !options.fromSave && !options.discardDraft && loadedDate === nextDate && loadedStation === nextStation && hasUnsaved.value;
+      if (preserveDraft()) return;
       if (nextDate !== selectedDate.value || nextStation !== stationName.value) reportScopeGeneration += 1;
       selectedDate.value = nextDate;
       stationName.value = nextStation;
@@ -2782,6 +2787,7 @@ export const PreviewWorkbench = {
         if (requestId !== previewRequestId) return;
         // 保存飞行中，同上下文的刷新会覆盖修订基础并丢弃表单，直接丢弃；保存完成后会自行重载。
         if (!options.fromSave && saveInFlight && isCurrentSaveContext(saveInFlight)) return;
+        if (preserveDraft()) return;
         // 业务日/站点相对上次载入发生变化时前进保存代次，使晚到的旧保存响应失效；
         // 旧保存被遗弃后释放 busy，新上下文不应被旧保存锁住。
         if (loadedDate !== selectedDate.value || loadedStation !== currentStationName()) {
@@ -2791,6 +2797,9 @@ export const PreviewWorkbench = {
         }
         if (nextPayload.latest_report) generationState.value = nextPayload.latest_report.generated ? "generated" : "stale";
         historyLoading=true;
+        // The component survives navigation and same-day workflow updates.
+        // Reload its document and revision together, even when props match.
+        financialEditorKey.value += 1;
         payload.value = nextPayload;
         shiftRevision.value = Number(nextPayload.shift_revision || 0);
         model.value = nextPayload.payment;
@@ -2972,7 +2981,7 @@ export const PreviewWorkbench = {
     });
     return {
       canUndo, canRedo, redoLastChange, historyKeydown,
-      locateSheetInput, reportSheet, changeSheetTankRow, sheetLegacyKey, applySheetLegacy, revealFactGroup, factPreviewBusy, scheduleFactPreview, locateMissing, confirmReportReview, financialEditor, undoLastChange, financialFactsSaved, readOnly, mutationPermissions, reportStateLabel, reportWarnings, reportNotes, classifiedImbalanceNote, classifiedNote, classifiedRevisionReason, saveClassifiedDraft, cancelNonOilEditor, confirmNoNonOil, hasNonOilDraft, hasUnsaved, todayMode, activeBlock, activeReport, activeReportModel, activeSection, addClassifiedRow, addPriceDetailRow, adoptPriceReference, addTankRow, blocks, businessDays, busy, formalActionPending, canGenerateFormal, cellInputError, changes,
+      locateSheetInput, reportSheet, changeSheetTankRow, sheetLegacyKey, applySheetLegacy, revealFactGroup, factPreviewBusy, scheduleFactPreview, locateMissing, confirmReportReview, financialEditor, financialEditorKey, undoLastChange, financialFactsSaved, readOnly, mutationPermissions, reportStateLabel, reportWarnings, reportNotes, classifiedImbalanceNote, classifiedNote, classifiedRevisionReason, saveClassifiedDraft, cancelNonOilEditor, confirmNoNonOil, hasNonOilDraft, hasUnsaved, todayMode, activeBlock, activeReport, activeReportModel, activeSection, addClassifiedRow, addPriceDetailRow, adoptPriceReference, addTankRow, blocks, businessDays, busy, formalActionPending, canGenerateFormal, cellInputError, changes,
       classifiedCaliber, classifiedSelectedRow, clearClassifiedCaliber, confirmPaymentReview, display, downloadPreview, error, formalBlockedText, generateFormal, goTo, handoverPerson, jumpToClassified, jumpToSplit, loadPreview, loading, missingCount, payload,
       missingRequirements, inlineRequirements, model, nonOilAmounts, nonOilChannels, nonOilFormOpen, nonOilRequirement, nonOilTotal, notice, openNonOilEditor, openTodayPriceDetail, orderTrafficForOil, priceDetailChecks, priceDetailRecordedBy, priceDetailReason, priceDetailRequirement, priceRowTons, priceRows, removePriceDetailRow, returnOilRows, saveChanges, saveNonOilFromSummary, saveTodayPriceDetail, saveHandoverRequirement, savePriceDetail,
       removeClassifiedRow, removeTankRow, requirementImpact, requirementLabel, saveClassifiedCaliber, saveTankReadings, sectionChangeCount, sections, selectedDate, setActiveGridContainer, shiftCashInput, shiftRevision, showTodayPriceDetailEditor, stationName, successNotice,

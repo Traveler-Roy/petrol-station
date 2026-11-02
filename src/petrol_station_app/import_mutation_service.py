@@ -22,6 +22,14 @@ def validate_import_mutation(snapshot, expected_revision, reason):
     return validate_source_revision(ImportRevisionRepository.revision(snapshot), expected_revision, reason)
 
 
+def validate_import_deletion(snapshot, expected_revision, reason=''):
+    # Deletion needs one user confirmation, without a separate reason form.
+    # Keep the revision check and give existing audit records an automatic label.
+    if not isinstance(reason, str):
+        raise ImportMutationValidationError('删除说明格式不正确。')
+    return validate_import_mutation(snapshot, expected_revision, reason.strip() or '用户确认删除来源')
+
+
 def validate_source_revision(current, expected_revision, reason):
     if not isinstance(reason, str) or not reason.strip() or len(reason.strip()) > 500:
         raise ImportMutationValidationError('修改既有资料必须填写原因，最多500字。')
