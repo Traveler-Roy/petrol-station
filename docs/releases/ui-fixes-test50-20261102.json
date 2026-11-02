@@ -1,0 +1,87 @@
+{
+  "version": "3.0.0-r3-test.50",
+  "created_at": "2026-11-02T11:03:40.029760+00:00",
+  "previous_versions": {
+    "x64": "3.0.0-r3-test.49"
+  },
+  "platforms": [
+    "Win11 x64"
+  ],
+  "win7_updated": false,
+  "status": "candidate archived; Win11 x64 same-day repeated save/import/delete/reimport/export/restart passed; user acceptance pending",
+  "source_snapshot_commit": "c4185ca601713db599edea65357c4c7af8ca7cab",
+  "source_tag": "v3.0.0-r3-test.50",
+  "source_restore_verified": true,
+  "source_manifest_sha256": "b0e08b1bfb3197bd10bb0f6b784cee34c7f1a28d892290dae472ced54297bca7",
+  "source_bundle": "/home/roy/petrol-station-clean/deliverable/r3-ui-fixes-test.50-20261102-c4185ca6/source-c4185ca60171.bundle",
+  "source_bundle_sha256": "e5c3246929b63711d39b1f673ed257af12eb6a507b61db6870936e500a0c3997",
+  "manifest": "/home/roy/petrol-station-clean/deliverable/r3-ui-fixes-test.50-20261102-c4185ca6/manifest.json",
+  "database_schema_version": 17,
+  "financial_rule_version": "pump-settlement-v3-paid-orders",
+  "price_tier_rule_version": "daily-fixed-prices-interval-mean-v1",
+  "return_rule_version": "returns-at-original-price-v1",
+  "schema_migrations_added": false,
+  "build_ids": {
+    "x64": "win-x64-20261102-c4185ca"
+  },
+  "installer_sha256": {
+    "x64": "536146f1432ad88adbbe8248bc494ae94c8e33f2cf7267b5aebe79e491bbd232"
+  },
+  "changes": [
+    "Move notifications into an independent body layer at bottom right so history protection banners cannot obscure duplicate import notices",
+    "Display daily price oil cards in 92#, 95#, 0# order after loading, reuse, adding oils and saving; preserve backend price signatures",
+    "Make shift report confirmation reason optional in workflow, report preview and API; preserve audit, length, revision and protection checks",
+    "Retain test.49 repeated-save, source deletion cleanup and order analysis optimizations; Win11 only with concise 33-case June25 checklist"
+  ],
+  "verification": {
+    "source": "6 confirmation checks, 3 Vue browser checks, 24 workflow and 3 static-asset checks passed in unchanged source checkpoint; report audit 52 passed and one unchanged readiness-policy assertion failed; frontend rebuilt",
+    "native": "Win11 bundled EXE: duplicate-upload notification outside header; oil order before and after price save; actual confirmation UI accepts blank reason; filled reason accepted; three repeated saves, deletion/reimport, stale-write rejection, export and restart passed",
+    "excel": "Six downloaded report workbooks opened without Excel error cells; customer business accuracy remains for user acceptance",
+    "identity": "Installer numeric version 3.0.0.50; every PE is x64; bundled BUILD_ID, ZIP/static/source hashes and full source bundle restoration verified"
+  },
+  "pending": [
+    "User installation and 33-case acceptance; checklist result cells remain untested",
+    "Full regression, physical printing and installer deployment not executed",
+    "Previously recorded financial/analytics legacy assertion failures are not reclassified as passed",
+    "Dataset has orders and three reference reports, no comprehensive shift source; order/daybook quantities require business reconciliation",
+    "Real-installation program/data backup and rollback compatibility not verified; no approved usable rollback target"
+  ],
+  "rollback": {
+    "approved_usable_target": null,
+    "exercised": false,
+    "compatibility": "Schema unchanged; older programs do not understand reset boundaries and retained revision semantics. Do not assume downgrade data compatibility. Program and database recovery require separate validation and backup.",
+    "real_installation_modified": false
+  },
+  "real_installation_modified": false,
+  "desktop_delivered": true,
+  "desktop_delivery": {
+    "version": "3.0.0-r3-test.50",
+    "platform": "Win11 x64",
+    "files": [
+      {
+        "path": "C:\\Users\\Roy\\Desktop\\ps-win7\\PetrolStationApp-Setup-3.0.0-r3-test.50.exe",
+        "bytes": 32017924,
+        "sha256": "536146f1432ad88adbbe8248bc494ae94c8e33f2cf7267b5aebe79e491bbd232"
+      },
+      {
+        "path": "C:\\Users\\Roy\\Desktop\\ps-win7\\Win11测试清单-2026.6.25-test.50.xlsx",
+        "bytes": 9928,
+        "sha256": "e82853c4f36cc5b94138438be169ccbb9ab038f34f2f775c72c898f06f02fbc9"
+      }
+    ],
+    "created_at": "2026-11-02T11:04:17.669077+00:00",
+    "dataset_unchanged": true,
+    "real_installation_modified": false,
+    "win7_updated": false
+  },
+  "cloud": {
+    "original_snapshot_commit": "c4185ca601713db599edea65357c4c7af8ca7cab",
+    "cloud_code_commit": "01b68cc855789d5037e1614d63d7b76007d6682f",
+    "tag": "v3.0.0-r3-test.50",
+    "remote_refs_verified": true,
+    "verified_main_at_code_push": "01b68cc855789d5037e1614d63d7b76007d6682f",
+    "verified_tag_target": "01b68cc855789d5037e1614d63d7b76007d6682f",
+    "verified_at": "2026-11-02T11:07:09.468337+00:00"
+  },
+  "usable_baseline": "待定"
+}

@@ -693,7 +693,8 @@
     "98da95c03c896a1b890768ec4220d65ecdb9dea7": "11d6c693b71e416f5f78a5f788e8e361ae1664ef",
     "c9552d551a97360b3abfe160117b65dab6660034": "efc29f9ec512aaa268a412121af9caf7ce1d5bf3",
     "dbf494649879d8f79997446899973500c82e4196": "bb47a20f519653f67e3cc4507c63b936d7660588",
-    "d6104bb399aaeebdf90a0dc05194d6bb7f956275": "9d207a9063687f9ed63856610228aed32661ff87"
+    "d6104bb399aaeebdf90a0dc05194d6bb7f956275": "9d207a9063687f9ed63856610228aed32661ff87",
+    "c4185ca601713db599edea65357c4c7af8ca7cab": "01b68cc855789d5037e1614d63d7b76007d6682f"
   },
   "versions": [
     {
@@ -1363,6 +1364,25 @@
     },
     "installer_sha256": {
       "x64": "7e7c644a733fe0621e607eb7be8356e06d32568f6db1d168d62452c122fc3899"
+    },
+    "status": "candidate archived; Win11 x64 same-day repeated save/import/delete/reimport/export/restart passed; user acceptance pending"
+  },
+  "ui_fixes_test50": {
+    "version": "3.0.0-r3-test.50",
+    "original_snapshot_commit": "c4185ca601713db599edea65357c4c7af8ca7cab",
+    "cloud_code_commit": "01b68cc855789d5037e1614d63d7b76007d6682f",
+    "tag": "v3.0.0-r3-test.50",
+    "remote_refs_verified": true,
+    "verified_main_at_code_push": "01b68cc855789d5037e1614d63d7b76007d6682f",
+    "verified_tag_target": "01b68cc855789d5037e1614d63d7b76007d6682f",
+    "verified_at": "2026-11-02T11:07:09.468337+00:00",
+    "source_manifest_sha256": "b0e08b1bfb3197bd10bb0f6b784cee34c7f1a28d892290dae472ced54297bca7",
+    "source_bundle_sha256": "e5c3246929b63711d39b1f673ed257af12eb6a507b61db6870936e500a0c3997",
+    "build_ids": {
+      "x64": "win-x64-20261102-c4185ca"
+    },
+    "installer_sha256": {
+      "x64": "536146f1432ad88adbbe8248bc494ae94c8e33f2cf7267b5aebe79e491bbd232"
     },
     "status": "candidate archived; Win11 x64 same-day repeated save/import/delete/reimport/export/restart passed; user acceptance pending"
   }
