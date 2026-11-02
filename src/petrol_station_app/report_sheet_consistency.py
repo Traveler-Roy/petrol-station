@@ -120,6 +120,8 @@ def install_sheet_consistency(documents, shift_input, workbook):
             imported_total.update(calculation={'operation':'reference','refs':refs},change_label=f'{label} · 实收合计')
             put(payment,f'P{r}',imported_total)
             payment._report_checks.append(dict(label=f'{label} · 可见渠道与实际收款核对',left=[f'P{r}'],right=refs,address=f'P{r}',unit='元'))
+        if r==6:
+            formula(payment,'C6',refs,'非油品销售 · 应收金额分项合计',subtotal=True)
         formula(payment,f'Q{r}',[f'C{r}',f'P{r}'],f'{label} · 应收减实收差额','subtract')
         a,b=numeric(payment._report_cells[f'C{r}'].get('value')),numeric(payment._report_cells[f'P{r}'].get('value'))
         difference=cell(format(a-b,'f') if a is not None and b is not None and not payment._report_cells[f'P{r}'].get('partial') else None,format='money',source='本行业务应收减实收；独立来源差额，不自动归入优惠',allow_negative=True)

@@ -79,8 +79,10 @@ def test_cumulative_anchor_and_receivables_survive_save_and_keep_cash_separate(s
     payment=cells(preview['printable_sheets']['payment'][0])
     assert Decimal(str(payment['C5']['value']))==120
     assert Decimal(str(payment['P5']['value']))==120
-    assert Decimal(str(payment['C6']['value']))==Decimal('891.7')
-    assert Decimal(str(payment['C8']['value']))==Decimal('1111.7')
+    assert Decimal(str(payment['C6']['value']))==0
+    assert 'fact_target' not in payment['C6']['descriptor']
+    assert saved['data']['payment_non_oil_receivable']=='891.70'
+    assert Decimal(str(payment['C8']['value']))==220
     assert 'fact_target' not in payment['C4']['descriptor']
     assert 'fact_target' not in payment['C8']['descriptor']
     assert payment['C5']['descriptor']['fact_target']['field']=='payment_recharge_receivable'

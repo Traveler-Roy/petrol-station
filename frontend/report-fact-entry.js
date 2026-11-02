@@ -123,7 +123,7 @@ export const reportEntryFields = {
   discount:[{key:'discount_amount',label:'明确优惠金额/元',numeric:true},{key:'discount_source',label:'优惠来源'}],
 };
 export const reportFactTemplate = `<section v-if="reportInline" class="report-fact-entry" aria-label="表内补录与确认">
-  <p class="preview-cell-legend">黄色格点击修订；油品应收、合计、差额由系统计算；充值和非油品应收可修订。空白保留未填状态，0表示实际为零；参考资料须人工核对。撤销与恢复保留本次打开期间的操作；撤销已保存内容后需再次保存。</p>
+  <p class="preview-cell-legend">黄色格点击修订；油品应收、合计、差额由系统计算；充值应收可修订，非油品应收按收款分项自动汇总。空白保留未填状态，0表示实际为零；参考资料须人工核对。撤销与恢复保留本次打开期间的操作；撤销已保存内容后需再次保存。</p>
   <p v-if="error" role="alert">{{ error }}</p><p v-if="notice" role="status">{{ notice }}</p>
   <details v-if="activeReport==='handover' && unlinkedPumps.length" class="legacy-pump-review">
     <summary>历史泵码记录（{{ unlinkedPumps.length }} 条，仅供核对）</summary>

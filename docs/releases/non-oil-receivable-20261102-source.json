@@ -1,0 +1,39 @@
+{
+  "status": "源码阶段，未发布",
+  "version": null,
+  "created_at": "2026-11-02T11:48:06.870337+00:00",
+  "source_commit": "2696ac905e12e544ff212f6ec71cc2e0a81af607",
+  "source_tag": "source-stage-non-oil-receivable-20261102T114806Z",
+  "source_repository": "/home/roy/petrol-station-clean/runtime/non-oil-receivable-20261102/source",
+  "source_bundle": "/home/roy/petrol-station-clean/runtime/non-oil-receivable-20261102/source-2696ac905e12.bundle",
+  "source_bundle_sha256": "b0c0dfc0d4419d71f7dcfc3c972145c606c6822bc1dc918cb58b9e57f69c62d2",
+  "restore_verified": true,
+  "parent_source_stage": "c4185ca601713db599edea65357c4c7af8ca7cab",
+  "changed_files": [
+    "AGENTS.md",
+    "docs/现行规则与验收基线.md",
+    "frontend/report-fact-entry.js",
+    "src/petrol_station_app/confirmed_report_models.py",
+    "src/petrol_station_app/report_payment_presentation.py",
+    "src/petrol_station_app/report_sheet_consistency.py",
+    "src/petrol_station_app/static/app.js",
+    "src/petrol_station_app/static/index.html",
+    "tests/test_payment_preview_browser.py",
+    "tests/test_report_flexibility.py",
+    "tests/test_non_oil_receivable.py",
+    "docs/verification/non-oil-receivable-20261102.md"
+  ],
+  "verification": "docs/verification/non-oil-receivable-20261102.md",
+  "test_results": {
+    "backend_passed": 20,
+    "browser_passed": 1,
+    "static_asset_passed": 3,
+    "unchanged_baseline_failure": 1
+  },
+  "packaged": false,
+  "installed": false,
+  "real_database_modified": false,
+  "cloud_backed_up": false,
+  "rollback_exercised": false,
+  "usable_baseline": "待定"
+}

@@ -21,6 +21,7 @@ def test_payment_note_edit_save_reload_and_export(station, tmp_path):
     if not (root/'node_modules/.bin/esbuild').exists():
         pytest.skip('Browser integration requires npm dependencies')
     facts=data();facts.update(confirmed=False,discount_amount='7',discount_source='已有凭证')
+    facts['payment_non_oil_receivable']='999'
     facts['price_tiers'][0]['unit_price']='20'  # pump amount 200; paid orders 100
     service=FinancialFactService()
     service.save(station,'2026-09-30',facts,0,'合成浏览器数据')
@@ -128,6 +129,23 @@ window.workbench.loadPreview('2026-09-30');
         assert after['refunds']==before['refunds']
         assert after['settlement']['metrics']==before['settlement']['metrics']
         page.screenshot(path=str(tmp_path/'payment-notes.png'),full_page=True)
+        assert Decimal(page.locator('td[data-address="C6"]').inner_text())==0
+        page.locator('td[data-address="C6"]').click()
+        expect(page.locator('.sheet-cell-input')).to_have_count(0)
+        if page.get_by_role('button',name='关闭详情',exact=True).is_visible():
+            page.get_by_role('button',name='关闭详情',exact=True).click()
+        address=page.evaluate("window.workbench.payload.printable_sheets.payment[0].rows.flatMap(r=>r.cells).find(c=>c.descriptor.fact_target?.channel_id==='cash'&&c.descriptor.fact_target?.field==='non_oil_sales').address")
+        page.locator(f'td[data-address="{address}"]').click()
+        page.locator('.sheet-cell-input').fill('891.70');page.locator('.sheet-cell-input').press('Enter');ready()
+        expect(page.locator('td[data-address="C6"]')).to_have_text('891.70')
+        expect(page.locator('td[data-address="C8"]')).to_have_text('1111.70')
+        page.get_by_role('button',name='保存修改',exact=True).click()
+        page.wait_for_function('!window.workbench.hasUnsaved && !window.workbench.busy')
+        page.reload();page.wait_for_function('window.workbench?.financialEditor?.baseline')
+        page.get_by_role('tab',name='班结收款明细').click();ready()
+        expect(page.locator('td[data-address="C6"]')).to_have_text('891.70')
+        assert service.view(station,'2026-09-30')['data']['payment_non_oil_receivable']=='999'
+
         with page.expect_download() as download:
             page.get_by_role('button',name='下载预览版',exact=True).click()
         exported=tmp_path/'payment.xlsx';download.value.save_as(exported)
@@ -135,6 +153,8 @@ window.workbench.loadPreview('2026-09-30');
         book=load_workbook(exported);ws=book.active
         assert book.sheetnames==['班结收款明细']
         assert ws['C4'].value==100 and ws['B4'].value==10
+        assert Decimal(str(ws['C6'].value))==Decimal('891.70')
+        assert Decimal(str(ws['C8'].value))==Decimal('1111.70')
         assert ws['A9'].value=='第一行备注\n第二行说明'
         assert ws['A9'].alignment.vertical=='top' and ws['A9'].alignment.horizontal=='left'
         assert 'A9:O11' in {str(m) for m in ws.merged_cells.ranges}
