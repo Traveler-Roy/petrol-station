@@ -2664,6 +2664,94 @@
         "verified_at": "2026-11-02T11:07:09.468337+00:00"
       },
       "usable_baseline": "待定"
+    },
+    {
+      "version": "3.0.0-r3-test.51",
+      "created_at": "2026-11-02T11:58:43.799258+00:00",
+      "previous_versions": {
+        "x64": "3.0.0-r3-test.50"
+      },
+      "platforms": [
+        "Win11 x64"
+      ],
+      "win7_updated": false,
+      "status": "candidate archived; Win11 x64 same-day repeated save/import/delete/reimport/export/restart passed; user acceptance pending",
+      "source_snapshot_commit": "b2d157a90652b106bf291cb01ea51e5d70539776",
+      "source_tag": "v3.0.0-r3-test.51",
+      "source_restore_verified": true,
+      "source_manifest_sha256": "1c1a15ba3f1d49cad98334ebe0af0ebb9215affe1306f82dfac9e47894169403",
+      "source_bundle": "/home/roy/petrol-station-clean/deliverable/r3-non-oil-test.51-20261102-b2d157a9/source-b2d157a90652.bundle",
+      "source_bundle_sha256": "64f40aff54c980e28992c8e2bc8e8cb23a0a43e79bb83eeca8254c40fd8ec552",
+      "manifest": "/home/roy/petrol-station-clean/deliverable/r3-non-oil-test.51-20261102-b2d157a9/manifest.json",
+      "database_schema_version": 17,
+      "financial_rule_version": "pump-settlement-v3-paid-orders",
+      "price_tier_rule_version": "daily-fixed-prices-interval-mean-v1",
+      "return_rule_version": "returns-at-original-price-v1",
+      "schema_migrations_added": false,
+      "build_ids": {
+        "x64": "win-x64-20261102-b2d157a"
+      },
+      "installer_sha256": {
+        "x64": "16c62639733df67f7b6b9be7939245bc26d0b2bd8231bb07680088b1cb07c4f6"
+      },
+      "changes": [
+        "Calculate payment-sheet non-oil receivables from the visible receipt items; make the receivable read-only and ignore legacy manual overrides",
+        "Remove free-order (免单) columns from the customer payment main sheet while preserving channel and historical records",
+        "Keep preview, receipt edits, row/column totals, saved reload, restart and Excel outputs consistent",
+        "Retain prior Win11 fixes; concise 35-case checklist for the designated June25 dataset"
+      ],
+      "verification": {
+        "source": "20 backend checks, one real Vue/API browser check and three static-asset checks passed in the unchanged source stage; one old cumulative-tonnage precision assertion fails identically on test.50 baseline",
+        "native": "Win11 bundled EXE with designated June25 orders: legacy manual override ignored, non-oil receivable read-only, receipt change updates receivable/total, free-order header absent, save/reload and restart passed",
+        "excel": "Six downloaded workbooks opened without error cells; payment C6/C8/Q6 match packaged preview and free-order header absent",
+        "identity": "Installer numeric version 3.0.0.51; all native binaries x64; BUILD_ID, ZIP/static/source checksums and full source restoration verified"
+      },
+      "pending": [
+        "User installation and 35-case acceptance; checklist result cells remain untested",
+        "Full regression, physical printing and real installer deployment not executed",
+        "Previously recorded baseline assertion failures remain recorded; cumulative-tonnage precision failure not reclassified as passed",
+        "Existing exported files retain their old contents; regenerate reports for the new presentation",
+        "Original dataset lacks comprehensive shift source; fixed discounts require actual station price settings rather than inferred transaction tiers",
+        "Real-installation backup and rollback compatibility not verified; no approved usable rollback target"
+      ],
+      "rollback": {
+        "approved_usable_target": null,
+        "exercised": false,
+        "compatibility": "Schema unchanged; older programs do not understand reset boundaries and retained revision semantics. Do not assume downgrade data compatibility. Program and database recovery require separate validation and backup.",
+        "real_installation_modified": false
+      },
+      "real_installation_modified": false,
+      "desktop_delivered": true,
+      "desktop_delivery": {
+        "version": "3.0.0-r3-test.51",
+        "platform": "Win11 x64",
+        "files": [
+          {
+            "path": "C:\\Users\\Roy\\Desktop\\ps-win7\\PetrolStationApp-Setup-3.0.0-r3-test.51.exe",
+            "bytes": 32014397,
+            "sha256": "16c62639733df67f7b6b9be7939245bc26d0b2bd8231bb07680088b1cb07c4f6"
+          },
+          {
+            "path": "C:\\Users\\Roy\\Desktop\\ps-win7\\Win11测试清单-2026.6.25-test.51.xlsx",
+            "bytes": 10145,
+            "sha256": "11f1595f512a4162c3605839d4799c6cddcf2a609645448cb68666b320f84789"
+          }
+        ],
+        "created_at": "2026-11-02T11:59:08.203150+00:00",
+        "dataset_unchanged": true,
+        "real_installation_modified": false,
+        "win7_updated": false
+      },
+      "cloud": {
+        "original_snapshot_commit": "b2d157a90652b106bf291cb01ea51e5d70539776",
+        "cloud_code_commit": "497152cced4e3955467a31f2b5bf565a9a4ed2e3",
+        "tag": "v3.0.0-r3-test.51",
+        "remote_refs_verified": true,
+        "verified_main_at_code_push": "497152cced4e3955467a31f2b5bf565a9a4ed2e3",
+        "verified_tag_target": "497152cced4e3955467a31f2b5bf565a9a4ed2e3",
+        "verified_at": "2026-11-02T12:00:34.209943+00:00"
+      },
+      "usable_baseline": "待定"
     }
   ],
   "installation_records": [
@@ -2882,14 +2970,14 @@
       "source_bundle_sha256": "df3842debd641c2bfec554288363b625288d0efc2902a81ba442f0cd7f7e32db"
     }
   ],
-  "latest_registered_candidate": "3.0.0-r3-test.50",
+  "latest_registered_candidate": "3.0.0-r3-test.51",
   "usable_baseline_status": "Awaiting user acceptance; no usable baseline declared",
   "internal_build_checkpoints_payment_layout": {
     "test.21": "98378c1cc7ad64e9653c8715ac08d63854590510; internal archived style check; not delivered or installed",
     "test.22": "dedd54afcfbd6ac70448d059fb1f8d9fc834acbe; internal build retained; superseded by corrected-test freeze test.23"
   },
   "latest_registered_candidates_by_platform": {
-    "x64": "3.0.0-r3-test.50",
+    "x64": "3.0.0-r3-test.51",
     "win7": "3.0.0-r3-test.47"
   }
 }
