@@ -1,15 +1,27 @@
 {
+  "version": "3.1.0-beta.1",
   "status": "candidate-frozen",
-  "version": "3.0.0-r3-test.51",
   "origin": "/home/roy/petrol-station-clean",
-  "parent_source_stage": "2696ac905e12e544ff212f6ec71cc2e0a81af607",
-  "platforms": [
-    "Win11 x64"
-  ],
+  "parent_source_commit": "b2d157a90652b106bf291cb01ea51e5d70539776",
   "customer_data_included": false,
-  "changed_files": [
+  "changes": [
+    "AGENTS.md",
+    "build_exe.py",
+    "docs/交付验收操作规程.md",
+    "frontend/controllers/shell.js",
+    "frontend/global-navigation.js",
+    "frontend/help-page.js",
     "installer/PetrolStationApp.iss",
-    "docs/releases/non-oil-receivable-20261102-source.json"
+    "src/petrol_station_app/routers/system.py",
+    "src/petrol_station_app/static/app.js",
+    "src/petrol_station_app/static/index.html",
+    "tools/build_inno_installer.ps1",
+    "src/petrol_station_app/version.json",
+    "src/petrol_station_app/release_version.py",
+    "tools/sync_version.py",
+    "tests/test_release_identity.py",
+    "tests/test_release_version_browser.py",
+    "docs/verification/version-310-beta1-20261102.md"
   ],
   "files": [
     {
@@ -18,7 +30,7 @@
     },
     {
       "path": "AGENTS.md",
-      "sha256": "24e7e71b5c6ae16e0fbb70dca685337ff07515828db188e6f64c07ed45514ce5"
+      "sha256": "17472a57f92b37c8672444173fbbcec49d951b89cf9ab27a09ca5597cdaf042a"
     },
     {
       "path": "DESIGN.md",
@@ -38,7 +50,7 @@
     },
     {
       "path": "build_exe.py",
-      "sha256": "2117e49b60e82a6e0e9ffe0e005b8dc45923aa619cef9c4f3beb9abe970f0cde"
+      "sha256": "86962df93093f783d515344a696b785ea922b8f72d45071962e10eebb7b34369"
     },
     {
       "path": "build_win7_x86.py",
@@ -105,8 +117,12 @@
       "sha256": "48da20ad8dafe1a801a101152e9a36b7e11e21cea57f16b3bbc56608b3f38be4"
     },
     {
+      "path": "docs/verification/version-310-beta1-20261102.md",
+      "sha256": "aecca6cea91203f81a18e3b0b189efb4098be698418287f8a028b8d8d2313dc3"
+    },
+    {
       "path": "docs/交付验收操作规程.md",
-      "sha256": "3c4bc916a11fe3e7cefc42fd7be3ff610b4d18084a11e3b056bfbbd2639b467b"
+      "sha256": "901c985d1906f25857350f4d4e3cab4fed45331c4aacde08860be2ffd9d7b8e9"
     },
     {
       "path": "docs/现行规则与验收基线.md",
@@ -202,7 +218,7 @@
     },
     {
       "path": "frontend/controllers/shell.js",
-      "sha256": "b3a0c0fa68985226802c2eb91e9cbd67495b25d12dcb0938db04ef86af835243"
+      "sha256": "e9679f6a518fde040508b453db6b5a50caa4975216226a069867261019da4e78"
     },
     {
       "path": "frontend/controllers/today.js",
@@ -282,11 +298,11 @@
     },
     {
       "path": "frontend/global-navigation.js",
-      "sha256": "c630e621c078b77a5ff58381065ede573827aa2fbd877745980175a858fc9efd"
+      "sha256": "acf26c387345718540b1a33a5f84385713dbbc037e1190751e9fe87c792c012e"
     },
     {
       "path": "frontend/help-page.js",
-      "sha256": "986f13579de72bea4c55361f7e5901b5f325b21b9aba7d5212ca9b23290f7d75"
+      "sha256": "d8991d24c07c0d1fa5381e6dbed5a13156e6efaf5ce8c3a99cc352d3c2635214"
     },
     {
       "path": "frontend/historical-import-details.js",
@@ -502,7 +518,7 @@
     },
     {
       "path": "installer/PetrolStationApp.iss",
-      "sha256": "4606cdc2aab3990d60cde3b17d2a701e5b6aefdd8d866a790ce53220a7cf284b"
+      "sha256": "eefbbf0196a49c75b269569b2ad439b8159a2669de3b4c7dc88da321bae739cf"
     },
     {
       "path": "package-lock.json",
@@ -821,6 +837,10 @@
       "sha256": "a834c2be4875d3474b7ec0e00e7c7fdcb4b10931dce76888178ad0bb9ad41abf"
     },
     {
+      "path": "src/petrol_station_app/release_version.py",
+      "sha256": "710be0734e13d53e2078492bf38a00beb31fc9193d37ce0ee7c40d9c6bf15dd4"
+    },
+    {
       "path": "src/petrol_station_app/report_application_service.py",
       "sha256": "6322b38019d65bf00553bde3689aeafa9dfdc6ab685bbc1a89418d4ca47b2aa9"
     },
@@ -934,7 +954,7 @@
     },
     {
       "path": "src/petrol_station_app/routers/system.py",
-      "sha256": "815c5cf77a6a1b3f60006618f7065ed7a550514dc55d5193b6686caa45d19801"
+      "sha256": "f96852b4363c1a35a00a6f16d299a97a2414e2f09b75227e3d036bb3421a634a"
     },
     {
       "path": "src/petrol_station_app/sales_channel_bindings.py",
@@ -998,11 +1018,11 @@
     },
     {
       "path": "src/petrol_station_app/static/app.js",
-      "sha256": "72f25403c52cc8777b3bb72037b7f185794cf07be4ed9af84e0cf9e6fecde5e7"
+      "sha256": "8509f2917729dbc8c2066d26fb8b954d0ee18bc9054e1966f5e6a7955f2e9e60"
     },
     {
       "path": "src/petrol_station_app/static/index.html",
-      "sha256": "079ae43d58d3e775bde24b14fb60d8ec840074fffbde18d2b9aa9dc21909de15"
+      "sha256": "20e9cbba69dbfc3bf38fae7a74ebd68ada764c10ab0308c1d69172c8b274ad2f"
     },
     {
       "path": "src/petrol_station_app/static/styles.css",
@@ -1043,6 +1063,10 @@
     {
       "path": "src/petrol_station_app/upload_record_service.py",
       "sha256": "33c84d0a390a0f663475d2a9b3c27c4f4c9fe5e8339b1fe70a8f7a86a2104ada"
+    },
+    {
+      "path": "src/petrol_station_app/version.json",
+      "sha256": "a86ae7fe223cf55f3ccecac977c49a2aa754315be48dc8e8a5c0cc5258e30e7e"
     },
     {
       "path": "start-app.bat",
@@ -1457,6 +1481,14 @@
       "sha256": "2c948f738f689e0f762968c87726d9bc8d548634660073f549371693d1cf9432"
     },
     {
+      "path": "tests/test_release_identity.py",
+      "sha256": "9e81930e4321c7114f36ee9f4e8bbeb6d22e3d813dd71f36ea0ba41d28731b10"
+    },
+    {
+      "path": "tests/test_release_version_browser.py",
+      "sha256": "029cd49ed305ca7e0be15dd656321b0f174b26b5f0907b47e59959bf20c0ceaf"
+    },
+    {
       "path": "tests/test_remediation_safety.py",
       "sha256": "ea39de3d9b368b7a77fbf9e6613f5800b05e0311b0fcd13a81e20136fcdd3a4f"
     },
@@ -1730,7 +1762,7 @@
     },
     {
       "path": "tools/build_inno_installer.ps1",
-      "sha256": "39bddc863ddbdb717a20da062516c509568758236c8ad0b3bfa5b7493ebe2e4b"
+      "sha256": "06da010ae998d21109c41f603710d51aadb14dbeb6e970e365741cf7d8099b75"
     },
     {
       "path": "tools/build_win7_installer.py",
@@ -1755,6 +1787,10 @@
     {
       "path": "tools/reproduce_preview_on_db_copy.py",
       "sha256": "f8a7a2b32e7aa3f7294628550a7d43905c198c4c5b18f850bc336fb6d98be55c"
+    },
+    {
+      "path": "tools/sync_version.py",
+      "sha256": "4eacfea215c75f7b02ca39a7d855b7c1ec1a896bb9daae44ad2e3e8c843ca422"
     },
     {
       "path": "tools/verify_customer_regression.py",

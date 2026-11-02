@@ -372,8 +372,9 @@ export const QUICK_PROBE_TIMEOUT_MS = 15000;
 
 export async function checkHealth() {
   try {
-    await fetchJson("/api/health", { timeout: QUICK_PROBE_TIMEOUT_MS });
-    updateGlobalNav({ healthText: "本地数据 · 正常" });
+    const info = await fetchJson("/api/health", { timeout: QUICK_PROBE_TIMEOUT_MS });
+    updateGlobalNav({ healthText: "本地数据 · 正常", appVersion: typeof info?.version === 'string' ? info.version : '',
+      buildId: typeof info?.build_id === 'string' ? info.build_id : '', versionLoaded: true });
   } catch {
     updateGlobalNav({ healthText: "本地数据 · 未连接" });
   }

@@ -1,4 +1,4 @@
-
+import { state as nav } from './global-navigation.js';
 
 const workflowSteps = [
   { title: "上传订单", description: "选择当天导出的订单明细，系统根据表内支付时间识别日期。" },
@@ -26,11 +26,17 @@ const helpSections = [
 
 export const HelpPage = {
   data() {
-    return { workflowSteps, helpSections };
+    return { workflowSteps, helpSections, nav };
   },
   template: `
     <div class="help-page-content">
       <header class="view-header"><h2>帮助与使用说明</h2><p>了解每日五步工作、业务日归属和常见问题处理方法。</p></header>
+      <section class="help-section" aria-label="版本信息">
+        <h3>版本信息</h3>
+        <p>软件版本：<strong id="help-app-version">{{ nav.appVersion || (nav.versionLoaded ? '未提供版本号' : '读取中…') }}</strong></p>
+        <p v-if="nav.appVersion.includes('-')">测试版本，尚待验收。</p>
+        <p>构建编号：<code id="help-build-id">{{ nav.buildId || '未提供构建编号' }}</code></p>
+      </section>
       <section class="help-workflow" aria-labelledby="help-daily-title">
         <h3 id="help-daily-title">每天按这五步完成工作</h3>
         <ol>

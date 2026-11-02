@@ -167,6 +167,7 @@ def pyinstaller_command(
         # setuptools 75+ 的 pkg_resources 链（jaraco.context）依赖它，PyInstaller 运行钩子会触发导入
         "--hidden-import", "backports.tarfile",
         "--add-data", f"{ROOT / 'src' / 'petrol_station_app' / 'static'};petrol_station_app/static",
+        "--add-data", f"{ROOT / 'src' / 'petrol_station_app' / 'version.json'};petrol_station_app",
         "--distpath", str(dist_dir),
         "--workpath", str(build_dir),
         "--specpath", str(build_dir),
@@ -319,6 +320,8 @@ def inject_build_id(prefix: str) -> str:
 
 
 def main() -> None:
+    from tools.sync_version import sync_version
+    sync_version(ROOT, check=True)
     build_id = inject_build_id("win-x64")
     print(f"BUILD_ID={build_id}")
     build_frontend()

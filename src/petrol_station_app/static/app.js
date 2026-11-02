@@ -22542,6 +22542,9 @@ ${codeFrame}` : message);
         activeBusinessDate: "",
         todayStatus: "\u7B49\u5F85\u6570\u636E",
         healthText: "\u672C\u5730\u6570\u636E \xB7 \u6B63\u5E38",
+        appVersion: "",
+        buildId: "",
+        versionLoaded: false,
         switchStatusType: "",
         switchStatusText: ""
       });
@@ -22587,7 +22590,7 @@ ${codeFrame}` : message);
       <button type="button" :class="{ active: nav.activeView === 'settings' }" data-target-view="settings" @click="go('settings')">\u7CFB\u7EDF\u8BBE\u7F6E</button>
       <button type="button" :class="{ active: nav.activeView === 'help' }" data-target-view="help" @click="go('help')">\u5E2E\u52A9\u4E0E\u4F7F\u7528\u8BF4\u660E</button>
     </div>
-    <div class="station-card"><div class="station-mark">\u7AD9</div><strong id="station-card-name">{{ nav.stationName }}</strong><span>\u7248\u672C\uFF1AV3.0.0</span><span>\u672C\u5730\u90E8\u7F72</span></div>
+    <div class="station-card"><div class="station-mark">\u7AD9</div><strong id="station-card-name">{{ nav.stationName }}</strong><span id="app-version" :title="nav.buildId">\u7248\u672C\uFF1A{{ nav.appVersion ? 'V' + nav.appVersion : nav.versionLoaded ? '\u672A\u63D0\u4F9B\u7248\u672C\u53F7' : '\u8BFB\u53D6\u4E2D\u2026' }}</span><span>\u672C\u5730\u90E8\u7F72</span></div>
   `
       };
       TopBar = {
@@ -25869,8 +25872,13 @@ ${codeFrame}` : message);
   }
   async function checkHealth() {
     try {
-      await fetchJson("/api/health", { timeout: QUICK_PROBE_TIMEOUT_MS });
-      updateGlobalNav({ healthText: "\u672C\u5730\u6570\u636E \xB7 \u6B63\u5E38" });
+      const info = await fetchJson("/api/health", { timeout: QUICK_PROBE_TIMEOUT_MS });
+      updateGlobalNav({
+        healthText: "\u672C\u5730\u6570\u636E \xB7 \u6B63\u5E38",
+        appVersion: typeof (info == null ? void 0 : info.version) === "string" ? info.version : "",
+        buildId: typeof (info == null ? void 0 : info.build_id) === "string" ? info.build_id : "",
+        versionLoaded: true
+      });
     } catch (e) {
       updateGlobalNav({ healthText: "\u672C\u5730\u6570\u636E \xB7 \u672A\u8FDE\u63A5" });
     }
@@ -53223,6 +53231,7 @@ ${codeFrame}` : message);
   var SettingsView = { components: { HistoryProtectionControl, OperationLog, SettingsBasicForm, SettingsMapRows, StationManagementList }, setup: () => ({ navigation, runAction, actionBusy, settings: settingsState, settingsActions }), template: settings_default };
 
   // frontend/help-page.js
+  init_global_navigation();
   var workflowSteps = [
     { title: "\u4E0A\u4F20\u8BA2\u5355", description: "\u9009\u62E9\u5F53\u5929\u5BFC\u51FA\u7684\u8BA2\u5355\u660E\u7EC6\uFF0C\u7CFB\u7EDF\u6839\u636E\u8868\u5185\u652F\u4ED8\u65F6\u95F4\u8BC6\u522B\u65E5\u671F\u3002" },
     { title: "\u4E0A\u4F20\u73ED\u62A5", description: "\u5355\u72EC\u9009\u62E9\u7EFC\u5408\u73ED\u62A5\uFF0C\u7CFB\u7EDF\u4F1A\u5148\u6838\u5BF9\u5B83\u4E0E\u8BA2\u5355\u662F\u5426\u5C5E\u4E8E\u540C\u4E00\u4E1A\u52A1\u65E5\u3002" },
@@ -53247,11 +53256,17 @@ ${codeFrame}` : message);
   ];
   var HelpPage = {
     data() {
-      return { workflowSteps, helpSections };
+      return { workflowSteps, helpSections, nav: state2 };
     },
     template: `
     <div class="help-page-content">
       <header class="view-header"><h2>\u5E2E\u52A9\u4E0E\u4F7F\u7528\u8BF4\u660E</h2><p>\u4E86\u89E3\u6BCF\u65E5\u4E94\u6B65\u5DE5\u4F5C\u3001\u4E1A\u52A1\u65E5\u5F52\u5C5E\u548C\u5E38\u89C1\u95EE\u9898\u5904\u7406\u65B9\u6CD5\u3002</p></header>
+      <section class="help-section" aria-label="\u7248\u672C\u4FE1\u606F">
+        <h3>\u7248\u672C\u4FE1\u606F</h3>
+        <p>\u8F6F\u4EF6\u7248\u672C\uFF1A<strong id="help-app-version">{{ nav.appVersion || (nav.versionLoaded ? '\u672A\u63D0\u4F9B\u7248\u672C\u53F7' : '\u8BFB\u53D6\u4E2D\u2026') }}</strong></p>
+        <p v-if="nav.appVersion.includes('-')">\u6D4B\u8BD5\u7248\u672C\uFF0C\u5C1A\u5F85\u9A8C\u6536\u3002</p>
+        <p>\u6784\u5EFA\u7F16\u53F7\uFF1A<code id="help-build-id">{{ nav.buildId || '\u672A\u63D0\u4F9B\u6784\u5EFA\u7F16\u53F7' }}</code></p>
+      </section>
       <section class="help-workflow" aria-labelledby="help-daily-title">
         <h3 id="help-daily-title">\u6BCF\u5929\u6309\u8FD9\u4E94\u6B65\u5B8C\u6210\u5DE5\u4F5C</h3>
         <ol>

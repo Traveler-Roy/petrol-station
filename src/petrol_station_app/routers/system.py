@@ -14,6 +14,7 @@ from ..revision_service import RevisionConflictError
 
 from ..backup_service import BackupError, create_full_backup, validate_full_backup
 from ..build_info import BUILD_ID
+from ..release_version import RELEASE_VERSION
 from ..database import ensure_runtime_dirs
 from ..operation_log_repository import OperationLogService
 from ..paths import runtime_dir, data_instance_id
@@ -100,6 +101,8 @@ def health() -> dict:
         "mode": "windows-local",
         "service": "petrol-station-app",
         "build_id": BUILD_ID,
+        "version": RELEASE_VERSION['version'],
+        "version_channel": RELEASE_VERSION['channel'],
         "data_instance_id": data_instance_id(),
     }
 

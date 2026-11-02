@@ -20,6 +20,9 @@ export const state = reactive({
   activeBusinessDate: "",
   todayStatus: "等待数据",
   healthText: "本地数据 · 正常",
+  appVersion: "",
+  buildId: "",
+  versionLoaded: false,
   switchStatusType: "",
   switchStatusText: "",
 });
@@ -63,7 +66,7 @@ export const GlobalDrawer = {
       <button type="button" :class="{ active: nav.activeView === 'settings' }" data-target-view="settings" @click="go('settings')">系统设置</button>
       <button type="button" :class="{ active: nav.activeView === 'help' }" data-target-view="help" @click="go('help')">帮助与使用说明</button>
     </div>
-    <div class="station-card"><div class="station-mark">站</div><strong id="station-card-name">{{ nav.stationName }}</strong><span>版本：V3.0.0</span><span>本地部署</span></div>
+    <div class="station-card"><div class="station-mark">站</div><strong id="station-card-name">{{ nav.stationName }}</strong><span id="app-version" :title="nav.buildId">版本：{{ nav.appVersion ? 'V' + nav.appVersion : nav.versionLoaded ? '未提供版本号' : '读取中…' }}</span><span>本地部署</span></div>
   `,
 };
 
