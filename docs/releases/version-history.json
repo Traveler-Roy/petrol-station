@@ -2487,6 +2487,96 @@
         "verified_at": "2026-11-02T08:51:47.940674+00:00"
       },
       "usable_baseline": "待定"
+    },
+    {
+      "version": "3.0.0-r3-test.49",
+      "created_at": "2026-11-02T10:00:36.556273+00:00",
+      "previous_versions": {
+        "x64": "3.0.0-r3-test.48"
+      },
+      "platforms": [
+        "Win11 x64"
+      ],
+      "win7_updated": false,
+      "status": "candidate archived; Win11 x64 same-day repeated save/import/delete/reimport/export/restart passed; user acceptance pending",
+      "source_snapshot_commit": "d6104bb399aaeebdf90a0dc05194d6bb7f956275",
+      "source_tag": "v3.0.0-r3-test.49",
+      "source_restore_verified": true,
+      "source_manifest_sha256": "dc2214b263b4eb30443a9dc3336f56dd3429455b9f0f3d78553990e2db814baa",
+      "source_bundle": "/home/roy/petrol-station-clean/deliverable/r3-report-save-test.49-20261102-d6104bb3/source-d6104bb399aa.bundle",
+      "source_bundle_sha256": "cb456d3e6615fd6e6a9a555605559e27198983ed88351a0d909136f8db7155b7",
+      "manifest": "/home/roy/petrol-station-clean/deliverable/r3-report-save-test.49-20261102-d6104bb3/manifest.json",
+      "database_schema_version": 17,
+      "financial_rule_version": "pump-settlement-v3-paid-orders",
+      "price_tier_rule_version": "daily-fixed-prices-interval-mean-v1",
+      "return_rule_version": "returns-at-original-price-v1",
+      "schema_migrations_added": false,
+      "build_ids": {
+        "x64": "win-x64-20261102-d6104bb"
+      },
+      "installer_sha256": {
+        "x64": "7e7c644a733fe0621e607eb7be8356e06d32568f6db1d168d62452c122fc3899"
+      },
+      "changes": [
+        "Clear manual supplements, daily prices/returns, financial documents, shift/pump/tank inputs and reference registrations after the final source of a station/day is deleted",
+        "Preserve inputs while another source remains; clearing and source deletion commit or fail together",
+        "Preserve increasing revisions and reset the report edit history boundary to reject stale tabs and prevent prior edits reappearing after reimport",
+        "Refresh same-day report editor data and CAS revision together; preserve unsaved drafts and reject real conflicts",
+        "Deletion uses one confirmation without mandatory reason; retain history policy and revision checks",
+        "Reuse verified workbook parses, vectorize order status filtering and share/prewarm selected-day analysis builds",
+        "Win11-only packaging; concise 31-case checklist for user-designated 2026-06-25 dataset"
+      ],
+      "verification": {
+        "source": "Related backend regression and five Vue/API browser regressions passed; 147 static checks passed; four static wording assertions and one old Node readiness assertion fail unchanged on frozen baseline (see evidence); frontend build/static versions passed",
+        "native": "Win11 x64 bundled EXE: designated June dataset import; keeping report mounted then regenerating prices/returns and re-entering the same day for three successful saves; deletion, reimport, stale-write rejection, exports and restart passed",
+        "excel": "Six downloaded report workbooks opened without Excel error cells; customer business accuracy remains for user acceptance",
+        "identity": "Installer numeric version 3.0.0.48; every PE is x64; bundled BUILD_ID, complete ZIP/file/static identity and full bundle restoration verified"
+      },
+      "pending": [
+        "User installation and 31-case acceptance; checklist result cells remain untested",
+        "Full regression, physical printing and installer deployment not executed",
+        "Previously recorded financial/analytics legacy assertion failures are not reclassified as passed",
+        "Dataset has orders and three reference reports, no comprehensive shift source; order/daybook quantities require business reconciliation",
+        "Real-installation program/data backup and rollback compatibility not verified; no approved usable rollback target"
+      ],
+      "rollback": {
+        "approved_usable_target": null,
+        "exercised": false,
+        "compatibility": "Schema unchanged; older programs do not understand reset boundaries and retained revision semantics. Do not assume downgrade data compatibility. Program and database recovery require separate validation and backup.",
+        "real_installation_modified": false
+      },
+      "real_installation_modified": false,
+      "desktop_delivered": true,
+      "desktop_delivery": {
+        "version": "3.0.0-r3-test.49",
+        "platform": "Win11 x64",
+        "files": [
+          {
+            "path": "C:\\Users\\Roy\\Desktop\\ps-win7\\PetrolStationApp-Setup-3.0.0-r3-test.49.exe",
+            "bytes": 32014672,
+            "sha256": "7e7c644a733fe0621e607eb7be8356e06d32568f6db1d168d62452c122fc3899"
+          },
+          {
+            "path": "C:\\Users\\Roy\\Desktop\\ps-win7\\Win11测试清单-2026.6.25-test.49.xlsx",
+            "bytes": 9755,
+            "sha256": "087add37af65b3b795e18f3b3af149ba2f88513d1d57c46bb41fbfd3a9d56a93"
+          }
+        ],
+        "created_at": "2026-11-02T10:01:23.965413+00:00",
+        "dataset_unchanged": true,
+        "real_installation_modified": false,
+        "win7_updated": false
+      },
+      "cloud": {
+        "original_snapshot_commit": "d6104bb399aaeebdf90a0dc05194d6bb7f956275",
+        "cloud_code_commit": "9d207a9063687f9ed63856610228aed32661ff87",
+        "tag": "v3.0.0-r3-test.49",
+        "remote_refs_verified": true,
+        "verified_main_at_code_push": "9d207a9063687f9ed63856610228aed32661ff87",
+        "verified_tag_target": "9d207a9063687f9ed63856610228aed32661ff87",
+        "verified_at": "2026-11-02T10:02:02.906785+00:00"
+      },
+      "usable_baseline": "待定"
     }
   ],
   "installation_records": [
@@ -2705,14 +2795,14 @@
       "source_bundle_sha256": "df3842debd641c2bfec554288363b625288d0efc2902a81ba442f0cd7f7e32db"
     }
   ],
-  "latest_registered_candidate": "3.0.0-r3-test.48",
+  "latest_registered_candidate": "3.0.0-r3-test.49",
   "usable_baseline_status": "Awaiting user acceptance; no usable baseline declared",
   "internal_build_checkpoints_payment_layout": {
     "test.21": "98378c1cc7ad64e9653c8715ac08d63854590510; internal archived style check; not delivered or installed",
     "test.22": "dedd54afcfbd6ac70448d059fb1f8d9fc834acbe; internal build retained; superseded by corrected-test freeze test.23"
   },
   "latest_registered_candidates_by_platform": {
-    "x64": "3.0.0-r3-test.48",
+    "x64": "3.0.0-r3-test.49",
     "win7": "3.0.0-r3-test.47"
   }
 }
