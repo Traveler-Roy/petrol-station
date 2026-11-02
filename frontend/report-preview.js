@@ -679,8 +679,9 @@ export const PreviewWorkbench = {
         if (hasUnsaved.value) await persistChanges();
         if (!isCurrentSaveContext(scope)) return;
         if (!payload.value?.report_readiness?.financial_inputs_complete) { await locateMissing(payload.value?.report_readiness?.missing_items?.find(item => item.code !== 'shift_confirmation_missing')); throw new Error('请先补齐并确认表内必要资料。'); }
-        const reason = window.prompt('班报与订单差异已核对，请填写班报核对依据（不代表财务签字）：');
-        if (!reason?.trim()) return;
+        const input = window.prompt('班报核对依据（选填，不代表财务签字）：');
+        if (input === null) return;
+        const reason = input.trim();
         busy.value = true;
         const info = await PetrolStationAPI.request(`/api/business-days/${encodeURIComponent(scope.date)}`, {stationName:scope.station});
         if (!isCurrentSaveContext(scope)) return;

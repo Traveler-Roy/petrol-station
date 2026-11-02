@@ -261,16 +261,22 @@ def test_confirm_shift_report_marks_business_day_confirmed(monkeypatch, tmp_path
         ShiftReportImportService().confirm("2026-06-26", "", DEFAULT_STATION, expected_revision=1, reason="合成确认")
 
 
-def test_confirmation_requires_reason_and_rejects_stale_source_revision(monkeypatch, tmp_path):
+@pytest.mark.parametrize('reason', [None, '', '   ', '合成资料核对'])
+def test_confirmation_reason_optional_and_rejects_stale_source_revision(monkeypatch, tmp_path, reason):
     from petrol_station_app.revision_service import RevisionConflictError
     _isolated_runtime(monkeypatch, tmp_path)
     service = ShiftReportImportService()
     service.record('synthetic-first.xlsx', 'synthetic-confirm-first', REPORT_0625, load_shift_report(REPORT_0625), None, DEFAULT_STATION)
     initial = ShiftReportQueryService().for_business_day('2026-06-25', DEFAULT_STATION)
     assert initial['confirmation_revision'] == 1
-    with pytest.raises(ValueError, match='原因'):
-        service.confirm('2026-06-25', '', DEFAULT_STATION, expected_revision=1, reason='')
-    first = service.confirm('2026-06-25', '', DEFAULT_STATION, expected_revision=1, reason='合成资料核对')
+    with pytest.raises(ValueError, match='500'):
+        service.confirm('2026-06-25', '', DEFAULT_STATION, expected_revision=1, reason='字' * 501)
+    body = {'expected_revision': 1}
+    if reason is not None:
+        body['reason'] = reason
+    response = client.post('/api/business-days/2026-06-25/confirm-shift-report', json=body)
+    assert response.status_code == 200, response.text
+    first = response.json()
     assert first['confirmation_revision'] == 2
     with pytest.raises(RevisionConflictError) as conflict:
         service.confirm('2026-06-25', '', DEFAULT_STATION, expected_revision=1, reason='旧窗口')
@@ -282,7 +288,7 @@ def test_confirmation_requires_reason_and_rejects_stale_source_revision(monkeypa
     assert ShiftReportQueryService().for_business_day('2026-06-25', DEFAULT_STATION)['confirmation_revision'] == 3
     with database.connect() as connection:
         row = connection.execute("SELECT reason,payload_json FROM business_fact_revisions WHERE station_name=? AND object_type='shift_report' AND object_key='confirmation'", (DEFAULT_STATION,)).fetchone()
-        assert row['reason'] == '合成资料核对'
+        assert row['reason'] == (reason or '').strip()
         assert 'before' in row['payload_json'] and 'after' in row['payload_json']
 
 

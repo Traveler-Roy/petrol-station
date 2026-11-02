@@ -127,7 +127,7 @@ def _financial_read(operation):
 class ConfirmShiftReportRequest(BaseModel):
     confirmed_by: str = ""
     expected_revision: conint(strict=True, ge=0)
-    reason: str
+    reason: str = ''
 
 
 def _revision_conflict_response(exc: RevisionConflictError) -> JSONResponse:

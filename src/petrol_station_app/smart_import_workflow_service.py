@@ -322,7 +322,7 @@ class SmartImportWorkflowService:
                             matching = {'business_date':day,'missing_items':[]}
                             incomplete.append(matching)
                         matching['missing_items'].append({'code':'original_shift_confirmation_missing',
-                            'message':'请在本批预览明确核对确认原综合班报并填写原因，保存后历史日只读。'})
+                            'message':'请在本批预览明确核对确认原综合班报（确认原因选填），保存后历史日只读。'})
                 if incomplete:
                     raise SmartImportWorkflowError({'code':'historical_batch_incomplete',
                         'message':'首次历史资料需同批补齐订单、原综合班报，并确认泵码、回罐、挂牌价档及收款后整体保存；数据缺失，无法进入下一步骤。',

@@ -337,8 +337,8 @@ class ShiftReportImportService:
 
             assert_business_dates_writable(connection, station_name, [business_date])
             reason = str(reason or '').strip()
-            if not reason or len(reason) > 500:
-                raise ValueError('确认班报必须填写原因，且不超过500字。')
+            if len(reason) > 500:
+                raise ValueError('班报确认原因不能超过500字。')
             revision = self.revisions.object_revision_in_connection(connection, station_name, business_date, 'shift_report_confirmation')
             if type(expected_revision) is not int or expected_revision < 0:
                 raise ValueError('确认班报必须提供当前修订号。')

@@ -1,21 +1,15 @@
 {
   "status": "candidate-frozen",
-  "version": "3.0.0-r3-test.49",
+  "version": "3.0.0-r3-test.50",
   "origin": "/home/roy/petrol-station-clean",
-  "parent_source_stage": "935a07ac06e8ce402d32b36e991514f5ce6c641a",
+  "parent_source_stage": "fc676c2c5b2a40c98e829711c7250f5906266858",
   "platforms": [
     "Win11 x64"
   ],
   "customer_data_included": false,
   "changed_files": [
-    "frontend/report-preview.js",
     "installer/PetrolStationApp.iss",
-    "src/petrol_station_app/static/app.js",
-    "src/petrol_station_app/static/index.html",
-    "tests/test_report_editor_refresh_browser.py",
-    "docs/verification/report-editor-refresh-20261102.md",
-    "docs/releases/order-performance-20261102-source.json",
-    "docs/releases/delete-confirm-only-20261102-source.json"
+    "docs/releases/ui-three-fixes-20261102-source.json"
   ],
   "files": [
     {
@@ -24,7 +18,7 @@
     },
     {
       "path": "AGENTS.md",
-      "sha256": "caab925688ab9ab360e76d53119810cec6b32e8b484266e950d983cc95a28625"
+      "sha256": "04189e986423d829fe24e7348a0d1220d0fb242248dcdc6200563d74acb38018"
     },
     {
       "path": "DESIGN.md",
@@ -79,6 +73,10 @@
       "sha256": "3fde196fc28b3ff230ff2bbaf9b5d4f21f869a9f6f7a8161c077281814517975"
     },
     {
+      "path": "docs/releases/ui-three-fixes-20261102-source.json",
+      "sha256": "aa4a7e243cd229cf2dcf60af865642320ee9d893fcb89e9b0f1eb0767ce3d53b"
+    },
+    {
       "path": "docs/verification/delete-confirm-only-20261102.md",
       "sha256": "72c2bc6f8fcfaed576aeb5f1e280c61a39487a6f519af104e97f5b4ead2f54d6"
     },
@@ -95,12 +93,16 @@
       "sha256": "0e3c99a156d27e8266a5eeff25d5b931d24675eabd3338df5de866d5fa5bc153"
     },
     {
+      "path": "docs/verification/ui-three-fixes-20261102.md",
+      "sha256": "48da20ad8dafe1a801a101152e9a36b7e11e21cea57f16b3bbc56608b3f38be4"
+    },
+    {
       "path": "docs/交付验收操作规程.md",
       "sha256": "3c4bc916a11fe3e7cefc42fd7be3ff610b4d18084a11e3b056bfbbd2639b467b"
     },
     {
       "path": "docs/现行规则与验收基线.md",
-      "sha256": "a4d23e89c8d12a306243e085ba72f6e6a33c57d0d710444a58fa6aca3cfff61e"
+      "sha256": "177f49446994049c65a03620d3005be72595917a34acd7049c0dc9f3e64675d1"
     },
     {
       "path": "environment.yml",
@@ -196,7 +198,7 @@
     },
     {
       "path": "frontend/controllers/today.js",
-      "sha256": "4044067f5d432d23c25f443f4da39d3fb290bca707a18f4109ca900ab3a60681"
+      "sha256": "6926ccb59d68493299f092bea60e9e113b1e97f5b4f4921ae33f36d5a45b1bf7"
     },
     {
       "path": "frontend/customer-detail-data.js",
@@ -248,7 +250,7 @@
     },
     {
       "path": "frontend/daily-prices-editor.js",
-      "sha256": "7627cd6bc1bf3612515d144234fe2f428d5712835e96418e4faedcca38ce4140"
+      "sha256": "0eda28a5adde1646abab229a265974e8e4fb20ba4a017b27ecc14847a10e9097"
     },
     {
       "path": "frontend/daily-returns-editor.js",
@@ -324,7 +326,7 @@
     },
     {
       "path": "frontend/notifications.js",
-      "sha256": "d8e79f663258487a57df01621f2da1400bbbe90fa1d7d17572556237c30b6740"
+      "sha256": "38789470b0ca9a907539666e7882bc384d3df1fb172fea64ce85954d9d6ca670"
     },
     {
       "path": "frontend/operation-log.js",
@@ -424,7 +426,7 @@
     },
     {
       "path": "frontend/report-preview.js",
-      "sha256": "0e2eb2ca8d52aa536a8e95a6aa3a2187f2b0c503e5095a5a80ba2e8e6a778564"
+      "sha256": "2ce5e10677d5edce5a8225e1987e8da8d159bddab47354f82dafea73b3e26e9b"
     },
     {
       "path": "frontend/report-sheet.js",
@@ -448,7 +450,7 @@
     },
     {
       "path": "frontend/shift-report-panel.js",
-      "sha256": "7d725321c7577edbce4a6d8866b849c945b64a0f74c09085a85d5184de3581b5"
+      "sha256": "c23467b32f480d288046ecc00c85d045672ae48c232e83f3b7b26e21c3d7a306"
     },
     {
       "path": "frontend/smart-import-preview-list.js",
@@ -476,7 +478,7 @@
     },
     {
       "path": "frontend/today-workflow-task.js",
-      "sha256": "53ba84ab59e04b13356b4bb1e118bbe3711540c8aa74c26d129f50849e56916b"
+      "sha256": "4da199c1de18181b9b7e0fe0d8d3bc249d443e42bf460cc10cdcdd49f5417a19"
     },
     {
       "path": "frontend/ui-actions.js",
@@ -492,7 +494,7 @@
     },
     {
       "path": "installer/PetrolStationApp.iss",
-      "sha256": "cda7e300a3b4a83871d2ec530d0afc6a34b277d0f0f8a49da7ac6dde10ae84ee"
+      "sha256": "74373da65f19d14f1530418ce0ac0a805f5a8d5b9d2aa6b38e3374a489601588"
     },
     {
       "path": "package-lock.json",
@@ -900,7 +902,7 @@
     },
     {
       "path": "src/petrol_station_app/routers/business_days.py",
-      "sha256": "d71a38930480b58d4e19d5fd0c2738d6eb9aa20e7e1645bccb933a8b6e7e8268"
+      "sha256": "6007164b37f567e170df28496015cc96a4b46cc6e8726b7e77c7fc36a1c4879b"
     },
     {
       "path": "src/petrol_station_app/routers/context.py",
@@ -948,7 +950,7 @@
     },
     {
       "path": "src/petrol_station_app/shift_report_import_service.py",
-      "sha256": "9da7607c03adea156186525a831a095c350c48e14ae48ee446aeec46903535f4"
+      "sha256": "cf9548259f971badabc7a931842e36a77c9dbb8ab9ff5c20bf4229993abcf0d4"
     },
     {
       "path": "src/petrol_station_app/shift_report_parser.py",
@@ -968,7 +970,7 @@
     },
     {
       "path": "src/petrol_station_app/smart_import_workflow_service.py",
-      "sha256": "e4c2b921316cbd6a88cbc8f304908a34979ac54f9f6685432f67884c6d1a52fa"
+      "sha256": "4fcaceb6192a19913cbec9eae711888b37cb4e78fa1502bff0cfac0a2d09c81a"
     },
     {
       "path": "src/petrol_station_app/source_deletion_cleanup.py",
@@ -988,15 +990,15 @@
     },
     {
       "path": "src/petrol_station_app/static/app.js",
-      "sha256": "04192252be02e9f0989bb2eaf7bd41c8bbe34a2f5d795da068f528ac8a5145ad"
+      "sha256": "3bbc95aead2b82a2b0bc4870cb19deffdb36e8b001e6064aa5898aff044c7938"
     },
     {
       "path": "src/petrol_station_app/static/index.html",
-      "sha256": "6909abbcb678259a35b117d5e34121f0a067504b814e2664d3065ef4a7ebd08e"
+      "sha256": "855d2e95938ae512fe3f89a578e98072afd142845b64a0f6537add3a7ea73fdd"
     },
     {
       "path": "src/petrol_station_app/static/styles.css",
-      "sha256": "b6659b2130039b20ffde30746164112ff593e0ef525fe6bfd7eb7d2ced7e83e9"
+      "sha256": "fe0076682fa7686cda5110fc949b2cebc6ba27f454dba45074466eb463fd6182"
     },
     {
       "path": "src/petrol_station_app/static_assets.py",
@@ -1411,6 +1413,10 @@
       "sha256": "6a4814f5aba66eecf59196e77e1f30e03b5f76d33b5398dd0bab6de91be0b8af"
     },
     {
+      "path": "tests/test_price_order_notifications_browser.py",
+      "sha256": "cfa0c2589371c7678db7f186b339b8f6927841418f7b2ea08733027cf2b9eac3"
+    },
+    {
       "path": "tests/test_printable_report_sheets.py",
       "sha256": "37874ee222f54c3da2bc2c3bde945dbf246cad383d8a01e1c4e2f79c079c8c19"
     },
@@ -1496,7 +1502,7 @@
     },
     {
       "path": "tests/test_report_preview_audit.mjs",
-      "sha256": "2c6a37373637eeb6506c82ff3dd27d5798badd682aad85b4baec86d4ec0a1ac1"
+      "sha256": "8e9fdb9be3830a46112502070b08023df1047680f3cb79cab99d68f5e9188f3e"
     },
     {
       "path": "tests/test_report_purpose.py",
@@ -1576,7 +1582,7 @@
     },
     {
       "path": "tests/test_shift_report_storage.py",
-      "sha256": "6ab0d653a136105c99a992ccf20681af8799dd160a2e56e178b19f25c2bfa413"
+      "sha256": "609b605ba9792f90fd3cff2a57c58666b96828b5918584d5d2e5815108bc1e39"
     },
     {
       "path": "tests/test_shift_workflow_service.py",
@@ -1684,7 +1690,7 @@
     },
     {
       "path": "tests/test_workflow_state_ui.mjs",
-      "sha256": "f7c5a43e1a4d957141eb3b1686ba2c57bbe64e48f58f91bfaf5db5da34aec6fc"
+      "sha256": "553a1ba3166ae514b6a11b3831aa9b71cb48ce508143dab167a1f04decce552c"
     },
     {
       "path": "tools/accept_win7.ps1",

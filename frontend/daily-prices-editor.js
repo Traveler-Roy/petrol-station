@@ -4,6 +4,8 @@ import { dateReadOnly } from './history-protection.js';
 import { todayState } from './today-state.js';
 
 let mountedEditor = null;
+const oilOrder = ['92#', '95#', '0#'];
+const compareOils = (left, right) => oilOrder.indexOf(left.oil) - oilOrder.indexOf(right.oil);
 export function guardDailyPrices() {
   return mountedEditor ? mountedEditor.guard() : true;
 }
@@ -50,7 +52,7 @@ export const DailyPricesEditor = {
     adopt(config, required = []) {
       const rows = (config?.oils || []).map(row => ({ oil: row.oil, prices: row.prices.slice(), listed_price: row.listed_price || this.server?.original_prices?.[row.oil]?.listed_price || '' }));
       for (const oil of required) if (!rows.some(row => row.oil === oil)) rows.push({ oil, prices: [''], listed_price: this.server?.original_prices?.[oil]?.listed_price || '' });
-      this.rows = rows;
+      this.rows = rows.sort(compareOils);
     },
     async load() {
       const seq = ++this.sequence, scope = this.scope, day = this.businessDate, station = api.currentStationName();
@@ -72,6 +74,7 @@ export const DailyPricesEditor = {
     addOil() {
       const oil = this.remainingOils[0];
       if (oil) this.rows.push({ oil, prices: [''], listed_price: this.server?.original_prices?.[oil]?.listed_price || '' });
+      this.rows.sort(compareOils);
     },
     reuse() {
       if (this.unavailable || !this.server.previous) return;

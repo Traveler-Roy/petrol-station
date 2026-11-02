@@ -15,5 +15,5 @@ export function notify(kind, message) {
 
 export const ToastRegion = {
   setup: () => ({ notices, icons: { success: "✓", error: "✕", warning: "!", info: "i" } }),
-  template: `<div id="toast-root" class="toast-root" role="status" aria-live="polite"><div v-for="notice in notices" :key="notice.id" class="toast" :class="notice.kind"><span class="toast-icon" aria-hidden="true">{{ icons[notice.kind] || icons.info }}</span><span class="toast-text">{{ notice.message }}</span></div></div>`,
+  template: `<Teleport to="body"><div id="toast-root" class="toast-root" role="status" aria-live="polite"><div v-for="notice in notices" :key="notice.id" class="toast" :class="notice.kind"><span class="toast-icon" aria-hidden="true">{{ icons[notice.kind] || icons.info }}</span><span class="toast-text">{{ notice.message }}</span></div></div></Teleport>`,
 };

@@ -20281,7 +20281,7 @@ ${codeFrame}` : message);
     <section v-if="model.empty" class="module-card empty-state shift-report-empty"><strong>\u5F85\u4E0A\u4F20\u7EFC\u5408\u73ED\u62A5\u8868</strong><span>\u8BF7\u4F7F\u7528\u201C\u4E0A\u4F20\u7EFC\u5408\u73ED\u62A5\u201D\u9009\u62E9\u73ED\u62A5\u6587\u4EF6\uFF1B\u5BFC\u5165\u540E\u8FD9\u91CC\u5C55\u793A\u9010\u67AA\u6CF5\u7801\u3001\u53CC\u53E3\u5F84\u6C47\u603B\u4E0E\u81EA\u52A8\u5BF9\u8D26\u3002</span><button id="shift-upload-trigger" class="secondary-button" type="button" @click="runAction($event)" :disabled="readOnly || actionBusy('shift-upload-trigger')">\u4E0A\u4F20\u7EFC\u5408\u73ED\u62A5</button></section>
     <template v-else>
       <div id="shift-feedback" class="shift-feedback" :class="today.shiftFeedbackType" role="status" aria-live="polite">{{ today.shiftFeedback }}</div>
-      <section class="module-card shift-hero"><div class="shift-hero-main"><span class="shift-hero-label">\u73ED\u6B21</span><strong class="shift-hero-title">{{ model.shiftLabel }}</strong><span class="shift-hero-time">{{ model.shiftTime }}</span></div><div class="shift-hero-meta"><div><span>\u6765\u6E90\u6587\u4EF6</span><strong>{{ model.filename }}</strong></div><div><span>\u62AC\u5934\u7AD9\u540D</span><strong>{{ model.stationName }}</strong></div></div><div class="shift-hero-status shift-confirm-cell"><template v-if="model.confirmed"><span class="confirm-badge confirmed large">\u5DF2\u786E\u8BA4</span><span v-if="model.confirmedBy" class="shift-confirmer">\u786E\u8BA4\u4EBA\uFF1A{{ model.confirmedBy }}</span></template><template v-else><span class="confirm-badge pending large">\u672A\u786E\u8BA4</span><input id="shift-confirm-by" v-model="today.confirmedByDraft" type="text" placeholder="\u786E\u8BA4\u4EBA\uFF08\u53EF\u7559\u7A7A\uFF09"><label>\u73ED\u62A5\u786E\u8BA4\u539F\u56E0<input id="shift-confirm-reason" v-model="today.confirmedReasonDraft" type="text" maxlength="500" placeholder="\u786E\u8BA4\u4F9D\u636E\u6216\u4FEE\u8BA2\u539F\u56E0\uFF08\u5FC5\u586B\uFF09"></label><button id="confirm-shift-report" class="primary-button" type="button" @click="runAction($event)" :disabled="readOnly || actionBusy('confirm-shift-report')">\u786E\u8BA4\u73ED\u62A5</button></template></div></section>
+      <section class="module-card shift-hero"><div class="shift-hero-main"><span class="shift-hero-label">\u73ED\u6B21</span><strong class="shift-hero-title">{{ model.shiftLabel }}</strong><span class="shift-hero-time">{{ model.shiftTime }}</span></div><div class="shift-hero-meta"><div><span>\u6765\u6E90\u6587\u4EF6</span><strong>{{ model.filename }}</strong></div><div><span>\u62AC\u5934\u7AD9\u540D</span><strong>{{ model.stationName }}</strong></div></div><div class="shift-hero-status shift-confirm-cell"><template v-if="model.confirmed"><span class="confirm-badge confirmed large">\u5DF2\u786E\u8BA4</span><span v-if="model.confirmedBy" class="shift-confirmer">\u786E\u8BA4\u4EBA\uFF1A{{ model.confirmedBy }}</span></template><template v-else><span class="confirm-badge pending large">\u672A\u786E\u8BA4</span><input id="shift-confirm-by" v-model="today.confirmedByDraft" type="text" placeholder="\u786E\u8BA4\u4EBA\uFF08\u53EF\u7559\u7A7A\uFF09"><label>\u73ED\u62A5\u786E\u8BA4\u539F\u56E0\uFF08\u9009\u586B\uFF09<input id="shift-confirm-reason" v-model="today.confirmedReasonDraft" type="text" maxlength="500" placeholder="\u786E\u8BA4\u4F9D\u636E\u6216\u4FEE\u8BA2\u539F\u56E0\uFF08\u9009\u586B\uFF09"></label><button id="confirm-shift-report" class="primary-button" type="button" @click="runAction($event)" :disabled="readOnly || actionBusy('confirm-shift-report')">\u786E\u8BA4\u73ED\u62A5</button></template></div></section>
       <section v-if="model.warnings.length" class="module-card shift-warnings"><div class="panel-heading"><h2>\u73ED\u62A5\u544A\u8B66</h2></div><ul><li v-for="warning in model.warnings" :key="warning">{{ warning }}</li></ul></section>
       <section class="module-card"><div class="panel-heading"><h2>\u9010\u67AA\u6CF5\u7801\u8868</h2><span>\u6765\u81EA\u6CB9\u673A\u7EFC\u5408\u73ED\u62A5\u8868\uFF1B\u6F0F\u4F20\u6CB9\u91CF\u5927\u4E8E 0 \u7684\u67AA\u53F7\u5DF2\u6807\u7EA2</span></div><div class="shift-table-scroll"><table class="shift-gun-table"><thead><tr><th v-for="label in ['\u67AA\u53F7','\u6CB9\u54C1','\u6CB9\u4EF7','\u8D77\u59CB\u5B57\u7801','\u622A\u6B62\u5B57\u7801','\u8D70\u5B57','\u6F0F\u4F20\u6CB9\u91CF']" :key="label">{{ label }}</th></tr></thead><tbody><tr v-for="(row, index) in model.gunTable.rows" :key="index" :class="{ 'missed-row': row.missed }"><td v-for="(value, column) in row.values" :key="column">{{ value }}</td></tr></tbody><tfoot><tr><td colspan="5">\u5408\u8BA1</td><td>{{ model.gunTable.volume }}</td><td>{{ model.gunTable.missed }}</td></tr></tfoot></table></div></section>
       <section class="module-card"><div class="panel-heading"><h2>\u9500\u91CF\u53CC\u53E3\u5F84\u6C47\u603B</h2><span>{{ model.caliberNote }}</span></div><div class="caliber-cards"><div v-for="card in model.cards" :key="card.label" class="caliber-metric"><span>{{ card.label }}</span><strong>{{ card.value }}</strong></div></div></section>
@@ -20322,7 +20322,7 @@ ${codeFrame}` : message);
   function guardDailyPrices() {
     return mountedEditor ? mountedEditor.guard() : true;
   }
-  var mountedEditor, DailyPricesEditor;
+  var mountedEditor, oilOrder, compareOils, DailyPricesEditor;
   var init_daily_prices_editor = __esm({
     "frontend/daily-prices-editor.js"() {
       init_api();
@@ -20330,6 +20330,8 @@ ${codeFrame}` : message);
       init_history_protection();
       init_today_state();
       mountedEditor = null;
+      oilOrder = ["92#", "95#", "0#"];
+      compareOils = (left, right) => oilOrder.indexOf(left.oil) - oilOrder.indexOf(right.oil);
       DailyPricesEditor = {
         props: { businessDate: String },
         data: () => ({
@@ -20409,7 +20411,7 @@ ${codeFrame}` : message);
               return { oil: row.oil, prices: row.prices.slice(), listed_price: row.listed_price || ((_c2 = (_b2 = (_a2 = this.server) == null ? void 0 : _a2.original_prices) == null ? void 0 : _b2[row.oil]) == null ? void 0 : _c2.listed_price) || "" };
             });
             for (const oil of required) if (!rows2.some((row) => row.oil === oil)) rows2.push({ oil, prices: [""], listed_price: ((_c = (_b = (_a = this.server) == null ? void 0 : _a.original_prices) == null ? void 0 : _b[oil]) == null ? void 0 : _c.listed_price) || "" });
-            this.rows = rows2;
+            this.rows = rows2.sort(compareOils);
           },
           async load() {
             const seq = ++this.sequence, scope = this.scope, day = this.businessDate, station = PetrolStationAPI.currentStationName();
@@ -20443,6 +20445,7 @@ ${codeFrame}` : message);
             var _a, _b, _c;
             const oil = this.remainingOils[0];
             if (oil) this.rows.push({ oil, prices: [""], listed_price: ((_c = (_b = (_a = this.server) == null ? void 0 : _a.original_prices) == null ? void 0 : _b[oil]) == null ? void 0 : _c.listed_price) || "" });
+            this.rows.sort(compareOils);
           },
           reuse() {
             if (this.unavailable || !this.server.previous) return;
@@ -20710,7 +20713,7 @@ ${codeFrame}` : message);
     <dl v-if="model.recap && model.recap.length"><template v-for="row in model.recap" :key="row.label"><dt>{{ row.label }}</dt><dd>{{ row.value }}</dd></template></dl>
     <div v-if="model.confirmationFields" class="workflow-confirmation-fields">
       <label>\u786E\u8BA4\u4EBA<input v-model="today.confirmedByDraft" placeholder="\u59D3\u540D\u6216\u5DE5\u53F7\uFF08\u9009\u586B\uFF09"></label>
-      <label>\u73ED\u62A5\u786E\u8BA4\u539F\u56E0<input v-model="today.confirmedReasonDraft" maxlength="500" placeholder="\u786E\u8BA4\u4F9D\u636E\u6216\u4FEE\u8BA2\u539F\u56E0\uFF08\u5FC5\u586B\uFF09"></label>
+      <label>\u73ED\u62A5\u786E\u8BA4\u539F\u56E0\uFF08\u9009\u586B\uFF09<input v-model="today.confirmedReasonDraft" maxlength="500" placeholder="\u786E\u8BA4\u4F9D\u636E\u6216\u4FEE\u8BA2\u539F\u56E0\uFF08\u9009\u586B\uFF09"></label>
     </div>
     <button v-for="action in model.actions" :key="action.id" :id="action.id" type="button" :class="action.className" @click="runAction($event)" :disabled="today.handoverClosing || actionBusy(action.id)">{{ action.label }}</button>
     <div v-if="model.review" :class="['workflow-review', model.review.kind]"><strong>{{ model.review.title }}</strong><p>{{ model.review.text }}</p><button :id="model.review.button.id" type="button" :class="model.review.button.className" @click="runAction($event)" :disabled="today.handoverClosing || actionBusy(model.review.button.id)">{{ model.review.button.label }}</button></div>
@@ -21956,7 +21959,7 @@ ${codeFrame}` : message);
       sequence2 = 0;
       ToastRegion = {
         setup: () => ({ notices, icons: { success: "\u2713", error: "\u2715", warning: "!", info: "i" } }),
-        template: `<div id="toast-root" class="toast-root" role="status" aria-live="polite"><div v-for="notice in notices" :key="notice.id" class="toast" :class="notice.kind"><span class="toast-icon" aria-hidden="true">{{ icons[notice.kind] || icons.info }}</span><span class="toast-text">{{ notice.message }}</span></div></div>`
+        template: `<Teleport to="body"><div id="toast-root" class="toast-root" role="status" aria-live="polite"><div v-for="notice in notices" :key="notice.id" class="toast" :class="notice.kind"><span class="toast-icon" aria-hidden="true">{{ icons[notice.kind] || icons.info }}</span><span class="toast-text">{{ notice.message }}</span></div></div></Teleport>`
       };
     }
   });
@@ -25350,7 +25353,6 @@ ${codeFrame}` : message);
       if (resolution === "stale" || !isCurrentScope()) return;
       const confirmedBy = ((_b = todayState.confirmedByDraft) == null ? void 0 : _b.trim()) || "";
       const reason = ((_c = todayState.confirmedReasonDraft) == null ? void 0 : _c.trim()) || "";
-      if (!reason) throw new Error("\u8BF7\u586B\u5199\u73ED\u62A5\u786E\u8BA4\u539F\u56E0\u3002");
       const result2 = await fetchJson(`/api/business-days/${encodeURIComponent(businessDate)}/confirm-shift-report`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
@@ -49716,8 +49718,9 @@ ${codeFrame}` : message);
             await locateMissing((_e = (_d = (_c = payload.value) == null ? void 0 : _c.report_readiness) == null ? void 0 : _d.missing_items) == null ? void 0 : _e.find((item) => item.code !== "shift_confirmation_missing"));
             throw new Error("\u8BF7\u5148\u8865\u9F50\u5E76\u786E\u8BA4\u8868\u5185\u5FC5\u8981\u8D44\u6599\u3002");
           }
-          const reason = window.prompt("\u73ED\u62A5\u4E0E\u8BA2\u5355\u5DEE\u5F02\u5DF2\u6838\u5BF9\uFF0C\u8BF7\u586B\u5199\u73ED\u62A5\u6838\u5BF9\u4F9D\u636E\uFF08\u4E0D\u4EE3\u8868\u8D22\u52A1\u7B7E\u5B57\uFF09\uFF1A");
-          if (!(reason == null ? void 0 : reason.trim())) return;
+          const input2 = window.prompt("\u73ED\u62A5\u6838\u5BF9\u4F9D\u636E\uFF08\u9009\u586B\uFF0C\u4E0D\u4EE3\u8868\u8D22\u52A1\u7B7E\u5B57\uFF09\uFF1A");
+          if (input2 === null) return;
+          const reason = input2.trim();
           busy.value = true;
           const info = await PetrolStationAPI.request(`/api/business-days/${encodeURIComponent(scope.date)}`, { stationName: scope.station });
           if (!isCurrentSaveContext(scope)) return;

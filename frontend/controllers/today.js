@@ -654,7 +654,6 @@ export async function confirmShiftReport(triggerButton) {
     if (resolution === "stale" || !isCurrentScope()) return;
     const confirmedBy = todayState.confirmedByDraft?.trim() || "";
     const reason = todayState.confirmedReasonDraft?.trim() || '';
-    if (!reason) throw new Error('请填写班报确认原因。');
     const result = await fetchJson(`/api/business-days/${encodeURIComponent(businessDate)}/confirm-shift-report`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },

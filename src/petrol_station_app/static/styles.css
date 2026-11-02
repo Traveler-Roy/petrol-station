@@ -2826,10 +2826,10 @@ input {
 
 /* ===== UI 重构阶段 3：toast / 经营分析 Tab / 枢纽徽标 / 班报 hero / 列表行统一 ===== */
 
-/* toast 浮层：右上角，成功绿/错误红/警告黄 */
+/* 页面独立浮层：右下角，避开顶部导航与历史保护横幅。 */
 .toast-root {
   position: fixed;
-  top: 96px;
+  bottom: 24px;
   right: 24px;
   z-index: 60;
   display: grid;

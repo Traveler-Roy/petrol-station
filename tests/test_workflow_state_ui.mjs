@@ -423,7 +423,7 @@ test("并发班报确认入口共享同一动作锁，且只发送一次 POST", 
     dayRequestEpoch: 0,
     viewedWorkflowStep: 3,
     handoverClosing: false,
-    shiftConfirmedBy: {}, pendingActions: {}, confirmedByDraft: "值班员", confirmedReasonDraft: "合成确认原因",
+    shiftConfirmedBy: {}, pendingActions: {}, confirmedByDraft: "值班员", confirmedReasonDraft: "",
     el: () => ({ value: "值班员" }),
     requestTodayPriceDetailResolution: () => {
       resolutionCalls += 1;
@@ -449,6 +449,7 @@ test("并发班报确认入口共享同一动作锁，且只发送一次 POST", 
   resolvePriceDetail("later");
   await Promise.all([first, second]);
   assert.equal(posts.length, 1);
+  assert.equal(JSON.parse(posts[0].options.body).reason, '');
   assert.match(posts[0].url, /2026-06-25\/confirm-shift-report$/);
   assert.equal(context.pendingActions[button.id], false);
 });

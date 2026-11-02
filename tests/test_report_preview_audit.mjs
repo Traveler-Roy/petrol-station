@@ -1179,3 +1179,20 @@ test('gun-only save does not submit or replace untouched tank rows',async()=>{
   assert.equal('tank_rows' in saved.body.payload,false);
   assert.equal(api.hasUnsaved.value,false);
 });
+
+test('report confirmation accepts a blank optional reason and keeps its source revision', async () => {
+  const data = fixture();
+  data.report_readiness = { financial_inputs_complete: true, missing_items: [] };
+  const { api, context, requests } = harness(data, async (url, options) => {
+    if (url === '/api/business-days/2026-06-25' && !options?.method) {
+      return { ok: true, headers: new Headers({ 'content-type': 'application/json' }), text: async () => JSON.stringify({ shift_report: { confirmation_revision: 7 } }) };
+    }
+  });
+  context.window.prompt = () => '';
+  await api.loadPreview('2026-06-25');
+  await api.confirmReportReview();
+  const write = requests.find(item => item.url.endsWith('/confirm-shift-report'));
+  assert.ok(write, String(api.error.value));
+  assert.equal(write.body.reason, '');
+  assert.equal(write.body.expected_revision, 7);
+});

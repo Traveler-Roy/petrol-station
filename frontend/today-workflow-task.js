@@ -20,7 +20,7 @@ export const WorkflowTask = {
     <dl v-if="model.recap && model.recap.length"><template v-for="row in model.recap" :key="row.label"><dt>{{ row.label }}</dt><dd>{{ row.value }}</dd></template></dl>
     <div v-if="model.confirmationFields" class="workflow-confirmation-fields">
       <label>确认人<input v-model="today.confirmedByDraft" placeholder="姓名或工号（选填）"></label>
-      <label>班报确认原因<input v-model="today.confirmedReasonDraft" maxlength="500" placeholder="确认依据或修订原因（必填）"></label>
+      <label>班报确认原因（选填）<input v-model="today.confirmedReasonDraft" maxlength="500" placeholder="确认依据或修订原因（选填）"></label>
     </div>
     <button v-for="action in model.actions" :key="action.id" :id="action.id" type="button" :class="action.className" @click="runAction($event)" :disabled="today.handoverClosing || actionBusy(action.id)">{{ action.label }}</button>
     <div v-if="model.review" :class="['workflow-review', model.review.kind]"><strong>{{ model.review.title }}</strong><p>{{ model.review.text }}</p><button :id="model.review.button.id" type="button" :class="model.review.button.className" @click="runAction($event)" :disabled="today.handoverClosing || actionBusy(model.review.button.id)">{{ model.review.button.label }}</button></div>
