@@ -28,7 +28,7 @@
   };
   var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
 
-  // ../../../node_modules/@vue/shared/dist/shared.esm-bundler.js
+  // node_modules/@vue/shared/dist/shared.esm-bundler.js
   // @__NO_SIDE_EFFECTS__
   function makeMap(str) {
     const map2 = /* @__PURE__ */ Object.create(null);
@@ -236,7 +236,7 @@
   }
   var EMPTY_OBJ, EMPTY_ARR, NOOP, NO, isOn, isModelListener, extend, remove, hasOwnProperty, hasOwn, isArray, isMap, isSet, isDate, isRegExp, isFunction, isString, isSymbol, isObject, isPromise, objectToString, toTypeString, toRawType, isPlainObject, isIntegerKey, isReservedProp, isBuiltInDirective, cacheStringFunction, camelizeRE, camelize, hyphenateRE, hyphenate, capitalize, toHandlerKey, hasChanged, invokeArrayFns, def, looseToNumber, toNumber, _globalThis, getGlobalThis, PatchFlagNames, slotFlagsText, GLOBALS_ALLOWED, isGloballyAllowed, range, listDelimiterRE, propertyDelimiterRE, styleCommentRE, HTML_TAGS, SVG_TAGS, MATH_TAGS, VOID_TAGS, isHTMLTag, isSVGTag, isMathMLTag, isVoidTag, specialBooleanAttrs, isSpecialBooleanAttr, isBooleanAttr, isKnownHtmlAttr, isKnownSvgAttr, cssVarNameEscapeSymbolsRE, isRef, toDisplayString, replacer, stringifySymbol;
   var init_shared_esm_bundler = __esm({
-    "../../../node_modules/@vue/shared/dist/shared.esm-bundler.js"() {
+    "node_modules/@vue/shared/dist/shared.esm-bundler.js"() {
       EMPTY_OBJ = true ? Object.freeze({}) : {};
       EMPTY_ARR = true ? Object.freeze([]) : [];
       NOOP = () => {
@@ -419,7 +419,7 @@
     }
   });
 
-  // ../../../node_modules/@vue/reactivity/dist/reactivity.esm-bundler.js
+  // node_modules/@vue/reactivity/dist/reactivity.esm-bundler.js
   function warn(msg, ...args) {
     console.warn(`[Vue warn] ${msg}`, ...args);
   }
@@ -1449,7 +1449,7 @@
   }
   var activeEffectScope, EffectScope, activeSub, pausedQueueEffects, ReactiveEffect, batchDepth, batchedSub, batchedComputed, shouldTrack, trackStack, globalVersion, Link, Dep, targetMap, ITERATE_KEY, MAP_KEY_ITERATE_KEY, ARRAY_ITERATE_KEY, arrayInstrumentations, arrayProto, isNonTrackableKeys, builtInSymbols, BaseReactiveHandler, MutableReactiveHandler, ReadonlyReactiveHandler, mutableHandlers, readonlyHandlers, shallowReactiveHandlers, shallowReadonlyHandlers, toShallow, getProto, mutableCollectionHandlers, shallowCollectionHandlers, readonlyCollectionHandlers, shallowReadonlyCollectionHandlers, reactiveMap, shallowReactiveMap, readonlyMap, shallowReadonlyMap, toReactive, toReadonly, RefImpl, shallowUnwrapHandlers, CustomRefImpl, ObjectRefImpl, GetterRefImpl, ComputedRefImpl, TrackOpTypes, TriggerOpTypes, INITIAL_WATCHER_VALUE, cleanupMap, activeWatcher;
   var init_reactivity_esm_bundler = __esm({
-    "../../../node_modules/@vue/reactivity/dist/reactivity.esm-bundler.js"() {
+    "node_modules/@vue/reactivity/dist/reactivity.esm-bundler.js"() {
       init_shared_esm_bundler();
       EffectScope = class {
         constructor(detached = false) {
@@ -2206,7 +2206,7 @@
     }
   });
 
-  // ../../../node_modules/@vue/runtime-core/dist/runtime-core.esm-bundler.js
+  // node_modules/@vue/runtime-core/dist/runtime-core.esm-bundler.js
   function pushWarningContext(vnode) {
     stack.push(vnode);
   }
@@ -9359,7 +9359,7 @@ Component that was made reactive: `,
   }
   var stack, isWarning, ErrorCodes, ErrorTypeStrings$1, queue, flushIndex, pendingPostFlushCbs, activePostFlushCbs, postFlushIndex, resolvedPromise, currentFlushPromise, RECURSION_LIMIT, getId, isHmrUpdating, hmrDirtyComponents, map, devtools$1, buffer, devtoolsNotInstalled, devtoolsComponentAdded, devtoolsComponentUpdated, _devtoolsComponentRemoved, devtoolsComponentRemoved, devtoolsPerfStart, devtoolsPerfEnd, currentRenderingInstance, currentScopeId, withScopeId, TeleportEndKey, isTeleport, isTeleportDisabled, isTeleportDeferred, isTargetSVG, isTargetMathML, resolveTarget, TeleportImpl, Teleport, leaveCbKey, enterCbKey, TransitionHookValidator, BaseTransitionPropsValidators, recursiveGetSubtree, BaseTransitionImpl, BaseTransition, knownTemplateRefs, pendingSetRefMap, hasLoggedMismatchError, logMismatchError, isSVGContainer, isMathMLContainer, getContainerType, isComment, allowMismatchAttr, MismatchTypeString, requestIdleCallback, cancelIdleCallback, hydrateOnIdle, hydrateOnVisible, hydrateOnMediaQuery, hydrateOnInteraction, isAsyncWrapper, isKeepAlive, KeepAliveImpl, KeepAlive, createHook, onBeforeMount, onMounted, onBeforeUpdate, onUpdated, onBeforeUnmount, onUnmounted, onServerPrefetch, onRenderTriggered, onRenderTracked, COMPONENTS, DIRECTIVES, NULL_DYNAMIC_COMPONENT, getPublicInstance, publicPropertiesMap, isReservedPrefix, hasSetupBinding, PublicInstanceProxyHandlers, RuntimeCompiledPublicInstanceProxyHandlers, warnRuntimeUsage, shouldCacheAccess, internalOptionMergeStrats, uid$1, currentApp, internalObjectProto, createInternalObject, isInternalObject, mixinPropsCache, isSimpleType, isInternalKey, normalizeSlotValue, normalizeSlot, normalizeObjectSlots, normalizeVNodeSlots, assignSlots, initSlots, updateSlots, supported, perf, queuePostRenderEffect, ssrContextKey, useSSRContext, getModelModifiers, mixinEmitsCache, accessedAttrs, getChildRoot, getFunctionalFallthrough, filterModelListeners, isElementRoot, isSuspense, suspenseId, SuspenseImpl, Suspense, hasWarned, Fragment, Text, Comment, Static, blockStack, currentBlock, isBlockTreeEnabled, vnodeArgsTransformer, createVNodeWithArgsTransform, normalizeKey, normalizeRef, createVNode, emptyAppContext, uid, currentInstance, getCurrentInstance, internalSetCurrentInstance, setInSSRSetupState, setCurrentInstance, unsetCurrentInstance, isBuiltInTag, isInSSRComponentSetup, compile, installWithProxy, isRuntimeOnly, attrsProxyHandlers, classifyRE, classify, computed2, version, warn2, ErrorTypeStrings, devtools, setDevtoolsHook, _ssrUtils, ssrUtils, resolveFilter, compatUtils, DeprecationTypes;
   var init_runtime_core_esm_bundler = __esm({
-    "../../../node_modules/@vue/runtime-core/dist/runtime-core.esm-bundler.js"() {
+    "node_modules/@vue/runtime-core/dist/runtime-core.esm-bundler.js"() {
       init_reactivity_esm_bundler();
       init_reactivity_esm_bundler();
       init_shared_esm_bundler();
@@ -10727,7 +10727,7 @@ Component that was made reactive: `,
     }
   });
 
-  // ../../../node_modules/@vue/runtime-dom/dist/runtime-dom.esm-bundler.js
+  // node_modules/@vue/runtime-dom/dist/runtime-dom.esm-bundler.js
   var runtime_dom_esm_bundler_exports = {};
   __export(runtime_dom_esm_bundler_exports, {
     BaseTransition: () => BaseTransition,
@@ -11790,7 +11790,7 @@ Expected function or array of functions, received type ${typeof value}.`
   }
   var policy, tt, unsafeToTrustedHTML, svgNS, mathmlNS, doc, templateContainer, nodeOps, TRANSITION, ANIMATION, vtcKey, DOMTransitionPropsValidators, TransitionPropsValidators, decorate$1, Transition, callHook2, hasExplicitCallback, endId, vShowOriginalDisplay, vShowHidden, vShow, CSS_VAR_TEXT, displayRE, semicolonRE, importantRE, prefixes, prefixCache, xlinkNS, veiKey, optionsModifierRE, cachedNow, p, getNow, isNativeOn, patchProp, REMOVAL, defineSSRCustomElement, BaseClass, VueElement, positionMap, newPositionMap, moveCbKey, enterCbKey2, decorate, TransitionGroupImpl, TransitionGroup, getModelAssigner, assignKey, vModelText, vModelCheckbox, vModelRadio, vModelSelect, vModelDynamic, systemModifiers, modifierGuards, withModifiers, keyNames, withKeys, rendererOptions, renderer, enabledHydration, render, hydrate, createApp, createSSRApp, ssrDirectiveInitialized, initDirectivesForSSR;
   var init_runtime_dom_esm_bundler = __esm({
-    "../../../node_modules/@vue/runtime-dom/dist/runtime-dom.esm-bundler.js"() {
+    "node_modules/@vue/runtime-dom/dist/runtime-dom.esm-bundler.js"() {
       init_runtime_core_esm_bundler();
       init_runtime_core_esm_bundler();
       init_shared_esm_bundler();
@@ -12738,7 +12738,7 @@ Expected function or array of functions, received type ${typeof value}.`
     }
   });
 
-  // ../../../node_modules/@vue/compiler-core/dist/compiler-core.esm-bundler.js
+  // node_modules/@vue/compiler-core/dist/compiler-core.esm-bundler.js
   function registerRuntimeHelpers(helpers) {
     Object.getOwnPropertySymbols(helpers).forEach((s) => {
       helperNameMap[s] = helpers[s];
@@ -15925,7 +15925,7 @@ Expected function or array of functions, received type ${typeof value}.`
   }
   var FRAGMENT, TELEPORT, SUSPENSE, KEEP_ALIVE, BASE_TRANSITION, OPEN_BLOCK, CREATE_BLOCK, CREATE_ELEMENT_BLOCK, CREATE_VNODE, CREATE_ELEMENT_VNODE, CREATE_COMMENT, CREATE_TEXT, CREATE_STATIC, RESOLVE_COMPONENT, RESOLVE_DYNAMIC_COMPONENT, RESOLVE_DIRECTIVE, RESOLVE_FILTER, WITH_DIRECTIVES, RENDER_LIST, RENDER_SLOT, CREATE_SLOTS, TO_DISPLAY_STRING, MERGE_PROPS, NORMALIZE_CLASS, NORMALIZE_STYLE, NORMALIZE_PROPS, GUARD_REACTIVE_PROPS, TO_HANDLERS, CAMELIZE, CAPITALIZE, TO_HANDLER_KEY, SET_BLOCK_TRACKING, PUSH_SCOPE_ID, POP_SCOPE_ID, WITH_CTX, UNREF, IS_REF, WITH_MEMO, IS_MEMO_SAME, helperNameMap, locStub, defaultDelimitersOpen, defaultDelimitersClose, Sequences, Tokenizer, deprecationData, errorMessages, isStaticExp, nonIdentifierRE, isSimpleIdentifier, validFirstIdentCharRE, validIdentCharRE, whitespaceRE, getExpSource, isMemberExpressionBrowser, isMemberExpression, fnExpRE, isFnExpressionBrowser, isFnExpression, propsHelperSet, forAliasRE, defaultParserOptions, currentOptions, currentRoot, currentInput, currentOpenTag, currentProp, currentAttrValue, currentAttrStartIndex, currentAttrEndIndex, inPre, inVPre, currentVPreBoundary, stack2, tokenizer, forIteratorRE, stripParensRE, specialTemplateDir, windowsNewlineRE, allowHoistedHelperSet, PURE_ANNOTATION, aliasHelper, prohibitedKeywordRE, stripStringRE, transformExpression, transformIf, transformBind, transformBindShorthand, injectPrefix, transformFor, defaultFallback, trackSlotScopes, buildClientSlotFn, directiveImportMap, transformElement, transformSlotOutlet, transformOn, transformText, seen$1, transformOnce, transformModel, validDivisionCharRE, transformFilter, seen, transformMemo, noopDirectiveTransform;
   var init_compiler_core_esm_bundler = __esm({
-    "../../../node_modules/@vue/compiler-core/dist/compiler-core.esm-bundler.js"() {
+    "node_modules/@vue/compiler-core/dist/compiler-core.esm-bundler.js"() {
       init_shared_esm_bundler();
       FRAGMENT = Symbol(true ? `Fragment` : ``);
       TELEPORT = Symbol(true ? `Teleport` : ``);
@@ -18040,7 +18040,7 @@ Use a v-bind binding combined with a v-on listener that emits update:x event ins
     }
   });
 
-  // ../../../node_modules/@vue/compiler-dom/dist/compiler-dom.esm-bundler.js
+  // node_modules/@vue/compiler-dom/dist/compiler-dom.esm-bundler.js
   function decodeHtmlBrowser(raw, asAttr = false) {
     if (!decoder) {
       decoder = document.createElement("div");
@@ -18108,7 +18108,7 @@ Use a v-bind binding combined with a v-on listener that emits update:x event ins
   }
   var V_MODEL_RADIO, V_MODEL_CHECKBOX, V_MODEL_TEXT, V_MODEL_SELECT, V_MODEL_DYNAMIC, V_ON_WITH_MODIFIERS, V_ON_WITH_KEYS, V_SHOW, TRANSITION2, TRANSITION_GROUP, decoder, parserOptions, transformStyle, parseInlineCSS, DOMErrorMessages, transformVHtml, transformVText, transformModel2, isEventOptionModifier, isNonKeyModifier, maybeKeyModifier, isKeyboardEvent, resolveModifiers, transformClick, transformOn2, transformShow, transformTransition, ignoreSideEffectTags, headings, emptySet, onlyValidChildren, onlyValidParents, knownInvalidChildren, knownInvalidParents, validateHtmlNesting, DOMNodeTransforms, DOMDirectiveTransforms;
   var init_compiler_dom_esm_bundler = __esm({
-    "../../../node_modules/@vue/compiler-dom/dist/compiler-dom.esm-bundler.js"() {
+    "node_modules/@vue/compiler-dom/dist/compiler-dom.esm-bundler.js"() {
       init_compiler_core_esm_bundler();
       init_compiler_core_esm_bundler();
       init_shared_esm_bundler();
@@ -18685,7 +18685,7 @@ Use a v-bind binding combined with a v-on listener that emits update:x event ins
     }
   });
 
-  // ../../../node_modules/vue/dist/vue.esm-bundler.js
+  // node_modules/vue/dist/vue.esm-bundler.js
   function initDev() {
     {
       initCustomFormatter();
@@ -18740,7 +18740,7 @@ ${codeFrame}` : message);
   }
   var compileCache;
   var init_vue_esm_bundler = __esm({
-    "../../../node_modules/vue/dist/vue.esm-bundler.js"() {
+    "node_modules/vue/dist/vue.esm-bundler.js"() {
       init_runtime_dom_esm_bundler();
       init_runtime_dom_esm_bundler();
       init_runtime_dom_esm_bundler();
@@ -25226,10 +25226,14 @@ ${codeFrame}` : message);
     }) : [];
     PetrolReconciliationList.render(targetId, items);
   }
+  function sourceDeletionCleanupStatus(payload) {
+    const cleared = payload.cleared_business_dates || [];
+    return cleared.length ? `\u4E1A\u52A1\u65E5 ${cleared.join("\u3001")} \u7684\u6765\u6E90\u5DF2\u5168\u90E8\u5220\u9664\uFF0C\u8865\u5F55\u3001\u4EF7\u683C\u3001\u56DE\u7F50\u548C\u62A5\u8868\u4FEE\u6539\u5DF2\u6E05\u7A7A\uFF1B\u91CD\u65B0\u4E0A\u4F20\u5C06\u4ECE\u539F\u59CB\u8D44\u6599\u5F00\u59CB\u3002` : "\u5F53\u5929\u8FD8\u6709\u5176\u4ED6\u6765\u6E90\uFF0C\u5DF2\u4FDD\u7559\u5171\u540C\u4F7F\u7528\u7684\u8865\u5F55\u548C\u62A5\u8868\u4FEE\u6539\u3002";
+  }
   function shiftReportDeletionStatus(payload) {
     const invalidated = Number(payload.reports_invalidated || 0);
     const reportStatus = invalidated > 0 ? `\u5DF2\u751F\u6210\u7684 ${invalidated} \u4E2A\u62A5\u8868\u6279\u6B21\u5DF2\u5931\u6548\u5E76\u4FDD\u7559\u5BA1\u8BA1\u6587\u4EF6\uFF1B` : "\u8BE5\u4E1A\u52A1\u65E5\u6CA1\u6709\u5DF2\u751F\u6210\u62A5\u8868\uFF1B";
-    return `\u4E1A\u52A1\u65E5\u5DF2\u56DE\u5230\u5F85\u4E0A\u4F20\u73ED\u62A5\u72B6\u6001\uFF1B${reportStatus}\u91CD\u65B0\u4E0A\u4F20\u540E\u8BF7\u6838\u5BF9\uFF0C\u6B63\u5F0F\u51FA\u62A5\u4ECD\u987B\u5728\u62A5\u8868\u4E2D\u8865\u9F50\u5E76\u6838\u5BF9\u5FC5\u8981\u8D44\u6599\u3002`;
+    return `\u4E1A\u52A1\u65E5\u5DF2\u56DE\u5230\u5F85\u4E0A\u4F20\u73ED\u62A5\u72B6\u6001\uFF1B${reportStatus}${sourceDeletionCleanupStatus(payload)}\u91CD\u65B0\u4E0A\u4F20\u540E\u8BF7\u6838\u5BF9\uFF0C\u6B63\u5F0F\u51FA\u62A5\u4ECD\u987B\u5728\u62A5\u8868\u4E2D\u8865\u9F50\u5E76\u6838\u5BF9\u5FC5\u8981\u8D44\u6599\u3002`;
   }
   function confirmBatchDeletion(batch2) {
     const counts = batch2.order_counts || {};
@@ -25240,6 +25244,7 @@ ${codeFrame}` : message);
         `\u786E\u5B9A\u5220\u9664\u73ED\u62A5\u5BFC\u5165\u8BB0\u5F55\u300C${batch2.filename}\u300D\uFF1F`,
         `\u4E1A\u52A1\u65E5\uFF1A${days.join("\u3001") || "\u65E0"}`,
         "\u5220\u9664\u540E\u8BE5\u4E1A\u52A1\u65E5\u56DE\u5230\u5F85\u4E0A\u4F20\u73ED\u62A5\u72B6\u6001\uFF1B\u76F8\u5173\u62A5\u8868\u5931\u6548\uFF0C\u539F\u6587\u4EF6\u4FDD\u7559\u5BA1\u8BA1\u3002",
+        "\u5F53\u5929\u5168\u90E8\u6765\u6E90\u5220\u5B8C\u540E\uFF0C\u8865\u5F55\u3001\u4EF7\u683C\u3001\u56DE\u7F50\u3001\u8D70\u5B57\u3001\u6CB9\u7F50\u548C\u62A5\u8868\u4FEE\u6539\u5C06\u540C\u65F6\u6E05\u7A7A\uFF0C\u91CD\u65B0\u4E0A\u4F20\u4ECE\u5934\u5F00\u59CB\u3002",
         "\u539F\u59CB Excel \u6587\u4EF6\u4FDD\u7559\uFF1B\u5220\u9664\u539F\u56E0\u4F1A\u8FFD\u52A0\u767B\u8BB0\u3002"
       ].join("\n"));
     }
@@ -25255,6 +25260,7 @@ ${codeFrame}` : message);
     if (flaggedDays.length) {
       lines.push(`\u4E1A\u52A1\u65E5 ${flaggedDays.join("\u3001")} \u5DF2\u6709\u4EA4\u63A5\u73ED/\u62A5\u8868\u6570\u636E\uFF1B\u5220\u9664\u8BA2\u5355\u540E\u76F8\u5173\u62A5\u8868\u5931\u6548\uFF0C\u539F\u6587\u4EF6\u4FDD\u7559\u5BA1\u8BA1\u3002`);
     }
+    lines.push("\u5F53\u5929\u5168\u90E8\u6765\u6E90\u5220\u5B8C\u540E\uFF0C\u8865\u5F55\u3001\u4EF7\u683C\u3001\u56DE\u7F50\u3001\u8D70\u5B57\u3001\u6CB9\u7F50\u548C\u62A5\u8868\u4FEE\u6539\u5C06\u540C\u65F6\u6E05\u7A7A\uFF0C\u91CD\u65B0\u4E0A\u4F20\u4ECE\u5934\u5F00\u59CB\u3002");
     lines.push("\u539F\u59CB Excel \u6587\u4EF6\u4FDD\u7559\uFF1B\u5220\u9664\u539F\u56E0\u4F1A\u8FFD\u52A0\u767B\u8BB0\u3002");
     return window.confirm(lines.join("\n"));
   }
@@ -25546,7 +25552,7 @@ ${codeFrame}` : message);
       body: JSON.stringify({ reason: reason.trim(), expected_revision: source.revision })
     });
     delete historyState.deletionReasonDrafts[batchId];
-    var message = payload.kind === "shift_report" ? "\u5DF2\u5220\u9664\u73ED\u62A5\u5BFC\u5165\u8BB0\u5F55\u201C" + payload.filename + "\u201D\u3002" + shiftReportDeletionStatus(payload) : "\u5DF2\u5220\u9664\u6765\u6E90\u8BB0\u5F55\u201C" + payload.filename + "\u201D\u3002";
+    var message = payload.kind === "shift_report" ? "\u5DF2\u5220\u9664\u73ED\u62A5\u5BFC\u5165\u8BB0\u5F55\u201C" + payload.filename + "\u201D\u3002" + shiftReportDeletionStatus(payload) : "\u5DF2\u5220\u9664\u6765\u6E90\u8BB0\u5F55\u201C" + payload.filename + "\u201D\u3002" + sourceDeletionCleanupStatus(payload);
     notify("success", message);
     var days = await loadBusinessDayHistory();
     await loadCurrentDashboard();
@@ -26429,7 +26435,7 @@ ${codeFrame}` : message);
   init_api();
   init_vue_esm_bundler();
 
-  // ../../../node_modules/tabulator-tables/dist/js/tabulator_esm.mjs
+  // node_modules/tabulator-tables/dist/js/tabulator_esm.mjs
   var CoreFeature = class {
     constructor(table) {
       this.table = table;

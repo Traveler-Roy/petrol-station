@@ -327,7 +327,7 @@ class BusinessDayApplicationService:
                 "business_date": business_date,
                 "status": "draft",
                 "business_day_status": "open",
-                "revision": 0,
+                "revision": RevisionService().object_revision(station_name, business_date, SHIFT_OBJECT_KEY),
             }
         saved_guns = {int(row["gun_no"]): row for row in saved.get("gun_rows", [])}
         tanks = list(saved.get("tank_rows", []))
@@ -537,7 +537,7 @@ class BusinessDayApplicationService:
             "supplements": supplements,
             "daily_return_review": DailyReturnService().view(station_name, business_date),
             "supplement_requirements": requirements,
-            "shift_revision": int((saved or {}).get("revision", 0)),
+            "shift_revision": int(saved['revision']) if saved else RevisionService().object_revision(station_name, business_date, SHIFT_OBJECT_KEY),
             "tank_rows": shift_input.get("tank_rows") or [],
             "payment": payment_preview_model(workbook, shift_input),
             "financial_snapshot": shift_input['financial_snapshot'],

@@ -509,12 +509,19 @@ export function renderReconciliation(checks, targetId = "reconciliation-list") {
   PetrolReconciliationList.render(targetId, items);
 }
 
+export function sourceDeletionCleanupStatus(payload) {
+  const cleared = payload.cleared_business_dates || [];
+  return cleared.length
+    ? `业务日 ${cleared.join('、')} 的来源已全部删除，补录、价格、回罐和报表修改已清空；重新上传将从原始资料开始。`
+    : '当天还有其他来源，已保留共同使用的补录和报表修改。';
+}
+
 export function shiftReportDeletionStatus(payload) {
   const invalidated = Number(payload.reports_invalidated || 0);
   const reportStatus = invalidated > 0
     ? `已生成的 ${invalidated} 个报表批次已失效并保留审计文件；`
     : "该业务日没有已生成报表；";
-  return `业务日已回到待上传班报状态；${reportStatus}重新上传后请核对，正式出报仍须在报表中补齐并核对必要资料。`;
+  return `业务日已回到待上传班报状态；${reportStatus}${sourceDeletionCleanupStatus(payload)}重新上传后请核对，正式出报仍须在报表中补齐并核对必要资料。`;
 }
 
 export function deletionSuccessMessage(payload) {
@@ -524,7 +531,7 @@ export function deletionSuccessMessage(payload) {
   const removed = payload.deleted_orders != null ? `，移除 ${payload.deleted_orders} 条订单` : "";
   const purged = Number(payload.reports_invalidated || 0);
   const reportNote = purged > 0 ? `；已生成的 ${purged} 个报表批次已失效，原文件保留审计，修正数据后可重新生成` : "";
-  return `已删除订单导入记录「${payload.filename}」${removed}${reportNote}。`;
+  return `已删除订单导入记录「${payload.filename}」${removed}${reportNote}。${sourceDeletionCleanupStatus(payload)}`;
 }
 
 export function confirmBatchDeletion(batch) {
@@ -536,6 +543,7 @@ export function confirmBatchDeletion(batch) {
       `确定删除班报导入记录「${batch.filename}」？`,
       `业务日：${days.join("、") || "无"}`,
       "删除后该业务日回到待上传班报状态；相关报表失效，原文件保留审计。",
+      "当天全部来源删完后，补录、价格、回罐、走字、油罐和报表修改将同时清空，重新上传从头开始。",
       "原始 Excel 文件保留；删除原因会追加登记。",
     ].join("\n"));
   }
@@ -548,6 +556,7 @@ export function confirmBatchDeletion(batch) {
   if (flaggedDays.length) {
     lines.push(`业务日 ${flaggedDays.join("、")} 已有交接班/报表数据；删除订单后相关报表失效，原文件保留审计。`);
   }
+  lines.push("当天全部来源删完后，补录、价格、回罐、走字、油罐和报表修改将同时清空，重新上传从头开始。");
   lines.push("原始 Excel 文件保留；删除原因会追加登记。");
   return window.confirm(lines.join("\n"));
 }

@@ -9,6 +9,7 @@ import json
 from decimal import Decimal, InvalidOperation
 
 from .database import begin_read, connect
+from .financial_fact_repository import FinancialFactRepository
 
 
 AUTOMATIC_REASONS = (
@@ -107,10 +108,7 @@ def annotate_saved_edit_origins(sheets, station, business_date, shift_input):
         return sheets
     with connect() as connection:
         begin_read(connection)
-        revisions = connection.execute('''SELECT r.reason, r.payload_json
-            FROM business_fact_revisions r
-            WHERE r.station_name=? AND r.business_date=? AND r.object_type='financial_facts'
-            ORDER BY r.id''', (station, business_date)).fetchall()
+        revisions = FinancialFactRepository(connection).financial_history(station, business_date)
     origins = {}
     from .report_origin_document import recover_system_document
     shift_input['system_report_facts']=recover_system_document(shift_input.get('saved_report_facts',data),revisions)

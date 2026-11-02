@@ -86,3 +86,28 @@ def test_first_saved_document_uses_captured_system_preview_as_origin(tmp_path, m
     report_edit_origins.annotate_saved_edit_origins(sheets, '站点', '2026-06-25',
         {'confirmed_financial': {'data': {'cumulative_before_92': '242.3292'}}})
     assert sheets['sales'][0]['rows'][0]['cells'][0]['descriptor']['edit_origin'] is None
+
+
+def test_source_reset_excludes_old_edits_when_new_report_reuses_the_same_cells(tmp_path, monkeypatch):
+    path = tmp_path / 'reimport-origins.db'
+    with sqlite3.connect(path) as connection:
+        connection.execute('''CREATE TABLE business_fact_revisions
+            (station_name TEXT, business_date TEXT, object_type TEXT, reason TEXT, payload_json TEXT, id INTEGER PRIMARY KEY)''')
+        for number, kind, before, after in (
+            (1, 'financial_facts', {'payment_note': '旧来源'}, {'payment_note': '旧人工修改'}),
+            (2, 'business_day_reset', None, None),
+            (3, 'financial_facts', {'payment_note': '新来源'}, {'payment_note': '新人工修改'}),
+        ):
+            connection.execute('INSERT INTO business_fact_revisions VALUES (?,?,?,?,?,?)',
+                ('站点', '2026-06-25', kind, '删除后重新测试',
+                 json.dumps({'before': before, 'after': after}), number))
+    def connect():
+        connection = sqlite3.connect(path)
+        connection.row_factory = sqlite3.Row
+        return connection
+    monkeypatch.setattr(report_edit_origins, 'connect', connect)
+    sheets = _sheet({'group': 'report', 'field': 'payment_note'})
+    shift_input = {'confirmed_financial': {'data': {'payment_note': '新人工修改'}}}
+    report_edit_origins.annotate_saved_edit_origins(sheets, '站点', '2026-06-25', shift_input)
+    assert sheets['sales'][0]['rows'][0]['cells'][0]['descriptor']['edit_origin'] == '新来源'
+    assert shift_input['system_report_facts']['payment_note'] == '新来源'

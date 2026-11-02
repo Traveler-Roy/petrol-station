@@ -117,17 +117,18 @@ def test_default_unlock_complete_correction_relock_and_restart(isolated, day):
     channel = next(row for row in service.channels('隔离甲')['channels'] if row['label'] == '现金')
     facts = data(); facts['settlements'] = [{**facts['settlements'][0], 'channel_id': channel['channel_id'], 'fuel_sales': '100'}]
     url = f'/api/business-days/{day}/financial-facts'
-    first = client.put(url, headers=headers(), json={'data': facts, 'reason': '合成财务核对', 'expected_revision': 0})
+    revision = client.get(url, headers=headers()).json()['revision']
+    first = client.put(url, headers=headers(), json={'data': facts, 'reason': '合成财务核对', 'expected_revision': revision})
     assert first.status_code == 200, first.text
     facts['settlements'][0]['fuel_sales'] = '90'; facts['discount_amount'] = '10'
-    assert client.put(url, headers=headers(), json={'data': facts, 'reason': ' ', 'expected_revision': 1}).status_code == 422
-    saved = client.put(url, headers=headers(), json={'data': facts, 'reason': '合成修订90与优惠10', 'expected_revision': 1})
+    assert client.put(url, headers=headers(), json={'data': facts, 'reason': ' ', 'expected_revision': first.json()['revision']}).status_code == 422
+    saved = client.put(url, headers=headers(), json={'data': facts, 'reason': '合成修订90与优惠10', 'expected_revision': first.json()['revision']})
     assert saved.status_code == 200, saved.text
     database.invalidate_database_initialization()
     assert not HistoryProtectionService().get()['enabled']
     assert change(client, True).status_code == 200
     assert not client.get(permission_url, headers=headers()).json()['can_modify']
-    assert client.put(url, headers=headers(), json={'data': facts, 'reason': '重新开启后拒绝修改', 'expected_revision': 2}).status_code == 409
+    assert client.put(url, headers=headers(), json={'data': facts, 'reason': '重新开启后拒绝修改', 'expected_revision': saved.json()['revision']}).status_code == 409
     database.invalidate_database_initialization()
     assert HistoryProtectionService().get()['enabled']
     assert client.get(url, headers=headers()).json()['data'] == saved.json()['data']

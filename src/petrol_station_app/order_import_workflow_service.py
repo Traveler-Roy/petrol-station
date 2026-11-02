@@ -17,6 +17,7 @@ from .report_batch_repository import ReportBatchRepository
 from .revision_service import RevisionService
 from .import_revision_repository import ImportRevisionRepository
 from .import_mutation_service import validate_import_mutation, validate_source_revision, ImportRevisionConflictError
+from .source_deletion_cleanup import clear_sourceless_days
 
 
 REPORT_INVALIDATION_REASON = "报表来源已删除，原批次仅保留审计记录，必须重新生成。"
@@ -244,6 +245,7 @@ class OrderImportWorkflowService:
                 )
             repository.delete_orders(batch_id, station_name)
             repository.delete_batch(batch_id, station_name)
+            cleared_days = clear_sourceless_days(connection, station_name, business_dates, self.revisions, reason)
             remaining_by_date = repository.remaining_orders(station_name, business_dates)
             self.customer_metrics.refresh_in_connection(connection, station_name, business_dates)
             invalidation = ReportBatchRepository(connection).invalidate_for_business_days(
@@ -287,6 +289,7 @@ class OrderImportWorkflowService:
             "remaining_days": [item["business_date"] for item in days if item["remaining_orders"] > 0],
             "reports_invalidated": invalidation["batches"],
             "report_files_removed": 0,
+            "cleared_business_dates": cleared_days,
         }
 
     @staticmethod

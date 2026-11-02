@@ -1,4 +1,5 @@
 import sqlite3
+from datetime import date
 from types import SimpleNamespace
 
 import pandas as pd
@@ -7,6 +8,13 @@ import pytest
 from petrol_station_app.customer_metrics_service import CustomerMetricsService
 from petrol_station_app.order_import_workflow_service import OrderImportWorkflowService
 from petrol_station_app.import_revision_repository import ImportRevisionRepository
+from petrol_station_app.business_date_policy import BusinessDatePolicy
+
+
+@pytest.fixture(autouse=True)
+def fixed_business_clock(monkeypatch):
+    monkeypatch.setattr(BusinessDatePolicy, '__init__', lambda self, today=None:
+        setattr(self, 'today', today or (lambda: date(2026, 9, 15))))
 
 
 def _create_schema(database):
@@ -137,6 +145,7 @@ def test_order_import_workflow_service_deletes_batch_and_invalidates_reports_in_
         "remaining_days": [],
         "reports_invalidated": 1,
         "report_files_removed": 0,
+        "cleared_business_dates": ["2026-09-15"],
     }
     connection = sqlite3.connect(database)
     counts = [

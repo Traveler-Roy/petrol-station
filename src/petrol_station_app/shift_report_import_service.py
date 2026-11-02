@@ -17,6 +17,7 @@ from .revision_service import RevisionService, RevisionConflictError
 from .import_revision_repository import ImportRevisionRepository
 from .import_mutation_service import validate_import_mutation, ImportRevisionConflictError
 from .shift_report_query_service import shift_report_from_row
+from .source_deletion_cleanup import clear_sourceless_days
 
 
 class ShiftReportImportRepository:
@@ -288,6 +289,7 @@ class ShiftReportImportService:
             repository.delete(str(row["id"]))
             repository.mark_pending(station_name, business_date, current)
             self.revisions.bump_in_connection(connection, station_name, business_date, 'shift_report_confirmation')
+            cleared_days = clear_sourceless_days(connection, station_name, [business_date], self.revisions, reason)
             invalidation = ReportBatchRepository(connection).invalidate_for_business_days(
                 station_name,
                 [business_date],
@@ -316,6 +318,7 @@ class ShiftReportImportService:
             "business_date": business_date,
             "reports_invalidated": invalidation["batches"],
             "report_files_removed": 0,
+            "cleared_business_dates": cleared_days,
         }
 
     def confirm(

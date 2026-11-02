@@ -1,9 +1,17 @@
 import json
 import sqlite3
+from datetime import date
 
 import pytest
 
 from petrol_station_app.shift_report_import_service import ShiftReportImportService
+from petrol_station_app.business_date_policy import BusinessDatePolicy
+
+
+@pytest.fixture(autouse=True)
+def fixed_business_clock(monkeypatch):
+    monkeypatch.setattr(BusinessDatePolicy, '__init__', lambda self, today=None:
+        setattr(self, 'today', today or (lambda: date(2026, 9, 15))))
 
 
 def _create_schema(database):
@@ -126,6 +134,7 @@ def test_shift_report_import_service_deletes_source_and_invalidates_reports_in_o
         "business_date": "2026-09-15",
         "reports_invalidated": 1,
         "report_files_removed": 0,
+        "cleared_business_dates": ["2026-09-15"],
     }
     connection = sqlite3.connect(database)
     source_count = connection.execute("SELECT COUNT(*) FROM shift_report_imports").fetchone()[0]
@@ -143,7 +152,8 @@ def test_shift_report_import_service_deletes_source_and_invalidates_reports_in_o
     assert source_count == 0
     assert day == ("open", "pending")
     assert batch == ("invalidated", 1, "报表来源已删除，原批次仅保留审计记录，必须重新生成。")
-    assert facts == [("deleted", "shiftreport_1", "用户删除班报来源")]
+    assert facts == [("deleted", "shiftreport_1", "用户删除班报来源"),
+                     ("cleared", "", "用户删除班报来源")]
     assert logs == [
         ("business_day_reports_invalidated", "warning"),
         ("shift_report_import_deleted", "warning"),

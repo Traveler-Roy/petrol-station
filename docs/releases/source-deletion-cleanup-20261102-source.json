@@ -1,0 +1,41 @@
+{
+  "status": "源码阶段，未发布",
+  "stage": "source-deletion-cleanup",
+  "created_at": "20261102T083403Z",
+  "origin": "/home/roy/petrol-station-clean",
+  "origin_head": "2d983e67f3aa44ac5f5bd96763a49c63b6c29b78",
+  "origin_worktree_has_prior_changes": true,
+  "source_repository": "/home/roy/petrol-station-clean/runtime/source-stages/source-deletion-cleanup-20261102T083403Z/source",
+  "source_commit": "8cb329412b075817bf2c0ec8a221f63ba0cc9194",
+  "source_tag": "source-stage-source-deletion-cleanup-20261102T083403Z",
+  "source_bundle": "/home/roy/petrol-station-clean/runtime/source-stages/source-deletion-cleanup-20261102T083403Z/source-8cb329412b07.bundle",
+  "source_bundle_sha256": "21ad2a34b0020e3ce64d69982f888a42c91f91d0dd82734ae269d96ba33bc81a",
+  "source_manifest": "/home/roy/petrol-station-clean/runtime/source-stages/source-deletion-cleanup-20261102T083403Z/source/SOURCE_MANIFEST.json",
+  "source_manifest_sha256": "3a0febb13207feff58695a6c1a44dff18911ddfbeb753fa73acaac1bfa4e6f62",
+  "restore_check": "bundle cloned into independent directory; commit and every listed file hash verified",
+  "source_files": 422,
+  "version": null,
+  "installed": false,
+  "cloud_backup": false,
+  "usable_baseline": "待定",
+  "rollback_drill": "未执行；源码bundle还原不等于程序或数据回滚演练",
+  "tests": {
+    "backend_regression_passed": 80,
+    "additional_passed": 3,
+    "static_ui_passed": 5,
+    "browser": "完整应用，隔离API，删除/取消/重传通过",
+    "vue_history_protection": "passed",
+    "frontend_build": "passed",
+    "static_asset_versions": "passed"
+  },
+  "checklist": "/home/roy/petrol-station-clean/runtime/manual-acceptance-20261102/加油站系统-来源删除复测补充.xlsx",
+  "verification": "docs/verification/source-deletion-cleanup-20261102.md",
+  "compatibility": "schema未改；旧程序不理解重置边界及保留修订号，数据降级未验证",
+  "limitations": [
+    "not a release or installer",
+    "no real database touched",
+    "no rollback drill",
+    "customer Excel fixtures excluded; original regression needs local fixtures",
+    "refund dependencies and standalone refund events retain existing rules"
+  ]
+}

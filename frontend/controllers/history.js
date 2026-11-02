@@ -1,7 +1,7 @@
 import { historyState } from "../history-state.js";
 export { historyState };
 import { money, el, friendlyErrorMessage, fetchJson } from "./shell.js";
-import { loadCurrentDashboard, formatNumber, shiftReportDeletionStatus, confirmBatchDeletion } from "./today.js";
+import { loadCurrentDashboard, formatNumber, shiftReportDeletionStatus, sourceDeletionCleanupStatus, confirmBatchDeletion } from "./today.js";
 import { PetrolHistoryAttention } from "../history-attention.js";
 import { PetrolHistoryPage } from "../history-page.js";
 import { PetrolHistoryReports } from "../history-reports.js";
@@ -174,7 +174,7 @@ export async function deleteHistoricalSourceBatch(batchId) {
   delete historyState.deletionReasonDrafts[batchId];
   var message = payload.kind === "shift_report"
     ? "已删除班报导入记录“" + payload.filename + "”。" + shiftReportDeletionStatus(payload)
-    : "已删除来源记录“" + payload.filename + "”。";
+    : "已删除来源记录“" + payload.filename + "”。" + sourceDeletionCleanupStatus(payload);
   showToast("success", message);
   var days = await loadBusinessDayHistory();
   await loadCurrentDashboard();

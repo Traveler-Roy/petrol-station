@@ -113,7 +113,13 @@ class FinancialFactRepository:
 
     def facts(self, day_id):
         row = self.connection.execute('SELECT payload_json,revision,updated_at FROM financial_day_facts WHERE business_day_id=?', (day_id,)).fetchone()
-        return {'data':json.loads(row['payload_json']), 'revision':row['revision'], 'updated_at':row['updated_at']} if row else {'data':None, 'revision':0, 'updated_at':''}
+        if row:
+            return {'data':json.loads(row['payload_json']), 'revision':row['revision'], 'updated_at':row['updated_at']}
+        deleted = self.connection.execute('''SELECT v.revision,v.updated_at FROM object_revisions v
+            JOIN business_days d ON d.station_name=v.station_name AND d.business_date=v.business_date
+            WHERE d.id=? AND v.object_key='financial_facts' ''', (day_id,)).fetchone()
+        return {'data':None, 'revision':deleted['revision'] if deleted else 0,
+                'updated_at':deleted['updated_at'] if deleted else ''}
 
     def order_source_rows(self, day_id):
         return self.connection.execute('''SELECT r.id,r.import_batch_id,b.file_hash,r.payload_json
@@ -192,9 +198,11 @@ class FinancialFactRepository:
             "SELECT id,import_batch_id,order_type,payload_json FROM order_records WHERE business_day_id=? AND order_type IN ('fuel','store')", (day_id,))]
 
     def financial_history(self, station, day):
-        return self.connection.execute("""SELECT id,payload_json FROM business_fact_revisions
+        return self.connection.execute("""SELECT id,reason,payload_json FROM business_fact_revisions
             WHERE station_name=? AND business_date=? AND object_type='financial_facts'
-            ORDER BY id""", (station,day)).fetchall()
+            AND id > COALESCE((SELECT MAX(id) FROM business_fact_revisions
+                WHERE station_name=? AND business_date=? AND object_type='business_day_reset'),0)
+            ORDER BY id""", (station,day,station,day)).fetchall()
 
     def channel_history_after(self, station, cursor):
         return self.connection.execute("""SELECT id,object_key,payload_json FROM business_fact_revisions
