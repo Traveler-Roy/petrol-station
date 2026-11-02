@@ -1,0 +1,87 @@
+{
+  "version": "3.0.0-r3-test.48",
+  "created_at": "2026-11-02T08:48:30.266433+00:00",
+  "previous_versions": {
+    "x64": "3.0.0-r3-test.47"
+  },
+  "platforms": [
+    "Win11 x64"
+  ],
+  "win7_updated": false,
+  "status": "candidate archived; Win11 x64 isolated packaged browser/import/delete/reimport/export/restart passed; user acceptance pending",
+  "source_snapshot_commit": "dbf494649879d8f79997446899973500c82e4196",
+  "source_tag": "v3.0.0-r3-test.48",
+  "source_restore_verified": true,
+  "source_manifest_sha256": "2d5df13b9bde11459520792d5a6ce6f28ff7cac087166b495212236ed99ed70a",
+  "source_bundle": "/home/roy/petrol-station-clean/deliverable/r3-source-delete-test.48-20261102-dbf49464/source-dbf494649879.bundle",
+  "source_bundle_sha256": "7fd8dc2d2e468013778454a6c69e44025c0699ac74f7aaa28ba760248d53bc8b",
+  "manifest": "/home/roy/petrol-station-clean/deliverable/r3-source-delete-test.48-20261102-dbf49464/manifest.json",
+  "database_schema_version": 17,
+  "financial_rule_version": "pump-settlement-v3-paid-orders",
+  "price_tier_rule_version": "daily-fixed-prices-interval-mean-v1",
+  "return_rule_version": "returns-at-original-price-v1",
+  "schema_migrations_added": false,
+  "build_ids": {
+    "x64": "win-x64-20261102-dbf4946"
+  },
+  "installer_sha256": {
+    "x64": "ebfe006fcbf9e181ef0ed8b7d0547bc8af9b540653a17043377505c722c10970"
+  },
+  "changes": [
+    "Clear manual supplements, daily prices/returns, financial documents, shift/pump/tank inputs and reference registrations after the final source of a station/day is deleted",
+    "Preserve inputs while another source remains; clearing and source deletion commit or fail together",
+    "Preserve increasing revisions and reset the report edit history boundary to reject stale tabs and prevent prior edits reappearing after reimport",
+    "Win11-only packaging; concise 28-case checklist for user-designated 2026-06-25 dataset"
+  ],
+  "verification": {
+    "source": "88 related Python checks including browser, plus Vue history policy and frontend compilation passed in source stage",
+    "native": "Win11 x64 bundled EXE: designated June dataset import, price tiers/returns, real browser report edit/save/reload, final-source deletion, same-file reimport, stale write rejection, new saves and restart passed",
+    "excel": "Six downloaded report workbooks opened without Excel error cells; customer business accuracy remains for user acceptance",
+    "identity": "Installer numeric version 3.0.0.48; every PE is x64; bundled BUILD_ID, complete ZIP/file/static identity and full bundle restoration verified"
+  },
+  "pending": [
+    "User installation and 28-case acceptance; checklist result cells remain untested",
+    "Full regression, physical printing and installer deployment not executed",
+    "Previously recorded financial/analytics legacy assertion failures are not reclassified as passed",
+    "Dataset has orders and three reference reports, no comprehensive shift source; order/daybook quantities require business reconciliation",
+    "Real-installation program/data backup and rollback compatibility not verified; no approved usable rollback target"
+  ],
+  "rollback": {
+    "approved_usable_target": null,
+    "exercised": false,
+    "compatibility": "Schema unchanged; older programs do not understand reset boundaries and retained revision semantics. Do not assume downgrade data compatibility. Program and database recovery require separate validation and backup.",
+    "real_installation_modified": false
+  },
+  "real_installation_modified": false,
+  "desktop_delivered": true,
+  "desktop_delivery": {
+    "version": "3.0.0-r3-test.48",
+    "platform": "Win11 x64",
+    "files": [
+      {
+        "path": "C:\\Users\\Roy\\Desktop\\ps-win7\\PetrolStationApp-Setup-3.0.0-r3-test.48.exe",
+        "bytes": 32016801,
+        "sha256": "ebfe006fcbf9e181ef0ed8b7d0547bc8af9b540653a17043377505c722c10970"
+      },
+      {
+        "path": "C:\\Users\\Roy\\Desktop\\ps-win7\\Win11测试清单-2026.6.25-test.48.xlsx",
+        "bytes": 9517,
+        "sha256": "f89ab4f70b65a572d7bac9e31733c936b8eae0e78e8c1ae4ef923b4f5e58de6f"
+      }
+    ],
+    "created_at": "2026-11-02T08:49:49.646323+00:00",
+    "dataset_unchanged": true,
+    "real_installation_modified": false,
+    "win7_updated": false
+  },
+  "cloud": {
+    "original_snapshot_commit": "dbf494649879d8f79997446899973500c82e4196",
+    "cloud_code_commit": "bb47a20f519653f67e3cc4507c63b936d7660588",
+    "tag": "v3.0.0-r3-test.48",
+    "remote_refs_verified": true,
+    "verified_main_at_code_push": "bb47a20f519653f67e3cc4507c63b936d7660588",
+    "verified_tag_target": "bb47a20f519653f67e3cc4507c63b936d7660588",
+    "verified_at": "2026-11-02T08:51:47.940674+00:00"
+  },
+  "usable_baseline": "待定"
+}
