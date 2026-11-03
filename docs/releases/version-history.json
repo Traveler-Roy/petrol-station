@@ -3708,6 +3708,14 @@
       "cloud_code_commit": "f9efa5298878f0094eeacaf3f72c6eaa744a1671",
       "record": "docs/releases/marker-legend-beta10-source-20261103.json",
       "subsequent_candidate_record": "docs/releases/marker-legend-beta10-20261103.json"
+    },
+    {
+      "version": "3.1.0-beta.11",
+      "status": "source stage only; not packaged or delivered",
+      "source_snapshot_commit": "946decfd00e70de3da8fa80754bbd225e9530935",
+      "source_tag": "v3.1.0-beta.11",
+      "cloud_code_commit": "991ba8456207b7dbc67255feec6f0505f5ea1c6a",
+      "record": "docs/releases/top-save-beta11-source-20261103.json"
     }
   ],
   "internal_build_checkpoints_sales_display": {

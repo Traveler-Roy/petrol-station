@@ -1,0 +1,66 @@
+{
+  "version": "3.1.0-beta.11",
+  "windows_file_version": "3.1.0.11",
+  "recorded_at": "2026-11-03T11:13:11.947179+00:00",
+  "status": "source stage completed and archived; not packaged, delivered or installed",
+  "previous_candidate": "3.1.0-beta.10",
+  "source_snapshot_commit": "946decfd00e70de3da8fa80754bbd225e9530935",
+  "source_tag": "v3.1.0-beta.11",
+  "source_origin": "/home/roy/petrol-station-clean",
+  "source_origin_head": "2d983e67f3aa44ac5f5bd96763a49c63b6c29b78",
+  "source_bundle": "/home/roy/petrol-station-clean/deliverable/source-beta11-20261103-946decfd/source-946decfd00e7.bundle",
+  "source_bundle_sha256": "b97dc0113127149f87b3b8baa495b0f264e83df86757cd7517d53cb8fb536371",
+  "source_restore_verified": true,
+  "source_manifest_sha256": "b00ddd8be68d35b0a2b19936a375e3b5c342dc60e78d6fd198d4caa11c99c6e0",
+  "archive": "/home/roy/petrol-station-clean/deliverable/source-beta11-20261103-946decfd",
+  "changes": [
+    "Add Save Changes immediately before Generate Report in the sticky report toolbar for standalone and today workbenches",
+    "Retain bottom save; both controls share saveChanges and canSaveChanges including raw-cell drafts, readonly/loading and operation guards",
+    "Commit the active cell before saving, retaining scope, revision, persistence and error semantics; background preview calculations do not block explicit save"
+  ],
+  "verification": {
+    "browser": {
+      "passed": 4,
+      "evidence": "validation/browser-checks.xml",
+      "scope": "Save a focused uncommitted cell from top toolbar, reload to verify stored values; continuous edits/preview/scroll; report/today toolbar hit-tested at 1920/1536/1280/960/390 widths"
+    },
+    "frontend": {
+      "passed": 21,
+      "evidence": "validation/frontend-checks.tap"
+    },
+    "production_frontend_build": "passed",
+    "screenshots": "local only"
+  },
+  "database_schema_version": 17,
+  "financial_rule_version": "pump-settlement-v3-paid-orders",
+  "schema_migrations_added": false,
+  "build_ids": {
+    "x64": null
+  },
+  "installer": null,
+  "zip": null,
+  "real_installation_modified": false,
+  "customer_data_modified": false,
+  "win7_updated": false,
+  "pending": [
+    "Beta.11 binary build, packaged runtime check, delivery and user acceptance not performed; packaged helper save locators must be scoped to the top toolbar; update the customer tutorial with beta.11 toolbar screenshot when packaging",
+    "Prior pending scenarios retained in beta.8 release record; this stage only changes the change-panel layout"
+  ],
+  "prior_pending_record": "docs/releases/marker-legend-beta10-20261103.json",
+  "usable_baseline": "待定",
+  "rollback": {
+    "exercised": false,
+    "approved_usable_target": null,
+    "compatibility": "Not verified; program rollback and database recovery require separate backup and isolation checks"
+  },
+  "cloud": {
+    "repository": "https://github.com/Traveler-Roy/petrol-station",
+    "source_original_commit": "946decfd00e70de3da8fa80754bbd225e9530935",
+    "cloud_code_commit": "991ba8456207b7dbc67255feec6f0505f5ea1c6a",
+    "tag": "v3.1.0-beta.11",
+    "remote_refs_verified": true,
+    "verified_main_at_code_push": "991ba8456207b7dbc67255feec6f0505f5ea1c6a",
+    "verified_tag_target": "991ba8456207b7dbc67255feec6f0505f5ea1c6a",
+    "customer_data_uploaded": false
+  }
+}
