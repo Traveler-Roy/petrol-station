@@ -1,0 +1,92 @@
+{
+  "version": "3.1.0-beta.8",
+  "created_at": "2026-11-03T08:03:48.686734+00:00",
+  "previous_versions": {
+    "x64": "3.1.0-beta.6",
+    "internal_not_delivered": "3.1.0-beta.7"
+  },
+  "platforms": [
+    "Win11 x64"
+  ],
+  "win7_updated": false,
+  "status": "candidate archived; Win11 x64 two-decimal sales preview/export, report reminder removal, save/restart and version identity checked; user acceptance pending",
+  "source_snapshot_commit": "c599cb33a8b3765df3de56f9f8d0c0a4f9ad09e4",
+  "source_tag": "v3.1.0-beta.8",
+  "source_restore_verified": true,
+  "source_manifest_sha256": "1c5c9451a21c10ef0828a22aa742c7ad829631308bc51c8e509594e3a145b37f",
+  "source_bundle": "/home/roy/petrol-station-clean/deliverable/r31-beta8-20261103-c599cb33/source-c599cb33a8b3.bundle",
+  "source_bundle_sha256": "a8e3e1b3133d32e47915b1460ab925b3940462c778db5f7ffb95d56e47bf7e4f",
+  "manifest": "/home/roy/petrol-station-clean/deliverable/r31-beta8-20261103-c599cb33/manifest.json",
+  "database_schema_version": 17,
+  "financial_rule_version": "pump-settlement-v3-paid-orders",
+  "price_tier_rule_version": "daily-fixed-prices-interval-mean-v1",
+  "return_rule_version": "returns-at-original-price-v1",
+  "schema_migrations_added": false,
+  "build_ids": {
+    "x64": "win-x64-20261103-c599cb3"
+  },
+  "installer_sha256": {
+    "x64": "923138559d601844509f4e146361419e50df34cea290c79e67b2579c3ce8e928"
+  },
+  "changes": [
+    "Display sales liters, tons, cumulative amounts and totals to two decimal places in preview and Excel, including 7.5408 to 7.54 and 12.1199 to 12.12; preserve calculation precision and aggregate original values before formatting",
+    "Classify unit_price as price rather than volume, preserving arbitrary supported price decimals in quick-detail preview and export",
+    "Remove duplicate save-status strips, caliber reminder lists, note lists and missing-cash notices; retain actual calculation/save errors, retry controls and underlying validation",
+    "Retain direct workflow navigation, continuous input, scrollbar performance fixes, nonsticky history protection notice, tank formulas and automatic non-oil receivables",
+    "Build frozen 3.1.0-beta.8 source without retagging; Win11 file version 3.1.0.8; high precision unit prices retain their original precision; 50-case checklist"
+  ],
+  "verification": {
+    "source": "37 Python report/save/export checks, including high precision price preview/export, and 3 real-API browser checks passed; 21 Node worksheet/input/resource checks from the unchanged frontend source remain applicable. Initial high-precision Excel-format assertion failure retained; the assertion was corrected to the actual dynamic decimal format without changing product values. Prior source-stage failures remain in their original archives. Old report-preview mock suite: 26 pass, 5 fail, 22 cancelled, identical in beta.6; not counted as pass",
+    "native": "Win11 EXE initial/restart: sales liters and tons show two decimals in main/detail sheets; duplicate statuses/reminders absent; actual edited receipts and tank inputs save and survive refresh/restart. Direct steps, delayed input, scroll/banners and protection restoration pass; installer numeric version 3.1.0.8",
+    "excel": "Six workbooks open without error cells; sales quantities match preview with 0.00 format while prices retain their fractional precision; non-oil sums and tank formulas match packaged preview. Schema and financial rules unchanged",
+    "identity": "All native binaries x64; source bundle restore, ZIP/static/source and version resources verified"
+  },
+  "pending": [
+    "User installation and 50-case acceptance; checklist result cells remain untested",
+    "Beta version: full regression, physical printing and actual installer deployment not executed; usable baseline remains pending",
+    "Old Node report-preview mock harness retains missing toRaw simulation and old asynchronous assertions (same failures in beta.6); real-API browser coverage passed",
+    "Index-only synthetic row identity can break source-origin reconstruction after row structure replacement; precision fixture uses UI stable report_row_id; underlying legacy scenario remains unchanged",
+    "Prior exploratory bookkeeper signature marker after extra tank undo steps remains pending; focused tank save/restore checks pass",
+    "Program/data rollback compatibility and real-installation backups not verified; no approved usable rollback target",
+    "Original dataset has no comprehensive shift source; fixed discounts must use actual station price records"
+  ],
+  "rollback": {
+    "approved_usable_target": null,
+    "exercised": false,
+    "compatibility": "Schema unchanged; older programs do not understand reset boundaries and retained revision semantics. Do not assume downgrade data compatibility. Program and database recovery require separate validation and backup.",
+    "real_installation_modified": false
+  },
+  "real_installation_modified": false,
+  "desktop_delivered": true,
+  "desktop_delivery": {
+    "version": "3.1.0-beta.8",
+    "platform": "Win11 x64",
+    "files": [
+      {
+        "path": "C:\\Users\\Roy\\Desktop\\ps-win7\\PetrolStationApp-Setup-3.1.0-beta.8.exe",
+        "bytes": 32018514,
+        "sha256": "923138559d601844509f4e146361419e50df34cea290c79e67b2579c3ce8e928"
+      },
+      {
+        "path": "C:\\Users\\Roy\\Desktop\\ps-win7\\Win11测试清单-2026.6.25-3.1.0-beta.8.xlsx",
+        "bytes": 11371,
+        "sha256": "a93e172a246f33ca2b647114746aa2f0e6980316762991ac3a22b69b8717db35"
+      }
+    ],
+    "created_at": "2026-11-03T08:04:52.238856+00:00",
+    "dataset_unchanged": true,
+    "real_installation_modified": false,
+    "win7_updated": false
+  },
+  "cloud": {
+    "original_snapshot_commit": "c599cb33a8b3765df3de56f9f8d0c0a4f9ad09e4",
+    "cloud_code_commit": "1e9550007122d92d0f59337df7195965847e7531",
+    "tag": "v3.1.0-beta.8",
+    "remote_refs_verified": true,
+    "verified_main_at_code_push": "1e9550007122d92d0f59337df7195965847e7531",
+    "verified_tag_target": "1e9550007122d92d0f59337df7195965847e7531",
+    "verified_main_before_package_record": "1e9550007122d92d0f59337df7195965847e7531",
+    "verified_at": "2026-11-03T08:06:09.064441+00:00"
+  },
+  "usable_baseline": "待定"
+}

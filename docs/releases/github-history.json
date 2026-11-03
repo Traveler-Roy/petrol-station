@@ -702,7 +702,8 @@
     "bb3f1821199916964d9b4fa46339c5a59b744cdb": "9899a75b135473fe96cf4b218691d47edba195e0",
     "b6fef405e403bd4a1672a9992e73d68f31cee28b": "ab397e413b6d4951f5b41a4cba34ee4fe5e85ad2",
     "6c84a718411f4c093bc3e0e94e2986f0fd3e1854": "b416c13d45070682d4d1b07aa23ea041f556d658",
-    "2582288035701799186841cd37556d29efc8b75f": "bf0b5a42ebbccd64edb0f60361331c9f5f78e306"
+    "2582288035701799186841cd37556d29efc8b75f": "bf0b5a42ebbccd64edb0f60361331c9f5f78e306",
+    "c599cb33a8b3765df3de56f9f8d0c0a4f9ad09e4": "1e9550007122d92d0f59337df7195965847e7531"
   },
   "versions": [
     {
@@ -1537,5 +1538,25 @@
     "record": "docs/releases/sales-display-beta7-source-20261103.json",
     "verified_main_at_code_push": "bf0b5a42ebbccd64edb0f60361331c9f5f78e306",
     "verified_tag_target": "bf0b5a42ebbccd64edb0f60361331c9f5f78e306"
+  },
+  "sales_display_beta8": {
+    "version": "3.1.0-beta.8",
+    "original_snapshot_commit": "c599cb33a8b3765df3de56f9f8d0c0a4f9ad09e4",
+    "cloud_code_commit": "1e9550007122d92d0f59337df7195965847e7531",
+    "tag": "v3.1.0-beta.8",
+    "remote_refs_verified": true,
+    "verified_main_at_code_push": "1e9550007122d92d0f59337df7195965847e7531",
+    "verified_tag_target": "1e9550007122d92d0f59337df7195965847e7531",
+    "verified_main_before_package_record": "1e9550007122d92d0f59337df7195965847e7531",
+    "verified_at": "2026-11-03T08:06:09.064441+00:00",
+    "source_manifest_sha256": "1c5c9451a21c10ef0828a22aa742c7ad829631308bc51c8e509594e3a145b37f",
+    "source_bundle_sha256": "a8e3e1b3133d32e47915b1460ab925b3940462c778db5f7ffb95d56e47bf7e4f",
+    "build_ids": {
+      "x64": "win-x64-20261103-c599cb3"
+    },
+    "installer_sha256": {
+      "x64": "923138559d601844509f4e146361419e50df34cea290c79e67b2579c3ce8e928"
+    },
+    "status": "candidate archived; Win11 x64 two-decimal sales preview/export, report reminder removal, save/restart and version identity checked; user acceptance pending"
   }
 }
