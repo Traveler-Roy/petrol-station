@@ -1,0 +1,41 @@
+{
+  "application_version": "3.1.0-beta.12",
+  "document_revision": "2026-11-03.1",
+  "pdf_pages": 2,
+  "guide_source_commit": "21213c755c1182693fff2410f2239feff077e6be",
+  "guide_source_tag": "guide-v3.1.0-beta.12-r1",
+  "guide_bundle_sha256": "171ba3d0d516b9546728c7d795e1e51d16a73c2cf1a0ddf813750be0583bfe63",
+  "guide_restore_verified": true,
+  "local_archive": "/home/roy/petrol-station-clean/deliverable/customer-guide-3.1.0-beta.12-20261103.1",
+  "changes": [
+    "Shorten six pages to two: daily seven-step checklist plus editing/saving/recharge/retest",
+    "Fresh packaged beta.12 screenshots from isolated synthetic demo; show top Save next to Generate and recharge principal61700 excluding bonus680"
+  ],
+  "validation": {
+    "status": "pass",
+    "pdf_pages": 2,
+    "page_text_characters": [
+      710,
+      594
+    ],
+    "no_footer_overlap": true,
+    "screenshots": "Packaged beta.12, isolated synthetic demo only; top Save enabled and oil recharge61700 verified",
+    "visual_review": "Both PDF pages rendered and visually reviewed; tables, screenshot labels and footer legible with no clipping",
+    "word": "ZIP/XML/relationships/image parts and intended page break validated; editable Word pagination can vary by editor",
+    "checked_at": "2026-11-03T12:03:30.051921+00:00"
+  },
+  "application_changed": false,
+  "customer_data_modified": false,
+  "files": [
+    {
+      "path": "客户使用教程-Win11-3.1.0-beta.12.docx",
+      "bytes": 27145,
+      "sha256": "e7bc798ce58b3f7a8038126c6f10ecaa3ffede73072addc0c8defb5f137b1b78"
+    },
+    {
+      "path": "客户使用教程-Win11-3.1.0-beta.12.pdf",
+      "bytes": 210783,
+      "sha256": "07f3c0ded99b1273dcfb74b3acda9f70b3987b6a87e47841fef5d49548c4f68b"
+    }
+  ]
+}
