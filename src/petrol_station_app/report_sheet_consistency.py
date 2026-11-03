@@ -7,7 +7,7 @@ from decimal import Decimal, localcontext
 from openpyxl.utils import get_column_letter
 
 from .confirmed_report_models import cell, numeric, visible_sum
-from .printable_report_sheets import put
+from .printable_report_sheets import bound, put
 
 
 def optional_blanks(ws):
@@ -72,7 +72,6 @@ def install_sheet_consistency(documents, shift_input, workbook):
         formula(detail,f'{col}{detail_end}',[f'{col}{r}' for r in range(3,detail_end)],f'快报明细 · {label}合计',subtotal=True)
     for r in sales_rows:
         oil=sales[f'A{r}'].value
-        from .printable_report_sheets import bound
         pump_refs=[]
         for index,pump in enumerate(data.get('pumps',[])):
             if pump.get('oil')!=oil:continue
@@ -109,6 +108,21 @@ def install_sheet_consistency(documents, shift_input, workbook):
     headers=documents['payment_detail'][1]['customer_block']['headers']
     formula(payment,'B4',[f'销售快报!B{end}'],'油品销售 · 销售数量','copy')
     channel_cols=[get_column_letter(i+1) for i,identifier in enumerate(documents['payment_detail'][1]['customer_block']['channel_ids']) if identifier]
+    # Recharge principal is independent of fuel/store completeness and bonuses.
+    # Reuse receipt cells so preview edits and exported totals share the inputs.
+    recharge_refs=[]
+    channels={row['channel_id']:row for row in shift_input['confirmed_financial']['channels']}
+    for row in data.get('settlements',[]):
+        identifier=row['channel_id']
+        if channels.get(identifier,{}).get('kind')=='member':continue
+        target={'group':'settlements','field':'recharge_principal','channel_id':identifier}
+        address=next((a for a,d in payment._report_cells.items() if d.get('fact_target')==target),None)
+        if address is None:
+            address=f'@recharge:{identifier}'
+            payment._report_cells[address]=bound(data,'settlements','recharge_principal',channel_id=identifier)
+        recharge_refs.append(f'{payment.title}!{address}')
+    formula(sales,f'B{end+1}',recharge_refs,'销售快报 · 油充值金额（充值本金，不含返利）',subtotal=True)
+    sales._report_cells[f'B{end+1}']['source']='各资金渠道已填充值本金汇总；不含充值返利'
     for r,label in ((4,'油品销售'),(5,'会员充值'),(6,'非油品销售')):
         refs=[f'{col}{r}' for col in channel_cols]
         if r==5:refs.append('H5')
