@@ -1,0 +1,88 @@
+{
+  "version": "3.1.0-beta.3",
+  "created_at": "2026-11-03T04:55:28.111836+00:00",
+  "previous_versions": {
+    "x64": "3.1.0-beta.2"
+  },
+  "platforms": [
+    "Win11 x64"
+  ],
+  "win7_updated": false,
+  "status": "candidate archived; Win11 x64 direct workflow step navigation and draft guards checked; report/restart and version identity checked; user acceptance pending",
+  "source_snapshot_commit": "dd007e1bb382f400736e592a2c558dfffe89e10d",
+  "source_tag": "v3.1.0-beta.3",
+  "source_restore_verified": true,
+  "source_manifest_sha256": "b58c018583cae9610399f7814834b96a800ae250e790c1a8fd3f44d6f75d0a1c",
+  "source_bundle": "/home/roy/petrol-station-clean/deliverable/r31-beta3-20261103-dd007e1b/source-dd007e1bb382.bundle",
+  "source_bundle_sha256": "ece2a0397ef5dbb432a528113276677c4a46a132f1285f8f15c89652ec54a52f",
+  "manifest": "/home/roy/petrol-station-clean/deliverable/r31-beta3-20261103-dd007e1b/manifest.json",
+  "database_schema_version": 17,
+  "financial_rule_version": "pump-settlement-v3-paid-orders",
+  "price_tier_rule_version": "daily-fixed-prices-interval-mean-v1",
+  "return_rule_version": "returns-at-original-price-v1",
+  "schema_migrations_added": false,
+  "build_ids": {
+    "x64": "win-x64-20261103-dd007e1"
+  },
+  "installer_sha256": {
+    "x64": "49211d0e5b102dbd303145702bf578f3a4af2477d2c8ec05b9b3d862215d8bbe"
+  },
+  "changes": [
+    "Make all seven today workflow cards real buttons supporting direct navigation and keyboard input, with the current viewed step distinct from server progress",
+    "Keep navigation visible in the report editor and after report completion; step 5 directly opens report editing and step 6 permits rechecking an existing confirmation",
+    "Retain price/return draft prompts and report save/discard/cancel guards; cancelled/failed saves stay on the source step; lock concurrent jumps and reject stale scopes",
+    "Update program, API, UI and Win11 installer version to 3.1.0-beta.3; 41-case checklist"
+  ],
+  "verification": {
+    "source": "Full application browser test with real API covers nonadjacent steps, price/return/report draft cancellation and save-before-leave, unchanged server progress, keyboard and mobile layout; 4 version identity tests and 29 workflow/lock/static tests passed",
+    "native": "Win11 EXE first start and restart: direct step navigation 7/4/3/5/4/7; bar remains visible inside reports; all displayed versions agree; installer numeric version 3.1.0.3; prior tank and non-oil cases pass",
+    "excel": "Six downloaded workbooks open without error cells; existing tank and non-oil output matches packaged preview",
+    "identity": "All native binaries x64; bundle restore, ZIP/static/source and version resources verified"
+  },
+  "pending": [
+    "User installation and 41-case acceptance; checklist result cells remain untested",
+    "Beta version: full regression, physical printing and actual installer deployment not executed; usable baseline remains pending",
+    "Prior recorded assertion failures, including cumulative tonnage display precision, remain recorded",
+    "Exploratory expansion of the existing dynamic browser test failed a bookkeeper signature live-marker assertion after extra tank undo steps; the original test was restored and that broader scenario remains pending; focused tank checks pass",
+    "Program/data rollback compatibility and real-installation backups not verified; no approved usable rollback target",
+    "Original dataset has no comprehensive shift source; fixed discounts must use actual station price records"
+  ],
+  "rollback": {
+    "approved_usable_target": null,
+    "exercised": false,
+    "compatibility": "Schema unchanged; older programs do not understand reset boundaries and retained revision semantics. Do not assume downgrade data compatibility. Program and database recovery require separate validation and backup.",
+    "real_installation_modified": false
+  },
+  "real_installation_modified": false,
+  "desktop_delivered": true,
+  "desktop_delivery": {
+    "version": "3.1.0-beta.3",
+    "platform": "Win11 x64",
+    "files": [
+      {
+        "path": "C:\\Users\\Roy\\Desktop\\ps-win7\\PetrolStationApp-Setup-3.1.0-beta.3.exe",
+        "bytes": 32016620,
+        "sha256": "49211d0e5b102dbd303145702bf578f3a4af2477d2c8ec05b9b3d862215d8bbe"
+      },
+      {
+        "path": "C:\\Users\\Roy\\Desktop\\ps-win7\\Win11测试清单-2026.6.25-3.1.0-beta.3.xlsx",
+        "bytes": 10672,
+        "sha256": "ab1898b246af23304cecf59bd1af890689e5c7583d251ed831b927799935f15e"
+      }
+    ],
+    "created_at": "2026-11-03T04:56:15.642247+00:00",
+    "dataset_unchanged": true,
+    "real_installation_modified": false,
+    "win7_updated": false
+  },
+  "cloud": {
+    "original_snapshot_commit": "dd007e1bb382f400736e592a2c558dfffe89e10d",
+    "cloud_code_commit": "f37ca5b7dd02c87a38650ef261166a5ea90582f9",
+    "tag": "v3.1.0-beta.3",
+    "remote_refs_verified": true,
+    "verified_main_at_code_push": "f37ca5b7dd02c87a38650ef261166a5ea90582f9",
+    "verified_tag_target": "f37ca5b7dd02c87a38650ef261166a5ea90582f9",
+    "verified_at": "2026-11-03T05:00:25.390553+00:00"
+  },
+  "usable_baseline": "待定"
+}
