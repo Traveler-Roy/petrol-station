@@ -1,0 +1,66 @@
+{
+  "version": "3.1.0-beta.9",
+  "windows_file_version": "3.1.0.9",
+  "recorded_at": "2026-11-03T08:48:31.741989+00:00",
+  "status": "source stage completed and archived; not packaged, delivered or installed",
+  "previous_candidate": "3.1.0-beta.8",
+  "source_snapshot_commit": "40f4141b1bc4fb8c75747f5a26d53702dcf04a87",
+  "source_tag": "v3.1.0-beta.9",
+  "source_origin": "/home/roy/petrol-station-clean",
+  "source_origin_head": "2d983e67f3aa44ac5f5bd96763a49c63b6c29b78",
+  "source_bundle": "/home/roy/petrol-station-clean/deliverable/source-beta9-20261103-40f4141b/source-40f4141b1bc4.bundle",
+  "source_bundle_sha256": "fad640798ad2d8496f864f99718bfa9a5d34b2ebddfa17f0c39953ab72a13bb8",
+  "source_restore_verified": true,
+  "source_manifest_sha256": "9c773e52898c0deedfe990f6ebd2bc63d06a1811839d83227060775baa2a0101",
+  "archive": "/home/roy/petrol-station-clean/deliverable/source-beta9-20261103-40f4141b",
+  "changes": [
+    "Remove the visible change-panel title and divider; put view-all and close controls on one row",
+    "Enlarge change labels to 20px and emphasize current values at 26px; keep original/current/delta content and exact numerical values",
+    "Retain accessible region name, keyboard entry/Escape, single/all scope, financial data, markers and save semantics"
+  ],
+  "verification": {
+    "browser": {
+      "passed": 1,
+      "evidence": "validation/browser-checks.xml",
+      "scope": "Real API edits, change details, all changes, close, keyboard, undo/redo, persistence/export; desktop and 390px panel layout"
+    },
+    "frontend": {
+      "passed": 21,
+      "evidence": "validation/frontend-checks.tap"
+    },
+    "production_frontend_build": "passed",
+    "screenshots": "local only"
+  },
+  "database_schema_version": 17,
+  "financial_rule_version": "pump-settlement-v3-paid-orders",
+  "schema_migrations_added": false,
+  "build_ids": {
+    "x64": null
+  },
+  "installer": null,
+  "zip": null,
+  "real_installation_modified": false,
+  "customer_data_modified": false,
+  "win7_updated": false,
+  "pending": [
+    "Beta.9 binary build, packaged runtime check, delivery and user acceptance not performed",
+    "Prior pending scenarios retained in beta.8 release record; this stage only changes the change-panel layout"
+  ],
+  "prior_pending_record": "docs/releases/sales-display-beta8-20261103.json",
+  "usable_baseline": "待定",
+  "rollback": {
+    "exercised": false,
+    "approved_usable_target": null,
+    "compatibility": "Not verified; program rollback and database recovery require separate backup and isolation checks"
+  },
+  "cloud": {
+    "repository": "https://github.com/Traveler-Roy/petrol-station",
+    "source_original_commit": "40f4141b1bc4fb8c75747f5a26d53702dcf04a87",
+    "cloud_code_commit": "a094a707fb2c8c87369d3452c80258bb9d7a02fb",
+    "tag": "v3.1.0-beta.9",
+    "remote_refs_verified": true,
+    "verified_main_at_code_push": "a094a707fb2c8c87369d3452c80258bb9d7a02fb",
+    "verified_tag_target": "a094a707fb2c8c87369d3452c80258bb9d7a02fb",
+    "customer_data_uploaded": false
+  }
+}

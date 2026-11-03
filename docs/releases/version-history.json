@@ -3597,6 +3597,14 @@
       "record": "docs/releases/sales-display-beta7-source-20261103.json",
       "superseded_by": "3.1.0-beta.8",
       "subsequent_candidate_record": "docs/releases/sales-display-beta8-20261103.json"
+    },
+    {
+      "version": "3.1.0-beta.9",
+      "status": "source stage only; not packaged or delivered",
+      "source_snapshot_commit": "40f4141b1bc4fb8c75747f5a26d53702dcf04a87",
+      "source_tag": "v3.1.0-beta.9",
+      "cloud_code_commit": "a094a707fb2c8c87369d3452c80258bb9d7a02fb",
+      "record": "docs/releases/change-panel-beta9-source-20261103.json"
     }
   ],
   "internal_build_checkpoints_sales_display": {
