@@ -6043,6 +6043,11 @@ button.customer-lookup-result:hover:not([disabled]) { border-color: #285f45; box
   background: var(--green-dark);
 }
 
+.preview-top-actions button.preview-save-button {
+  border-color: var(--green-dark);
+  background: #edf7f2;
+}
+
 .preview-top-actions button:disabled,
 .preview-secondary-actions button:disabled {
   cursor: not-allowed;

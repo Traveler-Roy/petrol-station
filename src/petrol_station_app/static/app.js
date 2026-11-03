@@ -49131,10 +49131,11 @@ ${codeFrame}` : message);
         <header class="preview-context-bar">
           <h1>\u62A5\u8868\u9884\u89C8</h1>
           <span class="preview-data-status" :class="{ warning: error }">\u25CF {{ reportStateLabel }}</span>
-          <div class="preview-top-actions" aria-label="\u62A5\u8868\u64CD\u4F5C">
+          <div class="preview-top-actions" role="group" aria-label="\u62A5\u8868\u64CD\u4F5C">
             <button type="button" :disabled="!canUndo || readOnly || busy || formalActionPending || financialEditor?.actionBusy" title="Ctrl+Z" @click="undoLastChange">\u64A4\u9500\u4E0A\u4E00\u6B65\u4FEE\u6539</button>
             <button type="button" :disabled="!canRedo || readOnly || busy || formalActionPending || financialEditor?.actionBusy" title="Ctrl+Y / Ctrl+Shift+Z" @click="redoLastChange">\u6062\u590D\u4E0A\u4E00\u6B65\u4FEE\u6539</button>
             <button type="button" :disabled="!hasUnsaved || busy || formalActionPending || financialEditor?.actionBusy" @click="undoAll">\u64A4\u9500\u5168\u90E8\u4FEE\u6539</button>
+            <button type="button" class="preview-save-button" :disabled="!canSaveChanges" @click="saveChanges">\u4FDD\u5B58\u4FEE\u6539</button>
             <button type="button" class="primary" :disabled="!selectedDate || busy || formalActionPending || financialEditor?.actionBusy" @click="generateFormal($event)">{{ formalActionPending ? '\u6B63\u5728\u751F\u6210\u2026' : '\u751F\u6210\u62A5\u8868' }}</button>
           </div>
         </header>
@@ -49323,7 +49324,7 @@ ${codeFrame}` : message);
             </section>
           </template>
           <p v-if="cellInputError && payload?.printable_sheets" role="alert">{{cellInputError}}</p>
-          <button v-if="payload?.printable_sheets" type="button" :disabled="!hasUnsaved || busy || readOnly" @click="saveChanges">\u4FDD\u5B58\u4FEE\u6539</button>
+          <button v-if="payload?.printable_sheets" type="button" :disabled="!canSaveChanges" @click="saveChanges">\u4FDD\u5B58\u4FEE\u6539</button>
           <details v-if="!payload?.printable_sheets && !todayMode && inlineRequirements.length" class="preview-pending-details">
             <summary>\u5F85\u8865\u5F55\u4E0E\u5F85\u786E\u8BA4\uFF08{{ inlineRequirements.length }} \u9879\uFF09</summary>
             <div v-for="req in inlineRequirements" :key="req.key" class="preview-req-card">
@@ -49488,6 +49489,10 @@ ${codeFrame}` : message);
       const hasUnsaved = computed2(() => {
         var _a, _b;
         return changes.value.length > 0 || hasFormDraft() || hasNonOilDraft.value || Boolean((_a = financialEditor.value) == null ? void 0 : _a.dirty) || Boolean((_b = reportSheet.value) == null ? void 0 : _b.draftDirty);
+      });
+      const canSaveChanges = computed2(() => {
+        var _a;
+        return Boolean(selectedDate.value && hasUnsaved.value && !readOnly.value && !loading.value && !busy.value && !formalActionPending.value && !((_a = financialEditor.value) == null ? void 0 : _a.actionBusy));
       });
       const reportStateLabel = computed2(() => error.value ? { load: "\u6570\u636E\u8BFB\u53D6\u5931\u8D25", save: "\u4FDD\u5B58\u5931\u8D25", reload: "\u4FEE\u6539\u5DF2\u4FDD\u5B58\uFF0C\u4F46\u91CD\u65B0\u8BFB\u53D6\u5931\u8D25" }[errorStage.value] || "\u64CD\u4F5C\u5931\u8D25" : loading.value ? "\u6B63\u5728\u8BFB\u53D6" : hasUnsaved.value ? "\u6709\u672A\u4FDD\u5B58\u4FEE\u6539" : generationState.value === "generated" ? "\u5DF2\u751F\u6210\u6700\u65B0\u62A5\u8868" : generationState.value === "stale" ? "\u5DF2\u4FDD\u5B58\uFF0C\u9700\u91CD\u65B0\u751F\u6210" : "\u5DF2\u8F7D\u5165\u4FDD\u5B58\u6570\u636E");
       function clearOperationError() {
@@ -51321,9 +51326,8 @@ ${codeFrame}` : message);
         }
       }
       async function saveChanges() {
-        if (busy.value || !await commitActiveEditor()) return;
-        if (busy.value) return;
-        if (!selectedDate.value || !hasUnsaved.value) return;
+        if (!canSaveChanges.value || !await commitActiveEditor()) return;
+        if (!canSaveChanges.value) return;
         if (!todayMode && !window.confirm(`\u5C06\u4FDD\u5B58\u5168\u90E8\u672A\u4FDD\u5B58\u4FEE\u6539\uFF0C\u5E76\u5199\u5165\u5BF9\u5E94\u8865\u5F55\u8BB0\u5F55\u3002`)) return;
         try {
           await persistChanges();
@@ -52553,6 +52557,7 @@ ${codeFrame}` : message);
         confirmNoNonOil,
         hasNonOilDraft,
         hasUnsaved,
+        canSaveChanges,
         todayMode,
         activeBlock,
         activeReport,

@@ -108,7 +108,7 @@ window.workbench.loadPreview('2026-09-30');
             field_input.press('Enter');ready()
             expect(cell).to_have_text(label+name)
         assert page.evaluate('window.workbench.hasUnsaved')
-        page.get_by_role('button',name='保存修改',exact=True).click()
+        page.locator('.preview-top-actions').get_by_role('button',name='保存修改',exact=True).click()
         page.wait_for_function('!window.workbench.hasUnsaved && !window.workbench.busy')
         assert any('/supplements/report_signatures' in path and status==200 for path,status in writes),writes
         page.reload();page.wait_for_function('window.workbench?.financialEditor?.baseline')
@@ -127,7 +127,7 @@ window.workbench.loadPreview('2026-09-30');
         # Clearing the name restores the system's initial blank value, even
         # though this is a new unsaved change relative to the last save.
         expect(cashier).not_to_have_class(re.compile(r'\bsheet-modified\b'))
-        page.get_by_role('button',name='保存修改',exact=True).click()
+        page.locator('.preview-top-actions').get_by_role('button',name='保存修改',exact=True).click()
         page.wait_for_function('!window.workbench.hasUnsaved && !window.workbench.busy')
         page.reload();page.wait_for_function('window.workbench?.financialEditor?.baseline')
         page.get_by_role('tab',name='油交接班表').click();count(18,5)
@@ -239,13 +239,13 @@ window.workbench.loadPreview('2026-09-30');
         page.get_by_role('button',name='新增实体罐',exact=True).nth(0).click();count(19,6)
         edit_tank('tank.1.closing_liters','123')
         before_writes=len(writes)
-        page.get_by_role('button',name='保存修改',exact=True).click();ready()
+        page.locator('.preview-top-actions').get_by_role('button',name='保存修改',exact=True).click();ready()
         expect(page.get_by_text('第 2 行实体油罐编号需填写正整数',exact=False)).to_be_visible()
         assert len(writes)==before_writes
         assert page.evaluate('window.workbench.hasUnsaved')
         assert page.evaluate('window.workbench.tankRows[1].closing_liters')==123
         edit_tank('tank.1.tank_no','9');edit_tank('tank.2.closing_liters','222')
-        page.get_by_role('button',name='保存修改',exact=True).click()
+        page.locator('.preview-top-actions').get_by_role('button',name='保存修改',exact=True).click()
         page.wait_for_function('!window.workbench.hasUnsaved && !window.workbench.busy');count(19,6)
         page.reload();page.wait_for_function('window.workbench?.financialEditor?.baseline')
         page.get_by_role('tab',name='油交接班表').click();count(19,6)
@@ -267,7 +267,7 @@ window.workbench.loadPreview('2026-09-30');
         book.close()
         page.get_by_role('button',name='删除第2行油品单价行',exact=True).click();count(18,6)
         page.get_by_role('button',name='删除第2行实体罐',exact=True).click();count(18,5)
-        page.get_by_role('button',name='保存修改',exact=True).click()
+        page.locator('.preview-top-actions').get_by_role('button',name='保存修改',exact=True).click()
         page.wait_for_function('!window.workbench.hasUnsaved && !window.workbench.busy')
         page.reload();page.wait_for_function('window.workbench?.financialEditor?.baseline')
         page.get_by_role('tab',name='油交接班表').click();count(18,5)
@@ -281,7 +281,7 @@ window.workbench.loadPreview('2026-09-30');
         assert not page.evaluate('window.workbench.hasUnsaved')
         old_pump.fill('8.25');old_pump.press('Tab');ready()
         assert page.evaluate('window.workbench.hasUnsaved')
-        page.get_by_role('button',name='保存修改',exact=True).click()
+        page.locator('.preview-top-actions').get_by_role('button',name='保存修改',exact=True).click()
         page.wait_for_function('!window.workbench.hasUnsaved && !window.workbench.busy')
         page.reload();page.wait_for_function('window.workbench?.financialEditor?.baseline')
         page.get_by_role('tab',name='油交接班表').click();count(18,5)

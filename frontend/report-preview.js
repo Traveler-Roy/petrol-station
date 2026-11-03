@@ -54,10 +54,11 @@ export const PreviewWorkbench = {
         <header class="preview-context-bar">
           <h1>报表预览</h1>
           <span class="preview-data-status" :class="{ warning: error }">● {{ reportStateLabel }}</span>
-          <div class="preview-top-actions" aria-label="报表操作">
+          <div class="preview-top-actions" role="group" aria-label="报表操作">
             <button type="button" :disabled="!canUndo || readOnly || busy || formalActionPending || financialEditor?.actionBusy" title="Ctrl+Z" @click="undoLastChange">撤销上一步修改</button>
             <button type="button" :disabled="!canRedo || readOnly || busy || formalActionPending || financialEditor?.actionBusy" title="Ctrl+Y / Ctrl+Shift+Z" @click="redoLastChange">恢复上一步修改</button>
             <button type="button" :disabled="!hasUnsaved || busy || formalActionPending || financialEditor?.actionBusy" @click="undoAll">撤销全部修改</button>
+            <button type="button" class="preview-save-button" :disabled="!canSaveChanges" @click="saveChanges">保存修改</button>
             <button type="button" class="primary" :disabled="!selectedDate || busy || formalActionPending || financialEditor?.actionBusy" @click="generateFormal($event)">{{ formalActionPending ? '正在生成…' : '生成报表' }}</button>
           </div>
         </header>
@@ -246,7 +247,7 @@ export const PreviewWorkbench = {
             </section>
           </template>
           <p v-if="cellInputError && payload?.printable_sheets" role="alert">{{cellInputError}}</p>
-          <button v-if="payload?.printable_sheets" type="button" :disabled="!hasUnsaved || busy || readOnly" @click="saveChanges">保存修改</button>
+          <button v-if="payload?.printable_sheets" type="button" :disabled="!canSaveChanges" @click="saveChanges">保存修改</button>
           <details v-if="!payload?.printable_sheets && !todayMode && inlineRequirements.length" class="preview-pending-details">
             <summary>待补录与待确认（{{ inlineRequirements.length }} 项）</summary>
             <div v-for="req in inlineRequirements" :key="req.key" class="preview-req-card">
@@ -400,6 +401,7 @@ export const PreviewWorkbench = {
     const financialEditor = ref(null);
     const financialEditorKey = ref(0);
     const hasUnsaved = computed(() => changes.value.length > 0 || hasFormDraft() || hasNonOilDraft.value || Boolean(financialEditor.value?.dirty) || Boolean(reportSheet.value?.draftDirty));
+    const canSaveChanges = computed(() => Boolean(selectedDate.value && hasUnsaved.value && !readOnly.value && !loading.value && !busy.value && !formalActionPending.value && !financialEditor.value?.actionBusy));
     const reportStateLabel = computed(() => error.value
       ? ({ load: "数据读取失败", save: "保存失败", reload: "修改已保存，但重新读取失败" }[errorStage.value] || "操作失败")
       : loading.value ? "正在读取" : hasUnsaved.value ? "有未保存修改" : generationState.value === "generated" ? "已生成最新报表" : generationState.value === "stale" ? "已保存，需重新生成" : "已载入保存数据");
@@ -1876,9 +1878,8 @@ export const PreviewWorkbench = {
       }
     }
     async function saveChanges() {
-      if (busy.value || !(await commitActiveEditor())) return;
-      if (busy.value) return; // 提交编辑器期间已有保存进入飞行态
-      if (!selectedDate.value || !hasUnsaved.value) return;
+      if (!canSaveChanges.value || !(await commitActiveEditor())) return;
+      if (!canSaveChanges.value) return;
       if (!todayMode && !window.confirm(`将保存全部未保存修改，并写入对应补录记录。`)) return;
       try {
         await persistChanges();
@@ -3003,7 +3004,7 @@ export const PreviewWorkbench = {
     });
     return {
       canUndo, canRedo, redoLastChange, historyKeydown,
-      locateSheetInput, reportSheet, changeSheetTankRow, sheetLegacyKey, applySheetLegacy, revealFactGroup, factPreviewBusy, factPreviewStructurePending, factPreviewError, refreshSheetStructure, scheduleFactPreview, settleFactPreview, locateMissing, confirmReportReview, financialEditor, financialEditorKey, undoLastChange, financialFactsSaved, readOnly, mutationPermissions, reportStateLabel, reportWarnings, reportNotes, classifiedImbalanceNote, classifiedNote, classifiedRevisionReason, saveClassifiedDraft, cancelNonOilEditor, confirmNoNonOil, hasNonOilDraft, hasUnsaved, todayMode, activeBlock, activeReport, activeReportModel, activeSection, addClassifiedRow, addPriceDetailRow, adoptPriceReference, addTankRow, blocks, businessDays, busy, formalActionPending, canGenerateFormal, cellInputError, changes,
+      locateSheetInput, reportSheet, changeSheetTankRow, sheetLegacyKey, applySheetLegacy, revealFactGroup, factPreviewBusy, factPreviewStructurePending, factPreviewError, refreshSheetStructure, scheduleFactPreview, settleFactPreview, locateMissing, confirmReportReview, financialEditor, financialEditorKey, undoLastChange, financialFactsSaved, readOnly, mutationPermissions, reportStateLabel, reportWarnings, reportNotes, classifiedImbalanceNote, classifiedNote, classifiedRevisionReason, saveClassifiedDraft, cancelNonOilEditor, confirmNoNonOil, hasNonOilDraft, hasUnsaved, canSaveChanges, todayMode, activeBlock, activeReport, activeReportModel, activeSection, addClassifiedRow, addPriceDetailRow, adoptPriceReference, addTankRow, blocks, businessDays, busy, formalActionPending, canGenerateFormal, cellInputError, changes,
       classifiedCaliber, classifiedSelectedRow, clearClassifiedCaliber, confirmPaymentReview, display, downloadPreview, error, formalBlockedText, generateFormal, goTo, handoverPerson, jumpToClassified, jumpToSplit, loadPreview, loading, missingCount, payload,
       missingRequirements, inlineRequirements, model, nonOilAmounts, nonOilChannels, nonOilFormOpen, nonOilRequirement, nonOilTotal, notice, openNonOilEditor, openTodayPriceDetail, orderTrafficForOil, priceDetailChecks, priceDetailRecordedBy, priceDetailReason, priceDetailRequirement, priceRowTons, priceRows, removePriceDetailRow, returnOilRows, saveChanges, saveNonOilFromSummary, saveTodayPriceDetail, saveHandoverRequirement, savePriceDetail,
       removeClassifiedRow, removeTankRow, requirementImpact, requirementLabel, saveClassifiedCaliber, saveTankReadings, sectionChangeCount, sections, selectedDate, setActiveGridContainer, shiftCashInput, shiftRevision, showTodayPriceDetailEditor, stationName, successNotice,

@@ -117,7 +117,7 @@ window.workbench.loadPreview('2026-09-30');
         editor.press('Control+Enter');ready()
         expect(note).to_have_text('第一行备注\n第二行说明')
         assert note.evaluate('(el)=>getComputedStyle(el).verticalAlign')=='top'
-        page.get_by_role('button',name='保存修改',exact=True).click()
+        page.locator('.preview-top-actions').get_by_role('button',name='保存修改',exact=True).click()
         page.wait_for_function('!window.workbench.hasUnsaved && !window.workbench.busy')
         page.reload();page.wait_for_function('window.workbench?.financialEditor?.baseline')
         page.get_by_role('tab',name='班结收款明细').click();ready()
@@ -139,7 +139,7 @@ window.workbench.loadPreview('2026-09-30');
         page.locator('.sheet-cell-input').fill('891.70');page.locator('.sheet-cell-input').press('Enter');ready()
         expect(page.locator('td[data-address="C6"]')).to_have_text('891.70')
         expect(page.locator('td[data-address="C8"]')).to_have_text('1111.70')
-        page.get_by_role('button',name='保存修改',exact=True).click()
+        page.locator('.preview-top-actions').get_by_role('button',name='保存修改',exact=True).click()
         page.wait_for_function('!window.workbench.hasUnsaved && !window.workbench.busy')
         page.reload();page.wait_for_function('window.workbench?.financialEditor?.baseline')
         page.get_by_role('tab',name='班结收款明细').click();ready()

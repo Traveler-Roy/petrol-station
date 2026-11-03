@@ -128,7 +128,7 @@ window.workbench.loadPreview('2026-09-30');
         note.fill('备注第一行\n保留中文 123 元');note.press('Control+Enter');ready()
         cell('班结收款明细','D4').click();field=page.locator('.sheet-cell-input')
         field.fill('12.34');field.press('Enter');ready()
-        page.get_by_role('button',name='保存修改',exact=True).click()
+        page.locator('.preview-top-actions').get_by_role('button',name='保存修改',exact=True).click()
         page.wait_for_function('!window.workbench.hasUnsaved && !window.workbench.busy')
         page.reload();page.wait_for_function('window.workbench?.financialEditor?.baseline');ready()
         page.get_by_role('tab',name='班结收款明细',exact=True).click();ready()
