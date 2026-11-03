@@ -32,7 +32,7 @@ def test_sales_preview_and_export_round_totals_after_summing_full_values(station
     facts = data()
     facts['pumps'] = [dict(oil=oil, gross_liters=volume, returned_liters='0', report_row_id=oil)
                       for oil, volume in [('92#', '10054.44'), ('95#', '5680.60'), ('0#', '381.52')]]
-    facts['price_tiers'] = [dict(oil=p['oil'], unit_price='7', net_liters=p['gross_liters'], report_row_id=p['oil']) for p in facts['pumps']]
+    facts['price_tiers'] = [dict(oil=p['oil'], unit_price='7.123456789012', net_liters=p['gross_liters'], report_row_id=p['oil']) for p in facts['pumps']]
     FinancialFactService().save(station, '2026-09-30', facts, 0, '合成精度核对')
     preview = BusinessDayApplicationService().report_preview(station, '2026-09-30')
     sheets = preview['printable_sheets']['sales']
@@ -46,6 +46,12 @@ def test_sales_preview_and_export_round_totals_after_summing_full_values(station
         assert cells[address]['display'] == display
     generated = ReportApplicationService().generate(station, '2026-09-30', 'preview', {}, None)
     book = load_workbook(next(f['path'] for f in generated['files'] if f['type'] == 'sales_daily'), data_only=True)
+    quick = next(s for s in sheets if s['name'] == '快报明细')
+    price = next(c for row in quick['rows'] for c in row['cells'] if c['address'] == 'B3')
+    assert price['descriptor']['format'] == 'price'
+    assert price['display'] == '7.123456789012'
+    assert Decimal(str(book['快报明细']['B3'].value)) == Decimal('7.123456789012')
+    assert book['快报明细']['B3'].number_format == '0.000000000000'
     for sheet in sheets:
         ws = book[sheet['name']]
         for row in sheet['rows']:

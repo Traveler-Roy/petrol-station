@@ -51,7 +51,7 @@ def bound(data, group, field, *, index=None, **identity):
     from .confirmed_report_models import numeric
     marker={('price_tiers','net_liters'):'report_aligned_net_liters',('pumps','gross_liters'):'report_aligned_gross_liters'}.get((group,field))
     alignment={'automatic_alignment':True,'calculation':{'operation':'reference','refs':[]}} if marker and numeric(value) is not None and numeric(found.get(marker))==numeric(value) else {}
-    return cell(value, format='text' if field in ('oil','source','evidence_key','group_key','kind','scope','discount_source','payment_note','payment_fuel_note','payment_recharge_note','payment_non_oil_note','original_order_no','refunded_at','channel_id','source_event_id','manually_confirmed') else 'money' if group in ('settlements','discount','discount_evidence','_refunds') else 'volume',
+    return cell(value, format='text' if field in ('oil','source','evidence_key','group_key','kind','scope','discount_source','payment_note','payment_fuel_note','payment_recharge_note','payment_non_oil_note','original_order_no','refunded_at','channel_id','source_event_id','manually_confirmed') else 'price' if field == 'unit_price' else 'money' if group in ('settlements','discount','discount_evidence','_refunds') else 'volume',
                 status='confirmed' if data.get('confirmed') else 'reference', source=data.get('source', ''), fact_target=target, **alignment)
 
 
