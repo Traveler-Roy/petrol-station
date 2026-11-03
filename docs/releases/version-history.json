@@ -2824,6 +2824,94 @@
         "verified_at": "2026-11-03T00:15:44.946243+00:00"
       },
       "usable_baseline": "待定"
+    },
+    {
+      "version": "3.1.0-beta.2",
+      "created_at": "2026-11-03T00:43:06.518351+00:00",
+      "previous_versions": {
+        "x64": "3.1.0-beta.1"
+      },
+      "platforms": [
+        "Win11 x64"
+      ],
+      "win7_updated": false,
+      "status": "candidate archived; Win11 x64 tank outflow edit/save/reload/export/restart and version identity checked; user acceptance pending",
+      "source_snapshot_commit": "5c2000ede65d48cad5f405588d9b981a2c550382",
+      "source_tag": "v3.1.0-beta.2",
+      "source_restore_verified": true,
+      "source_manifest_sha256": "e1ebd9c51c57f06a5aebf23d763a30040a4e23a49cc21a8b8e2d3f6916766fd1",
+      "source_bundle": "/home/roy/petrol-station-clean/deliverable/r31-beta2-20261103-5c2000ed/source-5c2000ede65d.bundle",
+      "source_bundle_sha256": "43bfbf942fec524f25869fbaa21519e06ca51b6ec49242adca8e097225e50e9e",
+      "manifest": "/home/roy/petrol-station-clean/deliverable/r31-beta2-20261103-5c2000ed/manifest.json",
+      "database_schema_version": 17,
+      "financial_rule_version": "pump-settlement-v3-paid-orders",
+      "price_tier_rule_version": "daily-fixed-prices-interval-mean-v1",
+      "return_rule_version": "returns-at-original-price-v1",
+      "schema_migrations_added": false,
+      "build_ids": {
+        "x64": "win-x64-20261103-5c2000e"
+      },
+      "installer_sha256": {
+        "x64": "8ef68651fffd8369d0abb8b62f994b48c65f2979c8ee7e77994ffabe84eacace"
+      },
+      "changes": [
+        "Restore the tank section final header as 本班出油升数 and bind the previously blank output column",
+        "Use original E+F-I per physical tank: opening net litres plus incoming litres minus closing net litres; a blank incoming cell means no receipt, missing opening/closing remains blank",
+        "Use Decimal arithmetic independently from order-based inventory checks; no transfer or height conversion is inferred; preview and exported Excel match",
+        "Retain beta.1 version identity fix; program/API/navigation/Help and Win11 installer agree on 3.1.0-beta.2; 39-case checklist"
+      ],
+      "verification": {
+        "source": "40 arithmetic/API/export/layout/preview/version tests, including one focused real-browser tank save/reload/clear/undo/export test, and one version browser test passed; 3 static asset tests passed",
+        "native": "Win11 EXE: tank header, formula inputs, separate same-oil tanks, missing readings, saved data and output survive restart; navigation/Help/API/payload versions agree; numeric installer version 3.1.0.2",
+        "excel": "Six downloaded workbooks opened without error cells; tank J values and header match packaged preview; prior non-oil receipt sum and absent free-order header checked",
+        "identity": "All native binaries x64; bundle restore, ZIP/static/source and version resources verified"
+      },
+      "pending": [
+        "User installation and 39-case acceptance; checklist result cells remain untested",
+        "Beta version: full regression, physical printing and actual installer deployment not executed; usable baseline remains pending",
+        "Prior recorded assertion failures, including cumulative tonnage display precision, remain recorded",
+        "Exploratory expansion of the existing dynamic browser test failed a bookkeeper signature live-marker assertion after extra tank undo steps; the original test was restored and that broader scenario remains pending; focused tank checks pass",
+        "Program/data rollback compatibility and real-installation backups not verified; no approved usable rollback target",
+        "Original dataset has no comprehensive shift source; fixed discounts must use actual station price records"
+      ],
+      "rollback": {
+        "approved_usable_target": null,
+        "exercised": false,
+        "compatibility": "Schema unchanged; older programs do not understand reset boundaries and retained revision semantics. Do not assume downgrade data compatibility. Program and database recovery require separate validation and backup.",
+        "real_installation_modified": false
+      },
+      "real_installation_modified": false,
+      "desktop_delivered": true,
+      "desktop_delivery": {
+        "version": "3.1.0-beta.2",
+        "platform": "Win11 x64",
+        "files": [
+          {
+            "path": "C:\\Users\\Roy\\Desktop\\ps-win7\\PetrolStationApp-Setup-3.1.0-beta.2.exe",
+            "bytes": 32018405,
+            "sha256": "8ef68651fffd8369d0abb8b62f994b48c65f2979c8ee7e77994ffabe84eacace"
+          },
+          {
+            "path": "C:\\Users\\Roy\\Desktop\\ps-win7\\Win11测试清单-2026.6.25-3.1.0-beta.2.xlsx",
+            "bytes": 10495,
+            "sha256": "79de41f8baa648d38cc6a080d10afd89580eae88550fb6e85e9ca34cd09b311a"
+          }
+        ],
+        "created_at": "2026-11-03T00:43:27.647414+00:00",
+        "dataset_unchanged": true,
+        "real_installation_modified": false,
+        "win7_updated": false
+      },
+      "cloud": {
+        "original_snapshot_commit": "5c2000ede65d48cad5f405588d9b981a2c550382",
+        "cloud_code_commit": "3f63f16261d772fdf45585260ab65e67bdfb8eb3",
+        "tag": "v3.1.0-beta.2",
+        "remote_refs_verified": true,
+        "verified_main_at_code_push": "3f63f16261d772fdf45585260ab65e67bdfb8eb3",
+        "verified_tag_target": "3f63f16261d772fdf45585260ab65e67bdfb8eb3",
+        "verified_at": "2026-11-03T00:44:11.774674+00:00"
+      },
+      "usable_baseline": "待定"
     }
   ],
   "installation_records": [
@@ -3042,14 +3130,14 @@
       "source_bundle_sha256": "df3842debd641c2bfec554288363b625288d0efc2902a81ba442f0cd7f7e32db"
     }
   ],
-  "latest_registered_candidate": "3.1.0-beta.1",
+  "latest_registered_candidate": "3.1.0-beta.2",
   "usable_baseline_status": "Awaiting user acceptance; no usable baseline declared",
   "internal_build_checkpoints_payment_layout": {
     "test.21": "98378c1cc7ad64e9653c8715ac08d63854590510; internal archived style check; not delivered or installed",
     "test.22": "dedd54afcfbd6ac70448d059fb1f8d9fc834acbe; internal build retained; superseded by corrected-test freeze test.23"
   },
   "latest_registered_candidates_by_platform": {
-    "x64": "3.1.0-beta.1",
+    "x64": "3.1.0-beta.2",
     "win7": "3.0.0-r3-test.47"
   }
 }
