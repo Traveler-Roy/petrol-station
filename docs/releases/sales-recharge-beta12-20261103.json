@@ -1,0 +1,95 @@
+{
+  "version": "3.1.0-beta.12",
+  "created_at": "2026-11-03T11:46:16.523212+00:00",
+  "previous_versions": {
+    "x64": "3.1.0-beta.10",
+    "source_stages": [
+      "3.1.0-beta.11"
+    ]
+  },
+  "status": "candidate archived; Win11 packaged recharge display, draft linkage, top save, reload, export and restart passed; customer acceptance pending",
+  "source_snapshot_commit": "da282d7c1e8313071cb7279a3529fe81213047ad",
+  "source_tag": "v3.1.0-beta.12",
+  "source_restore_verified": true,
+  "database_schema_version": 17,
+  "financial_rule_version": "pump-settlement-v3-paid-orders",
+  "price_tier_rule_version": "daily-fixed-prices-interval-mean-v1",
+  "return_rule_version": "returns-at-original-price-v1",
+  "schema_migrations_added": false,
+  "changes": [
+    "Sales oil recharge amount sums recorded funding-channel principal independently of missing fuel/store components; excludes recharge bonus and member consumption; all missing stays blank and explicit zero stays zero",
+    "Use shared receipt bindings and calculation metadata for cross-sheet draft linkage, saved reopen, change markers and Excel; preserve hidden funding-channel facts",
+    "Include beta.11 top toolbar save next to Generate, including focused-cell commit; retain bottom save and existing guards",
+    "Preserve original order price allocation including 95# 8.38 tier 59.55L; 56-case concise checklist"
+  ],
+  "pending": [
+    "User installation and 56-case manual acceptance; checklist result cells remain untested",
+    "Beta version: full regression, physical printing and actual installer deployment not executed; usable baseline remains pending",
+    "Legacy mock harness and broader pending scenarios remain in beta.8 release records; focused live browser/native checks do not replace complete regression",
+    "Index-only synthetic row origin reconstruction and exploratory bookkeeper marker after extra tank undo steps remain pending from beta.8",
+    "Program/data rollback compatibility and real-installation backups not verified; no approved usable rollback target",
+    "Original dataset has no comprehensive shift source; fixed discounts must use actual station price records",
+    "Existing beta.10 customer tutorial screenshots predate top-toolbar Save; deliver beta.12 checklist and explain top Save placement; full customer tutorial refresh remains separate"
+  ],
+  "rollback": {
+    "approved_usable_target": null,
+    "exercised": false,
+    "compatibility": "Schema unchanged; older programs do not understand reset boundaries and retained revision semantics. Do not assume downgrade data compatibility. Program and database recovery require separate validation and backup.",
+    "real_installation_modified": false
+  },
+  "usable_baseline": "待定",
+  "platforms": [
+    "Win11 x64"
+  ],
+  "win7_updated": false,
+  "source_manifest_sha256": "b1492cc88a5a32f62a7fa599b09f0cd00199d695507dd1bb2a3bbbd3d23df53a",
+  "source_bundle": "/home/roy/petrol-station-clean/deliverable/r31-beta12-20261103-da282d7c/source-da282d7c1e83.bundle",
+  "source_bundle_sha256": "35661c9da673234d5e86c896fb2c15a69f711335370c200112e15b4db9ec5d31",
+  "manifest": "/home/roy/petrol-station-clean/deliverable/r31-beta12-20261103-da282d7c/manifest.json",
+  "build_ids": {
+    "x64": "win-x64-20261103-da282d7"
+  },
+  "installer_sha256": {
+    "x64": "165dc7594b4700a581ced0e47e40880f5ec670b7be617d182a76ab4ab2f05144"
+  },
+  "verification": {
+    "source": "26 targeted recharge, sales detail, non-oil, consistency, precision and version checks passed; no claim of full-suite pass",
+    "native": "Win11 EXE initial/restart: actual June25 import; 95#8.38 59.55 unchanged; incomplete unrelated fields; 61700 principal, 680 bonus, 62380 inclusive receipt; draft edit 61701, focused top save 61702, reset/save/reopen 61700; UI/API/help identity agree",
+    "excel": "6 Excel workbooks checked without error cells; both sales exports B7=61700.00; payment recharge P5=62380, H5=680",
+    "identity": "135 native x64 binaries, embedded version, installer numeric 3.1.0.12, static/ZIP contents, bundle restoration verified"
+  },
+  "real_installation_modified": false,
+  "customer_data_modified": false,
+  "desktop_delivered": true,
+  "desktop_delivery": {
+    "version": "3.1.0-beta.12",
+    "platform": "Win11 x64",
+    "files": [
+      {
+        "path": "C:\\Users\\Roy\\Desktop\\ps-win7\\PetrolStationApp-Setup-3.1.0-beta.12.exe",
+        "bytes": 32021817,
+        "sha256": "165dc7594b4700a581ced0e47e40880f5ec670b7be617d182a76ab4ab2f05144"
+      },
+      {
+        "path": "C:\\Users\\Roy\\Desktop\\ps-win7\\Win11测试清单-2026.6.25-3.1.0-beta.12.xlsx",
+        "bytes": 11918,
+        "sha256": "12e72615da96c11e3943806be7e940df6e9958a2404f8a824dfdf8a093e576f7"
+      }
+    ],
+    "created_at": "2026-11-03T11:46:44.536046+00:00",
+    "dataset_unchanged": true,
+    "real_installation_modified": false,
+    "win7_updated": false
+  },
+  "cloud": {
+    "repository": "https://github.com/Traveler-Roy/petrol-station",
+    "original_snapshot_commit": "da282d7c1e8313071cb7279a3529fe81213047ad",
+    "cloud_code_commit": "204989fa87909fd91ee5ef7ceaf78d406459fcd8",
+    "tag": "v3.1.0-beta.12",
+    "remote_refs_verified": true,
+    "verified_main_at_code_push": "204989fa87909fd91ee5ef7ceaf78d406459fcd8",
+    "verified_tag_target": "204989fa87909fd91ee5ef7ceaf78d406459fcd8",
+    "verified_at": "2026-11-03T11:47:38.414290+00:00",
+    "customer_data_uploaded": false
+  }
+}
