@@ -3494,5 +3494,15 @@
   "latest_registered_candidates_by_platform": {
     "x64": "3.1.0-beta.6",
     "win7": "3.0.0-r3-test.47"
-  }
+  },
+  "source_development_stages": [
+    {
+      "version": "3.1.0-beta.7",
+      "status": "source stage only; not packaged or delivered",
+      "source_snapshot_commit": "2582288035701799186841cd37556d29efc8b75f",
+      "source_tag": "v3.1.0-beta.7",
+      "cloud_code_commit": "bf0b5a42ebbccd64edb0f60361331c9f5f78e306",
+      "record": "docs/releases/sales-display-beta7-source-20261103.json"
+    }
+  ]
 }

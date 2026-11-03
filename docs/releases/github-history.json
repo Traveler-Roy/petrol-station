@@ -701,7 +701,8 @@
     "dd007e1bb382f400736e592a2c558dfffe89e10d": "f37ca5b7dd02c87a38650ef261166a5ea90582f9",
     "bb3f1821199916964d9b4fa46339c5a59b744cdb": "9899a75b135473fe96cf4b218691d47edba195e0",
     "b6fef405e403bd4a1672a9992e73d68f31cee28b": "ab397e413b6d4951f5b41a4cba34ee4fe5e85ad2",
-    "6c84a718411f4c093bc3e0e94e2986f0fd3e1854": "b416c13d45070682d4d1b07aa23ea041f556d658"
+    "6c84a718411f4c093bc3e0e94e2986f0fd3e1854": "b416c13d45070682d4d1b07aa23ea041f556d658",
+    "2582288035701799186841cd37556d29efc8b75f": "bf0b5a42ebbccd64edb0f60361331c9f5f78e306"
   },
   "versions": [
     {
@@ -1525,5 +1526,16 @@
       "x64": "e5a64c791e674a0d65c8335622a616af34effec7ffe8c96fa679c1bdcb52163e"
     },
     "status": "candidate archived; Win11 x64 report horizontal scrolling during edits, report/restart and version identity checked; user acceptance pending"
+  },
+  "sales_display_beta7_source": {
+    "version": "3.1.0-beta.7",
+    "source_original_commit": "2582288035701799186841cd37556d29efc8b75f",
+    "cloud_code_commit": "bf0b5a42ebbccd64edb0f60361331c9f5f78e306",
+    "tag": "v3.1.0-beta.7",
+    "status": "source stage only; code and tag pushed and verified; no binary delivery",
+    "customer_data_uploaded": false,
+    "record": "docs/releases/sales-display-beta7-source-20261103.json",
+    "verified_main_at_code_push": "bf0b5a42ebbccd64edb0f60361331c9f5f78e306",
+    "verified_tag_target": "bf0b5a42ebbccd64edb0f60361331c9f5f78e306"
   }
 }

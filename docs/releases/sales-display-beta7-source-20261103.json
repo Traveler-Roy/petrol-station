@@ -1,0 +1,173 @@
+{
+  "version": "3.1.0-beta.7",
+  "windows_file_version": "3.1.0.7",
+  "recorded_at": "2026-11-03T07:31:34.198724+00:00",
+  "status": "source stage completed and archived; not built, delivered or installed",
+  "previous_candidate": "3.1.0-beta.6",
+  "previous_source_commit": "6c84a718411f4c093bc3e0e94e2986f0fd3e1854",
+  "changes": [
+    "Round sales worksheet liters, tons and totals to two decimal places in preview and Excel; preserve raw arithmetic and sum before rounding",
+    "Remove duplicate save-status strip, caliber reminders, note lists and missing-cash notice; retain actual errors, retry controls and validations"
+  ],
+  "source_snapshot_commit": "2582288035701799186841cd37556d29efc8b75f",
+  "source_tag": "v3.1.0-beta.7",
+  "source_bundle": "/home/roy/petrol-station-clean/deliverable/source-beta7-20261103-25822880/source-258228803570.bundle",
+  "source_bundle_sha256": "1cd32cea65121378dfc0e22c29fc57cab14a416aff02414f49509407750414c4",
+  "source_manifest_sha256": "d287fb670d07f1f1daa42f8e3de186a29162ac9786ffefcee568f1c6ff580b5b",
+  "source_restore_verified": true,
+  "source_origin": "/home/roy/petrol-station-clean",
+  "source_stage_archive": "/home/roy/petrol-station-clean/deliverable/source-beta7-20261103-25822880",
+  "archive_files": [
+    {
+      "path": "PetrolStationApp.iss",
+      "bytes": 1687,
+      "sha256": "8c0228e6cda32df797d5df554007e7f124946a5df89e94185d758b886b82b348"
+    },
+    {
+      "path": "SOURCE_MANIFEST.json",
+      "bytes": 70847,
+      "sha256": "d287fb670d07f1f1daa42f8e3de186a29162ac9786ffefcee568f1c6ff580b5b"
+    },
+    {
+      "path": "package-lock.json",
+      "bytes": 26652,
+      "sha256": "8a60a5b7cbbd77bb229a46b1b41abe7b6b4c85bb34a6cf3cab6901a74640ac40"
+    },
+    {
+      "path": "requirements.txt",
+      "bytes": 158,
+      "sha256": "02cda5ee4f7359ee3597130a86537a0b0867dd38c05f41222314c81150d9d2f6"
+    },
+    {
+      "path": "sales-display-beta7-20261103.md",
+      "bytes": 1785,
+      "sha256": "349d536d0caad3c9f41f523b70331f8cdc64a67932a685a7e2ba01d8f807089a"
+    },
+    {
+      "path": "source-258228803570.bundle",
+      "bytes": 1748004,
+      "sha256": "1cd32cea65121378dfc0e22c29fc57cab14a416aff02414f49509407750414c4"
+    },
+    {
+      "path": "validation/audit-baseline-beta6.tap",
+      "bytes": 22662,
+      "sha256": "e922241e55fd12a20dd5333fd5edb9c91671f90d20ba52cdc2a3951fafa77440"
+    },
+    {
+      "path": "validation/frontend-checks.tap",
+      "bytes": 5046,
+      "sha256": "bd7fab6cde4c81a82fc64cc45797a541bf3616636dfc89d79bb58b677885b295"
+    },
+    {
+      "path": "validation/sales-display-beta7-browser-final.xml",
+      "bytes": 403,
+      "sha256": "24bca8107d9a5930d46485fdaa737d6e3f057d54586f9c0ba5f102d2b52bc9ed"
+    },
+    {
+      "path": "validation/sales-display-beta7-browser-tests.xml",
+      "bytes": 4657,
+      "sha256": "f5b23ace26a9e490230a5fc6407e8e1bdd21c211e95a92abfdad740926f3fa40"
+    },
+    {
+      "path": "validation/sales-display-beta7-frontend.tap",
+      "bytes": 25738,
+      "sha256": "d6d73b13536d4a6ae096e3d2dec29e77a7fdf64dde03e9f6fc784b183ed99742"
+    },
+    {
+      "path": "validation/sales-display-beta7-precision-tests.xml",
+      "bytes": 1109,
+      "sha256": "deb68417b83d3a6eb6aecda15a15b9677bc4cbb197d66ec76c3f4c35a1d608c0"
+    },
+    {
+      "path": "validation/sales-display-beta7-source-complete.xml",
+      "bytes": 5786,
+      "sha256": "1d5b65b629553af06b9aa3d04f62a680a44adf80b18a5ca5b8ae5033bf7496d9"
+    },
+    {
+      "path": "validation/sales-display-beta7-source-final.xml",
+      "bytes": 221,
+      "sha256": "89e4cb697118e84fe5b60de18a94dd58a11d0a3ada8d969d84c0c6889d19442a"
+    },
+    {
+      "path": "validation/sales-display-beta7-source-tests.xml",
+      "bytes": 6143,
+      "sha256": "ac49372e920fa3cb9e4b97885190ea33ce79f1b83f4d3af53fe51e0867774d98"
+    },
+    {
+      "path": "version.json",
+      "bytes": 90,
+      "sha256": "ef88b9fde71c885d90ac08d4e2edc01e016cd05113213adf810395780df83dae"
+    }
+  ],
+  "platforms": {
+    "win11_x64": {
+      "status": "not built",
+      "BUILD_ID": null,
+      "installer": null,
+      "portable": null
+    },
+    "win7": {
+      "status": "unchanged",
+      "latest_candidate": "3.0.0-r3-test.47"
+    }
+  },
+  "database_schema_version": 17,
+  "financial_rule_version": "pump-settlement-v3-paid-orders",
+  "database_migrations": false,
+  "pricing_rule_version": "daily-fixed-prices-interval-mean-v1",
+  "return_oil_rule_version": "returns-at-original-price-v1",
+  "validation": {
+    "report_tests": {
+      "passed": 37,
+      "evidence": "validation/sales-display-beta7-source-complete.xml"
+    },
+    "browser_tests": {
+      "passed": 3,
+      "evidence": [
+        "validation/sales-display-beta7-browser-tests.xml (2 pass, first continuous test assertion failed)",
+        "validation/sales-display-beta7-browser-final.xml (continuous test passed after correcting test expectation)"
+      ]
+    },
+    "frontend_checks": {
+      "passed": 21,
+      "evidence": "validation/frontend-checks.tap"
+    },
+    "frontend_production_build": "passed",
+    "known_old_mock_suite": {
+      "passed": 26,
+      "failed": 5,
+      "cancelled": 22,
+      "same_in_beta6": true,
+      "evidence": [
+        "validation/sales-display-beta7-frontend.tap",
+        "validation/audit-baseline-beta6.tap"
+      ]
+    },
+    "initial_attempts_retained": true
+  },
+  "pending": [
+    "No beta.7 Windows binary build, packaged runtime check, installer delivery or customer acceptance in this source stage",
+    "Old Node report-preview mock harness failures remain (same counts and failed cases in beta.6)",
+    "Index-only synthetic row identity causes source-origin reconstruction error when replacing differing row structures; regression fixture now uses UI stable report_row_id; product issue unchanged",
+    "Hardware/printing and rollback compatibility remain unverified"
+  ],
+  "usable_baseline": null,
+  "real_installation_changed": false,
+  "customer_data_modified": false,
+  "customer_data_included": false,
+  "rollback": {
+    "status": "not rehearsed",
+    "validated_target": null,
+    "rule": "Program rollback and data restoration require separate isolation verification and explicit data choice; do not overwrite real installation or business data"
+  },
+  "github": {
+    "repository": "https://github.com/Traveler-Roy/petrol-station",
+    "cloud_code_commit": "bf0b5a42ebbccd64edb0f60361331c9f5f78e306",
+    "source_original_commit": "2582288035701799186841cd37556d29efc8b75f",
+    "tag": "v3.1.0-beta.7",
+    "status": "code and tag pushed; references verified before metadata commit",
+    "verified_main_at_code_push": "bf0b5a42ebbccd64edb0f60361331c9f5f78e306",
+    "verified_tag_target": "bf0b5a42ebbccd64edb0f60361331c9f5f78e306",
+    "customer_data_uploaded": false
+  }
+}
