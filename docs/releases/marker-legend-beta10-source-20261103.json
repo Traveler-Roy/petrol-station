@@ -1,0 +1,70 @@
+{
+  "version": "3.1.0-beta.10",
+  "windows_file_version": "3.1.0.10",
+  "recorded_at": "2026-11-03T09:08:17.325239+00:00",
+  "status": "source stage completed and archived; not packaged, delivered or installed",
+  "previous_candidate": "3.1.0-beta.8",
+  "source_snapshot_commit": "bd7be930f6b07fd0e3e31e47a32660e2a5c7bd98",
+  "source_tag": "v3.1.0-beta.10",
+  "source_origin": "/home/roy/petrol-station-clean",
+  "source_origin_head": "2d983e67f3aa44ac5f5bd96763a49c63b6c29b78",
+  "source_bundle": "/home/roy/petrol-station-clean/deliverable/source-beta10-20261103-bd7be930/source-bd7be930f6b0.bundle",
+  "source_bundle_sha256": "490ed435348e486af09d4a0d2f562f01a11d94ea282f31a05513561c54be6c0e",
+  "source_restore_verified": true,
+  "source_manifest_sha256": "1fa711a917038e378a21c375d93d2cd7caf4c58bef857e8e3b10da56d621ce13",
+  "archive": "/home/roy/petrol-station-clean/deliverable/source-beta10-20261103-bd7be930",
+  "changes": [
+    "Remove report-inline source input and checkoff controls, retaining existing source and confirmed values",
+    "Explain red manual and blue calculated markers with corner samples and 18px text, including persistence and reset rules",
+    "Use the same shift-confirmation request as workflow step 6, without a dependency on the removed financial checkbox; retain source revision and server permissions"
+  ],
+  "verification": {
+    "browser": {
+      "passed": 3,
+      "evidence": "validation/browser-checks.xml",
+      "scope": "Real API editor, save/reload preserving existing source/confirmed flags, marker undo/persistence, continuous editing, scroll and export; desktop and 390px legend layout"
+    },
+    "frontend": {
+      "passed": 21,
+      "evidence": "validation/frontend-final.tap"
+    },
+    "confirmation": {
+      "passed": 2,
+      "evidence": "validation/confirmation-checks.tap"
+    },
+    "production_frontend_build": "passed",
+    "screenshots": "local only"
+  },
+  "database_schema_version": 17,
+  "financial_rule_version": "pump-settlement-v3-paid-orders",
+  "schema_migrations_added": false,
+  "build_ids": {
+    "x64": null
+  },
+  "installer": null,
+  "zip": null,
+  "real_installation_modified": false,
+  "customer_data_modified": false,
+  "win7_updated": false,
+  "pending": [
+    "Beta.9 binary build, packaged runtime check, delivery and user acceptance not performed",
+    "Prior pending scenarios retained in beta.8 release record; this stage only changes the change-panel layout"
+  ],
+  "prior_pending_record": "docs/releases/sales-display-beta8-20261103.json",
+  "usable_baseline": "待定",
+  "rollback": {
+    "exercised": false,
+    "approved_usable_target": null,
+    "compatibility": "Not verified; program rollback and database recovery require separate backup and isolation checks"
+  },
+  "cloud": {
+    "repository": "https://github.com/Traveler-Roy/petrol-station",
+    "source_original_commit": "bd7be930f6b07fd0e3e31e47a32660e2a5c7bd98",
+    "cloud_code_commit": "f9efa5298878f0094eeacaf3f72c6eaa744a1671",
+    "tag": "v3.1.0-beta.10",
+    "remote_refs_verified": true,
+    "verified_main_at_code_push": "f9efa5298878f0094eeacaf3f72c6eaa744a1671",
+    "verified_tag_target": "f9efa5298878f0094eeacaf3f72c6eaa744a1671",
+    "customer_data_uploaded": false
+  }
+}

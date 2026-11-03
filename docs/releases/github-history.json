@@ -704,7 +704,8 @@
     "6c84a718411f4c093bc3e0e94e2986f0fd3e1854": "b416c13d45070682d4d1b07aa23ea041f556d658",
     "2582288035701799186841cd37556d29efc8b75f": "bf0b5a42ebbccd64edb0f60361331c9f5f78e306",
     "c599cb33a8b3765df3de56f9f8d0c0a4f9ad09e4": "1e9550007122d92d0f59337df7195965847e7531",
-    "40f4141b1bc4fb8c75747f5a26d53702dcf04a87": "a094a707fb2c8c87369d3452c80258bb9d7a02fb"
+    "40f4141b1bc4fb8c75747f5a26d53702dcf04a87": "a094a707fb2c8c87369d3452c80258bb9d7a02fb",
+    "bd7be930f6b07fd0e3e31e47a32660e2a5c7bd98": "f9efa5298878f0094eeacaf3f72c6eaa744a1671"
   },
   "versions": [
     {
@@ -1572,5 +1573,18 @@
     "customer_data_uploaded": false,
     "status": "source stage completed and archived; not packaged, delivered or installed",
     "record": "docs/releases/change-panel-beta9-source-20261103.json"
+  },
+  "marker_legend_beta10_source": {
+    "version": "3.1.0-beta.10",
+    "repository": "https://github.com/Traveler-Roy/petrol-station",
+    "source_original_commit": "bd7be930f6b07fd0e3e31e47a32660e2a5c7bd98",
+    "cloud_code_commit": "f9efa5298878f0094eeacaf3f72c6eaa744a1671",
+    "tag": "v3.1.0-beta.10",
+    "remote_refs_verified": true,
+    "verified_main_at_code_push": "f9efa5298878f0094eeacaf3f72c6eaa744a1671",
+    "verified_tag_target": "f9efa5298878f0094eeacaf3f72c6eaa744a1671",
+    "customer_data_uploaded": false,
+    "status": "source stage completed and archived; not packaged, delivered or installed",
+    "record": "docs/releases/marker-legend-beta10-source-20261103.json"
   }
 }
