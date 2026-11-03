@@ -95,7 +95,17 @@ window.workbench.loadPreview('2026-09-30');
         expect(panel).not_to_contain_text('定位')
         close=panel.get_by_role('button',name='关闭详情',exact=True)
         expect(close).to_have_text('×')
+        expect(panel.get_by_text('修改与联动详情',exact=True)).to_have_count(0)
+        expect(panel.get_by_role('button',name='查看全部变化',exact=True)).to_be_visible()
+        assert panel.locator('.sheet-review-label').evaluate('el=>parseFloat(getComputedStyle(el).fontSize)') >= 20
+        assert panel.locator('.sheet-review-current').evaluate('el=>parseFloat(getComputedStyle(el).fontSize)') >= 24
         panel.screenshot(path=str(tmp_path/'compact-change-details.png'))
+        page.set_viewport_size({'width':390,'height':844})
+        bounds=panel.bounding_box()
+        assert bounds['x']>=0 and bounds['x']+bounds['width']<=390
+        expect(close).to_be_visible()
+        panel.screenshot(path=str(tmp_path/'compact-change-details-mobile.png'))
+        page.set_viewport_size({'width':1440,'height':1000})
         panel.get_by_role('button',name='查看全部变化',exact=True).click()
         assert panel.locator('article').count()>1
         close.click();expect(panel).to_have_count(0)

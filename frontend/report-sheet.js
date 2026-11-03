@@ -262,11 +262,13 @@ export const ReportSheet = {
     <p class="report-sheet-marker-hint">红色角标：手动修改。蓝色角标：计算联动。与系统初始结果不同的标记在保存、重新打开后保留；改回初始结果后消失。</p>
     <div class="report-review-summary" role="status"><span>手动修改 {{manualCount}} 格 · 联动变化 {{derivedCount}} 格</span><span v-if="mismatchCount" class="sheet-balance-summary">⚠ {{mismatchCount}} 项差额待核对</span><span v-if="incompleteCount">{{incompleteCount}} 项未填齐</span><button type="button" @click="openReview(null)">查看数据变化</button></div>
     <aside v-if="reviewOpen" class="sheet-review-panel" role="region" aria-label="修改与联动详情" @keydown.esc.stop="reviewOpen=false">
-      <header><strong>修改与联动详情</strong><button type="button" class="sheet-review-close" aria-label="关闭详情" title="关闭" @click="reviewOpen=false">×</button></header>
-      <button v-if="selectedAddress" type="button" @click="selectedAddress=null">查看全部变化</button>
+      <div class="sheet-review-actions">
+        <button v-if="selectedAddress" class="sheet-review-all" type="button" @click="selectedAddress=null">查看全部变化</button>
+        <button type="button" class="sheet-review-close" aria-label="关闭详情" title="关闭" @click="reviewOpen=false">×</button>
+      </div>
       <p v-if="!shownChanges.length">当前范围没有数值变化。</p>
       <article v-for="item in shownChanges" :key="item.key" :class="{'sheet-review-derived':item.kind==='联动'}">
-        <strong>{{item.kind}} · {{item.label}}</strong><p>系统初始 {{reviewValue(item.original)}} → 当前 {{reviewValue(item.current)}}<span v-if="item.delta!==null">（{{item.delta}}）</span></p>
+        <strong class="sheet-review-label">{{item.kind}} · {{item.label}}</strong><p>系统初始 {{reviewValue(item.original)}} → <strong class="sheet-review-current">当前 {{reviewValue(item.current)}}</strong><span v-if="item.delta!==null" class="sheet-review-delta">（{{item.delta}}）</span></p>
       </article>
     </aside>
     <article v-for="sheet in sheets" v-show="!sheetTabs||(sheets.some(s=>s.name===activeSheet)?activeSheet:sheets[0]?.name)===sheet.name" :key="sheet.name" class="report-paper" :class="{'report-paper--sales':sheet.name==='销售快报'}" :data-sheet="sheet.name">

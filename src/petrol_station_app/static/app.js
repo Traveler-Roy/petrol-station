@@ -49048,11 +49048,13 @@ ${codeFrame}` : message);
     <p class="report-sheet-marker-hint">\u7EA2\u8272\u89D2\u6807\uFF1A\u624B\u52A8\u4FEE\u6539\u3002\u84DD\u8272\u89D2\u6807\uFF1A\u8BA1\u7B97\u8054\u52A8\u3002\u4E0E\u7CFB\u7EDF\u521D\u59CB\u7ED3\u679C\u4E0D\u540C\u7684\u6807\u8BB0\u5728\u4FDD\u5B58\u3001\u91CD\u65B0\u6253\u5F00\u540E\u4FDD\u7559\uFF1B\u6539\u56DE\u521D\u59CB\u7ED3\u679C\u540E\u6D88\u5931\u3002</p>
     <div class="report-review-summary" role="status"><span>\u624B\u52A8\u4FEE\u6539 {{manualCount}} \u683C \xB7 \u8054\u52A8\u53D8\u5316 {{derivedCount}} \u683C</span><span v-if="mismatchCount" class="sheet-balance-summary">\u26A0 {{mismatchCount}} \u9879\u5DEE\u989D\u5F85\u6838\u5BF9</span><span v-if="incompleteCount">{{incompleteCount}} \u9879\u672A\u586B\u9F50</span><button type="button" @click="openReview(null)">\u67E5\u770B\u6570\u636E\u53D8\u5316</button></div>
     <aside v-if="reviewOpen" class="sheet-review-panel" role="region" aria-label="\u4FEE\u6539\u4E0E\u8054\u52A8\u8BE6\u60C5" @keydown.esc.stop="reviewOpen=false">
-      <header><strong>\u4FEE\u6539\u4E0E\u8054\u52A8\u8BE6\u60C5</strong><button type="button" class="sheet-review-close" aria-label="\u5173\u95ED\u8BE6\u60C5" title="\u5173\u95ED" @click="reviewOpen=false">\xD7</button></header>
-      <button v-if="selectedAddress" type="button" @click="selectedAddress=null">\u67E5\u770B\u5168\u90E8\u53D8\u5316</button>
+      <div class="sheet-review-actions">
+        <button v-if="selectedAddress" class="sheet-review-all" type="button" @click="selectedAddress=null">\u67E5\u770B\u5168\u90E8\u53D8\u5316</button>
+        <button type="button" class="sheet-review-close" aria-label="\u5173\u95ED\u8BE6\u60C5" title="\u5173\u95ED" @click="reviewOpen=false">\xD7</button>
+      </div>
       <p v-if="!shownChanges.length">\u5F53\u524D\u8303\u56F4\u6CA1\u6709\u6570\u503C\u53D8\u5316\u3002</p>
       <article v-for="item in shownChanges" :key="item.key" :class="{'sheet-review-derived':item.kind==='\u8054\u52A8'}">
-        <strong>{{item.kind}} \xB7 {{item.label}}</strong><p>\u7CFB\u7EDF\u521D\u59CB {{reviewValue(item.original)}} \u2192 \u5F53\u524D {{reviewValue(item.current)}}<span v-if="item.delta!==null">\uFF08{{item.delta}}\uFF09</span></p>
+        <strong class="sheet-review-label">{{item.kind}} \xB7 {{item.label}}</strong><p>\u7CFB\u7EDF\u521D\u59CB {{reviewValue(item.original)}} \u2192 <strong class="sheet-review-current">\u5F53\u524D {{reviewValue(item.current)}}</strong><span v-if="item.delta!==null" class="sheet-review-delta">\uFF08{{item.delta}}\uFF09</span></p>
       </article>
     </aside>
     <article v-for="sheet in sheets" v-show="!sheetTabs||(sheets.some(s=>s.name===activeSheet)?activeSheet:sheets[0]?.name)===sheet.name" :key="sheet.name" class="report-paper" :class="{'report-paper--sales':sheet.name==='\u9500\u552E\u5FEB\u62A5'}" :data-sheet="sheet.name">
