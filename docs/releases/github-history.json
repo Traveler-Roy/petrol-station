@@ -1586,5 +1586,25 @@
     "customer_data_uploaded": false,
     "status": "source stage completed and archived; not packaged, delivered or installed",
     "record": "docs/releases/marker-legend-beta10-source-20261103.json"
+  },
+  "marker_legend_beta10": {
+    "version": "3.1.0-beta.10",
+    "original_snapshot_commit": "bd7be930f6b07fd0e3e31e47a32660e2a5c7bd98",
+    "cloud_code_commit": "f9efa5298878f0094eeacaf3f72c6eaa744a1671",
+    "tag": "v3.1.0-beta.10",
+    "remote_refs_verified": true,
+    "verified_main_at_code_push": "f9efa5298878f0094eeacaf3f72c6eaa744a1671",
+    "verified_tag_target": "f9efa5298878f0094eeacaf3f72c6eaa744a1671",
+    "verified_main_before_package_record": "809b24b748f7cc0b5c301fe2c31c57952595d329",
+    "verified_at": "2026-11-03T09:26:58.135311+00:00",
+    "source_manifest_sha256": "d17d7fc1f2b062381cdb567d2e31d8512bc2f5380b38d3ed7f09ae8a6c5f61f8",
+    "source_bundle_sha256": "490ed435348e486af09d4a0d2f562f01a11d94ea282f31a05513561c54be6c0e",
+    "build_ids": {
+      "x64": "win-x64-20261103-bd7be93"
+    },
+    "installer_sha256": {
+      "x64": "ad011853b313d65ee127ab458af58e7d46a2d8f7d4d39d629cfd475cb3b18fa8"
+    },
+    "status": "candidate archived; Win11 x64 enlarged marker legend, simplified change panel, removed report source/checkbox controls, save/restart and export checked; user acceptance pending"
   }
 }

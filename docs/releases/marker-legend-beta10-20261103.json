@@ -1,0 +1,93 @@
+{
+  "version": "3.1.0-beta.10",
+  "created_at": "2026-11-03T09:25:47.300899+00:00",
+  "previous_versions": {
+    "x64": "3.1.0-beta.8",
+    "source_stages": [
+      "3.1.0-beta.9",
+      "3.1.0-beta.10"
+    ]
+  },
+  "platforms": [
+    "Win11 x64"
+  ],
+  "win7_updated": false,
+  "status": "candidate archived; Win11 x64 enlarged marker legend, simplified change panel, removed report source/checkbox controls, save/restart and export checked; user acceptance pending",
+  "source_snapshot_commit": "bd7be930f6b07fd0e3e31e47a32660e2a5c7bd98",
+  "source_tag": "v3.1.0-beta.10",
+  "source_restore_verified": true,
+  "source_manifest_sha256": "d17d7fc1f2b062381cdb567d2e31d8512bc2f5380b38d3ed7f09ae8a6c5f61f8",
+  "source_bundle": "/home/roy/petrol-station-clean/deliverable/r31-beta10-20261103-bd7be930/source-bd7be930f6b0.bundle",
+  "source_bundle_sha256": "490ed435348e486af09d4a0d2f562f01a11d94ea282f31a05513561c54be6c0e",
+  "manifest": "/home/roy/petrol-station-clean/deliverable/r31-beta10-20261103-bd7be930/manifest.json",
+  "database_schema_version": 17,
+  "financial_rule_version": "pump-settlement-v3-paid-orders",
+  "price_tier_rule_version": "daily-fixed-prices-interval-mean-v1",
+  "return_rule_version": "returns-at-original-price-v1",
+  "schema_migrations_added": false,
+  "build_ids": {
+    "x64": "win-x64-20261103-bd7be93"
+  },
+  "installer_sha256": {
+    "x64": "ad011853b313d65ee127ab458af58e7d46a2d8f7d4d39d629cfd475cb3b18fa8"
+  },
+  "changes": [
+    "Remove visible change-panel title and divider; combine view-all and close controls and enlarge the change label/current value",
+    "Remove report-inline source input and checkoff controls while retaining stored source/confirmation values; shift confirmation uses existing server validation without the removed checkbox dependency",
+    "Use 18px red/blue marker explanations with corner examples and save/reopen/reset rules; responsive legend layout",
+    "Retain beta.8 sales quantity formatting, high precision unit prices and all prior report/input/scroll fixes; build frozen beta.10 without changing its tag; 53-case checklist"
+  ],
+  "verification": {
+    "source": "3 real-API browser checks for marker layout, controls removed, retained source/confirmed fields, save/reload, undo, continuous editing, calculations, scrolling and export. 21 worksheet/input/static checks and 2 targeted shift-confirmation cases passed. Beta.9 change-panel layout and interactions checked in source stage. Prior source-stage and old mock failures remain in their original archives; no claim of complete full-suite pass",
+    "native": "Win11 EXE first start/restart: source and checkbox controls absent, 18px marker legend fits desktop/mobile; change-panel title absent and current values enlarged, view-all/close work; source/confirmed values remain after edited facts save. Navigation, tank formulas, continuous edits, scroll, protection restore and version identity retained",
+    "excel": "Six workbooks open without error cells; sales quantities remain 0.00 while unit prices retain precision; non-oil sums and tank formulas match preview. Financial rules and schema unchanged",
+    "identity": "135 native x64 binaries inspected; application embedded JSON/API/UI/installer versions agree; source bundle restore and static/ZIP content verified"
+  },
+  "pending": [
+    "User installation and 53-case manual acceptance; checklist result cells remain untested",
+    "Beta version: full regression, physical printing and actual installer deployment not executed; usable baseline remains pending",
+    "Legacy mock harness and broader pending scenarios remain in beta.8 release records; focused live browser/native checks do not replace complete regression",
+    "Index-only synthetic row origin reconstruction and exploratory bookkeeper marker after extra tank undo steps remain pending from beta.8",
+    "Program/data rollback compatibility and real-installation backups not verified; no approved usable rollback target",
+    "Original dataset has no comprehensive shift source; fixed discounts must use actual station price records"
+  ],
+  "rollback": {
+    "approved_usable_target": null,
+    "exercised": false,
+    "compatibility": "Schema unchanged; older programs do not understand reset boundaries and retained revision semantics. Do not assume downgrade data compatibility. Program and database recovery require separate validation and backup.",
+    "real_installation_modified": false
+  },
+  "real_installation_modified": false,
+  "desktop_delivered": true,
+  "desktop_delivery": {
+    "version": "3.1.0-beta.10",
+    "platform": "Win11 x64",
+    "files": [
+      {
+        "path": "C:\\Users\\Roy\\Desktop\\ps-win7\\PetrolStationApp-Setup-3.1.0-beta.10.exe",
+        "bytes": 32013495,
+        "sha256": "ad011853b313d65ee127ab458af58e7d46a2d8f7d4d39d629cfd475cb3b18fa8"
+      },
+      {
+        "path": "C:\\Users\\Roy\\Desktop\\ps-win7\\Win11测试清单-2026.6.25-3.1.0-beta.10.xlsx",
+        "bytes": 11633,
+        "sha256": "7eee6334fed88c4833cfad8d61e289c6a0972217a0adfa331629533e0a66d96a"
+      }
+    ],
+    "created_at": "2026-11-03T09:26:01.826216+00:00",
+    "dataset_unchanged": true,
+    "real_installation_modified": false,
+    "win7_updated": false
+  },
+  "cloud": {
+    "original_snapshot_commit": "bd7be930f6b07fd0e3e31e47a32660e2a5c7bd98",
+    "cloud_code_commit": "f9efa5298878f0094eeacaf3f72c6eaa744a1671",
+    "tag": "v3.1.0-beta.10",
+    "remote_refs_verified": true,
+    "verified_main_at_code_push": "f9efa5298878f0094eeacaf3f72c6eaa744a1671",
+    "verified_tag_target": "f9efa5298878f0094eeacaf3f72c6eaa744a1671",
+    "verified_main_before_package_record": "809b24b748f7cc0b5c301fe2c31c57952595d329",
+    "verified_at": "2026-11-03T09:26:58.135311+00:00"
+  },
+  "usable_baseline": "待定"
+}
