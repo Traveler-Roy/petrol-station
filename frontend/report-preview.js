@@ -91,7 +91,7 @@ export const PreviewWorkbench = {
           </nav>
 
           <section v-if="payload?.report_confirmation?.has_report && payload?.report_readiness?.missing_items?.some(item => item.code === 'shift_confirmation_missing')" class="report-review-confirm">
-            <p>班报核对确认：确认原综合班报与订单差异已逐项核对；这与上方表内收款资料确认分别记录，不代表财务签字。</p>
+            <p>确认原综合班报与订单差异已逐项核对。</p>
             <button type="button" :disabled="busy || readOnly" @click="confirmReportReview">保存草稿并确认班报核对结果</button>
           </section>
           <p v-if="factPreviewError" role="alert">计算结果暂未更新：{{ factPreviewError }} <button type="button" @click="scheduleFactPreview">重试计算</button></p>
@@ -692,7 +692,7 @@ export const PreviewWorkbench = {
           if(input){panel.open=true;await nextTick();input.scrollIntoView({block:'center'});input.focus({preventScroll:true});focused=true;}
         }
         if(!focused) {const button=reportSheet.value?.$el.querySelector('.sheet-row-controls button');button?.scrollIntoView({block:'center'});button?.focus();}
-      } else { financialEditor.value?.$el?.querySelector('.report-confirmation')?.scrollIntoView({block:'center'}); financialEditor.value?.$el?.querySelector('.report-confirmation input')?.focus(); }
+      } else { await reportSheet.value?.focusTarget(() => true); }
     }
     async function confirmReportReview() {
       if (busy.value || readOnly.value) return;
@@ -700,7 +700,6 @@ export const PreviewWorkbench = {
       try {
         if (hasUnsaved.value) await persistChanges();
         if (!isCurrentSaveContext(scope)) return;
-        if (!payload.value?.report_readiness?.financial_inputs_complete) { await locateMissing(payload.value?.report_readiness?.missing_items?.find(item => item.code !== 'shift_confirmation_missing')); throw new Error('请先补齐并确认表内必要资料。'); }
         const input = window.prompt('班报核对依据（选填，不代表财务签字）：');
         if (input === null) return;
         const reason = input.trim();

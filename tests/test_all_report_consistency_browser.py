@@ -60,6 +60,21 @@ window.workbench.loadPreview('2026-09-30');
         def edit(address,value):
             ready();cell(address).click();page.locator('.sheet-cell-input').fill(value);page.locator('.sheet-cell-input').press('Enter');ready()
         ready()
+        original_fact_status=page.evaluate('({source:window.workbench.financialEditor.document.source,confirmed:window.workbench.financialEditor.document.confirmed})')
+        expect(page.locator('.report-confirmation')).to_have_count(0)
+        expect(page.locator('.report-fact-entry').get_by_text('资料来源',exact=True)).to_have_count(0)
+        expect(page.locator('.report-fact-entry input[type=checkbox]')).to_have_count(0)
+        legend=page.get_by_role('note',name='角标说明')
+        expect(legend).to_contain_text('红色角标：手动修改')
+        expect(legend).to_contain_text('蓝色角标：自动计算变化')
+        expect(legend).to_contain_text('保存、重新打开后角标仍保留；恢复系统初始值后角标消失')
+        assert legend.evaluate('el=>parseFloat(getComputedStyle(el).fontSize)')>=18
+        legend.screenshot(path=str(tmp_path/'marker-legend-desktop.png'))
+        page.set_viewport_size({'width':390,'height':844})
+        bounds=legend.bounding_box()
+        assert bounds['x']>=0 and bounds['x']+bounds['width']<=390
+        legend.screenshot(path=str(tmp_path/'marker-legend-mobile.png'))
+        page.set_viewport_size({'width':1440,'height':1000})
         page.get_by_role('tab',name='销售日报',exact=True).click();ready()
         def sales(address):return page.locator(f'[data-sheet="销售快报"] [data-address="{address}"]')
         expect(page.locator('.sheet-subtotal-note')).to_have_count(0)
@@ -129,6 +144,7 @@ window.workbench.loadPreview('2026-09-30');
         page.get_by_role('button',name='保存修改',exact=True).click()
         page.wait_for_function('!window.workbench.hasUnsaved && !window.workbench.busy')
         page.reload();page.wait_for_function('window.workbench?.financialEditor?.baseline');ready()
+        assert page.evaluate('({source:window.workbench.financialEditor.document.source,confirmed:window.workbench.financialEditor.document.confirmed})')==original_fact_status
         page.get_by_role('tab',name='班结收款明细',exact=True).click();ready()
         expect(pay('P4')).to_have_class(re.compile('sheet-derived'));expect(pay(address)).to_have_class(re.compile('sheet-modified'))
         page.get_by_role('tab',name='销售日报',exact=True).click();ready()

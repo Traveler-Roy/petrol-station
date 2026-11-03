@@ -7631,10 +7631,7 @@ button.customer-lookup-result:hover:not([disabled]) { border-color: #285f45; box
 
 /* Report-local fact entry reuses the saved financial document. */
 .report-fact-entry { padding: 12px 16px; background: #fff; border: 1px solid #d8dfe5; border-radius: 8px; }
-.report-fact-actions, .report-confirmation { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
-.report-confirmation { border: 0; padding: 12px 0 0; }
-.report-confirmation label { display: flex; align-items: center; gap: 6px; }
-.report-confirmation input:not([type=checkbox]) { min-width: 220px; padding: 7px; }
+.report-fact-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
 .report-entry-backdrop { position: fixed; inset: 0; z-index: 5000; background: #14233366; display: flex; align-items: center; justify-content: center; }
 .report-entry-dialog { background: white; padding: 24px; border-radius: 10px; width: min(480px, 90vw); max-height: 90vh; overflow: auto; box-shadow: 0 12px 60px #0004; }
 .report-entry-dialog label { display: grid; grid-template-columns: 150px 1fr; gap: 12px; margin: 12px 0; align-items: center; }
@@ -7644,7 +7641,6 @@ button.customer-lookup-result:hover:not([disabled]) { border-color: #285f45; box
 .preview-editable-cell [role=button] { cursor: pointer; display: block; min-height: 22px; }
 .report-cell-status { display: block; font-size: 10px; line-height: 13px; white-space: nowrap; color: #6d5d29; }
 .preview-grid .tabulator-cell:has(.report-cell-status) { min-height: 50px; }
-.report-fact-entry input[type=checkbox] { width: 18px; min-width: 18px; height: 18px; }
 .report-fact-actions button, .report-entry-dialog button { padding: 7px 12px; border: 1px solid #bacac4; border-radius: 5px; }
 
 /* The print sheet shares cells and merged ranges with the Excel writer. */
@@ -7661,7 +7657,15 @@ button.customer-lookup-result:hover:not([disabled]) { border-color: #285f45; box
 .sheet-row-controls{width:44px!important;min-width:44px!important;border:none;background:white;padding:0!important;font:12px sans-serif}
 .sheet-row-controls button{padding:1px 3px;font-size:13px;border:1px solid #c4d0df;background:#f3f7fe;cursor:pointer}
 .sheet-status{display:block;font:10px sans-serif;color:#746a36}.sheet-print-note{font-size:12px;color:#677586;margin:8px 0 0}
-.report-sheet-marker-hint{font-size:12px;color:#5d6b7a;margin:6px 0 10px}
+.report-sheet-marker-hint{font-size:18px;line-height:1.6;color:#334155;margin:10px 0 14px;padding:16px;background:#f7fafb;border:1px solid #dce4e8;border-radius:8px}
+.sheet-marker-keys{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:16px 24px}
+.sheet-marker-keys p{display:flex;align-items:flex-start;gap:12px;margin:0;min-width:0}
+.sheet-marker-keys strong{display:block;font-size:inherit;font-weight:700;color:#1e293b}
+.sheet-marker-example{position:relative;display:block;flex:0 0 28px;height:28px;margin-top:2px;background:white;border:1px solid #a8b6c5}
+.sheet-marker-example::before{content:"";position:absolute;top:0;left:0;border-top:10px solid #d92c2c;border-right:10px solid transparent}
+.sheet-marker-auto::before{border-top-color:#2765bb}
+.report-sheet-marker-hint .sheet-marker-retention{margin:12px 0 0}
+@media(max-width:700px){.sheet-marker-keys{grid-template-columns:1fr}}
 @media print{.sheet-row-controls,.sheet-status,.sheet-print-note,.sheet-cell-input,.report-section-heading,.report-sheet-marker-hint{display:none!important}.report-paper{box-shadow:none;break-after:page;padding:0}.report-paper-section+.report-paper-section{margin:0;padding:0;border:0}.sheet-editable{background:transparent!important}}
 
 .sheet-status{position:absolute;right:2px;bottom:0;font-size:8px;line-height:9px;pointer-events:none}.report-paper-table td{padding:3px 5px}

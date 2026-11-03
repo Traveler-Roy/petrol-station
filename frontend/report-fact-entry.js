@@ -132,10 +132,4 @@ export const reportFactTemplate = `<section v-if="reportInline" class="report-fa
       <tr v-for="item in unlinkedPumps" :key="item.index"><td><select :value="item.row.oil" :data-pump-index="item.index" data-pump-field="oil" :aria-label="'第'+(item.index+1)+'条历史油品'" :disabled="actionBusy || externalBusy || readOnly || !baseline" @change="commitHistoricalPump({group:'pumps',index:item.index,field:'oil'},$event)"><option v-for="oil in historicalOilOptions(item.row)" :key="oil" :value="oil">{{oil}}</option></select></td><td><input :value="item.row.gross_liters" inputmode="decimal" :data-pump-index="item.index" data-pump-field="gross_liters" :aria-label="item.row.oil+'历史走字'" :disabled="actionBusy || externalBusy || readOnly || !baseline" @change="commitHistoricalPump({group:'pumps',index:item.index,field:'gross_liters'},$event)" /></td><td><span v-if="document.return_oil_totals">{{ item.row.returned_liters || '—' }}</span><input v-else :value="item.row.returned_liters" inputmode="decimal" :data-pump-index="item.index" data-pump-field="returned_liters" :aria-label="item.row.oil+'历史回罐'" :disabled="actionBusy || externalBusy || readOnly || !baseline" @change="commitHistoricalPump({group:'pumps',index:item.index,field:'returned_liters'},$event)" /></td></tr>
     </tbody></table></div>
   </details>
-  <fieldset :disabled="actionBusy || externalBusy || readOnly || !baseline" class="report-confirmation">
-    <label>资料来源<input v-model="document.source" placeholder="班报、挂牌记录、收款凭证" maxlength="500" /></label>
-
-    <label><input type="checkbox" v-model="document.confirmed" />已对照凭证核对表内走字、回罐、单价和收款</label>
-    <span>生成前保存并校验；不代表财务签字。</span>
-  </fieldset>
 </section>`;

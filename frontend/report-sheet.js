@@ -259,7 +259,13 @@ export const ReportSheet = {
   template:`<section class="report-paper-workspace" aria-label="可直接填写的报表主表">
     <p v-if="error" role="alert">{{error}} <button type="button" @click="cancel">取消本格输入</button></p>
     <nav v-if="sheetTabs&&sheets.length>1" class="report-worksheet-switcher" aria-label="销售日报工作表"><button v-for="sheet in sheets" :key="sheet.name" type="button" :disabled="busy" :aria-pressed="(sheets.some(s=>s.name===activeSheet)?activeSheet:sheets[0]?.name)===sheet.name" @click="selectSheet(sheet.name)">{{sheet.name}}</button></nav>
-    <p class="report-sheet-marker-hint">红色角标：手动修改。蓝色角标：计算联动。与系统初始结果不同的标记在保存、重新打开后保留；改回初始结果后消失。</p>
+    <div class="report-sheet-marker-hint" role="note" aria-label="角标说明">
+      <div class="sheet-marker-keys">
+        <p><span class="sheet-marker-example sheet-marker-manual" aria-hidden="true"></span><span><strong>红色角标：手动修改</strong>你修改的数值，与系统初始值不同。</span></p>
+        <p><span class="sheet-marker-example sheet-marker-auto" aria-hidden="true"></span><span><strong>蓝色角标：自动计算变化</strong>其他格修改后，系统联动算出的变化；点击可查看前后值。</span></p>
+      </div>
+      <p class="sheet-marker-retention">保存、重新打开后角标仍保留；恢复系统初始值后角标消失。</p>
+    </div>
     <div class="report-review-summary" role="status"><span>手动修改 {{manualCount}} 格 · 联动变化 {{derivedCount}} 格</span><span v-if="mismatchCount" class="sheet-balance-summary">⚠ {{mismatchCount}} 项差额待核对</span><span v-if="incompleteCount">{{incompleteCount}} 项未填齐</span><button type="button" @click="openReview(null)">查看数据变化</button></div>
     <aside v-if="reviewOpen" class="sheet-review-panel" role="region" aria-label="修改与联动详情" @keydown.esc.stop="reviewOpen=false">
       <div class="sheet-review-actions">

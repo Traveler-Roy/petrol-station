@@ -19536,12 +19536,6 @@ ${codeFrame}` : message);
       <tr v-for="item in unlinkedPumps" :key="item.index"><td><select :value="item.row.oil" :data-pump-index="item.index" data-pump-field="oil" :aria-label="'\u7B2C'+(item.index+1)+'\u6761\u5386\u53F2\u6CB9\u54C1'" :disabled="actionBusy || externalBusy || readOnly || !baseline" @change="commitHistoricalPump({group:'pumps',index:item.index,field:'oil'},$event)"><option v-for="oil in historicalOilOptions(item.row)" :key="oil" :value="oil">{{oil}}</option></select></td><td><input :value="item.row.gross_liters" inputmode="decimal" :data-pump-index="item.index" data-pump-field="gross_liters" :aria-label="item.row.oil+'\u5386\u53F2\u8D70\u5B57'" :disabled="actionBusy || externalBusy || readOnly || !baseline" @change="commitHistoricalPump({group:'pumps',index:item.index,field:'gross_liters'},$event)" /></td><td><span v-if="document.return_oil_totals">{{ item.row.returned_liters || '\u2014' }}</span><input v-else :value="item.row.returned_liters" inputmode="decimal" :data-pump-index="item.index" data-pump-field="returned_liters" :aria-label="item.row.oil+'\u5386\u53F2\u56DE\u7F50'" :disabled="actionBusy || externalBusy || readOnly || !baseline" @change="commitHistoricalPump({group:'pumps',index:item.index,field:'returned_liters'},$event)" /></td></tr>
     </tbody></table></div>
   </details>
-  <fieldset :disabled="actionBusy || externalBusy || readOnly || !baseline" class="report-confirmation">
-    <label>\u8D44\u6599\u6765\u6E90<input v-model="document.source" placeholder="\u73ED\u62A5\u3001\u6302\u724C\u8BB0\u5F55\u3001\u6536\u6B3E\u51ED\u8BC1" maxlength="500" /></label>
-
-    <label><input type="checkbox" v-model="document.confirmed" />\u5DF2\u5BF9\u7167\u51ED\u8BC1\u6838\u5BF9\u8868\u5185\u8D70\u5B57\u3001\u56DE\u7F50\u3001\u5355\u4EF7\u548C\u6536\u6B3E</label>
-    <span>\u751F\u6210\u524D\u4FDD\u5B58\u5E76\u6821\u9A8C\uFF1B\u4E0D\u4EE3\u8868\u8D22\u52A1\u7B7E\u5B57\u3002</span>
-  </fieldset>
 </section>`;
     }
   });
@@ -49045,7 +49039,13 @@ ${codeFrame}` : message);
     template: `<section class="report-paper-workspace" aria-label="\u53EF\u76F4\u63A5\u586B\u5199\u7684\u62A5\u8868\u4E3B\u8868">
     <p v-if="error" role="alert">{{error}} <button type="button" @click="cancel">\u53D6\u6D88\u672C\u683C\u8F93\u5165</button></p>
     <nav v-if="sheetTabs&&sheets.length>1" class="report-worksheet-switcher" aria-label="\u9500\u552E\u65E5\u62A5\u5DE5\u4F5C\u8868"><button v-for="sheet in sheets" :key="sheet.name" type="button" :disabled="busy" :aria-pressed="(sheets.some(s=>s.name===activeSheet)?activeSheet:sheets[0]?.name)===sheet.name" @click="selectSheet(sheet.name)">{{sheet.name}}</button></nav>
-    <p class="report-sheet-marker-hint">\u7EA2\u8272\u89D2\u6807\uFF1A\u624B\u52A8\u4FEE\u6539\u3002\u84DD\u8272\u89D2\u6807\uFF1A\u8BA1\u7B97\u8054\u52A8\u3002\u4E0E\u7CFB\u7EDF\u521D\u59CB\u7ED3\u679C\u4E0D\u540C\u7684\u6807\u8BB0\u5728\u4FDD\u5B58\u3001\u91CD\u65B0\u6253\u5F00\u540E\u4FDD\u7559\uFF1B\u6539\u56DE\u521D\u59CB\u7ED3\u679C\u540E\u6D88\u5931\u3002</p>
+    <div class="report-sheet-marker-hint" role="note" aria-label="\u89D2\u6807\u8BF4\u660E">
+      <div class="sheet-marker-keys">
+        <p><span class="sheet-marker-example sheet-marker-manual" aria-hidden="true"></span><span><strong>\u7EA2\u8272\u89D2\u6807\uFF1A\u624B\u52A8\u4FEE\u6539</strong>\u4F60\u4FEE\u6539\u7684\u6570\u503C\uFF0C\u4E0E\u7CFB\u7EDF\u521D\u59CB\u503C\u4E0D\u540C\u3002</span></p>
+        <p><span class="sheet-marker-example sheet-marker-auto" aria-hidden="true"></span><span><strong>\u84DD\u8272\u89D2\u6807\uFF1A\u81EA\u52A8\u8BA1\u7B97\u53D8\u5316</strong>\u5176\u4ED6\u683C\u4FEE\u6539\u540E\uFF0C\u7CFB\u7EDF\u8054\u52A8\u7B97\u51FA\u7684\u53D8\u5316\uFF1B\u70B9\u51FB\u53EF\u67E5\u770B\u524D\u540E\u503C\u3002</span></p>
+      </div>
+      <p class="sheet-marker-retention">\u4FDD\u5B58\u3001\u91CD\u65B0\u6253\u5F00\u540E\u89D2\u6807\u4ECD\u4FDD\u7559\uFF1B\u6062\u590D\u7CFB\u7EDF\u521D\u59CB\u503C\u540E\u89D2\u6807\u6D88\u5931\u3002</p>
+    </div>
     <div class="report-review-summary" role="status"><span>\u624B\u52A8\u4FEE\u6539 {{manualCount}} \u683C \xB7 \u8054\u52A8\u53D8\u5316 {{derivedCount}} \u683C</span><span v-if="mismatchCount" class="sheet-balance-summary">\u26A0 {{mismatchCount}} \u9879\u5DEE\u989D\u5F85\u6838\u5BF9</span><span v-if="incompleteCount">{{incompleteCount}} \u9879\u672A\u586B\u9F50</span><button type="button" @click="openReview(null)">\u67E5\u770B\u6570\u636E\u53D8\u5316</button></div>
     <aside v-if="reviewOpen" class="sheet-review-panel" role="region" aria-label="\u4FEE\u6539\u4E0E\u8054\u52A8\u8BE6\u60C5" @keydown.esc.stop="reviewOpen=false">
       <div class="sheet-review-actions">
@@ -49168,7 +49168,7 @@ ${codeFrame}` : message);
           </nav>
 
           <section v-if="payload?.report_confirmation?.has_report && payload?.report_readiness?.missing_items?.some(item => item.code === 'shift_confirmation_missing')" class="report-review-confirm">
-            <p>\u73ED\u62A5\u6838\u5BF9\u786E\u8BA4\uFF1A\u786E\u8BA4\u539F\u7EFC\u5408\u73ED\u62A5\u4E0E\u8BA2\u5355\u5DEE\u5F02\u5DF2\u9010\u9879\u6838\u5BF9\uFF1B\u8FD9\u4E0E\u4E0A\u65B9\u8868\u5185\u6536\u6B3E\u8D44\u6599\u786E\u8BA4\u5206\u522B\u8BB0\u5F55\uFF0C\u4E0D\u4EE3\u8868\u8D22\u52A1\u7B7E\u5B57\u3002</p>
+            <p>\u786E\u8BA4\u539F\u7EFC\u5408\u73ED\u62A5\u4E0E\u8BA2\u5355\u5DEE\u5F02\u5DF2\u9010\u9879\u6838\u5BF9\u3002</p>
             <button type="button" :disabled="busy || readOnly" @click="confirmReportReview">\u4FDD\u5B58\u8349\u7A3F\u5E76\u786E\u8BA4\u73ED\u62A5\u6838\u5BF9\u7ED3\u679C</button>
           </section>
           <p v-if="factPreviewError" role="alert">\u8BA1\u7B97\u7ED3\u679C\u6682\u672A\u66F4\u65B0\uFF1A{{ factPreviewError }} <button type="button" @click="scheduleFactPreview">\u91CD\u8BD5\u8BA1\u7B97</button></p>
@@ -49790,7 +49790,7 @@ ${codeFrame}` : message);
         if (group === "pumps") await switchSection(activeReport.value === "sales" ? "comparison" : "classified");
       }
       async function locateMissing(item = {}) {
-        var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r;
+        var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m;
         const code = item.code || "";
         if (code.includes("shift_confirmation")) {
           (_a = document.querySelector(".report-review-confirm")) == null ? void 0 : _a.scrollIntoView({ block: "center" });
@@ -49838,31 +49838,26 @@ ${codeFrame}` : message);
             button == null ? void 0 : button.focus();
           }
         } else {
-          (_o = (_n = (_m = financialEditor.value) == null ? void 0 : _m.$el) == null ? void 0 : _n.querySelector(".report-confirmation")) == null ? void 0 : _o.scrollIntoView({ block: "center" });
-          (_r = (_q = (_p = financialEditor.value) == null ? void 0 : _p.$el) == null ? void 0 : _q.querySelector(".report-confirmation input")) == null ? void 0 : _r.focus();
+          await ((_m = reportSheet.value) == null ? void 0 : _m.focusTarget(() => true));
         }
       }
       async function confirmReportReview() {
-        var _a, _b, _c, _d, _e, _f, _g, _h;
+        var _a, _b, _c;
         if (busy.value || readOnly.value) return;
         const scope = captureSaveContext();
         try {
           if (hasUnsaved.value) await persistChanges();
           if (!isCurrentSaveContext(scope)) return;
-          if (!((_b = (_a = payload.value) == null ? void 0 : _a.report_readiness) == null ? void 0 : _b.financial_inputs_complete)) {
-            await locateMissing((_e = (_d = (_c = payload.value) == null ? void 0 : _c.report_readiness) == null ? void 0 : _d.missing_items) == null ? void 0 : _e.find((item) => item.code !== "shift_confirmation_missing"));
-            throw new Error("\u8BF7\u5148\u8865\u9F50\u5E76\u786E\u8BA4\u8868\u5185\u5FC5\u8981\u8D44\u6599\u3002");
-          }
           const input2 = window.prompt("\u73ED\u62A5\u6838\u5BF9\u4F9D\u636E\uFF08\u9009\u586B\uFF0C\u4E0D\u4EE3\u8868\u8D22\u52A1\u7B7E\u5B57\uFF09\uFF1A");
           if (input2 === null) return;
           const reason = input2.trim();
           busy.value = true;
           const info = await PetrolStationAPI.request(`/api/business-days/${encodeURIComponent(scope.date)}`, { stationName: scope.station });
           if (!isCurrentSaveContext(scope)) return;
-          await PetrolStationAPI.request(`/api/business-days/${encodeURIComponent(scope.date)}/confirm-shift-report`, { method: "POST", stationName: scope.station, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ confirmed_by: "", reason, expected_revision: (_f = info.shift_report) == null ? void 0 : _f.confirmation_revision }) });
+          await PetrolStationAPI.request(`/api/business-days/${encodeURIComponent(scope.date)}/confirm-shift-report`, { method: "POST", stationName: scope.station, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ confirmed_by: "", reason, expected_revision: (_a = info.shift_report) == null ? void 0 : _a.confirmation_revision }) });
           if (!isCurrentSaveContext(scope)) return;
           await loadPreview(scope.date);
-          await ((_h = (_g = PetrolAppBridge) == null ? void 0 : _g.refreshBusinessDay) == null ? void 0 : _h.call(_g, scope.date));
+          await ((_c = (_b = PetrolAppBridge) == null ? void 0 : _b.refreshBusinessDay) == null ? void 0 : _c.call(_b, scope.date));
           successNotice.value = "\u73ED\u62A5\u6838\u5BF9\u5DF2\u786E\u8BA4\uFF0C\u53EF\u4EE5\u751F\u6210\u62A5\u8868\uFF1B\u672A\u767B\u8BB0\u8D22\u52A1\u7B7E\u5B57\u3002";
         } catch (caught) {
           if (isCurrentSaveContext(scope)) error.value = caught.message;
