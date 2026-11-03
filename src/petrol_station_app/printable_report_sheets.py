@@ -12,6 +12,7 @@ from openpyxl.comments import Comment
 from openpyxl.utils import get_column_letter
 from .confirmed_report_models import cell, metric
 from .excel_renderer import descriptor_value
+from .tank_report_arithmetic import tank_outflow
 
 
 def put(ws, coordinate, descriptor):
@@ -203,9 +204,14 @@ def write_main_sheets(document, identifier, model, workbook, shift_input):
             for offset,index in enumerate((0,1,3,4,5)):
                 put(ws,f'{get_column_letter(col+offset)}{row}',values[index])
         for row in range(layout['tank_header_row']+1,layout['signature_row']):
-            for col in range(1,10):ws.cell(row,col).value=None
+            for col in range(1,11):ws.cell(row,col).value=None
         for ti,values in enumerate(tank_rows,layout['tank_header_row']+1):
             for col,value in enumerate(values[:9],1):put(ws,f'{get_column_letter(col)}{ti}',value)
+            outflow=tank_outflow(values[4].get('value'),values[5].get('value') if not values[5].get('missing') else None,values[8].get('value'))
+            calculated(ws,f'J{ti}',cell(format(outflow,'f') if outflow is not None else None,
+                format='volume',allow_negative=True,
+                source='沿用客户原表 E+F-I：接班净油升数＋原发进油升数－交班净油升数；未进油可留空；不含移库或订单推算'),
+                'tank_outflow',[f'E{ti}',f'F{ti}',f'I{ti}'],'本班出油升数')
             ws._report_rows[ti]={'group':'legacy-tank','index':ti-layout['tank_header_row']-1,'label':'实体罐'}
         if not tank_rows:
             ws._report_rows[layout['tank_header_row']+1]={'group':'legacy-tank','index':-1,'label':'实体罐'}

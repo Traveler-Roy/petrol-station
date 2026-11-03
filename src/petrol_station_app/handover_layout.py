@@ -11,6 +11,7 @@ from openpyxl.comments import Comment
 from openpyxl.utils import get_column_letter
 
 from .handover_template import LAYOUT
+from .tank_report_arithmetic import tank_outflow
 from . import report_calculations as calculations
 
 
@@ -136,10 +137,12 @@ def write_customer_handover(document, workbook, shift_input, *, row_counts=None)
     keys=['tank_no','oil','opening_total_height','opening_water_height','opening_liters','incoming_liters','transfer_liters','closing_total_height','closing_liters']
     for index,item in enumerate(tanks[:counts[1]],layout['tank_header_row']+1):
         for c,key in enumerate(keys,1):ws.cell(index,c,item.get(key))
+        ws.cell(index,10,tank_outflow(item.get('opening_liters'),item.get('incoming_liters'),item.get('closing_liters')))
     for col,label,key in [(1,'交班班长：','handover_leader'),(4,'接班班长：','takeover_leader'),(7,'收银员：','cashier'),(9,'记账员：','bookkeeper')]:
         ws.cell(layout['signature_row'],col,label+str(shift_input.get(key) or ''))
     # Give each signature its own area; never spill a name into a neighbour.
     ws.cell(layout['tank_header_row'],9,'交班净\n油升数')
+    ws.cell(layout['tank_header_row'],10,'本班出油\n升数')
     signature = layout['signature_row']
     for merged in list(ws.merged_cells.ranges):
         if merged.min_row == signature and merged.max_row == signature:
