@@ -3374,6 +3374,15 @@ button[disabled] {
 
 .workflow-steps li {
   min-width: 0;
+}
+
+.workflow-step-button {
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
   display: grid;
   grid-template-columns: 30px minmax(0, 1fr);
   grid-template-rows: auto auto;
@@ -3385,7 +3394,7 @@ button[disabled] {
   background: var(--surface);
 }
 
-.workflow-steps li > span {
+.workflow-step-button > span {
   grid-row: 1 / 3;
   width: 30px;
   height: 30px;
@@ -3406,42 +3415,46 @@ button[disabled] {
   font-size: var(--fs-xs);
 }
 
-.workflow-steps li.complete {
+.workflow-steps li.complete .workflow-step-button {
   color: var(--primary);
   background: #f2f8f5;
 }
 
-.workflow-steps li.complete > span {
+.workflow-steps li.complete .workflow-step-button > span {
   border-color: var(--primary);
 }
 
-.workflow-steps li.skipped {
+.workflow-steps li.skipped .workflow-step-button {
   color: var(--muted-ink);
   background: var(--surface);
   border-style: dashed;
 }
 
-.workflow-steps li.skipped > span {
+.workflow-steps li.skipped .workflow-step-button > span {
   border-style: dashed;
   color: var(--muted-ink);
 }
 
-.workflow-steps li.current {
+.workflow-steps li.current .workflow-step-button {
   border-color: var(--primary);
   color: var(--brand-deep);
   box-shadow: inset 0 0 0 1px var(--primary);
 }
 
-.workflow-steps li.current > span {
+.workflow-steps li.current .workflow-step-button > span {
   border-color: var(--primary);
   color: #ffffff;
   background: var(--primary);
 }
 
-.workflow-steps li.viewing {
+.workflow-steps li.viewing .workflow-step-button {
   outline: 2px dashed #607f70;
   outline-offset: 2px;
 }
+
+.workflow-step-button:hover:not(:disabled) { border-color: var(--primary); }
+.workflow-step-button:focus-visible { outline: 3px solid var(--primary); outline-offset: 3px; }
+.workflow-step-button:disabled { cursor: default; opacity: .6; }
 
 .workflow-viewing-label {
   color: var(--brand-deep);
@@ -3938,13 +3951,13 @@ button[disabled] {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .workflow-steps li {
+  .workflow-step-button {
     grid-template-columns: 30px minmax(0, 1fr) auto;
     grid-template-rows: auto;
     align-items: center;
   }
 
-  .workflow-steps li > span {
+  .workflow-step-button > span {
     grid-row: auto;
   }
 

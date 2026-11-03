@@ -20217,6 +20217,7 @@ ${codeFrame}` : message);
       todayState.shiftConfirmedBy = {};
       todayState.viewedWorkflowStep = null;
       todayState.handoverClosing = false;
+      todayState.workflowNavigating = false;
     }
   });
 
@@ -20304,10 +20305,16 @@ ${codeFrame}` : message);
   var init_today_workflow_progress = __esm({
     "frontend/today-workflow-progress.js"() {
       init_vue_esm_bundler();
+      init_today_state();
+      init_ui_actions();
       panelState4 = reactive({ items: [] });
       WorkflowProgress = {
         data: () => panelState4,
-        template: `<li v-for="item in items" :key="item.step" :data-workflow-step="item.step" :class="{ complete: item.complete, skipped: item.skipped, current: item.current, viewing: item.viewing }"><span>{{ item.step }}</span><strong>{{ item.label }}</strong><small>{{ item.status }}<span v-if="item.viewing" class="workflow-viewing-label"> \xB7 \u6B63\u5728\u67E5\u770B</span></small></li>`
+        mixins: [uiActionMixin],
+        computed: { today() {
+          return todayState;
+        } },
+        template: `<li v-for="item in items" :key="item.step" :data-workflow-step="item.step" :class="{ complete: item.complete, skipped: item.skipped, current: item.current, viewing: item.viewing }"><button type="button" class="workflow-step-button" :id="'workflow-step-'+item.step" :data-workflow-jump="item.step" :aria-current="item.viewing ? 'step' : null" :aria-label="'\u7B2C'+item.step+'\u6B65 '+item.label+'\uFF0C'+item.status" :disabled="!item.available || today.handoverClosing || today.workflowNavigating" :title="item.available ? '\u70B9\u51FB\u8FDB\u5165'+item.label : '\u8BF7\u5148\u4E0A\u4F20\u5F53\u5929\u8BA2\u5355'" @click="runAction($event)"><span>{{ item.step }}</span><strong>{{ item.label }}</strong><small>{{ item.status }}<span v-if="item.viewing" class="workflow-viewing-label"> \xB7 \u6B63\u5728\u67E5\u770B</span></small></button></li>`
       };
       PetrolTodayWorkflowProgress = { render(value) {
         panelState4.items = value;
@@ -24977,15 +24984,6 @@ ${codeFrame}` : message);
         actions: [todayWorkflowAction("workflow-continue-next-step", "\u7EE7\u7EED\u4E0B\u4E00\u6B65"), ...quickDetailMissing ? [todayWorkflowAction("workflow-open-today-price-detail", "\u8FD4\u56DE\u8868\u5185\u8865\u5F55\u4E0E\u6838\u5BF9", "secondary-button")] : []]
       };
     }
-    if (step === 6 && completed) return {
-      title: "\u73ED\u62A5\u6838\u5BF9\u5DF2\u786E\u8BA4",
-      description: "\u786E\u8BA4\u72B6\u6001\u6765\u81EA\u670D\u52A1\u7AEF\uFF1B\u53EF\u4EE5\u7EE7\u7EED\u67E5\u770B\u62A5\u8868\u751F\u6210\u6B65\u9AA4\u3002",
-      status: "\u7B2C 6 \u6B65\u5DF2\u5B8C\u6210",
-      recap: [["\u73ED\u62A5\u72B6\u6001", "\u5DF2\u786E\u8BA4"], ["\u4E1A\u52A1\u65E5", (payload == null ? void 0 : payload.business_date) || "\u2014"]].map(function toRecap(row) {
-        return { label: row[0], value: row[1] };
-      }),
-      actions: [todayWorkflowAction("workflow-continue-next-step", "\u7EE7\u7EED\u4E0B\u4E00\u6B65")]
-    };
     if (step === 7 && (state4 == null ? void 0 : state4.complete)) {
       var files = ((_c = payload == null ? void 0 : payload.latest_report) == null ? void 0 : _c.files) || {};
       var reportRows = Object.keys(files).map(function reportRecap(type) {
@@ -25062,11 +25060,38 @@ ${codeFrame}` : message);
   }
   function renderCurrentWorkflowTask(step, payload) {
     var taskModel = buildTodayWorkflowTask(step, payload, PetrolWorkflow.derive(payload));
-    if (step > 1) {
-      taskModel.backAction = todayWorkflowAction("workflow-return-previous-step", "\u8FD4\u56DE\u4E0A\u4E00\u6B65", "secondary-button workflow-back-button");
-    }
     PetrolTodayWorkflowTask.render(taskModel);
     if (step === 2) renderWorkflowOrderContext(payload);
+  }
+  async function navigateWorkflowStep(value, triggerButton) {
+    var _a, _b;
+    const target = Number(value);
+    if (!Number.isInteger(target) || target < 1 || target > 7 || todayState.handoverClosing) return false;
+    if (target > 1 && !((_a = todayState.latestBusinessDayPayload) == null ? void 0 : _a.summary)) return false;
+    const viewed = (_b = todayState.viewedWorkflowStep) != null ? _b : PetrolWorkflow.derive(todayState.latestBusinessDayPayload).currentStep;
+    if (target === viewed && (todayState.shiftDetailOpen ? target === 5 : target !== 5)) return true;
+    const release = beginTodayWorkflowAction(triggerButton);
+    if (!release) return false;
+    const scope = currentTodayHandoverScopeKey();
+    todayState.workflowNavigating = true;
+    try {
+      if (!guardDailyPrices() || !guardDailyReturns()) return false;
+      if (todayState.shiftDetailOpen && !await PetrolAppBridge.closeTodayHandover()) return false;
+      if (scope !== currentTodayHandoverScopeKey()) return false;
+      todayState.viewedWorkflowStep = target;
+      todayState.reportEntryScope = scope;
+      todayState.shiftDetailOpen = false;
+      renderTodayWorkspace(todayState.latestBusinessDayPayload);
+      if (target === 5 && await PetrolAppBridge.openTodayPriceDetail() === false) return false;
+      requestAnimationFrame(() => {
+        var _a2;
+        return (_a2 = el(target === 5 ? "workflow-shift-detail" : "workflow-current-task")) == null ? void 0 : _a2.scrollIntoView({ block: "start", behavior: "smooth" });
+      });
+      return true;
+    } finally {
+      todayState.workflowNavigating = false;
+      release();
+    }
   }
   function returnToPreviousWorkflowStep() {
     var _a;
@@ -25096,7 +25121,8 @@ ${codeFrame}` : message);
         skipped,
         complete,
         current,
-        viewing: stepNumber === viewedStep,
+        viewing: stepNumber === (viewedStep != null ? viewedStep : state4.currentStep),
+        available: stepNumber === 1 || state4.currentStep > 1 || state4.complete,
         status: skipped ? "\u5DF2\u8DF3\u8FC7" : complete ? "\u5DF2\u5B8C\u6210" : current ? "\u5F53\u524D\u6B65\u9AA4" : "\u7B49\u5F85"
       };
     });
@@ -25967,6 +25993,13 @@ ${codeFrame}` : message);
     });
     registerAction("#workflow-return-previous-step", async (event) => {
       if (event.currentTarget) returnToPreviousWorkflowStep();
+    });
+    registerAction("[data-workflow-jump]", async (event) => {
+      try {
+        await navigateWorkflowStep(event.currentTarget.dataset.workflowJump, event.currentTarget);
+      } catch (error) {
+        toastError("\u6B65\u9AA4\u5207\u6362\u5931\u8D25\uFF1A", error);
+      }
     });
     registerAction("#workflow-continue-next-step", async (event) => {
       if (event.currentTarget) await advanceWorkflowView(event.currentTarget);
@@ -52551,7 +52584,7 @@ ${codeFrame}` : message);
           <p v-if="datePermissions?.can_modify === false" class="dashboard-status-text warning" role="status">\u8BE5\u4E1A\u52A1\u65E5\u53EA\u8BFB\u3002\u53EF\u4FEE\u6539\u8303\u56F4\uFF1A{{ datePermissions.allowed_from }} \u81F3 {{ datePermissions.allowed_to }}\uFF1B\u4ECD\u53EF\u67E5\u8BE2\u3001\u4E0B\u8F7D\u548C\u6309\u5DF2\u4FDD\u5B58\u8D44\u6599\u91CD\u65B0\u751F\u6210\u3002</p>
           <p v-if="today.message" id="upload-result" :class="['dashboard-status-text', today.messageType]" role="status">{{ today.message }}</p>
           <details v-if="!today.shiftDetailOpen && today.latestBusinessDayPayload?.report_readiness?.can_generate === false" class="preview-notice"><summary>{{ today.latestBusinessDayPayload.report_readiness.message }}</summary><ul><li v-for="(item,index) in today.latestBusinessDayPayload.report_readiness.missing_items" :key="index">{{ item.message }}</li></ul><p v-if="!today.latestBusinessDayPayload.report_readiness.financial_inputs_complete">\u8BF7\u8FDB\u5165\u7B2C4\u6B65\uFF0C\u5728\u62A5\u8868\u9EC4\u8272\u683C\u8865\u9F50\u5FC5\u8981\u8D44\u6599\u5E76\u4FDD\u5B58\u786E\u8BA4\uFF1B\u7F3A\u9879\u63D0\u793A\u53EF\u76F4\u63A5\u5B9A\u4F4D\u3002</p></details>
-          <ol id="workflow-steps" class="workflow-steps" aria-label="\u4ECA\u65E5\u5DE5\u4F5C\u8FDB\u5EA6" :hidden="!today.workflowVisible || today.shiftDetailOpen"><WorkflowProgress /></ol>
+          <ol id="workflow-steps" class="workflow-steps" aria-label="\u4ECA\u65E5\u5DE5\u4F5C\u8FDB\u5EA6"><WorkflowProgress /></ol>
           <section id="workflow-current-task" class="workflow-current-task" :hidden="!today.workflowVisible || today.shiftDetailOpen"><WorkflowTask /></section>
           <aside id="workflow-context" class="workflow-context" aria-label="\u5DF2\u5B8C\u6210\u6B65\u9AA4\u6458\u8981" :hidden="!today.workflowVisible || today.workflowStep !== 2"><h2>\u5DF2\u5BFC\u5165\u7684\u8BA2\u5355\u6587\u4EF6</h2><p>{{ today.orderFilename }}</p></aside>
           <section id="today-dashboard-entry" class="today-dashboard-entry" :hidden="!today.dashboardEntryVisible">

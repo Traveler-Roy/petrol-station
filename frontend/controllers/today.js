@@ -235,15 +235,6 @@ export function buildTodayWorkflowTask(step, payload, state) {
     };
   }
 
-  if (step === 6 && completed) return {
-    title: "班报核对已确认",
-    description: "确认状态来自服务端；可以继续查看报表生成步骤。",
-    status: "第 6 步已完成",
-    recap: [["班报状态", "已确认"], ["业务日", payload?.business_date || "—"]]
-      .map(function toRecap(row) { return { label: row[0], value: row[1] }; }),
-    actions: [todayWorkflowAction("workflow-continue-next-step", "继续下一步")],
-  };
-
   if (step === 7 && state?.complete) {
     var files = payload?.latest_report?.files || {};
     var reportRows = Object.keys(files).map(function reportRecap(type) {
@@ -321,11 +312,36 @@ export function buildTodayWorkflowTask(step, payload, state) {
 
 export function renderCurrentWorkflowTask(step, payload) {
   var taskModel = buildTodayWorkflowTask(step, payload, PetrolWorkflow.derive(payload));
-  if (step > 1) {
-    taskModel.backAction = todayWorkflowAction("workflow-return-previous-step", "返回上一步", "secondary-button workflow-back-button");
-  }
   PetrolTodayWorkflowTask.render(taskModel);
   if (step === 2) renderWorkflowOrderContext(payload);
+}
+
+export async function navigateWorkflowStep(value, triggerButton) {
+  const target = Number(value);
+  if (!Number.isInteger(target) || target < 1 || target > 7 || todayState.handoverClosing) return false;
+  if (target > 1 && !todayState.latestBusinessDayPayload?.summary) return false;
+  const viewed = todayState.viewedWorkflowStep ?? PetrolWorkflow.derive(todayState.latestBusinessDayPayload).currentStep;
+  if (target === viewed && (todayState.shiftDetailOpen ? target === 5 : target !== 5)) return true;
+  const release = beginTodayWorkflowAction(triggerButton);
+  if (!release) return false;
+  const scope = currentTodayHandoverScopeKey();
+  todayState.workflowNavigating = true;
+  try {
+    if (!guardDailyPrices() || !guardDailyReturns()) return false;
+    if (todayState.shiftDetailOpen && !(await PetrolAppBridge.closeTodayHandover())) return false;
+    if (scope !== currentTodayHandoverScopeKey()) return false;
+    todayState.viewedWorkflowStep = target;
+    // Explicit step selection owns opening the report; suppress the first-arrival callback.
+    todayState.reportEntryScope = scope;
+    todayState.shiftDetailOpen = false;
+    renderTodayWorkspace(todayState.latestBusinessDayPayload);
+    if (target === 5 && (await PetrolAppBridge.openTodayPriceDetail()) === false) return false;
+    requestAnimationFrame(() => el(target === 5 ? 'workflow-shift-detail' : 'workflow-current-task')?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+    return true;
+  } finally {
+    todayState.workflowNavigating = false;
+    release();
+  }
 }
 
 export function returnToPreviousWorkflowStep() {
@@ -353,7 +369,8 @@ export function renderWorkflowProgress(state, viewedStep) {
       skipped: skipped,
       complete: complete,
       current: current,
-      viewing: stepNumber === viewedStep,
+      viewing: stepNumber === (viewedStep ?? state.currentStep),
+      available: stepNumber === 1 || state.currentStep > 1 || state.complete,
       status: skipped ? "已跳过" : (complete ? "已完成" : (current ? "当前步骤" : "等待")),
     };
   });

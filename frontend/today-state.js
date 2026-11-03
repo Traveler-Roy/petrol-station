@@ -12,3 +12,4 @@ todayState.shiftConfirmedBy = {};
 
 todayState.viewedWorkflowStep = null;
 todayState.handoverClosing = false;
+todayState.workflowNavigating = false;
