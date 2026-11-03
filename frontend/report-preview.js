@@ -94,16 +94,8 @@ export const PreviewWorkbench = {
             <p>班报核对确认：确认原综合班报与订单差异已逐项核对；这与上方表内收款资料确认分别记录，不代表财务签字。</p>
             <button type="button" :disabled="busy || readOnly" @click="confirmReportReview">保存草稿并确认班报核对结果</button>
           </section>
-          <p v-if="payload" class="preview-notice preview-edit-status" role="status">
-            <span :style="{visibility: !hasUnsaved && !factPreviewBusy ? 'visible' : 'hidden'}">表内修改保存后生效。</span>
-            <span :style="{visibility: hasUnsaved && !factPreviewBusy ? 'visible' : 'hidden'}">有未保存修改；生成前会先保存并重新校验。</span>
-            <span :style="{visibility: factPreviewBusy ? 'visible' : 'hidden'}">正在更新计算结果，可继续填写…</span>
-          </p>
           <p v-if="factPreviewError" role="alert">计算结果暂未更新：{{ factPreviewError }} <button type="button" @click="scheduleFactPreview">重试计算</button></p>
           <div v-if="activeReportModel?.meta?.price_detail_stale" class="preview-notice" role="alert"><strong>人工快报明细需复核</strong>：订单、分类、密度或历史依据变化；已保留人工值，请核对后重新保存。</div>
-          <details v-if="reportWarnings.length" class="preview-help-details"><summary>报表口径与核对提醒（{{ reportWarnings.length }}）</summary><p v-for="(warning, i) in reportWarnings" :key="i">{{ warning }}</p></details>
-          <details v-if="reportNotes.length" class="preview-help-details"><summary>报表备注与修订说明（{{ reportNotes.length }}）</summary><p v-for="(note, i) in reportNotes" :key="i">{{ note }}</p></details>
-          <div v-if="notice && !todayMode" class="preview-notice" role="status">⚠ {{ notice }}</div>
           <div v-if="error && activeReportModel" class="preview-notice" role="alert">⚠ {{ error }}</div>
           <div v-if="loading" class="report-preview-loading"><strong>正在生成所见即所得预览…</strong><span>数据不会离开本机</span></div>
           <div v-else-if="error && !activeReportModel" class="preview-error"><strong>暂时无法显示预览</strong><span>{{ error }}</span><button type="button" @click="loadPreview()">重新读取</button></div>

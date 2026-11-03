@@ -215,7 +215,7 @@ def write_model_block(workbook, sheet_name, report_title, model, metadata):
     rows = list(model.get('rows') or []) + ([model['total_row']] if model.get('total_row') else [])
     style_table(ws, 3, 3 + len(rows), 1, len(model['headers']))
     formats = {'money': MONEY_FORMAT, 'volume': '0.############', 'price': '0.############',
-               'tons': '0.0000', 'count': COUNT_FORMAT, 'text': TEXT_FORMAT}
+               'tons': '0.00', 'count': COUNT_FORMAT, 'text': TEXT_FORMAT}
     for row_index, descriptors in enumerate(rows, 4):
         for column, descriptor in enumerate(descriptors, 1):
             output = ws.cell(row_index, column, descriptor_value(descriptor))

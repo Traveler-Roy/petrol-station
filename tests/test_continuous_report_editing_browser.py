@@ -45,6 +45,16 @@ window.workbench=createApp(PreviewWorkbench).mount('#report-preview-app');window
             route.fulfill(status=response.status_code,body=response.content,headers=dict(response.headers))
         page.route('**/*',route_request);page.goto('http://127.0.0.1:18987/')
         page.wait_for_function('window.workbench?.financialEditor?.baseline')
+        # The worksheet remains available when financial facts/cash are missing;
+        # informational reminder lists and the duplicate save-status strip stay hidden.
+        page.wait_for_function('!window.workbench.loading')
+        assert page.evaluate('window.workbench.reportNotes.length') > 0
+        playwright.expect(page.locator('.preview-edit-status, .preview-help-details')).to_have_count(0)
+        playwright.expect(page.locator('#report-preview-app')).not_to_contain_text('交班表现金尚未录入')
+        page.get_by_role('tab',name='销售日报',exact=True).click()
+        playwright.expect(page.locator('[data-sheet="销售快报"] [data-address="C3"]')).to_have_text('0.01')
+        page.get_by_role('button',name='快报明细',exact=True).click()
+        playwright.expect(page.locator('[data-sheet="快报明细"] [data-address="D3"]')).to_have_text('0.01')
         def next_request():
             for _ in range(100):
                 if held:break

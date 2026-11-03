@@ -49169,16 +49169,8 @@ ${codeFrame}` : message);
             <p>\u73ED\u62A5\u6838\u5BF9\u786E\u8BA4\uFF1A\u786E\u8BA4\u539F\u7EFC\u5408\u73ED\u62A5\u4E0E\u8BA2\u5355\u5DEE\u5F02\u5DF2\u9010\u9879\u6838\u5BF9\uFF1B\u8FD9\u4E0E\u4E0A\u65B9\u8868\u5185\u6536\u6B3E\u8D44\u6599\u786E\u8BA4\u5206\u522B\u8BB0\u5F55\uFF0C\u4E0D\u4EE3\u8868\u8D22\u52A1\u7B7E\u5B57\u3002</p>
             <button type="button" :disabled="busy || readOnly" @click="confirmReportReview">\u4FDD\u5B58\u8349\u7A3F\u5E76\u786E\u8BA4\u73ED\u62A5\u6838\u5BF9\u7ED3\u679C</button>
           </section>
-          <p v-if="payload" class="preview-notice preview-edit-status" role="status">
-            <span :style="{visibility: !hasUnsaved && !factPreviewBusy ? 'visible' : 'hidden'}">\u8868\u5185\u4FEE\u6539\u4FDD\u5B58\u540E\u751F\u6548\u3002</span>
-            <span :style="{visibility: hasUnsaved && !factPreviewBusy ? 'visible' : 'hidden'}">\u6709\u672A\u4FDD\u5B58\u4FEE\u6539\uFF1B\u751F\u6210\u524D\u4F1A\u5148\u4FDD\u5B58\u5E76\u91CD\u65B0\u6821\u9A8C\u3002</span>
-            <span :style="{visibility: factPreviewBusy ? 'visible' : 'hidden'}">\u6B63\u5728\u66F4\u65B0\u8BA1\u7B97\u7ED3\u679C\uFF0C\u53EF\u7EE7\u7EED\u586B\u5199\u2026</span>
-          </p>
           <p v-if="factPreviewError" role="alert">\u8BA1\u7B97\u7ED3\u679C\u6682\u672A\u66F4\u65B0\uFF1A{{ factPreviewError }} <button type="button" @click="scheduleFactPreview">\u91CD\u8BD5\u8BA1\u7B97</button></p>
           <div v-if="activeReportModel?.meta?.price_detail_stale" class="preview-notice" role="alert"><strong>\u4EBA\u5DE5\u5FEB\u62A5\u660E\u7EC6\u9700\u590D\u6838</strong>\uFF1A\u8BA2\u5355\u3001\u5206\u7C7B\u3001\u5BC6\u5EA6\u6216\u5386\u53F2\u4F9D\u636E\u53D8\u5316\uFF1B\u5DF2\u4FDD\u7559\u4EBA\u5DE5\u503C\uFF0C\u8BF7\u6838\u5BF9\u540E\u91CD\u65B0\u4FDD\u5B58\u3002</div>
-          <details v-if="reportWarnings.length" class="preview-help-details"><summary>\u62A5\u8868\u53E3\u5F84\u4E0E\u6838\u5BF9\u63D0\u9192\uFF08{{ reportWarnings.length }}\uFF09</summary><p v-for="(warning, i) in reportWarnings" :key="i">{{ warning }}</p></details>
-          <details v-if="reportNotes.length" class="preview-help-details"><summary>\u62A5\u8868\u5907\u6CE8\u4E0E\u4FEE\u8BA2\u8BF4\u660E\uFF08{{ reportNotes.length }}\uFF09</summary><p v-for="(note, i) in reportNotes" :key="i">{{ note }}</p></details>
-          <div v-if="notice && !todayMode" class="preview-notice" role="status">\u26A0 {{ notice }}</div>
           <div v-if="error && activeReportModel" class="preview-notice" role="alert">\u26A0 {{ error }}</div>
           <div v-if="loading" class="report-preview-loading"><strong>\u6B63\u5728\u751F\u6210\u6240\u89C1\u5373\u6240\u5F97\u9884\u89C8\u2026</strong><span>\u6570\u636E\u4E0D\u4F1A\u79BB\u5F00\u672C\u673A</span></div>
           <div v-else-if="error && !activeReportModel" class="preview-error"><strong>\u6682\u65F6\u65E0\u6CD5\u663E\u793A\u9884\u89C8</strong><span>{{ error }}</span><button type="button" @click="loadPreview()">\u91CD\u65B0\u8BFB\u53D6</button></div>

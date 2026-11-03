@@ -35,7 +35,7 @@ def finish_subtotals(ws):
         if not d.get('subtotal') or not d.get('partial') or address.startswith('@'):continue
         if d.get('value') is None:ws[address]=d['display_note'];ws[address].data_type='s'
         else:
-            places={'money':2,'tons':4,'count':0}.get(d.get('format'),max(0,-numeric(d['value']).normalize().as_tuple().exponent))
+            places={'money':2,'tons':2,'count':0}.get(d.get('format'),max(0,-numeric(d['value']).normalize().as_tuple().exponent))
             ws[address].number_format=('0'+('.'+'0'*places if places else ''))+'" *"'
         ws._report_screen_heights=getattr(ws,'_report_screen_heights',{})
         ws._report_screen_heights[ws[address].row]=max(36,ws._report_screen_heights.get(ws[address].row,0))
@@ -66,7 +66,7 @@ def install_sheet_consistency(documents, shift_input, workbook):
             if f'{col}{r}' in detail._report_cells:detail._report_cells[f'{col}{r}']['change_label']=f'{oil} · {tier.get("unit_price") or "未填价"} · {label}'
         formula(detail,f'C{r}',[f'{handover.title}!D{tier_rows[index]}'] if index in tier_rows else [],f'{oil} · 本档净销量')
         formula(detail,f'D{r}',[f'C{r}',f'@density:{oil}'],f'{oil} · 本档吨数')
-        detail._report_cells[f'D{r}']['source']=f'本档销量×当日密度 {density.get(oil,"未填")}÷1000（保留4位）'
+        detail._report_cells[f'D{r}']['source']=f'本档销量×当日密度 {density.get(oil,"未填")}÷1000'
         formula(detail,f'F{r}',[f'C{r}',f'E{r}'],f'{oil} · 本档销量增减','subtract')
     for col,label in (('C','销量'),('E','前日销量'),('F','销量增减')):
         formula(detail,f'{col}{detail_end}',[f'{col}{r}' for r in range(3,detail_end)],f'快报明细 · {label}合计',subtotal=True)
@@ -105,7 +105,7 @@ def install_sheet_consistency(documents, shift_input, workbook):
     for col,src in (('D','C'),('G','F'),('H','G')):
         formula(detail,f'{col}{detail_end}',[f'销售快报!{src}{end}'],f'快报明细 · {"吨数" if col=="D" else "车流量" if col=="G" else "累计吨数"}合计','copy')
     for address,d in detail._report_cells.items():
-        if address.startswith('H'):d['format']='tons';detail[address].number_format='0.0000';formula(detail,address,[f'销售快报!G{end}'],'累计吨数','copy')
+        if address.startswith('H'):d['format']='tons';detail[address].number_format='0.00';formula(detail,address,[f'销售快报!G{end}'],'累计吨数','copy')
     headers=documents['payment_detail'][1]['customer_block']['headers']
     formula(payment,'B4',[f'销售快报!B{end}'],'油品销售 · 销售数量','copy')
     channel_cols=[get_column_letter(i+1) for i,identifier in enumerate(documents['payment_detail'][1]['customer_block']['channel_ids']) if identifier]

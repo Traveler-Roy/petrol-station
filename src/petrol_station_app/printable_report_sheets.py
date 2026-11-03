@@ -30,7 +30,8 @@ def put(ws, coordinate, descriptor):
         out.value={'detail':'明细','summary':'汇总','price_discount':'价差优惠','consumption_redemption':'消费抵扣','other_confirmed':'其他已核对优惠'}.get(out.value,out.value)
     if isinstance(out.value, str):
         out.data_type = 's'
-    out.number_format = {'money': '0.00', 'price': '0.############', 'volume': '0.############', 'tons': '0.0000', 'count': '0'}.get(descriptor.get('format'), 'General')
+    sales_volume = descriptor.get('format') == 'volume' and ws.title in ('销售快报', '快报明细')
+    out.number_format = '0.00' if sales_volume else {'money': '0.00', 'price': '0.############', 'volume': '0.############', 'tons': '0.00', 'count': '0'}.get(descriptor.get('format'), 'General')
     out.comment = Comment(f"{descriptor.get('source', '')}；{descriptor.get('status', '')}；{descriptor.get('display_note', '')}", '来源')
     ws._report_cells[coordinate] = descriptor
 
@@ -329,7 +330,8 @@ def serialize(ws):
             display='' if value is None else str(value)
             if isinstance(c.value,(int,float,Decimal)):
                 fmt=descriptor.get('format')
-                places={'money':2,'tons':4,'count':0}.get(fmt)
+                places={'money':2,'tons':2,'count':0}.get(fmt)
+                if fmt == 'volume' and ws.title in ('销售快报', '快报明细'):places=2
                 if places is not None:
                     with localcontext() as context:
                         context.prec=50
