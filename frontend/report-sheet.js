@@ -1,13 +1,14 @@
 import { nextTick } from 'vue';
+import { reportCellStyle } from './report-sheet-style.js';
 import { decimalDifference } from './report-number.js';
 import { numericCell, validNumericDraft, numericValue, cellEditValue } from './report-cell-input.js';
 
 // A table cell owns only its transient input buffer. Committed edits go directly
 // into FinancialFactEditor's one document; there is no second form/draft store.
 export const ReportSheet = {
-  emits:['locate-input','edit-state','structure-change'],
+  emits:['locate-input','edit-state','structure-change','interaction-state'],
   props: { sheets:Array, sheetTabs:Boolean, editor:Object, applyLegacy:Function, resolveLegacyKey:Function, legacyRowAction:Function, legacyChanges:Array, readOnly:Boolean, busy:Boolean, calculating:Boolean },
-  data:()=>({activeSheet:'',pendingRow:null,editing:null,error:'',reviewOpen:false,selectedAddress:null,flashed:[],previousValues:null,previousScope:null,flashTimer:null}),
+  data:()=>({activeSheet:'',pendingRow:null,editing:null,error:'',reviewOpen:false,selectedAddress:null,flashed:[],previousValues:null,previousScope:null,flashTimer:null,scrolling:false,pointerActive:false,scrollTimer:null}),
   computed:{
     savedDocument(){return this.editor?.baseline?JSON.parse(this.editor.baseline):null;},
     draftDirty(){return Boolean(this.editing && !this.sameValue(this.editing.cell,this.editing.value,this.editing.cell.descriptor.value));},
@@ -31,9 +32,26 @@ export const ReportSheet = {
   },
   watch:{sheets:{flush:'post',handler(){this.revealAddedRow();this.flashUpdated();}},
     editing:{flush:'sync',handler(value){this.$emit('edit-state',Boolean(value));}}},
-  mounted(){this.flashUpdated();},
-  beforeUnmount(){clearTimeout(this.flashTimer);},
+  mounted(){this.flashUpdated();window.addEventListener('pointerup',this.endScrollPointer,true);window.addEventListener('pointercancel',this.endScrollPointer,true);window.addEventListener('blur',this.endScrollPointer);},
+  beforeUnmount(){clearTimeout(this.flashTimer);clearTimeout(this.scrollTimer);window.removeEventListener('pointerup',this.endScrollPointer,true);window.removeEventListener('pointercancel',this.endScrollPointer,true);window.removeEventListener('blur',this.endScrollPointer);},
   methods:{
+    cellStyle:reportCellStyle,
+    beginScrollPointer(event){
+      if(event.target!==event.currentTarget)return;
+      const box=event.currentTarget.getBoundingClientRect();
+      if(event.clientX<box.right-18&&event.clientY<box.bottom-18)return;
+      this.pointerActive=true;this.reportScroll();
+    },
+    reportWheel(event){if(event.deltaX||event.shiftKey)this.reportScroll();},
+    reportScroll(){
+      if(!this.scrolling){this.scrolling=true;this.$emit('interaction-state',true);}
+      clearTimeout(this.scrollTimer);
+      this.scrollTimer=setTimeout(()=>{
+        if(this.pointerActive)return;
+        this.scrolling=false;this.$emit('interaction-state',false);
+      },140);
+    },
+    endScrollPointer(){if(this.pointerActive){this.pointerActive=false;this.reportScroll();}},
     reviewCells(sheet){return sheet.rows.flatMap(row=>row.cells);},
     derived(cell){return Boolean(cell.descriptor?.calculation&&(!cell.descriptor.fact_target||cell.descriptor.automatic_default||cell.descriptor.automatic_alignment)&&!this.sameValue(cell,cell.descriptor.value,cell.descriptor.calculated_origin));},
     flashUpdated(){
@@ -82,7 +100,7 @@ export const ReportSheet = {
     },
     tableStyle(sheet,section){
       const width=44+sheet.widths.slice(0,section.columns).reduce((sum,value)=>sum+value*7+5,0);
-      return {width:sheet.name==='销售快报'?`max(100%, ${width}px)`:`${width}px`};
+      return 'width:'+(sheet.name==='销售快报'?`max(100%, ${width}px)`:`${width}px`);
     },
     rowHeight(sheet,row){return row.height*(sheet.name==='销售快报'?1.55:1.33)+'px';},
     factRow(document,target,currentRow){
@@ -254,11 +272,11 @@ export const ReportSheet = {
     <article v-for="sheet in sheets" v-show="!sheetTabs||(sheets.some(s=>s.name===activeSheet)?activeSheet:sheets[0]?.name)===sheet.name" :key="sheet.name" class="report-paper" :class="{'report-paper--sales':sheet.name==='销售快报'}" :data-sheet="sheet.name">
       <div v-for="section in screenSections(sheet)" :key="section.key" class="report-paper-section" :data-section="section.key">
         <h3 v-if="section.label" class="report-section-heading">{{section.label}}</h3>
-        <div class="report-paper-scroll"><table class="report-paper-table" :aria-label="section.label||sheet.name" :style="tableStyle(sheet,section)">
-        <colgroup><col class="sheet-row-controls"/><col v-for="(width,index) in sheet.widths.slice(0,section.columns)" :key="index" :style="{width:(width*7+5)+'px',minWidth:(width*7+5)+'px'}"/></colgroup>
-        <tbody><tr v-for="row in sectionRows(sheet,section)" :key="row.number" :style="{height:rowHeight(sheet,row)}">
+        <div class="report-paper-scroll" @pointerdown.capture="beginScrollPointer" @scroll.passive="reportScroll" @wheel.passive="reportWheel"><table class="report-paper-table" :aria-label="section.label||sheet.name" :style="tableStyle(sheet,section)">
+        <colgroup><col class="sheet-row-controls"/><col v-for="(width,index) in sheet.widths.slice(0,section.columns)" :key="index" :style="'width:'+(width*7+5)+'px;min-width:'+(width*7+5)+'px'"/></colgroup>
+        <tbody><tr v-for="row in sectionRows(sheet,section)" :key="row.number" :style="'height:'+rowHeight(sheet,row)">
           <th class="sheet-row-controls"><template v-if="row.action"><button :disabled="readOnly||busy||calculating" type="button" :aria-label="'新增'+row.action.label" @click="changeRow(row.action)">＋</button><button v-if="row.action.index>=0" :disabled="readOnly||busy||calculating||row.action.remove_disabled" :title="row.action.remove_disabled?'含回罐的原价档；请先在今日工作调整回罐':''" type="button" :aria-label="'删除第'+(row.action.index+1)+'行'+row.action.label" @click="changeRow(row.action,true)">−</button></template></th>
-          <td v-for="cell in sectionCells(row,section)" :key="cell.address" :rowspan="cell.rowspan" :colspan="cell.colspan" :style="cell.style"
+          <td v-for="cell in sectionCells(row,section)" :key="cell.address" :rowspan="cell.rowspan" :colspan="cell.colspan" :style="cellStyle(cell.style)"
             :class="{'sheet-editable':cell.descriptor.fact_target&&!readOnly,'sheet-note':cell.descriptor.multiline,'sheet-modified':marked(cell,sheet.name),'sheet-derived':derived(cell),'sheet-calculation-flash':flashed.includes(sheet.name+':'+cell.address),'sheet-unbalanced':row.balance?.status==='mismatch'&&cell.address==='D'+row.number,'sheet-editing':editing?.sheet===sheet.name&&editing?.cell.address===cell.address}"
             :data-address="cell.address" :data-cell-target="cell.descriptor.fact_target?JSON.stringify(cell.descriptor.fact_target):null"
             :tabindex="cell.descriptor.fact_target||derived(cell)||cell.descriptor.partial?0:null" :title="(derived(cell)?'计算联动；初始 '+reviewValue(cell.descriptor.calculated_origin)+' → 当前 '+reviewValue(cell.descriptor.value)+'；点击查看变化；':markerDescription(cell,sheet.name))+(cell.descriptor.source||'')+(cell.descriptor.placeholder?'；'+cell.descriptor.placeholder:'')+(cell.descriptor.display_note?'；'+cell.descriptor.display_note:'')+(cell.descriptor.fact_target?'；点击原格修改':'；只读')"

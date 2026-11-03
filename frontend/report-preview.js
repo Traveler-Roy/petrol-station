@@ -1,7 +1,7 @@
 import { dateReadOnly, effectivePermissions } from './history-protection.js';
 import { PetrolAppBridge } from "./app-context.js";
 import { PetrolStationAPI } from "./api.js";
-import { computed, nextTick, ref, watch, onBeforeUnmount } from "vue";
+import { computed, nextTick, ref, watch, onBeforeUnmount, toRaw } from "vue";
 import { TabulatorFull as Tabulator } from "tabulator-tables";
 import { ReportSheet } from './report-sheet.js';
 import { FinancialFactEditor } from './financial-fact-editor.js';
@@ -108,7 +108,7 @@ export const PreviewWorkbench = {
           <div v-if="loading" class="report-preview-loading"><strong>正在生成所见即所得预览…</strong><span>数据不会离开本机</span></div>
           <div v-else-if="error && !activeReportModel" class="preview-error"><strong>暂时无法显示预览</strong><span>{{ error }}</span><button type="button" @click="loadPreview()">重新读取</button></div>
           <div v-else-if="!activeReportModel" class="preview-error"><strong>请选择已有订单的业务日</strong><span>导入订单后即可预览。</span></div>
-          <ReportSheet @locate-input="locateSheetInput" @edit-state="settleFactPreview" @structure-change="refreshSheetStructure" v-else-if="payload?.printable_sheets" ref="reportSheet" :sheets="payload.printable_sheets[activeReport]" :sheet-tabs="activeReport==='sales'" :editor="financialEditor" :apply-legacy="applySheetLegacy" :resolve-legacy-key="sheetLegacyKey" :legacy-row-action="changeSheetTankRow" :legacy-changes="changes" :read-only="readOnly" :calculating="factPreviewBusy" :busy="busy || factPreviewStructurePending || formalActionPending || financialEditor?.actionBusy" />
+          <ReportSheet @locate-input="locateSheetInput" @edit-state="settleFactPreview" @interaction-state="settleFactPreview" @structure-change="refreshSheetStructure" v-else-if="payload?.printable_sheets" ref="reportSheet" :sheets="payload.printable_sheets[activeReport]" :sheet-tabs="activeReport==='sales'" :editor="financialEditor" :apply-legacy="applySheetLegacy" :resolve-legacy-key="sheetLegacyKey" :legacy-row-action="changeSheetTankRow" :legacy-changes="changes" :read-only="readOnly" :calculating="factPreviewBusy" :busy="busy || factPreviewStructurePending || formalActionPending || financialEditor?.actionBusy" />
           <template v-else>
             <section v-if="activeSection === 'summary'" class="preview-summary-cards" aria-label="报表摘要">
               <article v-for="card in activeReportModel.summary_cards" :key="card.label"><span>{{ card.label }}</span><strong>{{ display(card.value, card.format) }}</strong></article>
@@ -615,7 +615,7 @@ export const PreviewWorkbench = {
       if (editing) return;
       await nextTick();
       const result = pendingFactPreview;
-      if (!result || reportSheet.value?.editing) return;
+      if (!result || reportSheet.value?.editing || reportSheet.value?.scrolling || reportSheet.value?.pointerActive) return;
       const { sequence, scope, document, next } = result;
       pendingFactPreview = null;
       if (sequence !== factPreviewSequence || !isCurrentSaveContext(scope) ||
@@ -1612,9 +1612,9 @@ export const PreviewWorkbench = {
     const canUndo = computed(() => undoFrames.value.length>0 || Boolean(reportSheet.value?.draftDirty) || Boolean(financialEditor.value?.entry));
     const canRedo = computed(() => redoFrames.value.length>0);
     function captureUndoFrame() {
-      return JSON.parse(JSON.stringify({payload:payload.value, changes:changes.value, forms:JSON.parse(formSnapshot()),
-        nonOil:nonOilAmounts.value, priceReason:priceDetailReason.value, pricePerson:priceDetailRecordedBy.value,
-        signatures:signatureValues.value,facts:financialEditor.value?.document, factReason:financialEditor.value?.reason}));
+      return JSON.parse(JSON.stringify({payload:toRaw(payload.value), changes:toRaw(changes.value), forms:JSON.parse(formSnapshot()),
+        nonOil:toRaw(nonOilAmounts.value), priceReason:priceDetailReason.value, pricePerson:priceDetailRecordedBy.value,
+        signatures:toRaw(signatureValues.value),facts:toRaw(financialEditor.value?.document), factReason:financialEditor.value?.reason}));
     }
     watch(() => JSON.stringify({changes:changes.value, forms:formSnapshot(), nonOil:nonOilAmounts.value,
       priceReason:priceDetailReason.value, pricePerson:priceDetailRecordedBy.value,

@@ -281,10 +281,10 @@
         "bind,cloak,else-if,else,for,html,if,model,on,once,pre,show,slot,text,memo"
       );
       cacheStringFunction = (fn) => {
-        const cache = /* @__PURE__ */ Object.create(null);
+        const cache2 = /* @__PURE__ */ Object.create(null);
         return ((str) => {
-          const hit = cache[str];
-          return hit || (cache[str] = fn(str));
+          const hit = cache2[str];
+          return hit || (cache2[str] = fn(str));
         });
       };
       camelizeRE = /-\w/g;
@@ -4371,9 +4371,9 @@ If this is a native custom element, make sure to exclude it from component resol
   function resolve(registry, name) {
     return registry && (registry[name] || registry[camelize(name)] || registry[capitalize(camelize(name))]);
   }
-  function renderList(source, renderItem, cache, index) {
+  function renderList(source, renderItem, cache2, index) {
     let ret;
-    const cached = cache && cache[index];
+    const cached = cache2 && cache2[index];
     const sourceIsArray = isArray(source);
     if (sourceIsArray || isString(source)) {
       const sourceIsReactiveArray = sourceIsArray && isReactive(source);
@@ -4418,8 +4418,8 @@ If this is a native custom element, make sure to exclude it from component resol
     } else {
       ret = [];
     }
-    if (cache) {
-      cache[index] = ret;
+    if (cache2) {
+      cache2[index] = ret;
     }
     return ret;
   }
@@ -4673,12 +4673,12 @@ If this is a native custom element, make sure to exclude it from component resol
     return [awaitable, () => setCurrentInstance(ctx)];
   }
   function createDuplicateChecker() {
-    const cache = /* @__PURE__ */ Object.create(null);
+    const cache2 = /* @__PURE__ */ Object.create(null);
     return (type, key) => {
-      if (cache[key]) {
-        warn$1(`${type} property "${key}" is already defined in ${cache[key]}.`);
+      if (cache2[key]) {
+        warn$1(`${type} property "${key}" is already defined in ${cache2[key]}.`);
       } else {
-        cache[key] = type;
+        cache2[key] = type;
       }
     };
   }
@@ -4954,10 +4954,10 @@ If this is a native custom element, make sure to exclude it from component resol
     const { mixins, extends: extendsOptions } = base;
     const {
       mixins: globalMixins,
-      optionsCache: cache,
+      optionsCache: cache2,
       config: { optionMergeStrategies }
     } = instance.appContext;
-    const cached = cache.get(base);
+    const cached = cache2.get(base);
     let resolved;
     if (cached) {
       resolved = cached;
@@ -4975,7 +4975,7 @@ If this is a native custom element, make sure to exclude it from component resol
       mergeOptions(resolved, base, optionMergeStrategies);
     }
     if (isObject(base)) {
-      cache.set(base, resolved);
+      cache2.set(base, resolved);
     }
     return resolved;
   }
@@ -5498,8 +5498,8 @@ If you want to remount the same app, move your app creation logic into a factory
     return value;
   }
   function normalizePropsOptions(comp, appContext, asMixin = false) {
-    const cache = asMixin ? mixinPropsCache : appContext.propsCache;
-    const cached = cache.get(comp);
+    const cache2 = asMixin ? mixinPropsCache : appContext.propsCache;
+    const cached = cache2.get(comp);
     if (cached) {
       return cached;
     }
@@ -5526,7 +5526,7 @@ If you want to remount the same app, move your app creation logic into a factory
     }
     if (!raw && !hasExtends) {
       if (isObject(comp)) {
-        cache.set(comp, EMPTY_ARR);
+        cache2.set(comp, EMPTY_ARR);
       }
       return EMPTY_ARR;
     }
@@ -5582,7 +5582,7 @@ If you want to remount the same app, move your app creation logic into a factory
     }
     const res = [normalized, needCastKeys];
     if (isObject(comp)) {
-      cache.set(comp, res);
+      cache2.set(comp, res);
     }
     return res;
   }
@@ -7561,8 +7561,8 @@ For more details, see https://link.vuejs.org/feature-flags.`
     }
   }
   function normalizeEmitsOptions(comp, appContext, asMixin = false) {
-    const cache = asMixin ? mixinEmitsCache : appContext.emitsCache;
-    const cached = cache.get(comp);
+    const cache2 = asMixin ? mixinEmitsCache : appContext.emitsCache;
+    const cached = cache2.get(comp);
     if (cached !== void 0) {
       return cached;
     }
@@ -7589,7 +7589,7 @@ For more details, see https://link.vuejs.org/feature-flags.`
     }
     if (!raw && !hasExtends) {
       if (isObject(comp)) {
-        cache.set(comp, null);
+        cache2.set(comp, null);
       }
       return null;
     }
@@ -7599,7 +7599,7 @@ For more details, see https://link.vuejs.org/feature-flags.`
       extend(normalized, raw);
     }
     if (isObject(comp)) {
-      cache.set(comp, normalized);
+      cache2.set(comp, normalized);
     }
     return normalized;
   }
@@ -9332,15 +9332,15 @@ Component that was made reactive: `,
       window.devtoolsFormatters = [formatter3];
     }
   }
-  function withMemo(memo, render2, cache, index) {
-    const cached = cache[index];
+  function withMemo(memo, render2, cache2, index) {
+    const cached = cache2[index];
     if (cached && isMemoSame(cached, memo)) {
       return cached;
     }
     const ret = render2();
     ret.memo = memo.slice();
     ret.cacheIndex = index;
-    return cache[index] = ret;
+    return cache2[index] = ret;
   }
   function isMemoSame(cached, memo) {
     const prev = cached.memo;
@@ -9958,11 +9958,11 @@ Component that was made reactive: `,
               return children && children.length === 1 ? children[0] : children;
             };
           }
-          const cache = /* @__PURE__ */ new Map();
+          const cache2 = /* @__PURE__ */ new Map();
           const keys = /* @__PURE__ */ new Set();
           let current = null;
           if (true) {
-            instance.__v_cache = cache;
+            instance.__v_cache = cache2;
           }
           const parentSuspense = instance.suspense;
           const {
@@ -10029,7 +10029,7 @@ Component that was made reactive: `,
             _unmount(vnode, instance, parentSuspense, true);
           }
           function pruneCache(filter) {
-            cache.forEach((vnode, key) => {
+            cache2.forEach((vnode, key) => {
               const name = getComponentName(vnode.type);
               if (name && !filter(name)) {
                 pruneCacheEntry(key);
@@ -10037,13 +10037,13 @@ Component that was made reactive: `,
             });
           }
           function pruneCacheEntry(key) {
-            const cached = cache.get(key);
+            const cached = cache2.get(key);
             if (cached && (!current || !isSameVNodeType(cached, current))) {
               unmount(cached);
             } else if (current) {
               resetShapeFlag(current);
             }
-            cache.delete(key);
+            cache2.delete(key);
             keys.delete(key);
           }
           watch2(
@@ -10060,17 +10060,17 @@ Component that was made reactive: `,
             if (pendingCacheKey != null) {
               if (isSuspense(instance.subTree.type)) {
                 queuePostRenderEffect(() => {
-                  cache.set(pendingCacheKey, getInnerChild(instance.subTree));
+                  cache2.set(pendingCacheKey, getInnerChild(instance.subTree));
                 }, instance.subTree.suspense);
               } else {
-                cache.set(pendingCacheKey, getInnerChild(instance.subTree));
+                cache2.set(pendingCacheKey, getInnerChild(instance.subTree));
               }
             }
           };
           onMounted(cacheSubtree);
           onUpdated(cacheSubtree);
           onBeforeUnmount(() => {
-            cache.forEach((cached) => {
+            cache2.forEach((cached) => {
               const { subTree, suspense } = instance;
               const vnode = getInnerChild(subTree);
               if (cached.type === vnode.type && cached.key === vnode.key) {
@@ -10115,7 +10115,7 @@ Component that was made reactive: `,
               return rawVNode;
             }
             const key = vnode.key == null ? comp : vnode.key;
-            const cachedVNode = cache.get(key);
+            const cachedVNode = cache2.get(key);
             if (vnode.el) {
               vnode = cloneVNode(vnode);
               if (rawVNode.shapeFlag & 128) {
@@ -12644,9 +12644,9 @@ Expected function or array of functions, received type ${typeof value}.`
         exact: (e, modifiers) => systemModifiers.some((m) => e[`${m}Key`] && !modifiers.includes(m))
       };
       withModifiers = (fn, modifiers) => {
-        const cache = fn._withMods || (fn._withMods = {});
+        const cache2 = fn._withMods || (fn._withMods = {});
         const cacheKey = modifiers.join(".");
-        return cache[cacheKey] || (cache[cacheKey] = ((event, ...args) => {
+        return cache2[cacheKey] || (cache2[cacheKey] = ((event, ...args) => {
           for (let i = 0; i < modifiers.length; i++) {
             const guard = modifierGuards[modifiers[i]];
             if (guard && guard(event, modifiers)) return;
@@ -12664,9 +12664,9 @@ Expected function or array of functions, received type ${typeof value}.`
         delete: "backspace"
       };
       withKeys = (fn, modifiers) => {
-        const cache = fn._withKeys || (fn._withKeys = {});
+        const cache2 = fn._withKeys || (fn._withKeys = {});
         const cacheKey = modifiers.join(".");
-        return cache[cacheKey] || (cache[cacheKey] = ((event) => {
+        return cache2[cacheKey] || (cache2[cacheKey] = ((event) => {
           if (!("key" in event)) {
             return;
           }
@@ -48580,6 +48580,27 @@ ${codeFrame}` : message);
 
   // frontend/report-sheet.js
   init_vue_esm_bundler();
+
+  // frontend/report-sheet-style.js
+  init_vue_esm_bundler();
+  var cache = /* @__PURE__ */ new WeakMap();
+  var scratch;
+  function reportCellStyle(style) {
+    if (!style) return "";
+    const raw = toRaw(style);
+    if (cache.has(raw)) return cache.get(raw);
+    scratch || (scratch = document.createElement("span").style);
+    scratch.cssText = "";
+    for (const [key, value] of Object.entries(raw)) {
+      if (key.startsWith("--")) scratch.setProperty(key, value);
+      else scratch[key] = value;
+    }
+    const text = scratch.cssText;
+    cache.set(raw, text);
+    return text;
+  }
+
+  // frontend/report-sheet.js
   init_report_number();
 
   // frontend/report-cell-input.js
@@ -48602,9 +48623,9 @@ ${codeFrame}` : message);
 
   // frontend/report-sheet.js
   var ReportSheet = {
-    emits: ["locate-input", "edit-state", "structure-change"],
+    emits: ["locate-input", "edit-state", "structure-change", "interaction-state"],
     props: { sheets: Array, sheetTabs: Boolean, editor: Object, applyLegacy: Function, resolveLegacyKey: Function, legacyRowAction: Function, legacyChanges: Array, readOnly: Boolean, busy: Boolean, calculating: Boolean },
-    data: () => ({ activeSheet: "", pendingRow: null, editing: null, error: "", reviewOpen: false, selectedAddress: null, flashed: [], previousValues: null, previousScope: null, flashTimer: null }),
+    data: () => ({ activeSheet: "", pendingRow: null, editing: null, error: "", reviewOpen: false, selectedAddress: null, flashed: [], previousValues: null, previousScope: null, flashTimer: null, scrolling: false, pointerActive: false, scrollTimer: null }),
     computed: {
       savedDocument() {
         var _a;
@@ -48669,11 +48690,47 @@ ${codeFrame}` : message);
     },
     mounted() {
       this.flashUpdated();
+      window.addEventListener("pointerup", this.endScrollPointer, true);
+      window.addEventListener("pointercancel", this.endScrollPointer, true);
+      window.addEventListener("blur", this.endScrollPointer);
     },
     beforeUnmount() {
       clearTimeout(this.flashTimer);
+      clearTimeout(this.scrollTimer);
+      window.removeEventListener("pointerup", this.endScrollPointer, true);
+      window.removeEventListener("pointercancel", this.endScrollPointer, true);
+      window.removeEventListener("blur", this.endScrollPointer);
     },
     methods: {
+      cellStyle: reportCellStyle,
+      beginScrollPointer(event) {
+        if (event.target !== event.currentTarget) return;
+        const box = event.currentTarget.getBoundingClientRect();
+        if (event.clientX < box.right - 18 && event.clientY < box.bottom - 18) return;
+        this.pointerActive = true;
+        this.reportScroll();
+      },
+      reportWheel(event) {
+        if (event.deltaX || event.shiftKey) this.reportScroll();
+      },
+      reportScroll() {
+        if (!this.scrolling) {
+          this.scrolling = true;
+          this.$emit("interaction-state", true);
+        }
+        clearTimeout(this.scrollTimer);
+        this.scrollTimer = setTimeout(() => {
+          if (this.pointerActive) return;
+          this.scrolling = false;
+          this.$emit("interaction-state", false);
+        }, 140);
+      },
+      endScrollPointer() {
+        if (this.pointerActive) {
+          this.pointerActive = false;
+          this.reportScroll();
+        }
+      },
       reviewCells(sheet) {
         return sheet.rows.flatMap((row) => row.cells);
       },
@@ -48763,7 +48820,7 @@ ${codeFrame}` : message);
       },
       tableStyle(sheet, section) {
         const width = 44 + sheet.widths.slice(0, section.columns).reduce((sum, value) => sum + value * 7 + 5, 0);
-        return { width: sheet.name === "\u9500\u552E\u5FEB\u62A5" ? `max(100%, ${width}px)` : `${width}px` };
+        return "width:" + (sheet.name === "\u9500\u552E\u5FEB\u62A5" ? `max(100%, ${width}px)` : `${width}px`);
       },
       rowHeight(sheet, row) {
         return row.height * (sheet.name === "\u9500\u552E\u5FEB\u62A5" ? 1.55 : 1.33) + "px";
@@ -49001,11 +49058,11 @@ ${codeFrame}` : message);
     <article v-for="sheet in sheets" v-show="!sheetTabs||(sheets.some(s=>s.name===activeSheet)?activeSheet:sheets[0]?.name)===sheet.name" :key="sheet.name" class="report-paper" :class="{'report-paper--sales':sheet.name==='\u9500\u552E\u5FEB\u62A5'}" :data-sheet="sheet.name">
       <div v-for="section in screenSections(sheet)" :key="section.key" class="report-paper-section" :data-section="section.key">
         <h3 v-if="section.label" class="report-section-heading">{{section.label}}</h3>
-        <div class="report-paper-scroll"><table class="report-paper-table" :aria-label="section.label||sheet.name" :style="tableStyle(sheet,section)">
-        <colgroup><col class="sheet-row-controls"/><col v-for="(width,index) in sheet.widths.slice(0,section.columns)" :key="index" :style="{width:(width*7+5)+'px',minWidth:(width*7+5)+'px'}"/></colgroup>
-        <tbody><tr v-for="row in sectionRows(sheet,section)" :key="row.number" :style="{height:rowHeight(sheet,row)}">
+        <div class="report-paper-scroll" @pointerdown.capture="beginScrollPointer" @scroll.passive="reportScroll" @wheel.passive="reportWheel"><table class="report-paper-table" :aria-label="section.label||sheet.name" :style="tableStyle(sheet,section)">
+        <colgroup><col class="sheet-row-controls"/><col v-for="(width,index) in sheet.widths.slice(0,section.columns)" :key="index" :style="'width:'+(width*7+5)+'px;min-width:'+(width*7+5)+'px'"/></colgroup>
+        <tbody><tr v-for="row in sectionRows(sheet,section)" :key="row.number" :style="'height:'+rowHeight(sheet,row)">
           <th class="sheet-row-controls"><template v-if="row.action"><button :disabled="readOnly||busy||calculating" type="button" :aria-label="'\u65B0\u589E'+row.action.label" @click="changeRow(row.action)">\uFF0B</button><button v-if="row.action.index>=0" :disabled="readOnly||busy||calculating||row.action.remove_disabled" :title="row.action.remove_disabled?'\u542B\u56DE\u7F50\u7684\u539F\u4EF7\u6863\uFF1B\u8BF7\u5148\u5728\u4ECA\u65E5\u5DE5\u4F5C\u8C03\u6574\u56DE\u7F50':''" type="button" :aria-label="'\u5220\u9664\u7B2C'+(row.action.index+1)+'\u884C'+row.action.label" @click="changeRow(row.action,true)">\u2212</button></template></th>
-          <td v-for="cell in sectionCells(row,section)" :key="cell.address" :rowspan="cell.rowspan" :colspan="cell.colspan" :style="cell.style"
+          <td v-for="cell in sectionCells(row,section)" :key="cell.address" :rowspan="cell.rowspan" :colspan="cell.colspan" :style="cellStyle(cell.style)"
             :class="{'sheet-editable':cell.descriptor.fact_target&&!readOnly,'sheet-note':cell.descriptor.multiline,'sheet-modified':marked(cell,sheet.name),'sheet-derived':derived(cell),'sheet-calculation-flash':flashed.includes(sheet.name+':'+cell.address),'sheet-unbalanced':row.balance?.status==='mismatch'&&cell.address==='D'+row.number,'sheet-editing':editing?.sheet===sheet.name&&editing?.cell.address===cell.address}"
             :data-address="cell.address" :data-cell-target="cell.descriptor.fact_target?JSON.stringify(cell.descriptor.fact_target):null"
             :tabindex="cell.descriptor.fact_target||derived(cell)||cell.descriptor.partial?0:null" :title="(derived(cell)?'\u8BA1\u7B97\u8054\u52A8\uFF1B\u521D\u59CB '+reviewValue(cell.descriptor.calculated_origin)+' \u2192 \u5F53\u524D '+reviewValue(cell.descriptor.value)+'\uFF1B\u70B9\u51FB\u67E5\u770B\u53D8\u5316\uFF1B':markerDescription(cell,sheet.name))+(cell.descriptor.source||'')+(cell.descriptor.placeholder?'\uFF1B'+cell.descriptor.placeholder:'')+(cell.descriptor.display_note?'\uFF1B'+cell.descriptor.display_note:'')+(cell.descriptor.fact_target?'\uFF1B\u70B9\u51FB\u539F\u683C\u4FEE\u6539':'\uFF1B\u53EA\u8BFB')"
@@ -49126,7 +49183,7 @@ ${codeFrame}` : message);
           <div v-if="loading" class="report-preview-loading"><strong>\u6B63\u5728\u751F\u6210\u6240\u89C1\u5373\u6240\u5F97\u9884\u89C8\u2026</strong><span>\u6570\u636E\u4E0D\u4F1A\u79BB\u5F00\u672C\u673A</span></div>
           <div v-else-if="error && !activeReportModel" class="preview-error"><strong>\u6682\u65F6\u65E0\u6CD5\u663E\u793A\u9884\u89C8</strong><span>{{ error }}</span><button type="button" @click="loadPreview()">\u91CD\u65B0\u8BFB\u53D6</button></div>
           <div v-else-if="!activeReportModel" class="preview-error"><strong>\u8BF7\u9009\u62E9\u5DF2\u6709\u8BA2\u5355\u7684\u4E1A\u52A1\u65E5</strong><span>\u5BFC\u5165\u8BA2\u5355\u540E\u5373\u53EF\u9884\u89C8\u3002</span></div>
-          <ReportSheet @locate-input="locateSheetInput" @edit-state="settleFactPreview" @structure-change="refreshSheetStructure" v-else-if="payload?.printable_sheets" ref="reportSheet" :sheets="payload.printable_sheets[activeReport]" :sheet-tabs="activeReport==='sales'" :editor="financialEditor" :apply-legacy="applySheetLegacy" :resolve-legacy-key="sheetLegacyKey" :legacy-row-action="changeSheetTankRow" :legacy-changes="changes" :read-only="readOnly" :calculating="factPreviewBusy" :busy="busy || factPreviewStructurePending || formalActionPending || financialEditor?.actionBusy" />
+          <ReportSheet @locate-input="locateSheetInput" @edit-state="settleFactPreview" @interaction-state="settleFactPreview" @structure-change="refreshSheetStructure" v-else-if="payload?.printable_sheets" ref="reportSheet" :sheets="payload.printable_sheets[activeReport]" :sheet-tabs="activeReport==='sales'" :editor="financialEditor" :apply-legacy="applySheetLegacy" :resolve-legacy-key="sheetLegacyKey" :legacy-row-action="changeSheetTankRow" :legacy-changes="changes" :read-only="readOnly" :calculating="factPreviewBusy" :busy="busy || factPreviewStructurePending || formalActionPending || financialEditor?.actionBusy" />
           <template v-else>
             <section v-if="activeSection === 'summary'" class="preview-summary-cards" aria-label="\u62A5\u8868\u6458\u8981">
               <article v-for="card in activeReportModel.summary_cards" :key="card.label"><span>{{ card.label }}</span><strong>{{ display(card.value, card.format) }}</strong></article>
@@ -49662,16 +49719,16 @@ ${codeFrame}` : message);
         }, 180);
       }
       async function settleFactPreview(editing) {
-        var _a, _b, _c;
+        var _a, _b, _c, _d, _e;
         if (editing) return;
         await nextTick();
         const result2 = pendingFactPreview;
-        if (!result2 || ((_a = reportSheet.value) == null ? void 0 : _a.editing)) return;
+        if (!result2 || ((_a = reportSheet.value) == null ? void 0 : _a.editing) || ((_b = reportSheet.value) == null ? void 0 : _b.scrolling) || ((_c = reportSheet.value) == null ? void 0 : _c.pointerActive)) return;
         const { sequence: sequence3, scope, document: document2, next } = result2;
         pendingFactPreview = null;
-        if (sequence3 !== factPreviewSequence || !isCurrentSaveContext(scope) || document2 !== JSON.stringify((_b = financialEditor.value) == null ? void 0 : _b.document) || busy.value) return;
+        if (sequence3 !== factPreviewSequence || !isCurrentSaveContext(scope) || document2 !== JSON.stringify((_d = financialEditor.value) == null ? void 0 : _d.document) || busy.value) return;
         for (const [report, keys] of Object.entries({ sales: ["summary_block", "comparison_block", "price_reference_block", "financial_block"], payment: ["customer_block", "summary_block", "split_block", "store_block", "financial_block"], handover: ["classified_block", "tier_block", "channel_block", "financial_block"] })) {
-          for (const key of keys) if ((_c = next[report]) == null ? void 0 : _c[key]) payload.value[report][key] = next[report][key];
+          for (const key of keys) if ((_e = next[report]) == null ? void 0 : _e[key]) payload.value[report][key] = next[report][key];
           payload.value[report].summary_cards = next[report].summary_cards;
         }
         payload.value.fact_settlement = next.fact_settlement;
@@ -50921,14 +50978,14 @@ ${codeFrame}` : message);
       function captureUndoFrame() {
         var _a, _b;
         return JSON.parse(JSON.stringify({
-          payload: payload.value,
-          changes: changes.value,
+          payload: toRaw(payload.value),
+          changes: toRaw(changes.value),
           forms: JSON.parse(formSnapshot()),
-          nonOil: nonOilAmounts.value,
+          nonOil: toRaw(nonOilAmounts.value),
           priceReason: priceDetailReason.value,
           pricePerson: priceDetailRecordedBy.value,
-          signatures: signatureValues.value,
-          facts: (_a = financialEditor.value) == null ? void 0 : _a.document,
+          signatures: toRaw(signatureValues.value),
+          facts: toRaw((_a = financialEditor.value) == null ? void 0 : _a.document),
           factReason: (_b = financialEditor.value) == null ? void 0 : _b.reason
         }));
       }
