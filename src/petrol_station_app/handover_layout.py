@@ -143,6 +143,9 @@ def write_customer_handover(document, workbook, shift_input, *, row_counts=None)
     # Give each signature its own area; never spill a name into a neighbour.
     ws.cell(layout['tank_header_row'],9,'交班净\n油升数')
     ws.cell(layout['tank_header_row'],10,'本班出油\n升数')
+    outflow_header=ws.cell(layout['tank_header_row'],10)
+    outflow_header._style=copy(ws.cell(layout['tank_header_row'],9)._style)
+    outflow_header.border=Border(**{side:Side(style='thin') for side in ('left','right','top','bottom')})
     signature = layout['signature_row']
     for merged in list(ws.merged_cells.ranges):
         if merged.min_row == signature and merged.max_row == signature:

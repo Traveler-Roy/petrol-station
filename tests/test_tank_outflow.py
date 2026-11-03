@@ -40,6 +40,8 @@ def test_same_oil_tanks_compute_independently_and_export_matches_preview(station
     cells = {c['address']: c for row in sheet['rows'] for c in row['cells']}
     start = sheet['screen_sections'][2]['start']
     assert cells[f'J{start}']['value'].replace('\n', '') == '本班出油升数'
+    for side in ('Top','Right','Bottom','Left'):
+        assert cells[f'J{start}']['style']['border'+side] == '1px solid #000'
     expected = [1867, 1257, None, 0]
     rows = [row['number'] for row in sheet['rows'] if (row.get('action') or {}).get('group') == 'legacy-tank']
     assert len(rows) == len(expected)
@@ -54,6 +56,9 @@ def test_same_oil_tanks_compute_independently_and_export_matches_preview(station
     try:
         ws = book.active
         assert ws[f'J{start}'].value.replace('\n', '') == '本班出油升数'
+        for side in ('top','right','bottom','left'):
+            assert getattr(ws[f'J{start}'].border,side).style == 'thin'
+        assert ws[f'J{start}'].alignment.wrap_text
         assert [ws[f'J{r}'].value for r in rows] == expected
     finally:
         book.close()

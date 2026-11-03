@@ -97,8 +97,9 @@ export const PreviewWorkbench = {
           <p v-if="payload" class="preview-notice preview-edit-status" role="status">
             <span :style="{visibility: !hasUnsaved && !factPreviewBusy ? 'visible' : 'hidden'}">表内修改保存后生效。</span>
             <span :style="{visibility: hasUnsaved && !factPreviewBusy ? 'visible' : 'hidden'}">有未保存修改；生成前会先保存并重新校验。</span>
-            <span :style="{visibility: factPreviewBusy ? 'visible' : 'hidden'}">正在按当前草稿重新计算…</span>
+            <span :style="{visibility: factPreviewBusy ? 'visible' : 'hidden'}">正在更新计算结果，可继续填写…</span>
           </p>
+          <p v-if="factPreviewError" role="alert">计算结果暂未更新：{{ factPreviewError }} <button type="button" @click="scheduleFactPreview">重试计算</button></p>
           <div v-if="activeReportModel?.meta?.price_detail_stale" class="preview-notice" role="alert"><strong>人工快报明细需复核</strong>：订单、分类、密度或历史依据变化；已保留人工值，请核对后重新保存。</div>
           <details v-if="reportWarnings.length" class="preview-help-details"><summary>报表口径与核对提醒（{{ reportWarnings.length }}）</summary><p v-for="(warning, i) in reportWarnings" :key="i">{{ warning }}</p></details>
           <details v-if="reportNotes.length" class="preview-help-details"><summary>报表备注与修订说明（{{ reportNotes.length }}）</summary><p v-for="(note, i) in reportNotes" :key="i">{{ note }}</p></details>
@@ -107,7 +108,7 @@ export const PreviewWorkbench = {
           <div v-if="loading" class="report-preview-loading"><strong>正在生成所见即所得预览…</strong><span>数据不会离开本机</span></div>
           <div v-else-if="error && !activeReportModel" class="preview-error"><strong>暂时无法显示预览</strong><span>{{ error }}</span><button type="button" @click="loadPreview()">重新读取</button></div>
           <div v-else-if="!activeReportModel" class="preview-error"><strong>请选择已有订单的业务日</strong><span>导入订单后即可预览。</span></div>
-          <ReportSheet @locate-input="locateSheetInput" v-else-if="payload?.printable_sheets" ref="reportSheet" :sheets="payload.printable_sheets[activeReport]" :sheet-tabs="activeReport==='sales'" :editor="financialEditor" :apply-legacy="applySheetLegacy" :resolve-legacy-key="sheetLegacyKey" :legacy-row-action="changeSheetTankRow" :legacy-changes="changes" :read-only="readOnly" :busy="busy || factPreviewBusy || formalActionPending || financialEditor?.actionBusy" />
+          <ReportSheet @locate-input="locateSheetInput" @edit-state="settleFactPreview" @structure-change="refreshSheetStructure" v-else-if="payload?.printable_sheets" ref="reportSheet" :sheets="payload.printable_sheets[activeReport]" :sheet-tabs="activeReport==='sales'" :editor="financialEditor" :apply-legacy="applySheetLegacy" :resolve-legacy-key="sheetLegacyKey" :legacy-row-action="changeSheetTankRow" :legacy-changes="changes" :read-only="readOnly" :calculating="factPreviewBusy" :busy="busy || factPreviewStructurePending || formalActionPending || financialEditor?.actionBusy" />
           <template v-else>
             <section v-if="activeSection === 'summary'" class="preview-summary-cards" aria-label="报表摘要">
               <article v-for="card in activeReportModel.summary_cards" :key="card.label"><span>{{ card.label }}</span><strong>{{ display(card.value, card.format) }}</strong></article>
@@ -594,21 +595,52 @@ export const PreviewWorkbench = {
       renderBlocks();
     }
     const factPreviewBusy = ref(false);
+    const factPreviewStructurePending = ref(false), factPreviewError = ref('');
+    function refreshSheetStructure() { factPreviewStructurePending.value = true; scheduleFactPreview(); }
     let factPreviewTimer = null, factPreviewSequence = 0;
-    onBeforeUnmount(() => { window.clearTimeout(factPreviewTimer); factPreviewSequence++; });
+    let factPreviewInFlight = false, factPreviewQueued = false, pendingFactPreview = null;
+    function invalidateFactPreview() {
+      window.clearTimeout(factPreviewTimer); factPreviewSequence++;
+      factPreviewQueued = false; pendingFactPreview = null; factPreviewBusy.value = false;
+      factPreviewStructurePending.value = false; factPreviewError.value = '';
+    }
+    onBeforeUnmount(invalidateFactPreview);
     function scheduleFactPreview() {
       window.clearTimeout(factPreviewTimer);
-      const sequence = ++factPreviewSequence;
+      factPreviewSequence++; pendingFactPreview = null; factPreviewQueued = false; factPreviewError.value = '';
       factPreviewBusy.value = true;
-      factPreviewTimer = window.setTimeout(() => refreshFactPreview(sequence), 180);
+      factPreviewTimer = window.setTimeout(() => { factPreviewQueued = true; void refreshFactPreview(); }, 180);
     }
-    async function refreshFactPreview(sequence) {
+    async function settleFactPreview(editing) {
+      if (editing) return;
+      await nextTick();
+      const result = pendingFactPreview;
+      if (!result || reportSheet.value?.editing) return;
+      const { sequence, scope, document, next } = result;
+      pendingFactPreview = null;
+      if (sequence !== factPreviewSequence || !isCurrentSaveContext(scope) ||
+          document !== JSON.stringify(financialEditor.value?.document) || busy.value) return;
+      // Keep the active input's DOM and descriptor stable until editing ends.
+      for (const [report, keys] of Object.entries({sales:['summary_block','comparison_block','price_reference_block','financial_block'], payment:['customer_block','summary_block','split_block','store_block','financial_block'], handover:['classified_block','tier_block','channel_block','financial_block']})) {
+        for (const key of keys) if (next[report]?.[key]) payload.value[report][key] = next[report][key];
+        payload.value[report].summary_cards = next[report].summary_cards;
+      }
+      payload.value.fact_settlement = next.fact_settlement;
+      payload.value.printable_sheets = next.printable_sheets;
+      factPreviewStructurePending.value = false;
+      await nextTick(); renderBlocks();
+    }
+    async function refreshFactPreview() {
+      if (factPreviewInFlight || !factPreviewQueued) return;
+      factPreviewQueued = false;
+      const sequence = factPreviewSequence;
       const editor = financialEditor.value;
       if (!editor?.baseline || !payload.value || editor.actionBusy || busy.value) {
         if (sequence === factPreviewSequence) factPreviewBusy.value = false;
         return;
       }
       const scope = captureSaveContext(), document = JSON.stringify(editor.document);
+      factPreviewInFlight = true;
       factPreviewBusy.value = true;
       try {
         const next = await PetrolStationAPI.request(`/api/business-days/${encodeURIComponent(scope.date)}/report-draft-preview`, {
@@ -616,16 +648,14 @@ export const PreviewWorkbench = {
           body:JSON.stringify({data:editor.document, expected_revision:editor.revision, reason:editor.reason, report_edits:{...Object.fromEntries(changes.value.map(c=>[c.key,c.key.startsWith('signature.')?signatureValues.value[c.key.slice('signature.'.length)]:findCell(c.key)?.cell.value])),...(changes.value.some(c=>c.key.startsWith('tank.'))?{tank_rows:tankRows.value}:{})}}),
         });
         if (sequence !== factPreviewSequence || !isCurrentSaveContext(scope) || document !== JSON.stringify(editor.document) || busy.value) return;
-        // Only replace financial blocks; independent gun/tank/manual drafts survive.
-        for (const [report, keys] of Object.entries({sales:['summary_block','comparison_block','price_reference_block','financial_block'], payment:['customer_block','summary_block','split_block','store_block','financial_block'], handover:['classified_block','tier_block','channel_block','financial_block']})) {
-          for (const key of keys) if (next[report]?.[key]) payload.value[report][key] = next[report][key];
-          payload.value[report].summary_cards = next[report].summary_cards;
-        }
-        payload.value.fact_settlement = next.fact_settlement;
-        payload.value.printable_sheets = next.printable_sheets;
-        await nextTick(); renderBlocks();
-      } catch (caught) { if (sequence === factPreviewSequence && isCurrentSaveContext(scope)) cellInputError.value = caught.message; }
-      finally { if (sequence === factPreviewSequence) factPreviewBusy.value = false; }
+        pendingFactPreview = { sequence, scope, document, next };
+        await settleFactPreview(false);
+      } catch (caught) { if (sequence === factPreviewSequence && isCurrentSaveContext(scope)) factPreviewError.value = caught.message; }
+      finally {
+        factPreviewInFlight = false;
+        if (sequence === factPreviewSequence) factPreviewBusy.value = false;
+        if (factPreviewQueued) void refreshFactPreview();
+      }
     }
     async function locateSheetInput({sheet,address}) {
       const report=Object.keys(payload.value?.printable_sheets||{}).find(key=>payload.value.printable_sheets[key].some(item=>item.name===sheet));
@@ -2765,7 +2795,6 @@ export const PreviewWorkbench = {
     }
     async function loadPreview(date = currentBusinessDate(), options = {}) {
       ensureDraftGuardRegistered();
-      factPreviewSequence += 1; window.clearTimeout(factPreviewTimer); factPreviewBusy.value = false;
       const requestId = ++previewRequestId;
       const nextDate = date || "";
       const nextStation = currentStationName();
@@ -2773,6 +2802,7 @@ export const PreviewWorkbench = {
       // attach the latest CAS revision to values read before another save.
       const preserveDraft = () => !options.fromSave && !options.discardDraft && loadedDate === nextDate && loadedStation === nextStation && hasUnsaved.value;
       if (preserveDraft()) return;
+      invalidateFactPreview();
       if (nextDate !== selectedDate.value || nextStation !== stationName.value) reportScopeGeneration += 1;
       selectedDate.value = nextDate;
       stationName.value = nextStation;
@@ -2982,7 +3012,7 @@ export const PreviewWorkbench = {
     });
     return {
       canUndo, canRedo, redoLastChange, historyKeydown,
-      locateSheetInput, reportSheet, changeSheetTankRow, sheetLegacyKey, applySheetLegacy, revealFactGroup, factPreviewBusy, scheduleFactPreview, locateMissing, confirmReportReview, financialEditor, financialEditorKey, undoLastChange, financialFactsSaved, readOnly, mutationPermissions, reportStateLabel, reportWarnings, reportNotes, classifiedImbalanceNote, classifiedNote, classifiedRevisionReason, saveClassifiedDraft, cancelNonOilEditor, confirmNoNonOil, hasNonOilDraft, hasUnsaved, todayMode, activeBlock, activeReport, activeReportModel, activeSection, addClassifiedRow, addPriceDetailRow, adoptPriceReference, addTankRow, blocks, businessDays, busy, formalActionPending, canGenerateFormal, cellInputError, changes,
+      locateSheetInput, reportSheet, changeSheetTankRow, sheetLegacyKey, applySheetLegacy, revealFactGroup, factPreviewBusy, factPreviewStructurePending, factPreviewError, refreshSheetStructure, scheduleFactPreview, settleFactPreview, locateMissing, confirmReportReview, financialEditor, financialEditorKey, undoLastChange, financialFactsSaved, readOnly, mutationPermissions, reportStateLabel, reportWarnings, reportNotes, classifiedImbalanceNote, classifiedNote, classifiedRevisionReason, saveClassifiedDraft, cancelNonOilEditor, confirmNoNonOil, hasNonOilDraft, hasUnsaved, todayMode, activeBlock, activeReport, activeReportModel, activeSection, addClassifiedRow, addPriceDetailRow, adoptPriceReference, addTankRow, blocks, businessDays, busy, formalActionPending, canGenerateFormal, cellInputError, changes,
       classifiedCaliber, classifiedSelectedRow, clearClassifiedCaliber, confirmPaymentReview, display, downloadPreview, error, formalBlockedText, generateFormal, goTo, handoverPerson, jumpToClassified, jumpToSplit, loadPreview, loading, missingCount, payload,
       missingRequirements, inlineRequirements, model, nonOilAmounts, nonOilChannels, nonOilFormOpen, nonOilRequirement, nonOilTotal, notice, openNonOilEditor, openTodayPriceDetail, orderTrafficForOil, priceDetailChecks, priceDetailRecordedBy, priceDetailReason, priceDetailRequirement, priceRowTons, priceRows, removePriceDetailRow, returnOilRows, saveChanges, saveNonOilFromSummary, saveTodayPriceDetail, saveHandoverRequirement, savePriceDetail,
       removeClassifiedRow, removeTankRow, requirementImpact, requirementLabel, saveClassifiedCaliber, saveTankReadings, sectionChangeCount, sections, selectedDate, setActiveGridContainer, shiftCashInput, shiftRevision, showTodayPriceDetailEditor, stationName, successNotice,

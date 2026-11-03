@@ -48602,8 +48602,8 @@ ${codeFrame}` : message);
 
   // frontend/report-sheet.js
   var ReportSheet = {
-    emits: ["locate-input"],
-    props: { sheets: Array, sheetTabs: Boolean, editor: Object, applyLegacy: Function, resolveLegacyKey: Function, legacyRowAction: Function, legacyChanges: Array, readOnly: Boolean, busy: Boolean },
+    emits: ["locate-input", "edit-state", "structure-change"],
+    props: { sheets: Array, sheetTabs: Boolean, editor: Object, applyLegacy: Function, resolveLegacyKey: Function, legacyRowAction: Function, legacyChanges: Array, readOnly: Boolean, busy: Boolean, calculating: Boolean },
     data: () => ({ activeSheet: "", pendingRow: null, editing: null, error: "", reviewOpen: false, selectedAddress: null, flashed: [], previousValues: null, previousScope: null, flashTimer: null }),
     computed: {
       savedDocument() {
@@ -48658,10 +48658,15 @@ ${codeFrame}` : message);
         return this.selectedAddress ? this.reviewChanges.filter((c) => c.key === this.selectedAddress) : this.reviewChanges;
       }
     },
-    watch: { sheets: { flush: "post", handler() {
-      this.revealAddedRow();
-      this.flashUpdated();
-    } } },
+    watch: {
+      sheets: { flush: "post", handler() {
+        this.revealAddedRow();
+        this.flashUpdated();
+      } },
+      editing: { flush: "sync", handler(value) {
+        this.$emit("edit-state", Boolean(value));
+      } }
+    },
     mounted() {
       this.flashUpdated();
     },
@@ -48943,7 +48948,8 @@ ${codeFrame}` : message);
       },
       async changeRow(action, remove2 = false) {
         var _a, _b;
-        if (this.readOnly || this.busy || !this.commit()) return;
+        if (this.readOnly || this.busy || this.calculating || !this.commit()) return;
+        this.$emit("structure-change");
         if (action.group === "legacy-tank") {
           this.pendingRow = await ((_a = this.legacyRowAction) == null ? void 0 : _a.call(this, action, remove2)) || null;
           return;
@@ -48998,7 +49004,7 @@ ${codeFrame}` : message);
         <div class="report-paper-scroll"><table class="report-paper-table" :aria-label="section.label||sheet.name" :style="tableStyle(sheet,section)">
         <colgroup><col class="sheet-row-controls"/><col v-for="(width,index) in sheet.widths.slice(0,section.columns)" :key="index" :style="{width:(width*7+5)+'px',minWidth:(width*7+5)+'px'}"/></colgroup>
         <tbody><tr v-for="row in sectionRows(sheet,section)" :key="row.number" :style="{height:rowHeight(sheet,row)}">
-          <th class="sheet-row-controls"><template v-if="row.action"><button :disabled="readOnly||busy" type="button" :aria-label="'\u65B0\u589E'+row.action.label" @click="changeRow(row.action)">\uFF0B</button><button v-if="row.action.index>=0" :disabled="readOnly||busy||row.action.remove_disabled" :title="row.action.remove_disabled?'\u542B\u56DE\u7F50\u7684\u539F\u4EF7\u6863\uFF1B\u8BF7\u5148\u5728\u4ECA\u65E5\u5DE5\u4F5C\u8C03\u6574\u56DE\u7F50':''" type="button" :aria-label="'\u5220\u9664\u7B2C'+(row.action.index+1)+'\u884C'+row.action.label" @click="changeRow(row.action,true)">\u2212</button></template></th>
+          <th class="sheet-row-controls"><template v-if="row.action"><button :disabled="readOnly||busy||calculating" type="button" :aria-label="'\u65B0\u589E'+row.action.label" @click="changeRow(row.action)">\uFF0B</button><button v-if="row.action.index>=0" :disabled="readOnly||busy||calculating||row.action.remove_disabled" :title="row.action.remove_disabled?'\u542B\u56DE\u7F50\u7684\u539F\u4EF7\u6863\uFF1B\u8BF7\u5148\u5728\u4ECA\u65E5\u5DE5\u4F5C\u8C03\u6574\u56DE\u7F50':''" type="button" :aria-label="'\u5220\u9664\u7B2C'+(row.action.index+1)+'\u884C'+row.action.label" @click="changeRow(row.action,true)">\u2212</button></template></th>
           <td v-for="cell in sectionCells(row,section)" :key="cell.address" :rowspan="cell.rowspan" :colspan="cell.colspan" :style="cell.style"
             :class="{'sheet-editable':cell.descriptor.fact_target&&!readOnly,'sheet-note':cell.descriptor.multiline,'sheet-modified':marked(cell,sheet.name),'sheet-derived':derived(cell),'sheet-calculation-flash':flashed.includes(sheet.name+':'+cell.address),'sheet-unbalanced':row.balance?.status==='mismatch'&&cell.address==='D'+row.number,'sheet-editing':editing?.sheet===sheet.name&&editing?.cell.address===cell.address}"
             :data-address="cell.address" :data-cell-target="cell.descriptor.fact_target?JSON.stringify(cell.descriptor.fact_target):null"
@@ -49109,8 +49115,9 @@ ${codeFrame}` : message);
           <p v-if="payload" class="preview-notice preview-edit-status" role="status">
             <span :style="{visibility: !hasUnsaved && !factPreviewBusy ? 'visible' : 'hidden'}">\u8868\u5185\u4FEE\u6539\u4FDD\u5B58\u540E\u751F\u6548\u3002</span>
             <span :style="{visibility: hasUnsaved && !factPreviewBusy ? 'visible' : 'hidden'}">\u6709\u672A\u4FDD\u5B58\u4FEE\u6539\uFF1B\u751F\u6210\u524D\u4F1A\u5148\u4FDD\u5B58\u5E76\u91CD\u65B0\u6821\u9A8C\u3002</span>
-            <span :style="{visibility: factPreviewBusy ? 'visible' : 'hidden'}">\u6B63\u5728\u6309\u5F53\u524D\u8349\u7A3F\u91CD\u65B0\u8BA1\u7B97\u2026</span>
+            <span :style="{visibility: factPreviewBusy ? 'visible' : 'hidden'}">\u6B63\u5728\u66F4\u65B0\u8BA1\u7B97\u7ED3\u679C\uFF0C\u53EF\u7EE7\u7EED\u586B\u5199\u2026</span>
           </p>
+          <p v-if="factPreviewError" role="alert">\u8BA1\u7B97\u7ED3\u679C\u6682\u672A\u66F4\u65B0\uFF1A{{ factPreviewError }} <button type="button" @click="scheduleFactPreview">\u91CD\u8BD5\u8BA1\u7B97</button></p>
           <div v-if="activeReportModel?.meta?.price_detail_stale" class="preview-notice" role="alert"><strong>\u4EBA\u5DE5\u5FEB\u62A5\u660E\u7EC6\u9700\u590D\u6838</strong>\uFF1A\u8BA2\u5355\u3001\u5206\u7C7B\u3001\u5BC6\u5EA6\u6216\u5386\u53F2\u4F9D\u636E\u53D8\u5316\uFF1B\u5DF2\u4FDD\u7559\u4EBA\u5DE5\u503C\uFF0C\u8BF7\u6838\u5BF9\u540E\u91CD\u65B0\u4FDD\u5B58\u3002</div>
           <details v-if="reportWarnings.length" class="preview-help-details"><summary>\u62A5\u8868\u53E3\u5F84\u4E0E\u6838\u5BF9\u63D0\u9192\uFF08{{ reportWarnings.length }}\uFF09</summary><p v-for="(warning, i) in reportWarnings" :key="i">{{ warning }}</p></details>
           <details v-if="reportNotes.length" class="preview-help-details"><summary>\u62A5\u8868\u5907\u6CE8\u4E0E\u4FEE\u8BA2\u8BF4\u660E\uFF08{{ reportNotes.length }}\uFF09</summary><p v-for="(note, i) in reportNotes" :key="i">{{ note }}</p></details>
@@ -49119,7 +49126,7 @@ ${codeFrame}` : message);
           <div v-if="loading" class="report-preview-loading"><strong>\u6B63\u5728\u751F\u6210\u6240\u89C1\u5373\u6240\u5F97\u9884\u89C8\u2026</strong><span>\u6570\u636E\u4E0D\u4F1A\u79BB\u5F00\u672C\u673A</span></div>
           <div v-else-if="error && !activeReportModel" class="preview-error"><strong>\u6682\u65F6\u65E0\u6CD5\u663E\u793A\u9884\u89C8</strong><span>{{ error }}</span><button type="button" @click="loadPreview()">\u91CD\u65B0\u8BFB\u53D6</button></div>
           <div v-else-if="!activeReportModel" class="preview-error"><strong>\u8BF7\u9009\u62E9\u5DF2\u6709\u8BA2\u5355\u7684\u4E1A\u52A1\u65E5</strong><span>\u5BFC\u5165\u8BA2\u5355\u540E\u5373\u53EF\u9884\u89C8\u3002</span></div>
-          <ReportSheet @locate-input="locateSheetInput" v-else-if="payload?.printable_sheets" ref="reportSheet" :sheets="payload.printable_sheets[activeReport]" :sheet-tabs="activeReport==='sales'" :editor="financialEditor" :apply-legacy="applySheetLegacy" :resolve-legacy-key="sheetLegacyKey" :legacy-row-action="changeSheetTankRow" :legacy-changes="changes" :read-only="readOnly" :busy="busy || factPreviewBusy || formalActionPending || financialEditor?.actionBusy" />
+          <ReportSheet @locate-input="locateSheetInput" @edit-state="settleFactPreview" @structure-change="refreshSheetStructure" v-else-if="payload?.printable_sheets" ref="reportSheet" :sheets="payload.printable_sheets[activeReport]" :sheet-tabs="activeReport==='sales'" :editor="financialEditor" :apply-legacy="applySheetLegacy" :resolve-legacy-key="sheetLegacyKey" :legacy-row-action="changeSheetTankRow" :legacy-changes="changes" :read-only="readOnly" :calculating="factPreviewBusy" :busy="busy || factPreviewStructurePending || formalActionPending || financialEditor?.actionBusy" />
           <template v-else>
             <section v-if="activeSection === 'summary'" class="preview-summary-cards" aria-label="\u62A5\u8868\u6458\u8981">
               <article v-for="card in activeReportModel.summary_cards" :key="card.label"><span>{{ card.label }}</span><strong>{{ display(card.value, card.format) }}</strong></article>
@@ -49625,25 +49632,65 @@ ${codeFrame}` : message);
         renderBlocks();
       }
       const factPreviewBusy = ref(false);
+      const factPreviewStructurePending = ref(false), factPreviewError = ref("");
+      function refreshSheetStructure() {
+        factPreviewStructurePending.value = true;
+        scheduleFactPreview();
+      }
       let factPreviewTimer = null, factPreviewSequence = 0;
-      onBeforeUnmount(() => {
+      let factPreviewInFlight = false, factPreviewQueued = false, pendingFactPreview = null;
+      function invalidateFactPreview() {
         window.clearTimeout(factPreviewTimer);
         factPreviewSequence++;
-      });
+        factPreviewQueued = false;
+        pendingFactPreview = null;
+        factPreviewBusy.value = false;
+        factPreviewStructurePending.value = false;
+        factPreviewError.value = "";
+      }
+      onBeforeUnmount(invalidateFactPreview);
       function scheduleFactPreview() {
         window.clearTimeout(factPreviewTimer);
-        const sequence3 = ++factPreviewSequence;
+        factPreviewSequence++;
+        pendingFactPreview = null;
+        factPreviewQueued = false;
+        factPreviewError.value = "";
         factPreviewBusy.value = true;
-        factPreviewTimer = window.setTimeout(() => refreshFactPreview(sequence3), 180);
+        factPreviewTimer = window.setTimeout(() => {
+          factPreviewQueued = true;
+          void refreshFactPreview();
+        }, 180);
       }
-      async function refreshFactPreview(sequence3) {
-        var _a;
+      async function settleFactPreview(editing) {
+        var _a, _b, _c;
+        if (editing) return;
+        await nextTick();
+        const result2 = pendingFactPreview;
+        if (!result2 || ((_a = reportSheet.value) == null ? void 0 : _a.editing)) return;
+        const { sequence: sequence3, scope, document: document2, next } = result2;
+        pendingFactPreview = null;
+        if (sequence3 !== factPreviewSequence || !isCurrentSaveContext(scope) || document2 !== JSON.stringify((_b = financialEditor.value) == null ? void 0 : _b.document) || busy.value) return;
+        for (const [report, keys] of Object.entries({ sales: ["summary_block", "comparison_block", "price_reference_block", "financial_block"], payment: ["customer_block", "summary_block", "split_block", "store_block", "financial_block"], handover: ["classified_block", "tier_block", "channel_block", "financial_block"] })) {
+          for (const key of keys) if ((_c = next[report]) == null ? void 0 : _c[key]) payload.value[report][key] = next[report][key];
+          payload.value[report].summary_cards = next[report].summary_cards;
+        }
+        payload.value.fact_settlement = next.fact_settlement;
+        payload.value.printable_sheets = next.printable_sheets;
+        factPreviewStructurePending.value = false;
+        await nextTick();
+        renderBlocks();
+      }
+      async function refreshFactPreview() {
+        if (factPreviewInFlight || !factPreviewQueued) return;
+        factPreviewQueued = false;
+        const sequence3 = factPreviewSequence;
         const editor = financialEditor.value;
         if (!(editor == null ? void 0 : editor.baseline) || !payload.value || editor.actionBusy || busy.value) {
           if (sequence3 === factPreviewSequence) factPreviewBusy.value = false;
           return;
         }
         const scope = captureSaveContext(), document2 = JSON.stringify(editor.document);
+        factPreviewInFlight = true;
         factPreviewBusy.value = true;
         try {
           const next = await PetrolStationAPI.request(`/api/business-days/${encodeURIComponent(scope.date)}/report-draft-preview`, {
@@ -49651,23 +49698,19 @@ ${codeFrame}` : message);
             stationName: scope.station,
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({ data: editor.document, expected_revision: editor.revision, reason: editor.reason, report_edits: __spreadValues(__spreadValues({}, Object.fromEntries(changes.value.map((c) => {
-              var _a2;
-              return [c.key, c.key.startsWith("signature.") ? signatureValues.value[c.key.slice("signature.".length)] : (_a2 = findCell(c.key)) == null ? void 0 : _a2.cell.value];
+              var _a;
+              return [c.key, c.key.startsWith("signature.") ? signatureValues.value[c.key.slice("signature.".length)] : (_a = findCell(c.key)) == null ? void 0 : _a.cell.value];
             }))), changes.value.some((c) => c.key.startsWith("tank.")) ? { tank_rows: tankRows.value } : {}) })
           });
           if (sequence3 !== factPreviewSequence || !isCurrentSaveContext(scope) || document2 !== JSON.stringify(editor.document) || busy.value) return;
-          for (const [report, keys] of Object.entries({ sales: ["summary_block", "comparison_block", "price_reference_block", "financial_block"], payment: ["customer_block", "summary_block", "split_block", "store_block", "financial_block"], handover: ["classified_block", "tier_block", "channel_block", "financial_block"] })) {
-            for (const key of keys) if ((_a = next[report]) == null ? void 0 : _a[key]) payload.value[report][key] = next[report][key];
-            payload.value[report].summary_cards = next[report].summary_cards;
-          }
-          payload.value.fact_settlement = next.fact_settlement;
-          payload.value.printable_sheets = next.printable_sheets;
-          await nextTick();
-          renderBlocks();
+          pendingFactPreview = { sequence: sequence3, scope, document: document2, next };
+          await settleFactPreview(false);
         } catch (caught) {
-          if (sequence3 === factPreviewSequence && isCurrentSaveContext(scope)) cellInputError.value = caught.message;
+          if (sequence3 === factPreviewSequence && isCurrentSaveContext(scope)) factPreviewError.value = caught.message;
         } finally {
+          factPreviewInFlight = false;
           if (sequence3 === factPreviewSequence) factPreviewBusy.value = false;
+          if (factPreviewQueued) void refreshFactPreview();
         }
       }
       async function locateSheetInput({ sheet, address }) {
@@ -52208,14 +52251,12 @@ ${codeFrame}` : message);
       async function loadPreview(date2 = currentBusinessDate(), options = {}) {
         var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o;
         ensureDraftGuardRegistered();
-        factPreviewSequence += 1;
-        window.clearTimeout(factPreviewTimer);
-        factPreviewBusy.value = false;
         const requestId = ++previewRequestId;
         const nextDate = date2 || "";
         const nextStation = currentStationName();
         const preserveDraft = () => !options.fromSave && !options.discardDraft && loadedDate === nextDate && loadedStation === nextStation && hasUnsaved.value;
         if (preserveDraft()) return;
+        invalidateFactPreview();
         if (nextDate !== selectedDate.value || nextStation !== stationName.value) reportScopeGeneration += 1;
         selectedDate.value = nextDate;
         stationName.value = nextStation;
@@ -52442,7 +52483,11 @@ ${codeFrame}` : message);
         applySheetLegacy,
         revealFactGroup,
         factPreviewBusy,
+        factPreviewStructurePending,
+        factPreviewError,
+        refreshSheetStructure,
         scheduleFactPreview,
+        settleFactPreview,
         locateMissing,
         confirmReportReview,
         financialEditor,
