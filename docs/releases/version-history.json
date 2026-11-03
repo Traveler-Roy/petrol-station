@@ -3000,6 +3000,95 @@
         "verified_at": "2026-11-03T05:00:25.390553+00:00"
       },
       "usable_baseline": "待定"
+    },
+    {
+      "version": "3.1.0-beta.4",
+      "created_at": "2026-11-03T05:34:05.039430+00:00",
+      "previous_versions": {
+        "x64": "3.1.0-beta.3"
+      },
+      "platforms": [
+        "Win11 x64"
+      ],
+      "win7_updated": false,
+      "status": "candidate archived; Win11 x64 continuous report editing, header borders, report/restart and version identity checked; user acceptance pending",
+      "source_snapshot_commit": "bb3f1821199916964d9b4fa46339c5a59b744cdb",
+      "source_tag": "v3.1.0-beta.4",
+      "source_restore_verified": true,
+      "source_manifest_sha256": "b18817dace8f17da5ebd610302ff729ffb0e92cd9f6ceed07d52989bf26c9914",
+      "source_bundle": "/home/roy/petrol-station-clean/deliverable/r31-beta4-20261103-bb3f1821/source-bb3f18211999.bundle",
+      "source_bundle_sha256": "3efabcb257f0acce434f514883a2b84413e5da48b8c5ba37735661e4992e7e9a",
+      "manifest": "/home/roy/petrol-station-clean/deliverable/r31-beta4-20261103-bb3f1821/manifest.json",
+      "database_schema_version": 17,
+      "financial_rule_version": "pump-settlement-v3-paid-orders",
+      "price_tier_rule_version": "daily-fixed-prices-interval-mean-v1",
+      "return_rule_version": "returns-at-original-price-v1",
+      "schema_migrations_added": false,
+      "build_ids": {
+        "x64": "win-x64-20261103-bb3f182"
+      },
+      "installer_sha256": {
+        "x64": "eb4dff3287c9d1d5b32b06cdfa52805a32f515ec2e94e2e5c2541be67c2b79d4"
+      },
+      "changes": [
+        "Restore all four tank outflow header borders and wrapping in the shared preview/Excel layout",
+        "Make ordinary cell editing independent of draft recalculation; coalesce requests with only one job in flight and apply only the newest matching scope/document generation",
+        "Defer preview replacement while an input owns its descriptor so raw typing, focus and composition survive a reply; keep structural updates protected until the new layout is ready",
+        "Preserve authoritative save/export validation and reject old replies after a save or reload; surface retryable calculation failures without discarding drafts",
+        "Update program/API/UI/installer identity to 3.1.0-beta.4; 43-case concise checklist"
+      ],
+      "verification": {
+        "source": "21 Python/API/browser checks and 47 Node checks passed. Delayed real-API browser test covers consecutive tank/financial edits, buffered input/focus, request coalescing and stale replies across saves; tank arithmetic and header preview/Excel tests, existing report and step-navigation browsers and version identity tests passed; report/numeric/workflow/static Node checks passed",
+        "native": "Win11 EXE first start/restart: complete tank header borders and editing next cell during a delayed calculation; saved non-oil/tank values and direct workflow navigation survive; versions agree including installer 3.1.0.4",
+        "excel": "Six workbooks open without error cells; tank header has four borders; tank and non-oil values match packaged preview",
+        "identity": "All native binaries x64; bundle restore, ZIP/static/source and version resources verified"
+      },
+      "pending": [
+        "User installation and 43-case acceptance; checklist result cells remain untested",
+        "Beta version: full regression, physical printing and actual installer deployment not executed; usable baseline remains pending",
+        "Prior recorded assertion failures, including cumulative tonnage display precision, remain recorded",
+        "Exploratory expansion of the existing dynamic browser test failed a bookkeeper signature live-marker assertion after extra tank undo steps; the original test was restored and that broader scenario remains pending; focused tank checks pass",
+        "Program/data rollback compatibility and real-installation backups not verified; no approved usable rollback target",
+        "Original dataset has no comprehensive shift source; fixed discounts must use actual station price records"
+      ],
+      "rollback": {
+        "approved_usable_target": null,
+        "exercised": false,
+        "compatibility": "Schema unchanged; older programs do not understand reset boundaries and retained revision semantics. Do not assume downgrade data compatibility. Program and database recovery require separate validation and backup.",
+        "real_installation_modified": false
+      },
+      "real_installation_modified": false,
+      "desktop_delivered": true,
+      "desktop_delivery": {
+        "version": "3.1.0-beta.4",
+        "platform": "Win11 x64",
+        "files": [
+          {
+            "path": "C:\\Users\\Roy\\Desktop\\ps-win7\\PetrolStationApp-Setup-3.1.0-beta.4.exe",
+            "bytes": 32021088,
+            "sha256": "eb4dff3287c9d1d5b32b06cdfa52805a32f515ec2e94e2e5c2541be67c2b79d4"
+          },
+          {
+            "path": "C:\\Users\\Roy\\Desktop\\ps-win7\\Win11测试清单-2026.6.25-3.1.0-beta.4.xlsx",
+            "bytes": 10810,
+            "sha256": "d5aacf0641f4a415c277c66181abb5d632f4d0dd3f0df3dc6e034a99eddd4ce5"
+          }
+        ],
+        "created_at": "2026-11-03T05:34:48.760135+00:00",
+        "dataset_unchanged": true,
+        "real_installation_modified": false,
+        "win7_updated": false
+      },
+      "cloud": {
+        "original_snapshot_commit": "bb3f1821199916964d9b4fa46339c5a59b744cdb",
+        "cloud_code_commit": "9899a75b135473fe96cf4b218691d47edba195e0",
+        "tag": "v3.1.0-beta.4",
+        "remote_refs_verified": true,
+        "verified_main_at_code_push": "9899a75b135473fe96cf4b218691d47edba195e0",
+        "verified_tag_target": "9899a75b135473fe96cf4b218691d47edba195e0",
+        "verified_at": "2026-11-03T05:35:18.753881+00:00"
+      },
+      "usable_baseline": "待定"
     }
   ],
   "installation_records": [
@@ -3218,14 +3307,14 @@
       "source_bundle_sha256": "df3842debd641c2bfec554288363b625288d0efc2902a81ba442f0cd7f7e32db"
     }
   ],
-  "latest_registered_candidate": "3.1.0-beta.3",
+  "latest_registered_candidate": "3.1.0-beta.4",
   "usable_baseline_status": "Awaiting user acceptance; no usable baseline declared",
   "internal_build_checkpoints_payment_layout": {
     "test.21": "98378c1cc7ad64e9653c8715ac08d63854590510; internal archived style check; not delivered or installed",
     "test.22": "dedd54afcfbd6ac70448d059fb1f8d9fc834acbe; internal build retained; superseded by corrected-test freeze test.23"
   },
   "latest_registered_candidates_by_platform": {
-    "x64": "3.1.0-beta.3",
+    "x64": "3.1.0-beta.4",
     "win7": "3.0.0-r3-test.47"
   }
 }
