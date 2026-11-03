@@ -2752,6 +2752,78 @@
         "verified_at": "2026-11-02T12:00:34.209943+00:00"
       },
       "usable_baseline": "待定"
+    },
+    {
+      "version": "3.1.0-beta.1",
+      "created_at": "2026-11-02T12:30:17.912640+00:00",
+      "previous_versions": {
+        "x64": "3.0.0-r3-test.51"
+      },
+      "platforms": [
+        "Win11 x64"
+      ],
+      "win7_updated": false,
+      "status": "candidate archived; Win11 x64 same-day repeated save/import/delete/reimport/export/restart passed; user acceptance pending",
+      "source_snapshot_commit": "0e772f4936720857365484f396a6f804116915c2",
+      "source_tag": "v3.1.0-beta.1",
+      "source_restore_verified": true,
+      "source_manifest_sha256": "9e3a1313df560e97c2b71a8e8a39a66d96c0701ae63b1afc44ebfe7813cf8de1",
+      "source_bundle": "/home/roy/petrol-station-clean/deliverable/r31-beta1-20261102-0e772f49/source-0e772f493672.bundle",
+      "source_bundle_sha256": "a10033a89da4edc018b1e35b2aae68350f6e341646c4b4d1be42c9514e2e102a",
+      "manifest": "/home/roy/petrol-station-clean/deliverable/r31-beta1-20261102-0e772f49/manifest.json",
+      "database_schema_version": 17,
+      "financial_rule_version": "pump-settlement-v3-paid-orders",
+      "price_tier_rule_version": "daily-fixed-prices-interval-mean-v1",
+      "return_rule_version": "returns-at-original-price-v1",
+      "schema_migrations_added": false,
+      "build_ids": {
+        "x64": "win-x64-20261102-0e772f4"
+      },
+      "installer_sha256": {
+        "x64": "dbb446581f472cdbe521390827b0bb09f9ab6e0555372f1b23a0bf055209c7b1"
+      },
+      "changes": [
+        "Group the prior R3 functional iterations as version 3.1.0-beta.1; retain all historical tags and candidate records without declaring a stable usable baseline",
+        "Read a bundled single version.json source in the backend health API; navigation and Help show the running program version, Help also shows BUILD_ID",
+        "Sync Win11 installer display/numeric versions and fail packaging on mismatch; standard Inno helper checks payload identity and resolves the real output version",
+        "Retain the test.51 business changes, including automatic non-oil receivables and removal of the free-order column; 36-case checklist"
+      ],
+      "verification": {
+        "source": "13 version, API and related packaging tests plus one full-frontend browser test and 3 static-asset tests passed; browser also renders a newer backend identity and handles missing legacy identity without inventing V3.0.0",
+        "native": "Win11 EXE: UI navigation, Help, health API and bundled version.json agree on 3.1.0-beta.1; Help shows actual BUILD_ID; installer numeric version 3.1.0.1; non-oil readonly receipt sum/save/reload/export/restart checks passed",
+        "excel": "Six downloaded workbooks opened without error cells; payment C6/C8/Q6 match packaged preview and free-order header absent",
+        "identity": "All native binaries x64; bundle/ZIP/static/source and version-resource identity verified"
+      },
+      "pending": [
+        "User installation and 36-case acceptance; checklist result cells remain untested",
+        "Beta version: full regression, physical printing and actual installer deployment not executed; usable baseline remains pending",
+        "Prior recorded assertion failures, including cumulative tonnage display precision, remain recorded",
+        "Program/data rollback compatibility and real-installation backups not verified; no approved usable rollback target",
+        "Original dataset has no comprehensive shift source; fixed discounts must use actual station price records"
+      ],
+      "rollback": {
+        "approved_usable_target": null,
+        "exercised": false,
+        "compatibility": "Schema unchanged; older programs do not understand reset boundaries and retained revision semantics. Do not assume downgrade data compatibility. Program and database recovery require separate validation and backup.",
+        "real_installation_modified": false
+      },
+      "real_installation_modified": false,
+      "desktop_delivered": false,
+      "desktop_delivery": {
+        "delivered": false,
+        "files": [],
+        "reason": "Internally archived; new tank-header/arithmetic fix continues as beta.2 before user delivery"
+      },
+      "cloud": {
+        "original_snapshot_commit": "0e772f4936720857365484f396a6f804116915c2",
+        "cloud_code_commit": "2ccc65aee4566a93d6eff4a3effcfa08d02facc8",
+        "tag": "v3.1.0-beta.1",
+        "remote_refs_verified": true,
+        "verified_main_at_code_push": "2ccc65aee4566a93d6eff4a3effcfa08d02facc8",
+        "verified_tag_target": "2ccc65aee4566a93d6eff4a3effcfa08d02facc8",
+        "verified_at": "2026-11-03T00:15:44.946243+00:00"
+      },
+      "usable_baseline": "待定"
     }
   ],
   "installation_records": [
@@ -2970,14 +3042,14 @@
       "source_bundle_sha256": "df3842debd641c2bfec554288363b625288d0efc2902a81ba442f0cd7f7e32db"
     }
   ],
-  "latest_registered_candidate": "3.0.0-r3-test.51",
+  "latest_registered_candidate": "3.1.0-beta.1",
   "usable_baseline_status": "Awaiting user acceptance; no usable baseline declared",
   "internal_build_checkpoints_payment_layout": {
     "test.21": "98378c1cc7ad64e9653c8715ac08d63854590510; internal archived style check; not delivered or installed",
     "test.22": "dedd54afcfbd6ac70448d059fb1f8d9fc834acbe; internal build retained; superseded by corrected-test freeze test.23"
   },
   "latest_registered_candidates_by_platform": {
-    "x64": "3.0.0-r3-test.51",
+    "x64": "3.1.0-beta.1",
     "win7": "3.0.0-r3-test.47"
   }
 }
