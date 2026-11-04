@@ -5,6 +5,7 @@ import { computed, nextTick, ref, watch, onBeforeUnmount, toRaw } from "vue";
 import { TabulatorFull as Tabulator } from "tabulator-tables";
 import { ReportSheet } from './report-sheet.js';
 import { FinancialFactEditor } from './financial-fact-editor.js';
+import { reportFields } from './report-fact-scope.js';
 import "tabulator-tables/dist/css/tabulator.min.css";
 
 
@@ -570,23 +571,45 @@ export const PreviewWorkbench = {
     const blocks = computed(() => activeReportModel.value
       ? sections.value.map((section) => activeReportModel.value[section.blockKey]).filter(Boolean)
       : []);
+    async function guardReportBoundary(reportKey) {
+      if (busy.value || formalActionPending.value || financialEditor.value?.actionBusy) return false;
+      if (!(await commitActiveEditor())) return false;
+      if (reportKey===activeReport.value) return true;
+      if (hasUnsaved.value) {
+        const choice=PetrolAppBridge?.askUnsaved
+          ? await PetrolAppBridge.askUnsaved()
+          : (window.confirm('当前报表有未保存修改，保存后切换？')?'save':'cancel');
+        if (choice==='save') {
+          try {await persistChanges();} catch(caught) {showSaveError(caught,'当前报表保存失败。');return false;}
+          if(hasUnsaved.value)return false;
+        } else if(choice==='discard') {
+          reportSheet.value?.cancel();financialEditor.value?.discard();
+          await loadPreview(selectedDate.value,{discardDraft:true});
+          if(error.value)return false;
+        } else return false;
+      }
+      undoFrames.value=[];redoFrames.value=[];lastUndoFrame=null;
+      return true;
+    }
     async function switchReport(reportKey) {
-      if (busy.value) return;
-      if (!(await commitActiveEditor())) return;
-      if (busy.value) return;
+      if (!(await guardReportBoundary(reportKey))) return false;
+      historyLoading=true;
       cellInputError.value = "";
       activeReport.value = reportKey;
       activeSection.value = REPORT_SECTIONS[reportKey]?.[0]?.key || "summary";
       await nextTick();
       renderBlocks();
+      undoFrames.value=[];redoFrames.value=[];lastUndoFrame=captureUndoFrame();historyLoading=false;return true;
     }
     async function switchTodayWorkTab(tab) {
-      if (!(await commitActiveEditor())) return;
+      if (!(await guardReportBoundary(tab.report))) return;
+      historyLoading=true;
       cellInputError.value = "";
       activeReport.value = tab.report;
       activeSection.value = tab.section;
       await nextTick();
       renderBlocks();
+      undoFrames.value=[];redoFrames.value=[];lastUndoFrame=captureUndoFrame();historyLoading=false;
     }
     const factPreviewBusy = ref(false);
     const factPreviewStructurePending = ref(false), factPreviewError = ref('');
@@ -654,7 +677,7 @@ export const PreviewWorkbench = {
     async function locateSheetInput({sheet,address}) {
       const report=Object.keys(payload.value?.printable_sheets||{}).find(key=>payload.value.printable_sheets[key].some(item=>item.name===sheet));
       if(!report)return;
-      await switchReport(report);await nextTick();
+      if(await switchReport(report)===false)return;await nextTick();
       if(address.startsWith('@pump:')){
         const [,index,field]=address.split(':');
         const panel=financialEditor.value?.$el?.querySelector('.legacy-pump-review');
@@ -1605,7 +1628,9 @@ export const PreviewWorkbench = {
     const canUndo = computed(() => undoFrames.value.length>0 || Boolean(reportSheet.value?.draftDirty) || Boolean(financialEditor.value?.entry));
     const canRedo = computed(() => redoFrames.value.length>0);
     function captureUndoFrame() {
-      return JSON.parse(JSON.stringify({payload:toRaw(payload.value), changes:toRaw(changes.value), forms:JSON.parse(formSnapshot()),
+      return JSON.parse(JSON.stringify({report:activeReport.value,
+        scopeDirty:Boolean(changes.value.length||hasFormDraft()||hasNonOilDraft.value||financialEditor.value?.reportDirty),
+        payload:toRaw(payload.value), changes:toRaw(changes.value), forms:JSON.parse(formSnapshot()),
         nonOil:toRaw(nonOilAmounts.value), priceReason:priceDetailReason.value, pricePerson:priceDetailRecordedBy.value,
         signatures:toRaw(signatureValues.value),facts:toRaw(financialEditor.value?.document), factReason:financialEditor.value?.reason}));
     }
@@ -1613,9 +1638,10 @@ export const PreviewWorkbench = {
       priceReason:priceDetailReason.value, pricePerson:priceDetailRecordedBy.value,
       signatures:signatureValues.value,facts:financialEditor.value?.document, factReason:financialEditor.value?.reason}), () => {
       if (restoringUndo || historyLoading || !payload.value || busy.value || loading.value || !financialEditor.value?.baseline || financialEditor.value?.actionBusy) return;
-      if (lastUndoFrame?.facts) { undoFrames.value.push(lastUndoFrame); if (undoFrames.value.length>50) undoFrames.value.shift(); }
+      const currentFrame=captureUndoFrame();
+      if (lastUndoFrame?.facts && lastUndoFrame.report===activeReport.value && (lastUndoFrame.scopeDirty||currentFrame.scopeDirty)) { undoFrames.value.push(lastUndoFrame); if (undoFrames.value.length>50) undoFrames.value.shift(); }
       redoFrames.value=[];
-      lastUndoFrame=captureUndoFrame();
+      lastUndoFrame=currentFrame;
     }, {flush:'post'});
     async function undoLastChange() {
       if (busy.value || readOnly.value || financialEditor.value?.actionBusy || formalActionPending.value) return;
@@ -1649,6 +1675,7 @@ export const PreviewWorkbench = {
       if ((payload.value?.handover?.tank_block?.rows?.length||0)!==(baselinePayload?.handover?.tank_block?.rows?.length||0)) changes.value.push({key:'tank.structure',label:'实体油罐结构',before:'已保存结构',after:'已恢复结构修改'});
     }
     async function restoreUndoFrame(frame) {
+        if(frame.report!==activeReport.value)return;
         restoringUndo=true;
         const current=payload.value;
         stopGrids(); payload.value=frame.payload; model.value=frame.payload.payment; changes.value=frame.changes;
@@ -1657,7 +1684,11 @@ export const PreviewWorkbench = {
         const f=frame.forms; returnOilRows.value=f.returnOil; shiftCashInput.value=f.cash; handoverPerson.value=f.person;
         priceRows.value=f.price; classifiedImbalanceNote.value=f.classifiedImbalanceNote; classifiedNote.value=f.classifiedNote; classifiedRevisionReason.value=f.classifiedRevisionReason;
         nonOilAmounts.value=frame.nonOil; priceDetailReason.value=frame.priceReason; priceDetailRecordedBy.value=frame.pricePerson;
-        if (financialEditor.value && frame.facts) { financialEditor.value.restoring=true; financialEditor.value.document=frame.facts; financialEditor.value.reason=frame.factReason; financialEditor.value.restoring=false; }
+        if (financialEditor.value && frame.facts) {
+          const facts=JSON.parse(JSON.stringify(financialEditor.value.document));
+          for(const key of reportFields[activeReport.value]||[]){if(key in frame.facts)facts[key]=frame.facts[key];else delete facts[key];}
+          financialEditor.value.restoring=true;financialEditor.value.document=facts;financialEditor.value.reason=frame.factReason;financialEditor.value.restoring=false;
+        }
         syncTankRowsFromBlock();
         rebaseRestoredChanges();
         await nextTick(); restoringUndo=false; lastUndoFrame=captureUndoFrame(); renderBlocks(); scheduleFactPreview();

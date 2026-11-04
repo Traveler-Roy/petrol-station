@@ -34,7 +34,8 @@ def test_aligned_standalone_net_keeps_returns_and_original_sources_with_saved_bl
     reloaded=service.report_preview(station,'2026-09-30')
     detail=next(sheet for sheet in reloaded['printable_sheets']['sales'] if sheet['name']=='快报明细')
     quick_net=next(cell['descriptor'] for row in detail['rows'] for cell in row['cells'] if cell['address']=='C3')
-    assert quick_net['automatic_alignment'] and Decimal(quick_net['calculated_origin'])==10
+    assert not quick_net.get('automatic_alignment')
+    assert Decimal(quick_net['value'])==10  # Independent sales copy is not aligned with the handover.
     loaded,_,_=cells_and_rows(reloaded)
     assert loaded[f'D{r}']['descriptor']['automatic_alignment']
     assert Decimal(loaded[f'D{r}']['descriptor']['calculated_origin'])==10

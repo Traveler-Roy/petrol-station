@@ -1,6 +1,7 @@
 """Station-scoped financial maintenance, audit, and shared readiness checks."""
 from __future__ import annotations
 
+from copy import deepcopy
 from datetime import datetime, timedelta
 from decimal import Decimal, InvalidOperation, localcontext
 import re
@@ -117,11 +118,20 @@ class FinancialFactService:
             reference_data, order_report_reference = imported_reference(repo, day_id, channels)
             report_confirmation = repo.report_confirmation(day_id)
             mutation_permissions = BusinessDatePolicy().permissions(day, connection=connection)
+            from .daily_returns import supplement
+            from .report_fact_scope import sales_rows
+            legacy_sales = (supplement(repo, day_id, 'price_detail') or {}).get('rows')
+            sales_reference_rows = sales_rows(facts['data'] or reference_data or {}, legacy_sales)
+            # References are detached in the response; reads never write them.
+            if facts['data'] is not None:
+                facts = {**facts, 'data': {**facts['data'], 'sales_price_rows': sales_reference_rows}}
+            reference_data = {**reference_data, 'sales_price_rows': sales_rows(reference_data, legacy_sales)}
         refund_rows = draft['_refunds'] if draft is not None and '_refunds' in draft else [
             {**r, 'manually_confirmed':r['status']=='confirmed'} for r in refunds if r.get('original_order_type') in ('recharge', None)]
         return {'station_name':station, 'business_date':day, **facts, 'channels':channels, 'refunds':refunds, 'report_refund_rows':refund_rows,
                 'reference_data':reference_data if include_reference else None, 'order_report_reference':order_report_reference,
                 'pending_refunds':pending_refunds,
+                'sales_reference_rows':sales_reference_rows,
                 'report_confirmation':report_confirmation,
                 'source_binding_status':'changed' if source_changed else 'bound' if facts['data'] and facts['data'].get('source_bindings') is not None else 'unbound',
                 'mutation_permissions':mutation_permissions, 'settlement':calculated,
@@ -149,10 +159,9 @@ class FinancialFactService:
                 'reference_label':('确认财务参考预览；不替代正式文件' if enabled else '确认财务参考预览；正式规则待验收启用'),
                 'sources':{'facts':view['revision'], 'refunds':{r['event_key']:r['revision'] for r in view['refunds']}}}
 
-    def save(self, station, day, data, expected_revision, reason, *, system_update=False):
+    def save(self, station, day, data, expected_revision, reason, *, system_update=False, report_scope=None):
         day = business_date_text(day)
-        refund_drafts = data.get('_refunds')
-        data = canonical_facts(data)
+        incoming = deepcopy(data)
         reason = self._reason(reason)
         with self.connection_factory() as connection:
             begin_station_write(connection, station)
@@ -161,6 +170,22 @@ class FinancialFactService:
             day_id = repo.day(station, day)
             before = repo.facts(day_id)
             self._revision(before, expected_revision)
+            from .report_fact_scope import merge_report_facts, sales_rows
+            from .daily_returns import supplement
+            legacy_sales = (supplement(repo, day_id, 'price_detail') or {}).get('rows')
+            scope_base = before['data']
+            if report_scope is not None and scope_base is None:
+                from .report_import_reference import imported_reference
+                scope_base, _ = imported_reference(repo, day_id, repo.report_channels(station, day_id))
+            sales_initial = sales_rows(scope_base or incoming, legacy_sales)
+            if report_scope is not None:
+                data = merge_report_facts(scope_base, incoming, report_scope, legacy_sales)
+            else:
+                data = incoming
+                if 'sales_price_rows' not in data and 'sales_price_rows' in (before['data'] or {}):
+                    data['sales_price_rows'] = deepcopy(before['data']['sales_price_rows'])
+            refund_drafts = data.get('_refunds')
+            data = canonical_facts(data)
             if refund_drafts is not None:
                 from .database import borrow_transaction
                 from .report_refund_editor import prepare_rows
@@ -213,7 +238,8 @@ class FinancialFactService:
             revision = before['revision'] + 1
             repo.save_facts(day_id,data,revision,self.now())
             self.revisions.append_fact_in_connection(connection,station,day,'financial_facts','daily','updated' if before['data'] else 'created',
-                {'before':before['data'], 'after':data, 'system_initial':initial_system_output, 'system_update':system_update},source_id=data['source'],reason=reason,revision=revision)
+                {'before':before['data'], 'after':data, 'system_initial':initial_system_output, 'system_update':system_update,
+                 'report_scope':report_scope, 'sales_initial':sales_initial},source_id=data['source'],reason=reason,revision=revision)
         return self.view(station,day)
 
     def channels(self, station):

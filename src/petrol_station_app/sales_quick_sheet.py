@@ -1,13 +1,16 @@
-"""Customer quick-detail worksheet backed by the shared in-table facts."""
+"""Independent customer quick-detail edits with detached initial references."""
 from itertools import groupby
 from openpyxl.utils import get_column_letter
 
 from .confirmed_report_models import cell, total, difference, tons, numeric
+from .report_fact_scope import sales_rows
 
 
 def write_quick_sheet(document, model, shift_input, data):
     from .printable_report_sheets import base, put, bound
-    tiers=list(enumerate(data.get('price_tiers', [])))
+    legacy=shift_input.get('price_detail_rows') or []
+    source_data={**data,'sales_price_rows':sales_rows(data,legacy)}
+    tiers=list(enumerate(source_data['sales_price_rows']))
     oils=('92#','95#','0#')
     tiers.sort(key=lambda pair:(oils.index(pair[1]['oil']) if pair[1]['oil'] in oils else 3, pair[0]))
     ws=document.create_sheet('快报明细',1)
@@ -19,16 +22,14 @@ def write_quick_sheet(document, model, shift_input, data):
     for col,width in enumerate((14.75,10.75,14.25,12,14.125,15.375,11.875,11.75),1):ws.column_dimensions[get_column_letter(col)].width=width
     density=shift_input.get('financial_density',shift_input.get('density')) or {}
     summary={row[0]['value']:row for row in model['summary_block']['rows']}
-    legacy=shift_input.get('price_detail_rows') or []
     for row,(index,tier) in enumerate(tiers,3):
         ws.row_dimensions[row].height=24
-        for col,field in (('A','oil'),('B','unit_price')):put(ws,f'{col}{row}',bound(data,'price_tiers',field,index=index))
-        if tier.get('report_row_id'):
-            quantity=cell(tier.get('net_liters'),format='volume',source='与油交接班表共用：走字减回罐自动计算；请修改对应走字或回罐基础格')
-        else:quantity=bound(data,'price_tiers','net_liters',index=index)
+        for col,field in (('A','oil'),('B','unit_price')):put(ws,f'{col}{row}',bound(source_data,'sales_price_rows',field,index=index))
+        quantity=bound(source_data,'sales_price_rows','net_liters',index=index)
+        quantity['source']='销售快报人工明细；独立保存，不回写油交接班价档或泵码'
         put(ws,f'C{row}',quantity)
         put(ws,f'D{row}',cell(tons(tier.get('net_liters'),density.get(tier['oil'])),format='tons',source='今日销量×当日密度÷1000'))
-        previous=bound(data,'price_tiers','report_previous_volume',index=index)
+        previous=bound(source_data,'sales_price_rows','report_previous_volume',index=index)
         if 'report_previous_volume' not in tier:
             matches=[r for r in legacy if r.get('oil')==tier['oil'] and numeric(r.get('unit_price'))==numeric(tier.get('unit_price'))]
             if len(matches)==1:previous['value']=matches[0].get('previous_volume')
@@ -39,8 +40,8 @@ def write_quick_sheet(document, model, shift_input, data):
         previous['source']='前日同油品、同单价销量；缺少历史时在原格补录'
         put(ws,f'E{row}',previous)
         put(ws,f'F{row}',cell(difference(tier.get('net_liters'),previous.get('value')),format='volume',allow_negative=True,source='今日销量－前日销量'))
-        ws._report_rows[row]={'group':'price_tiers','index':index,'quantityOnly':True,'label':'快报单价行'}
-    if not tiers:ws._report_rows[3]={'group':'price_tiers','index':-1,'quantityOnly':True,'label':'快报单价行'}
+        ws._report_rows[row]={'group':'sales_price_rows','index':index,'report_tier_id':tier['report_tier_id'],'label':'快报单价行'}
+    if not tiers:ws._report_rows[3]={'group':'sales_price_rows','index':-1,'label':'快报单价行'}
     for oil,group in groupby(enumerate(tiers,3),key=lambda item:item[1][1]['oil']):
         group=list(group);start,finish=group[0][0],group[-1][0]
         if finish>start:ws.merge_cells(start_row=start,start_column=7,end_row=finish,end_column=7)
@@ -55,7 +56,6 @@ def write_quick_sheet(document, model, shift_input, data):
     ws.cell(end,1,'合计')
     for col,fmt in (('C','volume'),('D','tons'),('E','volume'),('F','volume')):
         put(ws,f'{col}{end}',cell(total(ws._report_cells.get(f'{col}{row}',{}).get('value') for row in range(3,end)),format=fmt,source='明细自动求和；缺项保留待计算'))
-    put(ws,f'D{end}',{**model['summary_block']['total_row'][2], 'source':'按油品汇总折吨，与销售快报共用；不累加逐单价行的显示舍入误差'})
     put(ws,f'G{end}',model['summary_block']['total_row'][5])
     put(ws,f'H{end}',{**model['summary_block']['total_row'][6],'format':'money'})
     ws.page_setup.fitToHeight=0

@@ -4,7 +4,7 @@ import { decimalDifference } from './report-number.js';
 import { numericCell, validNumericDraft, numericValue, cellEditValue } from './report-cell-input.js';
 
 // A table cell owns only its transient input buffer. Committed edits go directly
-// into FinancialFactEditor's one document; there is no second form/draft store.
+// into report-owned fields; source references never share editable row arrays.
 export const ReportSheet = {
   emits:['locate-input','edit-state','structure-change','interaction-state'],
   props: { sheets:Array, sheetTabs:Boolean, editor:Object, applyLegacy:Function, resolveLegacyKey:Function, legacyRowAction:Function, legacyChanges:Array, readOnly:Boolean, busy:Boolean, calculating:Boolean },
@@ -151,6 +151,7 @@ export const ReportSheet = {
         ?'本次未保存修改；':'已保存编辑，与系统初始值不同；';
     },
     selectSheet(name){if(this.commit())this.activeSheet=name;},
+    adoptSalesReference(){if(!this.readOnly&&!this.busy&&this.commit())this.editor?.adoptSalesReference?.();},
     alignment(row){return row.action?.group==='price_tiers'?this.editor?.netAlignment?.(row.action)||{}:{};},
     alignRow(row){
       if(this.readOnly||this.busy||!this.commit())return;
@@ -259,6 +260,7 @@ export const ReportSheet = {
   template:`<section class="report-paper-workspace" aria-label="可直接填写的报表主表">
     <p v-if="error" role="alert">{{error}} <button type="button" @click="cancel">取消本格输入</button></p>
     <nav v-if="sheetTabs&&sheets.length>1" class="report-worksheet-switcher" aria-label="销售日报工作表"><button v-for="sheet in sheets" :key="sheet.name" type="button" :disabled="busy" :aria-pressed="(sheets.some(s=>s.name===activeSheet)?activeSheet:sheets[0]?.name)===sheet.name" @click="selectSheet(sheet.name)">{{sheet.name}}</button></nav>
+    <button v-if="sheetTabs&&activeSheet==='快报明细'" type="button" class="secondary-button" :disabled="readOnly||busy||calculating" @click="adoptSalesReference">从交接班表更新参考</button>
     <div class="report-sheet-marker-hint" role="note" aria-label="角标说明">
       <div class="sheet-marker-keys">
         <p><span class="sheet-marker-example sheet-marker-manual" aria-hidden="true"></span><span><strong>红色角标：手动修改</strong>你修改的数值，与系统初始值不同。</span></p>

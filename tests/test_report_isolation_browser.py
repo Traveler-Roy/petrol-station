@@ -1,0 +1,125 @@
+"""Real Vue/API regression for report-owned rows and report boundaries."""
+import json
+import subprocess
+from pathlib import Path
+
+import pytest
+from fastapi.testclient import TestClient
+from petrol_station_app.app import app
+from petrol_station_app.financial_fact_service import FinancialFactService
+from test_financial_fact_service import station, data
+from report_preview_browser_audit import chromium_executable
+
+pw_api=pytest.importorskip('playwright.sync_api')
+
+
+@pytest.fixture
+def workbench(station,tmp_path):
+    root=Path(__file__).resolve().parents[1]
+    facts=data();facts['confirmed']=False
+    facts['pumps'][0]['report_row_id']='kept-handover'
+    facts['price_tiers'][0].update(report_row_id='kept-handover',report_channels={'cash':'4','member':'6','bank':'0','third_party':'0'})
+    FinancialFactService().save(station,'2026-09-30',facts,0,'隔离初始资料',system_update=True)
+    entry=tmp_path/'entry.js';bundle=tmp_path/'bundle.js'
+    entry.write_text(f'''import {{createApp}} from 'vue';
+import {{PreviewWorkbench}} from {json.dumps(str(root/'frontend/report-preview.js'))};
+import {{PetrolAppBridge}} from {json.dumps(str(root/'frontend/app-context.js'))};
+window.switchChoice='cancel';
+Object.assign(PetrolAppBridge,{{getStationName:()=>{json.dumps(station)},getBusinessDate:()=> '2026-09-30',registerDraftGuard:()=>()=>{{}},askUnsaved:async()=>window.switchChoice}});
+window.workbench=createApp(PreviewWorkbench).mount('#report-preview-app');window.workbench.loadPreview('2026-09-30');''')
+    subprocess.run([str(root/'node_modules/.bin/esbuild'),str(entry),'--bundle','--format=iife','--alias:vue=vue/dist/vue.esm-bundler.js','--loader:.css=empty','--define:__VUE_OPTIONS_API__=true','--define:__VUE_PROD_DEVTOOLS__=false','--define:__VUE_PROD_HYDRATION_MISMATCH_DETAILS__=false',f'--outfile={bundle}'],check=True,capture_output=True)
+    html='<html><head><link rel="stylesheet" href="/styles.css"></head><body><div id="report-preview-app"></div><script src="/bundle.js"></script></body></html>'
+    client=TestClient(app)
+    with pw_api.sync_playwright() as pw:
+        browser=pw.chromium.launch(executable_path=chromium_executable(pw),headless=True,args=['--no-sandbox'])
+        page=browser.new_page(viewport={'width':1440,'height':1000});page.set_default_timeout(15000)
+        page.on('dialog',lambda d:d.accept());errors=[];requests=[];page.on('pageerror',lambda e:errors.append(str(e)))
+        def route_request(route):
+            r=route.request;path=r.url.split('http://127.0.0.1:18987',1)[-1]
+            if path=='/':return route.fulfill(body=html,content_type='text/html')
+            if path=='/bundle.js':return route.fulfill(body=bundle.read_text(),content_type='text/javascript')
+            if path=='/styles.css':return route.fulfill(body=(root/'src/petrol_station_app/static/styles.css').read_text(),content_type='text/css')
+            if r.method=='PUT' and path.endswith('/financial-facts'):
+                requests.append(json.loads(r.post_data))
+                if page.evaluate('Boolean(window.rejectReportSave)'):
+                    return route.fulfill(status=409,json={'detail':'隔离保存冲突'})
+            response=client.request(r.method,path,headers=r.headers,content=r.post_data_buffer)
+            return route.fulfill(status=response.status_code,body=response.content,headers=dict(response.headers))
+        page.route('**/*',route_request);page.goto('http://127.0.0.1:18987/')
+        page.wait_for_function('window.workbench?.financialEditor?.baseline && !window.workbench.loading')
+        yield page,station,requests,tmp_path
+        assert not errors,errors
+        browser.close()
+
+
+def ready(page):
+    page.wait_for_function('!window.workbench.loading && !window.workbench.busy && !window.workbench.factPreviewBusy && !window.workbench.factPreviewStructurePending')
+
+
+def edit(page,sheet,address,value):
+    ready(page);page.locator(f'[data-sheet="{sheet}"] [data-address="{address}"]').click()
+    page.locator('.sheet-cell-input').fill(value);page.locator('.sheet-cell-input').press('Enter');ready(page)
+
+
+def switch(page,name):
+    page.get_by_role('tab',name=name,exact=True).click();ready(page)
+
+
+def save(page):
+    with page.expect_response(lambda r:r.request.method=='PUT' and r.url.endswith('/financial-facts')) as result:
+        page.locator('.preview-top-actions').get_by_role('button',name='保存修改',exact=True).click()
+    assert result.value.status==200;ready(page)
+
+
+def test_sales_add_edit_delete_save_reopen_keeps_handover(workbench):
+    page,station,requests,tmp=workbench;service=FinancialFactService()
+    original=service.view(station,'2026-09-30')['data']
+    switch(page,'销售日报');page.get_by_role('button',name='快报明细',exact=True).click()
+    page.get_by_role('button',name='新增快报单价行',exact=True).first.click();ready(page)
+    edit(page,'快报明细','B4','8.38');edit(page,'快报明细','C4','59.55')
+    save(page);assert requests[-1]['report_scope']=='sales'
+    saved=service.view(station,'2026-09-30')['data'];assert len(saved['sales_price_rows'])==2
+    assert saved['pumps']==original['pumps'] and saved['price_tiers']==original['price_tiers']
+    switch(page,'油交接班表')
+    assert page.get_by_role('button',name='新增油品单价行',exact=True).count()==1
+    assert page.locator('[data-sheet="油交接班表"] [data-address="I19"]').inner_text().strip()=='10'
+    page.reload();ready(page);switch(page,'销售日报');page.get_by_role('button',name='快报明细',exact=True).click()
+    assert page.locator('[data-sheet="快报明细"] [data-address="C4"]').inner_text().strip()=='59.55'
+    edit(page,'快报明细','B3','11');edit(page,'快报明细','C3','20');save(page)
+    # Deleting the source-linked sales row never deletes the actual pump.
+    page.get_by_role('button',name='快报明细',exact=True).click()
+    page.get_by_role('button',name='删除第1行快报单价行',exact=True).click();ready(page);save(page)
+    last=service.view(station,'2026-09-30')['data']
+    assert len(last['sales_price_rows'])==1 and last['pumps']==original['pumps'] and last['price_tiers']==original['price_tiers']
+    page.get_by_role('button',name='快报明细',exact=True).click()
+    page.evaluate('window.savedConfirm=window.confirm;window.confirm=()=>false')
+    page.get_by_role('button',name='从交接班表更新参考',exact=True).click();ready(page)
+    assert page.locator('[data-sheet="快报明细"] [data-address="B3"]').inner_text().strip()=='8.38'
+    page.evaluate('window.confirm=()=>true')
+    page.get_by_role('button',name='从交接班表更新参考',exact=True).click();ready(page);save(page)
+    assert service.view(station,'2026-09-30')['data']['sales_price_rows'][0]['unit_price']=='10'
+    assert service.view(station,'2026-09-30')['data']['pumps']==original['pumps']
+    page.evaluate('window.confirm=window.savedConfirm')
+    page.screenshot(path=str(tmp/'sales-isolated.png'),full_page=True)
+
+
+def test_switch_save_discard_cancel_failure_and_undo_do_not_cross_reports(workbench):
+    page,station,requests,tmp=workbench;service=FinancialFactService()
+    switch(page,'油交接班表');edit(page,'油交接班表','I19','11')
+    # Cancel leaves the current draft and report intact.
+    switch(page,'销售日报');assert page.evaluate('window.workbench.activeReport')=='handover'
+    page.evaluate("window.switchChoice='save';window.rejectReportSave=true")
+    switch(page,'销售日报');assert page.evaluate('window.workbench.activeReport')=='handover'
+    assert service.view(station,'2026-09-30')['data']['price_tiers'][0]['unit_price']=='10'
+    page.evaluate('window.rejectReportSave=false');switch(page,'销售日报')
+    assert page.evaluate('window.workbench.activeReport')=='sales'
+    assert requests[-1]['report_scope']=='handover'
+    assert service.view(station,'2026-09-30')['data']['price_tiers'][0]['unit_price']=='11'
+    assert page.locator('.preview-top-actions').get_by_role('button',name='撤销上一步修改',exact=True).is_disabled()
+    page.get_by_role('button',name='快报明细',exact=True).click();edit(page,'快报明细','B3','12')
+    page.locator('.preview-top-actions').get_by_role('button',name='撤销全部修改',exact=True).click();ready(page)
+    assert service.view(station,'2026-09-30')['data']['price_tiers'][0]['unit_price']=='11'
+    edit(page,'快报明细','B3','13');page.evaluate("window.switchChoice='discard'");switch(page,'油交接班表')
+    assert page.evaluate('window.workbench.activeReport')=='handover'
+    assert page.locator('[data-sheet="油交接班表"] [data-address="I19"]').inner_text().strip()=='11'
+    assert len(requests)==2  # Failed save plus successful handover save only.

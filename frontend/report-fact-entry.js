@@ -1,8 +1,24 @@
 // The report editor and historical import form share FinancialFactEditor's
 // document, save/CAS, permissions, audit reasons and navigation guard.
 import { planNetAlignment } from './report-net-alignment.js';
+import { salesReferenceRows } from './report-fact-scope.js';
+import { decimalDifference, decimalSum } from './report-number.js';
 
 export const reportFactMethods = {
+  adoptSalesReference() {
+    if(this.actionBusy||this.externalBusy||this.readOnly||!this.baseline)return false;
+    const old=salesReferenceRows(this.document),rows=salesReferenceRows({price_tiers:this.document.price_tiers});
+    for(const row of rows){
+      const prior=old.find(r=>r.report_tier_id===row.report_tier_id && r.oil===row.oil && decimalDifference(r.unit_price,row.unit_price)==='0');
+      if(prior && 'report_previous_volume' in prior)row.report_previous_volume=prior.report_previous_volume;
+    }
+    const details=rows.filter(row=>!old.some(r=>r.report_tier_id===row.report_tier_id && r.oil===row.oil && decimalDifference(r.unit_price,row.unit_price)==='0' && decimalDifference(r.net_liters,row.net_liters)==='0'));
+    const total=items=>decimalSum(items.map(r=>r.net_liters).filter(v=>v!=null&&String(v).trim()!==''));
+    const description=`将用当前交接班价档更新本表参考，交接班表不变。\n行数：${old.length} → ${rows.length}；销量合计：${total(old)} → ${total(rows)} 升。\n`+
+      details.slice(0,6).map(r=>`${r.oil} · ${r.unit_price??'未填'} 元/升 · ${r.net_liters??'未填'} 升`).join('\n')+'\n替换本表明细草稿后可撤销；核对后需保存。是否继续？';
+    if(!window.confirm(description))return false;
+    this.document={...JSON.parse(JSON.stringify(this.document)),sales_price_rows:JSON.parse(JSON.stringify(rows))};this.error='';return true;
+  },
   historicalOilOptions(row) {return [...new Set(['92#','95#','0#',row.oil].filter(Boolean))];},
   netAlignment(action) {return planNetAlignment(this.document,action);},
   alignNet(action) {
@@ -34,13 +50,15 @@ export const reportFactMethods = {
     if (numeric && raw && (!/^\d+(\.\d{1,12})?$/.test(raw) || raw.split('.')[0].replace(/^0+/, '').length > 13)) {
       this.error='请输入非负数字，最多12位小数；差额不能填写为优惠。';return false;
     }
-    const existing=['discount','report'].includes(group)?this.document:(this.document[group]||[])[target.index??(this.document[group]||[]).findIndex(row=>target.channel_id?row.channel_id===target.channel_id:row.oil===target.oil)];
+    const existingRows=group==='sales_price_rows'?salesReferenceRows(this.document):(this.document[group]||[]);
+    const existing=['discount','report'].includes(group)?this.document:existingRows[target.index??existingRows.findIndex(row=>target.channel_id?row.channel_id===target.channel_id:row.oil===target.oil)];
     const previous=field.startsWith('report_channels.')?existing?.report_channels?.[field.split('.')[1]]:existing?.[field];
     if(existing && String(previous??'')===raw){this.error='';return true;}
     if(field==='oil'&&!['92#','95#','0#'].includes(raw)){
       this.error='请从油品选项中选择92#、95#或0#；未修改报表。';return false;
     }
     const next=JSON.parse(JSON.stringify(this.document));
+    if(group==='sales_price_rows')next.sales_price_rows=JSON.parse(JSON.stringify(salesReferenceRows(next)));
     if(['discount','report'].includes(group))next[field]=raw;
     else {
       next[group] ||= [];
@@ -52,19 +70,24 @@ export const reportFactMethods = {
       if(field.startsWith('report_channels.')){next[group][index].report_channels||={};next[group][index].report_channels[field.split('.')[1]]=raw;}
       else next[group][index][field]=raw;
       const id=next[group][index].report_row_id;
-      if(id&&field==='oil')for(const key of ['pumps','price_tiers']){const pair=next[key].find(row=>row.report_row_id===id);if(pair)pair.oil=raw;}
+      if(id&&group!=='sales_price_rows'&&field==='oil')for(const key of ['pumps','price_tiers']){const pair=next[key].find(row=>row.report_row_id===id);if(pair)pair.oil=raw;}
     }
     this.document=next;this.error='';return true;
   },
   changeReportRow(action, remove=false) {
     if(this.actionBusy||this.externalBusy||this.readOnly||!this.baseline)return;
     const next=JSON.parse(JSON.stringify(this.document));const group=action.group;let added=null;
+    if(group==='sales_price_rows')next.sales_price_rows=JSON.parse(JSON.stringify(salesReferenceRows(next)));
     next[group] ||= [];
     if(remove){
       const row=next[group][action.index];if(!row)return;
       if(group==='_refunds'&&row.event_key){this.error='已保存退款请修订原记录，不能直接删除资金流水。';return;}
-      if(row.report_row_id&&group!=='_refunds')for(const key of ['pumps','price_tiers'])next[key]=next[key].filter(item=>item.report_row_id!==row.report_row_id);
+      if(row.report_row_id&&['pumps','price_tiers'].includes(group))for(const key of ['pumps','price_tiers'])next[key]=next[key].filter(item=>item.report_row_id!==row.report_row_id);
       else next[group].splice(action.index,1);
+    } else if(group==='sales_price_rows'){
+      const id='sales-'+crypto.randomUUID();const oil=next[group][action.index]?.oil||'92#';
+      next[group].splice((action.index??next[group].length-1)+1,0,{oil,report_tier_id:id,unit_price:'',net_liters:''});
+      added={group,report_row_id:id};
     } else if(group==='price_tiers'){
       const id='row-'+crypto.randomUUID();added={group,report_row_id:id};const oil=next.price_tiers[action.index]?.oil||'92#';
       if(action.quantityOnly){

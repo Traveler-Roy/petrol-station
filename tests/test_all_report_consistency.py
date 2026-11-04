@@ -32,7 +32,7 @@ def test_sales_quantity_tons_cumulative_and_traffic_link_and_keep_origins_after_
     assert Decimal(main['C3']['value'])==Decimal('.015')
     assert Decimal(main['G3']['value'])==Decimal('100.015')
     assert main['G3']['calculated_origin'] is None
-    assert Decimal(detail['C3']['value'])==20
+    assert Decimal(detail['C3']['value'])==10  # Sales draft is independent of pump edits.
     assert Decimal(main['F3']['value'])==9
     assert main['F3']['edit_origin']!=main['F3']['value']
     assert any(d.get('change_label')=='销售快报 · 车流量合计' and Decimal(d['value'])==9 for d in main.values())
@@ -104,8 +104,8 @@ def test_original_gun_and_tank_tables_keep_edits_without_extra_summary_cards(sta
 def test_previous_quantity_totals_allow_unused_rows_without_filling_history(station):
     prepare_cash(station);confirm(station,'2.5')
     facts=FinancialFactService().view(station,'2026-09-30')['data']
-    facts['price_tiers'][0]['report_previous_volume']='12.3'
-    facts['price_tiers'][1]['report_previous_volume']=None
+    facts['sales_price_rows'][0]['report_previous_volume']='12.3'
+    facts['sales_price_rows'][1]['report_previous_volume']=None
     result=BusinessDayApplicationService().report_preview(station,'2026-09-30',draft=facts)
     main=cells(sheet(result,'sales','销售快报'))
     assert Decimal(main['D3']['value'])==Decimal('12.3')

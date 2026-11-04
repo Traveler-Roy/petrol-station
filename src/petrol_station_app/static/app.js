@@ -19355,12 +19355,58 @@ ${codeFrame}` : message);
     }
   });
 
+  // frontend/report-fact-scope.js
+  function salesReferenceRows(document2) {
+    var _a;
+    return (_a = document2.sales_price_rows) != null ? _a : (document2.price_tiers || []).map((row, index) => __spreadValues({
+      oil: row.oil,
+      unit_price: row.unit_price,
+      net_liters: row.net_liters,
+      report_tier_id: row.report_tier_id || row.report_row_id || `sales-row-${index}`
+    }, "report_previous_volume" in row ? { report_previous_volume: row.report_previous_volume } : {}));
+  }
+  function reportFactDirty(document2, baseline, scope) {
+    return (reportFields[scope] || []).some((key) => JSON.stringify(document2[key]) !== JSON.stringify(baseline[key]));
+  }
+  var reportFields;
+  var init_report_fact_scope = __esm({
+    "frontend/report-fact-scope.js"() {
+      reportFields = {
+        sales: ["sales_price_rows", "traffic_92", "traffic_95", "traffic_0", "cumulative_before_92", "cumulative_before_95", "cumulative_before_0"],
+        payment: ["settlements", "payment_note", "payment_fuel_note", "payment_recharge_note", "payment_non_oil_note", "payment_recharge_receivable", "payment_non_oil_receivable", "recharge_bonus_total", "return_oil_amount", "discount_amount", "discount_source", "discount_evidence", "_refunds"],
+        handover: ["pumps", "price_tiers"]
+      };
+    }
+  });
+
   // frontend/report-fact-entry.js
   var reportFactMethods, reportEntryFields, reportFactTemplate;
   var init_report_fact_entry = __esm({
     "frontend/report-fact-entry.js"() {
       init_report_net_alignment();
+      init_report_fact_scope();
+      init_report_number();
       reportFactMethods = {
+        adoptSalesReference() {
+          if (this.actionBusy || this.externalBusy || this.readOnly || !this.baseline) return false;
+          const old = salesReferenceRows(this.document), rows2 = salesReferenceRows({ price_tiers: this.document.price_tiers });
+          for (const row of rows2) {
+            const prior = old.find((r) => r.report_tier_id === row.report_tier_id && r.oil === row.oil && decimalDifference(r.unit_price, row.unit_price) === "0");
+            if (prior && "report_previous_volume" in prior) row.report_previous_volume = prior.report_previous_volume;
+          }
+          const details = rows2.filter((row) => !old.some((r) => r.report_tier_id === row.report_tier_id && r.oil === row.oil && decimalDifference(r.unit_price, row.unit_price) === "0" && decimalDifference(r.net_liters, row.net_liters) === "0"));
+          const total = (items) => decimalSum(items.map((r) => r.net_liters).filter((v) => v != null && String(v).trim() !== ""));
+          const description = `\u5C06\u7528\u5F53\u524D\u4EA4\u63A5\u73ED\u4EF7\u6863\u66F4\u65B0\u672C\u8868\u53C2\u8003\uFF0C\u4EA4\u63A5\u73ED\u8868\u4E0D\u53D8\u3002
+\u884C\u6570\uFF1A${old.length} \u2192 ${rows2.length}\uFF1B\u9500\u91CF\u5408\u8BA1\uFF1A${total(old)} \u2192 ${total(rows2)} \u5347\u3002
+` + details.slice(0, 6).map((r) => {
+            var _a, _b;
+            return `${r.oil} \xB7 ${(_a = r.unit_price) != null ? _a : "\u672A\u586B"} \u5143/\u5347 \xB7 ${(_b = r.net_liters) != null ? _b : "\u672A\u586B"} \u5347`;
+          }).join("\n") + "\n\u66FF\u6362\u672C\u8868\u660E\u7EC6\u8349\u7A3F\u540E\u53EF\u64A4\u9500\uFF1B\u6838\u5BF9\u540E\u9700\u4FDD\u5B58\u3002\u662F\u5426\u7EE7\u7EED\uFF1F";
+          if (!window.confirm(description)) return false;
+          this.document = __spreadProps(__spreadValues({}, JSON.parse(JSON.stringify(this.document))), { sales_price_rows: JSON.parse(JSON.stringify(rows2)) });
+          this.error = "";
+          return true;
+        },
         historicalOilOptions(row) {
           return [...new Set(["92#", "95#", "0#", row.oil].filter(Boolean))];
         },
@@ -19404,7 +19450,8 @@ ${codeFrame}` : message);
             this.error = "\u8BF7\u8F93\u5165\u975E\u8D1F\u6570\u5B57\uFF0C\u6700\u591A12\u4F4D\u5C0F\u6570\uFF1B\u5DEE\u989D\u4E0D\u80FD\u586B\u5199\u4E3A\u4F18\u60E0\u3002";
             return false;
           }
-          const existing = ["discount", "report"].includes(group) ? this.document : (this.document[group] || [])[(_a = target.index) != null ? _a : (this.document[group] || []).findIndex((row) => target.channel_id ? row.channel_id === target.channel_id : row.oil === target.oil)];
+          const existingRows = group === "sales_price_rows" ? salesReferenceRows(this.document) : this.document[group] || [];
+          const existing = ["discount", "report"].includes(group) ? this.document : existingRows[(_a = target.index) != null ? _a : existingRows.findIndex((row) => target.channel_id ? row.channel_id === target.channel_id : row.oil === target.oil)];
           const previous = field.startsWith("report_channels.") ? (_b = existing == null ? void 0 : existing.report_channels) == null ? void 0 : _b[field.split(".")[1]] : existing == null ? void 0 : existing[field];
           if (existing && String(previous != null ? previous : "") === raw) {
             this.error = "";
@@ -19415,6 +19462,7 @@ ${codeFrame}` : message);
             return false;
           }
           const next = JSON.parse(JSON.stringify(this.document));
+          if (group === "sales_price_rows") next.sales_price_rows = JSON.parse(JSON.stringify(salesReferenceRows(next)));
           if (["discount", "report"].includes(group)) next[field] = raw;
           else {
             next[group] || (next[group] = []);
@@ -19433,7 +19481,7 @@ ${codeFrame}` : message);
               next[group][index].report_channels[field.split(".")[1]] = raw;
             } else next[group][index][field] = raw;
             const id = next[group][index].report_row_id;
-            if (id && field === "oil") for (const key of ["pumps", "price_tiers"]) {
+            if (id && group !== "sales_price_rows" && field === "oil") for (const key of ["pumps", "price_tiers"]) {
               const pair = next[key].find((row) => row.report_row_id === id);
               if (pair) pair.oil = raw;
             }
@@ -19443,11 +19491,12 @@ ${codeFrame}` : message);
           return true;
         },
         changeReportRow(action, remove2 = false) {
-          var _a, _b, _c;
+          var _a, _b, _c, _d, _e;
           if (this.actionBusy || this.externalBusy || this.readOnly || !this.baseline) return;
           const next = JSON.parse(JSON.stringify(this.document));
           const group = action.group;
           let added = null;
+          if (group === "sales_price_rows") next.sales_price_rows = JSON.parse(JSON.stringify(salesReferenceRows(next)));
           next[group] || (next[group] = []);
           if (remove2) {
             const row = next[group][action.index];
@@ -19456,17 +19505,22 @@ ${codeFrame}` : message);
               this.error = "\u5DF2\u4FDD\u5B58\u9000\u6B3E\u8BF7\u4FEE\u8BA2\u539F\u8BB0\u5F55\uFF0C\u4E0D\u80FD\u76F4\u63A5\u5220\u9664\u8D44\u91D1\u6D41\u6C34\u3002";
               return;
             }
-            if (row.report_row_id && group !== "_refunds") for (const key of ["pumps", "price_tiers"]) next[key] = next[key].filter((item) => item.report_row_id !== row.report_row_id);
+            if (row.report_row_id && ["pumps", "price_tiers"].includes(group)) for (const key of ["pumps", "price_tiers"]) next[key] = next[key].filter((item) => item.report_row_id !== row.report_row_id);
             else next[group].splice(action.index, 1);
+          } else if (group === "sales_price_rows") {
+            const id = "sales-" + crypto.randomUUID();
+            const oil = ((_a = next[group][action.index]) == null ? void 0 : _a.oil) || "92#";
+            next[group].splice(((_b = action.index) != null ? _b : next[group].length - 1) + 1, 0, { oil, report_tier_id: id, unit_price: "", net_liters: "" });
+            added = { group, report_row_id: id };
           } else if (group === "price_tiers") {
             const id = "row-" + crypto.randomUUID();
             added = { group, report_row_id: id };
-            const oil = ((_a = next.price_tiers[action.index]) == null ? void 0 : _a.oil) || "92#";
+            const oil = ((_c = next.price_tiers[action.index]) == null ? void 0 : _c.oil) || "92#";
             if (action.quantityOnly) {
-              next.price_tiers.splice(((_b = action.index) != null ? _b : next.price_tiers.length - 1) + 1, 0, { oil, report_tier_id: id, unit_price: "", net_liters: "" });
+              next.price_tiers.splice(((_d = action.index) != null ? _d : next.price_tiers.length - 1) + 1, 0, { oil, report_tier_id: id, unit_price: "", net_liters: "" });
             } else {
               next.pumps.push({ oil, report_row_id: id, gross_liters: "", returned_liters: "" });
-              next.price_tiers.splice(((_c = action.index) != null ? _c : next.price_tiers.length - 1) + 1, 0, { oil, report_row_id: id, unit_price: "", net_liters: "" });
+              next.price_tiers.splice(((_e = action.index) != null ? _e : next.price_tiers.length - 1) + 1, 0, { oil, report_row_id: id, unit_price: "", net_liters: "" });
             }
           } else if (group === "_refunds") {
             const id = "refund-" + crypto.randomUUID();
@@ -19843,6 +19897,7 @@ ${codeFrame}` : message);
       init_app_context();
       init_report_fact_entry();
       init_financial_maintenance();
+      init_report_fact_scope();
       empty = () => ({ source: "", confirmed: false, pumps: [], price_tiers: [], settlements: [], discount_amount: "", discount_source: "" });
       copy = (value) => JSON.parse(JSON.stringify(value));
       reportDocument = (response, inline) => {
@@ -19882,6 +19937,9 @@ ${codeFrame}` : message);
           },
           factDirty() {
             return Boolean(this.baseline && (JSON.stringify(this.document) !== this.baseline || this.reason.trim()));
+          },
+          reportDirty() {
+            return Boolean(this.baseline && reportFactDirty(this.document, JSON.parse(this.baseline), this.activeReport));
           },
           datePermissions() {
             return effectivePermissions(this.permissions);
@@ -20096,7 +20154,7 @@ ${codeFrame}` : message);
                 return false;
               }
               if (epoch !== this.epoch || scope !== this.scope()) return false;
-              if (this.factDirty && !await this.saveFacts({ notify: false })) return false;
+              if ((this.reportInline ? this.reportDirty : this.factDirty) && !await this.saveFacts({ notify: false })) return false;
               if (maintenanceDirty && !await this.maintenanceSaved({ notify: false })) return false;
               if (epoch !== this.epoch || scope !== this.scope()) return false;
               if (options.notify !== false) this.$emit("saved");
@@ -20123,7 +20181,11 @@ ${codeFrame}` : message);
                 method: "PUT",
                 stationName: this.stationName,
                 headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({ data: this.document, expected_revision: this.revision, reason: this.reason })
+                body: JSON.stringify(__spreadValues({
+                  data: this.document,
+                  expected_revision: this.revision,
+                  reason: this.reason
+                }, this.reportInline ? { report_scope: this.activeReport } : {}))
               });
               if (scope !== this.scope() || epoch !== this.epoch) return false;
               this.document = reportDocument(response, this.reportInline);
@@ -48872,6 +48934,10 @@ ${codeFrame}` : message);
       selectSheet(name) {
         if (this.commit()) this.activeSheet = name;
       },
+      adoptSalesReference() {
+        var _a, _b;
+        if (!this.readOnly && !this.busy && this.commit()) (_b = (_a = this.editor) == null ? void 0 : _a.adoptSalesReference) == null ? void 0 : _b.call(_a);
+      },
       alignment(row) {
         var _a, _b, _c;
         return ((_a = row.action) == null ? void 0 : _a.group) === "price_tiers" ? ((_c = (_b = this.editor) == null ? void 0 : _b.netAlignment) == null ? void 0 : _c.call(_b, row.action)) || {} : {};
@@ -49039,6 +49105,7 @@ ${codeFrame}` : message);
     template: `<section class="report-paper-workspace" aria-label="\u53EF\u76F4\u63A5\u586B\u5199\u7684\u62A5\u8868\u4E3B\u8868">
     <p v-if="error" role="alert">{{error}} <button type="button" @click="cancel">\u53D6\u6D88\u672C\u683C\u8F93\u5165</button></p>
     <nav v-if="sheetTabs&&sheets.length>1" class="report-worksheet-switcher" aria-label="\u9500\u552E\u65E5\u62A5\u5DE5\u4F5C\u8868"><button v-for="sheet in sheets" :key="sheet.name" type="button" :disabled="busy" :aria-pressed="(sheets.some(s=>s.name===activeSheet)?activeSheet:sheets[0]?.name)===sheet.name" @click="selectSheet(sheet.name)">{{sheet.name}}</button></nav>
+    <button v-if="sheetTabs&&activeSheet==='\u5FEB\u62A5\u660E\u7EC6'" type="button" class="secondary-button" :disabled="readOnly||busy||calculating" @click="adoptSalesReference">\u4ECE\u4EA4\u63A5\u73ED\u8868\u66F4\u65B0\u53C2\u8003</button>
     <div class="report-sheet-marker-hint" role="note" aria-label="\u89D2\u6807\u8BF4\u660E">
       <div class="sheet-marker-keys">
         <p><span class="sheet-marker-example sheet-marker-manual" aria-hidden="true"></span><span><strong>\u7EA2\u8272\u89D2\u6807\uFF1A\u624B\u52A8\u4FEE\u6539</strong>\u4F60\u4FEE\u6539\u7684\u6570\u503C\uFF0C\u4E0E\u7CFB\u7EDF\u521D\u59CB\u503C\u4E0D\u540C\u3002</span></p>
@@ -49088,6 +49155,7 @@ ${codeFrame}` : message);
 
   // frontend/report-preview.js
   init_financial_fact_editor();
+  init_report_fact_scope();
   function currentBusinessDate() {
     var _a, _b, _c;
     return ((_b = (_a = PetrolAppBridge) == null ? void 0 : _a.getBusinessDate) == null ? void 0 : _b.call(_a)) || ((_c = document.getElementById("business-day-select")) == null ? void 0 : _c.value) || "";
@@ -49668,24 +49736,60 @@ ${codeFrame}` : message);
         renderBlocks();
       }
       const blocks = computed2(() => activeReportModel.value ? sections.value.map((section) => activeReportModel.value[section.blockKey]).filter(Boolean) : []);
+      async function guardReportBoundary(reportKey) {
+        var _a, _b, _c, _d;
+        if (busy.value || formalActionPending.value || ((_a = financialEditor.value) == null ? void 0 : _a.actionBusy)) return false;
+        if (!await commitActiveEditor()) return false;
+        if (reportKey === activeReport.value) return true;
+        if (hasUnsaved.value) {
+          const choice = ((_b = PetrolAppBridge) == null ? void 0 : _b.askUnsaved) ? await PetrolAppBridge.askUnsaved() : window.confirm("\u5F53\u524D\u62A5\u8868\u6709\u672A\u4FDD\u5B58\u4FEE\u6539\uFF0C\u4FDD\u5B58\u540E\u5207\u6362\uFF1F") ? "save" : "cancel";
+          if (choice === "save") {
+            try {
+              await persistChanges();
+            } catch (caught) {
+              showSaveError(caught, "\u5F53\u524D\u62A5\u8868\u4FDD\u5B58\u5931\u8D25\u3002");
+              return false;
+            }
+            if (hasUnsaved.value) return false;
+          } else if (choice === "discard") {
+            (_c = reportSheet.value) == null ? void 0 : _c.cancel();
+            (_d = financialEditor.value) == null ? void 0 : _d.discard();
+            await loadPreview(selectedDate.value, { discardDraft: true });
+            if (error.value) return false;
+          } else return false;
+        }
+        undoFrames.value = [];
+        redoFrames.value = [];
+        lastUndoFrame = null;
+        return true;
+      }
       async function switchReport(reportKey) {
         var _a, _b;
-        if (busy.value) return;
-        if (!await commitActiveEditor()) return;
-        if (busy.value) return;
+        if (!await guardReportBoundary(reportKey)) return false;
+        historyLoading = true;
         cellInputError.value = "";
         activeReport.value = reportKey;
         activeSection.value = ((_b = (_a = REPORT_SECTIONS[reportKey]) == null ? void 0 : _a[0]) == null ? void 0 : _b.key) || "summary";
         await nextTick();
         renderBlocks();
+        undoFrames.value = [];
+        redoFrames.value = [];
+        lastUndoFrame = captureUndoFrame();
+        historyLoading = false;
+        return true;
       }
       async function switchTodayWorkTab(tab) {
-        if (!await commitActiveEditor()) return;
+        if (!await guardReportBoundary(tab.report)) return;
+        historyLoading = true;
         cellInputError.value = "";
         activeReport.value = tab.report;
         activeSection.value = tab.section;
         await nextTick();
         renderBlocks();
+        undoFrames.value = [];
+        redoFrames.value = [];
+        lastUndoFrame = captureUndoFrame();
+        historyLoading = false;
       }
       const factPreviewBusy = ref(false);
       const factPreviewStructurePending = ref(false), factPreviewError = ref("");
@@ -49773,7 +49877,7 @@ ${codeFrame}` : message);
         var _a, _b, _c, _d;
         const report = Object.keys(((_a = payload.value) == null ? void 0 : _a.printable_sheets) || {}).find((key) => payload.value.printable_sheets[key].some((item) => item.name === sheet));
         if (!report) return;
-        await switchReport(report);
+        if (await switchReport(report) === false) return;
         await nextTick();
         if (address.startsWith("@pump:")) {
           const [, index, field] = address.split(":");
@@ -50970,8 +51074,10 @@ ${codeFrame}` : message);
       });
       const canRedo = computed2(() => redoFrames.value.length > 0);
       function captureUndoFrame() {
-        var _a, _b;
+        var _a, _b, _c;
         return JSON.parse(JSON.stringify({
+          report: activeReport.value,
+          scopeDirty: Boolean(changes.value.length || hasFormDraft() || hasNonOilDraft.value || ((_a = financialEditor.value) == null ? void 0 : _a.reportDirty)),
           payload: toRaw(payload.value),
           changes: toRaw(changes.value),
           forms: JSON.parse(formSnapshot()),
@@ -50979,8 +51085,8 @@ ${codeFrame}` : message);
           priceReason: priceDetailReason.value,
           pricePerson: priceDetailRecordedBy.value,
           signatures: toRaw(signatureValues.value),
-          facts: toRaw((_a = financialEditor.value) == null ? void 0 : _a.document),
-          factReason: (_b = financialEditor.value) == null ? void 0 : _b.reason
+          facts: toRaw((_b = financialEditor.value) == null ? void 0 : _b.document),
+          factReason: (_c = financialEditor.value) == null ? void 0 : _c.reason
         }));
       }
       watch2(() => {
@@ -50998,12 +51104,13 @@ ${codeFrame}` : message);
       }, () => {
         var _a, _b;
         if (restoringUndo || historyLoading || !payload.value || busy.value || loading.value || !((_a = financialEditor.value) == null ? void 0 : _a.baseline) || ((_b = financialEditor.value) == null ? void 0 : _b.actionBusy)) return;
-        if (lastUndoFrame == null ? void 0 : lastUndoFrame.facts) {
+        const currentFrame = captureUndoFrame();
+        if ((lastUndoFrame == null ? void 0 : lastUndoFrame.facts) && lastUndoFrame.report === activeReport.value && (lastUndoFrame.scopeDirty || currentFrame.scopeDirty)) {
           undoFrames.value.push(lastUndoFrame);
           if (undoFrames.value.length > 50) undoFrames.value.shift();
         }
         redoFrames.value = [];
-        lastUndoFrame = captureUndoFrame();
+        lastUndoFrame = currentFrame;
       }, { flush: "post" });
       async function undoLastChange() {
         var _a, _b, _c, _d;
@@ -51049,6 +51156,7 @@ ${codeFrame}` : message);
         if ((((_g = (_f = (_e = (_d = payload.value) == null ? void 0 : _d.handover) == null ? void 0 : _e.tank_block) == null ? void 0 : _f.rows) == null ? void 0 : _g.length) || 0) !== (((_j = (_i = (_h = baselinePayload == null ? void 0 : baselinePayload.handover) == null ? void 0 : _h.tank_block) == null ? void 0 : _i.rows) == null ? void 0 : _j.length) || 0)) changes.value.push({ key: "tank.structure", label: "\u5B9E\u4F53\u6CB9\u7F50\u7ED3\u6784", before: "\u5DF2\u4FDD\u5B58\u7ED3\u6784", after: "\u5DF2\u6062\u590D\u7ED3\u6784\u4FEE\u6539" });
       }
       async function restoreUndoFrame(frame) {
+        if (frame.report !== activeReport.value) return;
         restoringUndo = true;
         const current = payload.value;
         stopGrids();
@@ -51069,8 +51177,13 @@ ${codeFrame}` : message);
         priceDetailReason.value = frame.priceReason;
         priceDetailRecordedBy.value = frame.pricePerson;
         if (financialEditor.value && frame.facts) {
+          const facts = JSON.parse(JSON.stringify(financialEditor.value.document));
+          for (const key of reportFields[activeReport.value] || []) {
+            if (key in frame.facts) facts[key] = frame.facts[key];
+            else delete facts[key];
+          }
           financialEditor.value.restoring = true;
-          financialEditor.value.document = frame.facts;
+          financialEditor.value.document = facts;
           financialEditor.value.reason = frame.factReason;
           financialEditor.value.restoring = false;
         }

@@ -179,7 +179,8 @@ def build_confirmed_sales_model(workbook, shift_input):
         facts=view['settlement']['oil_metrics'].get(oil,{})
         volume = facts.get('net_liters')
         previous = history.get('previous_by_oil', {}).get(oil)
-        previous_rows=[r for r in data.get('price_tiers',[]) if r['oil']==oil]
+        from .report_fact_scope import sales_rows
+        previous_rows=[r for r in sales_rows(data,shift_input.get('price_detail_rows')) if r['oil']==oil]
         if any('report_previous_volume' in r for r in previous_rows):
             previous=total(r.get('report_previous_volume') for r in previous_rows)
         field={'92#':'cumulative_before_92','95#':'cumulative_before_95','0#':'cumulative_before_0'}.get(oil)

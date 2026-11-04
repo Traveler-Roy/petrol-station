@@ -33,7 +33,7 @@ def annotate_report_consistency(sheets,station,business_date,shift_input,workboo
         result={}
         for row in sheet['rows']:
             action=row.get('action') or {};group=action.get('group');index=action.get('index',-1)
-            if group=='price_tiers' and index>=0 and index<len(facts.get(group,[])):
+            if group in ('price_tiers','sales_price_rows') and index>=0 and index<len(facts.get(group,[])):
                 result[row_identity(group,facts[group][index],index)]=row['number']
             elif group=='legacy-tank' and index>=0:
                 cells={c['address'].rstrip('0123456789'):c for c in row['cells']}

@@ -120,6 +120,8 @@ def annotate_saved_edit_origins(sheets, station, business_date, shift_input):
             before = payload.get('system_initial') if not automatic else None
         if not isinstance(before, dict) or not isinstance(after, dict):
             continue  # Older first saves have no recoverable source baseline.
+        if 'sales_price_rows' not in before and 'sales_price_rows' in after and payload.get('sales_initial') is not None:
+            before = {**before, 'sales_price_rows': payload['sales_initial']}
         for key in locations:
             group, field, identity = key
             old = _value(before, group, field, identity)

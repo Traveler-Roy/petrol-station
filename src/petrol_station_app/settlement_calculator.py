@@ -73,6 +73,9 @@ def canonical_facts(data):
             result[group].append(item)
     from .report_row_links import normalize_links
     normalize_links(result, FinancialValidationError)
+    if 'sales_price_rows' in data:
+        from .report_fact_scope import canonical_sales_rows
+        result['sales_price_rows'] = canonical_sales_rows(data['sales_price_rows'])
     for group, marker, field in (('price_tiers','report_aligned_net_liters','net_liters'),('pumps','report_aligned_gross_liters','gross_liters')):
         for row in result[group]:
             if row.get(marker) is None or row.get(field) is None or Decimal(row[marker]) != Decimal(row[field]):

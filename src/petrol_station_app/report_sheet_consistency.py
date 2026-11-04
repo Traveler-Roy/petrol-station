@@ -50,6 +50,8 @@ def install_sheet_consistency(documents, shift_input, workbook):
     for ws in sheets.values():ws._report_outputs=[];ws._report_checks=[]
     sales=sheets['销售快报'];detail=sheets['快报明细'];payment=sheets['班结收款明细']
     data=shift_input['confirmed_financial'].get('data') or {}
+    from .report_fact_scope import sales_rows as detached_sales_rows
+    sales_tiers=detached_sales_rows(data,shift_input.get('price_detail_rows'))
     density=shift_input.get('financial_density',shift_input.get('density')) or {}
     sales_rows=[r for r in range(3,sales.max_row+1) if sales[f'A{r}'].value in ('92#','95#','0#') and f'F{r}' in sales._report_cells]
     end=next(r for r in range(3,sales.max_row+1) if sales[f'A{r}'].value=='合计')
@@ -61,10 +63,9 @@ def install_sheet_consistency(documents, shift_input, workbook):
     tier_rows={action['index']:r for r,action in handover._report_rows.items() if action['group']=='price_tiers' and action['index']>=0}
     for r,action in detail._report_rows.items():
         if action['index']<0:continue
-        index=action['index'];tier=data['price_tiers'][index];oil=tier['oil']
+        index=action['index'];tier=sales_tiers[index];oil=tier['oil']
         for col,label in (('A','油品'),('B','单价'),('C','今日销量'),('E','前日销量'),('G','车流量')):
             if f'{col}{r}' in detail._report_cells:detail._report_cells[f'{col}{r}']['change_label']=f'{oil} · {tier.get("unit_price") or "未填价"} · {label}'
-        formula(detail,f'C{r}',[f'{handover.title}!D{tier_rows[index]}'] if index in tier_rows else [],f'{oil} · 本档净销量')
         formula(detail,f'D{r}',[f'C{r}',f'@density:{oil}'],f'{oil} · 本档吨数')
         detail._report_cells[f'D{r}']['source']=f'本档销量×当日密度 {density.get(oil,"未填")}÷1000'
         formula(detail,f'F{r}',[f'C{r}',f'E{r}'],f'{oil} · 本档销量增减','subtract')
@@ -87,8 +88,8 @@ def install_sheet_consistency(documents, shift_input, workbook):
         formula(sales,f'B{r}',pump_refs,f'{oil} · 净销量')
         anchor=next(row for row in range(end+3,sales.max_row+1) if sales[f'A{row}'].value==oil)
         formula(sales,f'C{r}',[f'B{r}',f'@density:{oil}'],f'{oil} · 吨数')
-        previous_refs=[f'快报明细!E{dr}' for dr,action in detail._report_rows.items() if action['index']>=0 and data['price_tiers'][action['index']]['oil']==oil]
-        if any('report_previous_volume' in tier for tier in data.get('price_tiers',[]) if tier['oil']==oil):
+        previous_refs=[f'快报明细!E{dr}' for dr,action in detail._report_rows.items() if action['index']>=0 and sales_tiers[action['index']]['oil']==oil]
+        if any('report_previous_volume' in tier for tier in sales_tiers if tier['oil']==oil):
             formula(sales,f'D{r}',previous_refs,f'{oil} · 前日销量合计',subtotal=True)
         formula(sales,f'E{r}',[f'B{r}',f'D{r}'],f'{oil} · 销量增减','subtract')
         formula(sales,f'G{r}',[f'B{anchor}',f'B{r}',f'@density:{oil}'],f'{oil} · 累计吨数')
@@ -97,11 +98,12 @@ def install_sheet_consistency(documents, shift_input, workbook):
         for col,label in (('B','净销量'),('D','前日销量'),('F','车流量')):
             sales._report_cells[f'{col}{r}']['change_label']=f'{oil} · {label}'
         # Keep the independent confirmed meter/order quantity; compare tiers.
-        refs=[f'快报明细!C{dr}' for dr,action in detail._report_rows.items() if action['index']>=0 and data['price_tiers'][action['index']]['oil']==oil]
+        refs=[f'快报明细!C{dr}' for dr,action in detail._report_rows.items() if action['index']>=0 and sales_tiers[action['index']]['oil']==oil]
         sales._report_checks.append(dict(label=f'{oil} · 销量与价档核对',left=[f'B{r}'],right=refs,address=f'B{r}',unit='升'))
     for col,label in (('B','销量'),('C','吨数'),('D','前日销量'),('E','销量增减'),('F','车流量'),('G','累计吨数')):
         formula(sales,f'{col}{end}',[f'{col}{r}' for r in sales_rows],f'销售快报 · {label}合计',subtotal=True)
-    for col,src in (('D','C'),('G','F'),('H','G')):
+    formula(detail,f'D{detail_end}',[f'D{r}' for r in range(3,detail_end)],'快报明细 · 吨数合计',subtotal=True)
+    for col,src in (('G','F'),('H','G')):
         formula(detail,f'{col}{detail_end}',[f'销售快报!{src}{end}'],f'快报明细 · {"吨数" if col=="D" else "车流量" if col=="G" else "累计吨数"}合计','copy')
     for address,d in detail._report_cells.items():
         if address.startswith('H'):d['format']='tons';detail[address].number_format='0.00';formula(detail,address,[f'销售快报!G{end}'],'累计吨数','copy')

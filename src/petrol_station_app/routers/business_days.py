@@ -51,6 +51,7 @@ class FinancialFactRequest(BaseModel):
     data: dict
     expected_revision: conint(strict=True, ge=0)
     reason: str
+    report_scope: Optional[str] = None
 
 
 class DailyPriceTrialRequest(BaseModel):
@@ -375,7 +376,7 @@ def get_financial_facts(business_date: str) -> dict:
 @router.put('/api/business-days/{business_date}/financial-facts')
 def put_financial_facts(business_date: str, request: FinancialFactRequest) -> dict:
     return _financial_write(lambda: _financial.save(active_station(require_explicit=True), business_date,
-        request.data, request.expected_revision, request.reason))
+        request.data, request.expected_revision, request.reason, report_scope=request.report_scope))
 
 
 @router.get('/api/settlement-channels')

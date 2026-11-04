@@ -1,0 +1,66 @@
+"""Report-owned edits over shared daily facts; references never imply ownership."""
+from copy import deepcopy
+
+SALES_FIELDS = {'sales_price_rows', 'traffic_92', 'traffic_95', 'traffic_0',
+                'cumulative_before_92', 'cumulative_before_95', 'cumulative_before_0'}
+PAYMENT_FIELDS = {'settlements', 'payment_note', 'payment_fuel_note', 'payment_recharge_note',
+                  'payment_non_oil_note', 'payment_recharge_receivable', 'payment_non_oil_receivable',
+                  'recharge_bonus_total', 'return_oil_amount', 'discount_amount', 'discount_source',
+                  'discount_evidence', '_refunds'}
+HANDOVER_FIELDS = {'pumps', 'price_tiers'}
+REPORT_FIELDS = {'sales': SALES_FIELDS, 'payment': PAYMENT_FIELDS, 'handover': HANDOVER_FIELDS}
+
+
+def sales_rows(data, legacy=None):
+    """Return owned rows or a detached reference, preserving explicit empty lists."""
+    if 'sales_price_rows' in data:
+        return deepcopy(data['sales_price_rows'])
+    result = []
+    sources = legacy if legacy else data.get('price_tiers', [])
+    for index, row in enumerate(sources):
+        item = {'oil': row['oil'], 'unit_price': row.get('unit_price'),
+                'net_liters': row.get('today_volume') if legacy else row.get('net_liters'),
+                'report_tier_id': row.get('report_tier_id') or row.get('report_row_id') or f'sales-row-{index}'}
+        for old, new in (('previous_volume' if legacy else 'report_previous_volume', 'report_previous_volume'),):
+            if old in row:
+                item[new] = row[old]
+        result.append(item)
+    for row in result:
+        for field in ('unit_price', 'net_liters', 'report_previous_volume'):
+            if row.get(field) is not None:
+                row[field] = str(row[field])
+    return result
+
+
+def canonical_sales_rows(rows):
+    from .settlement_calculator import decimal_text, FinancialValidationError
+    if not isinstance(rows, list) or len(rows) > 1000:
+        raise FinancialValidationError('销售快报明细最多1000行。')
+    result, identifiers = [], set()
+    for index, row in enumerate(rows):
+        if not isinstance(row, dict) or row.get('oil') not in ('92#', '95#', '0#'):
+            raise FinancialValidationError('销售快报油品须为92#、95#或0#。')
+        identity = str(row.get('report_tier_id') or f'sales-row-{index}')
+        if len(identity) > 80 or identity in identifiers:
+            raise FinancialValidationError('销售快报行标识重复或过长，请重新读取。')
+        identifiers.add(identity)
+        item = dict(oil=row['oil'], report_tier_id=identity)
+        for field in ('unit_price', 'net_liters', 'report_previous_volume'):
+            if field != 'report_previous_volume' or field in row:
+                item[field] = decimal_text(row.get(field), '销售快报'+field, optional=True)
+        result.append(item)
+    return result
+
+
+def merge_report_facts(before, incoming, scope, legacy=None):
+    from .settlement_calculator import FinancialValidationError
+    if scope not in REPORT_FIELDS:
+        raise FinancialValidationError('报表保存范围无效，请重新打开报表。')
+    result = deepcopy(before or {'source': incoming.get('source') or '报表手工补录', 'confirmed': False,
+                                 'pumps': [], 'price_tiers': [], 'settlements': []})
+    for key in REPORT_FIELDS[scope]:
+        if key in incoming:
+            result[key] = deepcopy(incoming[key])
+    if scope == 'sales' and 'sales_price_rows' not in result:
+        result['sales_price_rows'] = sales_rows(before or incoming, legacy)
+    return result

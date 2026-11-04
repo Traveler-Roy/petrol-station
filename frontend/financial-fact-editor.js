@@ -3,6 +3,7 @@ import { PetrolStationAPI as api } from './api.js';
 import { PetrolAppBridge } from './app-context.js';
 import { reportFactMethods, reportEntryFields, reportFactTemplate } from './report-fact-entry.js';
 import { FinancialMaintenance } from './financial-maintenance.js';
+import { reportFactDirty } from './report-fact-scope.js';
 
 const empty = () => ({ source: '', confirmed: false, pumps: [], price_tiers: [], settlements: [], discount_amount: '', discount_source: '' });
 const copy = value => JSON.parse(JSON.stringify(value));
@@ -27,6 +28,7 @@ export const FinancialFactEditor = {
     dirty() { return this.factDirty || Boolean(this.entry) || Boolean(this.maintenance?.dirty); },
     actionBusy() { return this.busy || this.savingAll || Boolean(this.maintenance?.busy); },
     factDirty() { return Boolean(this.baseline && (JSON.stringify(this.document) !== this.baseline || this.reason.trim())); },
+    reportDirty() { return Boolean(this.baseline && reportFactDirty(this.document,JSON.parse(this.baseline),this.activeReport)); },
     datePermissions() { return effectivePermissions(this.permissions); },
     readOnly() { return dateReadOnly(this.permissions); },
     availableChannels() { return this.channels.filter(row => row.active || this.document.settlements.some(item => item.channel_id === row.channel_id)); },
@@ -131,7 +133,7 @@ export const FinancialFactEditor = {
           this.error = maintenance.error || '维护草稿尚未保存，无法生成报表。'; return false;
         }
         if (epoch !== this.epoch || scope !== this.scope()) return false;
-        if (this.factDirty && !await this.saveFacts({notify:false})) return false;
+        if ((this.reportInline?this.reportDirty:this.factDirty) && !await this.saveFacts({notify:false})) return false;
         if (maintenanceDirty && !await this.maintenanceSaved({notify:false})) return false;
         if (epoch !== this.epoch || scope !== this.scope()) return false;
         if (options.notify !== false) this.$emit('saved');
@@ -149,7 +151,8 @@ export const FinancialFactEditor = {
       try {
         const response = await api.request(`/api/business-days/${encodeURIComponent(this.businessDate)}/financial-facts`, {
           method: 'PUT', stationName: this.stationName, headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ data: this.document, expected_revision: this.revision, reason: this.reason }),
+          body: JSON.stringify({ data: this.document, expected_revision: this.revision, reason: this.reason,
+            ...(this.reportInline?{report_scope:this.activeReport}:{}) }),
         });
         if (scope !== this.scope() || epoch !== this.epoch) return false;
         this.document = reportDocument(response, this.reportInline); this.baseline = JSON.stringify(this.document); this.revision = response.revision;

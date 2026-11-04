@@ -2,7 +2,7 @@
 from copy import deepcopy
 
 
-GROUPS=('pumps','price_tiers','settlements')
+GROUPS=('pumps','price_tiers','settlements','sales_price_rows')
 
 
 def row_identity(group,row,index):
@@ -45,6 +45,8 @@ def recover_system_document(base,revisions):
         before=payload.get('before');after=payload.get('after')
         if not isinstance(before,dict):before=payload.get('system_initial') if not automatic else None
         if not isinstance(before,dict) or not isinstance(after,dict):continue
+        if 'sales_price_rows' not in before and 'sales_price_rows' in after and payload.get('sales_initial') is not None:
+            before = {**before, 'sales_price_rows': payload['sales_initial']}
         old,new=flattened(before),flattened(after)
         for key in old.keys()|new.keys():
             if (key in old)==(key in new) and _equal(old.get(key),new.get(key)):continue
