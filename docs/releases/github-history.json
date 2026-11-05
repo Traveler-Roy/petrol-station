@@ -707,7 +707,8 @@
     "40f4141b1bc4fb8c75747f5a26d53702dcf04a87": "a094a707fb2c8c87369d3452c80258bb9d7a02fb",
     "bd7be930f6b07fd0e3e31e47a32660e2a5c7bd98": "f9efa5298878f0094eeacaf3f72c6eaa744a1671",
     "946decfd00e70de3da8fa80754bbd225e9530935": "991ba8456207b7dbc67255feec6f0505f5ea1c6a",
-    "da282d7c1e8313071cb7279a3529fe81213047ad": "204989fa87909fd91ee5ef7ceaf78d406459fcd8"
+    "da282d7c1e8313071cb7279a3529fe81213047ad": "204989fa87909fd91ee5ef7ceaf78d406459fcd8",
+    "636feb3d261b9dba4927031fcc3d57a7185ba01e": "855d4c50ac00ac4a3a983b286b1517ada7f5cdaa"
   },
   "versions": [
     {
@@ -1640,5 +1641,24 @@
       "x64": "165dc7594b4700a581ced0e47e40880f5ec670b7be617d182a76ab4ab2f05144"
     },
     "record": "docs/releases/sales-recharge-beta12-20261103.json"
+  },
+  "report_isolation_beta13": {
+    "version": "3.1.0-beta.13",
+    "repository": "https://github.com/Traveler-Roy/petrol-station",
+    "original_snapshot_commit": "636feb3d261b9dba4927031fcc3d57a7185ba01e",
+    "cloud_code_commit": "855d4c50ac00ac4a3a983b286b1517ada7f5cdaa",
+    "tag": "v3.1.0-beta.13",
+    "remote_refs_verified": true,
+    "verified_main_at_code_push": "855d4c50ac00ac4a3a983b286b1517ada7f5cdaa",
+    "verified_tag_target": "855d4c50ac00ac4a3a983b286b1517ada7f5cdaa",
+    "verified_at": "2026-11-05T00:13:01.823033+00:00",
+    "customer_data_uploaded": false,
+    "build_ids": {
+      "x64": "win-x64-20261104-636feb3"
+    },
+    "installer_sha256": {
+      "x64": "53caff2cb52fb2a741a4229a2f8ef9276c3cf7b56be2ed36389f82fabd085387"
+    },
+    "record": "docs/releases/report-isolation-beta13-20261104.json"
   }
 }

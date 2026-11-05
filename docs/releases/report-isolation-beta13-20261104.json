@@ -1,0 +1,95 @@
+{
+  "version": "3.1.0-beta.13",
+  "created_at": "2026-11-05T00:00:20.060545+00:00",
+  "previous_versions": {
+    "x64": "3.1.0-beta.12"
+  },
+  "status": "candidate archived; Win11 packaged report isolation, scoped save, source adoption, cancel/discard, export and restart verified; customer acceptance pending",
+  "source_snapshot_commit": "636feb3d261b9dba4927031fcc3d57a7185ba01e",
+  "source_tag": "v3.1.0-beta.13",
+  "source_restore_verified": true,
+  "database_schema_version": 17,
+  "financial_rule_version": "pump-settlement-v3-paid-orders",
+  "price_tier_rule_version": "daily-fixed-prices-interval-mean-v1",
+  "return_rule_version": "returns-at-original-price-v1",
+  "schema_migrations_added": false,
+  "changes": [
+    "Separate owned sales_price_rows from handover price tiers and pumps, retaining legacy manual references and explicit empty lists",
+    "Whitelist report-owned fields on scoped saves with revision checks; process unsaved report before switching; report-owned undo frames",
+    "Explicit adoption of handover references previews row count/quantity and replacement summary; saved sales values are not silently overwritten",
+    "Preserve recharge principal, financial sources, source precision and Excel semantics; update obsolete sharing assertions and add isolation regressions",
+    "All future proposal documents use Markdown; convert analysis and provide the implementation plan; 61-case checklist"
+  ],
+  "pending": [
+    "User installation and 61-case manual acceptance; checklist result cells remain untested",
+    "Beta version: full regression, physical printing and actual installer deployment not executed; usable baseline remains pending",
+    "Legacy mock harness and broader pending scenarios remain in beta.8 release records; focused live browser/native checks do not replace complete regression",
+    "Index-only synthetic row origin reconstruction and exploratory bookkeeper marker after extra tank undo steps remain pending from beta.8",
+    "Program/data rollback compatibility and real-installation backups not verified; no approved usable rollback target",
+    "Original dataset has no comprehensive shift source; fixed discounts must use actual station price records",
+    "Existing beta.10 customer tutorial screenshots predate top-toolbar Save; deliver beta.12 checklist and explain top Save placement; full customer tutorial refresh remains separate",
+    "Legacy broad readiness assertion conflicts with pre-existing permissive report generation; original pending record retained, no full-suite pass claimed",
+    "Old program write compatibility with sales_price_rows is unverified despite unchanged schema17; no automatic recovery of affected customer days"
+  ],
+  "rollback": {
+    "approved_usable_target": null,
+    "exercised": false,
+    "compatibility": "Schema17 JSON adds owned sales rows. Older code can omit new fields; downgrade writes are not verified. Backups and isolated compatibility exercise are required before real rollback.",
+    "real_installation_modified": false
+  },
+  "usable_baseline": "待定",
+  "platforms": [
+    "Win11 x64"
+  ],
+  "win7_updated": false,
+  "source_manifest_sha256": "57ac596b054c88abdc9f49128284afb136abe14e5ee60f75c728f86f1e520aca",
+  "source_bundle": "/home/roy/petrol-station-clean/deliverable/r31-beta13-20261104-636feb3d/source-636feb3d261b.bundle",
+  "source_bundle_sha256": "0f87f2522216184f548621792e76efb92e1ed98e557c031247e8dfafa97dc04e",
+  "manifest": "/home/roy/petrol-station-clean/deliverable/r31-beta13-20261104-636feb3d/manifest.json",
+  "build_ids": {
+    "x64": "win-x64-20261104-636feb3"
+  },
+  "installer_sha256": {
+    "x64": "53caff2cb52fb2a741a4229a2f8ef9276c3cf7b56be2ed36389f82fabd085387"
+  },
+  "verification": {
+    "source": "74 focused backend checks, 5 browser checks and 3 frontend suites plus production frontend build passed; not a full-suite claim",
+    "native": "Win11 EXE initial/restart: June25 isolated import; sales insertion/edit/delete/reopen leaves handover tiers, pumps and receipts unchanged; explicit reference adoption; handover edits retain owned sales; real cancel/discard switching; recharge61700 and bonus680 remain separate; API/help/bundled identity match",
+    "excel": "6 Excel workbooks checked without errors; independent sales/handover persisted; sales95#8.38 remains59.55L; B7=61700 and paymentP5=62380/H5=680",
+    "identity": "135 x64 binaries, embedded version, installer numeric3.1.0.13, source/static/ZIP and restored bundle checked"
+  },
+  "real_installation_modified": false,
+  "customer_data_modified": false,
+  "desktop_delivered": true,
+  "desktop_delivery": {
+    "version": "3.1.0-beta.13",
+    "platform": "Win11 x64",
+    "files": [
+      {
+        "path": "C:\\Users\\Roy\\Desktop\\ps-win7\\PetrolStationApp-Setup-3.1.0-beta.13.exe",
+        "bytes": 32027083,
+        "sha256": "53caff2cb52fb2a741a4229a2f8ef9276c3cf7b56be2ed36389f82fabd085387"
+      },
+      {
+        "path": "C:\\Users\\Roy\\Desktop\\ps-win7\\Win11测试清单-2026.6.25-3.1.0-beta.13.xlsx",
+        "bytes": 12329,
+        "sha256": "c05117bc1d073ace8c1d34474143c46ead4667c124cb4342806b0cc8581bb859"
+      }
+    ],
+    "created_at": "2026-11-05T00:12:44.460630+00:00",
+    "dataset_unchanged": true,
+    "real_installation_modified": false,
+    "win7_updated": false
+  },
+  "cloud": {
+    "repository": "https://github.com/Traveler-Roy/petrol-station",
+    "original_snapshot_commit": "636feb3d261b9dba4927031fcc3d57a7185ba01e",
+    "cloud_code_commit": "855d4c50ac00ac4a3a983b286b1517ada7f5cdaa",
+    "tag": "v3.1.0-beta.13",
+    "remote_refs_verified": true,
+    "verified_main_at_code_push": "855d4c50ac00ac4a3a983b286b1517ada7f5cdaa",
+    "verified_tag_target": "855d4c50ac00ac4a3a983b286b1517ada7f5cdaa",
+    "verified_at": "2026-11-05T00:13:01.823033+00:00",
+    "customer_data_uploaded": false
+  }
+}
