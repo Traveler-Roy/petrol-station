@@ -14,8 +14,9 @@ pw_api=pytest.importorskip('playwright.sync_api')
 
 
 @pytest.fixture
-def workbench(station,tmp_path):
+def workbench(station,tmp_path,request):
     root=Path(__file__).resolve().parents[1]
+    today_mode=getattr(request,'param',{}).get('today_mode',False)
     facts=data();facts['confirmed']=False
     facts['pumps'][0]['report_row_id']='kept-handover'
     facts['price_tiers'][0].update(report_row_id='kept-handover',report_channels={'cash':'4','member':'6','bank':'0','third_party':'0'})
@@ -26,7 +27,7 @@ import {{PreviewWorkbench}} from {json.dumps(str(root/'frontend/report-preview.j
 import {{PetrolAppBridge}} from {json.dumps(str(root/'frontend/app-context.js'))};
 window.switchChoice='cancel';
 Object.assign(PetrolAppBridge,{{getStationName:()=>{json.dumps(station)},getBusinessDate:()=> '2026-09-30',registerDraftGuard:()=>()=>{{}},askUnsaved:async()=>window.switchChoice}});
-window.workbench=createApp(PreviewWorkbench).mount('#report-preview-app');window.workbench.loadPreview('2026-09-30');''')
+window.workbench=createApp(PreviewWorkbench,{{todayMode:{json.dumps(today_mode)}}}).mount('#report-preview-app');window.workbench.loadPreview('2026-09-30');''')
     subprocess.run([str(root/'node_modules/.bin/esbuild'),str(entry),'--bundle','--format=iife','--alias:vue=vue/dist/vue.esm-bundler.js','--loader:.css=empty','--define:__VUE_OPTIONS_API__=true','--define:__VUE_PROD_DEVTOOLS__=false','--define:__VUE_PROD_HYDRATION_MISMATCH_DETAILS__=false',f'--outfile={bundle}'],check=True,capture_output=True)
     html='<html><head><link rel="stylesheet" href="/styles.css"></head><body><div id="report-preview-app"></div><script src="/bundle.js"></script></body></html>'
     client=TestClient(app)

@@ -101,9 +101,10 @@ window.workbench=createApp(PreviewWorkbench).mount('#report-preview-app');window
         page.wait_for_timeout(50)
         page.get_by_role('button',name='撤销上一步修改',exact=True).click()
         # A report undo restores report-owned fields only. Shared confirmation
-        # metadata changed outside this report must not be overwritten.
+        # metadata neither creates an editing step nor gets overwritten.
         assert page.evaluate('window.workbench.financialEditor.document.confirmed')== (not confirmed)
         assert page.evaluate("window.workbench.financialEditor.document.settlements.find(r=>r.channel_id==='cash').non_oil_sales")=='40'
+        assert page.evaluate("window.workbench.financialEditor.document.settlements.find(r=>r.channel_id==='member').non_oil_sales")=='0'
         # Release any coalesced checkbox/undo preview before saving.
         for _ in range(100):
             if held:release()
@@ -113,12 +114,12 @@ window.workbench=createApp(PreviewWorkbench).mount('#report-preview-app');window
         page.wait_for_function('!window.workbench.hasUnsaved && !window.workbench.busy')
         page.reload();page.wait_for_function('window.workbench?.financialEditor?.baseline')
         assert Decimal(receipt('cash').inner_text())==40
-        assert Decimal(receipt('member').inner_text())==60
+        assert Decimal(receipt('member').inner_text())==0
         with page.expect_download() as downloaded:
             page.get_by_role('button',name='下载预览版',exact=True).click()
         target=tmp_path/'payment.xlsx';downloaded.value.save_as(target)
         from openpyxl import load_workbook
-        book=load_workbook(target,data_only=True);assert book['班结收款明细']['C6'].value==100;book.close()
+        book=load_workbook(target,data_only=True);assert book['班结收款明细']['C6'].value==40;book.close()
         page.locator('.report-paper-scroll').first.screenshot(path=str(tmp_path/'horizontal-scroll.png'))
         (tmp_path/'scroll-checks.json').write_text(json.dumps({'unchanged_td_style_writes':writes,'pointer_scroll_positions':[180,360],'saved_receipt_sum':100}))
         assert not errors,errors

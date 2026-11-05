@@ -82,7 +82,7 @@ export const PreviewWorkbench = {
 
       <div class="preview-body">
         <main class="preview-workspace">
-      <FinancialFactEditor ref="financialEditor" :key="financialEditorKey" managed report-inline :active-report="activeReport" @draft-change="scheduleFactPreview" @entry-applied="revealFactGroup" :external-busy="busy || formalActionPending" v-if="payload && selectedDate" :business-date="selectedDate" :station-name="payload.station_name" @saved="financialFactsSaved" />
+      <FinancialFactEditor ref="financialEditor" :key="financialEditorKey" managed report-inline :active-report="activeReport" @loaded="financialFactsLoaded" @draft-change="scheduleFactPreview" @entry-applied="revealFactGroup" :external-busy="busy || formalActionPending" v-if="payload && selectedDate" :business-date="selectedDate" :station-name="payload.station_name" @saved="financialFactsSaved" />
           <nav v-if="false" class="today-work-tabs" role="tablist" aria-label="班结录入项目">
             <button v-for="tab in todayWorkflowTabs" :key="tab.key" type="button" role="tab"
               :class="{ active: activeReport === tab.report && activeSection === tab.section }"
@@ -588,10 +588,11 @@ export const PreviewWorkbench = {
           if(error.value)return false;
         } else return false;
       }
-      undoFrames.value=[];redoFrames.value=[];lastUndoFrame=null;
+      rememberReportHistory();
       return true;
     }
     async function switchReport(reportKey) {
+      const changed=reportKey!==activeReport.value;
       if (!(await guardReportBoundary(reportKey))) return false;
       historyLoading=true;
       cellInputError.value = "";
@@ -599,17 +600,18 @@ export const PreviewWorkbench = {
       activeSection.value = REPORT_SECTIONS[reportKey]?.[0]?.key || "summary";
       await nextTick();
       renderBlocks();
-      undoFrames.value=[];redoFrames.value=[];lastUndoFrame=captureUndoFrame();historyLoading=false;return true;
+      if(changed)resumeReportHistory();historyLoading=false;return true;
     }
     async function switchTodayWorkTab(tab) {
-      if (!(await guardReportBoundary(tab.report))) return;
+      const changed=tab.report!==activeReport.value;
+      if (!(await guardReportBoundary(tab.report))) return false;
       historyLoading=true;
       cellInputError.value = "";
       activeReport.value = tab.report;
       activeSection.value = tab.section;
       await nextTick();
       renderBlocks();
-      undoFrames.value=[];redoFrames.value=[];lastUndoFrame=captureUndoFrame();historyLoading=false;
+      if(changed)resumeReportHistory();historyLoading=false;return true;
     }
     const factPreviewBusy = ref(false);
     const factPreviewStructurePending = ref(false), factPreviewError = ref('');
@@ -1625,22 +1627,47 @@ export const PreviewWorkbench = {
     async function undoChange(key) { if (await commitActiveEditor()) restoreChange(key); }
     const undoFrames = ref([]), redoFrames = ref([]);
     let lastUndoFrame = null, restoringUndo = false, historyLoading = false;
+    const reportHistories = new Map();
+    function rememberReportHistory() {
+      reportHistories.set(activeReport.value,{undo:undoFrames.value,redo:redoFrames.value});
+    }
+    function resumeReportHistory() {
+      const history=reportHistories.get(activeReport.value);
+      undoFrames.value=history?.undo||[];redoFrames.value=history?.redo||[];
+      lastUndoFrame=financialEditor.value?.baseline?captureUndoFrame():null;
+    }
+    function clearReportHistory() {
+      reportHistories.clear();undoFrames.value=[];redoFrames.value=[];lastUndoFrame=null;
+    }
+    function financialFactsLoaded() {
+      // Loading a saved checkpoint is not an edit. Seed the next edit from
+      // the freshly loaded document without touching either history stack.
+      lastUndoFrame=captureUndoFrame();
+    }
     const canUndo = computed(() => undoFrames.value.length>0 || Boolean(reportSheet.value?.draftDirty) || Boolean(financialEditor.value?.entry));
     const canRedo = computed(() => redoFrames.value.length>0);
     function captureUndoFrame() {
       return JSON.parse(JSON.stringify({report:activeReport.value,
-        scopeDirty:Boolean(changes.value.length||hasFormDraft()||hasNonOilDraft.value||financialEditor.value?.reportDirty),
-        payload:toRaw(payload.value), changes:toRaw(changes.value), forms:JSON.parse(formSnapshot()),
+        payload:{[activeReport.value]:toRaw(payload.value?.[activeReport.value]),printable_sheets:{[activeReport.value]:toRaw(payload.value?.printable_sheets?.[activeReport.value])}},
+        changes:toRaw(changes.value), forms:JSON.parse(formSnapshot()),
         nonOil:toRaw(nonOilAmounts.value), priceReason:priceDetailReason.value, pricePerson:priceDetailRecordedBy.value,
         signatures:toRaw(signatureValues.value),facts:toRaw(financialEditor.value?.document), factReason:financialEditor.value?.reason}));
+    }
+    function historyContent(frame) {
+      const facts=Object.fromEntries((reportFields[frame.report]||[]).map(key=>[key,frame.facts?.[key]]));
+      const formKeys={sales:['price','priceReason','pricePerson'],payment:['cash'],handover:['returnOil','person','classifiedImbalanceNote','classifiedNote','classifiedRevisionReason']}[frame.report]||[];
+      return JSON.stringify({facts,changes:frame.changes,forms:Object.fromEntries(formKeys.map(key=>[key,frame.forms[key]])),
+        ...(frame.report==='payment'?{nonOil:frame.nonOil}:{}),...(frame.report==='handover'?{signatures:frame.signatures}:{}),reason:frame.factReason});
     }
     watch(() => JSON.stringify({changes:changes.value, forms:formSnapshot(), nonOil:nonOilAmounts.value,
       priceReason:priceDetailReason.value, pricePerson:priceDetailRecordedBy.value,
       signatures:signatureValues.value,facts:financialEditor.value?.document, factReason:financialEditor.value?.reason}), () => {
       if (restoringUndo || historyLoading || !payload.value || busy.value || loading.value || !financialEditor.value?.baseline || financialEditor.value?.actionBusy) return;
       const currentFrame=captureUndoFrame();
-      if (lastUndoFrame?.facts && lastUndoFrame.report===activeReport.value && (lastUndoFrame.scopeDirty||currentFrame.scopeDirty)) { undoFrames.value.push(lastUndoFrame); if (undoFrames.value.length>50) undoFrames.value.shift(); }
-      redoFrames.value=[];
+      if (lastUndoFrame?.facts && lastUndoFrame.report===activeReport.value && historyContent(lastUndoFrame)!==historyContent(currentFrame)) {
+        undoFrames.value.push(lastUndoFrame); if (undoFrames.value.length>50) undoFrames.value.shift();
+        redoFrames.value=[];
+      }
       lastUndoFrame=currentFrame;
     }, {flush:'post'});
     async function undoLastChange() {
@@ -1677,13 +1704,19 @@ export const PreviewWorkbench = {
     async function restoreUndoFrame(frame) {
         if(frame.report!==activeReport.value)return;
         restoringUndo=true;
-        const current=payload.value;
-        stopGrids(); payload.value=frame.payload; model.value=frame.payload.payment; changes.value=frame.changes;
-        for (const key of ['report_readiness','supplement_revisions','shift_revision','mutation_permissions','report_confirmation']) payload.value[key]=current[key];
-        signatureValues.value=frame.signatures||{...signatureBaseline};
-        const f=frame.forms; returnOilRows.value=f.returnOil; shiftCashInput.value=f.cash; handoverPerson.value=f.person;
-        priceRows.value=f.price; classifiedImbalanceNote.value=f.classifiedImbalanceNote; classifiedNote.value=f.classifiedNote; classifiedRevisionReason.value=f.classifiedRevisionReason;
-        nonOilAmounts.value=frame.nonOil; priceDetailReason.value=frame.priceReason; priceDetailRecordedBy.value=frame.pricePerson;
+        // A cached frame belongs to one report. Keep the current revisions,
+        // other reports and shared confirmation metadata when restoring it.
+        stopGrids();payload.value[frame.report]=frame.payload[frame.report];model.value=payload.value.payment;
+        if(payload.value.printable_sheets && frame.payload.printable_sheets)payload.value.printable_sheets[frame.report]=frame.payload.printable_sheets[frame.report];
+        const f=frame.forms;
+        if(frame.report==='handover'){
+          signatureValues.value=frame.signatures||{...signatureBaseline};returnOilRows.value=f.returnOil;handoverPerson.value=f.person;
+          classifiedImbalanceNote.value=f.classifiedImbalanceNote;classifiedNote.value=f.classifiedNote;classifiedRevisionReason.value=f.classifiedRevisionReason;
+        } else if(frame.report==='payment'){
+          shiftCashInput.value=f.cash;nonOilAmounts.value=frame.nonOil;
+        } else if(frame.report==='sales'){
+          priceRows.value=f.price;priceDetailReason.value=frame.priceReason;priceDetailRecordedBy.value=frame.pricePerson;
+        }
         if (financialEditor.value && frame.facts) {
           const facts=JSON.parse(JSON.stringify(financialEditor.value.document));
           for(const key of reportFields[activeReport.value]||[]){if(key in frame.facts)facts[key]=frame.facts[key];else delete facts[key];}
@@ -1905,7 +1938,7 @@ export const PreviewWorkbench = {
         throw caught;
       } finally {
         if (saveInFlight === saveContext) saveInFlight = null;
-        if (isCurrentSaveContext(saveContext)) { busy.value = false; lastUndoFrame=captureUndoFrame(); }
+        if (isCurrentSaveContext(saveContext)) { busy.value = false; lastUndoFrame=financialEditor.value?.baseline?captureUndoFrame():null; }
       }
     }
     async function saveChanges() {
@@ -2845,12 +2878,15 @@ export const PreviewWorkbench = {
         // 业务日/站点相对上次载入发生变化时前进保存代次，使晚到的旧保存响应失效；
         // 旧保存被遗弃后释放 busy，新上下文不应被旧保存锁住。
         if (loadedDate !== selectedDate.value || loadedStation !== currentStationName()) {
+          clearReportHistory();
           saveGeneration += 1;
           if (saveInFlight && !isCurrentSaveContext(saveInFlight)) busy.value = false;
           generationState.value = "loaded";
         }
         if (nextPayload.latest_report) generationState.value = nextPayload.latest_report.generated ? "generated" : "stale";
         historyLoading=true;
+        lastUndoFrame=null;
+        if(options.discardDraft){undoFrames.value=[];redoFrames.value=[];reportHistories.delete(activeReport.value);}
         // The component survives navigation and same-day workflow updates.
         // Reload its document and revision together, even when props match.
         financialEditorKey.value += 1;
@@ -2906,7 +2942,6 @@ export const PreviewWorkbench = {
         loading.value = false;
         await nextTick();
         renderBlocks();
-        if (!options.fromSave) {undoFrames.value=[];redoFrames.value=[];}
         lastUndoFrame=financialEditor.value?.baseline?captureUndoFrame():null;
         historyLoading=false;
       } catch (caught) {
@@ -2928,7 +2963,7 @@ export const PreviewWorkbench = {
     // 站点切换是新的数据作用域：丢弃本页模型、表单和 Tabulator 编辑上下文，
     // 但不从 app.js 接收或写入任何内部 ref。新站点就绪事件再走本组件自身加载入口。
     function resetPreviewForStation() {
-      undoFrames.value=[];redoFrames.value=[];lastUndoFrame=null;
+      clearReportHistory();
       previewRequestId += 1;
       reportScopeGeneration += 1;
       saveGeneration += 1;
@@ -2989,8 +3024,12 @@ export const PreviewWorkbench = {
       if (todayMode && requestedSection) {
         const tab = requestedSection === "report" ? {report:"sales",section:"comparison"} : TODAY_WORK_TABS.find((item) => item.key === requestedSection);
         if (tab) {
-          activeReport.value = tab.report;
-          activeSection.value = tab.section;
+          if(payload.value && loadedDate===currentBusinessDate() && loadedStation===currentStationName()){
+            if(!(await switchTodayWorkTab(tab)))return;
+          } else {
+            activeReport.value = tab.report;
+            activeSection.value = tab.section;
+          }
         }
       }
       await loadDays();
@@ -3035,7 +3074,7 @@ export const PreviewWorkbench = {
     });
     return {
       canUndo, canRedo, redoLastChange, historyKeydown,
-      locateSheetInput, reportSheet, changeSheetTankRow, sheetLegacyKey, applySheetLegacy, revealFactGroup, factPreviewBusy, factPreviewStructurePending, factPreviewError, refreshSheetStructure, scheduleFactPreview, settleFactPreview, locateMissing, confirmReportReview, financialEditor, financialEditorKey, undoLastChange, financialFactsSaved, readOnly, mutationPermissions, reportStateLabel, reportWarnings, reportNotes, classifiedImbalanceNote, classifiedNote, classifiedRevisionReason, saveClassifiedDraft, cancelNonOilEditor, confirmNoNonOil, hasNonOilDraft, hasUnsaved, canSaveChanges, todayMode, activeBlock, activeReport, activeReportModel, activeSection, addClassifiedRow, addPriceDetailRow, adoptPriceReference, addTankRow, blocks, businessDays, busy, formalActionPending, canGenerateFormal, cellInputError, changes,
+      locateSheetInput, reportSheet, changeSheetTankRow, sheetLegacyKey, applySheetLegacy, revealFactGroup, factPreviewBusy, factPreviewStructurePending, factPreviewError, refreshSheetStructure, scheduleFactPreview, settleFactPreview, locateMissing, confirmReportReview, financialEditor, financialEditorKey, undoLastChange, financialFactsSaved, financialFactsLoaded, readOnly, mutationPermissions, reportStateLabel, reportWarnings, reportNotes, classifiedImbalanceNote, classifiedNote, classifiedRevisionReason, saveClassifiedDraft, cancelNonOilEditor, confirmNoNonOil, hasNonOilDraft, hasUnsaved, canSaveChanges, todayMode, activeBlock, activeReport, activeReportModel, activeSection, addClassifiedRow, addPriceDetailRow, adoptPriceReference, addTankRow, blocks, businessDays, busy, formalActionPending, canGenerateFormal, cellInputError, changes,
       classifiedCaliber, classifiedSelectedRow, clearClassifiedCaliber, confirmPaymentReview, display, downloadPreview, error, formalBlockedText, generateFormal, goTo, handoverPerson, jumpToClassified, jumpToSplit, loadPreview, loading, missingCount, payload,
       missingRequirements, inlineRequirements, model, nonOilAmounts, nonOilChannels, nonOilFormOpen, nonOilRequirement, nonOilTotal, notice, openNonOilEditor, openTodayPriceDetail, orderTrafficForOil, priceDetailChecks, priceDetailRecordedBy, priceDetailReason, priceDetailRequirement, priceRowTons, priceRows, removePriceDetailRow, returnOilRows, saveChanges, saveNonOilFromSummary, saveTodayPriceDetail, saveHandoverRequirement, savePriceDetail,
       removeClassifiedRow, removeTankRow, requirementImpact, requirementLabel, saveClassifiedCaliber, saveTankReadings, sectionChangeCount, sections, selectedDate, setActiveGridContainer, shiftCashInput, shiftRevision, showTodayPriceDetailEditor, stationName, successNotice,

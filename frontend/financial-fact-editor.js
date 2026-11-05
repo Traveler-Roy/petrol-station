@@ -20,7 +20,7 @@ const reportDocument = (response, inline) => {
 export const FinancialFactEditor = {
   components: {FinancialMaintenance},
   props: { reportInline: Boolean, activeReport: String, businessDate: String, stationName: String, staged: Boolean, stagedChannels: Array, stagedDraft: Object, stagedBusy: Boolean, managed: Boolean, externalBusy: Boolean },
-  emits: ['saved', 'staged-change', 'draft-change', 'entry-applied'],
+  emits: ['saved', 'loaded', 'staged-change', 'draft-change', 'entry-applied'],
   data: () => ({ entry: null, open: false, busy: false, savingAll: false, maintenance: null, error: '', notice: '', document: empty(), baseline: '', revision: 0, channels: [], permissions: null, settlement: null, reason: '', history: [], restoring: false, epoch: 0, unregister: null, permissionTimer: null }),
   computed: {
     entryFields() { return reportEntryFields[this.entry?.group] || []; },
@@ -110,6 +110,7 @@ export const FinancialFactEditor = {
         this.document = reportDocument(response, this.reportInline); this.baseline = JSON.stringify(this.document);
         this.revision = response.revision; this.channels = response.channels;
         this.permissions = response.mutation_permissions; this.settlement = response.settlement; this.reason = ''; this.history = [];
+        this.$emit('loaded');
       } catch (error) { if (epoch === this.epoch) this.error = error.message; }
       finally { if (epoch === this.epoch) this.busy = false; }
     },

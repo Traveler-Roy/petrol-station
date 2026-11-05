@@ -19916,7 +19916,7 @@ ${codeFrame}` : message);
       FinancialFactEditor = {
         components: { FinancialMaintenance },
         props: { reportInline: Boolean, activeReport: String, businessDate: String, stationName: String, staged: Boolean, stagedChannels: Array, stagedDraft: Object, stagedBusy: Boolean, managed: Boolean, externalBusy: Boolean },
-        emits: ["saved", "staged-change", "draft-change", "entry-applied"],
+        emits: ["saved", "loaded", "staged-change", "draft-change", "entry-applied"],
         data: () => ({ entry: null, open: false, busy: false, savingAll: false, maintenance: null, error: "", notice: "", document: empty(), baseline: "", revision: 0, channels: [], permissions: null, settlement: null, reason: "", history: [], restoring: false, epoch: 0, unregister: null, permissionTimer: null }),
         computed: {
           entryFields() {
@@ -20116,6 +20116,7 @@ ${codeFrame}` : message);
               this.settlement = response.settlement;
               this.reason = "";
               this.history = [];
+              this.$emit("loaded");
             } catch (error) {
               if (epoch === this.epoch) this.error = error.message;
             } finally {
@@ -49226,7 +49227,7 @@ ${codeFrame}` : message);
 
       <div class="preview-body">
         <main class="preview-workspace">
-      <FinancialFactEditor ref="financialEditor" :key="financialEditorKey" managed report-inline :active-report="activeReport" @draft-change="scheduleFactPreview" @entry-applied="revealFactGroup" :external-busy="busy || formalActionPending" v-if="payload && selectedDate" :business-date="selectedDate" :station-name="payload.station_name" @saved="financialFactsSaved" />
+      <FinancialFactEditor ref="financialEditor" :key="financialEditorKey" managed report-inline :active-report="activeReport" @loaded="financialFactsLoaded" @draft-change="scheduleFactPreview" @entry-applied="revealFactGroup" :external-busy="busy || formalActionPending" v-if="payload && selectedDate" :business-date="selectedDate" :station-name="payload.station_name" @saved="financialFactsSaved" />
           <nav v-if="false" class="today-work-tabs" role="tablist" aria-label="\u73ED\u7ED3\u5F55\u5165\u9879\u76EE">
             <button v-for="tab in todayWorkflowTabs" :key="tab.key" type="button" role="tab"
               :class="{ active: activeReport === tab.report && activeSection === tab.section }"
@@ -49758,13 +49759,12 @@ ${codeFrame}` : message);
             if (error.value) return false;
           } else return false;
         }
-        undoFrames.value = [];
-        redoFrames.value = [];
-        lastUndoFrame = null;
+        rememberReportHistory();
         return true;
       }
       async function switchReport(reportKey) {
         var _a, _b;
+        const changed = reportKey !== activeReport.value;
         if (!await guardReportBoundary(reportKey)) return false;
         historyLoading = true;
         cellInputError.value = "";
@@ -49772,24 +49772,22 @@ ${codeFrame}` : message);
         activeSection.value = ((_b = (_a = REPORT_SECTIONS[reportKey]) == null ? void 0 : _a[0]) == null ? void 0 : _b.key) || "summary";
         await nextTick();
         renderBlocks();
-        undoFrames.value = [];
-        redoFrames.value = [];
-        lastUndoFrame = captureUndoFrame();
+        if (changed) resumeReportHistory();
         historyLoading = false;
         return true;
       }
       async function switchTodayWorkTab(tab) {
-        if (!await guardReportBoundary(tab.report)) return;
+        const changed = tab.report !== activeReport.value;
+        if (!await guardReportBoundary(tab.report)) return false;
         historyLoading = true;
         cellInputError.value = "";
         activeReport.value = tab.report;
         activeSection.value = tab.section;
         await nextTick();
         renderBlocks();
-        undoFrames.value = [];
-        redoFrames.value = [];
-        lastUndoFrame = captureUndoFrame();
+        if (changed) resumeReportHistory();
         historyLoading = false;
+        return true;
       }
       const factPreviewBusy = ref(false);
       const factPreviewStructurePending = ref(false), factPreviewError = ref("");
@@ -51068,25 +51066,58 @@ ${codeFrame}` : message);
       }
       const undoFrames = ref([]), redoFrames = ref([]);
       let lastUndoFrame = null, restoringUndo = false, historyLoading = false;
+      const reportHistories = /* @__PURE__ */ new Map();
+      function rememberReportHistory() {
+        reportHistories.set(activeReport.value, { undo: undoFrames.value, redo: redoFrames.value });
+      }
+      function resumeReportHistory() {
+        var _a;
+        const history2 = reportHistories.get(activeReport.value);
+        undoFrames.value = (history2 == null ? void 0 : history2.undo) || [];
+        redoFrames.value = (history2 == null ? void 0 : history2.redo) || [];
+        lastUndoFrame = ((_a = financialEditor.value) == null ? void 0 : _a.baseline) ? captureUndoFrame() : null;
+      }
+      function clearReportHistory() {
+        reportHistories.clear();
+        undoFrames.value = [];
+        redoFrames.value = [];
+        lastUndoFrame = null;
+      }
+      function financialFactsLoaded() {
+        lastUndoFrame = captureUndoFrame();
+      }
       const canUndo = computed2(() => {
         var _a, _b;
         return undoFrames.value.length > 0 || Boolean((_a = reportSheet.value) == null ? void 0 : _a.draftDirty) || Boolean((_b = financialEditor.value) == null ? void 0 : _b.entry);
       });
       const canRedo = computed2(() => redoFrames.value.length > 0);
       function captureUndoFrame() {
-        var _a, _b, _c;
+        var _a, _b, _c, _d, _e;
         return JSON.parse(JSON.stringify({
           report: activeReport.value,
-          scopeDirty: Boolean(changes.value.length || hasFormDraft() || hasNonOilDraft.value || ((_a = financialEditor.value) == null ? void 0 : _a.reportDirty)),
-          payload: toRaw(payload.value),
+          payload: { [activeReport.value]: toRaw((_a = payload.value) == null ? void 0 : _a[activeReport.value]), printable_sheets: { [activeReport.value]: toRaw((_c = (_b = payload.value) == null ? void 0 : _b.printable_sheets) == null ? void 0 : _c[activeReport.value]) } },
           changes: toRaw(changes.value),
           forms: JSON.parse(formSnapshot()),
           nonOil: toRaw(nonOilAmounts.value),
           priceReason: priceDetailReason.value,
           pricePerson: priceDetailRecordedBy.value,
           signatures: toRaw(signatureValues.value),
-          facts: toRaw((_b = financialEditor.value) == null ? void 0 : _b.document),
-          factReason: (_c = financialEditor.value) == null ? void 0 : _c.reason
+          facts: toRaw((_d = financialEditor.value) == null ? void 0 : _d.document),
+          factReason: (_e = financialEditor.value) == null ? void 0 : _e.reason
+        }));
+      }
+      function historyContent(frame) {
+        const facts = Object.fromEntries((reportFields[frame.report] || []).map((key) => {
+          var _a;
+          return [key, (_a = frame.facts) == null ? void 0 : _a[key]];
+        }));
+        const formKeys = { sales: ["price", "priceReason", "pricePerson"], payment: ["cash"], handover: ["returnOil", "person", "classifiedImbalanceNote", "classifiedNote", "classifiedRevisionReason"] }[frame.report] || [];
+        return JSON.stringify(__spreadProps(__spreadValues(__spreadValues({
+          facts,
+          changes: frame.changes,
+          forms: Object.fromEntries(formKeys.map((key) => [key, frame.forms[key]]))
+        }, frame.report === "payment" ? { nonOil: frame.nonOil } : {}), frame.report === "handover" ? { signatures: frame.signatures } : {}), {
+          reason: frame.factReason
         }));
       }
       watch2(() => {
@@ -51105,11 +51136,11 @@ ${codeFrame}` : message);
         var _a, _b;
         if (restoringUndo || historyLoading || !payload.value || busy.value || loading.value || !((_a = financialEditor.value) == null ? void 0 : _a.baseline) || ((_b = financialEditor.value) == null ? void 0 : _b.actionBusy)) return;
         const currentFrame = captureUndoFrame();
-        if ((lastUndoFrame == null ? void 0 : lastUndoFrame.facts) && lastUndoFrame.report === activeReport.value && (lastUndoFrame.scopeDirty || currentFrame.scopeDirty)) {
+        if ((lastUndoFrame == null ? void 0 : lastUndoFrame.facts) && lastUndoFrame.report === activeReport.value && historyContent(lastUndoFrame) !== historyContent(currentFrame)) {
           undoFrames.value.push(lastUndoFrame);
           if (undoFrames.value.length > 50) undoFrames.value.shift();
+          redoFrames.value = [];
         }
-        redoFrames.value = [];
         lastUndoFrame = currentFrame;
       }, { flush: "post" });
       async function undoLastChange() {
@@ -51158,24 +51189,26 @@ ${codeFrame}` : message);
       async function restoreUndoFrame(frame) {
         if (frame.report !== activeReport.value) return;
         restoringUndo = true;
-        const current = payload.value;
         stopGrids();
-        payload.value = frame.payload;
-        model.value = frame.payload.payment;
-        changes.value = frame.changes;
-        for (const key of ["report_readiness", "supplement_revisions", "shift_revision", "mutation_permissions", "report_confirmation"]) payload.value[key] = current[key];
-        signatureValues.value = frame.signatures || __spreadValues({}, signatureBaseline);
+        payload.value[frame.report] = frame.payload[frame.report];
+        model.value = payload.value.payment;
+        if (payload.value.printable_sheets && frame.payload.printable_sheets) payload.value.printable_sheets[frame.report] = frame.payload.printable_sheets[frame.report];
         const f = frame.forms;
-        returnOilRows.value = f.returnOil;
-        shiftCashInput.value = f.cash;
-        handoverPerson.value = f.person;
-        priceRows.value = f.price;
-        classifiedImbalanceNote.value = f.classifiedImbalanceNote;
-        classifiedNote.value = f.classifiedNote;
-        classifiedRevisionReason.value = f.classifiedRevisionReason;
-        nonOilAmounts.value = frame.nonOil;
-        priceDetailReason.value = frame.priceReason;
-        priceDetailRecordedBy.value = frame.pricePerson;
+        if (frame.report === "handover") {
+          signatureValues.value = frame.signatures || __spreadValues({}, signatureBaseline);
+          returnOilRows.value = f.returnOil;
+          handoverPerson.value = f.person;
+          classifiedImbalanceNote.value = f.classifiedImbalanceNote;
+          classifiedNote.value = f.classifiedNote;
+          classifiedRevisionReason.value = f.classifiedRevisionReason;
+        } else if (frame.report === "payment") {
+          shiftCashInput.value = f.cash;
+          nonOilAmounts.value = frame.nonOil;
+        } else if (frame.report === "sales") {
+          priceRows.value = f.price;
+          priceDetailReason.value = frame.priceReason;
+          priceDetailRecordedBy.value = frame.pricePerson;
+        }
         if (financialEditor.value && frame.facts) {
           const facts = JSON.parse(JSON.stringify(financialEditor.value.document));
           for (const key of reportFields[activeReport.value] || []) {
@@ -51298,7 +51331,7 @@ ${codeFrame}` : message);
         return reason.trim();
       }
       async function persistChanges(options = {}) {
-        var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s;
+        var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s, _t;
         if (!await commitActiveEditor()) throw new Error(cellInputError.value);
         if (!selectedDate.value || !hasUnsaved.value) return;
         clearOperationError();
@@ -51434,7 +51467,7 @@ ${codeFrame}` : message);
           if (saveInFlight === saveContext) saveInFlight = null;
           if (isCurrentSaveContext(saveContext)) {
             busy.value = false;
-            lastUndoFrame = captureUndoFrame();
+            lastUndoFrame = ((_t = financialEditor.value) == null ? void 0 : _t.baseline) ? captureUndoFrame() : null;
           }
         }
       }
@@ -52439,12 +52472,19 @@ ${codeFrame}` : message);
           if (!options.fromSave && saveInFlight && isCurrentSaveContext(saveInFlight)) return;
           if (preserveDraft()) return;
           if (loadedDate !== selectedDate.value || loadedStation !== currentStationName()) {
+            clearReportHistory();
             saveGeneration += 1;
             if (saveInFlight && !isCurrentSaveContext(saveInFlight)) busy.value = false;
             generationState.value = "loaded";
           }
           if (nextPayload.latest_report) generationState.value = nextPayload.latest_report.generated ? "generated" : "stale";
           historyLoading = true;
+          lastUndoFrame = null;
+          if (options.discardDraft) {
+            undoFrames.value = [];
+            redoFrames.value = [];
+            reportHistories.delete(activeReport.value);
+          }
           financialEditorKey.value += 1;
           payload.value = nextPayload;
           shiftRevision.value = Number(nextPayload.shift_revision || 0);
@@ -52497,10 +52537,6 @@ ${codeFrame}` : message);
           loading.value = false;
           await nextTick();
           renderBlocks();
-          if (!options.fromSave) {
-            undoFrames.value = [];
-            redoFrames.value = [];
-          }
           lastUndoFrame = ((_o = financialEditor.value) == null ? void 0 : _o.baseline) ? captureUndoFrame() : null;
           historyLoading = false;
         } catch (caught) {
@@ -52520,9 +52556,7 @@ ${codeFrame}` : message);
         }
       }
       function resetPreviewForStation() {
-        undoFrames.value = [];
-        redoFrames.value = [];
-        lastUndoFrame = null;
+        clearReportHistory();
         previewRequestId += 1;
         reportScopeGeneration += 1;
         saveGeneration += 1;
@@ -52584,8 +52618,12 @@ ${codeFrame}` : message);
         if (todayMode && requestedSection) {
           const tab = requestedSection === "report" ? { report: "sales", section: "comparison" } : TODAY_WORK_TABS.find((item) => item.key === requestedSection);
           if (tab) {
-            activeReport.value = tab.report;
-            activeSection.value = tab.section;
+            if (payload.value && loadedDate === currentBusinessDate() && loadedStation === currentStationName()) {
+              if (!await switchTodayWorkTab(tab)) return;
+            } else {
+              activeReport.value = tab.report;
+              activeSection.value = tab.section;
+            }
           }
         }
         await loadDays();
@@ -52657,6 +52695,7 @@ ${codeFrame}` : message);
         financialEditorKey,
         undoLastChange,
         financialFactsSaved,
+        financialFactsLoaded,
         readOnly,
         mutationPermissions,
         reportStateLabel,
