@@ -100,7 +100,9 @@ window.workbench=createApp(PreviewWorkbench).mount('#report-preview-app');window
         page.evaluate('window.workbench.financialEditor.document.confirmed=!window.workbench.financialEditor.document.confirmed')
         page.wait_for_timeout(50)
         page.get_by_role('button',name='撤销上一步修改',exact=True).click()
-        assert page.evaluate('window.workbench.financialEditor.document.confirmed')==confirmed
+        # A report undo restores report-owned fields only. Shared confirmation
+        # metadata changed outside this report must not be overwritten.
+        assert page.evaluate('window.workbench.financialEditor.document.confirmed')== (not confirmed)
         assert page.evaluate("window.workbench.financialEditor.document.settlements.find(r=>r.channel_id==='cash').non_oil_sales")=='40'
         # Release any coalesced checkbox/undo preview before saving.
         for _ in range(100):

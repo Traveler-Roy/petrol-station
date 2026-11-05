@@ -102,6 +102,21 @@ def test_scoped_save_keeps_revision_validation_and_rejects_bad_scope(station):
     assert service.view(station,DAY)['revision']==before['revision']
 
 
+def test_independent_quick_tons_total_uses_source_precision_before_display_rounding(station):
+    service=FinancialFactService();before=seed(station);draft=deepcopy(before['data'])
+    draft['sales_price_rows']=[dict(oil='92#',report_tier_id=str(i),unit_price='10',net_liters='0.0666') for i in range(101)]
+    saved=service.save(station,DAY,draft,before['revision'],'独立明细精度',report_scope='sales')
+    preview=BusinessDayApplicationService().report_preview(station,DAY)
+    quick=cells(preview,'sales','快报明细');row=next(c['address'][1:] for c in quick.values() if c['value']=='合计')
+    assert quick['D'+row]['display']=='0.01'
+    assert Decimal(str(quick['D'+row]['value']))==Decimal('0.00504495')
+    assert saved['data']['price_tiers']==before['data']['price_tiers']
+    output=ReportApplicationService().generate(station,DAY,'preview',{},None)
+    book=load_workbook(next(f['path'] for f in output['files'] if f['type']=='sales_daily'),data_only=True)
+    assert Decimal(str(book['快报明细']['D'+row].value))==Decimal('0.00504495')
+    assert book['快报明细']['D'+row].number_format=='0.00';book.close()
+
+
 def test_legacy_manual_rows_are_read_without_writing_and_owned_copy_wins(station):
     service=FinancialFactService();before=seed(station)
     with database.connect() as c:

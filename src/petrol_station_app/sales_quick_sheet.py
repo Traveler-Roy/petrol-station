@@ -1,5 +1,6 @@
 """Independent customer quick-detail edits with detached initial references."""
 from itertools import groupby
+from decimal import Decimal, localcontext
 from openpyxl.utils import get_column_letter
 
 from .confirmed_report_models import cell, total, difference, tons, numeric
@@ -56,6 +57,12 @@ def write_quick_sheet(document, model, shift_input, data):
     ws.cell(end,1,'合计')
     for col,fmt in (('C','volume'),('D','tons'),('E','volume'),('F','volume')):
         put(ws,f'{col}{end}',cell(total(ws._report_cells.get(f'{col}{row}',{}).get('value') for row in range(3,end)),format=fmt,source='明细自动求和；缺项保留待计算'))
+    with localcontext() as context:
+        context.prec=50
+        raw_tons=[numeric(tier.get('net_liters'))*numeric(density.get(tier['oil']))/Decimal(1000)
+                  for _,tier in tiers if numeric(tier.get('net_liters')) is not None and numeric(density.get(tier['oil'])) is not None]
+        put(ws,f'D{end}',cell(format(sum(raw_tons,Decimal(0)),'f') if raw_tons else None,
+            format='tons',source='各档原始升数×对应密度÷1000后汇总，最后显示两位；不累加逐行已舍入吨数'))
     put(ws,f'G{end}',model['summary_block']['total_row'][5])
     put(ws,f'H{end}',{**model['summary_block']['total_row'][6],'format':'money'})
     ws.page_setup.fitToHeight=0

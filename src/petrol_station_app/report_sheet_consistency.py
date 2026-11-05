@@ -102,7 +102,8 @@ def install_sheet_consistency(documents, shift_input, workbook):
         sales._report_checks.append(dict(label=f'{oil} · 销量与价档核对',left=[f'B{r}'],right=refs,address=f'B{r}',unit='升'))
     for col,label in (('B','销量'),('C','吨数'),('D','前日销量'),('E','销量增减'),('F','车流量'),('G','累计吨数')):
         formula(sales,f'{col}{end}',[f'{col}{r}' for r in sales_rows],f'销售快报 · {label}合计',subtotal=True)
-    formula(detail,f'D{detail_end}',[f'D{r}' for r in range(3,detail_end)],'快报明细 · 吨数合计',subtotal=True)
+    formula(detail,f'D{detail_end}',[f'C{r}' for r in range(3,detail_end)]+[f'@density:{oil}' for oil in density],
+            '快报明细 · 原始升数折吨合计')
     for col,src in (('G','F'),('H','G')):
         formula(detail,f'{col}{detail_end}',[f'销售快报!{src}{end}'],f'快报明细 · {"吨数" if col=="D" else "车流量" if col=="G" else "累计吨数"}合计','copy')
     for address,d in detail._report_cells.items():
