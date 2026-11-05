@@ -709,7 +709,8 @@
     "946decfd00e70de3da8fa80754bbd225e9530935": "991ba8456207b7dbc67255feec6f0505f5ea1c6a",
     "da282d7c1e8313071cb7279a3529fe81213047ad": "204989fa87909fd91ee5ef7ceaf78d406459fcd8",
     "636feb3d261b9dba4927031fcc3d57a7185ba01e": "855d4c50ac00ac4a3a983b286b1517ada7f5cdaa",
-    "ce1136bc639c0f3bfbddf518fb09a18015c421fb": "d1890e7ca58bb04dbdd9d28c477d2aba18be88ad"
+    "ce1136bc639c0f3bfbddf518fb09a18015c421fb": "d1890e7ca58bb04dbdd9d28c477d2aba18be88ad",
+    "3d1dca402ed8ad344d4c2455109e1be439570c85": "66953b4fe20fbb90ecfa11f0bb6c5c257b4eb961"
   },
   "versions": [
     {
@@ -1680,5 +1681,13 @@
       "x64": "825c5c4342bb25e317af28fea13e71be9c168636182850c1998ea1eb54ed1bab"
     },
     "record": "docs/releases/report-isolation-beta14-20261105.json"
+  },
+  "saved_report_undo_beta15_source": {
+    "original_source_commit": "3d1dca402ed8ad344d4c2455109e1be439570c85",
+    "cloud_code_commit": "66953b4fe20fbb90ecfa11f0bb6c5c257b4eb961",
+    "tag": "v3.1.0-beta.15",
+    "record": "docs/releases/saved-report-undo-beta15-source-20261105.json",
+    "status": "source stage only; not packaged, delivered or installed",
+    "code_push_verified": true
   }
 }

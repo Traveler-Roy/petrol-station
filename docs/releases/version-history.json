@@ -4010,6 +4010,14 @@
       "cloud_code_commit": "991ba8456207b7dbc67255feec6f0505f5ea1c6a",
       "record": "docs/releases/top-save-beta11-source-20261103.json",
       "subsequent_candidate_record": "docs/releases/sales-recharge-beta12-20261103.json"
+    },
+    {
+      "version": "3.1.0-beta.15",
+      "status": "source stage only; not packaged or delivered",
+      "source_snapshot_commit": "3d1dca402ed8ad344d4c2455109e1be439570c85",
+      "source_tag": "v3.1.0-beta.15",
+      "cloud_code_commit": "66953b4fe20fbb90ecfa11f0bb6c5c257b4eb961",
+      "record": "docs/releases/saved-report-undo-beta15-source-20261105.json"
     }
   ],
   "internal_build_checkpoints_sales_display": {

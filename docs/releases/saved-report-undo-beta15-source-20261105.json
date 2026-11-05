@@ -1,0 +1,87 @@
+{
+  "version": "3.1.0-beta.15",
+  "source_snapshot_commit": "3d1dca402ed8ad344d4c2455109e1be439570c85",
+  "source_tag": "v3.1.0-beta.15",
+  "archive": "/home/roy/petrol-station-clean/deliverable/source-beta15-20261105-3d1dca40",
+  "source_bundle": "/home/roy/petrol-station-clean/deliverable/source-beta15-20261105-3d1dca40/source-3d1dca402ed8.bundle",
+  "source_bundle_sha256": "66608348d375ee90526a2e274db45d11dd7f6b5ea497106ea77953bb9ea7d6af",
+  "source_manifest_sha256": "77b8033b9d0600ce5f4e3aa0c2c42e13d673c4431ce04ab66699a8ae634390ed",
+  "source_restore_verified": true,
+  "windows_file_version": "3.1.0.15",
+  "recorded_at": "2026-11-05T05:31:29.331747+00:00",
+  "status": "source stage completed and archived; not packaged, delivered or installed",
+  "previous_candidate": "3.1.0-beta.14",
+  "source_origin": "/home/roy/petrol-station-clean",
+  "source_origin_head": "2d983e67f3aa44ac5f5bd96763a49c63b6c29b78",
+  "changes": [
+    "Preserve per-report undo and redo across save checkpoints and same-context refreshes",
+    "Seed loaded facts without adding an editing step; only new owned edits clear redo",
+    "Restore only the active report and retain other reports and current revisions",
+    "Keep separate histories through report switching and today workflow reentry; clear on station/date changes"
+  ],
+  "verification": {
+    "browser": {
+      "passed": 13,
+      "evidence": "validation/saved-report-undo-browser-complete.xml"
+    },
+    "backend": {
+      "passed": 18,
+      "evidence": "validation/saved-report-undo-backend.xml"
+    },
+    "frontend": {
+      "passed_suites": 2,
+      "evidence": "validation/saved-report-undo-node-passing.log"
+    },
+    "legacy_vm_comparison": {
+      "passed_each": 52,
+      "unchanged_failures_each": 2,
+      "adapter": "Temporary Vue toRaw injection; frozen beta.14 and current sources return the same two legacy assertion failures"
+    },
+    "production_frontend_build": "passed",
+    "static_asset_stamp": "passed",
+    "version_sync": "passed",
+    "frozen_diff_check": "passed"
+  },
+  "database_schema_version": 17,
+  "financial_rule_version": "pump-settlement-v3-paid-orders",
+  "schema_migrations_added": false,
+  "build_ids": {
+    "x64": null
+  },
+  "installer": null,
+  "zip": null,
+  "win7_updated": false,
+  "real_installation_modified": false,
+  "customer_data_modified": false,
+  "dependencies": [
+    {
+      "path": "requirements.txt",
+      "sha256": "02cda5ee4f7359ee3597130a86537a0b0867dd38c05f41222314c81150d9d2f6"
+    },
+    {
+      "path": "package.json",
+      "sha256": "e267321b081d91f8f569e2b3530c7bde27fd11abd8de20fb04fced28d2f115d3"
+    },
+    {
+      "path": "package-lock.json",
+      "sha256": "8a60a5b7cbbd77bb229a46b1b41abe7b6b4c85bb34a6cf3cab6901a74640ac40"
+    }
+  ],
+  "cloud": {
+    "repository": "https://github.com/Traveler-Roy/petrol-station",
+    "code_commit": "66953b4fe20fbb90ecfa11f0bb6c5c257b4eb961",
+    "tag": "v3.1.0-beta.15",
+    "code_push_verified": true,
+    "evidence": "Git push and ls-remote confirmed main and tag at code_commit before the stage metadata commit; original and cloud SHAs differ"
+  },
+  "pending": [
+    "Win11 beta.15 binary build, packaged runtime verification, installer delivery and customer acceptance not performed",
+    "Full regression, physical printing and rollback exercise not performed; prior pending scenarios remain"
+  ],
+  "usable_baseline": "待定",
+  "rollback": {
+    "exercised": false,
+    "approved_usable_target": null,
+    "compatibility": "Not verified; beta.14 is a prior candidate, not an approved usable rollback target"
+  }
+}
