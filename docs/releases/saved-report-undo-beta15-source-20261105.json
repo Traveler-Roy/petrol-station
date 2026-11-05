@@ -83,5 +83,6 @@
     "exercised": false,
     "approved_usable_target": null,
     "compatibility": "Not verified; beta.14 is a prior candidate, not an approved usable rollback target"
-  }
+  },
+  "subsequent_candidate_record": "docs/releases/saved-report-undo-beta15-20261105.json"
 }

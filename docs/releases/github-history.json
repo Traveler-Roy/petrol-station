@@ -1689,5 +1689,24 @@
     "record": "docs/releases/saved-report-undo-beta15-source-20261105.json",
     "status": "source stage only; not packaged, delivered or installed",
     "code_push_verified": true
+  },
+  "saved_report_undo_beta15": {
+    "version": "3.1.0-beta.15",
+    "repository": "https://github.com/Traveler-Roy/petrol-station",
+    "original_snapshot_commit": "3d1dca402ed8ad344d4c2455109e1be439570c85",
+    "cloud_code_commit": "66953b4fe20fbb90ecfa11f0bb6c5c257b4eb961",
+    "tag": "v3.1.0-beta.15",
+    "remote_refs_verified": true,
+    "verified_main_before_package_registration": "b130edde243c92477113e1ab8ec9a745251eeec8",
+    "verified_tag_target": "66953b4fe20fbb90ecfa11f0bb6c5c257b4eb961",
+    "verified_at": "2026-11-05T05:42:05.986601+00:00",
+    "customer_data_uploaded": false,
+    "build_ids": {
+      "x64": "win-x64-20261105-3d1dca4"
+    },
+    "installer_sha256": {
+      "x64": "a7ff410ff995851bb67b25008f9dce783d4406d136de2adafe97656e126c7922"
+    },
+    "record": "docs/releases/saved-report-undo-beta15-20261105.json"
   }
 }

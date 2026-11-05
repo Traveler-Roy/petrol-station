@@ -3745,6 +3745,96 @@
         "verified_at": "2026-11-05T00:28:15.932894+00:00",
         "customer_data_uploaded": false
       }
+    },
+    {
+      "version": "3.1.0-beta.15",
+      "created_at": "2026-11-05T05:40:21.719681+00:00",
+      "previous_versions": {
+        "x64": "3.1.0-beta.14"
+      },
+      "status": "candidate archived; Win11 packaged save/undo/save/redo, report histories, isolation, exports and restart verified; customer acceptance pending",
+      "source_snapshot_commit": "3d1dca402ed8ad344d4c2455109e1be439570c85",
+      "source_tag": "v3.1.0-beta.15",
+      "source_restore_verified": true,
+      "database_schema_version": 17,
+      "financial_rule_version": "pump-settlement-v3-paid-orders",
+      "price_tier_rule_version": "daily-fixed-prices-interval-mean-v1",
+      "return_rule_version": "returns-at-original-price-v1",
+      "schema_migrations_added": false,
+      "changes": [
+        "Preserve per-report undo and redo across save checkpoints and same-context refreshes",
+        "Seed loaded facts without adding an editing step; only new owned edits clear redo",
+        "Restore only the active report and retain other reports and current revisions",
+        "Keep separate histories through report switching and today workflow reentry; clear on station/date changes",
+        "Win11 x64 installer and 69-case June25 checklist, with eight save/undo/redo cases first"
+      ],
+      "pending": [
+        "User installation and 69-case manual acceptance not performed; checklist rows remain untested",
+        "Full regression, physical printing and rollback exercise not performed; usable baseline remains pending",
+        "Two legacy VM assertion failures remain unchanged; see source-stage verification note",
+        "Old-program write compatibility with independent sales rows is unverified despite unchanged schema17; affected customer days are not automatically restored"
+      ],
+      "rollback": {
+        "approved_usable_target": null,
+        "exercised": false,
+        "compatibility": "Schema17 JSON adds owned sales rows. Older code can omit new fields; downgrade writes are not verified. Backups and isolated compatibility exercise are required before real rollback.",
+        "real_installation_modified": false
+      },
+      "usable_baseline": "待定",
+      "platforms": [
+        "Win11 x64"
+      ],
+      "win7_updated": false,
+      "source_manifest_sha256": "656efbfb99440134c1c2bda8c88548a1fe4de0a2d4d5824fd07bc2269631c8b7",
+      "source_bundle": "/home/roy/petrol-station-clean/deliverable/r31-beta15-20261105-3d1dca40/source-3d1dca402ed8.bundle",
+      "source_bundle_sha256": "66608348d375ee90526a2e274db45d11dd7f6b5ea497106ea77953bb9ea7d6af",
+      "manifest": "/home/roy/petrol-station-clean/deliverable/r31-beta15-20261105-3d1dca40/manifest.json",
+      "build_ids": {
+        "x64": "win-x64-20261105-3d1dca4"
+      },
+      "installer_sha256": {
+        "x64": "a7ff410ff995851bb67b25008f9dce783d4406d136de2adafe97656e126c7922"
+      },
+      "verification": {
+        "source": "13 browser checks, 18 focused backend checks and 2 frontend suites plus production frontend build passed in the frozen source stage; unchanged legacy VM assertion failures are recorded separately; not a full-suite claim",
+        "native": "Win11 EXE initial/restart: June25 isolated import; sales save/undo/save/redo/save; cached sales and handover histories restore their own report only; receipt save/undo/save/redo/save updates recharge totals; independent rows, explicit adoption, actual cancel/discard dialog, recharge61700 and bonus680, API/help/bundled identity and restart verified",
+        "excel": "6 Excel workbooks checked without errors; independent sales/handover persisted; sales95#8.38 remains59.55L; B7=61700 and paymentP5=62380/H5=680",
+        "identity": "135 x64 binaries, embedded version, installer numeric3.1.0.15, source/static/ZIP and restored bundle checked"
+      },
+      "real_installation_modified": false,
+      "customer_data_modified": false,
+      "desktop_delivered": true,
+      "desktop_delivery": {
+        "version": "3.1.0-beta.15",
+        "platform": "Win11 x64",
+        "files": [
+          {
+            "path": "C:\\Users\\Roy\\Desktop\\ps-win7\\PetrolStationApp-Setup-3.1.0-beta.15.exe",
+            "bytes": 32029456,
+            "sha256": "a7ff410ff995851bb67b25008f9dce783d4406d136de2adafe97656e126c7922"
+          },
+          {
+            "path": "C:\\Users\\Roy\\Desktop\\ps-win7\\Win11测试清单-2026.6.25-3.1.0-beta.15.xlsx",
+            "bytes": 12928,
+            "sha256": "533758b76d1a7ccc3fe7a040f18b1cbfb62f7eb2180253a2664895ababaa7526"
+          }
+        ],
+        "created_at": "2026-11-05T05:41:16.824237+00:00",
+        "dataset_unchanged": true,
+        "real_installation_modified": false,
+        "win7_updated": false
+      },
+      "cloud": {
+        "repository": "https://github.com/Traveler-Roy/petrol-station",
+        "original_snapshot_commit": "3d1dca402ed8ad344d4c2455109e1be439570c85",
+        "cloud_code_commit": "66953b4fe20fbb90ecfa11f0bb6c5c257b4eb961",
+        "tag": "v3.1.0-beta.15",
+        "remote_refs_verified": true,
+        "verified_main_before_package_registration": "b130edde243c92477113e1ab8ec9a745251eeec8",
+        "verified_tag_target": "66953b4fe20fbb90ecfa11f0bb6c5c257b4eb961",
+        "verified_at": "2026-11-05T05:42:05.986601+00:00",
+        "customer_data_uploaded": false
+      }
     }
   ],
   "installation_records": [
@@ -3963,14 +4053,14 @@
       "source_bundle_sha256": "df3842debd641c2bfec554288363b625288d0efc2902a81ba442f0cd7f7e32db"
     }
   ],
-  "latest_registered_candidate": "3.1.0-beta.14",
+  "latest_registered_candidate": "3.1.0-beta.15",
   "usable_baseline_status": "Awaiting user acceptance; no usable baseline declared",
   "internal_build_checkpoints_payment_layout": {
     "test.21": "98378c1cc7ad64e9653c8715ac08d63854590510; internal archived style check; not delivered or installed",
     "test.22": "dedd54afcfbd6ac70448d059fb1f8d9fc834acbe; internal build retained; superseded by corrected-test freeze test.23"
   },
   "latest_registered_candidates_by_platform": {
-    "x64": "3.1.0-beta.14",
+    "x64": "3.1.0-beta.15",
     "win7": "3.0.0-r3-test.47"
   },
   "source_development_stages": [
@@ -4017,7 +4107,8 @@
       "source_snapshot_commit": "3d1dca402ed8ad344d4c2455109e1be439570c85",
       "source_tag": "v3.1.0-beta.15",
       "cloud_code_commit": "66953b4fe20fbb90ecfa11f0bb6c5c257b4eb961",
-      "record": "docs/releases/saved-report-undo-beta15-source-20261105.json"
+      "record": "docs/releases/saved-report-undo-beta15-source-20261105.json",
+      "subsequent_candidate_record": "docs/releases/saved-report-undo-beta15-20261105.json"
     }
   ],
   "internal_build_checkpoints_sales_display": {
