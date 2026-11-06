@@ -1,0 +1,111 @@
+{
+  "version": "3.1.0-beta.16",
+  "source_snapshot_commit": "1049b76c76ff8b1082af29e1ec7c4c0fab95cdb6",
+  "source_tag": "v3.1.0-beta.16",
+  "source_bundle": "/home/roy/petrol-station-clean/deliverable/source-beta16-20261106-1049b76c/source-1049b76c76ff.bundle",
+  "source_bundle_sha256": "bf07ec68c0e749a3fe65fe56459e85c63044fb63441d0e9505fa26a179a260d9",
+  "source_manifest_sha256": "b38286bb928e2b7230856ab16302635e64bdc6d25cfa4d764f08a31d161822d0",
+  "archive": "/home/roy/petrol-station-clean/deliverable/source-beta16-20261106-1049b76c",
+  "source_restore_verified": true,
+  "windows_file_version": "3.1.0.16",
+  "recorded_at": "2026-11-06T10:54:50.219310+00:00",
+  "status": "source stage completed and archived; not packaged, delivered or installed",
+  "previous_candidate": "3.1.0-beta.15",
+  "source_origin": "/home/roy/petrol-station-clean",
+  "source_origin_head": "2d983e67f3aa44ac5f5bd96763a49c63b6c29b78",
+  "changes": [
+    "Carry prior natural-day tank closing readings into unsaved same-tank/same-oil openings; preserve saved snapshots, explicit blanks and zero; first gun-only save retains inherited values",
+    "Read previous saved report quantities without granting financial confirmation; independent sales history and duplicate-price sums, exact date/source guards and manual overrides",
+    "Use explicit fully linked pump/tier bases to separate historical references; retain independent and mixed legacy bases, raw records and durable JSON reference roles across deletion/regeneration",
+    "Keep the report mounted while refreshing; preserve position throughout save, honour later user scrolling, retain report-owned undo/redo",
+    "Align return totals, workbook sums and dependency inputs; make legacy index-only origin reconstruction deterministic; advance financial and analytics cache identities"
+  ],
+  "verification": {
+    "backend": {
+      "passed": 95,
+      "deselected": 1,
+      "evidence": "validation/cross-day-report-final-passing.xml"
+    },
+    "browser": {
+      "passed": 16,
+      "evidence": "validation/cross-day-report-final-browser.xml"
+    },
+    "post_build_browser": {
+      "passed": 4,
+      "overlaps_browser_suite": true,
+      "evidence": "validation/cross-day-report-compiled-final.xml"
+    },
+    "return_input_followup": {
+      "passed": 24,
+      "overlaps_backend_suite": true,
+      "evidence": "validation/cross-day-report-return-inputs.xml"
+    },
+    "final_conservative_pump_scope": {
+      "passed": 5,
+      "overlaps_backend_suite": true,
+      "evidence": "validation/cross-day-report-pump-final.xml"
+    },
+    "frontend": {
+      "pump_scope_contracts_passed": 4,
+      "existing_suites_passed": 2,
+      "evidence": [
+        "validation/cross-day-pump-ui.tap",
+        "validation/cross-day-frontend-regression.tap"
+      ]
+    },
+    "production_frontend_build": "passed",
+    "static_asset_stamp": "passed",
+    "version_sync": "passed",
+    "source_restore": "passed"
+  },
+  "database_schema_version": 17,
+  "schema_migrations_added": false,
+  "financial_rule_version": "pump-settlement-v4-linked-pumps",
+  "analytics_rules_version": "v2-rules-12-linked-pumps",
+  "price_tier_rule_version": "daily-fixed-prices-interval-mean-v1",
+  "return_rule_version": "returns-at-original-price-v1",
+  "data_format_note": "Optional JSON pump report_reference_only boolean; original readings retained, no SQL schema change; reads annotate detached views only",
+  "dependencies": [
+    {
+      "path": "requirements.txt",
+      "sha256": "02cda5ee4f7359ee3597130a86537a0b0867dd38c05f41222314c81150d9d2f6"
+    },
+    {
+      "path": "package.json",
+      "sha256": "e267321b081d91f8f569e2b3530c7bde27fd11abd8de20fb04fced28d2f115d3"
+    },
+    {
+      "path": "package-lock.json",
+      "sha256": "8a60a5b7cbbd77bb229a46b1b41abe7b6b4c85bb34a6cf3cab6901a74640ac40"
+    }
+  ],
+  "build_ids": {
+    "x64": null
+  },
+  "installer": null,
+  "zip": null,
+  "win7_updated": false,
+  "real_installation_modified": false,
+  "customer_data_modified": false,
+  "cloud": {
+    "repository": "https://github.com/Traveler-Roy/petrol-station",
+    "code_commit": "12c113597dfcd4ea903b5d81ec79cc56d7463713",
+    "tag": "v3.1.0-beta.16",
+    "code_push_verified": true,
+    "source_original_commit": "1049b76c76ff8b1082af29e1ec7c4c0fab95cdb6",
+    "customer_data_uploaded": false
+  },
+  "pending": [
+    "Win11 beta.16 binary build, packaged runtime verification, delivery and customer acceptance not performed",
+    "One legacy analytics cache assertion expects an empty fuel-paid amount but both beta.15 and beta.16 return400.00 under the existing paid-order rule; explicitly deselected, not passed",
+    "Legacy financial auxiliary-sheet assertion fails against beta.15 as well; older readiness/VM assertions retained, not claimed as passed",
+    "Customer database and exact historical duplicate record not examined; no automatic deletion or guessed restoration",
+    "Full regression, physical printing and rollback exercise not performed; prior pending records remain"
+  ],
+  "usable_baseline": "待定",
+  "rollback": {
+    "exercised": false,
+    "approved_usable_target": null,
+    "compatibility": "Not verified. Older code can drop the JSON reference role and use old statistics; do not downgrade-write real data without backup and isolated compatibility checks."
+  }
+}

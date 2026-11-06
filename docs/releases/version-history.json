@@ -4109,6 +4109,14 @@
       "cloud_code_commit": "66953b4fe20fbb90ecfa11f0bb6c5c257b4eb961",
       "record": "docs/releases/saved-report-undo-beta15-source-20261105.json",
       "subsequent_candidate_record": "docs/releases/saved-report-undo-beta15-20261105.json"
+    },
+    {
+      "version": "3.1.0-beta.16",
+      "status": "source stage only; not packaged or delivered",
+      "source_snapshot_commit": "1049b76c76ff8b1082af29e1ec7c4c0fab95cdb6",
+      "source_tag": "v3.1.0-beta.16",
+      "cloud_code_commit": "12c113597dfcd4ea903b5d81ec79cc56d7463713",
+      "record": "docs/releases/cross-day-reports-beta16-source-20261106.json"
     }
   ],
   "internal_build_checkpoints_sales_display": {
