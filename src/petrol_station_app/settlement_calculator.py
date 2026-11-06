@@ -57,6 +57,10 @@ def canonical_facts(data):
                 if len(identifier) > 80:
                     raise FinancialValidationError('交接班行标识过长。')
                 item['report_row_id'] = identifier
+            if group=='pumps' and 'report_reference_only' in row:
+                if type(row['report_reference_only']) is not bool:
+                    raise FinancialValidationError('泵码参考用途须为布尔值。')
+                if row['report_reference_only']:item['report_reference_only']=True
             for field in fields:
                 item[field] = decimal_text(row.get(field), f'{group}第{index+1}行{field}', optional=True)
             alignment = 'report_aligned_net_liters' if group == 'price_tiers' else 'report_aligned_gross_liters' if group == 'pumps' else None
@@ -142,7 +146,8 @@ def _calculate(facts, refunds, channels, order_count):
     if not confirmed:
         absent('financial_facts_unconfirmed', '缺少已确认财务事实。')
     data = facts or {}
-    pumps = data.get('pumps') or []
+    from .report_pump_scope import active_pumps
+    pumps = active_pumps(data)
     prices = data.get('price_tiers') or []
     settlements = data.get('settlements') or []
     volume_by_oil = {}

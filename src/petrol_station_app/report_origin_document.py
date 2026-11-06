@@ -58,12 +58,19 @@ def recover_system_document(base,revisions):
                 key=(group,identity)
                 if automatic:membership.pop(key,None)
                 else:membership.setdefault(key,deepcopy(old_rows.get(identity)))
-    for (group,identity),original in membership.items():
+    # Index-only legacy identities shift when an earlier row is removed.
+    # Resolve removals before mutating the list, then delete backwards; set
+    # iteration order must never leave a half-stripped row in the origin view.
+    for group in GROUPS:
+        if group not in result and not any(kind==group for kind,_ in membership):continue
         rows=result.setdefault(group,[]);mapped=rows_by_identity(result,group)
-        if original is None:
-            if identity in mapped:rows.pop(mapped[identity][0])
-        elif identity not in mapped:
-            index,row=original;rows.insert(min(index,len(rows)),row)
+        removed={mapped[identity][0] for (kind,identity),original in membership.items()
+                 if kind==group and original is None and identity in mapped}
+        for index in sorted(removed,reverse=True):rows.pop(index)
+        additions=[(identity,original) for (kind,identity),original in membership.items()
+                   if kind==group and original is not None]
+        for identity,(index,row) in sorted(additions,key=lambda item:item[1][0]):
+            if identity not in rows_by_identity(result,group):rows.insert(min(index,len(rows)),deepcopy(row))
     for (group,identity,field),(present,value) in origins.items():
         if group=='report':row=result
         else:

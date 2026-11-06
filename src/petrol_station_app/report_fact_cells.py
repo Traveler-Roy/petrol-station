@@ -10,7 +10,8 @@ def attach_fact_cells(payload, view):
     def link(cell, group, field, **identity):
         cell['fact_target'] = dict(group=group, field=field, **identity)
         rows = data.get(group, []) if group != 'discount' else [data]
-        matches = [row for row in rows if all(row.get(k) == v for k, v in identity.items())]
+        matches = ([rows[identity['index']]] if 'index' in identity else
+                   [row for row in rows if all(row.get(k) == v for k, v in identity.items())])
         if len(matches) == 1:
             value = matches[0].get(field)
             cell.update(value=value, pending=value is None or value == '',
@@ -24,17 +25,19 @@ def attach_fact_cells(payload, view):
                 row[col]['fact_target'] = dict(group='price_tiers', index=index, field=field)
                 value = data['price_tiers'][index].get(field)
                 row[col].update(value=value, pending=value is None, status='confirmed' if trusted else 'reference')
+    from .report_pump_scope import active_pump_indices
+    indices=active_pump_indices(data)
     pumps = data.get('pumps', [])
     for name, key in (('sales', 'comparison_block'), ('handover', 'classified_block')):
         for row in payload[name].get(key, {}).get('rows', []):
             oil = row[0]['value']
-            matches = [p for p in pumps if p['oil'] == oil]
-            if len(matches) <= 1:
+            matches = [index for index,p in enumerate(pumps) if index in indices and p['oil'] == oil]
+            if len(matches) == 1:
                 for col, field in ((1, 'gross_liters'), (2, 'returned_liters')):
-                    link(row[col], 'pumps', field, oil=oil)
+                    link(row[col], 'pumps', field, index=matches[0])
             else:
                 for col in (1, 2):
-                    row[col]['fact_target'] = dict(group='pumps', oil=oil)
+                    row[col].pop('fact_target',None)
     channels = view['channels']
     for name, key in (('payment', 'split_block'), ('handover', 'channel_block')):
         report = payload[name]

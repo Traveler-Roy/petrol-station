@@ -46,7 +46,7 @@ export const PreviewWorkbench = {
   components: { FinancialFactEditor, ReportSheet },
   props: { todayMode: { type: Boolean, default: false } },
   template: `
-    <div class="preview-shell" :class="{ 'today-handover-shell': todayMode }" @keydown="historyKeydown">
+    <div class="preview-shell" style="overflow-anchor:none" :class="{ 'today-handover-shell': todayMode }" @keydown="historyKeydown">
       <p v-if="readOnly" class="preview-status-message" role="status">该业务日只读；允许修改 {{ mutationPermissions?.allowed_from }} 至 {{ mutationPermissions?.allowed_to }}。可查询、下载和按已保存资料重新生成。</p>
       <template v-if="todayMode">
         <header class="today-handover-heading"><span class="analytics-eyebrow">今日工作 · 第 5 步</span><h2>在报表中补录与核对</h2><p>切换三张报表，点击黄色格填写走字、回罐、单价和实际收款。生成前自动保存；资料未齐也可出报，缺项另行提醒。</p></header>
@@ -56,8 +56,8 @@ export const PreviewWorkbench = {
           <h1>报表预览</h1>
           <span class="preview-data-status" :class="{ warning: error }">● {{ reportStateLabel }}</span>
           <div class="preview-top-actions" role="group" aria-label="报表操作">
-            <button type="button" :disabled="!canUndo || readOnly || busy || formalActionPending || financialEditor?.actionBusy" title="Ctrl+Z" @click="undoLastChange">撤销上一步修改</button>
-            <button type="button" :disabled="!canRedo || readOnly || busy || formalActionPending || financialEditor?.actionBusy" title="Ctrl+Y / Ctrl+Shift+Z" @click="redoLastChange">恢复上一步修改</button>
+            <button type="button" :disabled="!canUndo || readOnly || loading || busy || formalActionPending || financialEditor?.actionBusy" title="Ctrl+Z" @click="undoLastChange">撤销上一步修改</button>
+            <button type="button" :disabled="!canRedo || readOnly || loading || busy || formalActionPending || financialEditor?.actionBusy" title="Ctrl+Y / Ctrl+Shift+Z" @click="redoLastChange">恢复上一步修改</button>
             <button type="button" :disabled="!hasUnsaved || busy || formalActionPending || financialEditor?.actionBusy" @click="undoAll">撤销全部修改</button>
             <button type="button" class="preview-save-button" :disabled="!canSaveChanges" @click="saveChanges">保存修改</button>
             <button type="button" class="primary" :disabled="!selectedDate || busy || formalActionPending || financialEditor?.actionBusy" @click="generateFormal($event)">{{ formalActionPending ? '正在生成…' : '生成报表' }}</button>
@@ -66,7 +66,7 @@ export const PreviewWorkbench = {
         <div class="preview-navigation">
           <nav class="preview-tabs" role="tablist" aria-label="报表类型">
             <button v-for="report in reportTabs" :key="report.key" type="button" role="tab"
-              :class="{ active: activeReport === report.key }" :aria-selected="activeReport === report.key" :disabled="busy || formalActionPending || financialEditor?.actionBusy"
+              :class="{ active: activeReport === report.key }" :aria-selected="activeReport === report.key" :disabled="busy || loading || formalActionPending || financialEditor?.actionBusy"
               @click="switchReport(report.key)">{{ report.title }}</button>
           </nav>
 
@@ -99,10 +99,10 @@ export const PreviewWorkbench = {
           <p v-if="factPreviewError" role="alert">计算结果暂未更新：{{ factPreviewError }} <button type="button" @click="scheduleFactPreview">重试计算</button></p>
           <div v-if="activeReportModel?.meta?.price_detail_stale" class="preview-notice" role="alert"><strong>人工快报明细需复核</strong>：订单、分类、密度或历史依据变化；已保留人工值，请核对后重新保存。</div>
           <div v-if="error && activeReportModel" class="preview-notice" role="alert">⚠ {{ error }}</div>
-          <div v-if="loading" class="report-preview-loading"><strong>正在生成所见即所得预览…</strong><span>数据不会离开本机</span></div>
+          <div v-if="loading && !refreshing" class="report-preview-loading"><strong>正在生成所见即所得预览…</strong><span>数据不会离开本机</span></div>
           <div v-else-if="error && !activeReportModel" class="preview-error"><strong>暂时无法显示预览</strong><span>{{ error }}</span><button type="button" @click="loadPreview()">重新读取</button></div>
           <div v-else-if="!activeReportModel" class="preview-error"><strong>请选择已有订单的业务日</strong><span>导入订单后即可预览。</span></div>
-          <ReportSheet @locate-input="locateSheetInput" @edit-state="settleFactPreview" @interaction-state="settleFactPreview" @structure-change="refreshSheetStructure" v-else-if="payload?.printable_sheets" ref="reportSheet" :sheets="payload.printable_sheets[activeReport]" :sheet-tabs="activeReport==='sales'" :editor="financialEditor" :apply-legacy="applySheetLegacy" :resolve-legacy-key="sheetLegacyKey" :legacy-row-action="changeSheetTankRow" :legacy-changes="changes" :read-only="readOnly" :calculating="factPreviewBusy" :busy="busy || factPreviewStructurePending || formalActionPending || financialEditor?.actionBusy" />
+          <ReportSheet @locate-input="locateSheetInput" @edit-state="settleFactPreview" @interaction-state="settleFactPreview" @structure-change="refreshSheetStructure" v-else-if="payload?.printable_sheets" ref="reportSheet" :sheets="payload.printable_sheets[activeReport]" :sheet-tabs="activeReport==='sales'" :editor="financialEditor" :apply-legacy="applySheetLegacy" :resolve-legacy-key="sheetLegacyKey" :legacy-row-action="changeSheetTankRow" :legacy-changes="changes" :read-only="readOnly" :calculating="factPreviewBusy" :busy="busy || loading || factPreviewStructurePending || formalActionPending || financialEditor?.actionBusy" />
           <template v-else>
             <section v-if="activeSection === 'summary'" class="preview-summary-cards" aria-label="报表摘要">
               <article v-for="card in activeReportModel.summary_cards" :key="card.label"><span>{{ card.label }}</span><strong>{{ display(card.value, card.format) }}</strong></article>
@@ -325,6 +325,23 @@ export const PreviewWorkbench = {
     const reportSheet = ref(null);
     const todayMode = props.todayMode;
     const loading = ref(false);
+    const refreshing = ref(false);
+    let viewportIntent = 0, pendingViewport = null;
+    for (const event of ['wheel','touchmove','pointerdown']) listen(event, () => { viewportIntent += 1; });
+    listen('keydown', event => { if (['ArrowUp','ArrowDown','PageUp','PageDown','Home','End',' '].includes(event.key)) viewportIntent += 1; });
+    function captureViewport(requestId) {
+      return {requestId,intent:viewportIntent,x:Number(window.scrollX||0),y:Number(window.scrollY||0),
+        holders:[...(reportSheet.value?.$el?.querySelectorAll?.('.report-paper-scroll')||[])].map(node=>({node,x:node.scrollLeft,y:node.scrollTop}))};
+    }
+    function restoreViewport() {
+      const snapshot=pendingViewport;
+      if(!snapshot)return;
+      requestAnimationFrame(()=>{
+        if(snapshot!==pendingViewport || snapshot.requestId!==previewRequestId || snapshot.intent!==viewportIntent)return;
+        for(const item of snapshot.holders)if(item.node.isConnected){item.node.scrollLeft=item.x;item.node.scrollTop=item.y;}
+        window.scrollTo?.(snapshot.x,snapshot.y);
+      });
+    }
     const error = ref("");
     const errorStage = ref(null);
     const formalActionPending = ref(false);
@@ -1643,6 +1660,7 @@ export const PreviewWorkbench = {
       // Loading a saved checkpoint is not an edit. Seed the next edit from
       // the freshly loaded document without touching either history stack.
       lastUndoFrame=captureUndoFrame();
+      nextTick(restoreViewport);
     }
     const canUndo = computed(() => undoFrames.value.length>0 || Boolean(reportSheet.value?.draftDirty) || Boolean(financialEditor.value?.entry));
     const canRedo = computed(() => redoFrames.value.length>0);
@@ -1671,7 +1689,7 @@ export const PreviewWorkbench = {
       lastUndoFrame=currentFrame;
     }, {flush:'post'});
     async function undoLastChange() {
-      if (busy.value || readOnly.value || financialEditor.value?.actionBusy || formalActionPending.value) return;
+      if (busy.value || loading.value || readOnly.value || financialEditor.value?.actionBusy || formalActionPending.value) return;
       // An invalid in-cell buffer is itself the latest unsaved change. Undo must
       // be able to cancel it without first requiring it to pass validation.
       if (reportSheet.value?.editing) { reportSheet.value.cancel(); return; }
@@ -1684,7 +1702,7 @@ export const PreviewWorkbench = {
       else if (changes.value.length) await undoChange(changes.value[0].key);
     }
     async function redoLastChange() {
-      if (busy.value || readOnly.value || financialEditor.value?.actionBusy || formalActionPending.value || !redoFrames.value.length) return;
+      if (busy.value || loading.value || readOnly.value || financialEditor.value?.actionBusy || formalActionPending.value || !redoFrames.value.length) return;
       if (reportSheet.value?.editing) { reportSheet.value.cancel(); return; }
       undoFrames.value.push(captureUndoFrame());
       await restoreUndoFrame(redoFrames.value.pop());
@@ -1808,6 +1826,7 @@ export const PreviewWorkbench = {
     async function persistChanges(options = {}) {
       if (!(await commitActiveEditor())) throw new Error(cellInputError.value);
       if (!selectedDate.value || !hasUnsaved.value) return;
+      const saveViewport=captureViewport(previewRequestId);
       clearOperationError();
       busy.value = true;
       const saveContext = captureSaveContext();
@@ -1914,7 +1933,7 @@ export const PreviewWorkbench = {
         }
         // 上下文已切换时不重载、不提示，避免把旧上下文的结果写进新上下文。
         if (isCurrentSaveContext(saveContext)) {
-          await loadPreview(selectedDate.value, { fromSave: true });
+          await loadPreview(selectedDate.value, { fromSave: true, viewport:saveViewport });
           if (nonOilChanged) {
             const reviewStillMissing = (payload.value?.supplement_requirements || [])
               .some((item) => item.key === "payment_review" && item.status === "missing");
@@ -2858,6 +2877,9 @@ export const PreviewWorkbench = {
       // attach the latest CAS revision to values read before another save.
       const preserveDraft = () => !options.fromSave && !options.discardDraft && loadedDate === nextDate && loadedStation === nextStation && hasUnsaved.value;
       if (preserveDraft()) return;
+      const sameDocument=Boolean(payload.value && loadedDate===nextDate && loadedStation===nextStation);
+      pendingViewport=sameDocument?{...(options.viewport||captureViewport(requestId)),requestId}:null;
+      refreshing.value=sameDocument;
       invalidateFactPreview();
       if (nextDate !== selectedDate.value || nextStation !== stationName.value) reportScopeGeneration += 1;
       selectedDate.value = nextDate;
@@ -2942,11 +2964,12 @@ export const PreviewWorkbench = {
         loading.value = false;
         await nextTick();
         renderBlocks();
+        restoreViewport();
         lastUndoFrame=financialEditor.value?.baseline?captureUndoFrame():null;
         historyLoading=false;
       } catch (caught) {
         if (requestId !== previewRequestId) return;
-        if (!options.fromSave) model.value = null;
+        if (!options.fromSave && !sameDocument) model.value = null;
         errorStage.value = options.fromSave ? "reload" : "load";
         error.value = caught?.message || "无法读取预览数据。";
         if (options.fromSave) {
@@ -2956,14 +2979,14 @@ export const PreviewWorkbench = {
           throw caught;
         }
       } finally {
-        historyLoading=false;
-        if (requestId === previewRequestId) loading.value = false;
+        if (requestId === previewRequestId) {historyLoading=false;loading.value=false;refreshing.value=false;}
       }
     }
     // 站点切换是新的数据作用域：丢弃本页模型、表单和 Tabulator 编辑上下文，
     // 但不从 app.js 接收或写入任何内部 ref。新站点就绪事件再走本组件自身加载入口。
     function resetPreviewForStation() {
       clearReportHistory();
+      pendingViewport=null;refreshing.value=false;
       previewRequestId += 1;
       reportScopeGeneration += 1;
       saveGeneration += 1;
@@ -3075,7 +3098,7 @@ export const PreviewWorkbench = {
     return {
       canUndo, canRedo, redoLastChange, historyKeydown,
       locateSheetInput, reportSheet, changeSheetTankRow, sheetLegacyKey, applySheetLegacy, revealFactGroup, factPreviewBusy, factPreviewStructurePending, factPreviewError, refreshSheetStructure, scheduleFactPreview, settleFactPreview, locateMissing, confirmReportReview, financialEditor, financialEditorKey, undoLastChange, financialFactsSaved, financialFactsLoaded, readOnly, mutationPermissions, reportStateLabel, reportWarnings, reportNotes, classifiedImbalanceNote, classifiedNote, classifiedRevisionReason, saveClassifiedDraft, cancelNonOilEditor, confirmNoNonOil, hasNonOilDraft, hasUnsaved, canSaveChanges, todayMode, activeBlock, activeReport, activeReportModel, activeSection, addClassifiedRow, addPriceDetailRow, adoptPriceReference, addTankRow, blocks, businessDays, busy, formalActionPending, canGenerateFormal, cellInputError, changes,
-      classifiedCaliber, classifiedSelectedRow, clearClassifiedCaliber, confirmPaymentReview, display, downloadPreview, error, formalBlockedText, generateFormal, goTo, handoverPerson, jumpToClassified, jumpToSplit, loadPreview, loading, missingCount, payload,
+      classifiedCaliber, classifiedSelectedRow, clearClassifiedCaliber, confirmPaymentReview, display, downloadPreview, error, formalBlockedText, generateFormal, goTo, handoverPerson, jumpToClassified, jumpToSplit, loadPreview, loading, refreshing, missingCount, payload,
       missingRequirements, inlineRequirements, model, nonOilAmounts, nonOilChannels, nonOilFormOpen, nonOilRequirement, nonOilTotal, notice, openNonOilEditor, openTodayPriceDetail, orderTrafficForOil, priceDetailChecks, priceDetailRecordedBy, priceDetailReason, priceDetailRequirement, priceRowTons, priceRows, removePriceDetailRow, returnOilRows, saveChanges, saveNonOilFromSummary, saveTodayPriceDetail, saveHandoverRequirement, savePriceDetail,
       removeClassifiedRow, removeTankRow, requirementImpact, requirementLabel, saveClassifiedCaliber, saveTankReadings, sectionChangeCount, sections, selectedDate, setActiveGridContainer, shiftCashInput, shiftRevision, showTodayPriceDetailEditor, stationName, successNotice,
       reportTabs, showNonOilSummaryEditor, switchReport, switchSection, switchTodayWorkTab, tankRows, tankSelectedRow, todayWorkflowTabs, undoAll, undoChange, volumeCaliber, jumpToNonOilSummary,

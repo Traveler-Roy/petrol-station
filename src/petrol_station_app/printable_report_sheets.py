@@ -267,9 +267,11 @@ def write_main_sheets(document, identifier, model, workbook, shift_input):
                 value=total(ws[f'{col}{r}'].value for r in range(start,start+len(tiers)))
                 source='价档走字与回罐合计；原油枪记录独立保留'
             else:
-                value=total(r.get(key) for r in pumps);source='走字与回罐合计'
+                from .report_pump_scope import active_pumps
+                value=total(r.get(key) for r in active_pumps(data));source='正式泵码走字与回罐合计；历史参考不计入'
             descriptor=cell(value,format='volume',source=source)
-            if any('report_returned_liters' in t for t in tiers) or (tiers and len(pumps)==len(tiers) and all(t.get('report_row_id') in linked for t in tiers)):
+            from .report_pump_scope import active_pumps
+            if any('report_returned_liters' in t for t in tiers) or (tiers and len(active_pumps(data))==len(tiers) and all(t.get('report_row_id') in linked for t in tiers)):
                 calculated(ws,f"{col}{layout['total_row']}",descriptor,'sum',[f'{col}{r}' for r in range(start,start+len(tiers))], '走字数合计' if col=='B' else '回罐合计')
             else:put(ws,f"{col}{layout['total_row']}",descriptor)
         calculated(ws,f"D{layout['total_row']}",cell(total(t.get('net_liters') for t in tiers),format='volume',source='本表各价档净量合计；缺项不补零'), 'sum', [f'D{r}' for r in range(start,start+len(tiers))], '净销量合计')

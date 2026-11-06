@@ -64,6 +64,8 @@ class FinancialFactService:
                         raise FinancialValidationError('含回罐的原价档不能移除或改价；请在今日工作调整原价或回罐后重新生成。')
                     facts['data']['price_tiers'] = restored
                     facts['data']['return_oil_totals'] = {r['oil']: r['liters'] for r in saved_returns['rows']}
+            from .report_pump_scope import with_pump_roles
+            facts={**facts,'data':with_pump_roles(facts['data'])}
             current_bindings=repo.source_bindings(day_id)
             include_reference = not stored_facts['data'] or stored_facts['data'].get('source_bindings') != current_bindings
             source_changed=bool(draft is None and facts['data'] and facts['data'].get('source_bindings') is not None
@@ -185,7 +187,8 @@ class FinancialFactService:
                 if 'sales_price_rows' not in data and 'sales_price_rows' in (before['data'] or {}):
                     data['sales_price_rows'] = deepcopy(before['data']['sales_price_rows'])
             refund_drafts = data.get('_refunds')
-            data = canonical_facts(data)
+            from .report_pump_scope import with_pump_roles
+            data = with_pump_roles(canonical_facts(data))
             if refund_drafts is not None:
                 from .database import borrow_transaction
                 from .report_refund_editor import prepare_rows

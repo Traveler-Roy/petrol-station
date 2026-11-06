@@ -368,6 +368,17 @@ class ShiftWorkflowService:
                     row.get("note") or "",
                 )
             tank_rows = payload.get("tank_rows")
+            if tank_rows is None and current_value is None:
+                # A first gun-only save must retain the new day's visible
+                # inherited tank readings; never replace an existing snapshot.
+                from .database import borrow_transaction
+                from .station_settings_service import StationSettingsService
+                from .shift import default_shift_input
+                from .tank_opening_reference import opening_reference
+                settings=StationSettingsService(lambda:borrow_transaction(connection)).runtime_settings_for_station(station_name)
+                defaults=default_shift_input(settings)['tank_rows']
+                inherited=opening_reference(defaults,station_name,business_date,connection=connection)
+                if inherited!=defaults:tank_rows=inherited
             if tank_rows is not None:
                 repository.replace_tanks(session_id, self._normalized_tanks(tank_rows))
             self._audit_write(connection, station_name, business_date, current_value, reason, 'draft_saved')

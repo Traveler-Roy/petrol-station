@@ -1,4 +1,4 @@
-"""Report comparisons use confirmed pump facts through the selected day only."""
+"""Saved report comparisons never grant financial confirmation."""
 from datetime import date, timedelta
 from decimal import Decimal, localcontext
 
@@ -6,6 +6,8 @@ from .database import connect, begin_read, borrow_transaction
 from .financial_fact_service import FinancialFactService
 from .financial_fact_repository import FinancialFactRepository
 from .station_settings_service import StationSettingsService
+from .report_fact_scope import sales_rows
+from .report_import_reference import preview_financial_view
 
 
 def confirmed_sales_history(station, business_date):
@@ -35,15 +37,24 @@ def confirmed_sales_history(station, business_date):
                 missing_days.append(cursor.isoformat())
             cursor += timedelta(days=1)
     for day, view, settings in sources:
-        oil_metrics = view['settlement']['oil_metrics']
-        if not view['data'] or not view['data'].get('confirmed') or not oil_metrics:
+        saved=view.get('data')
+        if not saved or not view.get('revision') or view.get('source_binding_status')=='changed':
+            missing_days.append(day)
+            continue
+        if day == previous_date:
+            previous_tiers = sales_rows(saved)
+        # Reproduce that saved day's displayed report quantity, including its
+        # explicitly labelled order reference when saved meters are incomplete.
+        # An unsaved imported day was excluded above; this never writes facts
+        # or changes their financial confirmation status.
+        calculated=preview_financial_view(view)['settlement']
+        oil_metrics=calculated['oil_metrics']
+        if not oil_metrics:
             missing_days.append(day)
             continue
         # The density valid for that source day, rather than a later setting,
         # governs the historical conversion. Missing density stays missing.
         density = settings.get('density', {})
-        if day == previous_date and view.get('source_binding_status') != 'changed':
-            previous_tiers = view['data'].get('price_tiers', [])
         for oil, metrics in oil_metrics.items():
             value = metrics.get('net_liters')
             if day == previous_date:
@@ -75,5 +86,5 @@ def confirmed_sales_history(station, business_date):
         'previous_price_tiers': previous_tiers,
         'cumulative_tons_by_oil': {oil: None if oil in missing_oils or cumulative.get(oil) is None else format(cumulative[oil], 'f') for oil in oils},
         'unavailable_days': sorted(set(missing_days)), 'unavailable_oils': sorted(missing_oils),
-        'cutoff': business_date, 'source': '已确认泵码净量；累计从人工补录基数连续结转，按各日有效密度折吨；缺基数或断日留空',
+        'cutoff': business_date, 'source': '已保存报表销量（缺泵码时按订单参考，不代替财务确认）；累计从人工补录基数连续结转，按各日有效密度折吨；缺基数或断日留空',
     }

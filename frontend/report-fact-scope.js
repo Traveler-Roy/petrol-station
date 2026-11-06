@@ -11,6 +11,14 @@ export function salesReferenceRows(document) {
     ...('report_previous_volume' in row?{report_previous_volume:row.report_previous_volume}:{}),
   }));
 }
+export function activePumpIndices(document) {
+  const pairs=new Set((document.price_tiers||[]).filter(row=>row.report_row_id).map(row=>JSON.stringify([row.report_row_id,row.oil])));
+  const linked=new Set((document.pumps||[]).flatMap((row,index)=>row.report_reference_only!==true&&row.report_row_id&&pairs.has(JSON.stringify([row.report_row_id,row.oil]))?[index]:[]));
+  const oils=new Set([...linked].map(index=>document.pumps[index].oil));
+  const knownPairs=new Set([...linked].map(index=>JSON.stringify([document.pumps[index].report_row_id,document.pumps[index].oil])));
+  for(const row of document.price_tiers||[])if(!knownPairs.has(JSON.stringify([row.report_row_id,row.oil])))oils.delete(row.oil);
+  return new Set((document.pumps||[]).flatMap((row,index)=>row.report_reference_only!==true&&(linked.has(index)||!oils.has(row.oil))?[index]:[]));
+}
 export function reportFactDirty(document,baseline,scope) {
   return (reportFields[scope]||[]).some(key=>JSON.stringify(document[key])!==JSON.stringify(baseline[key]));
 }

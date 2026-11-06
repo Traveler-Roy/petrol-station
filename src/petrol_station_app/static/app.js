@@ -19365,6 +19365,14 @@ ${codeFrame}` : message);
       report_tier_id: row.report_tier_id || row.report_row_id || `sales-row-${index}`
     }, "report_previous_volume" in row ? { report_previous_volume: row.report_previous_volume } : {}));
   }
+  function activePumpIndices(document2) {
+    const pairs = new Set((document2.price_tiers || []).filter((row) => row.report_row_id).map((row) => JSON.stringify([row.report_row_id, row.oil])));
+    const linked = new Set((document2.pumps || []).flatMap((row, index) => row.report_reference_only !== true && row.report_row_id && pairs.has(JSON.stringify([row.report_row_id, row.oil])) ? [index] : []));
+    const oils = new Set([...linked].map((index) => document2.pumps[index].oil));
+    const knownPairs = new Set([...linked].map((index) => JSON.stringify([document2.pumps[index].report_row_id, document2.pumps[index].oil])));
+    for (const row of document2.price_tiers || []) if (!knownPairs.has(JSON.stringify([row.report_row_id, row.oil]))) oils.delete(row.oil);
+    return new Set((document2.pumps || []).flatMap((row, index) => row.report_reference_only !== true && (linked.has(index) || !oils.has(row.oil)) ? [index] : []));
+  }
   function reportFactDirty(document2, baseline, scope) {
     return (reportFields[scope] || []).some((key) => JSON.stringify(document2[key]) !== JSON.stringify(baseline[key]));
   }
@@ -19584,10 +19592,10 @@ ${codeFrame}` : message);
   <p class="preview-cell-legend">\u9EC4\u8272\u683C\u70B9\u51FB\u4FEE\u8BA2\uFF1B\u6CB9\u54C1\u5E94\u6536\u3001\u5408\u8BA1\u3001\u5DEE\u989D\u7531\u7CFB\u7EDF\u8BA1\u7B97\uFF1B\u5145\u503C\u5E94\u6536\u53EF\u4FEE\u8BA2\uFF0C\u975E\u6CB9\u54C1\u5E94\u6536\u6309\u6536\u6B3E\u5206\u9879\u81EA\u52A8\u6C47\u603B\u3002\u7A7A\u767D\u4FDD\u7559\u672A\u586B\u72B6\u6001\uFF0C0\u8868\u793A\u5B9E\u9645\u4E3A\u96F6\uFF1B\u53C2\u8003\u8D44\u6599\u987B\u4EBA\u5DE5\u6838\u5BF9\u3002\u64A4\u9500\u4E0E\u6062\u590D\u4FDD\u7559\u672C\u6B21\u6253\u5F00\u671F\u95F4\u7684\u64CD\u4F5C\uFF1B\u64A4\u9500\u5DF2\u4FDD\u5B58\u5185\u5BB9\u540E\u9700\u518D\u6B21\u4FDD\u5B58\u3002</p>
   <p v-if="error" role="alert">{{ error }}</p><p v-if="notice" role="status">{{ notice }}</p>
   <details v-if="activeReport==='handover' && unlinkedPumps.length" class="legacy-pump-review">
-    <summary>\u5386\u53F2\u6CF5\u7801\u8BB0\u5F55\uFF08{{ unlinkedPumps.length }} \u6761\uFF0C\u4EC5\u4F9B\u6838\u5BF9\uFF09</summary>
-    <p>\u8FD9\u4E9B\u65E7\u8BB0\u5F55\u6CA1\u6709\u5BF9\u5E94\u4EF7\u6863\u884C\uFF0C\u5DF2\u4ECE\u6B63\u5F0F\u4EA4\u63A5\u73ED\u8868\u79FB\u51FA\u3002\u539F\u8BB0\u5F55\u7EE7\u7EED\u4FDD\u7559\uFF0C\u53EF\u5728\u6B64\u6838\u5BF9\u3001\u4FEE\u8BA2\u5E76\u4FDD\u5B58\u3002{{ document.return_oil_totals ? '\u56DE\u7F50\u4EE5\u4ECA\u65E5\u5DE5\u4F5C\u6838\u5BF9\u7ED3\u679C\u4E3A\u51C6\u3002' : '\u539F\u56DE\u7F50\u8BB0\u5F55\u53EF\u5728\u6B64\u4FEE\u8BA2\u3002' }}</p>
-    <div class="legacy-pump-review-scroll"><table><thead><tr><th>\u6CB9\u54C1</th><th>\u539F\u8D70\u5B57/L</th><th>\u539F\u56DE\u7F50/L</th></tr></thead><tbody>
-      <tr v-for="item in unlinkedPumps" :key="item.index"><td><select :value="item.row.oil" :data-pump-index="item.index" data-pump-field="oil" :aria-label="'\u7B2C'+(item.index+1)+'\u6761\u5386\u53F2\u6CB9\u54C1'" :disabled="actionBusy || externalBusy || readOnly || !baseline" @change="commitHistoricalPump({group:'pumps',index:item.index,field:'oil'},$event)"><option v-for="oil in historicalOilOptions(item.row)" :key="oil" :value="oil">{{oil}}</option></select></td><td><input :value="item.row.gross_liters" inputmode="decimal" :data-pump-index="item.index" data-pump-field="gross_liters" :aria-label="item.row.oil+'\u5386\u53F2\u8D70\u5B57'" :disabled="actionBusy || externalBusy || readOnly || !baseline" @change="commitHistoricalPump({group:'pumps',index:item.index,field:'gross_liters'},$event)" /></td><td><span v-if="document.return_oil_totals">{{ item.row.returned_liters || '\u2014' }}</span><input v-else :value="item.row.returned_liters" inputmode="decimal" :data-pump-index="item.index" data-pump-field="returned_liters" :aria-label="item.row.oil+'\u5386\u53F2\u56DE\u7F50'" :disabled="actionBusy || externalBusy || readOnly || !baseline" @change="commitHistoricalPump({group:'pumps',index:item.index,field:'returned_liters'},$event)" /></td></tr>
+    <summary>\u72EC\u7ACB\uFF0F\u5386\u53F2\u6CF5\u7801\u8BB0\u5F55\uFF08{{ unlinkedPumps.length }} \u6761\uFF09</summary>
+    <p>\u7528\u9014\u6309\u5F53\u524D\u4EF7\u6863\u5173\u8054\u533A\u5206\uFF1A\u5386\u53F2\u53C2\u8003\u4E0D\u8BA1\u9500\u91CF\uFF0C\u72EC\u7ACB\u6CF5\u7801\u7EE7\u7EED\u8BA1\u5165\u3002\u539F\u8BB0\u5F55\u4FDD\u7559\u3002</p>
+    <div class="legacy-pump-review-scroll"><table><thead><tr><th>\u7528\u9014</th><th>\u6CB9\u54C1</th><th>\u539F\u8D70\u5B57/L</th><th>\u539F\u56DE\u7F50/L</th></tr></thead><tbody>
+      <tr v-for="item in unlinkedPumps" :key="item.index"><td>{{item.referenceOnly?'\u5386\u53F2\u53C2\u8003\xB7\u4E0D\u8BA1\u9500\u91CF':'\u72EC\u7ACB\u6CF5\u7801\xB7\u8BA1\u5165\u9500\u91CF'}}</td><td><select :value="item.row.oil" :data-pump-index="item.index" data-pump-field="oil" :aria-label="'\u7B2C'+(item.index+1)+'\u6761\u5386\u53F2\u6CB9\u54C1'" :disabled="actionBusy || externalBusy || readOnly || !baseline" @change="commitHistoricalPump({group:'pumps',index:item.index,field:'oil'},$event)"><option v-for="oil in historicalOilOptions(item.row)" :key="oil" :value="oil">{{oil}}</option></select></td><td><input :value="item.row.gross_liters" inputmode="decimal" :data-pump-index="item.index" data-pump-field="gross_liters" :aria-label="item.row.oil+'\u5386\u53F2\u8D70\u5B57'" :disabled="actionBusy || externalBusy || readOnly || !baseline" @change="commitHistoricalPump({group:'pumps',index:item.index,field:'gross_liters'},$event)" /></td><td><span v-if="document.return_oil_totals">{{ item.row.returned_liters || '\u2014' }}</span><input v-else :value="item.row.returned_liters" inputmode="decimal" :data-pump-index="item.index" data-pump-field="returned_liters" :aria-label="item.row.oil+'\u5386\u53F2\u56DE\u7F50'" :disabled="actionBusy || externalBusy || readOnly || !baseline" @change="commitHistoricalPump({group:'pumps',index:item.index,field:'returned_liters'},$event)" /></td></tr>
     </tbody></table></div>
   </details>
 </section>`;
@@ -19951,7 +19959,9 @@ ${codeFrame}` : message);
             return this.channels.filter((row) => row.active || this.document.settlements.some((item) => item.channel_id === row.channel_id));
           },
           unlinkedPumps() {
-            return (this.document.pumps || []).map((row, index) => ({ row, index })).filter((item) => !item.row.report_row_id);
+            const active = activePumpIndices(this.document);
+            const linked = new Set((this.document.price_tiers || []).filter((row) => row.report_row_id).map((row) => JSON.stringify([row.report_row_id, row.oil])));
+            return (this.document.pumps || []).map((row, index) => ({ row, index, referenceOnly: !active.has(index) })).filter((item) => !item.row.report_row_id || !linked.has(JSON.stringify([item.row.report_row_id, item.row.oil])));
           }
         },
         watch: {
@@ -49191,7 +49201,7 @@ ${codeFrame}` : message);
     components: { FinancialFactEditor, ReportSheet },
     props: { todayMode: { type: Boolean, default: false } },
     template: `
-    <div class="preview-shell" :class="{ 'today-handover-shell': todayMode }" @keydown="historyKeydown">
+    <div class="preview-shell" style="overflow-anchor:none" :class="{ 'today-handover-shell': todayMode }" @keydown="historyKeydown">
       <p v-if="readOnly" class="preview-status-message" role="status">\u8BE5\u4E1A\u52A1\u65E5\u53EA\u8BFB\uFF1B\u5141\u8BB8\u4FEE\u6539 {{ mutationPermissions?.allowed_from }} \u81F3 {{ mutationPermissions?.allowed_to }}\u3002\u53EF\u67E5\u8BE2\u3001\u4E0B\u8F7D\u548C\u6309\u5DF2\u4FDD\u5B58\u8D44\u6599\u91CD\u65B0\u751F\u6210\u3002</p>
       <template v-if="todayMode">
         <header class="today-handover-heading"><span class="analytics-eyebrow">\u4ECA\u65E5\u5DE5\u4F5C \xB7 \u7B2C 5 \u6B65</span><h2>\u5728\u62A5\u8868\u4E2D\u8865\u5F55\u4E0E\u6838\u5BF9</h2><p>\u5207\u6362\u4E09\u5F20\u62A5\u8868\uFF0C\u70B9\u51FB\u9EC4\u8272\u683C\u586B\u5199\u8D70\u5B57\u3001\u56DE\u7F50\u3001\u5355\u4EF7\u548C\u5B9E\u9645\u6536\u6B3E\u3002\u751F\u6210\u524D\u81EA\u52A8\u4FDD\u5B58\uFF1B\u8D44\u6599\u672A\u9F50\u4E5F\u53EF\u51FA\u62A5\uFF0C\u7F3A\u9879\u53E6\u884C\u63D0\u9192\u3002</p></header>
@@ -49201,8 +49211,8 @@ ${codeFrame}` : message);
           <h1>\u62A5\u8868\u9884\u89C8</h1>
           <span class="preview-data-status" :class="{ warning: error }">\u25CF {{ reportStateLabel }}</span>
           <div class="preview-top-actions" role="group" aria-label="\u62A5\u8868\u64CD\u4F5C">
-            <button type="button" :disabled="!canUndo || readOnly || busy || formalActionPending || financialEditor?.actionBusy" title="Ctrl+Z" @click="undoLastChange">\u64A4\u9500\u4E0A\u4E00\u6B65\u4FEE\u6539</button>
-            <button type="button" :disabled="!canRedo || readOnly || busy || formalActionPending || financialEditor?.actionBusy" title="Ctrl+Y / Ctrl+Shift+Z" @click="redoLastChange">\u6062\u590D\u4E0A\u4E00\u6B65\u4FEE\u6539</button>
+            <button type="button" :disabled="!canUndo || readOnly || loading || busy || formalActionPending || financialEditor?.actionBusy" title="Ctrl+Z" @click="undoLastChange">\u64A4\u9500\u4E0A\u4E00\u6B65\u4FEE\u6539</button>
+            <button type="button" :disabled="!canRedo || readOnly || loading || busy || formalActionPending || financialEditor?.actionBusy" title="Ctrl+Y / Ctrl+Shift+Z" @click="redoLastChange">\u6062\u590D\u4E0A\u4E00\u6B65\u4FEE\u6539</button>
             <button type="button" :disabled="!hasUnsaved || busy || formalActionPending || financialEditor?.actionBusy" @click="undoAll">\u64A4\u9500\u5168\u90E8\u4FEE\u6539</button>
             <button type="button" class="preview-save-button" :disabled="!canSaveChanges" @click="saveChanges">\u4FDD\u5B58\u4FEE\u6539</button>
             <button type="button" class="primary" :disabled="!selectedDate || busy || formalActionPending || financialEditor?.actionBusy" @click="generateFormal($event)">{{ formalActionPending ? '\u6B63\u5728\u751F\u6210\u2026' : '\u751F\u6210\u62A5\u8868' }}</button>
@@ -49211,7 +49221,7 @@ ${codeFrame}` : message);
         <div class="preview-navigation">
           <nav class="preview-tabs" role="tablist" aria-label="\u62A5\u8868\u7C7B\u578B">
             <button v-for="report in reportTabs" :key="report.key" type="button" role="tab"
-              :class="{ active: activeReport === report.key }" :aria-selected="activeReport === report.key" :disabled="busy || formalActionPending || financialEditor?.actionBusy"
+              :class="{ active: activeReport === report.key }" :aria-selected="activeReport === report.key" :disabled="busy || loading || formalActionPending || financialEditor?.actionBusy"
               @click="switchReport(report.key)">{{ report.title }}</button>
           </nav>
 
@@ -49244,10 +49254,10 @@ ${codeFrame}` : message);
           <p v-if="factPreviewError" role="alert">\u8BA1\u7B97\u7ED3\u679C\u6682\u672A\u66F4\u65B0\uFF1A{{ factPreviewError }} <button type="button" @click="scheduleFactPreview">\u91CD\u8BD5\u8BA1\u7B97</button></p>
           <div v-if="activeReportModel?.meta?.price_detail_stale" class="preview-notice" role="alert"><strong>\u4EBA\u5DE5\u5FEB\u62A5\u660E\u7EC6\u9700\u590D\u6838</strong>\uFF1A\u8BA2\u5355\u3001\u5206\u7C7B\u3001\u5BC6\u5EA6\u6216\u5386\u53F2\u4F9D\u636E\u53D8\u5316\uFF1B\u5DF2\u4FDD\u7559\u4EBA\u5DE5\u503C\uFF0C\u8BF7\u6838\u5BF9\u540E\u91CD\u65B0\u4FDD\u5B58\u3002</div>
           <div v-if="error && activeReportModel" class="preview-notice" role="alert">\u26A0 {{ error }}</div>
-          <div v-if="loading" class="report-preview-loading"><strong>\u6B63\u5728\u751F\u6210\u6240\u89C1\u5373\u6240\u5F97\u9884\u89C8\u2026</strong><span>\u6570\u636E\u4E0D\u4F1A\u79BB\u5F00\u672C\u673A</span></div>
+          <div v-if="loading && !refreshing" class="report-preview-loading"><strong>\u6B63\u5728\u751F\u6210\u6240\u89C1\u5373\u6240\u5F97\u9884\u89C8\u2026</strong><span>\u6570\u636E\u4E0D\u4F1A\u79BB\u5F00\u672C\u673A</span></div>
           <div v-else-if="error && !activeReportModel" class="preview-error"><strong>\u6682\u65F6\u65E0\u6CD5\u663E\u793A\u9884\u89C8</strong><span>{{ error }}</span><button type="button" @click="loadPreview()">\u91CD\u65B0\u8BFB\u53D6</button></div>
           <div v-else-if="!activeReportModel" class="preview-error"><strong>\u8BF7\u9009\u62E9\u5DF2\u6709\u8BA2\u5355\u7684\u4E1A\u52A1\u65E5</strong><span>\u5BFC\u5165\u8BA2\u5355\u540E\u5373\u53EF\u9884\u89C8\u3002</span></div>
-          <ReportSheet @locate-input="locateSheetInput" @edit-state="settleFactPreview" @interaction-state="settleFactPreview" @structure-change="refreshSheetStructure" v-else-if="payload?.printable_sheets" ref="reportSheet" :sheets="payload.printable_sheets[activeReport]" :sheet-tabs="activeReport==='sales'" :editor="financialEditor" :apply-legacy="applySheetLegacy" :resolve-legacy-key="sheetLegacyKey" :legacy-row-action="changeSheetTankRow" :legacy-changes="changes" :read-only="readOnly" :calculating="factPreviewBusy" :busy="busy || factPreviewStructurePending || formalActionPending || financialEditor?.actionBusy" />
+          <ReportSheet @locate-input="locateSheetInput" @edit-state="settleFactPreview" @interaction-state="settleFactPreview" @structure-change="refreshSheetStructure" v-else-if="payload?.printable_sheets" ref="reportSheet" :sheets="payload.printable_sheets[activeReport]" :sheet-tabs="activeReport==='sales'" :editor="financialEditor" :apply-legacy="applySheetLegacy" :resolve-legacy-key="sheetLegacyKey" :legacy-row-action="changeSheetTankRow" :legacy-changes="changes" :read-only="readOnly" :calculating="factPreviewBusy" :busy="busy || loading || factPreviewStructurePending || formalActionPending || financialEditor?.actionBusy" />
           <template v-else>
             <section v-if="activeSection === 'summary'" class="preview-summary-cards" aria-label="\u62A5\u8868\u6458\u8981">
               <article v-for="card in activeReportModel.summary_cards" :key="card.label"><span>{{ card.label }}</span><strong>{{ display(card.value, card.format) }}</strong></article>
@@ -49469,6 +49479,37 @@ ${codeFrame}` : message);
       const reportSheet = ref(null);
       const todayMode = props.todayMode;
       const loading = ref(false);
+      const refreshing = ref(false);
+      let viewportIntent = 0, pendingViewport = null;
+      for (const event of ["wheel", "touchmove", "pointerdown"]) listen(event, () => {
+        viewportIntent += 1;
+      });
+      listen("keydown", (event) => {
+        if (["ArrowUp", "ArrowDown", "PageUp", "PageDown", "Home", "End", " "].includes(event.key)) viewportIntent += 1;
+      });
+      function captureViewport(requestId) {
+        var _a, _b, _c;
+        return {
+          requestId,
+          intent: viewportIntent,
+          x: Number(window.scrollX || 0),
+          y: Number(window.scrollY || 0),
+          holders: [...((_c = (_b = (_a = reportSheet.value) == null ? void 0 : _a.$el) == null ? void 0 : _b.querySelectorAll) == null ? void 0 : _c.call(_b, ".report-paper-scroll")) || []].map((node) => ({ node, x: node.scrollLeft, y: node.scrollTop }))
+        };
+      }
+      function restoreViewport() {
+        const snapshot = pendingViewport;
+        if (!snapshot) return;
+        requestAnimationFrame(() => {
+          var _a;
+          if (snapshot !== pendingViewport || snapshot.requestId !== previewRequestId || snapshot.intent !== viewportIntent) return;
+          for (const item of snapshot.holders) if (item.node.isConnected) {
+            item.node.scrollLeft = item.x;
+            item.node.scrollTop = item.y;
+          }
+          (_a = window.scrollTo) == null ? void 0 : _a.call(window, snapshot.x, snapshot.y);
+        });
+      }
       const error = ref("");
       const errorStage = ref(null);
       const formalActionPending = ref(false);
@@ -51085,6 +51126,7 @@ ${codeFrame}` : message);
       }
       function financialFactsLoaded() {
         lastUndoFrame = captureUndoFrame();
+        nextTick(restoreViewport);
       }
       const canUndo = computed2(() => {
         var _a, _b;
@@ -51145,7 +51187,7 @@ ${codeFrame}` : message);
       }, { flush: "post" });
       async function undoLastChange() {
         var _a, _b, _c, _d;
-        if (busy.value || readOnly.value || ((_a = financialEditor.value) == null ? void 0 : _a.actionBusy) || formalActionPending.value) return;
+        if (busy.value || loading.value || readOnly.value || ((_a = financialEditor.value) == null ? void 0 : _a.actionBusy) || formalActionPending.value) return;
         if ((_b = reportSheet.value) == null ? void 0 : _b.editing) {
           reportSheet.value.cancel();
           return;
@@ -51165,7 +51207,7 @@ ${codeFrame}` : message);
       }
       async function redoLastChange() {
         var _a, _b;
-        if (busy.value || readOnly.value || ((_a = financialEditor.value) == null ? void 0 : _a.actionBusy) || formalActionPending.value || !redoFrames.value.length) return;
+        if (busy.value || loading.value || readOnly.value || ((_a = financialEditor.value) == null ? void 0 : _a.actionBusy) || formalActionPending.value || !redoFrames.value.length) return;
         if ((_b = reportSheet.value) == null ? void 0 : _b.editing) {
           reportSheet.value.cancel();
           return;
@@ -51334,6 +51376,7 @@ ${codeFrame}` : message);
         var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s, _t;
         if (!await commitActiveEditor()) throw new Error(cellInputError.value);
         if (!selectedDate.value || !hasUnsaved.value) return;
+        const saveViewport = captureViewport(previewRequestId);
         clearOperationError();
         busy.value = true;
         const saveContext = captureSaveContext();
@@ -51444,7 +51487,7 @@ ${codeFrame}` : message);
             generationState.value = "stale";
           }
           if (isCurrentSaveContext(saveContext)) {
-            await loadPreview(selectedDate.value, { fromSave: true });
+            await loadPreview(selectedDate.value, { fromSave: true, viewport: saveViewport });
             if (nonOilChanged) {
               const reviewStillMissing = (((_q = payload.value) == null ? void 0 : _q.supplement_requirements) || []).some((item) => item.key === "payment_review" && item.status === "missing");
               successNotice.value = reviewStillMissing ? "\u975E\u6CB9\u54C1\u9500\u552E\u6536\u6B3E\u5DF2\u4FDD\u5B58\uFF1B\u4ECD\u5F85\u5904\u7406\u7684\u662F\u6CB9\u54C1\u9500\u552E/\u4F1A\u5458\u5145\u503C\u7684\u73B0\u91D1\xB7\u5BCC\u53CB\u5BF9\u8D26\u3002" : "\u975E\u6CB9\u54C1\u9500\u552E\u6536\u6B3E\u5DF2\u4FDD\u5B58\uFF0C\u5F85\u8865\u5F55\u72B6\u6001\u5DF2\u66F4\u65B0\u3002";
@@ -52452,6 +52495,9 @@ ${codeFrame}` : message);
         const nextStation = currentStationName();
         const preserveDraft = () => !options.fromSave && !options.discardDraft && loadedDate === nextDate && loadedStation === nextStation && hasUnsaved.value;
         if (preserveDraft()) return;
+        const sameDocument = Boolean(payload.value && loadedDate === nextDate && loadedStation === nextStation);
+        pendingViewport = sameDocument ? __spreadProps(__spreadValues({}, options.viewport || captureViewport(requestId)), { requestId }) : null;
+        refreshing.value = sameDocument;
         invalidateFactPreview();
         if (nextDate !== selectedDate.value || nextStation !== stationName.value) reportScopeGeneration += 1;
         selectedDate.value = nextDate;
@@ -52537,11 +52583,12 @@ ${codeFrame}` : message);
           loading.value = false;
           await nextTick();
           renderBlocks();
+          restoreViewport();
           lastUndoFrame = ((_o = financialEditor.value) == null ? void 0 : _o.baseline) ? captureUndoFrame() : null;
           historyLoading = false;
         } catch (caught) {
           if (requestId !== previewRequestId) return;
-          if (!options.fromSave) model.value = null;
+          if (!options.fromSave && !sameDocument) model.value = null;
           errorStage.value = options.fromSave ? "reload" : "load";
           error.value = (caught == null ? void 0 : caught.message) || "\u65E0\u6CD5\u8BFB\u53D6\u9884\u89C8\u6570\u636E\u3002";
           if (options.fromSave) {
@@ -52551,12 +52598,17 @@ ${codeFrame}` : message);
             throw caught;
           }
         } finally {
-          historyLoading = false;
-          if (requestId === previewRequestId) loading.value = false;
+          if (requestId === previewRequestId) {
+            historyLoading = false;
+            loading.value = false;
+            refreshing.value = false;
+          }
         }
       }
       function resetPreviewForStation() {
         clearReportHistory();
+        pendingViewport = null;
+        refreshing.value = false;
         previewRequestId += 1;
         reportScopeGeneration += 1;
         saveGeneration += 1;
@@ -52741,6 +52793,7 @@ ${codeFrame}` : message);
         jumpToSplit,
         loadPreview,
         loading,
+        refreshing,
         missingCount,
         payload,
         missingRequirements,

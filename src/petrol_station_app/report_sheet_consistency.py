@@ -6,7 +6,7 @@ accounting sources remain independent and are compared rather than overwritten.
 from decimal import Decimal, localcontext
 from openpyxl.utils import get_column_letter
 
-from .confirmed_report_models import cell, numeric, visible_sum
+from .confirmed_report_models import cell, numeric, visible_sum, total
 from .printable_report_sheets import bound, put
 
 
@@ -50,6 +50,8 @@ def install_sheet_consistency(documents, shift_input, workbook):
     for ws in sheets.values():ws._report_outputs=[];ws._report_checks=[]
     sales=sheets['销售快报'];detail=sheets['快报明细'];payment=sheets['班结收款明细']
     data=shift_input['confirmed_financial'].get('data') or {}
+    from .report_pump_scope import active_pump_indices
+    current_pumps=active_pump_indices(data)
     from .report_fact_scope import sales_rows as detached_sales_rows
     sales_tiers=detached_sales_rows(data,shift_input.get('price_detail_rows'))
     density=shift_input.get('financial_density',shift_input.get('density')) or {}
@@ -73,19 +75,31 @@ def install_sheet_consistency(documents, shift_input, workbook):
         formula(detail,f'{col}{detail_end}',[f'{col}{r}' for r in range(3,detail_end)],f'快报明细 · {label}合计',subtotal=True)
     for r in sales_rows:
         oil=sales[f'A{r}'].value
-        pump_refs=[]
+        pump_refs=[];gross_refs=[]
         for index,pump in enumerate(data.get('pumps',[])):
-            if pump.get('oil')!=oil:continue
+            if index not in current_pumps or pump.get('oil')!=oil:continue
             inputs=[]
             for field,label in (('gross_liters','走字数'),('returned_liters','回罐')):
                 address=f'@pump:{index}:{field}'
                 sales._report_cells[address]={**bound(data,'pumps',field,index=index),'change_label':f'{oil} · 第{index+1}条泵码 · {label}'}
                 inputs.append(address)
+                if field=='gross_liters':gross_refs.append(address)
             key=f'@pump:{index}:net'
             a,b=(numeric(sales._report_cells[ref].get('value')) for ref in inputs)
             sales._report_cells[key]=cell(format(a-b,'f') if a is not None and b is not None else None,format='volume',calculation={'operation':'subtract','refs':inputs},change_label=f'{oil} · 第{index+1}条泵码净量')
             pump_refs.append(key)
-        formula(sales,f'B{r}',pump_refs,f'{oil} · 净销量')
+        gross_value=total(sales._report_cells[ref]['value'] for ref in gross_refs)
+        returned_value=(data.get('return_oil_totals') or {}).get(oil)
+        # Incomplete/invalid meters may be showing a labelled order reference.
+        # Do not replace that existing value with an incomplete subtraction.
+        if 'return_oil_totals' in data and numeric(gross_value) is not None and numeric(returned_value) is not None and numeric(gross_value)>=numeric(returned_value):
+            gross_key=f'@gross:{oil}';return_key=f'@return:{oil}'
+            sales._report_cells[gross_key]=cell(gross_value,
+                format='volume',calculation={'operation':'sum','refs':gross_refs},change_label=f'{oil} · 正式毛走字合计')
+            sales._report_cells[return_key]=cell(data['return_oil_totals'].get(oil),format='volume',
+                source='今日工作回罐核对的已保存合计，仅扣减一次',change_label=f'{oil} · 回罐合计')
+            formula(sales,f'B{r}',[gross_key,return_key],f'{oil} · 净销量','subtract')
+        else:formula(sales,f'B{r}',pump_refs,f'{oil} · 净销量')
         anchor=next(row for row in range(end+3,sales.max_row+1) if sales[f'A{row}'].value==oil)
         formula(sales,f'C{r}',[f'B{r}',f'@density:{oil}'],f'{oil} · 吨数')
         previous_refs=[f'快报明细!E{dr}' for dr,action in detail._report_rows.items() if action['index']>=0 and sales_tiers[action['index']]['oil']==oil]

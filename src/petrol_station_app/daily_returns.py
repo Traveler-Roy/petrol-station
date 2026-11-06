@@ -111,7 +111,8 @@ def return_view(repo, day_id):
         # Existing entries are suggestions until explicitly confirmed here.
         candidates = [r.get('report_returned_liters') for r in facts.get('price_tiers', []) if r['oil'] == oil]
         if not candidates or any(v is None for v in candidates):
-            candidates = [r.get('returned_liters') for r in facts.get('pumps', []) if r['oil'] == oil]
+            from .report_pump_scope import active_pumps
+            candidates = [r.get('returned_liters') for r in active_pumps(facts) if r['oil'] == oil]
         suggested = (facts.get('return_review_suggestions') or {}).get(oil)
         if suggested is None:
             suggested = str(sum(Decimal(v) for v in candidates)) if candidates and all(v is not None for v in candidates) else None

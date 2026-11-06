@@ -21,7 +21,7 @@ from . import database
 
 # 分析规则（build_analytics_v2 的口径、分层阈值、窗口等）变更时递增，
 # 旧规则下构建的缓存条目自动失效。
-ANALYTICS_RULES_VERSION = "v2-rules-11-paid-orders"
+ANALYTICS_RULES_VERSION = "v2-rules-12-linked-pumps"
 
 _CACHE_CAPACITY = 16
 

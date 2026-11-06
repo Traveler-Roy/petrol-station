@@ -84,6 +84,8 @@ class DailyPriceService:
                     data, _ = imported_reference(repo, day_id, repo.report_channels(station, day_id))
                 # Keep original pump/return records, receipts and annotations.
                 # They no longer share row identities with freshly allocated tiers.
+                from .report_pump_scope import with_pump_roles
+                data=with_pump_roles(data)
                 for pump in data.get('pumps', []):
                     pump.pop('report_row_id', None)
                 # Carry legacy per-tier inputs into the new review step before replacing tiers.

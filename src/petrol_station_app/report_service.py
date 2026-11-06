@@ -195,6 +195,11 @@ def assemble_report_input(
         saved_tanks = list((saved_shift or {}).get("tank_rows") or [])
         shift_input["tank_rows"] = saved_tanks if saved_shift is not None else configured_tanks
         shift_input["shift_report_tank_reference"] = list(shift_report.get("tanks") or [])
+    # Keep existing saved snapshots, including deliberately empty tank rows.
+    if saved_shift is None:
+        from .tank_opening_reference import opening_reference
+        shift_input['system_tank_rows'] = opening_reference(shift_input['system_tank_rows'], station, business_date)
+        shift_input['tank_rows'] = opening_reference(shift_input['tank_rows'], station, business_date)
     # 前日销量/增减/累计：预览和正式报表都注入本地历史（累计自本地最早业务日起算）
     shift_input["sales_history"] = sales_history(business_date, station, settings)
     shift_input["business_day_boundary"] = settings["business_day_boundary"]

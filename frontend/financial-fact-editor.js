@@ -3,7 +3,7 @@ import { PetrolStationAPI as api } from './api.js';
 import { PetrolAppBridge } from './app-context.js';
 import { reportFactMethods, reportEntryFields, reportFactTemplate } from './report-fact-entry.js';
 import { FinancialMaintenance } from './financial-maintenance.js';
-import { reportFactDirty } from './report-fact-scope.js';
+import { reportFactDirty, activePumpIndices } from './report-fact-scope.js';
 
 const empty = () => ({ source: '', confirmed: false, pumps: [], price_tiers: [], settlements: [], discount_amount: '', discount_source: '' });
 const copy = value => JSON.parse(JSON.stringify(value));
@@ -32,7 +32,12 @@ export const FinancialFactEditor = {
     datePermissions() { return effectivePermissions(this.permissions); },
     readOnly() { return dateReadOnly(this.permissions); },
     availableChannels() { return this.channels.filter(row => row.active || this.document.settlements.some(item => item.channel_id === row.channel_id)); },
-    unlinkedPumps() { return (this.document.pumps || []).map((row,index) => ({row,index})).filter(item => !item.row.report_row_id); },
+    unlinkedPumps() {
+      const active=activePumpIndices(this.document);
+      const linked=new Set((this.document.price_tiers||[]).filter(row=>row.report_row_id).map(row=>JSON.stringify([row.report_row_id,row.oil])));
+      return (this.document.pumps||[]).map((row,index)=>({row,index,referenceOnly:!active.has(index)}))
+        .filter(item=>!item.row.report_row_id||!linked.has(JSON.stringify([item.row.report_row_id,item.row.oil])));
+    },
   },
   watch: {
     businessDate() { this.reset(); }, stationName() { this.reset(); },

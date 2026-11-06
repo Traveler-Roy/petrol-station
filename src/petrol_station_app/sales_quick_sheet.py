@@ -33,12 +33,15 @@ def write_quick_sheet(document, model, shift_input, data):
         previous=bound(source_data,'sales_price_rows','report_previous_volume',index=index)
         if 'report_previous_volume' not in tier:
             matches=[r for r in legacy if r.get('oil')==tier['oil'] and numeric(r.get('unit_price'))==numeric(tier.get('unit_price'))]
-            if len(matches)==1:previous['value']=matches[0].get('previous_volume')
+            if matches:previous['value']=total(r.get('previous_volume') for r in matches)
             else:
                 history=(shift_input.get('confirmed_sales_history') or {}).get('previous_price_tiers',[])
                 matches=[r for r in history if r.get('oil')==tier['oil'] and numeric(r.get('unit_price'))==numeric(tier.get('unit_price'))]
-                if len(matches)==1:previous['value']=matches[0].get('net_liters')
-        previous['source']='前日同油品、同单价销量；缺少历史时在原格补录'
+                if matches:previous['value']=total(r.get('net_liters') for r in matches)
+                else:
+                    oil_rows=[r for r in history if r.get('oil')==tier['oil']]
+                    if oil_rows and all(numeric(r.get('net_liters')) is not None for r in oil_rows):previous['value']='0'
+        previous['source']='前一业务日已保存销售明细，按同油品、同单价汇总；手动值优先，缺少历史时可补录'
         put(ws,f'E{row}',previous)
         put(ws,f'F{row}',cell(difference(tier.get('net_liters'),previous.get('value')),format='volume',allow_negative=True,source='今日销量－前日销量'))
         ws._report_rows[row]={'group':'sales_price_rows','index':index,'report_tier_id':tier['report_tier_id'],'label':'快报单价行'}
