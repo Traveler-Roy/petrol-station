@@ -3835,6 +3835,99 @@
         "verified_at": "2026-11-05T05:42:05.986601+00:00",
         "customer_data_uploaded": false
       }
+    },
+    {
+      "version": "3.1.0-beta.16",
+      "created_at": "2026-11-07T03:35:15.577223+00:00",
+      "previous_versions": {
+        "x64": "3.1.0-beta.15"
+      },
+      "status": "candidate archived; Win11 packaged cross-day readings/history, reference pump scope, refresh position, report isolation, save/undo/redo, exports and restart verified; customer acceptance pending",
+      "source_snapshot_commit": "1049b76c76ff8b1082af29e1ec7c4c0fab95cdb6",
+      "source_tag": "v3.1.0-beta.16",
+      "source_restore_verified": true,
+      "database_schema_version": 17,
+      "financial_rule_version": "pump-settlement-v4-linked-pumps",
+      "analytics_rules_version": "v2-rules-12-linked-pumps",
+      "data_format_note": "Optional JSON pump report_reference_only boolean; original readings retained, no SQL schema change; reads annotate detached views only",
+      "price_tier_rule_version": "daily-fixed-prices-interval-mean-v1",
+      "return_rule_version": "returns-at-original-price-v1",
+      "schema_migrations_added": false,
+      "changes": [
+        "Carry prior natural-day tank closing readings into unsaved same-tank/same-oil openings; preserve saved snapshots, explicit blanks and zero; first gun-only save retains inherited values",
+        "Read previous saved report quantities without granting financial confirmation; independent sales history and duplicate-price sums, exact date/source guards and manual overrides",
+        "Use explicit fully linked pump/tier bases to separate historical references; retain independent and mixed legacy bases, raw records and durable JSON reference roles across deletion/regeneration",
+        "Keep the report mounted while refreshing; preserve position throughout save, honour later user scrolling, retain report-owned undo/redo",
+        "Align return totals, workbook sums and dependency inputs; make legacy index-only origin reconstruction deterministic; advance financial and analytics cache identities",
+        "Win11 x64 installer and 78-case June25 checklist, with nine cross-day/reference/scroll cases first"
+      ],
+      "pending": [
+        "User installation and 78-case manual acceptance not performed; checklist rows remain untested",
+        "Full regression, physical printing and rollback exercise not performed; usable baseline remains pending",
+        "Legacy analytics-cache and financial-auxiliary-sheet assertions differ from existing behavior in beta.15 as well; old readiness/VM expectations retained; see source verification note",
+        "Old-program write compatibility with JSON reference roles and independent sales rows is unverified despite unchanged schema17; exact customer records were not examined or automatically restored"
+      ],
+      "rollback": {
+        "approved_usable_target": null,
+        "exercised": false,
+        "compatibility": "Schema17 optional JSON reference roles retain original readings and independent sales rows. Older code can drop reference roles and recount legacy records; downgrade writes are not verified. Backups and isolated compatibility exercise are required before real rollback.",
+        "real_installation_modified": false
+      },
+      "usable_baseline": "待定",
+      "platforms": [
+        "Win11 x64"
+      ],
+      "win7_updated": false,
+      "source_manifest_sha256": "bdf8f7297f0ffdfea3f125f38973c7e7a1a65909d3e7bbd93f629ab82e36d00d",
+      "source_bundle": "/home/roy/petrol-station-clean/deliverable/r31-beta16-20261106-1049b76c/source-1049b76c76ff.bundle",
+      "source_bundle_sha256": "bf07ec68c0e749a3fe65fe56459e85c63044fb63441d0e9505fa26a179a260d9",
+      "manifest": "/home/roy/petrol-station-clean/deliverable/r31-beta16-20261106-1049b76c/manifest.json",
+      "build_ids": {
+        "x64": "win-x64-20261106-1049b76"
+      },
+      "installer_sha256": {
+        "x64": "b559e56b95e287714de95573e6f25ac081a191e3b8f8622e36e3bb1d6e575850"
+      },
+      "verification": {
+        "source": "95 focused backend checks (1 known legacy assertion deselected), 16 browser checks, 4 pump-scope contracts and 2 frontend suites passed in frozen source; 4 compiled browser checks and 24 return-input/5 pump followups overlap earlier suites; production frontend build passed; known legacy failures recorded separately, not a full-suite claim",
+        "native": "Win11 EXE initial/restart: June25 isolated import; synthetic previous-day tank1183/5488 carried through gun-only save, unconfirmed previous main100L vs independent sales3+4=7L, retained1455.86L reference excluded from totals, full refresh paper/scroll stability; sales save/undo/save/redo/save; cached sales and handover histories restore their own report only; receipt save/undo/save/redo/save updates recharge totals; independent rows, explicit adoption, actual cancel/discard dialog, recharge61700 and bonus680, API/help/bundled identity and restart verified",
+        "excel": "6 Excel workbooks checked without errors; independent sales/handover persisted; sales95#8.38 remains59.55L; B7=61700 and paymentP5=62380/H5=680",
+        "identity": "135 x64 binaries, embedded version, installer numeric3.1.0.16, source/static/ZIP and restored bundle checked"
+      },
+      "real_installation_modified": false,
+      "customer_data_modified": false,
+      "desktop_delivered": true,
+      "desktop_delivery": {
+        "version": "3.1.0-beta.16",
+        "platform": "Win11 x64",
+        "files": [
+          {
+            "path": "C:\\Users\\Roy\\Desktop\\ps-win7\\PetrolStationApp-Setup-3.1.0-beta.16.exe",
+            "bytes": 32028288,
+            "sha256": "b559e56b95e287714de95573e6f25ac081a191e3b8f8622e36e3bb1d6e575850"
+          },
+          {
+            "path": "C:\\Users\\Roy\\Desktop\\ps-win7\\Win11测试清单-2026.6.25-3.1.0-beta.16.xlsx",
+            "bytes": 13916,
+            "sha256": "52a5e7cc97282e779c27f4819fb4e69e9035b2218af44e03e2b8033216f8941a"
+          }
+        ],
+        "created_at": "2026-11-07T03:35:37.268042+00:00",
+        "dataset_unchanged": true,
+        "real_installation_modified": false,
+        "win7_updated": false
+      },
+      "cloud": {
+        "repository": "https://github.com/Traveler-Roy/petrol-station",
+        "original_snapshot_commit": "1049b76c76ff8b1082af29e1ec7c4c0fab95cdb6",
+        "cloud_code_commit": "12c113597dfcd4ea903b5d81ec79cc56d7463713",
+        "tag": "v3.1.0-beta.16",
+        "remote_refs_verified": true,
+        "verified_main_before_package_registration": "a77dcad12f4fdf56eeb73bfaeb73b56d0c6da782",
+        "verified_tag_target": "12c113597dfcd4ea903b5d81ec79cc56d7463713",
+        "verified_at": "2026-11-07T03:36:03.424331+00:00",
+        "customer_data_uploaded": false
+      }
     }
   ],
   "installation_records": [
@@ -4053,14 +4146,14 @@
       "source_bundle_sha256": "df3842debd641c2bfec554288363b625288d0efc2902a81ba442f0cd7f7e32db"
     }
   ],
-  "latest_registered_candidate": "3.1.0-beta.15",
+  "latest_registered_candidate": "3.1.0-beta.16",
   "usable_baseline_status": "Awaiting user acceptance; no usable baseline declared",
   "internal_build_checkpoints_payment_layout": {
     "test.21": "98378c1cc7ad64e9653c8715ac08d63854590510; internal archived style check; not delivered or installed",
     "test.22": "dedd54afcfbd6ac70448d059fb1f8d9fc834acbe; internal build retained; superseded by corrected-test freeze test.23"
   },
   "latest_registered_candidates_by_platform": {
-    "x64": "3.1.0-beta.15",
+    "x64": "3.1.0-beta.16",
     "win7": "3.0.0-r3-test.47"
   },
   "source_development_stages": [
@@ -4116,7 +4209,8 @@
       "source_snapshot_commit": "1049b76c76ff8b1082af29e1ec7c4c0fab95cdb6",
       "source_tag": "v3.1.0-beta.16",
       "cloud_code_commit": "12c113597dfcd4ea903b5d81ec79cc56d7463713",
-      "record": "docs/releases/cross-day-reports-beta16-source-20261106.json"
+      "record": "docs/releases/cross-day-reports-beta16-source-20261106.json",
+      "subsequent_candidate_record": "docs/releases/cross-day-reports-beta16-20261106.json"
     }
   ],
   "internal_build_checkpoints_sales_display": {

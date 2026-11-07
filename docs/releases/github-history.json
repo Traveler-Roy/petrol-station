@@ -1717,5 +1717,24 @@
     "record": "docs/releases/cross-day-reports-beta16-source-20261106.json",
     "status": "source stage only; not packaged or installed",
     "code_push_verified": true
+  },
+  "cross_day_reports_beta16": {
+    "version": "3.1.0-beta.16",
+    "repository": "https://github.com/Traveler-Roy/petrol-station",
+    "original_snapshot_commit": "1049b76c76ff8b1082af29e1ec7c4c0fab95cdb6",
+    "cloud_code_commit": "12c113597dfcd4ea903b5d81ec79cc56d7463713",
+    "tag": "v3.1.0-beta.16",
+    "remote_refs_verified": true,
+    "verified_main_before_package_registration": "a77dcad12f4fdf56eeb73bfaeb73b56d0c6da782",
+    "verified_tag_target": "12c113597dfcd4ea903b5d81ec79cc56d7463713",
+    "verified_at": "2026-11-07T03:36:03.424331+00:00",
+    "customer_data_uploaded": false,
+    "build_ids": {
+      "x64": "win-x64-20261106-1049b76"
+    },
+    "installer_sha256": {
+      "x64": "b559e56b95e287714de95573e6f25ac081a191e3b8f8622e36e3bb1d6e575850"
+    },
+    "record": "docs/releases/cross-day-reports-beta16-20261106.json"
   }
 }

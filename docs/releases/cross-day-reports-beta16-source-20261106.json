@@ -107,5 +107,6 @@
     "exercised": false,
     "approved_usable_target": null,
     "compatibility": "Not verified. Older code can drop the JSON reference role and use old statistics; do not downgrade-write real data without backup and isolated compatibility checks."
-  }
+  },
+  "subsequent_candidate_record": "docs/releases/cross-day-reports-beta16-20261106.json"
 }
