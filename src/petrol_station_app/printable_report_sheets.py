@@ -88,6 +88,10 @@ def write_main_sheets(document, identifier, model, workbook, shift_input):
         for row,values in enumerate(rows+[model['summary_block']['total_row']],3):
             for col,descriptor in enumerate(values[:7],1):put(ws,f'{get_column_letter(col)}{row}',descriptor)
         ws.cell(end,1,'油充值金额');put(ws,f'B{end}',metric(view,'recharge_principal'))
+        previous_recharge=(shift_input.get('confirmed_sales_history') or {}).get('previous_recharge_principal')
+        put(ws,f'D{end}',cell(previous_recharge,format='money',source='同站前一自然业务日已填充值本金参考；不含赠金，不授予财务确认'))
+        put(ws,f'E{end}',cell(None,format='money',allow_negative=True,source='本日充值本金减前日充值本金',
+                             calculation={'operation':'subtract','refs':[f'B{end}',f'D{end}']},change_label='油充值金额 · 较前日增减'))
         for row,values in enumerate(rows,3):
             field={'92#':'traffic_92','95#':'traffic_95','0#':'traffic_0'}.get(values[0]['value'])
             if field:
@@ -114,7 +118,8 @@ def write_main_sheets(document, identifier, model, workbook, shift_input):
         ws=document.create_sheet('班结收款明细',0);block=model['customer_block'];width=len(block['headers'])
         from .payment_layout import prepare_payment_sheet, restore_payment_number_formats
         day=date.fromisoformat(shift_input['business_date'])
-        prepare_payment_sheet(ws,f'{day.year}年{day.month}月{day.day}日{shift_input["station_name"]}班结收款明细',max(21,width))
+        cash_col=get_column_letter(max(21,width+1))
+        prepare_payment_sheet(ws,f'{day.year}年{day.month}月{day.day}日{shift_input["station_name"]}班结收款明细',max(21,width+1))
         ws._report_reference = view.get('preview_reference', False)
         for col,label in enumerate(block['headers'],1):
             ws.cell(2 if col<=3 else 3,col,label).data_type='s'
@@ -140,6 +145,18 @@ def write_main_sheets(document, identifier, model, workbook, shift_input):
         # The model's accounting explanation belongs outside the original notes
         # total cell; it is not a customer-entered remark or a summed amount.
         put(ws,'T8',cell(None,format='text'))
+        ws[f'{cash_col}2']='现金差额\n（交班－油品现金）'
+        ws[f'{cash_col}2'].alignment=Alignment(horizontal='center',vertical='center',wrap_text=True)
+        for r in range(2,9):
+            ws[f'{cash_col}{r}'].border=Border(**{side:Side(style='thin') for side in ('left','right','top','bottom')})
+        ws.merge_cells(f'{cash_col}2:{cash_col}3')
+        ws.column_dimensions[cash_col].width=16
+        actual_col=get_column_letter(block['headers'].index('交班表现金')+1)
+        source='实点交班现金减本表油品现金；不是应收优惠，不计收入合计；原备注独立保留'
+        calculated(ws,f'{cash_col}4',cell(None,format='money',allow_negative=True,source=source),
+                   'subtract',[f'{actual_col}4','D4'],'现金差额 · 实点交班现金减油品现金')
+        calculated(ws,f'{cash_col}8',cell(None,format='money',allow_negative=True,source=source),
+                   'copy',[f'{cash_col}4'],'现金差额 · 合计（只列一次）')
         put(ws,'R8',{k:v for k,v in returned.items() if k!='fact_target'})
         from .confirmed_report_models import numeric
         if any(numeric(r.get('recharge_bonus')) not in (None,0) for r in data.get('settlements',[])):

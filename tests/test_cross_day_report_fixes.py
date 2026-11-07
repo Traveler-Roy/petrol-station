@@ -227,10 +227,11 @@ def test_saved_tank_values_and_deliberate_empty_snapshot_are_not_overwritten(sta
     saved=service.save_draft(DAY,{'tank_rows':rows},station,0,reason='合成今天人工数据')
     assert preview(station)['tank_rows']==saved['tank_rows']
 
-def test_previous_tank_different_oil_does_not_match_by_number_only(station):
+def test_explicit_new_tank_oil_does_not_match_by_number_only(station):
+    from petrol_station_app.tank_opening_reference import opening_reference
     ShiftWorkflowService().save_draft('2026-09-29',{'tank_rows':[dict(tank_no=1,oil='92#',closing_liters=5488)]},station,0,reason='合成换油品')
-    tank=next(row for row in preview(station)['tank_rows'] if row['tank_no']==1)
-    assert tank['opening_liters'] is None
+    tank=opening_reference([dict(tank_no=1,oil='0#',opening_liters=None)],station,DAY)[0]
+    assert tank['oil']=='0#' and tank['opening_liters'] is None
 
 
 def test_first_gun_only_save_retains_carried_opening_and_later_saves_keep_manual_values(station):

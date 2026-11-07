@@ -5,26 +5,40 @@ from openpyxl.utils import get_column_letter
 
 from .confirmed_report_models import cell, total, difference, tons, numeric
 from .report_fact_scope import sales_rows
+from .sales_comparison_rows import comparison_rows, tier_key
 
 
 def write_quick_sheet(document, model, shift_input, data):
     from .printable_report_sheets import base, put, bound
     legacy=shift_input.get('price_detail_rows') or []
     source_data={**data,'sales_price_rows':sales_rows(data,legacy)}
-    tiers=list(enumerate(source_data['sales_price_rows']))
+    history=(shift_input.get('confirmed_sales_history') or {}).get('previous_price_tiers',[])
+    tiers=comparison_rows(source_data['sales_price_rows'],history)
+    manual_keys={tier_key(r) for r in source_data['sales_price_rows'] if 'report_previous_volume' in r}
+    assigned_previous=set()
     oils=('92#','95#','0#')
-    tiers.sort(key=lambda pair:(oils.index(pair[1]['oil']) if pair[1]['oil'] in oils else 3, pair[0]))
+    tiers.sort(key=lambda pair:oils.index(pair[1]['oil']) if pair[1]['oil'] in oils else 3)
     ws=document.create_sheet('快报明细',1)
     end=max(4,len(tiers)+3)
     base(ws,shift_input['business_date'].replace('-','.'),8,end)
     ws.unmerge_cells('A1:H1')
     ws._report_reference=shift_input['confirmed_financial'].get('preview_reference',False)
+    ws._report_comparison_rows={}
     for col,label in enumerate(('项目',None,'今日销量/L','吨数/T','前日销量/L','较前日增减','车流量','累计吨数'),1):ws.cell(2,col,label)
     for col,width in enumerate((14.75,10.75,14.25,12,14.125,15.375,11.875,11.75),1):ws.column_dimensions[get_column_letter(col)].width=width
     density=shift_input.get('financial_density',shift_input.get('density')) or {}
     summary={row[0]['value']:row for row in model['summary_block']['rows']}
     for row,(index,tier) in enumerate(tiers,3):
         ws.row_dimensions[row].height=24
+        if index is None:
+            source='前日专有价档对比；今日无此人工行，今日量0；只读参考，不保存为今日明细'
+            for col,field,fmt in (('A','oil','text'),('B','unit_price','price'),('C','net_liters','volume'),('E','report_previous_volume','volume')):
+                put(ws,f'{col}{row}',cell(tier.get(field),format=fmt,source=source,comparison_only=True))
+            put(ws,f'D{row}',cell(tons('0',density.get(tier['oil'])),format='tons',source=source))
+            put(ws,f'F{row}',cell(difference('0',tier.get('report_previous_volume')),format='volume',allow_negative=True,source=source,
+                                calculation={'operation':'subtract','refs':[f'C{row}',f'E{row}']}))
+            ws._report_comparison_rows[row]=tier
+            continue
         for col,field in (('A','oil'),('B','unit_price')):put(ws,f'{col}{row}',bound(source_data,'sales_price_rows',field,index=index))
         quantity=bound(source_data,'sales_price_rows','net_liters',index=index)
         quantity['source']='销售快报人工明细；独立保存，不回写油交接班价档或泵码'
@@ -33,11 +47,14 @@ def write_quick_sheet(document, model, shift_input, data):
         previous=bound(source_data,'sales_price_rows','report_previous_volume',index=index)
         if 'report_previous_volume' not in tier:
             matches=[r for r in legacy if r.get('oil')==tier['oil'] and numeric(r.get('unit_price'))==numeric(tier.get('unit_price'))]
-            if matches:previous['value']=total(r.get('previous_volume') for r in matches)
+            if tier_key(tier) in manual_keys:
+                previous['value']=None
+            elif matches:previous['value']=total(r.get('previous_volume') for r in matches)
             else:
-                history=(shift_input.get('confirmed_sales_history') or {}).get('previous_price_tiers',[])
                 matches=[r for r in history if r.get('oil')==tier['oil'] and numeric(r.get('unit_price'))==numeric(tier.get('unit_price'))]
-                if matches:previous['value']=total(r.get('net_liters') for r in matches)
+                if matches:
+                    previous['value']='0' if tier_key(tier) in assigned_previous else total(r.get('net_liters') for r in matches)
+                    assigned_previous.add(tier_key(tier))
                 else:
                     oil_rows=[r for r in history if r.get('oil')==tier['oil']]
                     if oil_rows and all(numeric(r.get('net_liters')) is not None for r in oil_rows):previous['value']='0'

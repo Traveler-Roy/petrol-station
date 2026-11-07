@@ -10,6 +10,16 @@ from .report_fact_scope import sales_rows
 from .report_import_reference import preview_financial_view
 
 
+def recharge_reference(view):
+    """Same known-principal subtotal as the current report; never include gifts."""
+    members={row['channel_id'] for row in view.get('channels',[]) if row.get('kind')=='member'}
+    values=[Decimal(str(row['recharge_principal'])) for row in (view.get('data') or {}).get('settlements',[])
+            if row.get('channel_id') not in members and row.get('recharge_principal') is not None]
+    with localcontext() as context:
+        context.prec=50
+        return format(sum(values,Decimal(0)),'f') if values else None
+
+
 def confirmed_sales_history(station, business_date):
     cutoff = date.fromisoformat(business_date)
     previous_date = (cutoff - timedelta(days=1)).isoformat()
@@ -28,6 +38,7 @@ def confirmed_sales_history(station, business_date):
     cumulative_before = {}
     last_day = {}
     previous_tiers = []
+    previous_recharge = None
     missing_days, missing_oils = [], set()
     if days:
         cursor = date.fromisoformat(days[0])
@@ -49,6 +60,7 @@ def confirmed_sales_history(station, business_date):
         if day == previous_date:
             previous_tiers = sales_rows(displayed.get('data') or {})
             previous = {oil: metrics.get('net_liters') for oil, metrics in oil_metrics.items()}
+            previous_recharge = recharge_reference(displayed)
         # Allow raw sources for the previous-day comparison only. Do not turn
         # an unsaved day into a saved cumulative anchor or bridge a missing day.
         if not saved or not view.get('revision'):
@@ -87,6 +99,7 @@ def confirmed_sales_history(station, business_date):
         'previous_by_oil': previous,
         'cumulative_before_tons_by_oil': {oil:format(value,'f') if value is not None else None for oil,value in cumulative_before.items()},
         'previous_price_tiers': previous_tiers,
+        'previous_recharge_principal': previous_recharge,
         'cumulative_tons_by_oil': {oil: None if oil in missing_oils or cumulative.get(oil) is None else format(cumulative[oil], 'f') for oil in oils},
         'unavailable_days': sorted(set(missing_days)), 'unavailable_oils': sorted(missing_oils),
         'cutoff': business_date, 'source': '前日销量优先已保存报表，无新版保存记录时取有效原始资料参考，不代替财务确认；累计仍从已保存人工基数连续结转，按各日有效密度折吨；缺基数或断日留空',
