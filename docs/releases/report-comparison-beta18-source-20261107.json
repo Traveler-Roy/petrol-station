@@ -89,5 +89,6 @@
     "exercised": false,
     "approved_usable_target": null,
     "compatibility": "SQL schema unchanged; derived presentation changes and older JSON reference-role limitations remain. Older program writes and actual downgrade are not verified."
-  }
+  },
+  "subsequent_candidate_record": "docs/releases/report-comparison-beta18-20261107.json"
 }

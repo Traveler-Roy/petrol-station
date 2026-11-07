@@ -1,0 +1,94 @@
+{
+  "version": "3.1.0-beta.18",
+  "created_at": "2026-11-07T08:23:18.180010+00:00",
+  "previous_versions": {
+    "x64": "3.1.0-beta.17"
+  },
+  "status": "candidate archived; Win11 previous-only comparisons, recharge history, five-tank carry, cash variance, report isolation, save/undo/redo and restart verified; customer acceptance pending",
+  "source_snapshot_commit": "6b73b11fc99952d2e76690424466268722d8e2c5",
+  "source_tag": "v3.1.0-beta.18",
+  "source_restore_verified": true,
+  "database_schema_version": 17,
+  "financial_rule_version": "pump-settlement-v4-linked-pumps",
+  "analytics_rules_version": "v2-rules-12-linked-pumps",
+  "report_comparison_rule": "report-comparison-gaps-v2",
+  "data_format_note": "No new stored fields or SQL changes; previous-only comparison rows are display-only. Cash variance is derived; no business facts inferred from customer report differences.",
+  "price_tier_rule_version": "daily-fixed-prices-interval-mean-v1",
+  "return_rule_version": "returns-at-original-price-v1",
+  "schema_migrations_added": false,
+  "changes": [
+    "Render readonly previous-only oil/price comparison rows without adding current owned sales rows or writing other reports",
+    "Sum automatic previous values once per current oil/price key; preserve manual zero, blank and explicitly cleared current tables",
+    "Fill previous-natural-day recharge principal and day-over-day change with saved-value priority and existing import-reference guards; exclude bonuses and member consumption",
+    "Carry previous actual physical tank list and order to an unsaved new day, matching tank number and oil for opening references; respect explicit new configuration and current saved snapshots",
+    "Add a readonly cash variance column, actual shift cash minus fuel cash receipts, preserving notes and keeping variance out of receipt and discount totals",
+    "Win11 x64 installer and 84-case June25 checklist, with four comparison, recharge, physical-tank and cash-variance cases first"
+  ],
+  "pending": [
+    "User installation and 84-case manual acceptance not performed; checklist rows remain untested",
+    "Full regression, physical printing and rollback exercise not performed; usable baseline remains pending",
+    "Legacy analytics-cache and financial-auxiliary-sheet assertions differ from existing behavior in beta.15 as well; old readiness/VM expectations retained; see source verification note",
+    "Existing beta.16 old-program JSON reference-role compatibility limitations remain; customer problem day was examined in a private snapshot only; no historical records automatically restored"
+  ],
+  "rollback": {
+    "approved_usable_target": null,
+    "exercised": false,
+    "compatibility": "SQL schema unchanged; derived presentation changes and older JSON reference-role limitations remain. Older program writes and actual downgrade are not verified.",
+    "real_installation_modified": false
+  },
+  "usable_baseline": "待定",
+  "platforms": [
+    "Win11 x64"
+  ],
+  "win7_updated": false,
+  "source_manifest_sha256": "b9d50b06f6f6f38639fddb0fb44e20c5a15221aab0837e35a5ab135fe17092dd",
+  "source_bundle": "/home/roy/petrol-station-clean/deliverable/r31-beta18-20261107-6b73b11f/source-6b73b11fc999.bundle",
+  "source_bundle_sha256": "26a95f85b9c7a242b6dd89f3b4fa2945e316af1640dfe225ae46dd1f1936f2a0",
+  "manifest": "/home/roy/petrol-station-clean/deliverable/r31-beta18-20261107-6b73b11f/manifest.json",
+  "build_ids": {
+    "x64": "win-x64-20261107-6b73b11"
+  },
+  "installer_sha256": {
+    "x64": "72f0d64d0ac4d69aaa470b13ef33e011d1e5c29b5e26db8a1cc659dae4ed8392"
+  },
+  "verification": {
+    "source": "114 related backend checks and 12 browser cases passed, including27 new backend comparison cases; private two-day copies replayed without changing original inputs; code/static files match frozen source; version sync and source restore passed; not a full-suite claim",
+    "native": "Win11 EXE initial/restart: new previous-only readonly price20 row0/5/-5, recharge previous1000 and change60700 excluding prior bonus99, five actual physical tanks with same number/different oil, cash variance11.02 with editing/save/undo/redo and original note preserved; both phases API/page/export checks; previous regressions: June25 isolated import; previous-day synthetic order+unconfirmed shift sources show12.34/20.25/3.00L in API, real page and workbook without financial saves; synthetic previous-day tank1183/5488 carried through gun-only save, unconfirmed previous main100L vs independent sales3+4=7L, retained1455.86L reference excluded from totals, full refresh paper/scroll stability; sales save/undo/save/redo/save; cached sales and handover histories restore their own report only; receipt save/undo/save/redo/save updates recharge totals; independent rows, explicit adoption, actual cancel/discard dialog, recharge61700 and bonus680, API/help/bundled identity and restart verified",
+    "excel": "7 Excel workbooks checked without errors; both final sales books previous-only row0/5/-5 and recharge D7=1000/E7=60700; both receipt books U4/U8=11.02 with original notes and both handover books five opening references; import-only previous values12.34/20.25/3.00 match API and page; independent sales/handover persisted; sales95#8.38 remains59.55L; B7=61700 and paymentP5=62380/H5=680",
+    "identity": "135 x64 binaries, embedded version, installer numeric3.1.0.18, source/static/ZIP and restored bundle checked"
+  },
+  "real_installation_modified": false,
+  "customer_data_modified": false,
+  "desktop_delivered": true,
+  "desktop_delivery": {
+    "version": "3.1.0-beta.18",
+    "platform": "Win11 x64",
+    "files": [
+      {
+        "path": "C:\\Users\\Roy\\Desktop\\ps-win7\\PetrolStationApp-Setup-3.1.0-beta.18.exe",
+        "bytes": 32035419,
+        "sha256": "72f0d64d0ac4d69aaa470b13ef33e011d1e5c29b5e26db8a1cc659dae4ed8392"
+      },
+      {
+        "path": "C:\\Users\\Roy\\Desktop\\ps-win7\\Win11测试清单-2026.6.25-3.1.0-beta.18.xlsx",
+        "bytes": 14567,
+        "sha256": "9769ba46168eb44fd318f682402dbd605002fefdc2a9822651858826940230d0"
+      }
+    ],
+    "created_at": "2026-11-07T08:24:23.421304+00:00",
+    "dataset_unchanged": true,
+    "real_installation_modified": false,
+    "win7_updated": false
+  },
+  "cloud": {
+    "repository": "https://github.com/Traveler-Roy/petrol-station",
+    "original_snapshot_commit": "6b73b11fc99952d2e76690424466268722d8e2c5",
+    "cloud_code_commit": "82e7db48ef8a3758fab7a08334be748503c2790a",
+    "tag": "v3.1.0-beta.18",
+    "remote_refs_verified": true,
+    "verified_main_before_package_registration": "638a35f9987e2b976d93cfedc4d449565179fd33",
+    "verified_tag_target": "82e7db48ef8a3758fab7a08334be748503c2790a",
+    "verified_at": "2026-11-07T08:25:01.443248+00:00",
+    "customer_data_uploaded": false
+  }
+}
