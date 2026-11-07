@@ -141,9 +141,18 @@ def install_sheet_consistency(documents, shift_input, workbook):
         recharge_refs.append(f'{payment.title}!{address}')
     formula(sales,f'B{end+1}',recharge_refs,'销售快报 · 油充值金额（充值本金，不含返利）',subtotal=True)
     sales._report_cells[f'B{end+1}']['source']='各资金渠道已填充值本金汇总；不含充值返利'
+    if 'payment_recharge_refund' in data:
+        # Customer receipt cells are net of this explicitly entered deduction.
+        # Restore the displayed principal once; never create a refund event.
+        if any(row.get('recharge_principal') is not None and channels.get(row['channel_id'],{}).get('kind')!='member'
+               for row in data.get('settlements',[])):
+            formula(sales,f'B{end+1}',recharge_refs+['班结收款明细!J5'],
+                    '销售快报 · 油充值本金（已扣退卡加回，不含返利）',subtotal=True)
+            sales._report_cells[f'B{end+1}']['source']='本表已填充值收款分项净额加回已扣退卡金额；不含赠金，不登记新的充值或退款流水'
     for r,label in ((4,'油品销售'),(5,'会员充值'),(6,'非油品销售')):
         refs=[f'{col}{r}' for col in channel_cols]
         if r==5:refs.append('H5')
+        if r==5 and 'payment_recharge_refund' in data:refs.append('J5')
         imported_total=dict(payment._report_cells[f'P{r}'])
         formula(payment,f'P{r}',refs,f'{label} · 实收合计',subtotal=True)
         hidden=[row for row in data.get('settlements',[]) if row.get('channel_id') not in set(documents['payment_detail'][1]['customer_block']['channel_ids'])]

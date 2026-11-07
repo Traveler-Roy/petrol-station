@@ -15,6 +15,11 @@ def recharge_reference(view):
     members={row['channel_id'] for row in view.get('channels',[]) if row.get('kind')=='member'}
     values=[Decimal(str(row['recharge_principal'])) for row in (view.get('data') or {}).get('settlements',[])
             if row.get('channel_id') not in members and row.get('recharge_principal') is not None]
+    # Keep the prior comparison consistent with that day's customer report.
+    # A refund value alone cannot establish a recharge principal.
+    refunded=(view.get('data') or {}).get('payment_recharge_refund')
+    if values and refunded is not None:
+        values.append(Decimal(str(refunded)))
     with localcontext() as context:
         context.prec=50
         return format(sum(values,Decimal(0)),'f') if values else None

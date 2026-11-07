@@ -99,6 +99,8 @@ def canonical_facts(data):
     result['discount_amount'] = decimal_text(data.get('discount_amount'), '明确优惠金额', optional=True)
     if 'recharge_bonus_total' in data:
         result['recharge_bonus_total'] = decimal_text(data.get('recharge_bonus_total'), '当日充值返利', optional=True)
+    if 'payment_recharge_refund' in data:
+        result['payment_recharge_refund'] = decimal_text(data.get('payment_recharge_refund'), '本表已扣退卡金额', optional=True)
     for field in ('traffic_92', 'traffic_95', 'traffic_0'):
         if field in data:
             result[field] = decimal_text(data.get(field), '快报车流量', optional=True)

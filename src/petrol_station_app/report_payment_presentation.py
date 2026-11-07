@@ -9,6 +9,12 @@ def apply_customer_payment(model, view):
         (view.get('order_report_reference') or {}).get('fuel_paid_amount'),
         format='money', source='同站点、同业务日，订单状态为已支付的油品订单实付金额合计')
     received=headers.index('实收金额')
+    refund_col=headers.index('充值卡退款（扣值）')
+    existing_refund=rows[1][refund_col]
+    rows[1][refund_col]=cell(data.get('payment_recharge_refund', existing_refund.get('value')),format='money',
+        source='本表已从现金等收款分项扣除的退卡金额；充值合计加回本栏，不再扣一次；不自动登记实际退款流水',
+        fact_target={'group':'report','field':'payment_recharge_refund'},
+        automatic_default='payment_recharge_refund' not in data)
     bonus=metric(view,'recharge_bonus')
     if bonus['value'] is None:
         bonus=visible_sum([cell(**v['recharge_bonus'],format='money') for v in view['settlement']['channel_metrics'].values()],source='已填充值赠金分项小计')
@@ -16,6 +22,9 @@ def apply_customer_payment(model, view):
     # Customer's recharge display includes the gift, not just cash principal.
     rows[1][received]=visible_sum([rows[1][received],bonus],
         source='本表按客户口径：充值本金＋充值返利；赠金不计资金看板实收')
+    if 'payment_recharge_refund' in data:
+        rows[1][received]=visible_sum([rows[1][received],rows[1][refund_col]],
+            source='本表充值收款分项净额＋已扣退卡金额＋充值返利；与客户SUM(D5:O5)一致')
     rows[0][received+1]=cell(difference(rows[0][2]['value'],rows[0][received]['value']),
         format='money',allow_negative=True,source='原表差额＝油品应收－油品实收；可为负数，不等同凭证优惠')
     field='payment_recharge_receivable'
