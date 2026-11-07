@@ -3928,6 +3928,99 @@
         "verified_at": "2026-11-07T03:36:03.424331+00:00",
         "customer_data_uploaded": false
       }
+    },
+    {
+      "version": "3.1.0-beta.17",
+      "created_at": "2026-11-07T05:37:05.783454+00:00",
+      "previous_versions": {
+        "x64": "3.1.0-beta.16"
+      },
+      "status": "candidate archived; Win11 import-only previous-day API/page/Excel references, saved-value priority, report isolation, save/undo/redo and restart verified; customer acceptance pending",
+      "source_snapshot_commit": "614890d8cf5b3fea0e81ff663d81d127ecdba3ee",
+      "source_tag": "v3.1.0-beta.17",
+      "source_restore_verified": true,
+      "database_schema_version": 17,
+      "financial_rule_version": "pump-settlement-v4-linked-pumps",
+      "analytics_rules_version": "v2-rules-12-linked-pumps",
+      "report_comparison_rule": "previous-day-import-reference-v1",
+      "data_format_note": "No new stored fields or SQL changes; imported history is a detached comparison reference, not a financial confirmation or cumulative anchor",
+      "price_tier_rule_version": "daily-fixed-prices-interval-mean-v1",
+      "return_rule_version": "returns-at-original-price-v1",
+      "schema_migrations_added": false,
+      "changes": [
+        "Read effective import-only previous natural-day report references without requiring newer financial-document save records",
+        "Prefer saved quantities and independent sales; preserve explicit zero, blanks, empty lists, source revision conflicts and station/date boundaries",
+        "Include shift-only and legacy-supplement days in report comparisons without widening financial analytics; do not guess missing returns or bridge saved cumulative gaps",
+        "Use the same preview and workbook reference quantities; retain original records and confirmation states",
+        "Win11 x64 installer and 80-case June25 checklist, with two import-only previous-day and saved-priority cases first"
+      ],
+      "pending": [
+        "User installation and 80-case manual acceptance not performed; checklist rows remain untested",
+        "Full regression, physical printing and rollback exercise not performed; usable baseline remains pending",
+        "Legacy analytics-cache and financial-auxiliary-sheet assertions differ from existing behavior in beta.15 as well; old readiness/VM expectations retained; see source verification note",
+        "Existing beta.16 old-program JSON reference-role compatibility limitations remain; customer problem day was examined in a private snapshot only; no historical records automatically restored"
+      ],
+      "rollback": {
+        "approved_usable_target": null,
+        "exercised": false,
+        "compatibility": "No new data format; beta.16 history/reference-role compatibility limitations remain. Older program writes and actual downgrade are not verified.",
+        "real_installation_modified": false
+      },
+      "usable_baseline": "待定",
+      "platforms": [
+        "Win11 x64"
+      ],
+      "win7_updated": false,
+      "source_manifest_sha256": "9489bdc40b9ab2ecddc70c37351059f24a2c53ec60b50ef8aa4eef779c9352b6",
+      "source_bundle": "/home/roy/petrol-station-clean/deliverable/r31-beta17-20261107-614890d8/source-614890d8cf5b.bundle",
+      "source_bundle_sha256": "7949d16bfe5123676af3eae1c5eb40474afe9d5cebe9795ee71745f9d32ddecf",
+      "manifest": "/home/roy/petrol-station-clean/deliverable/r31-beta17-20261107-614890d8/manifest.json",
+      "build_ids": {
+        "x64": "win-x64-20261107-614890d"
+      },
+      "installer_sha256": {
+        "x64": "115e2852884d1929ef3082d6088fd7077789e9f789cff5b5ff0df3ef8c0b6623"
+      },
+      "verification": {
+        "source": "86 related backend checks passed, including16 new import-only cases; affected customer snapshot replay matched preview and new Excel without creating financial saves; code/static files match frozen source; version sync and source restore passed; not a full-suite claim",
+        "native": "Win11 EXE initial/restart: June25 isolated import; previous-day synthetic order+unconfirmed shift sources show12.34/20.25/3.00L in API, real page and workbook without financial saves; synthetic previous-day tank1183/5488 carried through gun-only save, unconfirmed previous main100L vs independent sales3+4=7L, retained1455.86L reference excluded from totals, full refresh paper/scroll stability; sales save/undo/save/redo/save; cached sales and handover histories restore their own report only; receipt save/undo/save/redo/save updates recharge totals; independent rows, explicit adoption, actual cancel/discard dialog, recharge61700 and bonus680, API/help/bundled identity and restart verified",
+        "excel": "7 Excel workbooks checked without errors; import-only previous values12.34/20.25/3.00 match API and page; independent sales/handover persisted; sales95#8.38 remains59.55L; B7=61700 and paymentP5=62380/H5=680",
+        "identity": "135 x64 binaries, embedded version, installer numeric3.1.0.17, source/static/ZIP and restored bundle checked"
+      },
+      "real_installation_modified": false,
+      "customer_data_modified": false,
+      "desktop_delivered": true,
+      "desktop_delivery": {
+        "version": "3.1.0-beta.17",
+        "platform": "Win11 x64",
+        "files": [
+          {
+            "path": "C:\\Users\\Roy\\Desktop\\ps-win7\\PetrolStationApp-Setup-3.1.0-beta.17.exe",
+            "bytes": 32033995,
+            "sha256": "115e2852884d1929ef3082d6088fd7077789e9f789cff5b5ff0df3ef8c0b6623"
+          },
+          {
+            "path": "C:\\Users\\Roy\\Desktop\\ps-win7\\Win11测试清单-2026.6.25-3.1.0-beta.17.xlsx",
+            "bytes": 14076,
+            "sha256": "16a01bbf11ec0b081870b6aaa515f7867e60606539bb8db2b3b565c9c0667973"
+          }
+        ],
+        "created_at": "2026-11-07T05:37:48.706905+00:00",
+        "dataset_unchanged": true,
+        "real_installation_modified": false,
+        "win7_updated": false
+      },
+      "cloud": {
+        "repository": "https://github.com/Traveler-Roy/petrol-station",
+        "original_snapshot_commit": "614890d8cf5b3fea0e81ff663d81d127ecdba3ee",
+        "cloud_code_commit": "ec8271f34f3b205a0c1359a8ed9f583c7ca7aaba",
+        "tag": "v3.1.0-beta.17",
+        "remote_refs_verified": true,
+        "verified_main_before_package_registration": "4ca5453d265597fbbc5fbb1177bda73c4ac1e919",
+        "verified_tag_target": "ec8271f34f3b205a0c1359a8ed9f583c7ca7aaba",
+        "verified_at": "2026-11-07T05:38:39.019169+00:00",
+        "customer_data_uploaded": false
+      }
     }
   ],
   "installation_records": [
@@ -4146,14 +4239,14 @@
       "source_bundle_sha256": "df3842debd641c2bfec554288363b625288d0efc2902a81ba442f0cd7f7e32db"
     }
   ],
-  "latest_registered_candidate": "3.1.0-beta.16",
+  "latest_registered_candidate": "3.1.0-beta.17",
   "usable_baseline_status": "Awaiting user acceptance; no usable baseline declared",
   "internal_build_checkpoints_payment_layout": {
     "test.21": "98378c1cc7ad64e9653c8715ac08d63854590510; internal archived style check; not delivered or installed",
     "test.22": "dedd54afcfbd6ac70448d059fb1f8d9fc834acbe; internal build retained; superseded by corrected-test freeze test.23"
   },
   "latest_registered_candidates_by_platform": {
-    "x64": "3.1.0-beta.16",
+    "x64": "3.1.0-beta.17",
     "win7": "3.0.0-r3-test.47"
   },
   "source_development_stages": [
@@ -4218,7 +4311,8 @@
       "source_snapshot_commit": "614890d8cf5b3fea0e81ff663d81d127ecdba3ee",
       "source_tag": "v3.1.0-beta.17",
       "cloud_code_commit": "ec8271f34f3b205a0c1359a8ed9f583c7ca7aaba",
-      "record": "docs/releases/previous-day-import-reference-beta17-source-20261107.json"
+      "record": "docs/releases/previous-day-import-reference-beta17-source-20261107.json",
+      "subsequent_candidate_record": "docs/releases/previous-day-import-reference-beta17-20261107.json"
     }
   ],
   "internal_build_checkpoints_sales_display": {

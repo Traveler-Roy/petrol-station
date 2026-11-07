@@ -82,5 +82,6 @@
     "exercised": false,
     "approved_usable_target": null,
     "compatibility": "No new data format; beta.16 history/reference-role compatibility limitations remain. Older program writes and actual downgrade are not verified."
-  }
+  },
+  "subsequent_candidate_record": "docs/releases/previous-day-import-reference-beta17-20261107.json"
 }
