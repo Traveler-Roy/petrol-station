@@ -1,0 +1,93 @@
+{
+  "version": "3.1.0-beta.18",
+  "source_snapshot_commit": "6b73b11fc99952d2e76690424466268722d8e2c5",
+  "source_tag": "v3.1.0-beta.18",
+  "source_bundle": "/home/roy/petrol-station-clean/deliverable/source-beta18-20261107-6b73b11f/source-6b73b11fc999.bundle",
+  "source_bundle_sha256": "26a95f85b9c7a242b6dd89f3b4fa2945e316af1640dfe225ae46dd1f1936f2a0",
+  "source_manifest_sha256": "b529494a91f1054ed0f42d0dd3809866a80553b0568544aa3a55075dc4ced480",
+  "archive": "/home/roy/petrol-station-clean/deliverable/source-beta18-20261107-6b73b11f",
+  "source_restore_verified": true,
+  "windows_file_version": "3.1.0.18",
+  "recorded_at": "2026-11-07T08:07:19.136243+00:00",
+  "status": "source stage completed and archived; not packaged, delivered or installed",
+  "previous_candidate": "3.1.0-beta.17",
+  "source_origin": "/home/roy/petrol-station-clean",
+  "source_origin_head": "2d983e67f3aa44ac5f5bd96763a49c63b6c29b78",
+  "changes": [
+    "Render readonly previous-only oil/price comparison rows without adding current owned sales rows or writing other reports",
+    "Sum automatic previous values once per current oil/price key; preserve manual zero, blank and explicitly cleared current tables",
+    "Fill previous-natural-day recharge principal and day-over-day change with saved-value priority and existing import-reference guards; exclude bonuses and member consumption",
+    "Carry previous actual physical tank list and order to an unsaved new day, matching tank number and oil for opening references; respect explicit new configuration and current saved snapshots",
+    "Add a readonly cash variance column, actual shift cash minus fuel cash receipts, preserving notes and keeping variance out of receipt and discount totals"
+  ],
+  "verification": {
+    "backend": {
+      "passed": 114,
+      "new_comparison_cases": 27,
+      "evidence": "validation/backend-final.xml"
+    },
+    "browser": {
+      "passed": 12,
+      "evidence": "validation/browser-final.xml",
+      "checks": "Readonly previous-only rows, five physical tanks, cash and recharge calculations; save/undo/save/redo/save, reload, notes, independent report data and vertical scroll regression"
+    },
+    "private_customer_copy_replay": {
+      "status": "passed",
+      "checks": "Both days preview/export and separate explicit-input copy tests; first read does not change business records; input files and original snapshot unchanged",
+      "raw_evidence_local_only": true
+    },
+    "version_sync": "passed",
+    "source_restore": "passed",
+    "frontend": "Unchanged source and compiled assets from beta.17; browser uses new backend worksheet metadata"
+  },
+  "database_schema_version": 17,
+  "schema_migrations_added": false,
+  "financial_rule_version": "pump-settlement-v4-linked-pumps",
+  "analytics_rules_version": "v2-rules-12-linked-pumps",
+  "report_comparison_rule": "report-comparison-gaps-v2",
+  "price_tier_rule_version": "daily-fixed-prices-interval-mean-v1",
+  "return_rule_version": "returns-at-original-price-v1",
+  "data_format_note": "No new stored fields or SQL changes; previous-only comparison rows are display-only. Cash variance is derived; no business facts inferred from customer report differences.",
+  "dependencies": [
+    {
+      "path": "requirements.txt",
+      "sha256": "02cda5ee4f7359ee3597130a86537a0b0867dd38c05f41222314c81150d9d2f6"
+    },
+    {
+      "path": "package.json",
+      "sha256": "e267321b081d91f8f569e2b3530c7bde27fd11abd8de20fb04fced28d2f115d3"
+    },
+    {
+      "path": "package-lock.json",
+      "sha256": "8a60a5b7cbbd77bb229a46b1b41abe7b6b4c85bb34a6cf3cab6901a74640ac40"
+    }
+  ],
+  "build_ids": {
+    "x64": null
+  },
+  "installer": null,
+  "zip": null,
+  "win7_updated": false,
+  "real_installation_modified": false,
+  "customer_data_modified": false,
+  "cloud": {
+    "repository": "https://github.com/Traveler-Roy/petrol-station",
+    "code_commit": "82e7db48ef8a3758fab7a08334be748503c2790a",
+    "tag": "v3.1.0-beta.18",
+    "code_push_verified": true,
+    "source_original_commit": "6b73b11fc99952d2e76690424466268722d8e2c5",
+    "customer_data_uploaded": false
+  },
+  "pending": [
+    "Win11 beta.18 binary build, packaged runtime verification, delivery and customer acceptance not performed",
+    "Full regression, physical printing and downgrade exercise not performed; usable baseline pending",
+    "Existing beta.17 pending auxiliary-sheet/cache assertions and old-program reference-role compatibility limitations retained",
+    "Missing manual non-oil income, refund facts, receipt allocation and cumulative bases still need explicit user confirmation; previously saved current tank tables not rewritten"
+  ],
+  "usable_baseline": "待定",
+  "rollback": {
+    "exercised": false,
+    "approved_usable_target": null,
+    "compatibility": "SQL schema unchanged; derived presentation changes and older JSON reference-role limitations remain. Older program writes and actual downgrade are not verified."
+  }
+}
