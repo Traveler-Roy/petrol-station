@@ -713,7 +713,8 @@
     "3d1dca402ed8ad344d4c2455109e1be439570c85": "66953b4fe20fbb90ecfa11f0bb6c5c257b4eb961",
     "1049b76c76ff8b1082af29e1ec7c4c0fab95cdb6": "12c113597dfcd4ea903b5d81ec79cc56d7463713",
     "614890d8cf5b3fea0e81ff663d81d127ecdba3ee": "ec8271f34f3b205a0c1359a8ed9f583c7ca7aaba",
-    "6b73b11fc99952d2e76690424466268722d8e2c5": "82e7db48ef8a3758fab7a08334be748503c2790a"
+    "6b73b11fc99952d2e76690424466268722d8e2c5": "82e7db48ef8a3758fab7a08334be748503c2790a",
+    "9a3bcff4932bbb8b6671c0fa48b46bfc0b2f1330": "ead698ceadc6d6ed1a03ec2737d145379f545ba3"
   },
   "versions": [
     {
@@ -1792,5 +1793,13 @@
       "x64": "72f0d64d0ac4d69aaa470b13ef33e011d1e5c29b5e26db8a1cc659dae4ed8392"
     },
     "record": "docs/releases/report-comparison-beta18-20261107.json"
+  },
+  "customer_refund_beta19_source": {
+    "original_source_commit": "9a3bcff4932bbb8b6671c0fa48b46bfc0b2f1330",
+    "cloud_code_commit": "ead698ceadc6d6ed1a03ec2737d145379f545ba3",
+    "tag": "v3.1.0-beta.19",
+    "record": "docs/releases/customer-refund-beta19-source-20261107.json",
+    "status": "source stage; grouping confirmation and packaging pending",
+    "code_push_verified": true
   }
 }

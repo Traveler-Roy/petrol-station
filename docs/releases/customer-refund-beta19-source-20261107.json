@@ -1,0 +1,101 @@
+{
+  "version": "3.1.0-beta.19",
+  "source_snapshot_commit": "9a3bcff4932bbb8b6671c0fa48b46bfc0b2f1330",
+  "source_tag": "v3.1.0-beta.19",
+  "source_bundle": "/home/roy/petrol-station-clean/deliverable/source-beta19-20261107-9a3bcff4/source-9a3bcff4932b.bundle",
+  "source_bundle_sha256": "5eb1150b57e2a4ee6583890c9f8f0e85dd726c88d741fe2ef2edb3b50a23a56b",
+  "source_manifest_sha256": "4106bd6cda710bc5ff18162356bd5f6cbd2c32f9e316fef1fecad2d1bec3a1b8",
+  "archive": "/home/roy/petrol-station-clean/deliverable/source-beta19-20261107-9a3bcff4",
+  "source_restore_verified": true,
+  "windows_file_version": "3.1.0.19",
+  "recorded_at": "2026-11-07T09:26:09.099695+00:00",
+  "status": "refund source stage completed and archived; quick grouping rule confirmation pending; not packaged or installed",
+  "previous_candidate": "3.1.0-beta.18",
+  "source_origin": "/home/roy/petrol-station-clean",
+  "source_origin_head": "2d983e67f3aa44ac5f5bd96763a49c63b6c29b78",
+  "changes": [
+    "Make the customer recharge refund/deduction cell directly editable using the existing scoped save, history protection and report-local undo/redo",
+    "When explicitly entered, restore the already-deducted refund once in customer receipt totals and displayed recharge principal; keep bonus out of principal and align prior-day references",
+    "Preserve default actual-refund references on legacy documents, explicit zero/blank, and restore absence when undoing the first manual entry; keep saved cash events and other report facts unchanged",
+    "Read original customer workbook formulas and compare competing quick-detail grouping hypotheses; record unresolved manual grouping and cash allocation instead of forcing a fitted rule"
+  ],
+  "verification": {
+    "backend": {
+      "passed": 95,
+      "new_refund_cases": 13,
+      "evidence": "validation/backend-final.xml"
+    },
+    "browser": {
+      "passed": 10,
+      "new_refund_flow": 1,
+      "evidence": "validation/browser-final.xml"
+    },
+    "synthetic_public_fixture_recheck": {
+      "backend_passed": 13,
+      "browser_passed": 1,
+      "evidence": [
+        "validation/backend-synthetic-final.xml",
+        "validation/browser-synthetic-final.xml"
+      ]
+    },
+    "private_customer_copy_replay": {
+      "status": "passed",
+      "checks": "Explicit customer input replay matched both days receipt recharge total and sales recharge principal in preview and six new workbooks; existing actual refund events and independent sales/handover facts unchanged; original inputs and snapshot hashes preserved",
+      "raw_evidence_local_only": true
+    },
+    "frontend_build": "passed",
+    "version_sync": "passed",
+    "source_restore": "passed"
+  },
+  "database_schema_version": 17,
+  "schema_migrations_added": false,
+  "financial_rule_version": "pump-settlement-v4-linked-pumps",
+  "analytics_rules_version": "v2-rules-12-linked-pumps",
+  "report_comparison_rule": "report-comparison-gaps-v2",
+  "customer_payment_rule": "customer-payment-deduction-v1",
+  "price_tier_rule_version": "daily-fixed-prices-interval-mean-v1",
+  "return_rule_version": "returns-at-original-price-v1",
+  "data_format_note": "Adds optional report JSON payment_recharge_refund; no SQL change. A report deduction does not create a confirmed actual refund event. Missing field preserves legacy display; explicit blank/zero and undo-to-absence remain distinct. Older program writes may discard the new field; unverified.",
+  "dependencies": [
+    {
+      "path": "requirements.txt",
+      "sha256": "02cda5ee4f7359ee3597130a86537a0b0867dd38c05f41222314c81150d9d2f6"
+    },
+    {
+      "path": "package.json",
+      "sha256": "e267321b081d91f8f569e2b3530c7bde27fd11abd8de20fb04fced28d2f115d3"
+    },
+    {
+      "path": "package-lock.json",
+      "sha256": "8a60a5b7cbbd77bb229a46b1b41abe7b6b4c85bb34a6cf3cab6901a74640ac40"
+    }
+  ],
+  "build_ids": {
+    "x64": null
+  },
+  "installer": null,
+  "zip": null,
+  "win7_updated": false,
+  "real_installation_modified": false,
+  "customer_data_modified": false,
+  "cloud": {
+    "repository": "https://github.com/Traveler-Roy/petrol-station",
+    "code_commit": "ead698ceadc6d6ed1a03ec2737d145379f545ba3",
+    "tag": "v3.1.0-beta.19",
+    "code_push_verified": true,
+    "source_original_commit": "9a3bcff4932bbb8b6671c0fa48b46bfc0b2f1330",
+    "customer_data_uploaded": false
+  },
+  "pending": [
+    "Customer confirmation of quick-detail average-price grouping and highest-price residual allocation; input workbook terminal source cannot uniquely identify actual cash/Fuyou receipt allocation",
+    "Win11 beta.19 binary build, packaged runtime verification, delivery and customer acceptance not performed",
+    "Full regression, physical printing and downgrade exercise not performed; usable baseline pending",
+    "Existing auxiliary-sheet/cache assertion differences and old-program reference-role compatibility limitations retained"
+  ],
+  "usable_baseline": "待定",
+  "rollback": {
+    "exercised": false,
+    "approved_usable_target": null,
+    "compatibility": "SQL unchanged but new optional report JSON can be dropped by older writes; actual downgrade/read-write compatibility not verified."
+  }
+}

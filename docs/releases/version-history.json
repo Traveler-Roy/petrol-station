@@ -4416,6 +4416,14 @@
       "cloud_code_commit": "82e7db48ef8a3758fab7a08334be748503c2790a",
       "record": "docs/releases/report-comparison-beta18-source-20261107.json",
       "subsequent_candidate_record": "docs/releases/report-comparison-beta18-20261107.json"
+    },
+    {
+      "version": "3.1.0-beta.19",
+      "status": "refund source stage only; customer quick grouping confirmation and packaging pending",
+      "source_snapshot_commit": "9a3bcff4932bbb8b6671c0fa48b46bfc0b2f1330",
+      "source_tag": "v3.1.0-beta.19",
+      "cloud_code_commit": "ead698ceadc6d6ed1a03ec2737d145379f545ba3",
+      "record": "docs/releases/customer-refund-beta19-source-20261107.json"
     }
   ],
   "internal_build_checkpoints_sales_display": {
