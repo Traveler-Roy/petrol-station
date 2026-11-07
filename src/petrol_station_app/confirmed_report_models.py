@@ -192,7 +192,7 @@ def build_confirmed_sales_model(workbook, shift_input):
         status = 'reference' if view.get('preview_reference') else 'confirmed'
         rows.append([cell(oil), cell(volume, format='volume', status=status, source=facts.get('volume_source') or ('未确认表内试算' if view.get('preview_reference') else '确认泵码毛走字－确认回罐')),
                      cell(tons(volume, density.get(oil)), format='tons', status=status, source='确认净量×当日有效密度'),
-                     cell(previous, format='volume', source='前一自然业务日已保存报表销量；缺泵码时按订单参考，不代替财务确认'),
+                     cell(previous, format='volume', source='前一自然业务日；优先已保存报表，无新版保存记录时取有效原始资料参考，不代替财务确认'),
                      cell(difference(volume, previous), format='volume', allow_negative=True),
                      cell(counts.get(oil), format='count', source='原消费订单计数，不分摊泵码'),
                      cell(cumulative, format='tons', source='截至前日累计吨数＋今日销量×当日密度÷1000；缺少累计基数时留空'), cell('已确认泵码净量')])

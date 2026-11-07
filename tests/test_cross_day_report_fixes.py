@@ -134,7 +134,7 @@ def test_saved_unconfirmed_previous_day_is_available_without_confirmation_write(
     assert history['previous_by_oil']=={'92#':'10'}
     after=service.view(station,'2026-09-29')
     assert after['revision']==saved['revision'] and after['data']['confirmed'] is False
-    assert confirmed_sales_history(station,'2026-10-01')['previous_by_oil']=={}
+    assert confirmed_sales_history(station,'2026-10-02')['previous_by_oil']=={}
 
 @pytest.mark.parametrize('manual,expected',[(False,'9'),(True,None)])
 def test_previous_quick_uses_owned_sales_aggregates_duplicate_prices_and_respects_manual_blank(station,manual,expected):
@@ -160,9 +160,11 @@ def test_changed_prices_have_zero_for_absent_known_tier_but_keep_main_previous_t
     assert descriptors(result,'sales','快报明细')['E3']['value']=='0'
     assert Decimal(descriptors(result,'sales','销售快报')['D3']['value'])==10
 
-def test_imported_unsaved_previous_day_is_not_silently_adopted(station):
-    assert confirmed_sales_history(station,DAY)['previous_by_oil']=={}
+def test_imported_unsaved_previous_day_is_a_readonly_quantity_reference(station):
+    assert Decimal(confirmed_sales_history(station,DAY)['previous_by_oil']['92#'])==10
     assert confirmed_sales_history(station,DAY)['previous_price_tiers']==[]
+    view = FinancialFactService().view(station,'2026-09-29')
+    assert view['data'] is None and view['revision'] == 0
 
 
 def test_saved_report_with_incomplete_meters_keeps_its_labelled_order_reference(station):

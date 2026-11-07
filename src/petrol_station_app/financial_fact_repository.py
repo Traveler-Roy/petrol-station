@@ -224,6 +224,17 @@ class FinancialFactRepository:
                  OR EXISTS(SELECT 1 FROM financial_day_facts f WHERE f.business_day_id=d.id))
             ORDER BY d.business_date''', (station, cutoff))]
 
+    def report_history_days(self, station, cutoff):
+        """Include legacy/import-only report sources without widening analytics."""
+        return [row[0] for row in self.connection.execute('''SELECT d.business_date
+            FROM business_days d WHERE d.station_name=? AND d.business_date<=?
+            AND (EXISTS(SELECT 1 FROM order_records r WHERE r.business_day_id=d.id)
+                 OR EXISTS(SELECT 1 FROM financial_day_facts f WHERE f.business_day_id=d.id)
+                 OR EXISTS(SELECT 1 FROM shift_report_imports s WHERE s.business_day_id=d.id)
+                 OR EXISTS(SELECT 1 FROM manual_supplements m WHERE m.business_day_id=d.id
+                           AND m.category IN ('classified_sales','price_detail')))
+            ORDER BY d.business_date''', (station, cutoff))]
+
     def refunds(self, day_id):
         rows = self.connection.execute('''SELECT e.*, o.order_type AS original_order_type,
             o.payload_json AS original_order_payload
