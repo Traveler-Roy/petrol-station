@@ -1,0 +1,86 @@
+{
+  "version": "3.1.0-beta.17",
+  "source_snapshot_commit": "614890d8cf5b3fea0e81ff663d81d127ecdba3ee",
+  "source_tag": "v3.1.0-beta.17",
+  "source_bundle": "/home/roy/petrol-station-clean/deliverable/source-beta17-20261107-614890d8/source-614890d8cf5b.bundle",
+  "source_bundle_sha256": "7949d16bfe5123676af3eae1c5eb40474afe9d5cebe9795ee71745f9d32ddecf",
+  "source_manifest_sha256": "a96f53ee9b055753b8f903935e6ea0d598f1410bff526fbf2e99880c94403d07",
+  "archive": "/home/roy/petrol-station-clean/deliverable/source-beta17-20261107-614890d8",
+  "source_restore_verified": true,
+  "windows_file_version": "3.1.0.17",
+  "recorded_at": "2026-11-07T05:29:55.898857+00:00",
+  "status": "source stage completed and archived; not packaged, delivered or installed",
+  "previous_candidate": "3.1.0-beta.16",
+  "source_origin": "/home/roy/petrol-station-clean",
+  "source_origin_head": "2d983e67f3aa44ac5f5bd96763a49c63b6c29b78",
+  "changes": [
+    "Read effective import-only previous natural-day report references without requiring newer financial-document save records",
+    "Prefer saved quantities and independent sales; preserve explicit zero, blanks, empty lists, source revision conflicts and station/date boundaries",
+    "Include shift-only and legacy-supplement days in report comparisons without widening financial analytics; do not guess missing returns or bridge saved cumulative gaps",
+    "Use the same preview and workbook reference quantities; retain original records and confirmation states"
+  ],
+  "verification": {
+    "backend": {
+      "passed": 86,
+      "new_reference_cases": 16,
+      "evidence": "validation/final-backend.xml"
+    },
+    "private_customer_copy_replay": {
+      "status": "passed",
+      "checks": "Affected next-day main report previous values and total match preview and new Excel; no financial save records created; original snapshot unchanged",
+      "raw_evidence_local_only": true
+    },
+    "version_sync": "passed",
+    "source_restore": "passed",
+    "frontend": "unchanged from beta.16; no separate browser regression claimed"
+  },
+  "database_schema_version": 17,
+  "schema_migrations_added": false,
+  "financial_rule_version": "pump-settlement-v4-linked-pumps",
+  "analytics_rules_version": "v2-rules-12-linked-pumps",
+  "report_comparison_rule": "previous-day-import-reference-v1",
+  "price_tier_rule_version": "daily-fixed-prices-interval-mean-v1",
+  "return_rule_version": "returns-at-original-price-v1",
+  "data_format_note": "No new stored fields or SQL changes; imported history is a detached comparison reference, not a financial confirmation or cumulative anchor",
+  "dependencies": [
+    {
+      "path": "requirements.txt",
+      "sha256": "02cda5ee4f7359ee3597130a86537a0b0867dd38c05f41222314c81150d9d2f6"
+    },
+    {
+      "path": "package.json",
+      "sha256": "e267321b081d91f8f569e2b3530c7bde27fd11abd8de20fb04fced28d2f115d3"
+    },
+    {
+      "path": "package-lock.json",
+      "sha256": "8a60a5b7cbbd77bb229a46b1b41abe7b6b4c85bb34a6cf3cab6901a74640ac40"
+    }
+  ],
+  "build_ids": {
+    "x64": null
+  },
+  "installer": null,
+  "zip": null,
+  "win7_updated": false,
+  "real_installation_modified": false,
+  "customer_data_modified": false,
+  "cloud": {
+    "repository": "https://github.com/Traveler-Roy/petrol-station",
+    "code_commit": "ec8271f34f3b205a0c1359a8ed9f583c7ca7aaba",
+    "tag": "v3.1.0-beta.17",
+    "code_push_verified": true,
+    "source_original_commit": "614890d8cf5b3fea0e81ff663d81d127ecdba3ee",
+    "customer_data_uploaded": false
+  },
+  "pending": [
+    "Win11 beta.17 binary build, packaged runtime verification, delivery and customer acceptance not performed",
+    "Full regression, separate browser regression, physical printing and downgrade exercise not performed; usable baseline pending",
+    "Existing beta.16 pending items retained; old auxiliary-sheet/cache assertion behavior not reclassified as passed"
+  ],
+  "usable_baseline": "待定",
+  "rollback": {
+    "exercised": false,
+    "approved_usable_target": null,
+    "compatibility": "No new data format; beta.16 history/reference-role compatibility limitations remain. Older program writes and actual downgrade are not verified."
+  }
+}
