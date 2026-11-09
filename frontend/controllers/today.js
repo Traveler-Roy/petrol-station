@@ -173,11 +173,12 @@ export function workflowSourceFilename(payload, kind) {
 }
 
 export function buildTodayWorkflowTask(step, payload, state) {
-  if (step === 3 && !dateReadOnly(payload?.mutation_permissions)) return {
+  if (step === 3) return {
     title: '整理销售明细',
     description: '按原始订单筛选、合并和填写采用价位；保存整理后，分别写入销售快报与交接班价档。',
-    dailyPrices: true, businessDate: payload?.business_date,
-    actions: (payload?.supplements?.sales_workbench || payload?.supplements?.daily_prices) ? [todayWorkflowAction('workflow-continue-next-step', '继续回罐核对')] : [],
+    businessDate: payload?.business_date,
+    status: payload?.supplements?.sales_workbench ? '已保存整理结果，可进入继续调整。' : '尚未整理。先查看参考分组，再按需要调整。',
+    actions: [todayWorkflowAction('workflow-open-sales-workbench','进入销售明细整理')],
   };
   if (step === 4 && !dateReadOnly(payload?.mutation_permissions)) return {
     title: '回罐核对与补录',

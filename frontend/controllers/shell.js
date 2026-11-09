@@ -472,6 +472,7 @@ export function bindEvents() {
   registerAction("#workflow-continue-next-step", async (event) => {
     if (event.currentTarget) await advanceWorkflowView(event.currentTarget);
   });
+  registerAction("#workflow-open-sales-workbench", () => PetrolAppBridge.openSalesWorkbench());
   registerAction("#workflow-open-report-preview", async (event) => {
     if (event.currentTarget) showView("report-preview");
   });

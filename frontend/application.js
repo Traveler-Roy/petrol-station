@@ -1,3 +1,4 @@
+import { workbenchRoute } from './sales-workbench-route.js';
 import { historyProtection, monitorProtection } from './history-protection.js';
 import { nextTick, watch } from "vue";
 import { navigation, installNavigation, requestedView } from "./navigation.js";
@@ -25,6 +26,16 @@ Object.assign(PetrolAppBridge, {
   askUnsaved: askUnsavedPreview,
   selectBusinessDate: selectPreviewBusinessDate,
   showView,
+  openSalesWorkbench: async ({target='sales',fromReport=false}={}) => {
+    const previous={...workbenchRoute};
+    Object.assign(workbenchRoute,{target,returnView:navigation.view==='report-preview'?'report-preview':'today',returnStep:fromReport?5:4});
+    if(await showView('sales-workbench')===false)Object.assign(workbenchRoute,previous);
+  },
+  returnFromSalesWorkbench: async () => {
+    const {returnView,returnStep}=workbenchRoute;
+    if(await showView(returnView)===false)return;
+    if(returnView==='today'){todayState.viewedWorkflowStep=returnStep;renderTodayWorkspace(todayState.latestBusinessDayPayload);}
+  },
   openTodayPriceDetail: async () => {
     var currentView = navigation.view;
     if (currentView !== "today" && (await showView("today")) === false) return false;

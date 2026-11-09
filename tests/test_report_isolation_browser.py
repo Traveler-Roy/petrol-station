@@ -31,7 +31,7 @@ def workbench(station,tmp_path,request):
 import {{PreviewWorkbench}} from {json.dumps(str(root/'frontend/report-preview.js'))};
 import {{PetrolAppBridge}} from {json.dumps(str(root/'frontend/app-context.js'))};
 window.switchChoice='cancel';
-Object.assign(PetrolAppBridge,{{getStationName:()=>{json.dumps(station)},getBusinessDate:()=> '2026-09-30',registerDraftGuard:()=>()=>{{}},askUnsaved:async()=>window.switchChoice}});
+Object.assign(PetrolAppBridge,{{getStationName:()=>{json.dumps(station)},getBusinessDate:()=> '2026-09-30',registerDraftGuard:()=>()=>{{}},openSalesWorkbench:opts=>{{window.workbenchNavigation=opts;}},askUnsaved:async()=>window.switchChoice}});
 window.workbench=createApp(PreviewWorkbench,{{todayMode:{json.dumps(today_mode)}}}).mount('#report-preview-app');window.workbench.loadPreview('2026-09-30');''')
     if workbench_only:
         entry.write_text(f'''import {{createApp}} from 'vue';
@@ -130,20 +130,9 @@ def test_sales_add_edit_delete_save_reopen_keeps_handover(workbench):
     assert len(last['sales_price_rows'])==1 and last['pumps']==original['pumps'] and last['price_tiers']==original['price_tiers']
     page.get_by_role('button',name='快报明细',exact=True).click()
     page.get_by_role('button',name='销售明细整理',exact=True).click()
-    module=page.get_by_role('region',name='销售明细整理')
-    module.get_by_role('button',name='选中全部筛选结果',exact=True).click()
-    module.get_by_label('采用价位',exact=True).fill('10')
-    module.get_by_role('button',name='合并／移入目标档',exact=True).click()
-    module.get_by_role('button',name='保存整理',exact=True).click()
-    expect(module.get_by_text('整理已保存，报表尚未改变。',exact=True)).to_be_visible()
-    page.evaluate('window.savedConfirm=window.confirm;window.confirm=()=>false')
-    module.get_by_role('button',name='查看替换摘要并写入草稿',exact=True).click()
+    assert page.get_by_role('region',name='销售明细整理',exact=True).count()==0
+    assert page.evaluate('window.workbenchNavigation') == {'target':'sales','fromReport':True}
     assert service.view(station,'2026-09-30')['data']['sales_price_rows'][0]['unit_price']=='8.38'
-    page.evaluate('window.confirm=()=>true')
-    module.get_by_role('button',name='查看替换摘要并写入草稿',exact=True).click();ready(page);save(page)
-    assert service.view(station,'2026-09-30')['data']['sales_price_rows'][0]['unit_price']=='10'
-    assert service.view(station,'2026-09-30')['data']['pumps']==original['pumps']
-    page.evaluate('window.confirm=window.savedConfirm')
     page.screenshot(path=str(tmp/'sales-isolated.png'),full_page=True)
 
 

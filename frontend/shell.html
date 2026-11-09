@@ -8,7 +8,7 @@
         <input id="smart-import-order-files" @change="runAction($event)" class="hidden-file-input" type="file" accept=".xlsx,.xls" multiple />
         <input id="smart-import-shift-files" @change="runAction($event)" class="hidden-file-input" type="file" accept=".xlsx,.xls" multiple />
 
-        <TodayView />
+        <SalesWorkbenchView v-if="navigation.view === 'sales-workbench'" /><TodayView />
 
         <ReportPreviewView />
 

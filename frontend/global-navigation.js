@@ -35,6 +35,7 @@ const handlers = {
 
 const NAV_LINKS = [
   { view: "today", label: "今日工作", icon: "clipboard", status: true },
+  { view: "sales-workbench", label: "销售明细整理", glyph: "≡", hint: "分组与调整" },
   { view: "report-preview", label: "报表预览", glyph: "▦", hint: "补录与出报" },
   { view: "analytics", label: "经营数据看板", icon: "chart" },
   { view: "customer-analysis", label: "客户运营", icon: "person" },

@@ -2,12 +2,11 @@ import { uiActionMixin } from "./ui-actions.js";
 
 import { reactive } from "vue";
 import { todayState } from './today-state.js';
-import { SalesWorkbench } from './sales-workbench.js';
 import { DailyReturnsEditor } from './daily-returns-editor.js';
 export const panelState = reactive({ model: { title: "", description: "", actions: [] } });
 
 export const WorkflowTask = {
-  components: { SalesWorkbench, DailyReturnsEditor },
+  components: { DailyReturnsEditor },
   data: () => panelState,
   mixins: [uiActionMixin],
   computed: { today() { return todayState; } },
@@ -15,7 +14,6 @@ export const WorkflowTask = {
   template: `
     <div class="workflow-task-copy"><h2>{{ model.title }}</h2><p>{{ model.description }}</p></div>
     <p v-if="model.status" class="workflow-task-status" role="status">{{ model.status }}</p>
-    <SalesWorkbench v-if="model.dailyPrices" :business-date="model.businessDate" />
     <DailyReturnsEditor v-if="model.dailyReturns" :business-date="model.businessDate" />
     <dl v-if="model.recap && model.recap.length"><template v-for="row in model.recap" :key="row.label"><dt>{{ row.label }}</dt><dd>{{ row.value }}</dd></template></dl>
     <div v-if="model.confirmationFields" class="workflow-confirmation-fields">
