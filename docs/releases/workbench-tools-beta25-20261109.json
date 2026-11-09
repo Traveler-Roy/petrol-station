@@ -1,0 +1,81 @@
+{
+  "version": "3.1.0-beta.25",
+  "created_at": "2026-11-09T09:33:26.167956+00:00",
+  "previous_version": "3.1.0-beta.24",
+  "status": "Win11 candidate packaged and isolated verification passed; customer acceptance pending",
+  "source_snapshot_commit": "294c380cb7580b01edf3d8c52e1e808b204997f1",
+  "source_tag": "v3.1.0-beta.25",
+  "source_bundle": "/home/roy/petrol-station-clean/deliverable/r31-beta25-20261109-294c380c/workbench-tools-beta25.bundle",
+  "source_bundle_sha256": "07d75f07059fc62a27ea9ddad57e4b356c7493b25b10b44992cb9b31f0e77663",
+  "source_restore_verified": true,
+  "archive": "/home/roy/petrol-station-clean/deliverable/r31-beta25-20261109-294c380c",
+  "build_ids": {
+    "x64": "win-x64-20261109-294c380"
+  },
+  "installer_sha256": {
+    "x64": "a8f3486fad566d4e082b3ae94119a8c0fc3e11d33438f84af76136d928bb346d"
+  },
+  "platforms": [
+    "Win11 x64"
+  ],
+  "win7_updated": false,
+  "database_schema_version": 17,
+  "financial_rule_version": "pump-settlement-v4-linked-pumps",
+  "analytics_rules_version": "v2-rules-12-linked-pumps",
+  "workbench_rule": "sales-workbench-v1",
+  "schema_migrations_added": false,
+  "data_format_note": "UI and navigation redesign only; beta.23 backend rules unchanged.",
+  "changes": [
+    "Independent sales preparation page with sidebar, today and report entry/return",
+    "Table-first editing with reversible live preview in side tools",
+    "Advanced order operations collapsed; report save/undo remains independent"
+  ],
+  "verification": {
+    "source": "1 full-app browser check passed before source freeze",
+    "native": "517 original orders imported; 19 source-price reference groups; independent report adoption/save/undo/redo; standalone page, sidebar and return navigation; restart persistence; wide/narrow screenshots;6 exported workbooks",
+    "identity": "135 x64 PE binaries, API/UI/embedded version, installer numeric version, BUILD_ID, source static payload and ZIP verified"
+  },
+  "pending": [
+    "Customer acceptance, physical printing and unrelated full regression",
+    "Customer grouping choices: automatic exact match to finished reports not claimed",
+    "Actual installed-program downgrade not exercised; usable baseline pending"
+  ],
+  "rollback": {
+    "target_candidate": "3.1.0-beta.24",
+    "program_data_exercised": false,
+    "compatibility": "Backend and schema unchanged, but actual downgrade not exercised. Back up current data and verify an isolated copy before rollback.",
+    "approved_usable_target": null
+  },
+  "usable_baseline": "待定",
+  "real_installation_modified": false,
+  "customer_data_modified": false,
+  "cloud": {
+    "original_source_commit": "294c380cb7580b01edf3d8c52e1e808b204997f1",
+    "cloud_code_commit": "71284fe44392ee18eb9974e543e5f892e1f9d9de",
+    "tag": "v3.1.0-beta.25",
+    "source_refs_previously_verified": true
+  },
+  "desktop_delivered": true,
+  "desktop_delivery": {
+    "version": "3.1.0-beta.25",
+    "platform": "Win11 x64",
+    "files": [
+      {
+        "path": "C:\\Users\\Roy\\Desktop\\ps-win7\\PetrolStationApp-Setup-3.1.0-beta.25.exe",
+        "bytes": 32071139,
+        "sha256": "a8f3486fad566d4e082b3ae94119a8c0fc3e11d33438f84af76136d928bb346d"
+      },
+      {
+        "path": "C:\\Users\\Roy\\Desktop\\ps-win7\\Win11使用教程-3.1.0-beta.25.md",
+        "bytes": 529,
+        "sha256": "70824d83381129578e82ee9800e75c2297d18c7cf79e0658eb7eb901747085c1"
+      },
+      {
+        "path": "C:\\Users\\Roy\\Desktop\\ps-win7\\Win11测试清单-3.1.0-beta.25.md",
+        "bytes": 529,
+        "sha256": "70824d83381129578e82ee9800e75c2297d18c7cf79e0658eb7eb901747085c1"
+      }
+    ],
+    "real_installation_modified": false
+  }
+}

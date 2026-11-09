@@ -1913,5 +1913,20 @@
     },
     "customer_data_uploaded": false,
     "installer_uploaded": false
+  },
+  "workbench_tools_beta25_package": {
+    "original_source_commit": "294c380cb7580b01edf3d8c52e1e808b204997f1",
+    "cloud_code_commit": "71284fe44392ee18eb9974e543e5f892e1f9d9de",
+    "tag": "v3.1.0-beta.25",
+    "source_refs_previously_verified": true,
+    "record": "docs/releases/workbench-tools-beta25-20261109.json",
+    "build_ids": {
+      "x64": "win-x64-20261109-294c380"
+    },
+    "installer_sha256": {
+      "x64": "a8f3486fad566d4e082b3ae94119a8c0fc3e11d33438f84af76136d928bb346d"
+    },
+    "customer_data_uploaded": false,
+    "installer_uploaded": false
   }
 }
