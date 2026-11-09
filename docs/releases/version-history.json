@@ -4674,5 +4674,119 @@
         }
       ]
     }
+  },
+  "internal_sales_workbench_beta21": {
+    "version": "3.1.0-beta.21",
+    "status": "internal only; not delivered; superseded by beta.22",
+    "source_commit": "0786a70a3bf415f6e80be527cef5f846ec6b4f7e",
+    "tag": "v3.1.0-beta.21",
+    "failure": "Saving workbench in full today view resets step and loses open-session undo; native verification caught this",
+    "archive": "/home/roy/petrol-station-clean/deliverable/internal-beta21-20261109-0786a70a",
+    "files": [
+      {
+        "path": "PetrolStationApp.zip",
+        "sha256": "6aeae291081173e81d38753846dfc494f1d843908646bd9cba3457f45cdde06b",
+        "bytes": 41437771
+      },
+      {
+        "path": "environment-x64.json",
+        "sha256": "a0f3777dcce69f3dc5f93eb4458ff01058052abc44bb05cb509db56be8dea362",
+        "bytes": 1459
+      },
+      {
+        "path": "sales-workbench-beta21.bundle",
+        "sha256": "28e40fc56772e1e79956c5a304d937238e66b8c1a03ada011922532f2c1fd7ee",
+        "bytes": 3288542
+      },
+      {
+        "path": "source.json",
+        "sha256": "1c14b04483c437117c0b16c503ae9b9588c50c9876592095cc75f3fb779f9bc9",
+        "bytes": 326
+      },
+      {
+        "path": "PetrolStationApp-Setup-3.1.0-beta.21.exe",
+        "sha256": "d31b3af66e1694c4a3767e44c40414c535d2a5d82c8abea16cd54e61cbef9a9e",
+        "bytes": 32068534
+      },
+      {
+        "path": "requirements-x64-resolved.txt",
+        "sha256": "108277730cc7fa3d3e1e238bbbf097a7e2a16392525bb8697db09c97dc7704d9",
+        "bytes": 783
+      }
+    ]
+  },
+  "sales_workbench_beta22": {
+    "version": "3.1.0-beta.22",
+    "created_at": "2026-11-09T07:55:11.251566+00:00",
+    "previous_version": "3.1.0-beta.20",
+    "status": "candidate archived; customer acceptance pending",
+    "source_snapshot_commit": "3fe4704c4c5b60af02da787601eceaa5f738171f",
+    "source_tag": "v3.1.0-beta.22",
+    "source_bundle": "/home/roy/petrol-station-clean/deliverable/r31-beta22-20261109-3fe4704c/source-3fe4704c4c5b.bundle",
+    "source_bundle_sha256": "61bf16e8e44cc9c8c5bf15a1721c000fad92c632c986d6cece2f035350453a6d",
+    "source_restore_verified": true,
+    "archive": "/home/roy/petrol-station-clean/deliverable/r31-beta22-20261109-3fe4704c",
+    "manifest": "/home/roy/petrol-station-clean/deliverable/r31-beta22-20261109-3fe4704c/manifest.json",
+    "build_ids": {
+      "x64": "win-x64-20261109-3fe4704"
+    },
+    "installer_sha256": {
+      "x64": "164093fb4c3ab88ba0313314c7995fbfc1a5b01950cf60eb0ce8ecfcdb297173"
+    },
+    "platforms": [
+      "Win11 x64"
+    ],
+    "win7_updated": false,
+    "database_schema_version": 17,
+    "financial_rule_version": "pump-settlement-v4-linked-pumps",
+    "analytics_rules_version": "v2-rules-12-linked-pumps",
+    "workbench_rule": "sales-workbench-v1",
+    "schema_migrations_added": false,
+    "data_format_note": "New manual supplement and report origin metadata; original return prices independently retained. Lifecycle trigger excludes draft-only saves from report invalidation. Old canonical write loses origin fields; schema equality does not ensure compatibility.",
+    "changes": [
+      "Read-only source orders, explicit grouping/move/exclusion/manual adjustments and two price means",
+      "Independent revisioned workbench and explicit report-scoped adoption; saved undo/redo preserved",
+      "Remove customer-finished-report adoption entry/API; retain old stored facts",
+      "Return original price independent of optional discount trial",
+      "Keep today workbench component mounted across save refresh so undo/redo remains available"
+    ],
+    "verification": {
+      "source": "118 unique related backend/browser checks passed; see local test-summary.json",
+      "private_replay": "1619 original effective orders over June25/Nov4/Nov5; independent sales/handover adoption and9 exports verified; customer differences retained",
+      "native": "Win11 x64 packaged program fresh original-order import, grouping without discount config, independent report adoption/save/undo/redo, restart persistence and6 exports verified",
+      "identity": "API/UI version, embedded JSON, installer numeric version, build ID, static assets, ZIP and restored source verified"
+    },
+    "pending": [
+      "Customer acceptance and physical printing",
+      "Customer grouping choices and unexplained reference differences; no automatic exact-match claim",
+      "Cash/Fuyou recharge allocation still requires evidence or manual entry",
+      "Full unrelated regression and actual installed-program downgrade not performed"
+    ],
+    "rollback": {
+      "old_source": "eb042ae08a375c65ea570351c116449cc1a92d52",
+      "new_source": "0786a70a3bf415f6e80be527cef5f846ec6b4f7e",
+      "isolated_copy_read": "passed",
+      "old_write_canonicalization_loses_fields": [
+        "sales_workbench_origin",
+        "handover_workbench_origin"
+      ],
+      "direct_downgrade_safe": false,
+      "actual_program_rollback_exercised": false,
+      "real_data_modified": false,
+      "conclusion": "Code restore verified separately; old write path drops origin metadata. Do not attach old program to live new data. Preserve current data and require an explicitly chosen compatible restore/translation.",
+      "beta22_same_backend_semantics_verified": true,
+      "beta22_source_commit": "3fe4704c4c5b60af02da787601eceaa5f738171f",
+      "approved_usable_target": null
+    },
+    "usable_baseline": "待定",
+    "real_installation_modified": false,
+    "customer_data_modified": false,
+    "desktop_delivered": false,
+    "cloud": {
+      "original_source_commit": "3fe4704c4c5b60af02da787601eceaa5f738171f",
+      "cloud_code_commit": "ac19343899178b9e1526f2e86be765349da69793",
+      "tag": "v3.1.0-beta.22",
+      "pushed": false
+    }
   }
 }

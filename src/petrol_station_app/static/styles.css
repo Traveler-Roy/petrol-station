@@ -7743,7 +7743,7 @@ button.customer-lookup-result:hover:not([disabled]) { border-color: #285f45; box
 @media print{.sheet-net-align{display:none!important}}
 
 /* Order-backed sales preparation: stable scroll areas, no page-wide editor reload. */
-.sales-workbench{padding:20px;border:1px solid #cadbd5;background:#fff;border-radius:12px;overflow-anchor:none;margin-block:18px}
+.sales-workbench{grid-column:1 / -1;min-width:0;padding:20px;border:1px solid #cadbd5;background:#fff;border-radius:12px;overflow-anchor:none;margin-block:18px}
 .sales-workbench-toolbar,.sales-workbench-filters,.sales-workbench-tools{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-block:12px}
 .sales-workbench-toolbar strong{margin-right:auto;font-size:22px}.sales-workbench label{display:flex;flex-direction:column;gap:5px;font-size:16px}
 .sales-workbench input,.sales-workbench select{min-height:40px;max-width:210px;padding:7px;border:1px solid #b9cbc4;border-radius:5px}
