@@ -5190,5 +5190,86 @@
       "nov05_tiers": 33,
       "nov05_liters": "13743.34"
     }
+  },
+  "transaction_price_beta27_package": {
+    "version": "3.1.0-beta.27",
+    "created_at": "2026-11-09T11:03:34.357194+00:00",
+    "previous_version": "3.1.0-beta.26",
+    "status": "Win11 candidate packaged and isolated verification passed; customer acceptance pending",
+    "source_snapshot_commit": "08734515165960e67cb29c7c3d9f037afb04142b",
+    "source_tag": "v3.1.0-beta.27",
+    "source_bundle": "/home/roy/petrol-station-clean/deliverable/r31-beta27-20261109-08734515/transaction-price-beta27.bundle",
+    "source_bundle_sha256": "721d6b68b937fa764f51636321c08cdca104b930f04d95e716ca7fb4eed238b2",
+    "source_restore_verified": true,
+    "archive": "/home/roy/petrol-station-clean/deliverable/r31-beta27-20261109-08734515",
+    "build_ids": {
+      "x64": "win-x64-20261109-0873451"
+    },
+    "installer_sha256": {
+      "x64": "e2cfb3baac4e07e1ffe1b80b0e5bf4643bbc20a59c47f1e67be019c88c434eba"
+    },
+    "platforms": [
+      "Win11 x64"
+    ],
+    "win7_updated": false,
+    "database_schema_version": 17,
+    "financial_rule_version": "pump-settlement-v4-linked-pumps",
+    "analytics_rules_version": "v2-rules-12-linked-pumps",
+    "order_grouping_rule": "rounded-transaction-price-v1",
+    "schema_migrations_added": false,
+    "data_format_note": "No schema migration; new reference tiers use rounded per-order actual transaction prices. Saved manual facts preserved.",
+    "changes": [
+      "Group by oil and per-order paid/liters rounded HALF_UP to two decimals; retain original quantity and receipts",
+      "Retire preparation page, navigation and API",
+      "Preserve saved manual facts and legacy classified history"
+    ],
+    "verification": {
+      "source": "24 related tests passed; June25 and Nov05 raw data checks passed",
+      "native": "517 original orders imported;54 transaction-price tiers;16115.68 L;retired UI and API absent;scoped sales save and restoration preserve handover;restart persistence;6 exported workbooks",
+      "identity": "135 x64 PE binaries, API/UI/embedded version, installer numeric version, BUILD_ID, source static payload and ZIP verified"
+    },
+    "pending": [
+      "Customer acceptance, physical printing and unrelated full regression",
+      "Transaction-price grouping may differ from customer manually classified finished reports",
+      "Actual installed-program downgrade not exercised; usable baseline pending"
+    ],
+    "rollback": {
+      "target_candidate": "3.1.0-beta.26",
+      "program_data_exercised": false,
+      "compatibility": "Schema unchanged; reference grouping changed; actual downgrade not exercised. Back up current data and verify an isolated copy before rollback.",
+      "approved_usable_target": null
+    },
+    "usable_baseline": "待定",
+    "real_installation_modified": false,
+    "customer_data_modified": false,
+    "cloud": {
+      "original_source_commit": "08734515165960e67cb29c7c3d9f037afb04142b",
+      "cloud_code_commit": "4a41663637c1c999fdd2a0e4f3c2d53f0a035eed",
+      "tag": "v3.1.0-beta.27",
+      "source_refs_previously_verified": true
+    },
+    "desktop_delivered": true,
+    "desktop_delivery": {
+      "version": "3.1.0-beta.27",
+      "platform": "Win11 x64",
+      "files": [
+        {
+          "path": "C:\\Users\\Roy\\Desktop\\ps-win7\\PetrolStationApp-Setup-3.1.0-beta.27.exe",
+          "bytes": 32050849,
+          "sha256": "e2cfb3baac4e07e1ffe1b80b0e5bf4643bbc20a59c47f1e67be019c88c434eba"
+        },
+        {
+          "path": "C:\\Users\\Roy\\Desktop\\ps-win7\\Win11使用教程-3.1.0-beta.27.md",
+          "bytes": 542,
+          "sha256": "b1a4b2504d0a3829f3078f2eabe2e25d50868dbc95ac41da23776b28ab93ab33"
+        },
+        {
+          "path": "C:\\Users\\Roy\\Desktop\\ps-win7\\Win11测试清单-3.1.0-beta.27.md",
+          "bytes": 542,
+          "sha256": "b1a4b2504d0a3829f3078f2eabe2e25d50868dbc95ac41da23776b28ab93ab33"
+        }
+      ],
+      "real_installation_modified": false
+    }
   }
 }
