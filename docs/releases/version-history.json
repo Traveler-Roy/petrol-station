@@ -4524,6 +4524,14 @@
       "cloud_code_commit": "ead698ceadc6d6ed1a03ec2737d145379f545ba3",
       "record": "docs/releases/customer-refund-beta19-source-20261107.json",
       "subsequent_candidate_record": "docs/releases/customer-refund-beta19-20261109.json"
+    },
+    {
+      "version": "3.1.0-beta.20",
+      "status": "explicit customer quick adoption source stage only; original-order grouping and packaging pending",
+      "source_snapshot_commit": "13fcf7e674ebfd15c4d8a4f388f8d273b295f7bb",
+      "source_tag": "v3.1.0-beta.20",
+      "cloud_code_commit": "3157c2d0e6dfe9d5789b9923df9b44589fe88235",
+      "record": "docs/releases/sales-quick-beta20-source-20261109.json"
     }
   ],
   "internal_build_checkpoints_sales_display": {

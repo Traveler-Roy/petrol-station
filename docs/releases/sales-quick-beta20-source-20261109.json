@@ -1,0 +1,97 @@
+{
+  "version": "3.1.0-beta.20",
+  "source_snapshot_commit": "13fcf7e674ebfd15c4d8a4f388f8d273b295f7bb",
+  "source_tag": "v3.1.0-beta.20",
+  "source_bundle": "/home/roy/petrol-station-clean/deliverable/source-beta20-20261109-13fcf7e6/source-13fcf7e674eb.bundle",
+  "source_bundle_sha256": "5d4bc073efb57eac19e3e162b18e25f99ae0725cb0aa54ae9e01bddeba05e29f",
+  "source_manifest_sha256": "c95a463c264c9095d4c5ed7a1fa90680829967dbc16aafe76d868159bf580109",
+  "archive": "/home/roy/petrol-station-clean/deliverable/source-beta20-20261109-13fcf7e6",
+  "source_restore_verified": true,
+  "windows_file_version": "3.1.0.20",
+  "recorded_at": "2026-11-09T04:34:34.501706+00:00",
+  "status": "customer quick adoption source stage complete; raw-order automatic grouping not resolved; not packaged or installed",
+  "previous_candidate": "3.1.0-beta.19",
+  "source_origin": "/home/roy/petrol-station-clean",
+  "source_origin_head": "2d983e67f3aa44ac5f5bd96763a49c63b6c29b78",
+  "changes": [
+    "Read explicitly selected XLS/XLSX customer quick reports with date, duplicate-price, volume-total, density and traffic validation; preview replacement before sales-only save",
+    "Use adopted sales rows and their complete previous snapshot independently of handover tiers; derive cumulative bases only from explicit per-oil customer cumulative facts",
+    "Preserve save/undo/redo including absent source/traffic/base fields; other reports, source orders, meters and actual cash events remain unchanged",
+    "Insert normal previous-only comparisons by price while preserving owned row indices and manual order"
+  ],
+  "verification": {
+    "backend": {
+      "passed_unique": 63,
+      "evidence": [
+        "validation/backend-initial.xml",
+        "validation/backend-parser-final.xml"
+      ]
+    },
+    "browser": {
+      "passed": 12,
+      "evidence": "validation/browser-complete.xml"
+    },
+    "private_customer_copy_replay": {
+      "status": "passed",
+      "numeric_display_checks": 185,
+      "exported_workbooks": 6,
+      "explicit_reference_adoption_not_raw_order_inference": true,
+      "originals_and_snapshot_unchanged": true,
+      "raw_evidence_local_only": true
+    },
+    "frontend_build": "passed",
+    "version_sync": "passed",
+    "source_restore": "passed"
+  },
+  "database_schema_version": 17,
+  "schema_migrations_added": false,
+  "financial_rule_version": "pump-settlement-v4-linked-pumps",
+  "analytics_rules_version": "v2-rules-12-linked-pumps",
+  "report_comparison_rule": "customer-quick-adoption-v1",
+  "customer_payment_rule": "customer-payment-deduction-v1",
+  "price_tier_rule_version": "daily-fixed-prices-interval-mean-v1",
+  "return_rule_version": "returns-at-original-price-v1",
+  "data_format_note": "Adds optional sales_reference report JSON metadata; explicitly adopted sales use independent rows and a complete previous snapshot. No SQL migration. Older program read/write may discard this marker or use different quantity/history semantics; unverified.",
+  "dependencies": [
+    {
+      "path": "requirements.txt",
+      "sha256": "02cda5ee4f7359ee3597130a86537a0b0867dd38c05f41222314c81150d9d2f6"
+    },
+    {
+      "path": "package.json",
+      "sha256": "e267321b081d91f8f569e2b3530c7bde27fd11abd8de20fb04fced28d2f115d3"
+    },
+    {
+      "path": "package-lock.json",
+      "sha256": "8a60a5b7cbbd77bb229a46b1b41abe7b6b4c85bb34a6cf3cab6901a74640ac40"
+    }
+  ],
+  "build_ids": {
+    "x64": null
+  },
+  "installer": null,
+  "zip": null,
+  "win7_updated": false,
+  "real_installation_modified": false,
+  "customer_data_modified": false,
+  "cloud": {
+    "repository": "https://github.com/Traveler-Roy/petrol-station",
+    "code_commit": "3157c2d0e6dfe9d5789b9923df9b44589fe88235",
+    "tag": "v3.1.0-beta.20",
+    "code_push_verified": true,
+    "source_original_commit": "13fcf7e674ebfd15c4d8a4f388f8d273b295f7bb",
+    "customer_data_uploaded": false
+  },
+  "pending": [
+    "Automatic reproduction of customer averaging and highest-price residual policy from only original inputs remains unresolved; cash/Fuyou allocation needs reliable evidence",
+    "Win11 beta.20 build, packaged runtime verification, delivery and customer acceptance not performed",
+    "Full regression, physical printing and downgrade exercise not performed; usable baseline pending",
+    "Existing auxiliary-sheet/cache assertion differences and older reference-role compatibility limitations retained"
+  ],
+  "usable_baseline": "待定",
+  "rollback": {
+    "exercised": false,
+    "approved_usable_target": null,
+    "compatibility": "No SQL migration; new sales JSON semantics may be lost by older writes or displayed differently. Actual old-program read/write and downgrade compatibility unverified."
+  }
+}
