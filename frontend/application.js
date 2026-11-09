@@ -17,7 +17,7 @@ Object.assign(PetrolAppBridge, {
   getBusinessDate: () => shellState.activeBusinessDate,
   // 初始化完成前不从静态 DOM 猜站点；省略请求头后由服务端当前配置安全读取。
   getStationName: () => settingsState.stationSettings?.active_station || "",
-  refreshBusinessDay: (day) => loadDashboardDay(day),
+  refreshBusinessDay: (day, options) => loadDashboardDay(day, undefined, options),
   openNav: openGlobalNav,
   registerDraftGuard,
   requestTodayPriceDetailResolution,

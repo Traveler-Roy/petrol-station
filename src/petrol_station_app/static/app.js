@@ -19786,7 +19786,7 @@ ${codeFrame}` : message);
               this.calculation = value.calculation;
               this.notice = "\u6574\u7406\u5DF2\u4FDD\u5B58\uFF0C\u62A5\u8868\u5C1A\u672A\u6539\u53D8\u3002";
               if (!this.embedded) todayState.viewedWorkflowStep = 3;
-              await ((_b = (_a = PetrolAppBridge).refreshBusinessDay) == null ? void 0 : _b.call(_a, this.businessDate));
+              await ((_b = (_a = PetrolAppBridge).refreshBusinessDay) == null ? void 0 : _b.call(_a, this.businessDate, { preserveWorkflowStep: !this.embedded }));
             });
           },
           prepare() {
@@ -19838,7 +19838,7 @@ ${extra}
               this.rememberTarget();
               this.notice = "\u8BE5\u62A5\u8868\u5DF2\u4FDD\u5B58\uFF1B\u53E6\u4E00\u5F20\u62A5\u8868\u4E0D\u53D8\u3002";
               this.$emit("report-saved");
-              await ((_b = (_a = PetrolAppBridge).refreshBusinessDay) == null ? void 0 : _b.call(_a, this.businessDate));
+              await ((_b = (_a = PetrolAppBridge).refreshBusinessDay) == null ? void 0 : _b.call(_a, this.businessDate, { preserveWorkflowStep: !this.embedded }));
             });
           }
         },
@@ -25220,7 +25220,7 @@ ${extra}
       return false;
     }
   }
-  async function loadDashboardDay(value, dayEpochArg) {
+  async function loadDashboardDay(value, dayEpochArg, options = {}) {
     if (!value) return false;
     if (shellState.activeBusinessDate && value !== shellState.activeBusinessDate && PetrolSupplementEditor && PetrolSupplementEditor.guardNavigation && !await PetrolSupplementEditor.guardNavigation()) {
       updateGlobalNav({ activeBusinessDate: shellState.activeBusinessDate });
@@ -25237,7 +25237,7 @@ ${extra}
       if (stale()) return false;
       throw error;
     }
-    renderDashboardPayload(payload);
+    renderDashboardPayload(payload, options);
     if (stale()) return false;
     const shiftLoaded = await loadShiftForBusinessDay(value, epoch, dayEpoch);
     if (stale()) return false;
@@ -25246,13 +25246,13 @@ ${extra}
     }
     return true;
   }
-  function renderDashboardPayload(payload) {
-    var _a;
+  function renderDashboardPayload(payload, options = {}) {
+    var _a, _b;
     if (!payload || payload.business_date !== ((_a = todayState.latestBusinessDayPayload) == null ? void 0 : _a.business_date)) {
       todayState.confirmedByDraft = "";
       todayState.confirmedReasonDraft = "";
     }
-    todayState.viewedWorkflowStep = null;
+    if (!options.preserveWorkflowStep || (payload == null ? void 0 : payload.business_date) !== ((_b = todayState.latestBusinessDayPayload) == null ? void 0 : _b.business_date)) todayState.viewedWorkflowStep = null;
     if (!payload || !payload.business_date) {
       renderShiftReportPanel();
       renderTodayWorkspace(null);
@@ -26708,7 +26708,7 @@ ${extra}
         var _a;
         return ((_a = settingsState.stationSettings) == null ? void 0 : _a.active_station) || "";
       },
-      refreshBusinessDay: (day) => loadDashboardDay(day),
+      refreshBusinessDay: (day, options) => loadDashboardDay(day, void 0, options),
       openNav: openGlobalNav,
       registerDraftGuard: registerDraftGuard2,
       requestTodayPriceDetailResolution,

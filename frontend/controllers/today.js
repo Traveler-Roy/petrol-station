@@ -78,7 +78,7 @@ export async function loadCurrentDashboard(prepared) {
   }
 }
 
-export async function loadDashboardDay(value, dayEpochArg) {
+export async function loadDashboardDay(value, dayEpochArg, options = {}) {
   if (!value) return false;
   if (shellState.activeBusinessDate && value !== shellState.activeBusinessDate && PetrolSupplementEditor && PetrolSupplementEditor.guardNavigation
       && !(await PetrolSupplementEditor.guardNavigation())) {
@@ -100,7 +100,7 @@ export async function loadDashboardDay(value, dayEpochArg) {
     if (stale()) return false;
     throw error;
   }
-  renderDashboardPayload(payload);
+  renderDashboardPayload(payload, options);
   // 主业务日请求完成后仍须等待同一代次的班报子请求：报表预览的业务日
   // 语义事件在本函数返回后才发布，不能让旧日班报的晚到响应跨越新业务日。
   if (stale()) return false;
@@ -113,13 +113,13 @@ export async function loadDashboardDay(value, dayEpochArg) {
   return true;
 }
 
-export function renderDashboardPayload(payload) {
+export function renderDashboardPayload(payload, options = {}) {
   if (!payload || payload.business_date !== todayState.latestBusinessDayPayload?.business_date) {
     todayState.confirmedByDraft = "";
     todayState.confirmedReasonDraft = "";
   }
-  // 服务端刷新后丢弃临时步骤浏览位置，真实进度重新从响应派生。
-  todayState.viewedWorkflowStep = null;
+  // 整理模块保存保留当前组件和撤销记录；换日及其他刷新仍重新派生进度。
+  if (!options.preserveWorkflowStep || payload?.business_date !== todayState.latestBusinessDayPayload?.business_date) todayState.viewedWorkflowStep = null;
   if (!payload || !payload.business_date) {
     renderShiftReportPanel();
     renderTodayWorkspace(null);
