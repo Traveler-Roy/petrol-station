@@ -1934,5 +1934,20 @@
     "cloud_code_commit": "98003c135908cb26fde74b98d053c0527425b77b",
     "tag": "v3.1.0-beta.26",
     "customer_data_uploaded": false
+  },
+  "order_discount_beta26_package": {
+    "original_source_commit": "09f92d6613034507d6e30c76e83a02e7226c1c40",
+    "cloud_code_commit": "98003c135908cb26fde74b98d053c0527425b77b",
+    "tag": "v3.1.0-beta.26",
+    "source_refs_previously_verified": true,
+    "record": "docs/releases/order-discount-beta26-20261109.json",
+    "build_ids": {
+      "x64": "win-x64-20261109-09f92d6"
+    },
+    "installer_sha256": {
+      "x64": "271758f96c1d5ab944cb0b9a0e305d79f56a3f9f0d6aadc759dd70e1995400db"
+    },
+    "customer_data_uploaded": false,
+    "installer_uploaded": false
   }
 }
