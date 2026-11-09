@@ -97,5 +97,6 @@
     "exercised": false,
     "approved_usable_target": null,
     "compatibility": "SQL unchanged but new optional report JSON can be dropped by older writes; actual downgrade/read-write compatibility not verified."
-  }
+  },
+  "subsequent_candidate_record": "docs/releases/customer-refund-beta19-20261109.json"
 }

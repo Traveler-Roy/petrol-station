@@ -1,0 +1,95 @@
+{
+  "version": "3.1.0-beta.19",
+  "created_at": "2026-11-09T03:05:23.621434+00:00",
+  "previous_versions": {
+    "x64": "3.1.0-beta.18"
+  },
+  "status": "candidate archived; Win11 refund-cell save, undo/redo, blank/zero, report isolation, derived recharge totals, export and restart verified; quick grouping and customer acceptance pending",
+  "source_snapshot_commit": "9a3bcff4932bbb8b6671c0fa48b46bfc0b2f1330",
+  "source_tag": "v3.1.0-beta.19",
+  "source_restore_verified": true,
+  "database_schema_version": 17,
+  "financial_rule_version": "pump-settlement-v4-linked-pumps",
+  "analytics_rules_version": "v2-rules-12-linked-pumps",
+  "report_comparison_rule": "report-comparison-gaps-v2",
+  "customer_payment_rule": "customer-payment-deduction-v1",
+  "data_format_note": "Adds optional report JSON payment_recharge_refund; no SQL change. A report deduction does not create a confirmed actual refund event. Missing field preserves legacy display; explicit blank/zero and undo-to-absence remain distinct. Older program writes may discard the new field; unverified.",
+  "price_tier_rule_version": "daily-fixed-prices-interval-mean-v1",
+  "return_rule_version": "returns-at-original-price-v1",
+  "schema_migrations_added": false,
+  "changes": [
+    "Make the customer recharge refund/deduction cell directly editable using the existing scoped save, history protection and report-local undo/redo",
+    "When explicitly entered, restore the already-deducted refund once in customer receipt totals and displayed recharge principal; keep bonus out of principal and align prior-day references",
+    "Preserve default actual-refund references on legacy documents, explicit zero/blank, and restore absence when undoing the first manual entry; keep saved cash events and other report facts unchanged",
+    "Read original customer workbook formulas and compare competing quick-detail grouping hypotheses; record unresolved manual grouping and cash allocation instead of forcing a fitted rule",
+    "Win11 x64 installer and 88-case June25 checklist; four direct refund editing/history/blank-zero/isolation cases first"
+  ],
+  "pending": [
+    "Customer quick-detail averaging/grouping and highest-price volume residual policy not yet uniquely confirmed; unchanged by this package",
+    "Original terminal/payment fields cannot uniquely attribute cash versus Fuyou recharge; customer-confirmed receipt splits still require entry",
+    "User installation and 88-case manual acceptance not performed; checklist rows remain untested",
+    "Full regression, physical printing and rollback exercise not performed; usable baseline remains pending",
+    "Existing auxiliary-sheet/cache assertion differences and old-program reference-role compatibility limitations retained"
+  ],
+  "rollback": {
+    "approved_usable_target": null,
+    "exercised": false,
+    "compatibility": "SQL unchanged but new optional report JSON can be dropped by older writes; actual downgrade/read-write compatibility not verified.",
+    "real_installation_modified": false
+  },
+  "usable_baseline": "待定",
+  "platforms": [
+    "Win11 x64"
+  ],
+  "win7_updated": false,
+  "source_manifest_sha256": "59792fa898cab0f4671ee7703258116c0028ca77c1526fbbe4846660fae1b3f0",
+  "source_bundle": "/home/roy/petrol-station-clean/deliverable/r31-beta19-20261109-9a3bcff4/source-9a3bcff4932b.bundle",
+  "source_bundle_sha256": "5eb1150b57e2a4ee6583890c9f8f0e85dd726c88d741fe2ef2edb3b50a23a56b",
+  "manifest": "/home/roy/petrol-station-clean/deliverable/r31-beta19-20261109-9a3bcff4/manifest.json",
+  "build_ids": {
+    "x64": "win-x64-20261109-9a3bcff"
+  },
+  "installer_sha256": {
+    "x64": "14472255e0f5779db6991e30b5ae7339a3e568ea19fe55875cafcc1449069fa1"
+  },
+  "verification": {
+    "source": "95 related backend and 10 browser checks passed in the frozen source stage; public synthetic fixtures separately rerun: 13 backend and 1 browser; private two-day copied inputs matched recharge presentation with explicit customer entries. Not a full-suite or automatic quick-grouping alignment claim.",
+    "native": "Win11 packaged EXE initial/restart: J5 edited while active then top save; undo/save restores absent override, redo/save restores83; blank and zero survive reopening; final83 persists through process restart; displayed receipt total62463, recharge principal61783 excludes bonus680. Pump rows, handover tiers, independent sales rows and actual refund events unchanged. Previous regressions retained: original June25 isolated import; previous-source-only values without financial save; readonly previous-only price row0/5/-5; prior recharge1000; five physical tank carry; independent cash variance11.02 and note; three report save/undo/redo/isolation; background refresh scroll/paper stability; health/help/API identity.",
+    "excel": "7 workbooks opened and checked without errors; both final receipt books J5=83,P5=62463,H5=680,Q5=0; both sales books B7=61783,D7=1000,E7=60783 and retained95#8.38=59.55L; readonly prior-only row0/5/-5; both handover books five physical tank openings; import-only workbook prior values12.34/20.25/3.00 match API/page.",
+    "identity": "135 x64 binaries, embedded version, installer numeric3.1.0.19, source/static/ZIP and restored bundle checked"
+  },
+  "real_installation_modified": false,
+  "customer_data_modified": false,
+  "desktop_delivered": true,
+  "desktop_delivery": {
+    "version": "3.1.0-beta.19",
+    "platform": "Win11 x64",
+    "files": [
+      {
+        "path": "C:\\Users\\Roy\\Desktop\\ps-win7\\PetrolStationApp-Setup-3.1.0-beta.19.exe",
+        "bytes": 32042143,
+        "sha256": "14472255e0f5779db6991e30b5ae7339a3e568ea19fe55875cafcc1449069fa1"
+      },
+      {
+        "path": "C:\\Users\\Roy\\Desktop\\ps-win7\\Win11测试清单-2026.6.25-3.1.0-beta.19.xlsx",
+        "bytes": 14927,
+        "sha256": "fed1a857df16c4573ee382a5b65d02fd6fe8e38afeaf2f1ec58cbde91605ef10"
+      }
+    ],
+    "created_at": "2026-11-09T03:05:42.964982+00:00",
+    "dataset_unchanged": true,
+    "real_installation_modified": false,
+    "win7_updated": false
+  },
+  "cloud": {
+    "repository": "https://github.com/Traveler-Roy/petrol-station",
+    "original_snapshot_commit": "9a3bcff4932bbb8b6671c0fa48b46bfc0b2f1330",
+    "cloud_code_commit": "ead698ceadc6d6ed1a03ec2737d145379f545ba3",
+    "tag": "v3.1.0-beta.19",
+    "code_and_tag_previously_verified": true,
+    "previous_verification_record": "docs/releases/customer-refund-beta19-source-20261107.json",
+    "package_metadata_pushed": false,
+    "status": "source code/tag verified in source stage; package metadata prepared locally; remote connection currently unavailable",
+    "customer_data_uploaded": false
+  }
+}
