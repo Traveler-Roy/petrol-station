@@ -1810,8 +1810,8 @@
     "tag": "v3.1.0-beta.19",
     "code_and_tag_previously_verified": true,
     "previous_verification_record": "docs/releases/customer-refund-beta19-source-20261107.json",
-    "package_metadata_pushed": false,
-    "status": "source code/tag verified in source stage; package metadata prepared locally; remote connection currently unavailable",
+    "package_metadata_pushed": true,
+    "status": "source code, immutable tag and package metadata pushed and remote references verified",
     "customer_data_uploaded": false,
     "build_ids": {
       "x64": "win-x64-20261109-9a3bcff"
@@ -1819,6 +1819,10 @@
     "installer_sha256": {
       "x64": "14472255e0f5779db6991e30b5ae7339a3e568ea19fe55875cafcc1449069fa1"
     },
-    "record": "docs/releases/customer-refund-beta19-20261109.json"
+    "record": "docs/releases/customer-refund-beta19-20261109.json",
+    "remote_refs_verified": true,
+    "verified_main_after_package_push": "fb2a4f6d258ee17049921940ef79455165e8f719",
+    "verified_tag_target": "ead698ceadc6d6ed1a03ec2737d145379f545ba3",
+    "verified_at": "2026-11-09T03:06:23.767592+00:00"
   }
 }
