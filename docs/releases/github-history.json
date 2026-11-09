@@ -1949,5 +1949,11 @@
     },
     "customer_data_uploaded": false,
     "installer_uploaded": false
+  },
+  "transaction_price_beta27_source": {
+    "source_commit": "08734515165960e67cb29c7c3d9f037afb04142b",
+    "cloud_code_commit": "4a41663637c1c999fdd2a0e4f3c2d53f0a035eed",
+    "tag": "v3.1.0-beta.27",
+    "customer_data_uploaded": false
   }
 }
