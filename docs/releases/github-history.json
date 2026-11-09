@@ -1898,5 +1898,20 @@
     "record": "docs/releases/workbench-page-beta24-source-20261109.json",
     "remote_refs_verified": true,
     "verified_main": "768000fe2ae1c4b9715057fa01131987404925b3"
+  },
+  "workbench_page_beta24_package": {
+    "original_source_commit": "b6e3302233e66ad8b1705ef5b56165304d1c5927",
+    "cloud_code_commit": "587bed3081e4f4270aafeeefc9b8a00de50d3e79",
+    "tag": "v3.1.0-beta.24",
+    "source_refs_previously_verified": true,
+    "record": "docs/releases/workbench-page-beta24-20261109.json",
+    "build_ids": {
+      "x64": "win-x64-20261109-b6e3302"
+    },
+    "installer_sha256": {
+      "x64": "813361d87eeec717618d9a6da3bf3751d306e9b29521c07c19d796b21566923f"
+    },
+    "customer_data_uploaded": false,
+    "installer_uploaded": false
   }
 }
