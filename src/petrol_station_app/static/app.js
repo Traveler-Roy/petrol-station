@@ -19343,7 +19343,12 @@ ${codeFrame}` : message);
           notice: "",
           epoch: 0,
           unregister: null,
-          stage: 1,
+          toolOpen: false,
+          toolBefore: null,
+          toolFrames: null,
+          toolCursor: 0,
+          toolCalculation: null,
+          stage: 2,
           advancedOpen: false,
           selectedGroups: [],
           groupDetail: "",
@@ -19481,6 +19486,35 @@ ${codeFrame}` : message);
         methods: {
           sum,
           plus,
+          openTools() {
+            if (this.unavailable || this.toolOpen) return;
+            this.toolBefore = copy(this.doc);
+            this.toolFrames = copy(this.frames);
+            this.toolCursor = this.cursor;
+            this.toolCalculation = this.calculation;
+            this.toolOpen = true;
+          },
+          cancelTools() {
+            if (this.busy) return;
+            this.doc = copy(this.toolBefore);
+            this.frames = this.toolFrames;
+            this.cursor = this.toolCursor;
+            this.calculation = this.toolCalculation;
+            this.toolOpen = false;
+            this.selectedGroups = [];
+            this.error = "";
+          },
+          async applyTools() {
+            if (this.unavailable) return;
+            await this.inspect();
+            if (this.error) return;
+            const next = copy(this.doc);
+            this.doc = copy(this.toolBefore);
+            this.frames = this.toolFrames;
+            this.cursor = this.toolCursor;
+            this.toolOpen = false;
+            if (JSON.stringify(next) !== JSON.stringify(this.doc)) this.change(() => next);
+          },
           useReference() {
             if (this.unavailable) return;
             if (this.doc.groups.length && !window.confirm("\u7528\u53C2\u8003\u5206\u7EC4\u66FF\u6362\u5F53\u524D\u6574\u7406\uFF1F\u62A5\u8868\u4E0D\u53D8\uFF0C\u53EF\u64A4\u9500\u3002")) return;
@@ -19494,8 +19528,7 @@ ${codeFrame}` : message);
               this.error = "\u53EA\u80FD\u5408\u5E76\u540C\u4E00\u79CD\u6CB9\u54C1\u3002";
               return;
             }
-            const price = window.prompt("\u5408\u5E76\u540E\u7684\u9500\u552E\u5355\u4EF7\uFF08\u5143/\u5347\uFF09", chosen[0].unit_price);
-            if (price == null) return;
+            const price = this.unit || chosen[0].unit_price;
             if (!/^\d+(\.\d{1,2})?$/.test(price) || Number(price) >= 1e3) {
               this.error = "\u8BF7\u586B\u5199\u6709\u6548\u5355\u4EF7\uFF0C\u6700\u591A\u4E24\u4F4D\u5C0F\u6570\u3002";
               return;
@@ -19554,6 +19587,10 @@ ${codeFrame}` : message);
             }
           },
           guard() {
+            if (this.toolOpen) {
+              this.error = "\u8BF7\u5148\u5E94\u7528\u6216\u53D6\u6D88\u5DE5\u5177\u4E2D\u7684\u4FEE\u6539\u3002";
+              return false;
+            }
             if (this.busy) return false;
             if ((this.dirty || this.targetDirty) && !window.confirm("\u6574\u7406\u6216\u62A5\u8868\u8349\u7A3F\u5C1A\u672A\u4FDD\u5B58\uFF0C\u653E\u5F03\u5E76\u79BB\u5F00\uFF1F")) return false;
             return true;
@@ -19600,12 +19637,16 @@ ${codeFrame}` : message);
                 return { oil, prices: [], listed_price: ((_a = value.original_prices[oil]) == null ? void 0 : _a.listed_price) || null };
               }) };
               this.target = this.targetReport || "sales";
-              this.stage = value.document.groups.length ? 2 : 1;
+              this.stage = 2;
+              this.toolOpen = false;
               this.selectedGroups = [];
             } catch (e) {
               if (epoch === this.epoch) this.error = e.message;
             } finally {
-              if (epoch === this.epoch) this.busy = false;
+              if (epoch === this.epoch) {
+                this.busy = false;
+                if (this.doc && !this.server.stale && !this.server.revision && !this.doc.groups.length) this.useReference();
+              }
             }
           },
           reload() {
@@ -19849,8 +19890,9 @@ ${codeFrame}` : message);
           }
         },
         template: `<section class="sales-workbench preparation" aria-label="\u9500\u552E\u660E\u7EC6\u6574\u7406">
- <header class="sales-workbench-toolbar"><span>{{station}} \xB7 {{businessDate}}</span><span class="preparation-save-state">{{busy?'\u5904\u7406\u4E2D\u2026':dirty?'\u6709\u672A\u4FDD\u5B58\u8C03\u6574':server?.revision?'\u6574\u7406\u5DF2\u4FDD\u5B58':'\u5C1A\u672A\u5F00\u59CB\u6574\u7406'}}</span><button :disabled="unavailable||cursor===0" @click="undo">\u64A4\u9500</button><button :disabled="unavailable||cursor>=frames.length-1" @click="redo">\u6062\u590D</button><button :disabled="unavailable||!dirty" @click="save">\u4FDD\u5B58\u8FDB\u5EA6</button><button :disabled="busy" @click="reload">\u91CD\u65B0\u8BFB\u53D6</button></header>
- <nav class="preparation-steps" aria-label="\u6574\u7406\u6B65\u9AA4"><button v-for="(label,i) in ['\u67E5\u770B\u53C2\u8003\u5206\u7EC4','\u8C03\u6574\u9500\u552E\u5206\u7EC4','\u7528\u4E8E\u62A5\u8868']" :aria-current="stage===i+1?'step':null" @click="stage=i+1" :disabled="busy||(!doc?.groups.length&&i>0)"><b>{{i+1}}</b>{{label}}</button></nav>
+ <header class="sales-workbench-toolbar"><span>{{station}} \xB7 {{businessDate}}</span><span class="preparation-save-state">{{busy?'\u5904\u7406\u4E2D\u2026':dirty?'\u6709\u672A\u4FDD\u5B58\u8C03\u6574':server?.revision?'\u6574\u7406\u5DF2\u4FDD\u5B58':'\u5C1A\u672A\u5F00\u59CB\u6574\u7406'}}</span><button :disabled="toolOpen||unavailable||cursor===0" @click="undo">\u64A4\u9500</button><button :disabled="toolOpen||unavailable||cursor>=frames.length-1" @click="redo">\u6062\u590D</button><button :disabled="toolOpen||unavailable||!dirty" @click="save">\u4FDD\u5B58\u8FDB\u5EA6</button><button :disabled="busy||toolOpen" @click="reload">\u91CD\u65B0\u8BFB\u53D6</button></header>
+ <p>\u9009\u62E9\u8868\u683C\u4E2D\u7684\u5206\u7EC4\uFF0C\u6253\u5F00\u5DE5\u5177\u8C03\u6574\u3002\u8868\u683C\u5B9E\u65F6\u9884\u89C8\uFF0C\u5E94\u7528\u540E\u53EF\u4FDD\u5B58\uFF1B\u539F\u59CB\u8BA2\u5355\u4E0D\u53D8\u3002</p>
+ <div class="preparation-actions"><button :disabled="unavailable||toolOpen" @click="openTools">\u6253\u5F00\u8C03\u6574\u5DE5\u5177</button><button :disabled="toolOpen" @click="stage=stage===3?2:3">{{stage===3?'\u8FD4\u56DE\u6570\u636E\u8868':'\u5199\u5165\u62A5\u8868'}}</button></div>
  <p v-if="error" role="alert">{{error}}</p><p v-if="notice" role="status">{{notice}}</p>
  <p v-if="server?.stale" role="alert">\u539F\u59CB\u8D44\u6599\u5DF2\u53D8\u5316\u3002<button @click="restart">\u6309\u5F53\u524D\u6765\u6E90\u91CD\u65B0\u6574\u7406</button>\u5DF2\u4FDD\u5B58\u62A5\u8868\u4E0D\u4F1A\u6539\u53D8\u3002</p>
  <p v-if="server?.mutation_permissions&&!server.mutation_permissions.can_modify">\u8BE5\u4E1A\u52A1\u65E5\u53EA\u8BFB\uFF0C\u53EF\u67E5\u770B\uFF0C\u4E0D\u80FD\u4FEE\u6539\u3002</p>
@@ -19858,12 +19900,13 @@ ${codeFrame}` : message);
  <section v-show="stage===1" aria-label="\u53C2\u8003\u5206\u7EC4"><h2>\u5148\u770B\u770B\u539F\u59CB\u8BA2\u5355\u5982\u4F55\u5206\u7EC4</h2><p>\u6309\u6CB9\u54C1\u548C\u8BA2\u5355\u91CC\u7684\u539F\u59CB\u4F18\u60E0\u4EF7\u6C47\u603B\uFF0C\u4EC5\u4F5C\u53C2\u8003\u3002\u4E0B\u4E00\u6B65\u53EF\u4EE5\u5408\u5E76\u3001\u62C6\u5206\u6216\u6539\u4EF7\u3002</p><p class="preparation-total">{{stats.count}} \u7B14\u8BA2\u5355 \xB7 {{stats.total}} \u5347 \xB7 {{referenceGroups.length}} \u4E2A\u53C2\u8003\u5206\u7EC4</p>
  <div class="sales-workbench-scroll"><table><thead><tr><th>\u6CB9\u54C1</th><th>\u539F\u59CB\u4F18\u60E0\u4EF7\uFF08\u5143/\u5347\uFF09</th><th>\u8BA2\u5355\u7B14\u6570</th><th>\u8BA2\u5355\u5347\u6570</th><th>\u5B9E\u4ED8\u91D1\u989D\uFF08\u5143\uFF09</th></tr></thead><tbody><tr v-for="g in referenceGroups"><td>{{g.oil}}</td><td>{{g.unit_price||'\u672A\u63D0\u4F9B\uFF0C\u9700\u586B\u5199'}}</td><td>{{g.order_ids.length}}</td><td>{{sum(g.volumes)}}</td><td>{{sum(g.payments)}}</td></tr></tbody></table></div>
  <div class="preparation-actions"><button class="primary-button" :disabled="unavailable||!referenceGroups.length" @click="useReference">\u4F7F\u7528\u8FD9\u4E9B\u5206\u7EC4\uFF0C\u5F00\u59CB\u8C03\u6574</button><button v-if="doc.groups.length" @click="stage=2">\u7EE7\u7EED\u5DF2\u6709\u6574\u7406</button></div></section>
- <section v-show="stage===2" aria-label="\u8C03\u6574\u9500\u552E\u5206\u7EC4"><h2>\u628A\u5206\u7EC4\u8C03\u6574\u6210\u9700\u8981\u7684\u9500\u552E\u660E\u7EC6</h2><p>\u76F4\u63A5\u4FEE\u6539\u9500\u552E\u5355\u4EF7\uFF1B\u52FE\u9009\u540C\u6CB9\u54C1\u5206\u7EC4\u53EF\u5408\u5E76\u3002\u4FEE\u6539\u5355\u4EF7\u4E0D\u4F1A\u6539\u53D8\u539F\u8BA2\u5355\u5347\u6570\u6216\u5B9E\u4ED8\u3002</p>
- <div class="preparation-group-actions"><span>{{rows.length}} \u4E2A\u5206\u7EC4 \xB7 \u5DF2\u9009 {{selectedGroups.length}} \u4E2A</span><button :disabled="unavailable||selectedGroups.length<2" @click="mergeGroups">\u5408\u5E76\u9009\u4E2D\u5206\u7EC4</button></div>
- <div class="sales-workbench-scroll preparation-results"><table><thead><tr><th>\u9009\u62E9</th><th>\u6CB9\u54C1</th><th>\u9500\u552E\u5355\u4EF7\uFF08\u5143/\u5347\uFF09</th><th>\u8BA2\u5355\u7B14\u6570</th><th>\u6700\u7EC8\u5347\u6570</th><th>\u64CD\u4F5C</th></tr></thead><tbody><template v-for="g in rows" :key="g.id"><tr><td><input type="checkbox" v-model="selectedGroups" :value="g.id" :disabled="unavailable" :aria-label="'\u9009\u62E9\u5206\u7EC4 '+g.oil+' '+g.unit_price"></td><td>{{g.oil}}</td><td><input :disabled="unavailable" :value="g.unit_price" @change="edit(g.id,'unit_price',$event.target.value)" :aria-label="g.oil+'\u9500\u552E\u5355\u4EF7'"></td><td>{{g.count}}</td><td>{{g.net_liters}}</td><td><button @click="splitGroup(g)">\u67E5\u770B\u8BA2\u5355\uFF0F\u62C6\u5206</button><button @click="inspectGroup(g)">\u5747\u4EF7\u4E0E\u66F4\u591A\u8C03\u6574</button></td></tr>
- <tr v-if="groupDetail===g.id"><td colspan="6"><div class="preparation-group-detail"><span>\u539F\u8BA2\u5355 {{g.order_liters}} \u5347 \xB7 \u5B9E\u4ED8 {{g.paid??'\u672A\u63D0\u4F9B'}} \u5143</span><label>\u8C03\u6574\u5347\u6570<input :disabled="unavailable" :value="g.adjustment" @change="edit(g.id,'adjustment',$event.target.value)"></label><label>\u8C03\u6574\u4F9D\u636E<input :disabled="unavailable" :value="g.note" @change="edit(g.id,'note',$event.target.value)"></label><button :disabled="unavailable" @click="mean(g.id,'arithmetic_price')">\u91C7\u7528\u9010\u7B14\u5747\u4EF7 {{calculation?.rows.find(r=>r.id===g.id)?.arithmetic_price??'\u4E0D\u53EF\u7B97'}}</button><button :disabled="unavailable" @click="mean(g.id,'weighted_price')">\u91C7\u7528\u91D1\u989D\xF7\u5347\u6570 {{calculation?.rows.find(r=>r.id===g.id)?.weighted_price??'\u4E0D\u53EF\u7B97'}}</button><button :disabled="unavailable" @click="channelEdit(g)">\u8C03\u6574\u6E20\u9053\u5206\u91CF</button><button :disabled="unavailable" @click="dissolve(g)">\u89E3\u6563\u5206\u7EC4</button></div></td></tr></template></tbody></table></div>
+ <section v-show="stage===2" aria-label="\u8C03\u6574\u9500\u552E\u5206\u7EC4" :class="{'workbench-with-tools':toolOpen}"><h2>{{toolOpen?'\u8C03\u6574\u9884\u89C8':'\u9500\u552E\u660E\u7EC6\u6570\u636E\u8868'}}</h2><p>{{rows.length}} \u4E2A\u5206\u7EC4 \xB7 \u5DF2\u9009 {{selectedGroups.length}} \u4E2A <span v-if="toolOpen"> \xB7 \u5C1A\u672A\u5E94\u7528\uFF0C\u53EF\u968F\u65F6\u53D6\u6D88</span></p>
+ <div class="sales-workbench-scroll preparation-results"><table><thead><tr><th>\u9009\u62E9</th><th>\u6CB9\u54C1</th><th>\u9500\u552E\u5355\u4EF7\uFF08\u5143/\u5347\uFF09</th><th>\u8BA2\u5355\u7B14\u6570</th><th>\u6700\u7EC8\u5347\u6570</th><th>\u5B9E\u6536\u91D1\u989D</th><th>\u64CD\u4F5C</th></tr></thead><tbody><template v-for="g in rows" :key="g.id"><tr :class="{'workbench-row-changed':toolOpen&&JSON.stringify(doc.groups.find(r=>r.id===g.id))!==JSON.stringify(toolBefore.groups.find(r=>r.id===g.id))}"><td><input type="checkbox" v-model="selectedGroups" :value="g.id" :disabled="unavailable" :aria-label="'\u9009\u62E9\u5206\u7EC4 '+g.oil+' '+g.unit_price"></td><td>{{g.oil}}</td><td><input :disabled="unavailable||!toolOpen" :value="g.unit_price" @change="edit(g.id,'unit_price',$event.target.value)" :aria-label="g.oil+'\u9500\u552E\u5355\u4EF7'"></td><td>{{g.count}}</td><td>{{g.net_liters}}</td><td>{{g.paid??'\u672A\u63D0\u4F9B'}}</td><td><button @click="openTools();splitGroup(g)">\u67E5\u770B\u8BA2\u5355\uFF0F\u62C6\u5206</button><button @click="openTools();inspectGroup(g)">\u5747\u4EF7\u4E0E\u66F4\u591A\u8C03\u6574</button></td></tr>
+</template></tbody></table></div>
  <p class="preparation-total">\u5DF2\u5206\u7EC4 {{stats.grouped}} \u5347<span v-if="stats.unassigned"> \xB7 \u8FD8\u6709 {{stats.unassigned}} \u7B14\u672A\u5206\u7EC4</span><span v-if="Object.keys(doc.excluded).length"> \xB7 \u5DF2\u6392\u9664 {{Object.keys(doc.excluded).length}} \u7B14</span></p>
- <details :open="advancedOpen" @toggle="advancedOpen=$event.target.open"><summary>\u66F4\u591A\u64CD\u4F5C\uFF1A\u7B5B\u9009\u539F\u59CB\u8BA2\u5355\u3001\u62C6\u5206\u3001\u6392\u9664\u548C\u4EBA\u5DE5\u8865\u5F55</summary>      <div class="sales-workbench-filters">
+ <aside v-if="toolOpen" class="workbench-tool-drawer" role="region" aria-label="\u8C03\u6574\u5DE5\u5177" @keydown.esc="cancelTools"><header><h2>\u8C03\u6574\u5DE5\u5177</h2><button :disabled="busy" @click="cancelTools">\u53D6\u6D88</button><button :disabled="unavailable" @click="applyTools">\u5E94\u7528\u4FEE\u6539</button></header><p>\u5DE6\u4FA7\u9AD8\u4EAE\u663E\u793A\u53D8\u5316\uFF1B\u53D6\u6D88\u4F1A\u8FD8\u539F\u672C\u6B21\u5168\u90E8\u8C03\u6574\u3002</p><label>\u5408\u5E76\u91C7\u7528\u4EF7\u4F4D<input v-model="unit" placeholder="\u7559\u7A7A\u91C7\u7528\u7B2C\u4E00\u884C\u4EF7\u4F4D"></label><button :disabled="unavailable||selectedGroups.length<2" @click="mergeGroups">\u5408\u5E76\u9009\u4E2D\u5206\u7EC4</button>
+ <div v-for="g in rows.filter(r=>selectedGroups.includes(r.id))"><strong>{{g.oil}} \xB7 {{g.count}} \u7B14</strong><label>\u91C7\u7528\u4EF7\u4F4D<input :value="g.unit_price" :disabled="unavailable" @input="edit(g.id,'unit_price',$event.target.value)"></label><label>\u8C03\u6574\u5347\u6570<input :value="g.adjustment" :disabled="unavailable" @input="edit(g.id,'adjustment',$event.target.value)"></label><label>\u8C03\u6574\u4F9D\u636E<input :value="g.note" :disabled="unavailable" @input="edit(g.id,'note',$event.target.value)"></label></div>
+ <section v-for="g in rows.filter(r=>r.id===groupDetail)"><div class="preparation-group-detail"><span>\u539F\u8BA2\u5355 {{g.order_liters}} \u5347 \xB7 \u5B9E\u4ED8 {{g.paid??'\u672A\u63D0\u4F9B'}} \u5143</span><label>\u8C03\u6574\u5347\u6570<input :disabled="unavailable" :value="g.adjustment" @change="edit(g.id,'adjustment',$event.target.value)"></label><label>\u8C03\u6574\u4F9D\u636E<input :disabled="unavailable" :value="g.note" @change="edit(g.id,'note',$event.target.value)"></label><button :disabled="unavailable" @click="mean(g.id,'arithmetic_price')">\u91C7\u7528\u9010\u7B14\u5747\u4EF7 {{calculation?.rows.find(r=>r.id===g.id)?.arithmetic_price??'\u4E0D\u53EF\u7B97'}}</button><button :disabled="unavailable" @click="mean(g.id,'weighted_price')">\u91C7\u7528\u91D1\u989D\xF7\u5347\u6570 {{calculation?.rows.find(r=>r.id===g.id)?.weighted_price??'\u4E0D\u53EF\u7B97'}}</button><button :disabled="unavailable" @click="channelEdit(g)">\u8C03\u6574\u6E20\u9053\u5206\u91CF</button><button :disabled="unavailable" @click="dissolve(g)">\u89E3\u6563\u5206\u7EC4</button></div></section> <details :open="advancedOpen" @toggle="advancedOpen=$event.target.open"><summary>\u66F4\u591A\u64CD\u4F5C\uFF1A\u7B5B\u9009\u539F\u59CB\u8BA2\u5355\u3001\u62C6\u5206\u3001\u6392\u9664\u548C\u4EBA\u5DE5\u8865\u5F55</summary>      <div class="sales-workbench-filters">
         <label>\u6CB9\u54C1<select v-model="oil"><option value="">\u5168\u90E8</option><option>92#</option><option>95#</option><option>0#</option></select></label>
         <label>\u652F\u4ED8\u65B9\u5F0F<select v-model="method"><option value="">\u5168\u90E8</option><option v-for="m in methods" :key="m">{{m}}</option></select></label>
         <label>\u6536\u6B3E\u6E20\u9053<select v-model="channel"><option value="">\u5168\u90E8</option><option value="cash">\u73B0\u91D1</option><option value="member">IC\u5361</option><option value="bank">\u94F6\u884C\u5361</option><option value="third_party">\u7B2C\u4E09\u65B9</option></select></label>
@@ -19879,8 +19922,8 @@ ${codeFrame}` : message);
       </fieldset>
 <section ><h3>\u539F\u59CB\u8BA2\u5355\uFF08\u53EA\u8BFB\uFF09</h3><div class="sales-workbench-scroll"><table><thead><tr><th>\u9009\u62E9</th><th>\u6CB9\u54C1</th><th>\u652F\u4ED8\u65B9\u5F0F</th><th>\u5347\u6570</th><th>\u5B9E\u4ED8</th><th>\u539F\u59CB\u4F18\u60E0\u4EF7</th><th>\u5B9E\u4ED8\u6298\u7B97\u4EF7</th><th>\u6765\u6E90</th></tr></thead><tbody><tr v-for="o in pageRows" :key="o.id"><td><input type="checkbox" :disabled="unavailable" :checked="selected.includes(o.id)" @change="toggle(o.id)" :aria-label="'\u9009\u62E9\u8BA2\u5355 '+o.order_no"></td><td>{{o.oil}}</td><td>{{o.method||'\u672A\u63D0\u4F9B'}}</td><td>{{show(o.liters)}}</td><td>{{show(o.paid)}}</td><td>{{show(o.discount_price)}}</td><td>{{o.actual_price==null?'\u4E0D\u53EF\u8BA1\u7B97':Number(o.actual_price).toFixed(6)}}</td><td><button @click="details=details===o.id?null:o.id">\u8BA2\u5355\u8BE6\u60C5</button><dl v-if="details===o.id"><dt>\u8BA2\u5355\u53F7</dt><dd>{{o.order_no}}</dd><dt>\u65F6\u95F4</dt><dd>{{o.time}}</dd><dt>\u6765\u6E90\u6587\u4EF6</dt><dd>{{o.filename}}</dd><dt>\u6279\u6B21\uFF0F\u8BB0\u5F55</dt><dd>{{o.batch_id}}\uFF0F{{o.record_id}}</dd><dt>\u6392\u9664\u539F\u56E0</dt><dd>{{doc.excluded[o.id]||'\u672A\u6392\u9664'}}</dd></dl></td></tr></tbody></table></div><p><button :disabled="page<=1" @click="page--">\u4E0A\u4E00\u9875</button> {{page}}\uFF0F{{pages}} <button :disabled="page>=pages" @click="page++">\u4E0B\u4E00\u9875</button></p></section>      <details><summary>\u73ED\u62A5\u8D70\u5B57\u4E0E\u8BA2\u5355\u6838\u5BF9</summary><p v-for="(r,oilName) in server.original_prices">{{oilName}} \xB7 \u73ED\u62A5\u8D70\u5B57 {{r.gross_liters??'\u672A\u63D0\u4F9B'}} \u5347 \xB7 \u8BA2\u5355 {{sum(server.orders.filter(o=>o.oil===oilName).map(o=>o.liters))}} \u5347\u3002\u8D70\u5B57\u542B\u56DE\u7F50\uFF0C\u5DEE\u989D\u4E0D\u81EA\u52A8\u5206\u644A\u3002</p></details>
       <details><summary>\u53EF\u9009\uFF1A\u6309\u4F18\u60E0\u4EF7\u8BD5\u5206\u7EC4</summary><fieldset :disabled="unavailable"><div v-for="r in trial.oils"><strong>{{r.oil}}</strong><label>\u4F18\u60E0\u4EF7\uFF08\u9017\u53F7\u5206\u9694\uFF09<input :value="Array.isArray(r.prices)?r.prices.join(','):r.prices" @input="r.prices=$event.target.value"></label><label>\u539F\u4EF7<input v-model="r.listed_price"></label></div><button @click="trialRun">\u8BD5\u5206\u7EC4\u5E76\u67E5\u770B\u91C7\u7528\u63D0\u793A</button></fieldset></details>
-</details>
- <div class="preparation-actions"><button @click="stage=1">\u8FD4\u56DE\u53C2\u8003\u5206\u7EC4</button><button class="primary-button" :disabled="unavailable||!rows.length" @click="stage=3">\u8C03\u6574\u5B8C\u6210\uFF0C\u9009\u62E9\u62A5\u8868</button></div></section>
+</details></aside>
+ <div class="preparation-actions"><button :disabled="toolOpen||unavailable" @click="useReference">\u91CD\u65B0\u6309\u539F\u59CB\u8BA2\u5355\u5206\u7EC4</button><button class="primary-button" :disabled="toolOpen||unavailable||!rows.length" @click="stage=3">\u8C03\u6574\u5B8C\u6210\uFF0C\u9009\u62E9\u62A5\u8868</button></div></section>
  <section v-show="stage===3" aria-label="\u7528\u4E8E\u62A5\u8868"><h2>\u786E\u8BA4\u8FD9\u4EFD\u660E\u7EC6\u7528\u4E8E\u54EA\u5F20\u62A5\u8868</h2><p>\u4E24\u5F20\u62A5\u8868\u5206\u522B\u91C7\u7528\u548C\u4FDD\u5B58\u3002\u53EA\u4FDD\u5B58\u6574\u7406\u8FDB\u5EA6\uFF0C\u4E0D\u4F1A\u6539\u53D8\u62A5\u8868\u3002</p><div class="preparation-targets"><label><input type="radio" v-model="target" value="sales" :disabled="busy">\u9500\u552E\u65E5\u62A5 \xB7 \u5FEB\u62A5\u660E\u7EC6</label><label><input type="radio" v-model="target" value="handover" :disabled="busy">\u6CB9\u4EA4\u63A5\u73ED \xB7 \u4EF7\u6863\u660E\u7EC6</label></div>
  <div class="sales-workbench-scroll"><table><thead><tr><th>\u6CB9\u54C1</th><th>\u9500\u552E\u5355\u4EF7</th><th>\u6700\u7EC8\u5347\u6570</th></tr></thead><tbody><tr v-for="g in rows"><td>{{g.oil}}</td><td>{{g.unit_price||'\u5F85\u586B\u5199'}}</td><td>{{g.net_liters}}</td></tr></tbody></table></div>
  <p v-if="stats.unassigned" role="alert">\u8FD8\u6709 {{stats.unassigned}} \u7B14\u672A\u5206\u7EC4\uFF0C\u8BF7\u8FD4\u56DE\u5904\u7406\u3002</p><div class="preparation-actions"><button @click="stage=2">\u8FD4\u56DE\u8C03\u6574</button><button class="primary-button" :disabled="unavailable||stats.unassigned>0||!rows.length" @click="previewTarget">\u4FDD\u5B58\u6574\u7406\u5E76\u67E5\u770B\u62A5\u8868\u66FF\u6362</button></div>
