@@ -19394,41 +19394,7 @@ ${codeFrame}` : message);
       init_report_net_alignment();
       init_report_fact_scope();
       init_report_number();
-      init_api();
       reportFactMethods = {
-        async adoptCustomerQuick(file) {
-          var _a, _b, _c;
-          if (!file || this.actionBusy || this.externalBusy || this.readOnly || !this.baseline || this.activeReport !== "sales") return false;
-          const epoch = this.epoch, scope = this.scope(), document2 = JSON.stringify(this.document);
-          this.busy = true;
-          this.error = "";
-          try {
-            const form = new FormData();
-            form.append("file", file);
-            const reference = await PetrolStationAPI.request(`/api/business-days/${encodeURIComponent(this.businessDate)}/sales-reference/preview`, { method: "POST", stationName: this.stationName, body: form });
-            if (epoch !== this.epoch || scope !== this.scope() || document2 !== JSON.stringify(this.document)) return false;
-            const before = salesReferenceRows(this.document);
-            const total = (rows2) => decimalSum(rows2.map((row) => row.net_liters));
-            const message = `\u91C7\u7528 ${reference.filename} \u7684\u5FEB\u62A5\u660E\u7EC6\uFF1F
-\u4E1A\u52A1\u65E5\uFF1A${reference.business_date}
-\u884C\u6570\uFF1A${before.length} \u2192 ${reference.row_count}
-\u4ECA\u65E5\u9500\u91CF\uFF1A${(_a = total(before)) != null ? _a : "\u672A\u586B"} \u2192 ${(_b = reference.current_liters) != null ? _b : "\u7F3A\u9879"} \u5347
-\u524D\u65E5\u9500\u91CF\uFF1A${(_c = reference.previous_liters) != null ? _c : "\u7F3A\u9879"} \u5347
-
-\u672C\u8868\u7684\u5355\u4EF7\u3001\u9500\u91CF\u3001\u524D\u65E5\u5BF9\u6BD4\uFF0C\u4EE5\u53CA\u539F\u8868\u660E\u786E\u63D0\u4F9B\u7684\u8F66\u6D41\u91CF\u548C\u7D2F\u8BA1\u57FA\u6570\u5C06\u66F4\u65B0\u3002
-\u4EA4\u63A5\u73ED\u4EF7\u6863\u548C\u6CF5\u7801\u4FDD\u7559\u3002\u786E\u8BA4\u540E\u5148\u8FDB\u5165\u8349\u7A3F\uFF0C\u53EF\u64A4\u9500\uFF1B\u6838\u5BF9\u540E\u70B9\u51FB\u4FDD\u5B58\u4FEE\u6539\u3002`;
-            if (!window.confirm(message)) return false;
-            this.busy = false;
-            this.document = __spreadValues(__spreadValues({}, JSON.parse(document2)), JSON.parse(JSON.stringify(reference.patch)));
-            this.notice = "\u5DF2\u91C7\u7528\u5BA2\u6237\u5FEB\u62A5\uFF0C\u6838\u5BF9\u540E\u4FDD\u5B58\u4FEE\u6539\u3002";
-            return true;
-          } catch (error) {
-            if (epoch === this.epoch) this.error = error.message;
-            return false;
-          } finally {
-            if (epoch === this.epoch) this.busy = false;
-          }
-        },
         adoptSalesReference() {
           if (this.actionBusy || this.externalBusy || this.readOnly || !this.baseline) return false;
           const old = salesReferenceRows(this.document), rows2 = salesReferenceRows({ price_tiers: this.document.price_tiers });
@@ -48985,12 +48951,6 @@ ${codeFrame}` : message);
         var _a, _b;
         if (!this.readOnly && !this.busy && this.commit()) (_b = (_a = this.editor) == null ? void 0 : _a.adoptSalesReference) == null ? void 0 : _b.call(_a);
       },
-      async adoptCustomerQuick(event) {
-        var _a, _b, _c;
-        const file = (_a = event.target.files) == null ? void 0 : _a[0];
-        event.target.value = "";
-        if (file && !this.readOnly && !this.busy && this.commit()) await ((_c = (_b = this.editor) == null ? void 0 : _b.adoptCustomerQuick) == null ? void 0 : _c.call(_b, file));
-      },
       alignment(row) {
         var _a, _b, _c;
         return ((_a = row.action) == null ? void 0 : _a.group) === "price_tiers" ? ((_c = (_b = this.editor) == null ? void 0 : _b.netAlignment) == null ? void 0 : _c.call(_b, row.action)) || {} : {};
@@ -49159,10 +49119,6 @@ ${codeFrame}` : message);
     <p v-if="error" role="alert">{{error}} <button type="button" @click="cancel">\u53D6\u6D88\u672C\u683C\u8F93\u5165</button></p>
     <nav v-if="sheetTabs&&sheets.length>1" class="report-worksheet-switcher" aria-label="\u9500\u552E\u65E5\u62A5\u5DE5\u4F5C\u8868"><button v-for="sheet in sheets" :key="sheet.name" type="button" :disabled="busy" :aria-pressed="(sheets.some(s=>s.name===activeSheet)?activeSheet:sheets[0]?.name)===sheet.name" @click="selectSheet(sheet.name)">{{sheet.name}}</button></nav>
     <button v-if="sheetTabs&&activeSheet==='\u5FEB\u62A5\u660E\u7EC6'" type="button" class="secondary-button" :disabled="readOnly||busy||calculating" @click="adoptSalesReference">\u4ECE\u4EA4\u63A5\u73ED\u8868\u66F4\u65B0\u53C2\u8003</button>
-    <template v-if="sheetTabs&&activeSheet==='\u5FEB\u62A5\u660E\u7EC6'">
-      <button type="button" class="secondary-button" :disabled="readOnly||busy||calculating" @click="$refs.customerQuickFile.click()">\u91C7\u7528\u5BA2\u6237\u5FEB\u62A5</button>
-      <input ref="customerQuickFile" type="file" accept=".xls,.xlsx" hidden aria-label="\u9009\u62E9\u5BA2\u6237\u9500\u552E\u65E5\u62A5" @change="adoptCustomerQuick" />
-    </template>
     <div class="report-sheet-marker-hint" role="note" aria-label="\u89D2\u6807\u8BF4\u660E">
       <div class="sheet-marker-keys">
         <p><span class="sheet-marker-example sheet-marker-manual" aria-hidden="true"></span><span><strong>\u7EA2\u8272\u89D2\u6807\uFF1A\u624B\u52A8\u4FEE\u6539</strong>\u4F60\u4FEE\u6539\u7684\u6570\u503C\uFF0C\u4E0E\u7CFB\u7EDF\u521D\u59CB\u503C\u4E0D\u540C\u3002</span></p>

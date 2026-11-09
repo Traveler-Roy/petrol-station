@@ -1,0 +1,10 @@
+{
+  "commit": "eb042ae08a375c65ea570351c116449cc1a92d52",
+  "tag": "checkpoint/pre-sales-workbench-20261109",
+  "sha256": "7fe11374e41c432ef17604bad26b50a9c8e70f558a693decd1bf54a1bba6e4fe",
+  "file_count": 1017,
+  "restored_verified": true,
+  "status": "source-checkpoint-not-a-release",
+  "installed_package": "3.1.0-beta.20 (different content)",
+  "cloud_status": "prepared_not_pushed"
+}

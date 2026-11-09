@@ -1,4 +1,4 @@
-"""An explicit customer report can replace sales without modifying meters."""
+"""Compatibility for already saved beta.20 references; import is withdrawn."""
 from copy import deepcopy
 from decimal import Decimal
 from io import BytesIO
@@ -116,13 +116,13 @@ def test_adopted_sales_preview_export_history_and_scope_remain_independent(stati
     assert last['data']['sales_price_rows']==saved['data']['sales_price_rows']
 
 
-def test_preview_endpoint_is_read_only_and_cross_date_adoption_is_rejected(station):
+def test_customer_report_upload_is_not_an_input_endpoint(station):
     service=FinancialFactService();before=service.save(station,DAY,data(),0,'初始资料')
     client=TestClient(app);headers={'X-Station':quote(station)}
     response=client.post(f'/api/business-days/{DAY}/sales-reference/preview',headers=headers,
        files={'file':('customer.xlsx',customer_book(),'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')})
-    assert response.status_code==200,response.text
-    assert service.view(station,DAY)['revision']==before['revision']
-    draft={**deepcopy(before['data']),**response.json()['patch']}
-    with pytest.raises(FinancialValidationError,match='日期'):
-        service.save(station,'2026-09-29',draft,0,'错日采用',report_scope='sales')
+    # The SPA's static mount may answer 405 rather than 404 for an unknown POST.
+    assert response.status_code in (404,405),response.text
+    assert '/api/business-days/{business_date}/sales-reference/preview' not in app.openapi()['paths']
+    after=service.view(station,DAY)
+    assert after['revision']==before['revision'] and after['data']==before['data']

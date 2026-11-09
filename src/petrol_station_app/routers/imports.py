@@ -32,23 +32,6 @@ _smart_imports = SmartImportWorkflowService()
 UPLOAD_CHUNK_SIZE = 1024 * 1024
 
 
-@router.post('/api/business-days/{business_date}/sales-reference/preview')
-async def preview_customer_quick(business_date: str, file: UploadFile = File(...)) -> dict:
-    """Read a chosen customer report; adopting/saving stays in the sales editor."""
-    from ..sales_quick_reference import read_customer_quick
-    from ..station_settings_service import StationSettingsService
-    station = active_station(require_explicit=True)
-    try:
-        day = strict_business_date(business_date)
-        content = await file.read(10 * 1024 * 1024 + 1)
-        settings = await run_in_threadpool(StationSettingsService().configuration_snapshot_for_station, station, day + ' 12:00:00')
-        return await run_in_threadpool(read_customer_quick, content, file.filename or '', day, settings['settings'].get('density', {}))
-    except ValueError as exc:
-        raise HTTPException(status_code=400, detail=str(exc)) from exc
-    finally:
-        await file.close()
-
-
 def _import_station(station: Optional[str] = None) -> str:
     explicit = requested_station()
     supplied = (station or "").strip()
