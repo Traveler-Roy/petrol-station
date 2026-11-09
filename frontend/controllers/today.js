@@ -173,7 +173,7 @@ export function workflowSourceFilename(payload, kind) {
 
 export function buildTodayWorkflowTask(step, payload, state) {
   if (step === 3) return {
-    title: '订单价档', description: '按原始订单的油品和本次优惠价自动汇总，无需整理或填写优惠价。已保存的人工报表保持不变。',
+    title: '订单价档', description: '按每笔实付金额÷升数计算成交价，四舍五入到两位小数后按油品汇总。可在报表内修改，已保存的人工报表保持不变。',
     businessDate: payload?.business_date,
     actions: [todayWorkflowAction('workflow-continue-next-step','继续回罐核对')],
   };

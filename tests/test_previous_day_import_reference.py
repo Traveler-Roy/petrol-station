@@ -26,7 +26,7 @@ def prepare_orders(station):
                 JOIN business_days d ON d.id=r.business_day_id
                 WHERE d.station_name=? AND d.business_date=?''', (station, day)).fetchone()
             payload = json.loads(row['payload_json'])
-            payload.update({'油量(升)': quantity, '挂牌价(元/升)': '10', '本次优惠价(元/升)': '10'})
+            payload.update({'油量(升)': quantity, '挂牌价(元/升)': '10', '本次优惠价(元/升)': '10', '实付金额': str(Decimal(quantity)*10)})
             connection.execute('UPDATE order_records SET payload_json=? WHERE id=?',
                                (json.dumps(payload), row['id']))
 

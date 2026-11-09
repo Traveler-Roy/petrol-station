@@ -5171,5 +5171,24 @@
       ],
       "real_installation_modified": false
     }
+  },
+  "transaction_price_beta27_source": {
+    "version": "3.1.0-beta.27",
+    "status": "source stage; not packaged",
+    "source_commit": "08734515165960e67cb29c7c3d9f037afb04142b",
+    "tag": "v3.1.0-beta.27",
+    "bundle": "/home/roy/petrol-station-clean/runtime/transaction-price-beta27-20261109/transaction-price-beta27.bundle",
+    "bundle_sha256": "721d6b68b937fa764f51636321c08cdca104b930f04d95e716ca7fb4eed238b2",
+    "restore_verified": true,
+    "previous_package": "3.1.0-beta.26",
+    "real_installation_modified": false,
+    "rollback_exercised": false,
+    "verification": {
+      "related_tests": 24,
+      "june25_tiers": 54,
+      "june25_liters": "16115.68",
+      "nov05_tiers": 33,
+      "nov05_liters": "13743.34"
+    }
   }
 }
