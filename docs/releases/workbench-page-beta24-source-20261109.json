@@ -17,5 +17,7 @@
   "rollback_program_data_exercised": false,
   "usable_baseline": null,
   "cloud_code_commit": "587bed3081e4f4270aafeeefc9b8a00de50d3e79",
-  "cloud_pushed": false
+  "cloud_pushed": true,
+  "remote_refs_verified": true,
+  "verified_main": "768000fe2ae1c4b9715057fa01131987404925b3"
 }

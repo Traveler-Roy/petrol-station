@@ -1895,6 +1895,8 @@
     "cloud_code_commit": "587bed3081e4f4270aafeeefc9b8a00de50d3e79",
     "tag": "v3.1.0-beta.24",
     "status": "source stage; package not built",
-    "record": "docs/releases/workbench-page-beta24-source-20261109.json"
+    "record": "docs/releases/workbench-page-beta24-source-20261109.json",
+    "remote_refs_verified": true,
+    "verified_main": "768000fe2ae1c4b9715057fa01131987404925b3"
   }
 }
