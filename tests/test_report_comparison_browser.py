@@ -22,9 +22,10 @@ def test_reference_rows_cash_recharge_and_five_tanks_survive_save_undo(workbench
     from playwright.sync_api import expect
     def cell(name,address):return page.locator(f'[data-sheet="{name}"] [data-address="{address}"]')
     expect(page.get_by_role('button',name='新增快报单价行',exact=True)).to_have_count(1)
-    expect(cell('快报明细','C4')).to_have_text('0.00');expect(cell('快报明细','E4')).to_have_text('7.00')
-    assert cell('快报明细','C4').get_attribute('data-cell-target') is None
-    assert cell('快报明细','E4').get_attribute('data-cell-target') is None
+    # Previous price8 is inserted before current price9 while indices stay owned.
+    expect(cell('快报明细','C3')).to_have_text('0.00');expect(cell('快报明细','E3')).to_have_text('7.00')
+    assert cell('快报明细','C3').get_attribute('data-cell-target') is None
+    assert cell('快报明细','E3').get_attribute('data-cell-target') is None
     switch(page,'班结收款明细')
     expect(cell('班结收款明细','U4')).to_have_text('11.02');expect(cell('班结收款明细','T4')).to_have_text('原有备注')
     edit(page,'班结收款明细','D4','90');expect(cell('班结收款明细','U4')).to_have_text('1.02')

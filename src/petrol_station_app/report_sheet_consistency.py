@@ -101,6 +101,10 @@ def install_sheet_consistency(documents, shift_input, workbook):
                 source='今日工作回罐核对的已保存合计，仅扣减一次',change_label=f'{oil} · 回罐合计')
             formula(sales,f'B{r}',[gross_key,return_key],f'{oil} · 净销量','subtract')
         else:formula(sales,f'B{r}',pump_refs,f'{oil} · 净销量')
+        if data.get('sales_reference'):
+            quantity_refs = [f'快报明细!C{dr}' for dr, tier in detail_tiers.items() if tier['oil'] == oil]
+            formula(sales,f'B{r}',quantity_refs,f'{oil} · 本表客户快报销量',subtotal=True)
+            sales._report_cells[f'B{r}']['source'] = '本表已采用客户快报明细合计；泵码与交接班价档独立保留'
         anchor=next(row for row in range(end+3,sales.max_row+1) if sales[f'A{row}'].value==oil)
         formula(sales,f'C{r}',[f'B{r}',f'@density:{oil}'],f'{oil} · 吨数')
         previous_refs=[f'快报明细!E{dr}' for dr,tier in detail_tiers.items() if tier['oil']==oil]

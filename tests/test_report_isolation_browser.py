@@ -2,6 +2,8 @@
 import json
 import subprocess
 from pathlib import Path
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from threading import Thread
 
 import pytest
 from fastapi.testclient import TestClient
@@ -17,6 +19,7 @@ pw_api=pytest.importorskip('playwright.sync_api')
 def workbench(station,tmp_path,request):
     root=Path(__file__).resolve().parents[1]
     today_mode=getattr(request,'param',{}).get('today_mode',False)
+    real_http=getattr(request,'param',{}).get('real_http',False)
     facts=data();facts['confirmed']=False
     facts['pumps'][0]['report_row_id']='kept-handover'
     facts['price_tiers'][0].update(report_row_id='kept-handover',report_channels={'cash':'4','member':'6','bank':'0','third_party':'0'})
@@ -46,11 +49,36 @@ window.workbench=createApp(PreviewWorkbench,{{todayMode:{json.dumps(today_mode)}
                     return route.fulfill(status=409,json={'detail':'隔离保存冲突'})
             response=client.request(r.method,path,headers=r.headers,content=r.post_data_buffer)
             return route.fulfill(status=response.status_code,body=response.content,headers=dict(response.headers))
-        page.route('**/*',route_request);page.goto('http://127.0.0.1:18987/')
+        server=None
+        if real_http:
+            # Chromium's intercepted postData excludes file bytes. Use real
+            # HTTP for upload tests so the entire multipart body reaches ASGI.
+            class Handler(BaseHTTPRequestHandler):
+                def log_message(self,*args):pass
+                def handle_request(self):
+                    body=self.rfile.read(int(self.headers.get('Content-Length','0')))
+                    if self.path=='/':data=html.encode();status=200;headers={'content-type':'text/html'}
+                    elif self.path=='/bundle.js':data=bundle.read_bytes();status=200;headers={'content-type':'text/javascript'}
+                    elif self.path=='/styles.css':data=(root/'src/petrol_station_app/static/styles.css').read_bytes();status=200;headers={'content-type':'text/css'}
+                    else:
+                        if self.command=='PUT' and self.path.endswith('/financial-facts'):requests.append(json.loads(body))
+                        response=client.request(self.command,self.path,headers=dict(self.headers),content=body)
+                        data=response.content;status=response.status_code;headers=dict(response.headers)
+                    self.send_response(status)
+                    for key,value in headers.items():
+                        if key.lower() not in ('content-length','transfer-encoding','connection'):self.send_header(key,value)
+                    self.send_header('Content-Length',str(len(data)));self.end_headers();self.wfile.write(data)
+                do_GET=do_POST=do_PUT=handle_request
+            server=ThreadingHTTPServer(('127.0.0.1',0),Handler)
+            thread=Thread(target=server.serve_forever,daemon=True);thread.start()
+            page.goto(f'http://127.0.0.1:{server.server_port}/')
+        else:
+            page.route('**/*',route_request);page.goto('http://127.0.0.1:18987/')
         page.wait_for_function('window.workbench?.financialEditor?.baseline && !window.workbench.loading')
         yield page,station,requests,tmp_path
         assert not errors,errors
         browser.close()
+        if server:server.shutdown();server.server_close();thread.join(timeout=5)
 
 
 def ready(page):

@@ -13,7 +13,7 @@ def write_quick_sheet(document, model, shift_input, data):
     legacy=shift_input.get('price_detail_rows') or []
     source_data={**data,'sales_price_rows':sales_rows(data,legacy)}
     history=(shift_input.get('confirmed_sales_history') or {}).get('previous_price_tiers',[])
-    tiers=comparison_rows(source_data['sales_price_rows'],history)
+    tiers=comparison_rows(source_data['sales_price_rows'],history, complete_previous=bool(data.get('sales_reference')))
     manual_keys={tier_key(r) for r in source_data['sales_price_rows'] if 'report_previous_volume' in r}
     assigned_previous=set()
     oils=('92#','95#','0#')

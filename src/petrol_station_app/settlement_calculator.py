@@ -80,6 +80,16 @@ def canonical_facts(data):
     if 'sales_price_rows' in data:
         from .report_fact_scope import canonical_sales_rows
         result['sales_price_rows'] = canonical_sales_rows(data['sales_price_rows'])
+    if 'sales_reference' in data:
+        ref = data['sales_reference']
+        if not isinstance(ref, dict) or ref.get('kind') != 'customer_quick' or not isinstance(ref.get('filename'), str) or len(ref['filename']) > 255:
+            raise FinancialValidationError('客户快报来源格式不正确。')
+        from .file_utils import strict_business_date
+        import re
+        if not re.fullmatch(r'[0-9a-f]{64}', str(ref.get('sha256', ''))):
+            raise FinancialValidationError('客户快报来源摘要不正确。')
+        result['sales_reference'] = dict(kind='customer_quick', filename=ref['filename'],
+            sha256=ref['sha256'], business_date=strict_business_date(ref.get('business_date')))
     for group, marker, field in (('price_tiers','report_aligned_net_liters','net_liters'),('pumps','report_aligned_gross_liters','gross_liters')):
         for row in result[group]:
             if row.get(marker) is None or row.get(field) is None or Decimal(row[marker]) != Decimal(row[field]):

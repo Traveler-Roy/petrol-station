@@ -175,9 +175,16 @@ def build_confirmed_sales_model(workbook, shift_input):
     density = shift_input.get('financial_density', shift_input.get('density')) or {}
     rows = []
     known_oils=set(view['settlement']['oil_metrics']) | set(counts)
+    customer_volumes = None
+    if data.get('sales_reference'):
+        from .report_fact_scope import customer_sales_volumes
+        customer_volumes = customer_sales_volumes(data)
+        known_oils = set(customer_volumes)
     for oil in sorted(known_oils,key=lambda oil: (['92#','95#','0#'].index(oil) if oil in ['92#','95#','0#'] else 3,oil)):
         facts=view['settlement']['oil_metrics'].get(oil,{})
         volume = facts.get('net_liters')
+        if customer_volumes is not None:
+            volume = customer_volumes.get(oil)
         previous = history.get('previous_by_oil', {}).get(oil)
         from .report_fact_scope import sales_rows
         previous_rows=[r for r in sales_rows(data,shift_input.get('price_detail_rows')) if r['oil']==oil]
@@ -190,13 +197,16 @@ def build_confirmed_sales_model(workbook, shift_input):
             current_tons=numeric(volume)*numeric(density.get(oil))/Decimal(1000) if numeric(volume) is not None and numeric(density.get(oil)) is not None else None
             cumulative=total([before,current_tons])
         status = 'reference' if view.get('preview_reference') else 'confirmed'
-        rows.append([cell(oil), cell(volume, format='volume', status=status, source=facts.get('volume_source') or ('未确认表内试算' if view.get('preview_reference') else '确认泵码毛走字－确认回罐')),
+        volume_source = '本表已采用客户快报明细合计；不修改泵码或交接班价档' if customer_volumes is not None else facts.get('volume_source') or ('未确认表内试算' if view.get('preview_reference') else '确认泵码毛走字－确认回罐')
+        rows.append([cell(oil), cell(volume, format='volume', status=status, source=volume_source),
                      cell(tons(volume, density.get(oil)), format='tons', status=status, source='确认净量×当日有效密度'),
                      cell(previous, format='volume', source='前一自然业务日；优先已保存报表，无新版保存记录时取有效原始资料参考，不代替财务确认'),
                      cell(difference(volume, previous), format='volume', allow_negative=True),
                      cell(counts.get(oil), format='count', source='原消费订单计数，不分摊泵码'),
                      cell(cumulative, format='tons', source='截至前日累计吨数＋今日销量×当日密度÷1000；缺少累计基数时留空'), cell('已确认泵码净量')])
     total_row = [cell('合计'), metric(view, 'net_liters')]
+    if customer_volumes is not None:
+        total_row[1] = cell(total(customer_volumes.values()), format='volume', source='本表客户快报明细合计')
     total_row += [cell(total(row[index]['value'] for row in rows), format=fmt)
                   for index, fmt in ((2, 'tons'), (3, 'volume'), (4, 'volume'))]
     total_row += [cell(total(row[5]['value'] for row in rows), format='count', source='各油品车流量合计'),

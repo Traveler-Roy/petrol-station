@@ -189,6 +189,8 @@ class FinancialFactService:
             refund_drafts = data.get('_refunds')
             from .report_pump_scope import with_pump_roles
             data = with_pump_roles(canonical_facts(data))
+            if data.get('sales_reference') and data['sales_reference']['business_date'] != day:
+                raise FinancialValidationError('客户快报来源日期与当前业务日不一致，请重新选择。')
             if refund_drafts is not None:
                 from .database import borrow_transaction
                 from .report_refund_editor import prepare_rows

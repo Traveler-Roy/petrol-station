@@ -3,8 +3,28 @@
 import { planNetAlignment } from './report-net-alignment.js';
 import { salesReferenceRows } from './report-fact-scope.js';
 import { decimalDifference, decimalSum } from './report-number.js';
+import { PetrolStationAPI as api } from './api.js';
 
 export const reportFactMethods = {
+  async adoptCustomerQuick(file) {
+    if(!file||this.actionBusy||this.externalBusy||this.readOnly||!this.baseline||this.activeReport!=='sales')return false;
+    const epoch=this.epoch,scope=this.scope(),document=JSON.stringify(this.document);
+    this.busy=true;this.error='';
+    try {
+      const form=new FormData();form.append('file',file);
+      const reference=await api.request(`/api/business-days/${encodeURIComponent(this.businessDate)}/sales-reference/preview`,{method:'POST',stationName:this.stationName,body:form});
+      if(epoch!==this.epoch||scope!==this.scope()||document!==JSON.stringify(this.document))return false;
+      const before=salesReferenceRows(this.document);
+      const total=rows=>decimalSum(rows.map(row=>row.net_liters));
+      const message=`采用 ${reference.filename} 的快报明细？\n业务日：${reference.business_date}\n行数：${before.length} → ${reference.row_count}\n今日销量：${total(before)??'未填'} → ${reference.current_liters??'缺项'} 升\n前日销量：${reference.previous_liters??'缺项'} 升\n\n本表的单价、销量、前日对比，以及原表明确提供的车流量和累计基数将更新。\n交接班价档和泵码保留。确认后先进入草稿，可撤销；核对后点击保存修改。`;
+      if(!window.confirm(message))return false;
+      this.busy=false;
+      this.document={...JSON.parse(document),...JSON.parse(JSON.stringify(reference.patch))};
+      this.notice='已采用客户快报，核对后保存修改。';
+      return true;
+    } catch(error){if(epoch===this.epoch)this.error=error.message;return false;}
+    finally{if(epoch===this.epoch)this.busy=false;}
+  },
   adoptSalesReference() {
     if(this.actionBusy||this.externalBusy||this.readOnly||!this.baseline)return false;
     const old=salesReferenceRows(this.document),rows=salesReferenceRows({price_tiers:this.document.price_tiers});
@@ -17,7 +37,9 @@ export const reportFactMethods = {
     const description=`将用当前交接班价档更新本表参考，交接班表不变。\n行数：${old.length} → ${rows.length}；销量合计：${total(old)} → ${total(rows)} 升。\n`+
       details.slice(0,6).map(r=>`${r.oil} · ${r.unit_price??'未填'} 元/升 · ${r.net_liters??'未填'} 升`).join('\n')+'\n替换本表明细草稿后可撤销；核对后需保存。是否继续？';
     if(!window.confirm(description))return false;
-    this.document={...JSON.parse(JSON.stringify(this.document)),sales_price_rows:JSON.parse(JSON.stringify(rows))};this.error='';return true;
+    const next={...JSON.parse(JSON.stringify(this.document)),sales_price_rows:JSON.parse(JSON.stringify(rows))};
+    delete next.sales_reference;
+    this.document=next;this.error='';return true;
   },
   historicalOilOptions(row) {return [...new Set(['92#','95#','0#',row.oil].filter(Boolean))];},
   netAlignment(action) {return planNetAlignment(this.document,action);},

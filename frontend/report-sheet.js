@@ -152,6 +152,10 @@ export const ReportSheet = {
     },
     selectSheet(name){if(this.commit())this.activeSheet=name;},
     adoptSalesReference(){if(!this.readOnly&&!this.busy&&this.commit())this.editor?.adoptSalesReference?.();},
+    async adoptCustomerQuick(event){
+      const file=event.target.files?.[0];event.target.value='';
+      if(file&&!this.readOnly&&!this.busy&&this.commit())await this.editor?.adoptCustomerQuick?.(file);
+    },
     alignment(row){return row.action?.group==='price_tiers'?this.editor?.netAlignment?.(row.action)||{}:{};},
     alignRow(row){
       if(this.readOnly||this.busy||!this.commit())return;
@@ -261,6 +265,10 @@ export const ReportSheet = {
     <p v-if="error" role="alert">{{error}} <button type="button" @click="cancel">取消本格输入</button></p>
     <nav v-if="sheetTabs&&sheets.length>1" class="report-worksheet-switcher" aria-label="销售日报工作表"><button v-for="sheet in sheets" :key="sheet.name" type="button" :disabled="busy" :aria-pressed="(sheets.some(s=>s.name===activeSheet)?activeSheet:sheets[0]?.name)===sheet.name" @click="selectSheet(sheet.name)">{{sheet.name}}</button></nav>
     <button v-if="sheetTabs&&activeSheet==='快报明细'" type="button" class="secondary-button" :disabled="readOnly||busy||calculating" @click="adoptSalesReference">从交接班表更新参考</button>
+    <template v-if="sheetTabs&&activeSheet==='快报明细'">
+      <button type="button" class="secondary-button" :disabled="readOnly||busy||calculating" @click="$refs.customerQuickFile.click()">采用客户快报</button>
+      <input ref="customerQuickFile" type="file" accept=".xls,.xlsx" hidden aria-label="选择客户销售日报" @change="adoptCustomerQuick" />
+    </template>
     <div class="report-sheet-marker-hint" role="note" aria-label="角标说明">
       <div class="sheet-marker-keys">
         <p><span class="sheet-marker-example sheet-marker-manual" aria-hidden="true"></span><span><strong>红色角标：手动修改</strong>你修改的数值，与系统初始值不同。</span></p>

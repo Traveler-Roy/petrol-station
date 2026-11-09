@@ -2,7 +2,7 @@
 from copy import deepcopy
 
 SALES_FIELDS = {'sales_price_rows', 'traffic_92', 'traffic_95', 'traffic_0',
-                'cumulative_before_92', 'cumulative_before_95', 'cumulative_before_0'}
+                'cumulative_before_92', 'cumulative_before_95', 'cumulative_before_0', 'sales_reference'}
 PAYMENT_FIELDS = {'settlements', 'payment_note', 'payment_fuel_note', 'payment_recharge_note',
                   'payment_non_oil_note', 'payment_recharge_receivable', 'payment_non_oil_receivable',
                   'recharge_bonus_total', 'payment_recharge_refund', 'return_oil_amount', 'discount_amount', 'discount_source',
@@ -30,6 +30,14 @@ def sales_rows(data, legacy=None):
             if row.get(field) is not None:
                 row[field] = str(row[field])
     return result
+
+
+def customer_sales_volumes(data):
+    """Explicitly adopted sales rows govern this report, never meter facts."""
+    from .confirmed_report_models import total
+    rows = sales_rows(data)
+    return {oil: total(r.get('net_liters') for r in rows if r['oil'] == oil)
+            for oil in dict.fromkeys(r['oil'] for r in rows)}
 
 
 def canonical_sales_rows(rows):
@@ -66,6 +74,12 @@ def merge_report_facts(before, incoming, scope, legacy=None):
     # blank or zero. Do not resurrect the saved override after that undo.
     if scope == 'payment' and 'payment_recharge_refund' not in incoming:
         result.pop('payment_recharge_refund', None)
+    if scope == 'sales':
+        # A report scope is its complete editor snapshot. Undoing an adopted
+        # reference must restore absent counters/anchors as well as the rows.
+        for key in SALES_FIELDS - {'sales_price_rows'}:
+            if key not in incoming:
+                result.pop(key, None)
     if scope == 'sales' and 'sales_price_rows' not in result:
         result['sales_price_rows'] = sales_rows(before or incoming, legacy)
     return result

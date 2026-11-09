@@ -62,6 +62,9 @@ def confirmed_sales_history(station, business_date):
         # Saved sales rows, including explicit empty lists, still take priority.
         displayed = preview_financial_view(view)
         oil_metrics = displayed['settlement']['oil_metrics']
+        if (displayed.get('data') or {}).get('sales_reference'):
+            from .report_fact_scope import customer_sales_volumes
+            oil_metrics = {oil: {'net_liters': value} for oil, value in customer_sales_volumes(displayed['data']).items()}
         if day == previous_date:
             previous_tiers = sales_rows(displayed.get('data') or {})
             previous = {oil: metrics.get('net_liters') for oil, metrics in oil_metrics.items()}
