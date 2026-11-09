@@ -1862,5 +1862,32 @@
     "cloud_code_commit": "5d03fafb5f77f3dd5dafd0b4e61b3f357a13014b",
     "tag": "checkpoint/pre-sales-workbench-20261109",
     "remote_refs_verified": true
-  }
+  },
+  "sales_workbench_beta23": {
+    "original_source_commit": "db4ebe90ad58c812eddf4016f50b0f129bfd0fad",
+    "cloud_code_commit": "cb82ea4a95f5bf17ede61bd9bc18d3390741d867",
+    "tag": "v3.1.0-beta.23",
+    "pushed": true,
+    "remote_refs_verified": true,
+    "verified_main": "cb82ea4a95f5bf17ede61bd9bc18d3390741d867",
+    "record": "docs/releases/sales-workbench-beta23-20261109.json",
+    "customer_data_uploaded": false,
+    "package_uploaded": false
+  },
+  "sales_workbench_internal_candidates": [
+    {
+      "version": "3.1.0-beta.21",
+      "original_source_commit": "0786a70a3bf415f6e80be527cef5f846ec6b4f7e",
+      "cloud_code_commit": "4f64efaf990cbb704b7c6cb85596317f17cf0c9e",
+      "tag": "v3.1.0-beta.21",
+      "status": "internal only, not delivered; save refresh defect"
+    },
+    {
+      "version": "3.1.0-beta.22",
+      "original_source_commit": "3fe4704c4c5b60af02da787601eceaa5f738171f",
+      "cloud_code_commit": "ac19343899178b9e1526f2e86be765349da69793",
+      "tag": "v3.1.0-beta.22",
+      "status": "internal only, not delivered; task title layout"
+    }
+  ]
 }
