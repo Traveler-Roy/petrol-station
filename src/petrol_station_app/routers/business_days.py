@@ -54,59 +54,6 @@ class FinancialFactRequest(BaseModel):
     report_scope: Optional[str] = None
 
 
-class WorkbenchRequest(BaseModel):
-    document: dict
-    expected_revision: conint(strict=True, ge=0) = 0
-
-
-class WorkbenchTrialRequest(BaseModel):
-    document: Optional[dict] = None
-    config: Optional[dict] = None
-
-
-class WorkbenchPrepareRequest(BaseModel):
-    target: str
-    expected_revision: conint(strict=True, ge=0)
-
-
-class WorkbenchReportRequest(BaseModel):
-    target: str
-    data: dict
-    expected_revision: conint(strict=True, ge=0)
-    workbench_revision: conint(strict=True, ge=0)
-    source_bindings: dict
-
-
-@router.get('/api/business-days/{business_date}/sales-workbench')
-def get_sales_workbench(business_date: str):
-    from ..sales_workbench_service import SalesWorkbenchService
-    return _financial_read(lambda: SalesWorkbenchService().view(active_station(), business_date))
-
-
-@router.put('/api/business-days/{business_date}/sales-workbench')
-def save_sales_workbench(business_date: str, request: WorkbenchRequest):
-    from ..sales_workbench_service import SalesWorkbenchService
-    return _financial_write(lambda: SalesWorkbenchService().save(active_station(require_explicit=True), business_date, request.document, request.expected_revision))
-
-
-@router.post('/api/business-days/{business_date}/sales-workbench/preview')
-def preview_sales_workbench(business_date: str, request: WorkbenchTrialRequest):
-    from ..sales_workbench_service import SalesWorkbenchService
-    return _financial_read(lambda: SalesWorkbenchService().preview(active_station(require_explicit=True), business_date, request.document, request.config))
-
-
-@router.post('/api/business-days/{business_date}/sales-workbench/prepare')
-def prepare_sales_workbench(business_date: str, request: WorkbenchPrepareRequest):
-    from ..sales_workbench_service import SalesWorkbenchService
-    return _financial_read(lambda: SalesWorkbenchService().prepare(active_station(require_explicit=True), business_date, request.target, request.expected_revision))
-
-
-@router.post('/api/business-days/{business_date}/sales-workbench/save-report')
-def apply_sales_workbench(business_date: str, request: WorkbenchReportRequest):
-    from ..sales_workbench_service import SalesWorkbenchService
-    return _financial_write(lambda: SalesWorkbenchService().save_report(active_station(require_explicit=True), business_date, request.target, request.data, request.expected_revision, request.workbench_revision, request.source_bindings))
-
-
 class DailyPriceTrialRequest(BaseModel):
     config: dict
 

@@ -1,6 +1,6 @@
 import { reactive } from "vue";
 
-export const views = new Set(["today", "sales-workbench", "report-preview", "analytics", "customer-analysis", "history", "settings", "help"]);
+export const views = new Set(["today", "report-preview", "analytics", "customer-analysis", "history", "settings", "help"]);
 export const navigation = reactive({ view: "today", traversing: false });
 const entryKey = "petrolNavigationIndex";
 let committed = 0;

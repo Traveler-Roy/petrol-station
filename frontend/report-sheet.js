@@ -152,10 +152,6 @@ export const ReportSheet = {
       return !this.sameValue(cell,this.factValue(this.editor?.document,target),this.factValue(this.savedDocument,target,current))
         ?'本次未保存修改；':'已保存编辑，与系统初始值不同；';
     },
-    openWorkbench(){
-      if(this.busy||!this.commit())return;
-      return bridge.openSalesWorkbench?.({target:this.editor.activeReport,fromReport:true});
-    },
     selectSheet(name){if(this.commit())this.activeSheet=name;},
     adoptSalesReference(){if(!this.readOnly&&!this.busy&&this.commit())this.editor?.adoptSalesReference?.();},
     alignment(row){return row.action?.group==='price_tiers'?this.editor?.netAlignment?.(row.action)||{}:{};},
@@ -266,7 +262,6 @@ export const ReportSheet = {
   template:`<section class="report-paper-workspace" aria-label="可直接填写的报表主表">
     <p v-if="error" role="alert">{{error}} <button type="button" @click="cancel">取消本格输入</button></p>
     <nav v-if="sheetTabs&&sheets.length>1" class="report-worksheet-switcher" aria-label="销售日报工作表"><button v-for="sheet in sheets" :key="sheet.name" type="button" :disabled="busy" :aria-pressed="(sheets.some(s=>s.name===activeSheet)?activeSheet:sheets[0]?.name)===sheet.name" @click="selectSheet(sheet.name)">{{sheet.name}}</button></nav>
-    <button v-if="editor&&['sales','handover'].includes(editor.activeReport)" type="button" :disabled="busy||calculating" @click="openWorkbench">销售明细整理</button>
 
     <div class="report-sheet-marker-hint" role="note" aria-label="角标说明">
       <div class="sheet-marker-keys">

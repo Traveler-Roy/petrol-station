@@ -1,0 +1,18 @@
+{
+  "version": "3.1.0-beta.26",
+  "status": "source stage; not packaged",
+  "source_commit": "09f92d6613034507d6e30c76e83a02e7226c1c40",
+  "tag": "v3.1.0-beta.26",
+  "bundle": "/home/roy/petrol-station-clean/runtime/order-discount-beta26-20261109/order-discount-beta26.bundle",
+  "bundle_sha256": "a1cd98a28997bc53bd99d6acfd97759bb308582aff18944b11f6d86f62284fa5",
+  "restore_verified": true,
+  "previous_package": "3.1.0-beta.25",
+  "real_installation_modified": false,
+  "rollback_exercised": false,
+  "validation": {
+    "prior_related_passed": 37,
+    "final_history_and_browser_passed": 20,
+    "june25_tiers": 19,
+    "june25_liters": "16115.68"
+  }
+}
