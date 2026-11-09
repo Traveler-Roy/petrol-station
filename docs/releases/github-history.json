@@ -1889,5 +1889,12 @@
       "tag": "v3.1.0-beta.22",
       "status": "internal only, not delivered; task title layout"
     }
-  ]
+  ],
+  "workbench_page_beta24_source": {
+    "original_source_commit": "b6e3302233e66ad8b1705ef5b56165304d1c5927",
+    "cloud_code_commit": "587bed3081e4f4270aafeeefc9b8a00de50d3e79",
+    "tag": "v3.1.0-beta.24",
+    "status": "source stage; package not built",
+    "record": "docs/releases/workbench-page-beta24-source-20261109.json"
+  }
 }

@@ -4887,5 +4887,26 @@
       ],
       "real_installation_modified": false
     }
+  },
+  "workbench_page_beta24_source": {
+    "version": "3.1.0-beta.24",
+    "status": "source stage verified; installer not built",
+    "source_commit": "b6e3302233e66ad8b1705ef5b56165304d1c5927",
+    "tag": "v3.1.0-beta.24",
+    "bundle": "/home/roy/petrol-station-clean/runtime/workbench-page-beta24-20261109/workbench-page-beta24.bundle",
+    "bundle_sha256": "e2566d13557457430e973711b56daa583f79c004f1895098f65f64d3c4ce78e8",
+    "restore_verified": true,
+    "verification": {
+      "related_checks_passed": 32,
+      "wide_narrow_screenshots": true,
+      "backend_rules_changed": false
+    },
+    "installer_built": false,
+    "real_installation_modified": false,
+    "previous_package": "3.1.0-beta.23",
+    "rollback_program_data_exercised": false,
+    "usable_baseline": null,
+    "cloud_code_commit": "587bed3081e4f4270aafeeefc9b8a00de50d3e79",
+    "cloud_pushed": false
   }
 }
