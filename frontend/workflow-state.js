@@ -19,7 +19,7 @@ export const PetrolWorkflow = (function attachWorkflow(root) {
     if (!payload.shift_report && !orderOnly) {
       return { mode: "workflow", currentStep: 2, complete: false, attentionCount: 0 };
     }
-    if (!payload.supplements?.daily_prices) {
+    if (!payload.supplements?.sales_workbench && !payload.supplements?.daily_prices) {
       return { mode: "workflow", currentStep: 3, complete: false, attentionCount: 0, orderOnly };
     }
     if (!payload.daily_return_review?.confirmed) {

@@ -1,0 +1,18 @@
+{
+  "version": "3.1.0-beta.21",
+  "status": "source candidate; packaged validation recorded separately",
+  "previous_package": "3.1.0-beta.20",
+  "pre_module_checkpoint": "eb042ae08a375c65ea570351c116449cc1a92d52",
+  "pre_module_cloud_commit": "5d03fafb5f77f3dd5dafd0b4e61b3f357a13014b",
+  "pre_module_restore_verified": true,
+  "plan": "docs/plans/2026-11-09-sales-detail-workbench.md",
+  "changes": ["Read-only source orders, explicit grouping/move/exclusion/manual adjustments and two price means", "Independent revisioned workbench and explicit report-scoped adoption; saved undo/redo preserved", "Remove customer-finished-report adoption entry/API; retain old stored facts", "Return original price independent of optional discount trial"],
+  "database_schema_version": 17,
+  "workbench_rule": "sales-workbench-v1",
+  "data_changes": "New manual_supplements category, report-owned origin fields, daily_returns original_prices. Draft saves no longer expire generated reports. No table migration; older business semantics are not guaranteed compatible.",
+  "verification": "103 related backend tests in first complete run; final new coverage and browser outcomes recorded in release record. Private three-day replay:1619 original effective orders,9 exported workbooks; customer outputs only read for comparison.",
+  "customer_alignment": "Not claimed. Explicit source-discount grouping retains documented differences from customer outputs; price choices remain customer decisions.",
+  "rollback": {"source_restore_verified":true,"program_data_downgrade_verified":false,"usable_baseline":null},
+  "real_installation_modified": false,
+  "win7_updated": false
+}

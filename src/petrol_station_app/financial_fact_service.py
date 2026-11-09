@@ -5,6 +5,7 @@ from copy import deepcopy
 from datetime import datetime, timedelta
 from decimal import Decimal, InvalidOperation, localcontext
 import re
+import json
 from uuid import uuid4
 
 from .business_date_policy import BusinessDatePolicy, assert_business_dates_writable
@@ -55,11 +56,11 @@ class FinancialFactService:
                 facts = {**facts, 'data': canonical_facts({**draft, 'source': draft.get('source') or '未保存报表草稿'})}
                 # Price-tier returns are owned by the daily return step. Match
                 # the save path even when a stale cell document omits them.
-                from .daily_returns import supplement, apply_returns
+                from .daily_returns import supplement, apply_returns, original_price_config
                 saved_returns = supplement(repo, day_id, 'daily_returns')
                 if saved_returns:
                     tiers = facts['data']['price_tiers']
-                    restored = apply_returns(tiers, supplement(repo, day_id, 'daily_prices'), saved_returns, preserve_order=True)
+                    restored = apply_returns(tiers, original_price_config(repo, day_id), saved_returns, preserve_order=True)
                     if len(restored) != len(tiers):
                         raise FinancialValidationError('含回罐的原价档不能移除或改价；请在今日工作调整原价或回罐后重新生成。')
                     facts['data']['price_tiers'] = restored
@@ -189,6 +190,17 @@ class FinancialFactService:
             refund_drafts = data.get('_refunds')
             from .report_pump_scope import with_pump_roles
             data = with_pump_roles(canonical_facts(data))
+            # A newly adopted workbench snapshot must still reference current
+            # sources. Already saved reports remain independently editable.
+            import hashlib
+            for target in ('sales', 'handover'):
+                key = target+'_workbench_origin'
+                origin = data.get(key)
+                if origin and origin != (before['data'] or {}).get(key):
+                    bindings = {k:v for k,v in repo.source_bindings(day_id).items() if k!='daily_prices_sha256'}
+                    digest = hashlib.sha256(json.dumps(bindings,sort_keys=True,ensure_ascii=False).encode()).hexdigest()
+                    if origin['business_date'] != day or origin['station_name'] != station or origin['source_hash'] != digest:
+                        raise FinancialValidationError('整理来源已变化或不属于当前站点业务日，请重新核对；草稿未保存。')
             if data.get('sales_reference') and data['sales_reference']['business_date'] != day:
                 raise FinancialValidationError('客户快报来源日期与当前业务日不一致，请重新选择。')
             if refund_drafts is not None:
@@ -202,10 +214,10 @@ class FinancialFactService:
                     if item['before'] and all(item['before'].get(k) == v for k,v in item['clean'].items()):
                         continue
                     writer.save_refund(station, day, item['value'], item['revision'], reason, event_key=item['event_key'])
-            from .daily_returns import supplement, apply_returns
+            from .daily_returns import supplement, apply_returns, original_price_config
             saved_returns = supplement(repo, day_id, 'daily_returns')
             if saved_returns:
-                price_config = supplement(repo, day_id, 'daily_prices')
+                price_config = original_price_config(repo, day_id)
                 expected_tiers = apply_returns(data['price_tiers'], price_config, saved_returns)
                 def return_map(rows):
                     return sorted((r['oil'], Decimal(r.get('unit_price') or '0'), Decimal(r.get('report_returned_liters') or '0')) for r in rows)

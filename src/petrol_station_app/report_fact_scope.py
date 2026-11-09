@@ -2,12 +2,12 @@
 from copy import deepcopy
 
 SALES_FIELDS = {'sales_price_rows', 'traffic_92', 'traffic_95', 'traffic_0',
-                'cumulative_before_92', 'cumulative_before_95', 'cumulative_before_0', 'sales_reference'}
+                'cumulative_before_92', 'cumulative_before_95', 'cumulative_before_0', 'sales_reference', 'sales_workbench_origin'}
 PAYMENT_FIELDS = {'settlements', 'payment_note', 'payment_fuel_note', 'payment_recharge_note',
                   'payment_non_oil_note', 'payment_recharge_receivable', 'payment_non_oil_receivable',
                   'recharge_bonus_total', 'payment_recharge_refund', 'return_oil_amount', 'discount_amount', 'discount_source',
                   'discount_evidence', '_refunds'}
-HANDOVER_FIELDS = {'pumps', 'price_tiers'}
+HANDOVER_FIELDS = {'pumps', 'price_tiers', 'handover_workbench_origin'}
 REPORT_FIELDS = {'sales': SALES_FIELDS, 'payment': PAYMENT_FIELDS, 'handover': HANDOVER_FIELDS}
 
 
@@ -80,6 +80,8 @@ def merge_report_facts(before, incoming, scope, legacy=None):
         for key in SALES_FIELDS - {'sales_price_rows'}:
             if key not in incoming:
                 result.pop(key, None)
+    if scope == 'handover' and 'handover_workbench_origin' not in incoming:
+        result.pop('handover_workbench_origin', None)
     if scope == 'sales' and 'sales_price_rows' not in result:
         result['sales_price_rows'] = sales_rows(before or incoming, legacy)
     return result

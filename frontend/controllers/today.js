@@ -15,6 +15,7 @@ import { PetrolStationAPI } from "../api.js";
 import { PetrolWorkflow } from "../workflow-state.js";
 import { notify as showToast } from "../notifications.js";
 import { guardDailyPrices } from '../daily-prices-editor.js';
+import { guardSalesWorkbench } from '../sales-workbench.js';
 import { guardDailyReturns } from '../daily-returns-editor.js';
 
 export async function loadDashboardDays() {
@@ -173,10 +174,10 @@ export function workflowSourceFilename(payload, kind) {
 
 export function buildTodayWorkflowTask(step, payload, state) {
   if (step === 3 && !dateReadOnly(payload?.mutation_permissions)) return {
-    title: '填写今日优惠价',
-    description: '按油品填写当天固定优惠价，可自由增减；原价从班报带入，缺失或多个原价时需核对。相差不超过0.02元归入最近固定价，其余按相邻固定价区间、支付类别分别平均逐单实付单价。',
+    title: '整理销售明细',
+    description: '按原始订单筛选、合并和填写采用价位；保存整理后，分别写入销售快报与交接班价档。',
     dailyPrices: true, businessDate: payload?.business_date,
-    actions: payload?.supplements?.daily_prices ? [todayWorkflowAction('workflow-continue-next-step', '继续回罐核对')] : [],
+    actions: (payload?.supplements?.sales_workbench || payload?.supplements?.daily_prices) ? [todayWorkflowAction('workflow-continue-next-step', '继续回罐核对')] : [],
   };
   if (step === 4 && !dateReadOnly(payload?.mutation_permissions)) return {
     title: '回罐核对与补录',
@@ -327,7 +328,7 @@ export async function navigateWorkflowStep(value, triggerButton) {
   const scope = currentTodayHandoverScopeKey();
   todayState.workflowNavigating = true;
   try {
-    if (!guardDailyPrices() || !guardDailyReturns()) return false;
+    if (!guardDailyPrices() || !guardDailyReturns() || !guardSalesWorkbench()) return false;
     if (todayState.shiftDetailOpen && !(await PetrolAppBridge.closeTodayHandover())) return false;
     if (scope !== currentTodayHandoverScopeKey()) return false;
     todayState.viewedWorkflowStep = target;
@@ -345,7 +346,7 @@ export async function navigateWorkflowStep(value, triggerButton) {
 }
 
 export function returnToPreviousWorkflowStep() {
-  if (!guardDailyPrices() || !guardDailyReturns()) return;
+  if (!guardDailyPrices() || !guardDailyReturns() || !guardSalesWorkbench()) return;
   var derived = PetrolWorkflow.derive(todayState.latestBusinessDayPayload);
   var currentStep = todayState.viewedWorkflowStep ?? derived.currentStep;
   if (currentStep <= 1) return;
@@ -357,7 +358,7 @@ export function returnToPreviousWorkflowStep() {
 }
 
 export function renderWorkflowProgress(state, viewedStep) {
-  const labels = ["上传订单", "上传班报", "今日优惠价", "回罐核对", "表内补录与核对", "确认班报", "生成报表"];
+  const labels = ["上传订单", "上传班报", "销售明细整理", "回罐核对", "表内补录与核对", "确认班报", "生成报表"];
   const items = labels.map(function createWorkflowProgressItem(label, index) {
     var stepNumber = index + 1;
     var skipped = Boolean(state.orderOnly) && (stepNumber === 2 || stepNumber === 6);
@@ -454,7 +455,7 @@ export function renderTodayWorkspace(payload) {
 
 export async function advanceWorkflowView(triggerButton) {
   if (todayState.handoverClosing) return;
-  if (!guardDailyPrices() || !guardDailyReturns()) return;
+  if (!guardDailyPrices() || !guardDailyReturns() || !guardSalesWorkbench()) return;
   const releaseAction = beginTodayWorkflowAction(triggerButton);
   if (!releaseAction) return;
   const actionScope = currentTodayHandoverScopeKey();

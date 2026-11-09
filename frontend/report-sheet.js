@@ -1,4 +1,5 @@
 import { nextTick } from 'vue';
+import { SalesWorkbench } from './sales-workbench.js';
 import { reportCellStyle } from './report-sheet-style.js';
 import { decimalDifference } from './report-number.js';
 import { numericCell, validNumericDraft, numericValue, cellEditValue } from './report-cell-input.js';
@@ -6,9 +7,10 @@ import { numericCell, validNumericDraft, numericValue, cellEditValue } from './r
 // A table cell owns only its transient input buffer. Committed edits go directly
 // into report-owned fields; source references never share editable row arrays.
 export const ReportSheet = {
+  components: { SalesWorkbench },
   emits:['locate-input','edit-state','structure-change','interaction-state'],
   props: { sheets:Array, sheetTabs:Boolean, editor:Object, applyLegacy:Function, resolveLegacyKey:Function, legacyRowAction:Function, legacyChanges:Array, readOnly:Boolean, busy:Boolean, calculating:Boolean },
-  data:()=>({activeSheet:'',pendingRow:null,editing:null,error:'',reviewOpen:false,selectedAddress:null,flashed:[],previousValues:null,previousScope:null,flashTimer:null,scrolling:false,pointerActive:false,scrollTimer:null}),
+  data:()=>({workbenchOpen:false,activeSheet:'',pendingRow:null,editing:null,error:'',reviewOpen:false,selectedAddress:null,flashed:[],previousValues:null,previousScope:null,flashTimer:null,scrolling:false,pointerActive:false,scrollTimer:null}),
   computed:{
     savedDocument(){return this.editor?.baseline?JSON.parse(this.editor.baseline):null;},
     draftDirty(){return Boolean(this.editing && !this.sameValue(this.editing.cell,this.editing.value,this.editing.cell.descriptor.value));},
@@ -150,6 +152,19 @@ export const ReportSheet = {
       return !this.sameValue(cell,this.factValue(this.editor?.document,target),this.factValue(this.savedDocument,target,current))
         ?'本次未保存修改；':'已保存编辑，与系统初始值不同；';
     },
+    openWorkbench(){
+      if(this.busy||!this.commit())return;
+      if(this.editor?.reportDirty){this.error='请先保存或撤销当前报表修改，再打开销售明细整理。';return;}
+      this.workbenchOpen=true;
+    },
+    adoptWorkbench(result){
+      if(this.readOnly||this.busy||result.target!==this.editor?.activeReport)return;
+      const next=JSON.parse(JSON.stringify(this.editor.document));
+      const key=result.target==='sales'?'sales_price_rows':'price_tiers';
+      next[key]=result.data[key];next[result.target+'_workbench_origin']=result.data[result.target+'_workbench_origin'];
+      if(result.target==='sales')delete next.sales_reference;
+      this.editor.document=next;this.workbenchOpen=false;
+    },
     selectSheet(name){if(this.commit())this.activeSheet=name;},
     adoptSalesReference(){if(!this.readOnly&&!this.busy&&this.commit())this.editor?.adoptSalesReference?.();},
     alignment(row){return row.action?.group==='price_tiers'?this.editor?.netAlignment?.(row.action)||{}:{};},
@@ -260,7 +275,8 @@ export const ReportSheet = {
   template:`<section class="report-paper-workspace" aria-label="可直接填写的报表主表">
     <p v-if="error" role="alert">{{error}} <button type="button" @click="cancel">取消本格输入</button></p>
     <nav v-if="sheetTabs&&sheets.length>1" class="report-worksheet-switcher" aria-label="销售日报工作表"><button v-for="sheet in sheets" :key="sheet.name" type="button" :disabled="busy" :aria-pressed="(sheets.some(s=>s.name===activeSheet)?activeSheet:sheets[0]?.name)===sheet.name" @click="selectSheet(sheet.name)">{{sheet.name}}</button></nav>
-    <button v-if="sheetTabs&&activeSheet==='快报明细'" type="button" class="secondary-button" :disabled="readOnly||busy||calculating" @click="adoptSalesReference">从交接班表更新参考</button>
+    <button v-if="editor&&['sales','handover'].includes(editor.activeReport)" type="button" :disabled="busy||calculating" @click="openWorkbench">销售明细整理</button>
+    <SalesWorkbench v-if="workbenchOpen" embedded :business-date="editor.businessDate" :station-name="editor.stationName" :target-report="editor.activeReport" @adopt="adoptWorkbench" @close="workbenchOpen=false" />
     <div class="report-sheet-marker-hint" role="note" aria-label="角标说明">
       <div class="sheet-marker-keys">
         <p><span class="sheet-marker-example sheet-marker-manual" aria-hidden="true"></span><span><strong>红色角标：手动修改</strong>你修改的数值，与系统初始值不同。</span></p>

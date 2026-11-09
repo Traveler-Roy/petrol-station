@@ -11,7 +11,7 @@ export const DailyReturnsEditor = {
   data: () => ({ server: null, rows: [], baseline: '', busy: false, error: '', notice: '', sequence: 0, loadedScope: '', unregister: null }),
   computed: {
     scope() { return `${api.currentStationName()}|${this.businessDate || ''}`; },
-    value() { return { rows: this.rows.map(r => ({ oil: r.oil, liters: r.liters })) }; },
+    value() { return { rows: this.rows.map(r => ({ oil: r.oil, liters: r.liters })), original_prices: Object.fromEntries(this.rows.filter(r=>r.listed_price).map(r=>[r.oil,r.listed_price])) };  },
     dirty() { return this.baseline !== '' && JSON.stringify(this.value) !== this.baseline; },
     unavailable() { return this.busy || !this.server || dateReadOnly(this.server.mutation_permissions) || this.loadedScope !== this.scope; },
   },
@@ -82,7 +82,7 @@ export const DailyReturnsEditor = {
     <p v-if="server?.has_saved && !server.confirmed" role="alert">价格或来源资料已变化，已保留回罐输入，请重新核对并保存。</p>
     <fieldset :disabled="unavailable">
       <div v-for="row in rows" :key="row.oil" class="daily-price-oil">
-        <h3>{{ row.oil }} · 原价 {{ row.listed_price || '待填写' }} 元/升</h3>
+        <h3>{{ row.oil }}</h3><label>回罐原价（有回罐时须确认）<input v-model="row.listed_price" inputmode="decimal" :aria-label="row.oil+'回罐原价'" placeholder="班报未明确时填写" /></label>
         <p>班报走字 {{ row.gross_liters ?? '未提供' }} 升 · 已支付订单 {{ row.order_liters ?? '待核对' }} 升 · 差额 {{ row.difference ?? '无法计算' }} 升</p>
         <div class="daily-price-inputs"><label>回罐升数<input v-model="row.liters" inputmode="decimal" :aria-label="row.oil+'回罐升数'" placeholder="待填写" /></label>
           <button type="button" class="secondary-button" @click="row.liters = '0'">确认 {{ row.oil }} 无回罐</button></div>

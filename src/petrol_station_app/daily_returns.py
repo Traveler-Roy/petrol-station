@@ -75,7 +75,7 @@ def apply_returns(tiers, config, value, *, preserve_order=False):
         oil, liters = returned['oil'], Decimal(returned['liters'])
         if not liters: continue
         original = prices.get(oil)
-        if not original: raise ValueError(f'{oil}有回罐，请先在今日优惠价中确认原价。')
+        if not original: raise ValueError(f'{oil}有回罐，请先在回罐核对中确认原价。')
         matches = [r for r in result if r['oil'] == oil and r.get('unit_price') is not None and Decimal(r['unit_price']) == Decimal(original)]
         if len(matches) > 1: raise ValueError(f'{oil}存在多个原价行，请先合并重复价档后再确认回罐。')
         if matches:
@@ -89,8 +89,21 @@ def apply_returns(tiers, config, value, *, preserve_order=False):
     return result if preserve_order else sorted(result, key=lambda r: (OILS.index(r['oil']) if r['oil'] in OILS else 9, Decimal(r.get('unit_price') or '0')))
 
 
+def original_price_config(repo, day_id, overrides=None):
+    """Original return price is independent of discount-group preparation."""
+    config = deepcopy(supplement(repo, day_id, 'daily_prices') or {'oils': []})
+    prices = {r['oil']: r for r in config['oils']}
+    manual = overrides if overrides is not None else (supplement(repo, day_id, 'daily_returns') or {}).get('original_prices', {})
+    for oil, item in shift_reference(repo, day_id).items():
+        if oil not in prices and oil not in manual and not item['listed_price']:
+            continue
+        row = prices.setdefault(oil, dict(oil=oil, prices=[], listed_price=None))
+        row['listed_price'] = manual.get(oil) or row.get('listed_price') or item['listed_price']
+    return {'oils': list(prices.values())}
+
+
 def return_view(repo, day_id):
-    config = supplement(repo, day_id, 'daily_prices') or {'oils': []}
+    config = original_price_config(repo, day_id)
     saved = supplement(repo, day_id, 'daily_returns')
     reference = shift_reference(repo, day_id)
     facts = repo.facts(day_id)['data'] or {}

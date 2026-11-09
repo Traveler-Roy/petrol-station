@@ -7741,3 +7741,20 @@ button.customer-lookup-result:hover:not([disabled]) { border-color: #285f45; box
 .sheet-net-align:hover:not(:disabled){background:#dfeee5}
 .sheet-net-align:disabled{opacity:.55;cursor:default}
 @media print{.sheet-net-align{display:none!important}}
+
+/* Order-backed sales preparation: stable scroll areas, no page-wide editor reload. */
+.sales-workbench{padding:20px;border:1px solid #cadbd5;background:#fff;border-radius:12px;overflow-anchor:none;margin-block:18px}
+.sales-workbench-toolbar,.sales-workbench-filters,.sales-workbench-tools{display:flex;align-items:center;flex-wrap:wrap;gap:12px;margin-block:12px}
+.sales-workbench-toolbar strong{margin-right:auto;font-size:22px}.sales-workbench label{display:flex;flex-direction:column;gap:5px;font-size:16px}
+.sales-workbench input,.sales-workbench select{min-height:40px;max-width:210px;padding:7px;border:1px solid #b9cbc4;border-radius:5px}
+.sales-workbench button{padding:8px 12px;min-height:40px}.sales-workbench button:disabled{opacity:.5;cursor:not-allowed}
+.sales-workbench input[type=checkbox]{min-height:20px;width:20px;accent-color:#087c41}.sales-workbench [role=alert]{color:#9e2b13;background:#fff0e7;padding:12px}
+.sales-workbench-grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:20px}.sales-workbench-grid>section{min-width:0}
+.sales-workbench-scroll{overflow:auto;max-height:560px;overscroll-behavior:contain;overflow-anchor:none;border:1px solid #d8e2de}
+.sales-workbench table{width:100%;border-collapse:collapse;font-size:16px;white-space:nowrap}.sales-workbench th,.sales-workbench td{padding:10px;border:1px solid #d8e2de;text-align:left}
+.sales-workbench th{position:sticky;top:0;background:#f0f6f3;z-index:1}.sales-workbench td input{width:110px}.sales-workbench td button{display:block;margin-bottom:5px}.sales-workbench details{padding:12px 0}.sales-workbench summary{cursor:pointer;font-weight:bold}
+.sales-workbench fieldset{margin:14px 0;border:1px solid #d8e2de;padding:12px}.sales-workbench dl{white-space:normal;max-width:250px}
+@media(max-width:1100px){.sales-workbench-grid{grid-template-columns:minmax(0,1fr)}.sales-workbench-scroll{max-height:420px}}
+
+.sales-workbench-mobile-tabs{display:none}
+@media(max-width:1100px){.sales-workbench-mobile-tabs{display:flex;gap:12px}.sales-workbench-grid>.workbench-mobile-hidden{display:none}}

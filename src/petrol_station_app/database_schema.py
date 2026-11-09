@@ -311,7 +311,8 @@ def install_lifecycle_triggers(connection: sqlite3.Connection) -> None:
                 date_predicate = f'business_date {operator} {day}'
                 if table == 'business_days' and event == 'UPDATE':
                     date_predicate = f'(business_date = {day} OR (business_date >= {day} AND (OLD.station_name IS NOT NEW.station_name OR OLD.business_date IS NOT NEW.business_date)))'
-                statements.append(f"UPDATE report_batches SET needs_regeneration = 1 WHERE station_name = {station} AND {date_predicate} AND needs_regeneration = 0;")
+                draft_filter = f" AND {ref}.category != 'sales_workbench'" if table == 'manual_supplements' else ''
+                statements.append(f"UPDATE report_batches SET needs_regeneration = 1 WHERE station_name = {station} AND {date_predicate}{draft_filter} AND needs_regeneration = 0;")
             trigger_name = f"lifecycle_{table}_{event.lower()}"
             condition = ''
             if event == 'UPDATE':
