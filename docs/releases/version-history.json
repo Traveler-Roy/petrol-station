@@ -4214,6 +4214,101 @@
         "verified_tag_target": "ead698ceadc6d6ed1a03ec2737d145379f545ba3",
         "verified_at": "2026-11-09T03:06:23.767592+00:00"
       }
+    },
+    {
+      "version": "3.1.0-beta.20",
+      "created_at": "2026-11-09T05:57:52.988486+00:00",
+      "previous_versions": {
+        "x64": "3.1.0-beta.19"
+      },
+      "status": "candidate archived; explicit customer quick adoption, customer data display/export, save/undo/redo, report isolation and restart verified on Win11; raw-order grouping remains unresolved",
+      "source_snapshot_commit": "13fcf7e674ebfd15c4d8a4f388f8d273b295f7bb",
+      "source_tag": "v3.1.0-beta.20",
+      "source_restore_verified": true,
+      "database_schema_version": 17,
+      "financial_rule_version": "pump-settlement-v4-linked-pumps",
+      "analytics_rules_version": "v2-rules-12-linked-pumps",
+      "report_comparison_rule": "customer-quick-adoption-v1",
+      "customer_payment_rule": "customer-payment-deduction-v1",
+      "data_format_note": "Adds optional sales_reference report JSON metadata; explicitly adopted sales use independent rows and a complete previous snapshot. No SQL migration. Older program read/write may discard this marker or use different quantity/history semantics; unverified.",
+      "price_tier_rule_version": "daily-fixed-prices-interval-mean-v1",
+      "return_rule_version": "returns-at-original-price-v1",
+      "schema_migrations_added": false,
+      "changes": [
+        "Read explicitly selected XLS/XLSX customer quick reports with date, duplicate-price, volume-total, density and traffic validation; preview replacement before sales-only save",
+        "Use adopted sales rows and their complete previous snapshot independently of handover tiers; derive cumulative bases only from explicit per-oil customer cumulative facts",
+        "Preserve save/undo/redo including absent source/traffic/base fields; other reports, source orders, meters and actual cash events remain unchanged",
+        "Insert normal previous-only comparisons by price while preserving owned row indices and manual order",
+        "Win11 x64 installer and 92-case June25 checklist; four explicit customer quick adoption, history, validation and cumulative comparison cases first"
+      ],
+      "pending": [
+        "Customer quick-detail averaging/grouping and highest-price volume residual policy not yet uniquely confirmed; unchanged by this package",
+        "Original terminal/payment fields cannot uniquely attribute cash versus Fuyou recharge; customer-confirmed receipt splits still require entry",
+        "User installation and 92-case manual acceptance not performed; checklist rows remain untested",
+        "Full regression, physical printing and rollback exercise not performed; usable baseline remains pending",
+        "Existing auxiliary-sheet/cache assertion differences and old-program reference-role compatibility limitations retained"
+      ],
+      "rollback": {
+        "approved_usable_target": null,
+        "exercised": false,
+        "compatibility": "No SQL migration; new sales JSON semantics may be lost by older writes or displayed differently. Actual old-program read/write and downgrade compatibility unverified.",
+        "real_installation_modified": false
+      },
+      "usable_baseline": "待定",
+      "platforms": [
+        "Win11 x64"
+      ],
+      "win7_updated": false,
+      "source_manifest_sha256": "7f5920f596ce798531abfe3ab62ab5ffb0aed89b74c0efd9fa5b0b283a4adfaf",
+      "source_bundle": "/home/roy/petrol-station-clean/deliverable/r31-beta20-20261109-13fcf7e6/source-13fcf7e674eb.bundle",
+      "source_bundle_sha256": "5d4bc073efb57eac19e3e162b18e25f99ae0725cb0aa54ae9e01bddeba05e29f",
+      "manifest": "/home/roy/petrol-station-clean/deliverable/r31-beta20-20261109-13fcf7e6/manifest.json",
+      "build_ids": {
+        "x64": "win-x64-20261109-13fcf7e"
+      },
+      "installer_sha256": {
+        "x64": "5592178da9a0d0655d5cfd26abd3647f3612f36b9402934038c14c734f74041b"
+      },
+      "verification": {
+        "source": "63 unique related backend and 12 browser checks passed in the frozen source stage; private customer report adoption checked185 numeric displays across two days and six exported workbooks. Not a raw-order automatic grouping alignment claim.",
+        "native": "Windows packaged EXE initial/restart: two original customer XLS sales reports uploaded in the real browser; cancel preserves baseline; adoption uses sales-only save; save/undo/save/redo/save restores absent source/anchors as well as old rows;185 API/page numeric checks in each process; protected handover tiers, meters, receipts and actual refunds/financial settlement unchanged; retained prior June25 import, refund editing and absence/blank/zero history, independent three-report history, previous-source-only data, readonly previous-only prices, five tanks, cash variance and scroll refresh regressions.",
+        "excel": "19 exported workbooks opened and checked:7 June25/import-only regressions plus12 customer-adoption workbooks covering both days and both processes. Customer quick details, previous values, changes, counts, cumulative displays and totals match selected customer XLS; no error cells.",
+        "identity": "135 x64 binaries, embedded version, installer numeric3.1.0.20, source/static/ZIP and restored bundle checked"
+      },
+      "real_installation_modified": false,
+      "customer_data_modified": false,
+      "desktop_delivered": true,
+      "desktop_delivery": {
+        "version": "3.1.0-beta.20",
+        "platform": "Win11 x64",
+        "files": [
+          {
+            "path": "C:\\Users\\Roy\\Desktop\\ps-win7\\PetrolStationApp-Setup-3.1.0-beta.20.exe",
+            "bytes": 32049650,
+            "sha256": "5592178da9a0d0655d5cfd26abd3647f3612f36b9402934038c14c734f74041b"
+          },
+          {
+            "path": "C:\\Users\\Roy\\Desktop\\ps-win7\\Win11测试清单-2026.6.25-3.1.0-beta.20.xlsx",
+            "bytes": 15359,
+            "sha256": "21e4930ce8b99ee15963096c5dd0d350e32bee4349ee3d5d5bbdccf61fd0efa6"
+          }
+        ],
+        "created_at": "2026-11-09T05:57:59.113675+00:00",
+        "dataset_unchanged": true,
+        "real_installation_modified": false,
+        "win7_updated": false
+      },
+      "cloud": {
+        "repository": "https://github.com/Traveler-Roy/petrol-station",
+        "original_snapshot_commit": "13fcf7e674ebfd15c4d8a4f388f8d273b295f7bb",
+        "cloud_code_commit": "3157c2d0e6dfe9d5789b9923df9b44589fe88235",
+        "tag": "v3.1.0-beta.20",
+        "code_and_tag_previously_verified": true,
+        "previous_verification_record": "docs/releases/sales-quick-beta20-source-20261109.json",
+        "package_metadata_pushed": false,
+        "status": "source code/tag verified in source stage; package metadata prepared locally; push pending",
+        "customer_data_uploaded": false
+      }
     }
   ],
   "installation_records": [
@@ -4432,14 +4527,14 @@
       "source_bundle_sha256": "df3842debd641c2bfec554288363b625288d0efc2902a81ba442f0cd7f7e32db"
     }
   ],
-  "latest_registered_candidate": "3.1.0-beta.19",
+  "latest_registered_candidate": "3.1.0-beta.20",
   "usable_baseline_status": "Awaiting user acceptance; no usable baseline declared",
   "internal_build_checkpoints_payment_layout": {
     "test.21": "98378c1cc7ad64e9653c8715ac08d63854590510; internal archived style check; not delivered or installed",
     "test.22": "dedd54afcfbd6ac70448d059fb1f8d9fc834acbe; internal build retained; superseded by corrected-test freeze test.23"
   },
   "latest_registered_candidates_by_platform": {
-    "x64": "3.1.0-beta.19",
+    "x64": "3.1.0-beta.20",
     "win7": "3.0.0-r3-test.47"
   },
   "source_development_stages": [
@@ -4531,7 +4626,8 @@
       "source_snapshot_commit": "13fcf7e674ebfd15c4d8a4f388f8d273b295f7bb",
       "source_tag": "v3.1.0-beta.20",
       "cloud_code_commit": "3157c2d0e6dfe9d5789b9923df9b44589fe88235",
-      "record": "docs/releases/sales-quick-beta20-source-20261109.json"
+      "record": "docs/releases/sales-quick-beta20-source-20261109.json",
+      "subsequent_candidate_record": "docs/releases/sales-quick-beta20-20261109.json"
     }
   ],
   "internal_build_checkpoints_sales_display": {

@@ -1833,5 +1833,24 @@
     "record": "docs/releases/sales-quick-beta20-source-20261109.json",
     "status": "explicit adoption source stage; original-order grouping and packaging pending",
     "code_push_verified": true
+  },
+  "sales_quick_beta20_package": {
+    "version": "3.1.0-beta.20",
+    "repository": "https://github.com/Traveler-Roy/petrol-station",
+    "original_snapshot_commit": "13fcf7e674ebfd15c4d8a4f388f8d273b295f7bb",
+    "cloud_code_commit": "3157c2d0e6dfe9d5789b9923df9b44589fe88235",
+    "tag": "v3.1.0-beta.20",
+    "code_and_tag_previously_verified": true,
+    "previous_verification_record": "docs/releases/sales-quick-beta20-source-20261109.json",
+    "package_metadata_pushed": false,
+    "status": "source code/tag verified in source stage; package metadata prepared locally; push pending",
+    "customer_data_uploaded": false,
+    "build_ids": {
+      "x64": "win-x64-20261109-13fcf7e"
+    },
+    "installer_sha256": {
+      "x64": "5592178da9a0d0655d5cfd26abd3647f3612f36b9402934038c14c734f74041b"
+    },
+    "record": "docs/releases/sales-quick-beta20-20261109.json"
   }
 }

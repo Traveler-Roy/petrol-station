@@ -93,5 +93,6 @@
     "exercised": false,
     "approved_usable_target": null,
     "compatibility": "No SQL migration; new sales JSON semantics may be lost by older writes or displayed differently. Actual old-program read/write and downgrade compatibility unverified."
-  }
+  },
+  "subsequent_candidate_record": "docs/releases/sales-quick-beta20-20261109.json"
 }
