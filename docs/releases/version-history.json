@@ -4305,9 +4305,13 @@
         "tag": "v3.1.0-beta.20",
         "code_and_tag_previously_verified": true,
         "previous_verification_record": "docs/releases/sales-quick-beta20-source-20261109.json",
-        "package_metadata_pushed": false,
-        "status": "source code/tag verified in source stage; package metadata prepared locally; push pending",
-        "customer_data_uploaded": false
+        "package_metadata_pushed": true,
+        "status": "source code, immutable tag and package metadata pushed and remote references verified",
+        "customer_data_uploaded": false,
+        "remote_refs_verified": true,
+        "verified_main_after_package_push": "fc6f511bfd604da0d40727b3a478f5795be803c3",
+        "verified_tag_target": "3157c2d0e6dfe9d5789b9923df9b44589fe88235",
+        "verified_at": "2026-11-09T05:59:02.025435+00:00"
       }
     }
   ],
