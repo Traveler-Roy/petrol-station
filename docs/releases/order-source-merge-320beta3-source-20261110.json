@@ -1,0 +1,25 @@
+{
+  "version": "3.2.0-beta.3",
+  "status": "source stage; not packaged",
+  "source_commit": "9322189cc40d6439324b4dcaac5d78e633cfc140",
+  "tag": "v3.2.0-beta.3",
+  "bundle": "/home/roy/petrol-station-clean/runtime/order-source-merge-320beta3-20261110/order-source-merge-320beta3.bundle",
+  "bundle_sha256": "102b62935f6a3ef39931689de601459f7da2603af4c2431c4bc5b09d8e255505",
+  "restore_verified": true,
+  "previous_package": "3.2.0-beta.2",
+  "real_installation_modified": false,
+  "rollback_exercised": false,
+  "database_schema_version": 17,
+  "schema_migration_added": false,
+  "compatibility": "New report JSON provenance and allocation fields. Older-program save compatibility not verified; do not downgrade against live data.",
+  "usable_baseline": "待定",
+  "verification": "docs/verification/order-source-merge-320beta3-20261110.md",
+  "pending": [
+    "Win11 package/runtime checks",
+    "Customer acceptance",
+    "Old-version compatibility/rollback exercise",
+    "Two baseline legacy test expectation updates"
+  ],
+  "cloud_code_commit": "d247b3611bb5cfcaeb74e5947bcdf7f6715a1868",
+  "cloud_push_verified": false
+}

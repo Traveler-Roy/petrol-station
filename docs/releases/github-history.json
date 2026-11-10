@@ -2014,5 +2014,12 @@
     },
     "customer_data_uploaded": false,
     "installer_uploaded": false
+  },
+  "order_source_merge_320beta3_source": {
+    "source_commit": "9322189cc40d6439324b4dcaac5d78e633cfc140",
+    "cloud_code_commit": "d247b3611bb5cfcaeb74e5947bcdf7f6715a1868",
+    "tag": "v3.2.0-beta.3",
+    "customer_data_uploaded": false,
+    "installer_uploaded": false
   }
 }
