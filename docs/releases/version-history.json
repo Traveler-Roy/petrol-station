@@ -5381,5 +5381,32 @@
       ],
       "real_installation_modified": false
     }
+  },
+  "merge_toolbar_320beta2_source": {
+    "version": "3.2.0-beta.2",
+    "status": "source stage; not packaged",
+    "source_commit": "cb604969475198bb65b6b10107277d7d223117f9",
+    "tag": "v3.2.0-beta.2",
+    "bundle": "/home/roy/petrol-station-clean/runtime/merge-toolbar-320beta2-20261110/merge-toolbar-320beta2.bundle",
+    "bundle_sha256": "139d7e87a576054032fd4e3c3d0948925700474e95f4a62b41bbb1e9423e425b",
+    "restore_verified": true,
+    "previous_package": "3.2.0-beta.1",
+    "real_installation_modified": false,
+    "rollback_exercised": false,
+    "database_schema_version": 17,
+    "schema_migration_added": false,
+    "compatibility": "UI-only change; data format unchanged. Actual installed-program downgrade not exercised.",
+    "usable_baseline": "待定",
+    "verification": {
+      "browser": "2 passed: sales and handover merge/save/undo/redo; fixed toolbar remains visible and clickable at top/bottom in 1440px and 600px viewports; opening dialog does not scroll page",
+      "frontend_build": "passed",
+      "installer_built": false
+    },
+    "pending": [
+      "Win11 installer build and runtime identity checks",
+      "Customer acceptance",
+      "Installed program downgrade exercise"
+    ],
+    "cloud_code_commit": "3436039b474172d3f465172c85fa940603a7ec3a"
   }
 }
