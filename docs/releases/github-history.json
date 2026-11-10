@@ -2036,5 +2036,12 @@
     },
     "customer_data_uploaded": false,
     "installer_uploaded": false
+  },
+  "help_report_audit_320beta4_source": {
+    "source_commit": "10372eaaf9c61ef24399b4a399c25fe6229c52b4",
+    "cloud_code_commit": "c4051c8d5ee53f823af8ff0415d1e6afc8f2afbf",
+    "tag": "v3.2.0-beta.4",
+    "customer_data_uploaded": false,
+    "installer_uploaded": false
   }
 }
