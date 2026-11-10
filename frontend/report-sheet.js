@@ -76,6 +76,7 @@ export const ReportSheet = {
           if(scope!==this.editor.scope()||fingerprint!==JSON.stringify(this.editor.document))throw Error('表格或站点已变化，请重新选择。');
           plan=attachOrderSources(this.editor.document,plan,evidence);
         }catch(error){if(sourceMode)throw error;plan.sourceError='来源暂不可用：'+error.message;}
+        if(scope!==this.editor.scope()||fingerprint!==JSON.stringify(this.editor.document))throw Error('表格或站点已变化，请重新选择。');
         this.mergePrevious=indices.map(index=>sheet.rows.find(r=>r.action?.group===group&&r.action.index===index)?.cells.find(c=>c.descriptor?.fact_target?.field==='report_previous_volume')?.descriptor.value);
         this.mergePlan={...plan,sourceMode};
       }catch(error){this.error=error.message;}

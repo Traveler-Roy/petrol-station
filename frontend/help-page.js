@@ -3,14 +3,16 @@ import { state as nav } from './global-navigation.js';
 const workflowSteps = [
   { title: "上传订单", description: "选择当天导出的订单明细，系统根据表内支付时间识别日期。" },
   { title: "上传班报", description: "单独选择综合班报，系统会先核对它与订单是否属于同一业务日。" },
-  { title: "销售明细整理", description: "筛选原始订单、合并成档或移档，填写采用价位；保存整理后分别写入销售快报与交接班。优惠价试分组为可选工具，客户成品仅供核对。" },
+  { title: "订单价档", description: "按每笔订单实付金额÷升数得到成交价，四舍五入到两位后汇总；可在报表内核对、修改和合并。" },
   { title: "回罐核对", description: "按油品确认回罐升数，无回罐明确填0；回罐归入原价档，只增加走字，不增加销量或收款。班报差额仅供核对。" },
-  { title: "核对差异", description: "先看结论；只有发现差异时才需要展开逐枪和补充数据。" },
-  { title: "确认结果", description: "确认业务日、订单口径和班报口径无误。" },
-  { title: "生成报表", description: "完成后自动进入经营看板，可下载全部报表。" },
+  { title: "表内补录与核对", description: "打开报表预览，补录并核对数据；保存修改在顶部操作栏。两张表的价档分别修改、分别保存。" },
+  { title: "确认班报", description: "确认业务日、订单口径和班报口径无误。" },
+  { title: "生成报表", description: "核对后点击生成报表，下载对应文件。" },
 ];
 
 const helpSections = [
+  { title: "按来源订单合并", parts: [{ text: "在快报明细或油交接班价档中勾选某油品一行，点击底部“查看来源并合并”。按支付方式、优惠类型筛选，勾选订单并填写采用单价。移入升数决定取走多少，采用升数用于人工修正；剩余销量留在原价档。确认合并后再保存。" }] },
+  { title: "保存、撤销与恢复", parts: [{ text: "保存修改不会清空本次打开期间的撤销和恢复记录。保存后仍可撤销，再次保存即可；两张报表互不覆盖。换站点、换业务日或重新打开程序会重新建立操作历史。" }] },
   {
     title: "业务日怎么计算",
     parts: [
@@ -20,8 +22,7 @@ const helpSections = [
     ],
   },
   { title: "传错文件怎么办", parts: [{ text: "进入“历史业务日”，打开对应日期的“数据来源”，删除错误文件后重新上传；随后重新核对并生成报表。" }] },
-  { title: "本地数据与退出程序", parts: [{ text: "数据库、原始文件、报表和备份只保存在本机。可在系统设置中点击“打开数据目录”。完全退出时请关闭程序窗口；如果端口仍被占用，可在任务管理器中结束两个同名 EXE 进程。" }] },
-  { title: "Windows 7 使用前准备", parts: [{ text: "需要 Windows 7 SP1，并安装系统更新 KB3063858。推荐使用 Firefox 115 ESR。" }] },
+  { title: "本地数据与退出程序", parts: [{ text: "数据库、原始文件、报表和备份只保存在本机。可在系统设置中点击“打开数据目录”。完全退出时请关闭程序窗口；如果端口仍被占用，请先保存修改，核对任务管理器中对应程序的路径后再结束该实例，避免误关其他正在运行的站点。" }] },
 ];
 
 export const HelpPage = {
@@ -30,7 +31,7 @@ export const HelpPage = {
   },
   template: `
     <div class="help-page-content">
-      <header class="view-header"><h2>帮助与使用说明</h2><p>了解每日五步工作、业务日归属和常见问题处理方法。</p></header>
+      <header class="view-header"><h2>帮助与使用说明</h2><p>了解每日流程、报表合并和常见问题处理方法。</p></header>
       <section class="help-section" aria-label="版本信息">
         <h3>版本信息</h3>
         <p>软件版本：<strong id="help-app-version">{{ nav.appVersion || (nav.versionLoaded ? '未提供版本号' : '读取中…') }}</strong></p>
@@ -38,7 +39,7 @@ export const HelpPage = {
         <p>构建编号：<code id="help-build-id">{{ nav.buildId || '未提供构建编号' }}</code></p>
       </section>
       <section class="help-workflow" aria-labelledby="help-daily-title">
-        <h3 id="help-daily-title">每天按这五步完成工作</h3>
+        <h3 id="help-daily-title">每日工作流程（七步）</h3>
         <ol>
           <li v-for="step in workflowSteps" :key="step.title"><strong>{{ step.title }}</strong><span>{{ step.description }}</span></li>
         </ol>

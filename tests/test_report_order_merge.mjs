@@ -17,3 +17,18 @@ test('all selected orders merge exactly with channel edits and immutable actual 
 test('over-allocation, imbalance, stale state and collision rejected',()=>{const d=doc(),p=plan(d,'price_tiers'),details=selection(p,e=>e.id===evidence.rows[0].id);details.items[0].take='11';assert.throws(()=>applyDetailedMerge(d,p,'7.79',channels,[],details),/不超过/);details.items[0].take='10';assert.throws(()=>applyDetailedMerge(d,p,'7.79',channels,[],details),/合计/);assert.throws(()=>applyDetailedMerge(d,p,'7.74',{...channels,member:'10'},[],details),/仍有未选中/);d.price_tiers[0].net_liters='31';assert.throws(()=>applyDetailedMerge(d,p,'7.79',channels,[],details),/已变化/);});
 test('manual mismatch and linked pumps never guessed into order allocations',()=>{const d=doc();d.sales_price_rows[0].net_liters='31';assert.equal(plan(d).orderUnavailable.length,1);d.price_tiers[0].report_row_id='p';d.pumps=[{oil:'92#',report_row_id:'p',gross_liters:'30',returned_liters:'0'}];assert.equal(plan(d,'price_tiers').orderUnavailable.length,1);});
 test('whole-row corrections preserve pump return and audit totals',()=>{const d=doc();const p=prepareMerge(d,'price_tiers',[0,1]);const n=applyDetailedMerge(d,p,'7.79',{...channels,member:'36'},[],{kind:'rows',values:['31','5'],note:'凭证核对'});assert.equal(n.price_tiers[0].net_liters,'36');assert.equal(n.price_tiers[0].report_merge_adjustment.taken,'35');assert.equal(n.price_tiers[0].report_merge_adjustment.adopted,'36');});
+test('saved allocations cannot masquerade as another oil after manual oil change',()=>{
+ const d=doc();d.sales_price_rows[0]={...d.sales_price_rows[0],oil:'95#',report_order_allocations:[{id:evidence.rows[0].id,liters:'10'},{id:evidence.rows[1].id,liters:'20'}],report_order_binding:evidence.binding};
+ const p=attachOrderSources(d,prepareMerge(d,'sales_price_rows',[0],true),evidence);
+ assert.equal(p.orderEntries.length,0);assert.equal(p.orderUnavailable.length,1);
+});
+test('overlapping old merged provenance cannot allocate the same original orders twice',()=>{
+ const d=doc();d.sales_price_rows=[{oil:'92#',unit_price:'7.79',net_liters:'30',report_tier_id:'x',report_merge_sources:[{unit_price:'7.74',net_liters:'30'}]},{oil:'92#',unit_price:'7.80',net_liters:'30',report_tier_id:'y',report_merge_sources:[{unit_price:'7.74',net_liters:'30'}]}];
+ const p=plan(d);assert.equal(p.orderEntries.length,0);assert.equal(p.orderUnavailable.length,2);
+});
+test('an unrelated incomplete tier does not block selecting valid source orders',()=>{
+ const d=doc();d.sales_price_rows.push({oil:'92#',unit_price:'8',net_liters:null,report_tier_id:'manual'});
+ const p=attachOrderSources(d,prepareMerge(d,'sales_price_rows',[0,1,2],true),evidence);
+ assert.equal(p.orderEntries.length,3);assert.equal(p.orderUnavailable.length,1);
+ const n=applyDetailedMerge(d,p,'7.79',{},[],selection(p,()=>true));assert.equal(n.sales_price_rows[0].net_liters,'35');assert.equal(n.sales_price_rows[1].net_liters,null);
+});

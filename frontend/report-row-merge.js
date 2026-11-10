@@ -18,7 +18,7 @@ export function prepareMerge(document,group,indices,allowSingle=false){
   if(rows.length<(allowSingle?1:2)||rows.some(r=>!r))throw Error('请至少勾选两行。');
   if(new Set(rows.map(r=>r.oil)).size!==1)throw Error('只能合并同一种油品。');
   const net=sum(rows.map(r=>r.net_liters));
-  if(net===null||!valid(net))throw Error('请先补齐所选行的销量，再合并。');
+  if((net===null||!valid(net))&&!allowSingle)throw Error('请先补齐所选行的销量，再合并。');
   const channels=Object.fromEntries(mergeChannels.map(([key])=>[key,sum(rows.map(r=>r.report_channels?.[key]))??'']));
   return {group,indices,rows:clone(rows),fingerprint:JSON.stringify([all,group==='price_tiers'?document.pumps:null]),net,channels,price:'',oil:rows[0].oil};
 }

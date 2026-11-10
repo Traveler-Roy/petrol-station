@@ -1,5 +1,6 @@
 """The report edit path never changes accounting or writes trial calculations."""
 from copy import deepcopy
+from decimal import Decimal
 from urllib.parse import quote
 from fastapi.testclient import TestClient
 from petrol_station_app.app import app
@@ -31,7 +32,10 @@ def test_missing_zero_reference_and_confirmed_are_distinct(station):
     view = BusinessDayApplicationService().report_preview(station,'2026-09-30',draft=draft)
     cell = view['sales']['comparison_block']['rows'][0][2]
     assert cell['value'] == '0' and cell['status'] == 'reference'
-    assert view['fact_settlement']['metrics']['fuel_receivable']['missing']
+    receivable=view['fact_settlement']['metrics']['fuel_receivable']
+    assert Decimal(receivable['value'])==Decimal('100') and receivable['status']=='reference'
+    assert not receivable['missing']
+    assert service.view(station,'2026-09-30')['data'] is None
     draft['confirmed'] = True; draft['pumps'][0]['returned_liters'] = None
     assert BusinessDayApplicationService().report_preview(station,'2026-09-30',draft=draft)['sales']['comparison_block']['rows'][0][2]['pending']
     draft = data();service.save(station,'2026-09-30',draft,0,'核对')
@@ -47,9 +51,12 @@ def test_formula_and_total_cells_cannot_be_targeted(station):
             if not key.endswith('_block'): continue
             assert all(not c.get('fact_target') for c in (block.get('total_row') or []))
     payment = view['payment']['customer_block']
-    for row in payment['rows']:
+    for index,row in enumerate(payment['rows']):
         for col in (1,2,payment['headers'].index('实收金额'),payment['headers'].index('充值返利')):
-            assert not row[col].get('fact_target')
+            if index==1 and col==2:
+                assert row[col]['fact_target']=={'group':'report','field':'payment_recharge_receivable'}
+            else:
+                assert not row[col].get('fact_target')
     tiers=view['sales']['price_reference_block']['rows'][0]
     assert tiers[1]['fact_target']['field']=='unit_price'
     assert not tiers[3].get('fact_target')

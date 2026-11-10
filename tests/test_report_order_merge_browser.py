@@ -53,3 +53,21 @@ def test_partial_source_edit_save_undo_reopen_and_isolation(workbench):
     with database.connect() as conn:
         after=conn.execute('SELECT payload_json FROM order_records WHERE id=?',(row['id'],)).fetchone()[0]
     assert json.loads(after)==payload
+
+
+def test_source_read_race_does_not_open_a_stale_whole_row_dialog(workbench):
+    from test_report_isolation_browser import edit
+    from playwright.sync_api import expect
+    page,site,requests,tmp=workbench
+    switch(page,'销售日报');page.get_by_role('button',name='快报明细',exact=True).click();ready(page)
+    page.get_by_role('button',name='新增快报单价行',exact=True).click();ready(page)
+    edit(page,'快报明细','B4','7.75');edit(page,'快报明细','C4','20')
+    for n in (1,2):page.get_by_role('checkbox',name=f'选择第{n}行合并',exact=True).check()
+    def source_response(route):
+        page.evaluate("window.workbench.financialEditor.document={...window.workbench.financialEditor.document,sales_price_rows:window.workbench.financialEditor.document.sales_price_rows.map((r,i)=>i===0?{...r,net_liters:'11'}:r)}")
+        route.fallback()
+    page.route('**/report-order-sources',source_response)
+    page.get_by_role('button',name='合并所选行',exact=True).click()
+    expect(page.get_by_role('alert').filter(has_text='表格或站点已变化，请重新选择。')).to_be_visible()
+    assert page.get_by_role('dialog').count()==0
+    assert page.evaluate('window.workbench.financialEditor.document.sales_price_rows[0].net_liters')=='11'

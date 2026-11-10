@@ -26,6 +26,11 @@ def test_navigation_and_help_show_server_version_without_a_hardcoded_fallback(st
         playwright.expect(page.locator('#app-version')).to_have_text('版本：V'+meta['version'])
         playwright.expect(page.locator('#help-app-version')).to_have_text(meta['version'])
         assert page.locator('#help-build-id').inner_text()
+        help_page=page.locator('.help-page-content')
+        playwright.expect(help_page.locator('.help-workflow li')).to_have_count(7)
+        assert 'Win7' not in help_page.inner_text() and 'Windows 7' not in help_page.inner_text()
+        assert '销售明细整理' not in help_page.inner_text()
+        playwright.expect(help_page.get_by_role('heading',name='按来源订单合并',exact=True)).to_be_visible()
         # The same JS bundle must render a newer server after a program update.
         override={'version':'3.2.0-beta.2','build_id':'future-test-build','status':'local-running'}
         page.reload()

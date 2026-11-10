@@ -90,7 +90,7 @@ window.workbench=createApp(SalesWorkbench,{{businessDate:'2026-09-30',stationNam
 
 
 def ready(page):
-    page.wait_for_function('!window.workbench.loading && !window.workbench.busy && !window.workbench.factPreviewBusy && !window.workbench.factPreviewStructurePending')
+    page.wait_for_function('window.workbench?.financialEditor?.baseline && !window.workbench.financialEditor.actionBusy && !window.workbench.loading && !window.workbench.busy && !window.workbench.factPreviewBusy && !window.workbench.factPreviewStructurePending')
 
 
 def edit(page,sheet,address,value):
@@ -122,16 +122,21 @@ def test_sales_add_edit_delete_save_reopen_keeps_handover(workbench):
     assert page.locator('[data-sheet="油交接班表"] [data-address="I19"]').inner_text().strip()=='10'
     page.reload();ready(page);switch(page,'销售日报');page.get_by_role('button',name='快报明细',exact=True).click()
     assert page.locator('[data-sheet="快报明细"] [data-address="C4"]').inner_text().strip()=='59.55'
-    edit(page,'快报明细','B3','11');edit(page,'快报明细','C3','20');save(page)
+    edit(page,'快报明细','B3','11')
+    # Price changes insert comparison-only rows. Locate the editable row by
+    # document identity rather than assuming its worksheet address is fixed.
+    target=page.locator('[data-sheet="快报明细"] td[data-cell-target]').all()
+    address=next(c.get_attribute('data-address') for c in target if json.loads(c.get_attribute('data-cell-target'))=={'group':'sales_price_rows','index':0,'field':'net_liters'})
+    edit(page,'快报明细',address,'20');save(page)
     # Deleting the source-linked sales row never deletes the actual pump.
     page.get_by_role('button',name='快报明细',exact=True).click()
     page.get_by_role('button',name='删除第1行快报单价行',exact=True).click();ready(page);save(page)
     last=service.view(station,'2026-09-30')['data']
     assert len(last['sales_price_rows'])==1 and last['pumps']==original['pumps'] and last['price_tiers']==original['price_tiers']
     page.get_by_role('button',name='快报明细',exact=True).click()
-    page.get_by_role('button',name='销售明细整理',exact=True).click()
+    assert page.get_by_role('button',name='销售明细整理',exact=True).count()==0
     assert page.get_by_role('region',name='销售明细整理',exact=True).count()==0
-    assert page.evaluate('window.workbenchNavigation') == {'target':'sales','fromReport':True}
+    assert page.evaluate('window.workbenchNavigation') is None
     assert service.view(station,'2026-09-30')['data']['sales_price_rows'][0]['unit_price']=='8.38'
     page.screenshot(path=str(tmp/'sales-isolated.png'),full_page=True)
 

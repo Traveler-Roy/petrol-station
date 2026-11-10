@@ -19366,7 +19366,7 @@ ${codeFrame}` : message);
     if (rows2.length < (allowSingle ? 1 : 2) || rows2.some((r) => !r)) throw Error("\u8BF7\u81F3\u5C11\u52FE\u9009\u4E24\u884C\u3002");
     if (new Set(rows2.map((r) => r.oil)).size !== 1) throw Error("\u53EA\u80FD\u5408\u5E76\u540C\u4E00\u79CD\u6CB9\u54C1\u3002");
     const net = sum(rows2.map((r) => r.net_liters));
-    if (net === null || !valid(net)) throw Error("\u8BF7\u5148\u8865\u9F50\u6240\u9009\u884C\u7684\u9500\u91CF\uFF0C\u518D\u5408\u5E76\u3002");
+    if ((net === null || !valid(net)) && !allowSingle) throw Error("\u8BF7\u5148\u8865\u9F50\u6240\u9009\u884C\u7684\u9500\u91CF\uFF0C\u518D\u5408\u5E76\u3002");
     const channels = Object.fromEntries(mergeChannels.map(([key]) => {
       var _a;
       return [key, (_a = sum(rows2.map((r) => {
@@ -19431,17 +19431,23 @@ ${codeFrame}` : message);
     var _a;
     const all = mergeRows(document2, plan.group), claimed = new Set(all.flatMap((r) => (r.report_order_allocations || []).map((x) => x.id))), byId = new Map(evidence.rows.map((r) => [r.id, r]));
     const entries = [], unavailable = [];
+    const inferred = all.map((row) => row.report_order_allocations ? [] : evidence.rows.filter((e) => e.oil === row.oil && (row.report_merge_sources || [row]).some((r) => equal(r.unit_price, e.unit_price))));
+    const owners = /* @__PURE__ */ new Map();
+    inferred.forEach((rows2, index) => rows2.forEach((e) => {
+      if (!owners.has(e.id)) owners.set(e.id, /* @__PURE__ */ new Set());
+      owners.get(e.id).add(index);
+    }));
     for (let n = 0; n < plan.rows.length; n++) {
       const row = plan.rows[n], index = plan.indices[n];
       let allocations = row.report_order_allocations;
       let reason = "";
       if (row.report_row_id || positive(row.report_returned_liters)) reason = "\u5173\u8054\u6CF5\u7801\u6216\u542B\u56DE\u7F50\uFF0C\u8BF7\u4F7F\u7528\u6574\u884C\u5408\u5E76";
       else if (allocations) {
-        if (row.report_order_binding !== evidence.binding || allocations.some((a) => !byId.has(a.id)) || !equal(sum2(allocations.map((a) => a.liters)), row.net_liters)) reason = "\u6765\u6E90\u5DF2\u53D8\u5316\u6216\u9500\u91CF\u5DF2\u4EBA\u5DE5\u4FEE\u6539\uFF0C\u65E0\u6CD5\u81EA\u52A8\u62C6\u5206";
+        if (row.report_order_binding !== evidence.binding || allocations.some((a) => !byId.has(a.id) || byId.get(a.id).oil !== row.oil) || !equal(sum2(allocations.map((a) => a.liters)), row.net_liters)) reason = "\u6765\u6E90\u5DF2\u53D8\u5316\u6216\u9500\u91CF\u5DF2\u4EBA\u5DE5\u4FEE\u6539\uFF0C\u65E0\u6CD5\u81EA\u52A8\u62C6\u5206";
       } else {
         const prices = (row.report_merge_sources || [row]).map((r) => r.unit_price);
-        const matches2 = evidence.rows.filter((r) => r.oil === row.oil && prices.some((p2) => equal(p2, r.unit_price)));
-        if (matches2.some((r) => claimed.has(r.id)) || !matches2.length || !equal(sum2(matches2.map((r) => r.liters)), row.net_liters) || all.some((r, i) => i !== index && r.oil === row.oil && prices.some((p2) => equal(p2, r.unit_price)))) reason = "\u65E0\u6CD5\u552F\u4E00\u5BF9\u5E94\u539F\u59CB\u8BA2\u5355\uFF0C\u8BF7\u4F7F\u7528\u6574\u884C\u5408\u5E76";
+        const matches2 = inferred[index];
+        if (matches2.some((r) => claimed.has(r.id) || owners.get(r.id).size > 1) || !matches2.length || !equal(sum2(matches2.map((r) => r.liters)), row.net_liters) || all.some((r, i) => i !== index && r.oil === row.oil && prices.some((p2) => equal(p2, r.unit_price)))) reason = "\u65E0\u6CD5\u552F\u4E00\u5BF9\u5E94\u539F\u59CB\u8BA2\u5355\uFF0C\u8BF7\u4F7F\u7528\u6574\u884C\u5408\u5E76";
         else allocations = matches2.map((r) => ({ id: r.id, liters: r.liters }));
       }
       if (!reason && plan.group === "price_tiers") {
@@ -48662,7 +48668,7 @@ ${codeFrame}` : message);
     data() {
       return {
         price: "",
-        channels: __spreadValues({}, this.plan.channels),
+        channels: this.plan.sourceMode ? {} : __spreadValues({}, this.plan.channels),
         mergeChannels,
         mode: this.plan.sourceMode ? "orders" : "rows",
         values: this.plan.rows.map((r) => r.net_liters),
@@ -48736,7 +48742,7 @@ ${codeFrame}` : message);
       },
       takeChanged(e) {
         e.adopted = e.take;
-        this.syncChannels();
+        if (e.selected) this.syncChannels();
       },
       confirm() {
         this.localError = "";
@@ -48762,13 +48768,13 @@ ${codeFrame}` : message);
     },
     template: `<dialog ref="dialog" class="report-merge-dialog" aria-labelledby="merge-title" @cancel.prevent="$emit('cancel')" @keydown.stop="trap">
  <header><div><h2 id="merge-title">\u5408\u5E76 {{plan.oil}} \u4EF7\u6863</h2><p>\u9009\u6765\u6E90\u3001\u6539\u91C7\u7528\u503C\uFF0C\u786E\u8BA4\u540E\u53EA\u66F4\u65B0\u5F53\u524D\u62A5\u8868\u3002</p></div><button aria-label="\u5173\u95ED\u5408\u5E76\u7A97\u53E3" @click="$emit('cancel')">\xD7</button></header>
- <nav class="merge-mode"><button :aria-pressed="mode==='rows'" :disabled="plan.rows.length<2" @click="mode='rows'">\u6574\u884C\u5408\u5E76</button><button :aria-pressed="mode==='orders'" :disabled="!items.length" @click="mode='orders'">\u6309\u6765\u6E90\u8BA2\u5355\u9009\u62E9</button></nav>
+ <nav class="merge-mode"><button :aria-pressed="mode==='rows'" :disabled="plan.rows.length<2||plan.net===null" @click="mode='rows'">\u6574\u884C\u5408\u5E76</button><button :aria-pressed="mode==='orders'" :disabled="!items.length" @click="mode='orders'">\u6309\u6765\u6E90\u8BA2\u5355\u9009\u62E9</button></nav>
  <p v-if="plan.sourceError" role="status">{{plan.sourceError}}</p>
  <section v-if="mode==='rows'" class="merge-before"><h3>\u6240\u9009\u4EF7\u6863</h3><div class="merge-table-scroll"><table><thead><tr><th>\u539F\u5355\u4EF7</th><th>\u539F\u9500\u91CF\uFF08\u5347\uFF09</th><th>\u672C\u6B21\u91C7\u7528\u5347\u6570</th></tr></thead><tbody><tr v-for="(row,index) in plan.rows" :key="index"><td>{{row.unit_price??'\u672A\u586B'}}</td><td>{{row.net_liters}}</td><td><input v-model="values[index]" inputmode="decimal" :aria-label="'\u7B2C'+(index+1)+'\u884C\u91C7\u7528\u5347\u6570'"></td></tr></tbody></table></div><p>\u6574\u884C\u79FB\u5165\uFF1B\u4FEE\u6539\u91C7\u7528\u5347\u6570\u4F1A\u8BB0\u5F55\u4E3A\u4EBA\u5DE5\u8C03\u6574\u3002\u9700\u8981\u4FDD\u7559\u90E8\u5206\u9500\u91CF\u65F6\uFF0C\u8BF7\u5207\u6362\u201C\u6309\u6765\u6E90\u8BA2\u5355\u9009\u62E9\u201D\u3002</p></section>
  <section v-else class="merge-before">
  <div class="merge-filters"><label>\u652F\u4ED8\u65B9\u5F0F<select v-model="method" aria-label="\u652F\u4ED8\u65B9\u5F0F"><option value="">\u5168\u90E8\u652F\u4ED8\u65B9\u5F0F</option><option v-for="m in methods">{{m}}</option></select></label><label>\u4F18\u60E0\u7C7B\u578B<select v-model="discount" aria-label="\u4F18\u60E0\u7C7B\u578B"><option value="">\u5168\u90E8\u4F18\u60E0\u7C7B\u578B</option><option value="none">\u672A\u4F7F\u7528\u989D\u5916\u4F18\u60E0</option><option v-for="d in discounts">{{d}}</option></select></label><button @click="selectFiltered(true)">\u9009\u4E2D\u5168\u90E8\u7B5B\u9009\u7ED3\u679C</button><button @click="selectFiltered(false)">\u53D6\u6D88\u7B5B\u9009\u7ED3\u679C\u52FE\u9009</button></div>
  <p>\u7B5B\u9009 {{filtered.length}} \u7B14 \xB7 \u5DF2\u9009 {{items.filter(e=>e.selected).length}} \u7B14\u3002\u539F\u59CB\u8BA2\u5355\u53EA\u8BFB\uFF1B\u79FB\u5165\u90E8\u5206\u5347\u6570\u540E\uFF0C\u5269\u4F59\u7559\u5728\u539F\u4EF7\u6863\u3002</p>
- <div class="merge-table-scroll merge-source-orders"><table><thead><tr><th>\u9009\u62E9</th><th>\u65F6\u95F4 / \u652F\u4ED8\u65B9\u5F0F</th><th>\u6210\u4EA4\u5355\u4EF7</th><th>\u539F\u59CB\u5347\u6570 / \u5B9E\u4ED8\u5143</th><th>\u4F18\u60E0\u660E\u7EC6</th><th>\u5F53\u524D\u53EF\u7528\u5347\u6570</th><th>\u79FB\u5165\u5347\u6570</th><th>\u91C7\u7528\u5347\u6570</th></tr></thead><tbody><tr v-for="e in pageRows" :key="e.key"><td><input type="checkbox" v-model="e.selected" @change="syncChannels" :aria-label="'\u9009\u62E9\u6765\u6E90\u8BA2\u5355 '+e.key"></td><td>{{e.time}}<br>{{e.payment_method}}</td><td>{{e.unit_price}}</td><td>{{e.liters}} / {{e.paid}}</td><td><div v-for="(amount,name) in e.discounts">{{name}} {{amount}} \u5143</div><span v-if="!Object.keys(e.discounts).length">\u2014</span></td><td>{{e.available}}</td><td><input v-model="e.take" @input="takeChanged(e)" inputmode="decimal" :aria-label="'\u79FB\u5165\u5347\u6570 '+e.key"></td><td><input v-model="e.adopted" @input="syncChannels" inputmode="decimal" :aria-label="'\u91C7\u7528\u5347\u6570 '+e.key"></td></tr></tbody></table></div>
+ <div class="merge-table-scroll merge-source-orders"><table><thead><tr><th>\u9009\u62E9</th><th>\u65F6\u95F4 / \u652F\u4ED8\u65B9\u5F0F</th><th>\u6210\u4EA4\u5355\u4EF7</th><th>\u539F\u59CB\u5347\u6570 / \u5B9E\u4ED8\u5143</th><th>\u4F18\u60E0\u660E\u7EC6</th><th>\u5F53\u524D\u53EF\u7528\u5347\u6570</th><th>\u79FB\u5165\u5347\u6570</th><th>\u91C7\u7528\u5347\u6570</th></tr></thead><tbody><tr v-for="e in pageRows" :key="e.key"><td><input type="checkbox" v-model="e.selected" @change="syncChannels" :aria-label="'\u9009\u62E9\u6765\u6E90\u8BA2\u5355 '+e.key"></td><td>{{e.time}}<br>{{e.payment_method}}</td><td>{{e.unit_price}}</td><td>{{e.liters}} / {{e.paid}}</td><td><div v-for="(amount,name) in e.discounts">{{name}} {{amount}} \u5143</div><span v-if="!Object.keys(e.discounts).length">\u2014</span></td><td>{{e.available}}</td><td><input v-model="e.take" @input="takeChanged(e)" inputmode="decimal" :aria-label="'\u79FB\u5165\u5347\u6570 '+e.key"></td><td><input v-model="e.adopted" @input="e.selected&&syncChannels()" inputmode="decimal" :aria-label="'\u91C7\u7528\u5347\u6570 '+e.key"></td></tr></tbody></table></div>
  <div class="merge-pages"><button :disabled="page===0" @click="page--">\u4E0A\u4E00\u9875</button><span>{{page+1}} / {{Math.max(1,Math.ceil(filtered.length/40))}}</span><button :disabled="(page+1)*40>=filtered.length" @click="page++">\u4E0B\u4E00\u9875</button></div>
  <details v-if="plan.orderUnavailable?.length"><summary>{{plan.orderUnavailable.length}} \u4E2A\u4EF7\u6863\u65E0\u6CD5\u51C6\u786E\u5BF9\u5E94\u8BA2\u5355</summary><p v-for="r in plan.orderUnavailable">{{r.price}} \u5143/\u5347\uFF1A{{r.reason}}</p></details>
  </section>
@@ -48968,6 +48974,7 @@ ${codeFrame}` : message);
             if (sourceMode) throw error;
             plan.sourceError = "\u6765\u6E90\u6682\u4E0D\u53EF\u7528\uFF1A" + error.message;
           }
+          if (scope !== this.editor.scope() || fingerprint !== JSON.stringify(this.editor.document)) throw Error("\u8868\u683C\u6216\u7AD9\u70B9\u5DF2\u53D8\u5316\uFF0C\u8BF7\u91CD\u65B0\u9009\u62E9\u3002");
           this.mergePrevious = indices.map((index) => {
             var _a2, _b;
             return (_b = (_a2 = sheet.rows.find((r) => {
@@ -53821,13 +53828,15 @@ ${codeFrame}` : message);
   var workflowSteps = [
     { title: "\u4E0A\u4F20\u8BA2\u5355", description: "\u9009\u62E9\u5F53\u5929\u5BFC\u51FA\u7684\u8BA2\u5355\u660E\u7EC6\uFF0C\u7CFB\u7EDF\u6839\u636E\u8868\u5185\u652F\u4ED8\u65F6\u95F4\u8BC6\u522B\u65E5\u671F\u3002" },
     { title: "\u4E0A\u4F20\u73ED\u62A5", description: "\u5355\u72EC\u9009\u62E9\u7EFC\u5408\u73ED\u62A5\uFF0C\u7CFB\u7EDF\u4F1A\u5148\u6838\u5BF9\u5B83\u4E0E\u8BA2\u5355\u662F\u5426\u5C5E\u4E8E\u540C\u4E00\u4E1A\u52A1\u65E5\u3002" },
-    { title: "\u9500\u552E\u660E\u7EC6\u6574\u7406", description: "\u7B5B\u9009\u539F\u59CB\u8BA2\u5355\u3001\u5408\u5E76\u6210\u6863\u6216\u79FB\u6863\uFF0C\u586B\u5199\u91C7\u7528\u4EF7\u4F4D\uFF1B\u4FDD\u5B58\u6574\u7406\u540E\u5206\u522B\u5199\u5165\u9500\u552E\u5FEB\u62A5\u4E0E\u4EA4\u63A5\u73ED\u3002\u4F18\u60E0\u4EF7\u8BD5\u5206\u7EC4\u4E3A\u53EF\u9009\u5DE5\u5177\uFF0C\u5BA2\u6237\u6210\u54C1\u4EC5\u4F9B\u6838\u5BF9\u3002" },
+    { title: "\u8BA2\u5355\u4EF7\u6863", description: "\u6309\u6BCF\u7B14\u8BA2\u5355\u5B9E\u4ED8\u91D1\u989D\xF7\u5347\u6570\u5F97\u5230\u6210\u4EA4\u4EF7\uFF0C\u56DB\u820D\u4E94\u5165\u5230\u4E24\u4F4D\u540E\u6C47\u603B\uFF1B\u53EF\u5728\u62A5\u8868\u5185\u6838\u5BF9\u3001\u4FEE\u6539\u548C\u5408\u5E76\u3002" },
     { title: "\u56DE\u7F50\u6838\u5BF9", description: "\u6309\u6CB9\u54C1\u786E\u8BA4\u56DE\u7F50\u5347\u6570\uFF0C\u65E0\u56DE\u7F50\u660E\u786E\u586B0\uFF1B\u56DE\u7F50\u5F52\u5165\u539F\u4EF7\u6863\uFF0C\u53EA\u589E\u52A0\u8D70\u5B57\uFF0C\u4E0D\u589E\u52A0\u9500\u91CF\u6216\u6536\u6B3E\u3002\u73ED\u62A5\u5DEE\u989D\u4EC5\u4F9B\u6838\u5BF9\u3002" },
-    { title: "\u6838\u5BF9\u5DEE\u5F02", description: "\u5148\u770B\u7ED3\u8BBA\uFF1B\u53EA\u6709\u53D1\u73B0\u5DEE\u5F02\u65F6\u624D\u9700\u8981\u5C55\u5F00\u9010\u67AA\u548C\u8865\u5145\u6570\u636E\u3002" },
-    { title: "\u786E\u8BA4\u7ED3\u679C", description: "\u786E\u8BA4\u4E1A\u52A1\u65E5\u3001\u8BA2\u5355\u53E3\u5F84\u548C\u73ED\u62A5\u53E3\u5F84\u65E0\u8BEF\u3002" },
-    { title: "\u751F\u6210\u62A5\u8868", description: "\u5B8C\u6210\u540E\u81EA\u52A8\u8FDB\u5165\u7ECF\u8425\u770B\u677F\uFF0C\u53EF\u4E0B\u8F7D\u5168\u90E8\u62A5\u8868\u3002" }
+    { title: "\u8868\u5185\u8865\u5F55\u4E0E\u6838\u5BF9", description: "\u6253\u5F00\u62A5\u8868\u9884\u89C8\uFF0C\u8865\u5F55\u5E76\u6838\u5BF9\u6570\u636E\uFF1B\u4FDD\u5B58\u4FEE\u6539\u5728\u9876\u90E8\u64CD\u4F5C\u680F\u3002\u4E24\u5F20\u8868\u7684\u4EF7\u6863\u5206\u522B\u4FEE\u6539\u3001\u5206\u522B\u4FDD\u5B58\u3002" },
+    { title: "\u786E\u8BA4\u73ED\u62A5", description: "\u786E\u8BA4\u4E1A\u52A1\u65E5\u3001\u8BA2\u5355\u53E3\u5F84\u548C\u73ED\u62A5\u53E3\u5F84\u65E0\u8BEF\u3002" },
+    { title: "\u751F\u6210\u62A5\u8868", description: "\u6838\u5BF9\u540E\u70B9\u51FB\u751F\u6210\u62A5\u8868\uFF0C\u4E0B\u8F7D\u5BF9\u5E94\u6587\u4EF6\u3002" }
   ];
   var helpSections = [
+    { title: "\u6309\u6765\u6E90\u8BA2\u5355\u5408\u5E76", parts: [{ text: "\u5728\u5FEB\u62A5\u660E\u7EC6\u6216\u6CB9\u4EA4\u63A5\u73ED\u4EF7\u6863\u4E2D\u52FE\u9009\u67D0\u6CB9\u54C1\u4E00\u884C\uFF0C\u70B9\u51FB\u5E95\u90E8\u201C\u67E5\u770B\u6765\u6E90\u5E76\u5408\u5E76\u201D\u3002\u6309\u652F\u4ED8\u65B9\u5F0F\u3001\u4F18\u60E0\u7C7B\u578B\u7B5B\u9009\uFF0C\u52FE\u9009\u8BA2\u5355\u5E76\u586B\u5199\u91C7\u7528\u5355\u4EF7\u3002\u79FB\u5165\u5347\u6570\u51B3\u5B9A\u53D6\u8D70\u591A\u5C11\uFF0C\u91C7\u7528\u5347\u6570\u7528\u4E8E\u4EBA\u5DE5\u4FEE\u6B63\uFF1B\u5269\u4F59\u9500\u91CF\u7559\u5728\u539F\u4EF7\u6863\u3002\u786E\u8BA4\u5408\u5E76\u540E\u518D\u4FDD\u5B58\u3002" }] },
+    { title: "\u4FDD\u5B58\u3001\u64A4\u9500\u4E0E\u6062\u590D", parts: [{ text: "\u4FDD\u5B58\u4FEE\u6539\u4E0D\u4F1A\u6E05\u7A7A\u672C\u6B21\u6253\u5F00\u671F\u95F4\u7684\u64A4\u9500\u548C\u6062\u590D\u8BB0\u5F55\u3002\u4FDD\u5B58\u540E\u4ECD\u53EF\u64A4\u9500\uFF0C\u518D\u6B21\u4FDD\u5B58\u5373\u53EF\uFF1B\u4E24\u5F20\u62A5\u8868\u4E92\u4E0D\u8986\u76D6\u3002\u6362\u7AD9\u70B9\u3001\u6362\u4E1A\u52A1\u65E5\u6216\u91CD\u65B0\u6253\u5F00\u7A0B\u5E8F\u4F1A\u91CD\u65B0\u5EFA\u7ACB\u64CD\u4F5C\u5386\u53F2\u3002" }] },
     {
       title: "\u4E1A\u52A1\u65E5\u600E\u4E48\u8BA1\u7B97",
       parts: [
@@ -53837,8 +53846,7 @@ ${codeFrame}` : message);
       ]
     },
     { title: "\u4F20\u9519\u6587\u4EF6\u600E\u4E48\u529E", parts: [{ text: "\u8FDB\u5165\u201C\u5386\u53F2\u4E1A\u52A1\u65E5\u201D\uFF0C\u6253\u5F00\u5BF9\u5E94\u65E5\u671F\u7684\u201C\u6570\u636E\u6765\u6E90\u201D\uFF0C\u5220\u9664\u9519\u8BEF\u6587\u4EF6\u540E\u91CD\u65B0\u4E0A\u4F20\uFF1B\u968F\u540E\u91CD\u65B0\u6838\u5BF9\u5E76\u751F\u6210\u62A5\u8868\u3002" }] },
-    { title: "\u672C\u5730\u6570\u636E\u4E0E\u9000\u51FA\u7A0B\u5E8F", parts: [{ text: "\u6570\u636E\u5E93\u3001\u539F\u59CB\u6587\u4EF6\u3001\u62A5\u8868\u548C\u5907\u4EFD\u53EA\u4FDD\u5B58\u5728\u672C\u673A\u3002\u53EF\u5728\u7CFB\u7EDF\u8BBE\u7F6E\u4E2D\u70B9\u51FB\u201C\u6253\u5F00\u6570\u636E\u76EE\u5F55\u201D\u3002\u5B8C\u5168\u9000\u51FA\u65F6\u8BF7\u5173\u95ED\u7A0B\u5E8F\u7A97\u53E3\uFF1B\u5982\u679C\u7AEF\u53E3\u4ECD\u88AB\u5360\u7528\uFF0C\u53EF\u5728\u4EFB\u52A1\u7BA1\u7406\u5668\u4E2D\u7ED3\u675F\u4E24\u4E2A\u540C\u540D EXE \u8FDB\u7A0B\u3002" }] },
-    { title: "Windows 7 \u4F7F\u7528\u524D\u51C6\u5907", parts: [{ text: "\u9700\u8981 Windows 7 SP1\uFF0C\u5E76\u5B89\u88C5\u7CFB\u7EDF\u66F4\u65B0 KB3063858\u3002\u63A8\u8350\u4F7F\u7528 Firefox 115 ESR\u3002" }] }
+    { title: "\u672C\u5730\u6570\u636E\u4E0E\u9000\u51FA\u7A0B\u5E8F", parts: [{ text: "\u6570\u636E\u5E93\u3001\u539F\u59CB\u6587\u4EF6\u3001\u62A5\u8868\u548C\u5907\u4EFD\u53EA\u4FDD\u5B58\u5728\u672C\u673A\u3002\u53EF\u5728\u7CFB\u7EDF\u8BBE\u7F6E\u4E2D\u70B9\u51FB\u201C\u6253\u5F00\u6570\u636E\u76EE\u5F55\u201D\u3002\u5B8C\u5168\u9000\u51FA\u65F6\u8BF7\u5173\u95ED\u7A0B\u5E8F\u7A97\u53E3\uFF1B\u5982\u679C\u7AEF\u53E3\u4ECD\u88AB\u5360\u7528\uFF0C\u8BF7\u5148\u4FDD\u5B58\u4FEE\u6539\uFF0C\u6838\u5BF9\u4EFB\u52A1\u7BA1\u7406\u5668\u4E2D\u5BF9\u5E94\u7A0B\u5E8F\u7684\u8DEF\u5F84\u540E\u518D\u7ED3\u675F\u8BE5\u5B9E\u4F8B\uFF0C\u907F\u514D\u8BEF\u5173\u5176\u4ED6\u6B63\u5728\u8FD0\u884C\u7684\u7AD9\u70B9\u3002" }] }
   ];
   var HelpPage = {
     data() {
@@ -53846,7 +53854,7 @@ ${codeFrame}` : message);
     },
     template: `
     <div class="help-page-content">
-      <header class="view-header"><h2>\u5E2E\u52A9\u4E0E\u4F7F\u7528\u8BF4\u660E</h2><p>\u4E86\u89E3\u6BCF\u65E5\u4E94\u6B65\u5DE5\u4F5C\u3001\u4E1A\u52A1\u65E5\u5F52\u5C5E\u548C\u5E38\u89C1\u95EE\u9898\u5904\u7406\u65B9\u6CD5\u3002</p></header>
+      <header class="view-header"><h2>\u5E2E\u52A9\u4E0E\u4F7F\u7528\u8BF4\u660E</h2><p>\u4E86\u89E3\u6BCF\u65E5\u6D41\u7A0B\u3001\u62A5\u8868\u5408\u5E76\u548C\u5E38\u89C1\u95EE\u9898\u5904\u7406\u65B9\u6CD5\u3002</p></header>
       <section class="help-section" aria-label="\u7248\u672C\u4FE1\u606F">
         <h3>\u7248\u672C\u4FE1\u606F</h3>
         <p>\u8F6F\u4EF6\u7248\u672C\uFF1A<strong id="help-app-version">{{ nav.appVersion || (nav.versionLoaded ? '\u672A\u63D0\u4F9B\u7248\u672C\u53F7' : '\u8BFB\u53D6\u4E2D\u2026') }}</strong></p>
@@ -53854,7 +53862,7 @@ ${codeFrame}` : message);
         <p>\u6784\u5EFA\u7F16\u53F7\uFF1A<code id="help-build-id">{{ nav.buildId || '\u672A\u63D0\u4F9B\u6784\u5EFA\u7F16\u53F7' }}</code></p>
       </section>
       <section class="help-workflow" aria-labelledby="help-daily-title">
-        <h3 id="help-daily-title">\u6BCF\u5929\u6309\u8FD9\u4E94\u6B65\u5B8C\u6210\u5DE5\u4F5C</h3>
+        <h3 id="help-daily-title">\u6BCF\u65E5\u5DE5\u4F5C\u6D41\u7A0B\uFF08\u4E03\u6B65\uFF09</h3>
         <ol>
           <li v-for="step in workflowSteps" :key="step.title"><strong>{{ step.title }}</strong><span>{{ step.description }}</span></li>
         </ol>

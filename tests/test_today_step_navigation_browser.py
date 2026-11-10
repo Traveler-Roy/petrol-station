@@ -51,9 +51,8 @@ def test_step_clicks_preserve_progress_and_guard_price_return_and_report_drafts(
         page.once('dialog', lambda dialog: dialog.accept())
         jump(3)
         assert page.get_by_role('region', name='销售明细整理', exact=True).count() == 0
-        page.get_by_role('button', name='进入销售明细整理', exact=True).click()
-        playwright.expect(page).to_have_url('http://127.0.0.1:18987/#sales-workbench')
-        page.get_by_role('button', name='返回今日工作，继续回罐核对', exact=True).click()
+        playwright.expect(page.locator('#workflow-current-task h2')).to_have_text('订单价档')
+        page.get_by_role('button', name='继续回罐核对', exact=True).click()
         playwright.expect(step(4)).to_have_attribute('aria-current', 'step')
         jump(6)
         playwright.expect(page.get_by_placeholder('姓名或工号（选填）')).to_be_visible()
