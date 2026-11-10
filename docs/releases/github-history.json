@@ -2043,5 +2043,20 @@
     "tag": "v3.2.0-beta.4",
     "customer_data_uploaded": false,
     "installer_uploaded": false
+  },
+  "help_report_audit_320beta4_package": {
+    "original_source_commit": "10372eaaf9c61ef24399b4a399c25fe6229c52b4",
+    "cloud_code_commit": "c4051c8d5ee53f823af8ff0415d1e6afc8f2afbf",
+    "tag": "v3.2.0-beta.4",
+    "source_refs_previously_verified": true,
+    "record": "docs/releases/help-report-audit-320beta4-20261110.json",
+    "build_ids": {
+      "x64": "win-x64-20261110-10372ea"
+    },
+    "installer_sha256": {
+      "x64": "5f1748f44e692a1b0c4849d62ff9c3a8c37caa1f1f0fa88b8da58faca1504a16"
+    },
+    "customer_data_uploaded": false,
+    "installer_uploaded": false
   }
 }

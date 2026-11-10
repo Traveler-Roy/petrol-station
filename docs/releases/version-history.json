@@ -5636,5 +5636,82 @@
     "cloud_push_verified": true,
     "cloud_verified_main": "ee3192ca3ebcf47243340ac883555b6614e84aec",
     "cloud_verified_tag": "c4051c8d5ee53f823af8ff0415d1e6afc8f2afbf"
+  },
+  "help_report_audit_320beta4_package": {
+    "version": "3.2.0-beta.4",
+    "created_at": "2026-11-10T11:24:44.674091+00:00",
+    "previous_version": "3.2.0-beta.3",
+    "status": "Win11 candidate packaged and isolated verification passed; customer acceptance pending",
+    "source_snapshot_commit": "10372eaaf9c61ef24399b4a399c25fe6229c52b4",
+    "source_tag": "v3.2.0-beta.4",
+    "source_bundle": "/home/roy/petrol-station-clean/deliverable/r32-beta4-20261110-10372eaa/help-report-audit-320beta4.bundle",
+    "source_bundle_sha256": "009cee5a739a13986ed9ab2ce865f73af38c7726d8ea63707fc520fb9324e3ab",
+    "source_restore_verified": true,
+    "archive": "/home/roy/petrol-station-clean/deliverable/r32-beta4-20261110-10372eaa",
+    "build_ids": {
+      "x64": "win-x64-20261110-10372ea"
+    },
+    "installer_sha256": {
+      "x64": "5f1748f44e692a1b0c4849d62ff9c3a8c37caa1f1f0fa88b8da58faca1504a16"
+    },
+    "platforms": [
+      "Win11 x64"
+    ],
+    "win7_updated": false,
+    "database_schema_version": 17,
+    "financial_rule_version": "pump-settlement-v4-linked-pumps",
+    "analytics_rules_version": "v2-rules-12-linked-pumps",
+    "order_grouping_rule": "rounded-transaction-price-v1",
+    "schema_migrations_added": false,
+    "data_format_note": "No schema migration. Retains beta.3 report_order_allocations, report_order_binding and report_merge_adjustment; compatibility with older programs remains unverified. Downgrade compatibility not verified.",
+    "changes": [
+      "Remove Win7 preparation and update seven-step help",
+      "Guard oil identity, overlapping legacy sources and stale source reads",
+      "Allow healthy order selection alongside incomplete manual rows",
+      "Validate changed allocation totals and preserve manual channels when editing unselected orders"
+    ],
+    "verification": {
+      "source": "16 browser regressions passed; 85 broad Python checks plus 9 focused checks (overlap); 5 version/help checks; 5 Node suites; frontend build passed",
+      "native": "497 original orders imported;33 tiers merged to27 independently in sales and handover;24 selected orders combine to 7.79 / 639.91 L;13743.34 L preserved;adopted quantity edit preview;save/undo/save/redo/save;restart persistence;6 exported workbooks;wide/narrow dialog checks; help has seven steps and no Win7/removed workbench text",
+      "identity": "135 x64 PE binaries, API/UI/embedded version, installer numeric version, BUILD_ID, source static payload and ZIP verified"
+    },
+    "pending": [
+      "Customer acceptance, physical printing and unrelated full regression",
+      "Adopted price remains customer-confirmed; actual receipts differ from adopted-price calculation",
+      "Actual installed-program downgrade not exercised; usable baseline pending"
+    ],
+    "rollback": {
+      "target_candidate": "3.2.0-beta.3",
+      "program_data_exercised": false,
+      "compatibility": "Schema unchanged; new merge provenance may be dropped by older programs on save; actual downgrade not exercised. Back up current data and verify an isolated copy before rollback.",
+      "approved_usable_target": null
+    },
+    "usable_baseline": "待定",
+    "real_installation_modified": false,
+    "customer_data_modified": false,
+    "cloud": {
+      "original_source_commit": "10372eaaf9c61ef24399b4a399c25fe6229c52b4",
+      "cloud_code_commit": "c4051c8d5ee53f823af8ff0415d1e6afc8f2afbf",
+      "tag": "v3.2.0-beta.4",
+      "source_refs_previously_verified": true
+    },
+    "desktop_delivered": true,
+    "desktop_delivery": {
+      "version": "3.2.0-beta.4",
+      "platform": "Win11 x64",
+      "files": [
+        {
+          "path": "C:\\Users\\Roy\\Desktop\\ps-win7\\PetrolStationApp-Setup-3.2.0-beta.4.exe",
+          "bytes": 32068915,
+          "sha256": "5f1748f44e692a1b0c4849d62ff9c3a8c37caa1f1f0fa88b8da58faca1504a16"
+        },
+        {
+          "path": "C:\\Users\\Roy\\Desktop\\ps-win7\\Win11按来源订单合并-使用说明-3.2.0-beta.4.md",
+          "bytes": 1161,
+          "sha256": "34798916243363964ba216e8dbfa5234b050f77ed76b4e3b240cda1d548fed14"
+        }
+      ],
+      "real_installation_modified": false
+    }
   }
 }
