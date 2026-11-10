@@ -5633,6 +5633,8 @@
       "Old-version compatibility/rollback exercise"
     ],
     "cloud_code_commit": "c4051c8d5ee53f823af8ff0415d1e6afc8f2afbf",
-    "cloud_push_verified": false
+    "cloud_push_verified": true,
+    "cloud_verified_main": "ee3192ca3ebcf47243340ac883555b6614e84aec",
+    "cloud_verified_tag": "c4051c8d5ee53f823af8ff0415d1e6afc8f2afbf"
   }
 }
