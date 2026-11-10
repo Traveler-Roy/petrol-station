@@ -5271,5 +5271,39 @@
       ],
       "real_installation_modified": false
     }
+  },
+  "report_merge_320beta1_source": {
+    "version": "3.2.0-beta.1",
+    "status": "source stage; not packaged",
+    "source_commit": "323bd535955562ff464df6b39f5b90631a2b3592",
+    "tag": "v3.2.0-beta.1",
+    "bundle": "/home/roy/petrol-station-clean/runtime/report-merge-320beta1-20261110/report-merge-320beta1.bundle",
+    "bundle_sha256": "06035ba435cbe6cd1eb31a8cc457c352fb8cb01f9f7de08e78dc4ae37c923ace",
+    "restore_verified": true,
+    "previous_package": "3.1.0-beta.27",
+    "real_installation_modified": false,
+    "rollback_exercised": false,
+    "database_schema_version": 17,
+    "schema_migration_added": false,
+    "compatibility": "New bounded report_merge_sources metadata; older code may discard provenance on save. Downgrade not verified. Back up and verify isolated copies first.",
+    "usable_baseline": "待定",
+    "verification": {
+      "pytest": {
+        "passed": 49,
+        "warning": "Starlette anyio deprecation",
+        "evidence": "runtime/report-merge-320beta1-20261110/pytest.log"
+      },
+      "node": "report merge, pump scope, numeric input scripts passed",
+      "frontend_build": "passed",
+      "version_sync": "passed",
+      "visual": "wide and narrow modal reviewed using synthetic data",
+      "installer_built": false
+    },
+    "pending": [
+      "Win11 installer build and runtime identity checks",
+      "Customer acceptance",
+      "Installed program downgrade exercise"
+    ],
+    "cloud_code_commit": "a75f01c7d66a82f7ee43a046573943d97641cdb6"
   }
 }

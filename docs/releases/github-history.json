@@ -1970,5 +1970,12 @@
     },
     "customer_data_uploaded": false,
     "installer_uploaded": false
+  },
+  "report_merge_320beta1_source": {
+    "source_commit": "323bd535955562ff464df6b39f5b90631a2b3592",
+    "cloud_code_commit": "a75f01c7d66a82f7ee43a046573943d97641cdb6",
+    "tag": "v3.2.0-beta.1",
+    "customer_data_uploaded": false,
+    "installer_uploaded": false
   }
 }
