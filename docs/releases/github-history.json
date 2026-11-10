@@ -2021,5 +2021,20 @@
     "tag": "v3.2.0-beta.3",
     "customer_data_uploaded": false,
     "installer_uploaded": false
+  },
+  "order_source_merge_320beta3_package": {
+    "original_source_commit": "9322189cc40d6439324b4dcaac5d78e633cfc140",
+    "cloud_code_commit": "d247b3611bb5cfcaeb74e5947bcdf7f6715a1868",
+    "tag": "v3.2.0-beta.3",
+    "source_refs_previously_verified": true,
+    "record": "docs/releases/order-source-merge-320beta3-20261110.json",
+    "build_ids": {
+      "x64": "win-x64-20261110-9322189"
+    },
+    "installer_sha256": {
+      "x64": "650d78018b32edd08040a4c5f2cf6ca55ff7f0ffb2c96257a043c5f5ea063acc"
+    },
+    "customer_data_uploaded": false,
+    "installer_uploaded": false
   }
 }
