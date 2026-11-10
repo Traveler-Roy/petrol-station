@@ -1,5 +1,7 @@
 import { ReportMergeDialog } from './report-merge-dialog.js';
-import { prepareMerge } from './report-row-merge.js';
+import { PetrolStationAPI as api } from './api.js';
+import { attachOrderSources } from './report-order-merge.js';
+import { prepareMerge,mergeRows } from './report-row-merge.js';
 import { nextTick } from 'vue';
 import { PetrolAppBridge as bridge } from './app-context.js';
 import { reportCellStyle } from './report-sheet-style.js';
@@ -13,7 +15,7 @@ export const ReportSheet = {
   components:{ReportMergeDialog},
   emits:['locate-input','edit-state','structure-change','interaction-state'],
   props: { sheets:Array, sheetTabs:Boolean, editor:Object, applyLegacy:Function, resolveLegacyKey:Function, legacyRowAction:Function, legacyChanges:Array, readOnly:Boolean, busy:Boolean, calculating:Boolean },
-  data:()=>({mergeSelection:[],mergeScope:'',mergePlan:null,mergeError:'',mergePrevious:[],mergeFocus:null,mergedId:'',activeSheet:'',pendingRow:null,editing:null,error:'',reviewOpen:false,selectedAddress:null,flashed:[],previousValues:null,previousScope:null,flashTimer:null,scrolling:false,pointerActive:false,scrollTimer:null}),
+  data:()=>({mergeLoading:false,mergeSelection:[],mergeScope:'',mergePlan:null,mergeError:'',mergePrevious:[],mergeFocus:null,mergedId:'',activeSheet:'',pendingRow:null,editing:null,error:'',reviewOpen:false,selectedAddress:null,flashed:[],previousValues:null,previousScope:null,flashTimer:null,scrolling:false,pointerActive:false,scrollTimer:null}),
   computed:{
     mergeSheet(){
       const name=this.sheets?.some(s=>s.name===this.activeSheet)?this.activeSheet:this.sheets?.[0]?.name;
@@ -54,21 +56,38 @@ export const ReportSheet = {
       if(this.mergeScope!==key){this.mergeSelection=[];this.mergeScope=key;}
       this.mergeSelection=event.target.checked?[...new Set([...this.mergeSelection,row.action.index])]:this.mergeSelection.filter(i=>i!==row.action.index);
     },
-    async openMerge(sheet){
-      if(this.readOnly||this.busy||this.calculating||!this.commit())return;
+    async openMerge(sheet,sourceMode=false){
+      if(this.readOnly||this.busy||this.calculating||this.mergeLoading||!this.commit())return;
       const group=sheet.rows.find(r=>this.mergeable(r))?.action.group;
       try{
-        this.mergePlan=prepareMerge(this.editor.document,group,this.mergeSelection);
-        this.mergePrevious=this.mergeSelection.map(index=>sheet.rows.find(r=>r.action?.group===group&&r.action.index===index)?.cells.find(c=>c.descriptor?.fact_target?.field==='report_previous_volume')?.descriptor.value);
+        this.mergeLoading=true;this.error='';
+        let indices=[...this.mergeSelection];
+        const all=mergeRows(this.editor.document,group);
+        if(sourceMode){
+          const oils=new Set(indices.map(i=>all[i]?.oil));
+          if(oils.size!==1)throw Error('请先勾选同一种油品的一行，再查看来源。');
+          indices=all.flatMap((r,i)=>r.oil===all[indices[0]].oil?[i]:[]);
+        }
+        const scope=this.editor.scope(),fingerprint=JSON.stringify(this.editor.document);
+        let plan=prepareMerge(this.editor.document,group,indices,sourceMode);
         this.mergeFocus=document.activeElement;this.mergeError='';
+        try{
+          const evidence=await api.request(`/api/business-days/${encodeURIComponent(this.editor.businessDate)}/report-order-sources`,{stationName:this.editor.stationName});
+          if(scope!==this.editor.scope()||fingerprint!==JSON.stringify(this.editor.document))throw Error('表格或站点已变化，请重新选择。');
+          plan=attachOrderSources(this.editor.document,plan,evidence);
+        }catch(error){if(sourceMode)throw error;plan.sourceError='来源暂不可用：'+error.message;}
+        this.mergePrevious=indices.map(index=>sheet.rows.find(r=>r.action?.group===group&&r.action.index===index)?.cells.find(c=>c.descriptor?.fact_target?.field==='report_previous_volume')?.descriptor.value);
+        this.mergePlan={...plan,sourceMode};
       }catch(error){this.error=error.message;}
+      finally{this.mergeLoading=false;}
     },
     async closeMerge(){this.mergePlan=null;this.mergeError='';await nextTick();this.mergeFocus?.focus({preventScroll:true});},
-    async confirmMerge(price,channels){
+    async confirmMerge(price,channels,details){
       if(this.readOnly||this.busy||this.calculating)return;
-      if(!this.editor?.mergeReportRows(this.mergePlan,price,channels,this.mergePrevious)){this.mergeError=this.editor?.error||'当前不可合并，请稍后重试。';return;}
+      const existingIds=new Set(mergeRows(this.editor.document,this.mergePlan.group).map(r=>r.report_tier_id));
+      if(!this.editor?.mergeReportRows(this.mergePlan,price,channels,this.mergePrevious,details)){this.mergeError=this.editor?.error||'当前不可合并，请稍后重试。';return;}
       const group=this.mergePlan.group,index=this.mergePlan.indices[0];
-      this.mergedId=this.editor.document[group][index].report_tier_id;
+      this.mergedId=this.editor.document[group].find(r=>r.report_tier_id?.startsWith('merge-')&&!existingIds.has(r.report_tier_id))?.report_tier_id;
       this.mergeSelection=[];this.$emit('structure-change');await this.closeMerge();
     },
     beginScrollPointer(event){
@@ -295,7 +314,8 @@ export const ReportSheet = {
   template:`<section class="report-paper-workspace" :class="{'has-merge-toolbar':mergeSheet}" aria-label="可直接填写的报表主表">
     <div v-if="mergeSheet" class="report-merge-toolbar" role="group" aria-label="价档合并操作栏">
       <span class="merge-toolbar-hint">勾选同一油品的多行</span><strong aria-live="polite">已选 {{selectedMergeCount}} 行</strong>
-      <button type="button" :disabled="readOnly||busy||calculating||selectedMergeCount<2" @click="openMerge(mergeSheet)">合并所选行</button>
+      <button type="button" :disabled="readOnly||busy||calculating||mergeLoading||selectedMergeCount<2" @click="openMerge(mergeSheet)">合并所选行</button>
+      <button type="button" :disabled="readOnly||busy||calculating||mergeLoading||!selectedMergeCount" @click="openMerge(mergeSheet,true)">{{mergeLoading?'正在读取来源…':'查看来源并合并'}}</button>
       <button type="button" :disabled="!selectedMergeCount" @click="mergeSelection=[]">清空选择</button>
     </div>
     <ReportMergeDialog v-if="mergePlan" :plan="mergePlan" :error="mergeError" :busy="busy||calculating||readOnly" @cancel="closeMerge" @confirm="confirmMerge" />

@@ -8,6 +8,8 @@ export function salesReferenceRows(document) {
   return document.sales_price_rows ?? (document.price_tiers||[]).map((row,index)=>({
     oil:row.oil,unit_price:row.unit_price,net_liters:row.net_liters,
     report_tier_id:row.report_tier_id||row.report_row_id||`sales-row-${index}`,
+    ...(row.report_order_allocations?{report_order_allocations:JSON.parse(JSON.stringify(row.report_order_allocations)),report_order_binding:row.report_order_binding}:{}),
+    ...(row.report_merge_sources?{report_merge_sources:JSON.parse(JSON.stringify(row.report_merge_sources))}:{}),
     ...('report_previous_volume' in row?{report_previous_volume:row.report_previous_volume}:{}),
   }));
 }

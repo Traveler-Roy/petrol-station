@@ -373,6 +373,11 @@ def get_financial_facts(business_date: str) -> dict:
     return _financial_read(lambda: _financial.view(active_station(), business_date))
 
 
+@router.get('/api/business-days/{business_date}/report-order-sources')
+def get_report_order_sources(business_date: str) -> dict:
+    return _financial_read(lambda: _financial.order_sources(active_station(require_explicit=True), business_date))
+
+
 @router.put('/api/business-days/{business_date}/financial-facts')
 def put_financial_facts(business_date: str, request: FinancialFactRequest) -> dict:
     return _financial_write(lambda: _financial.save(active_station(require_explicit=True), business_date,

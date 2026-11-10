@@ -170,11 +170,11 @@
   }
   function looseCompareArrays(a, b) {
     if (a.length !== b.length) return false;
-    let equal = true;
-    for (let i = 0; equal && i < a.length; i++) {
-      equal = looseEqual(a[i], b[i]);
+    let equal2 = true;
+    for (let i = 0; equal2 && i < a.length; i++) {
+      equal2 = looseEqual(a[i], b[i]);
     }
-    return equal;
+    return equal2;
   }
   function looseEqual(a, b) {
     if (a === b) return true;
@@ -5636,9 +5636,9 @@ If you want to remount the same app, move your app creation logic into a factory
       const types = isArray(type) ? type : [type];
       const expectedTypes = [];
       for (let i = 0; i < types.length && !isValid; i++) {
-        const { valid: valid3, expectedType } = assertType(value, types[i]);
+        const { valid: valid4, expectedType } = assertType(value, types[i]);
         expectedTypes.push(expectedType || "");
-        isValid = valid3;
+        isValid = valid4;
       }
       if (!isValid) {
         warn$1(getInvalidTypeMessage(name, value, expectedTypes));
@@ -5650,25 +5650,25 @@ If you want to remount the same app, move your app creation logic into a factory
     }
   }
   function assertType(value, type) {
-    let valid3;
+    let valid4;
     const expectedType = getType(type);
     if (expectedType === "null") {
-      valid3 = value === null;
+      valid4 = value === null;
     } else if (isSimpleType(expectedType)) {
       const t = typeof value;
-      valid3 = t === expectedType.toLowerCase();
-      if (!valid3 && t === "object") {
-        valid3 = value instanceof type;
+      valid4 = t === expectedType.toLowerCase();
+      if (!valid4 && t === "object") {
+        valid4 = value instanceof type;
       }
     } else if (expectedType === "Object") {
-      valid3 = isObject(value);
+      valid4 = isObject(value);
     } else if (expectedType === "Array") {
-      valid3 = isArray(value);
+      valid4 = isArray(value);
     } else {
-      valid3 = value instanceof type;
+      valid4 = value instanceof type;
     }
     return {
-      valid: valid3,
+      valid: valid4,
       expectedType
     };
   }
@@ -19293,8 +19293,8 @@ ${codeFrame}` : message);
     const numbers = values.filter((value) => value != null && String(value).trim() !== "").map((value) => String(value).trim());
     if (!numbers.length || numbers.some((value) => !/^\d+(?:\.\d+)?$/.test(value))) return null;
     const parts = numbers.map((value) => value.split(".")), places = Math.max(...parts.map(([, fraction2 = ""]) => fraction2.length));
-    const sum2 = parts.reduce((result2, [whole, fraction2 = ""]) => result2 + BigInt(whole + fraction2.padEnd(places, "0")), BigInt(0));
-    const digits = sum2.toString().padStart(places + 1, "0"), fraction = places ? digits.slice(-places).replace(/0+$/, "") : "";
+    const sum3 = parts.reduce((result2, [whole, fraction2 = ""]) => result2 + BigInt(whole + fraction2.padEnd(places, "0")), BigInt(0));
+    const digits = sum3.toString().padStart(places + 1, "0"), fraction = places ? digits.slice(-places).replace(/0+$/, "") : "";
     return (places ? digits.slice(0, -places) : digits) + (fraction ? "." + fraction : "");
   }
   function decimalDifference(current, original) {
@@ -19319,12 +19319,12 @@ ${codeFrame}` : message);
   // frontend/report-fact-scope.js
   function salesReferenceRows(document2) {
     var _a;
-    return (_a = document2.sales_price_rows) != null ? _a : (document2.price_tiers || []).map((row, index) => __spreadValues({
+    return (_a = document2.sales_price_rows) != null ? _a : (document2.price_tiers || []).map((row, index) => __spreadValues(__spreadValues(__spreadValues({
       oil: row.oil,
       unit_price: row.unit_price,
       net_liters: row.net_liters,
       report_tier_id: row.report_tier_id || row.report_row_id || `sales-row-${index}`
-    }, "report_previous_volume" in row ? { report_previous_volume: row.report_previous_volume } : {}));
+    }, row.report_order_allocations ? { report_order_allocations: JSON.parse(JSON.stringify(row.report_order_allocations)), report_order_binding: row.report_order_binding } : {}), row.report_merge_sources ? { report_merge_sources: JSON.parse(JSON.stringify(row.report_merge_sources)) } : {}), "report_previous_volume" in row ? { report_previous_volume: row.report_previous_volume } : {}));
   }
   function activePumpIndices(document2) {
     const pairs = new Set((document2.price_tiers || []).filter((row) => row.report_row_id).map((row) => JSON.stringify([row.report_row_id, row.oil])));
@@ -19352,7 +19352,7 @@ ${codeFrame}` : message);
   function mergeRows(document2, group) {
     return group === "sales_price_rows" ? salesReferenceRows(document2) : document2.price_tiers || [];
   }
-  function prepareMerge(document2, group, indices) {
+  function prepareMerge(document2, group, indices, allowSingle = false) {
     if (!["sales_price_rows", "price_tiers"].includes(group)) throw Error("\u5F53\u524D\u8868\u4E0D\u652F\u6301\u5408\u5E76\u3002");
     indices = [...new Set(indices)].sort((a, b) => a - b);
     const all = mergeRows(document2, group), rows2 = indices.map((i) => {
@@ -19363,7 +19363,7 @@ ${codeFrame}` : message);
       const net2 = pump ? decimalDifference(pump.gross_liters, pump.returned_liters) : null;
       return __spreadProps(__spreadValues({}, row), { net_liters: (_a = net2 == null ? void 0 : net2.replace(/^\+/, "")) != null ? _a : null });
     });
-    if (rows2.length < 2 || rows2.some((r) => !r)) throw Error("\u8BF7\u81F3\u5C11\u52FE\u9009\u4E24\u884C\u3002");
+    if (rows2.length < (allowSingle ? 1 : 2) || rows2.some((r) => !r)) throw Error("\u8BF7\u81F3\u5C11\u52FE\u9009\u4E24\u884C\u3002");
     if (new Set(rows2.map((r) => r.oil)).size !== 1) throw Error("\u53EA\u80FD\u5408\u5E76\u540C\u4E00\u79CD\u6CB9\u54C1\u3002");
     const net = sum(rows2.map((r) => r.net_liters));
     if (net === null || !valid(net)) throw Error("\u8BF7\u5148\u8865\u9F50\u6240\u9009\u884C\u7684\u9500\u91CF\uFF0C\u518D\u5408\u5E76\u3002");
@@ -19426,6 +19426,133 @@ ${codeFrame}` : message);
     }
   });
 
+  // frontend/report-order-merge.js
+  function attachOrderSources(document2, plan, evidence) {
+    var _a;
+    const all = mergeRows(document2, plan.group), claimed = new Set(all.flatMap((r) => (r.report_order_allocations || []).map((x) => x.id))), byId = new Map(evidence.rows.map((r) => [r.id, r]));
+    const entries = [], unavailable = [];
+    for (let n = 0; n < plan.rows.length; n++) {
+      const row = plan.rows[n], index = plan.indices[n];
+      let allocations = row.report_order_allocations;
+      let reason = "";
+      if (row.report_row_id || positive(row.report_returned_liters)) reason = "\u5173\u8054\u6CF5\u7801\u6216\u542B\u56DE\u7F50\uFF0C\u8BF7\u4F7F\u7528\u6574\u884C\u5408\u5E76";
+      else if (allocations) {
+        if (row.report_order_binding !== evidence.binding || allocations.some((a) => !byId.has(a.id)) || !equal(sum2(allocations.map((a) => a.liters)), row.net_liters)) reason = "\u6765\u6E90\u5DF2\u53D8\u5316\u6216\u9500\u91CF\u5DF2\u4EBA\u5DE5\u4FEE\u6539\uFF0C\u65E0\u6CD5\u81EA\u52A8\u62C6\u5206";
+      } else {
+        const prices = (row.report_merge_sources || [row]).map((r) => r.unit_price);
+        const matches2 = evidence.rows.filter((r) => r.oil === row.oil && prices.some((p2) => equal(p2, r.unit_price)));
+        if (matches2.some((r) => claimed.has(r.id)) || !matches2.length || !equal(sum2(matches2.map((r) => r.liters)), row.net_liters) || all.some((r, i) => i !== index && r.oil === row.oil && prices.some((p2) => equal(p2, r.unit_price)))) reason = "\u65E0\u6CD5\u552F\u4E00\u5BF9\u5E94\u539F\u59CB\u8BA2\u5355\uFF0C\u8BF7\u4F7F\u7528\u6574\u884C\u5408\u5E76";
+        else allocations = matches2.map((r) => ({ id: r.id, liters: r.liters }));
+      }
+      if (!reason && plan.group === "price_tiers") {
+        for (const [channel] of mergeChannels) {
+          const expected = sum2(allocations.filter((a) => byId.get(a.id).channel === channel).map((a) => a.liters));
+          if (!equal(expected, (_a = row.report_channels) == null ? void 0 : _a[channel])) reason = "\u6E20\u9053\u5DF2\u4EBA\u5DE5\u5206\u914D\u6216\u672A\u786E\u8BA4\uFF0C\u8BF7\u4F7F\u7528\u6574\u884C\u5408\u5E76";
+        }
+      }
+      if (reason) {
+        unavailable.push({ index, price: row.unit_price, reason });
+        continue;
+      }
+      for (const allocation of allocations) entries.push(__spreadProps(__spreadValues({}, copy(byId.get(allocation.id))), { key: index + ":" + allocation.id, index, available: allocation.liters }));
+    }
+    return __spreadProps(__spreadValues({}, plan), { orderEvidence: copy(evidence), orderEntries: entries, orderUnavailable: unavailable });
+  }
+  function sourceSelection(plan, items) {
+    const known = new Map((plan.orderEntries || []).map((e) => [e.key, e]));
+    const seen2 = /* @__PURE__ */ new Set();
+    const selected = items.filter((i) => i.selected).map((i) => {
+      var _a;
+      const source = known.get(i.key);
+      if (!source || seen2.has(i.key)) throw Error("\u6765\u6E90\u9009\u62E9\u5DF2\u53D8\u5316\uFF0C\u8BF7\u91CD\u65B0\u6253\u5F00\u7A97\u53E3\u3002");
+      seen2.add(i.key);
+      if (!positive(i.take) || !valid2(i.adopted) || ((_a = minus(source.available, i.take)) == null ? void 0 : _a.startsWith("-"))) throw Error("\u79FB\u5165\u5347\u6570\u987B\u5927\u4E8E0\u4E14\u4E0D\u8D85\u8FC7\u53EF\u7528\u5347\u6570\uFF1B\u91C7\u7528\u5347\u6570\u987B\u4E3A\u975E\u8D1F\u6570\u5B57\u3002");
+      return __spreadProps(__spreadValues({}, source), { take: String(i.take), adopted: String(i.adopted) });
+    });
+    if (!selected.length) throw Error("\u8BF7\u81F3\u5C11\u52FE\u9009\u4E00\u7B14\u8BA2\u5355\u3002");
+    if (selected.length > 1e4) throw Error("\u4E00\u6B21\u6700\u591A\u91C7\u752810000\u6761\u6765\u6E90\uFF0C\u8BF7\u5206\u6279\u5904\u7406\u3002");
+    return { selected, taken: sum2(selected.map((x) => x.take)), net: sum2(selected.map((x) => x.adopted)), channels: Object.fromEntries(mergeChannels.map(([c]) => [c, sum2(selected.filter((x) => x.channel === c).map((x) => x.adopted))])) };
+  }
+  function applyDetailedMerge(document2, plan, price, channels, previous, details) {
+    var _a;
+    if (!details) return applyMerge(document2, plan, price, channels, previous);
+    if (details.kind === "rows") {
+      if (details.values.length !== plan.rows.length || details.values.some((x) => !valid2(x))) throw Error("\u6BCF\u884C\u91C7\u7528\u5347\u6570\u987B\u4E3A\u6709\u6548\u975E\u8D1F\u6570\u5B57\u3002");
+      const net = sum2(details.values), next2 = applyMerge(document2, __spreadProps(__spreadValues({}, plan), { net }), price, channels, previous), row = next2[plan.group][plan.indices[0]];
+      row.report_merge_adjustment = { taken: plan.net, adopted: net, note: String(details.note || "").slice(0, 500) };
+      if (details.values.every((v, i) => equal(v, plan.rows[i].net_liters)) && ((_a = plan.orderEntries) == null ? void 0 : _a.length) && !plan.orderUnavailable.length) {
+        row.report_order_allocations = collapse(plan.orderEntries.map((e) => ({ id: e.id, liters: e.available })));
+        row.report_order_binding = plan.orderEvidence.binding;
+      }
+      return next2;
+    }
+    if (details.kind !== "orders") throw Error("\u5408\u5E76\u65B9\u5F0F\u65E0\u6548\u3002");
+    if (JSON.stringify([mergeRows(document2, plan.group), plan.group === "price_tiers" ? document2.pumps : null]) !== plan.fingerprint) throw Error("\u8868\u683C\u5DF2\u53D8\u5316\uFF0C\u8BF7\u5173\u95ED\u7A97\u53E3\u5E76\u91CD\u65B0\u9009\u62E9\u3002");
+    const chosen = sourceSelection(plan, details.items), all = mergeRows(document2, plan.group);
+    if (!valid2(price)) throw Error("\u8BF7\u8F93\u5165\u6709\u6548\u7684\u5408\u5E76\u540E\u5355\u4EF7\u3002");
+    if (plan.group === "price_tiers" && (mergeChannels.some(([c]) => !valid2(channels[c])) || !equal(sum2(mergeChannels.map(([c]) => channels[c])), chosen.net))) throw Error("\u56DB\u4E2A\u6E20\u9053\u7684\u9500\u91CF\u5408\u8BA1\u5FC5\u987B\u7B49\u4E8E\u603B\u9500\u91CF\uFF1B\u6CA1\u6709\u9500\u91CF\u7684\u6E20\u9053\u8BF7\u586B0\u3002");
+    const next = copy(document2), selected = new Map(chosen.selected.map((e) => [e.key, e])), touched = new Set(chosen.selected.map((e) => e.index));
+    const merged = {
+      oil: plan.oil,
+      unit_price: String(price).trim(),
+      net_liters: chosen.net,
+      report_tier_id: "merge-" + crypto.randomUUID(),
+      report_order_allocations: collapse(chosen.selected.map((e) => ({ id: e.id, liters: e.adopted }))),
+      report_order_binding: plan.orderEvidence.binding,
+      report_merge_adjustment: { taken: chosen.taken, adopted: chosen.net, note: String(details.note || "").slice(0, 500) }
+    };
+    if (plan.group === "price_tiers") merged.report_channels = copy(channels);
+    let before = [];
+    const consumed = [];
+    const rows2 = all.flatMap((r, index) => {
+      var _a2;
+      if (!touched.has(index)) return [copy(r)];
+      const entries = plan.orderEntries.filter((e) => e.index === index), rest = entries.map((e) => {
+        var _a3;
+        return __spreadProps(__spreadValues({}, e), { remaining: minus(e.available, ((_a3 = selected.get(e.key)) == null ? void 0 : _a3.take) || "0") });
+      }).filter((e) => positive(e.remaining));
+      if (!rest.length) {
+        before.push((_a2 = previous == null ? void 0 : previous[plan.indices.indexOf(index)]) != null ? _a2 : r.report_previous_volume);
+        consumed.push(...r.report_merge_sources || [{ id: r.report_tier_id || "", unit_price: r.unit_price, net_liters: r.net_liters }]);
+        return [];
+      }
+      return [__spreadValues(__spreadProps(__spreadValues({}, copy(r)), {
+        net_liters: sum2(rest.map((e) => e.remaining)),
+        report_order_allocations: collapse(rest.map((e) => ({ id: e.id, liters: e.remaining }))),
+        report_order_binding: plan.orderEvidence.binding
+      }), plan.group === "price_tiers" ? { report_channels: Object.fromEntries(mergeChannels.map(([c]) => [c, sum2(rest.filter((e) => e.channel === c).map((e) => e.remaining))])) } : {})];
+    });
+    if (rows2.some((r) => r.oil === plan.oil && equal(r.unit_price, price))) throw Error("\u8BE5\u76EE\u6807\u5355\u4EF7\u4ECD\u6709\u672A\u9009\u4E2D\u7684\u9500\u91CF\uFF0C\u8BF7\u9009\u62E9\u5176\u4ED6\u91C7\u7528\u5355\u4EF7\u6216\u4E00\u5E76\u79FB\u5165\u5269\u4F59\u8BA2\u5355\u3002");
+    if (plan.group === "sales_price_rows") merged.report_previous_volume = before.length ? before.every(valid2) ? sum2(before) : null : "0";
+    if (consumed.length > 1e3) throw Error("\u5408\u5E76\u4EF7\u6863\u6765\u6E90\u8D85\u8FC71000\u884C\uFF0C\u8BF7\u5206\u6279\u5904\u7406\u3002");
+    if (consumed.length) merged.report_merge_sources = consumed;
+    const first = Math.min(...touched), position = all.slice(0, first).filter((r) => rows2.some((x) => x.report_tier_id === r.report_tier_id)).length;
+    rows2.splice(position, 0, merged);
+    next[plan.group] = rows2;
+    return next;
+  }
+  function collapse(entries) {
+    const groups = /* @__PURE__ */ new Map();
+    for (const e of entries) groups.set(e.id, decimalSum([groups.get(e.id) || "0", e.liters]));
+    return [...groups].map(([id, liters]) => ({ id, liters }));
+  }
+  var copy, valid2, equal, minus, sum2, positive;
+  var init_report_order_merge = __esm({
+    "frontend/report-order-merge.js"() {
+      init_report_number();
+      init_report_row_merge();
+      copy = (x) => JSON.parse(JSON.stringify(x));
+      valid2 = (x) => /^\d+(?:\.\d{1,12})?$/.test(String(x != null ? x : "")) && String(x).split(".")[0].replace(/^0+/, "").length <= 13;
+      equal = (a, b) => decimalDifference(a, b) === "0";
+      minus = (a, b) => {
+        var _a;
+        return (_a = decimalDifference(a, b)) == null ? void 0 : _a.replace(/^\+/, "");
+      };
+      sum2 = (xs) => xs.length ? decimalSum(xs) : "0";
+      positive = (x) => valid2(x) && !equal(x, "0");
+    }
+  });
+
   // frontend/report-net-alignment.js
   function planNetAlignment(document2, action) {
     var _a;
@@ -19438,27 +19565,27 @@ ${codeFrame}` : message);
       return (_a2 = tier.report_channels) == null ? void 0 : _a2[key];
     }).filter((value) => value != null && String(value).trim() !== "");
     if (!values.length) return { error: "\u8BF7\u5148\u586B\u5199\u81F3\u5C11\u4E00\u9879\u6E20\u9053\u5347\u6570\u3002" };
-    if (values.some((value) => !valid2(value))) return { changed: true, error: "\u6E20\u9053\u5347\u6570\u683C\u5F0F\u4E0D\u6B63\u786E\uFF0C\u8BF7\u5148\u4FEE\u6B63\u3002" };
+    if (values.some((value) => !valid3(value))) return { changed: true, error: "\u6E20\u9053\u5347\u6570\u683C\u5F0F\u4E0D\u6B63\u786E\uFF0C\u8BF7\u5148\u4FEE\u6B63\u3002" };
     const net = decimalSum(values);
-    if (!valid2(net)) return { net, changed: true, error: "\u6E20\u9053\u5408\u8BA1\u8D85\u51FA\u5141\u8BB8\u7684\u6570\u503C\u8303\u56F4\u3002" };
+    if (!valid3(net)) return { net, changed: true, error: "\u6E20\u9053\u5408\u8BA1\u8D85\u51FA\u5141\u8BB8\u7684\u6570\u503C\u8303\u56F4\u3002" };
     let pumpIndex = -1, gross = null, current = tier.net_liters;
     if (tier.report_row_id) {
       const matches2 = (document2.pumps || []).map((row, index2) => ({ row, index: index2 })).filter((item) => item.row.report_row_id === tier.report_row_id);
       if (matches2.length !== 1 || matches2[0].row.oil !== tier.oil) return { net, changed: true, error: "\u5BF9\u5E94\u7684\u4EF7\u6863\u8D70\u5B57\u8BB0\u5F55\u5DF2\u53D8\u5316\uFF0C\u8BF7\u91CD\u65B0\u8BFB\u53D6\u3002" };
       const pump = matches2[0].row;
       pumpIndex = matches2[0].index;
-      if (!valid2(pump.returned_liters)) return { net, changed: true, error: "\u8BF7\u5148\u786E\u8BA4\u672C\u4EF7\u6863\u56DE\u7F50\u5347\u6570\uFF08\u65E0\u56DE\u7F50\u586B0\uFF09\uFF0C\u518D\u5BF9\u9F50\u3002" };
+      if (!valid3(pump.returned_liters)) return { net, changed: true, error: "\u8BF7\u5148\u786E\u8BA4\u672C\u4EF7\u6863\u56DE\u7F50\u5347\u6570\uFF08\u65E0\u56DE\u7F50\u586B0\uFF09\uFF0C\u518D\u5BF9\u9F50\u3002" };
       gross = decimalSum([net, pump.returned_liters]);
-      if (!valid2(gross)) return { net, changed: true, error: "\u5BF9\u9F50\u540E\u7684\u8D70\u5B57\u6570\u8D85\u51FA\u5141\u8BB8\u8303\u56F4\u3002" };
+      if (!valid3(gross)) return { net, changed: true, error: "\u5BF9\u9F50\u540E\u7684\u8D70\u5B57\u6570\u8D85\u51FA\u5141\u8BB8\u8303\u56F4\u3002" };
       current = (_a = decimalDifference(pump.gross_liters, pump.returned_liters)) == null ? void 0 : _a.replace(/^\+/, "");
     }
     return { index, net, pumpIndex, gross, changed: decimalDifference(net, current) !== "0" };
   }
-  var valid2;
+  var valid3;
   var init_report_net_alignment = __esm({
     "frontend/report-net-alignment.js"() {
       init_report_number();
-      valid2 = (value) => {
+      valid3 = (value) => {
         const match = String(value != null ? value : "").match(/^(\d+)(?:\.(\d{1,12}))?$/);
         return Boolean(match && match[1].replace(/^0+/, "").length <= 13);
       };
@@ -19469,15 +19596,15 @@ ${codeFrame}` : message);
   var reportFactMethods, reportEntryFields, reportFactTemplate;
   var init_report_fact_entry = __esm({
     "frontend/report-fact-entry.js"() {
-      init_report_row_merge();
+      init_report_order_merge();
       init_report_net_alignment();
       init_report_fact_scope();
       init_report_number();
       reportFactMethods = {
-        mergeReportRows(plan, price, channels, previous) {
+        mergeReportRows(plan, price, channels, previous, details) {
           if (this.actionBusy || this.externalBusy || this.readOnly || !this.baseline) return false;
           try {
-            this.document = applyMerge(this.document, plan, price, channels, previous);
+            this.document = applyDetailedMerge(this.document, plan, price, channels, previous, details);
             this.error = "";
             return true;
           } catch (error) {
@@ -19989,7 +20116,7 @@ ${codeFrame}` : message);
   });
 
   // frontend/financial-fact-editor.js
-  var empty, copy, reportDocument, FinancialFactEditor;
+  var empty, copy2, reportDocument, FinancialFactEditor;
   var init_financial_fact_editor = __esm({
     "frontend/financial-fact-editor.js"() {
       init_history_protection();
@@ -19999,15 +20126,15 @@ ${codeFrame}` : message);
       init_financial_maintenance();
       init_report_fact_scope();
       empty = () => ({ source: "", confirmed: false, pumps: [], price_tiers: [], settlements: [], discount_amount: "", discount_source: "" });
-      copy = (value) => JSON.parse(JSON.stringify(value));
+      copy2 = (value) => JSON.parse(JSON.stringify(value));
       reportDocument = (response, inline) => {
         var _a;
-        const result2 = copy(response.data || inline && response.reference_data || empty());
+        const result2 = copy2(response.data || inline && response.reference_data || empty());
         if (inline) {
           const ids = new Set((result2.settlements || []).map((row) => row.channel_id));
           const added = (((_a = response.reference_data) == null ? void 0 : _a.settlements) || []).filter((row) => !ids.has(row.channel_id));
           if (added.length) {
-            result2.settlements.push(...copy(added));
+            result2.settlements.push(...copy2(added));
             result2.confirmed = false;
           }
         }
@@ -20157,7 +20284,7 @@ ${codeFrame}` : message);
             }
           },
           emitStaged() {
-            this.$emit("staged-change", { business_date: this.businessDate, data: copy(this.document), reason: this.reason, expected_revision: 0 });
+            this.$emit("staged-change", { business_date: this.businessDate, data: copy2(this.document), reason: this.reason, expected_revision: 0 });
           },
           beforeUnload(event) {
             if (this.dirty || this.actionBusy) {
@@ -20196,7 +20323,7 @@ ${codeFrame}` : message);
             var _a, _b;
             if (!this.businessDate || !this.stationName) return;
             if (this.staged) {
-              this.document = ((_a = this.stagedDraft) == null ? void 0 : _a.data) ? copy(this.stagedDraft.data) : empty();
+              this.document = ((_a = this.stagedDraft) == null ? void 0 : _a.data) ? copy2(this.stagedDraft.data) : empty();
               this.reason = ((_b = this.stagedDraft) == null ? void 0 : _b.reason) || "";
               this.baseline = JSON.stringify(this.document);
               this.channels = this.stagedChannels || [];
@@ -21023,7 +21150,7 @@ ${codeFrame}` : message);
               ["\u975E\u6CB9\u54C1\u9500\u552E\u7ED3\u7B97", Number(this.summary.store_amount || 0)],
               ["\u5145\u503C\u672C\u91D1", Number(this.summary.recharge_amount || 0)]
             ].filter((row) => row[1] > 0);
-            const total = rows2.reduce((sum2, row) => sum2 + row[1], 0);
+            const total = rows2.reduce((sum3, row) => sum3 + row[1], 0);
             return rows2.map((row, index) => ({
               label: row[0],
               value: row[1],
@@ -23365,7 +23492,7 @@ ${codeFrame}` : message);
     const rowsAvailable = Array.isArray(rows2) ? rows2 : [];
     const source = rowsAvailable.filter((row) => row[valueKey] !== null && row[valueKey] !== void 0 && String(row[valueKey]).trim() !== "" && Number.isFinite(Number(row[valueKey])) && Number(row[valueKey]) >= 0);
     const partial = source.length !== rowsAvailable.length || source.some((row) => row.partial);
-    const total = source.reduce((sum2, row) => sum2 + Number(row[valueKey]), 0);
+    const total = source.reduce((sum3, row) => sum3 + Number(row[valueKey]), 0);
     const radius = 78;
     const circumference = 2 * Math.PI * radius;
     let offset = 0;
@@ -23407,8 +23534,8 @@ ${codeFrame}` : message);
     var _a, _b;
     if (PetrolAnalyticsToday) PetrolAnalyticsToday.render(payload);
     const breakdowns = payload.fact_breakdowns || {};
-    const oilTotal = (breakdowns.oil || []).reduce((sum2, row) => sum2 + Number(row.volume_liters || 0), 0);
-    const paymentTotal = (breakdowns.payment || []).reduce((sum2, row) => sum2 + Number(row.paid_amount || 0), 0);
+    const oilTotal = (breakdowns.oil || []).reduce((sum3, row) => sum3 + Number(row.volume_liters || 0), 0);
+    const paymentTotal = (breakdowns.payment || []).reduce((sum3, row) => sum3 + Number(row.paid_amount || 0), 0);
     analysisState.oilTotal = ((_a = breakdowns.oil) == null ? void 0 : _a.length) && breakdowns.oil.every((row) => row.volume_liters !== null && row.volume_liters !== void 0) ? `${money3.format(oilTotal)} \u5347` : "\u2014";
     analysisState.paymentTotal = ((_b = breakdowns.payment) == null ? void 0 : _b.length) && breakdowns.payment.some((row) => row.paid_amount !== null && row.paid_amount !== void 0) ? `${money3.format(paymentTotal)} \u5143` : "\u2014";
     renderAnalyticsDonut(el("analytics-oil-breakdown"), breakdowns.oil, "volume_liters", "\u5347", "receivable_amount", "\u5143");
@@ -23443,9 +23570,9 @@ ${codeFrame}` : message);
     if (!target) return;
     const rows2 = Array.isArray(payload.monthly_series) ? payload.monthly_series : [];
     const hasValue = (row) => row.has_data && row[analysisState.analyticsMonthlyMetric] !== null && row[analysisState.analyticsMonthlyMetric] !== void 0 && Number.isFinite(Number(row[analysisState.analyticsMonthlyMetric]));
-    const valid3 = rows2.filter(hasValue);
+    const valid4 = rows2.filter(hasValue);
     const meta = ANALYTICS_TREND_METRICS[analysisState.analyticsMonthlyMetric] || ANALYTICS_TREND_METRICS.paid_amount;
-    const maximum = Math.max(...valid3.map((row) => Number(row[analysisState.analyticsMonthlyMetric])), 1);
+    const maximum = Math.max(...valid4.map((row) => Number(row[analysisState.analyticsMonthlyMetric])), 1);
     const points = rows2.map((row, index) => ({
       row,
       x: 35 + index * (1030 / Math.max(rows2.length - 1, 1)),
@@ -23462,7 +23589,7 @@ ${codeFrame}` : message);
       drawing = true;
     });
     const monthlyModel = {
-      empty: !valid3.length,
+      empty: !valid4.length,
       unit: meta.unit,
       ariaLabel: `\u6700\u8FD1 12 \u4E2A\u6708${meta.label}\u8D8B\u52BF\uFF0C\u5355\u4F4D${meta.unit}`,
       path: path.trim(),
@@ -23611,8 +23738,8 @@ ${codeFrame}` : message);
     renderAnalyticsTrendSelection(analysisState.analyticsSelectedTrendDate);
     renderAnalyticsTrendDetails(payload);
     const breakdowns = payload.fact_breakdowns || {};
-    const oilTotal = (breakdowns.oil || []).reduce((sum2, row) => sum2 + Number(row.volume_liters || 0), 0);
-    const paymentTotal = (breakdowns.payment || []).reduce((sum2, row) => sum2 + Number(row.paid_amount || 0), 0);
+    const oilTotal = (breakdowns.oil || []).reduce((sum3, row) => sum3 + Number(row.volume_liters || 0), 0);
+    const paymentTotal = (breakdowns.payment || []).reduce((sum3, row) => sum3 + Number(row.paid_amount || 0), 0);
     analysisState.oilTotal = ((_a = breakdowns.oil) == null ? void 0 : _a.length) && breakdowns.oil.every((row) => row.volume_liters !== null && row.volume_liters !== void 0) ? `${money3.format(oilTotal)} \u5347` : "\u2014";
     analysisState.paymentTotal = ((_b = breakdowns.payment) == null ? void 0 : _b.length) && breakdowns.payment.some((row) => row.paid_amount !== null && row.paid_amount !== void 0) ? `${money3.format(paymentTotal)} \u5143` : "\u2014";
     renderAnalyticsDonut(el("analytics-oil-breakdown"), breakdowns.oil, "volume_liters", "\u5347", "receivable_amount", "\u5143");
@@ -25252,7 +25379,7 @@ ${codeFrame}` : message);
   function renderShiftGunTable(report) {
     var _a;
     const format = (value) => money3.format(num(value));
-    return { rows: (report.guns || []).map((gun) => ({ missed: num(gun.missed_volume) > 0, values: [gun.gun_no, gun.oil, format(gun.price), format(gun.start_volume), format(gun.end_volume), format(gun.volume), format(gun.missed_volume)] })), volume: format((_a = report.gun_total) == null ? void 0 : _a.volume), missed: format(round2((report.guns || []).reduce((sum2, gun) => sum2 + num(gun.missed_volume), 0))) };
+    return { rows: (report.guns || []).map((gun) => ({ missed: num(gun.missed_volume) > 0, values: [gun.gun_no, gun.oil, format(gun.price), format(gun.start_volume), format(gun.end_volume), format(gun.volume), format(gun.missed_volume)] })), volume: format((_a = report.gun_total) == null ? void 0 : _a.volume), missed: format(round2((report.guns || []).reduce((sum3, gun) => sum3 + num(gun.missed_volume), 0))) };
   }
   function renderShiftOilTable(report) {
     var _a, _b;
@@ -25275,7 +25402,7 @@ ${codeFrame}` : message);
     const data = (supplement == null ? void 0 : supplement.data) || {};
     const returnRows = Array.isArray(data.rows) ? data.rows : [];
     const hasReturned = returnRows.some((row) => num(row.liters) > 0);
-    const returnedTotal = round2(returnRows.reduce((sum2, row) => sum2 + num(row.liters), 0));
+    const returnedTotal = round2(returnRows.reduce((sum3, row) => sum3 + num(row.liters), 0));
     const gross = num((_d = report.meter_gross_volume) != null ? _d : (_c = report.gun_total) == null ? void 0 : _c.volume);
     const orderVolume = num((_e = payload.summary) == null ? void 0 : _e.total_volume_liters);
     const net = round2(gross - returnedTotal);
@@ -26549,7 +26676,7 @@ ${codeFrame}` : message);
         clone2 = Object.assign(Array.isArray(obj) ? [] : {}, obj);
       }
       for (var i in obj) {
-        let subject = obj[i], match, copy2;
+        let subject = obj[i], match, copy3;
         if (subject != null && typeof subject === "object" && (subject.__proto__ === objectProto || subject.__proto__ === arrayProto2)) {
           match = list2.findIndex((item) => {
             return item.subject === subject;
@@ -26557,9 +26684,9 @@ ${codeFrame}` : message);
           if (match > -1) {
             clone2[i] = list2[match].copy;
           } else {
-            copy2 = Object.assign(Array.isArray(subject) ? [] : {}, subject);
-            list2.unshift({ subject, copy: copy2 });
-            clone2[i] = this.deepClone(subject, copy2, list2);
+            copy3 = Object.assign(Array.isArray(subject) ? [] : {}, subject);
+            list2.unshift({ subject, copy: copy3 });
+            clone2[i] = this.deepClone(subject, copy3, list2);
           }
         }
       }
@@ -27495,12 +27622,12 @@ ${codeFrame}` : message);
       return output;
     }
     checkPasteOrigin(e) {
-      var valid3 = true;
+      var valid4 = true;
       var blocked = this.confirm("clipboard-paste", [e]);
       if (blocked || !["DIV", "SPAN"].includes(e.target.tagName)) {
-        valid3 = false;
+        valid4 = false;
       }
-      return valid3;
+      return valid4;
     }
     getPasteData(e) {
       var data;
@@ -29122,8 +29249,8 @@ ${codeFrame}` : message);
     "avg": function(values, data, calcParams) {
       var output = 0, precision = typeof calcParams.precision !== "undefined" ? calcParams.precision : 2;
       if (values.length) {
-        output = values.reduce(function(sum2, value) {
-          return Number(sum2) + Number(value);
+        output = values.reduce(function(sum3, value) {
+          return Number(sum3) + Number(value);
         });
         output = output / values.length;
         output = precision !== false ? output.toFixed(precision) : output;
@@ -29163,8 +29290,8 @@ ${codeFrame}` : message);
     "concat": function(values, data, calcParams) {
       var output = 0;
       if (values.length) {
-        output = values.reduce(function(sum2, value) {
-          return String(sum2) + String(value);
+        output = values.reduce(function(sum3, value) {
+          return String(sum3) + String(value);
         });
       }
       return output;
@@ -32687,8 +32814,8 @@ ${codeFrame}` : message);
       }
       function success(value) {
         if (self2.currentCell === cell && !editFinished) {
-          var valid3 = self2.chain("edit-success", [cell, value], true, true);
-          if (valid3 === true || self2.table.options.validationMode === "highlight") {
+          var valid4 = self2.chain("edit-success", [cell, value], true, true);
+          if (valid4 === true || self2.table.options.validationMode === "highlight") {
             editFinished = true;
             self2.clearEditor();
             if (!cell.modules.edit) {
@@ -32700,7 +32827,7 @@ ${codeFrame}` : message);
             }
             value = self2.transformEmptyValues(value, cell);
             cell.setValue(value, true);
-            return valid3 === true;
+            return valid4 === true;
           } else {
             editFinished = true;
             self2.invalidEdit = true;
@@ -36561,8 +36688,8 @@ ${codeFrame}` : message);
         input2.type = "file";
         input2.accept = extensions2;
         input2.addEventListener("change", (e) => {
-          var file = input2.files[0], reader = new FileReader(), valid3 = this.validateFile(file);
-          if (valid3 === true) {
+          var file = input2.files[0], reader = new FileReader(), valid4 = this.validateFile(file);
+          if (valid4 === true) {
             this.dispatch("import-importing", input2.files);
             this.dispatchExternal("importImporting", input2.files);
             switch (importReader || this.table.options.importReader) {
@@ -36587,7 +36714,7 @@ ${codeFrame}` : message);
               reject(e2);
             };
           } else {
-            reject(valid3);
+            reject(valid4);
           }
         });
         this.dispatch("import-choose");
@@ -43636,14 +43763,14 @@ ${codeFrame}` : message);
     ///////// Event Handling //////////
     ///////////////////////////////////
     editValidate(cell, value, previousValue) {
-      var valid3 = this.table.options.validationMode !== "manual" ? this.validate(cell.column.modules.validate, cell, value) : true;
-      if (valid3 !== true) {
+      var valid4 = this.table.options.validationMode !== "manual" ? this.validate(cell.column.modules.validate, cell, value) : true;
+      if (valid4 !== true) {
         setTimeout(() => {
           cell.getElement().classList.add("tabulator-validation-fail");
-          this.dispatchExternal("validationFailed", cell.getComponent(), value, valid3);
+          this.dispatchExternal("validationFailed", cell.getComponent(), value, valid4);
         });
       }
-      return valid3;
+      return valid4;
     }
     editorClear(cell, cancelled) {
       if (cancelled) {
@@ -43709,9 +43836,9 @@ ${codeFrame}` : message);
       var output = [];
       this.table.rowManager.rows.forEach((row) => {
         row = row.getComponent();
-        var valid3 = row.validate();
-        if (valid3 !== true) {
-          output = output.concat(valid3);
+        var valid4 = row.validate();
+        if (valid4 !== true) {
+          output = output.concat(valid4);
         }
       });
       return output.length ? output : true;
@@ -48527,21 +48654,69 @@ ${codeFrame}` : message);
 
   // frontend/report-merge-dialog.js
   init_report_row_merge();
+  init_report_order_merge();
   init_report_number();
   var ReportMergeDialog = {
     props: { plan: Object, error: String, busy: Boolean },
     emits: ["confirm", "cancel"],
     data() {
-      return { price: "", channels: __spreadValues({}, this.plan.channels), mergeChannels };
+      return {
+        price: "",
+        channels: __spreadValues({}, this.plan.channels),
+        mergeChannels,
+        mode: this.plan.sourceMode ? "orders" : "rows",
+        values: this.plan.rows.map((r) => r.net_liters),
+        note: "",
+        method: "",
+        discount: "",
+        page: 0,
+        localError: "",
+        items: (this.plan.orderEntries || []).map((e) => __spreadProps(__spreadValues({}, e), { selected: false, take: e.available, adopted: e.available }))
+      };
     },
     computed: {
+      methods() {
+        return [...new Set(this.items.map((e) => e.payment_method))];
+      },
+      discounts() {
+        return [...new Set(this.items.flatMap((e) => Object.keys(e.discounts)))];
+      },
+      filtered() {
+        return this.items.filter((e) => (!this.method || e.payment_method === this.method) && (!this.discount || this.discount === "none" && !Object.keys(e.discounts).length || e.discounts[this.discount]));
+      },
+      pageRows() {
+        return this.filtered.slice(this.page * 40, (this.page + 1) * 40);
+      },
+      selection() {
+        try {
+          return sourceSelection(this.plan, this.items);
+        } catch (e) {
+          return { net: null, taken: null, channels: {}, error: e.message };
+        }
+      },
+      net() {
+        return this.mode === "orders" ? this.selection.net : decimalSum(this.values);
+      },
+      taken() {
+        return this.mode === "orders" ? this.selection.taken : this.plan.net;
+      },
+      delta() {
+        return decimalDifference(this.net, this.taken);
+      },
       channelTotal() {
         return decimalSum(Object.values(this.channels));
       },
       remainder() {
-        return decimalDifference(this.plan.net, this.channelTotal || "0");
+        return decimalDifference(this.net, this.channelTotal || "0");
       }
     },
+    watch: { method() {
+      this.page = 0;
+    }, discount() {
+      this.page = 0;
+    }, mode() {
+      this.syncChannels();
+    } },
     mounted() {
       this.$refs.dialog.showModal();
       this.$refs.price.focus({ preventScroll: true });
@@ -48550,30 +48725,63 @@ ${codeFrame}` : message);
       var _a;
       (_a = this.$refs.dialog) == null ? void 0 : _a.close();
     },
-    methods: { trap(event) {
-      var _a, _b;
-      if (event.key === "Tab") {
-        const nodes = [...this.$refs.dialog.querySelectorAll("button:not(:disabled),input:not(:disabled)")];
-        if (event.shiftKey && document.activeElement === nodes[0]) {
-          event.preventDefault();
-          (_a = nodes.at(-1)) == null ? void 0 : _a.focus();
-        } else if (!event.shiftKey && document.activeElement === nodes.at(-1)) {
-          event.preventDefault();
-          (_b = nodes[0]) == null ? void 0 : _b.focus();
+    methods: {
+      syncChannels() {
+        if (this.mode === "orders") this.channels = __spreadValues({}, this.selection.channels);
+        else this.channels = __spreadValues({}, this.plan.channels);
+      },
+      selectFiltered(value) {
+        this.filtered.forEach((e) => e.selected = value);
+        this.syncChannels();
+      },
+      takeChanged(e) {
+        e.adopted = e.take;
+        this.syncChannels();
+      },
+      confirm() {
+        this.localError = "";
+        if (this.mode === "orders" && this.selection.error) {
+          this.localError = this.selection.error;
+          return;
+        }
+        this.$emit("confirm", this.price, this.channels, this.mode === "orders" ? { kind: "orders", items: this.items.map(({ key, selected, take, adopted }) => ({ key, selected, take, adopted })), note: this.note } : { kind: "rows", values: this.values, note: this.note });
+      },
+      trap(event) {
+        var _a, _b;
+        if (event.key === "Tab") {
+          const nodes = [...this.$refs.dialog.querySelectorAll("button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled)")].filter((e) => e.getClientRects().length);
+          if (event.shiftKey && document.activeElement === nodes[0]) {
+            event.preventDefault();
+            (_a = nodes.at(-1)) == null ? void 0 : _a.focus();
+          } else if (!event.shiftKey && document.activeElement === nodes.at(-1)) {
+            event.preventDefault();
+            (_b = nodes[0]) == null ? void 0 : _b.focus();
+          }
         }
       }
-    } },
+    },
     template: `<dialog ref="dialog" class="report-merge-dialog" aria-labelledby="merge-title" @cancel.prevent="$emit('cancel')" @keydown.stop="trap">
-    <header><div><h2 id="merge-title">\u5408\u5E76 {{plan.oil}} \u4EF7\u6863</h2><p>{{plan.rows.length}} \u884C\u5408\u4E3A 1 \u884C \xB7 \u603B\u9500\u91CF\u4FDD\u6301 {{plan.net}} \u5347</p></div><button aria-label="\u5173\u95ED\u5408\u5E76\u7A97\u53E3" @click="$emit('cancel')">\xD7</button></header>
-    <div class="merge-before"><h3>\u5408\u5E76\u524D</h3><div class="merge-table-scroll"><table><thead><tr><th>\u5355\u4EF7\uFF08\u5143/\u5347\uFF09</th><th>\u9500\u91CF\uFF08\u5347\uFF09</th><template v-if="plan.group==='price_tiers'"><th v-for="c in mergeChannels">{{c[1]}}\uFF08\u5347\uFF09</th></template></tr></thead><tbody><tr v-for="(row,index) in plan.rows" :key="index"><td>{{row.unit_price??'\u672A\u586B'}}</td><td>{{row.net_liters}}</td><template v-if="plan.group==='price_tiers'"><td v-for="c in mergeChannels">{{row.report_channels?.[c[0]]??'\u5F85\u5206\u914D'}}</td></template></tr></tbody></table></div></div>
-    <section class="merge-after"><h3>\u5408\u5E76\u540E</h3><label>\u91C7\u7528\u5355\u4EF7\uFF08\u5143/\u5347\uFF09<input ref="price" v-model="price" inputmode="decimal" aria-label="\u5408\u5E76\u540E\u5355\u4EF7" placeholder="\u586B\u5199\u91C7\u7528\u5355\u4EF7" /></label><p class="merge-total">{{plan.oil}} \xB7 {{price||'\u5F85\u586B\u5355\u4EF7'}} \u5143/\u5347 \xB7 <strong>{{plan.net}} \u5347</strong></p>
-      <template v-if="plan.group==='price_tiers'"><p>\u5404\u6E20\u9053\u9ED8\u8BA4\u6C47\u603B\u6240\u9009\u884C\uFF0C\u53EF\u91CD\u65B0\u5206\u914D\uFF1B\u65E0\u9500\u91CF\u586B 0\u3002</p><div class="merge-channel-fields"><label v-for="c in mergeChannels">{{c[1]}}\uFF08\u5347\uFF09<input v-model="channels[c[0]]" inputmode="decimal" :aria-label="'\u5408\u5E76\u540E'+c[1]+'\u9500\u91CF'" placeholder="\u5F85\u5206\u914D" /></label></div><p role="status">\u6E20\u9053\u5408\u8BA1 {{channelTotal??'\u5F85\u586B\u5199'}} \u5347 \xB7 \u5F85\u5206\u914D\u5DEE\u989D {{remainder??'\u5F85\u6838\u5BF9'}} \u5347</p><p>\u5206\u7C7B\u8BA1\u7B97\u91D1\u989D\u4ECD\u6309\u6E20\u9053\u5347\u6570 \xD7 \u91C7\u7528\u5355\u4EF7\u8054\u52A8\uFF1B\u539F\u59CB\u8BA2\u5355\u5B9E\u6536\u548C\u73ED\u7ED3\u6536\u6B3E\u660E\u7EC6\u4E0D\u53D8\u3002</p></template>
-    </section><p v-if="error" role="alert" class="merge-error">{{error}}</p>
-    <footer><span>\u786E\u8BA4\u540E\u8FD4\u56DE\u9884\u89C8\uFF0C\u6838\u5BF9\u540E\u4FDD\u5B58\uFF1B\u652F\u6301\u64A4\u9500\u3002</span><button @click="$emit('cancel')">\u53D6\u6D88</button><button class="primary" :disabled="busy||!price.trim()" @click="$emit('confirm',price,channels)">\u786E\u8BA4\u5408\u5E76</button></footer>
-  </dialog>`
+ <header><div><h2 id="merge-title">\u5408\u5E76 {{plan.oil}} \u4EF7\u6863</h2><p>\u9009\u6765\u6E90\u3001\u6539\u91C7\u7528\u503C\uFF0C\u786E\u8BA4\u540E\u53EA\u66F4\u65B0\u5F53\u524D\u62A5\u8868\u3002</p></div><button aria-label="\u5173\u95ED\u5408\u5E76\u7A97\u53E3" @click="$emit('cancel')">\xD7</button></header>
+ <nav class="merge-mode"><button :aria-pressed="mode==='rows'" :disabled="plan.rows.length<2" @click="mode='rows'">\u6574\u884C\u5408\u5E76</button><button :aria-pressed="mode==='orders'" :disabled="!items.length" @click="mode='orders'">\u6309\u6765\u6E90\u8BA2\u5355\u9009\u62E9</button></nav>
+ <p v-if="plan.sourceError" role="status">{{plan.sourceError}}</p>
+ <section v-if="mode==='rows'" class="merge-before"><h3>\u6240\u9009\u4EF7\u6863</h3><div class="merge-table-scroll"><table><thead><tr><th>\u539F\u5355\u4EF7</th><th>\u539F\u9500\u91CF\uFF08\u5347\uFF09</th><th>\u672C\u6B21\u91C7\u7528\u5347\u6570</th></tr></thead><tbody><tr v-for="(row,index) in plan.rows" :key="index"><td>{{row.unit_price??'\u672A\u586B'}}</td><td>{{row.net_liters}}</td><td><input v-model="values[index]" inputmode="decimal" :aria-label="'\u7B2C'+(index+1)+'\u884C\u91C7\u7528\u5347\u6570'"></td></tr></tbody></table></div><p>\u6574\u884C\u79FB\u5165\uFF1B\u4FEE\u6539\u91C7\u7528\u5347\u6570\u4F1A\u8BB0\u5F55\u4E3A\u4EBA\u5DE5\u8C03\u6574\u3002\u9700\u8981\u4FDD\u7559\u90E8\u5206\u9500\u91CF\u65F6\uFF0C\u8BF7\u5207\u6362\u201C\u6309\u6765\u6E90\u8BA2\u5355\u9009\u62E9\u201D\u3002</p></section>
+ <section v-else class="merge-before">
+ <div class="merge-filters"><label>\u652F\u4ED8\u65B9\u5F0F<select v-model="method" aria-label="\u652F\u4ED8\u65B9\u5F0F"><option value="">\u5168\u90E8\u652F\u4ED8\u65B9\u5F0F</option><option v-for="m in methods">{{m}}</option></select></label><label>\u4F18\u60E0\u7C7B\u578B<select v-model="discount" aria-label="\u4F18\u60E0\u7C7B\u578B"><option value="">\u5168\u90E8\u4F18\u60E0\u7C7B\u578B</option><option value="none">\u672A\u4F7F\u7528\u989D\u5916\u4F18\u60E0</option><option v-for="d in discounts">{{d}}</option></select></label><button @click="selectFiltered(true)">\u9009\u4E2D\u5168\u90E8\u7B5B\u9009\u7ED3\u679C</button><button @click="selectFiltered(false)">\u53D6\u6D88\u7B5B\u9009\u7ED3\u679C\u52FE\u9009</button></div>
+ <p>\u7B5B\u9009 {{filtered.length}} \u7B14 \xB7 \u5DF2\u9009 {{items.filter(e=>e.selected).length}} \u7B14\u3002\u539F\u59CB\u8BA2\u5355\u53EA\u8BFB\uFF1B\u79FB\u5165\u90E8\u5206\u5347\u6570\u540E\uFF0C\u5269\u4F59\u7559\u5728\u539F\u4EF7\u6863\u3002</p>
+ <div class="merge-table-scroll merge-source-orders"><table><thead><tr><th>\u9009\u62E9</th><th>\u65F6\u95F4 / \u652F\u4ED8\u65B9\u5F0F</th><th>\u6210\u4EA4\u5355\u4EF7</th><th>\u539F\u59CB\u5347\u6570 / \u5B9E\u4ED8\u5143</th><th>\u4F18\u60E0\u660E\u7EC6</th><th>\u5F53\u524D\u53EF\u7528\u5347\u6570</th><th>\u79FB\u5165\u5347\u6570</th><th>\u91C7\u7528\u5347\u6570</th></tr></thead><tbody><tr v-for="e in pageRows" :key="e.key"><td><input type="checkbox" v-model="e.selected" @change="syncChannels" :aria-label="'\u9009\u62E9\u6765\u6E90\u8BA2\u5355 '+e.key"></td><td>{{e.time}}<br>{{e.payment_method}}</td><td>{{e.unit_price}}</td><td>{{e.liters}} / {{e.paid}}</td><td><div v-for="(amount,name) in e.discounts">{{name}} {{amount}} \u5143</div><span v-if="!Object.keys(e.discounts).length">\u2014</span></td><td>{{e.available}}</td><td><input v-model="e.take" @input="takeChanged(e)" inputmode="decimal" :aria-label="'\u79FB\u5165\u5347\u6570 '+e.key"></td><td><input v-model="e.adopted" @input="syncChannels" inputmode="decimal" :aria-label="'\u91C7\u7528\u5347\u6570 '+e.key"></td></tr></tbody></table></div>
+ <div class="merge-pages"><button :disabled="page===0" @click="page--">\u4E0A\u4E00\u9875</button><span>{{page+1}} / {{Math.max(1,Math.ceil(filtered.length/40))}}</span><button :disabled="(page+1)*40>=filtered.length" @click="page++">\u4E0B\u4E00\u9875</button></div>
+ <details v-if="plan.orderUnavailable?.length"><summary>{{plan.orderUnavailable.length}} \u4E2A\u4EF7\u6863\u65E0\u6CD5\u51C6\u786E\u5BF9\u5E94\u8BA2\u5355</summary><p v-for="r in plan.orderUnavailable">{{r.price}} \u5143/\u5347\uFF1A{{r.reason}}</p></details>
+ </section>
+ <section class="merge-after"><h3>\u5408\u5E76\u7ED3\u679C</h3><label>\u91C7\u7528\u5355\u4EF7\uFF08\u5143/\u5347\uFF09<input ref="price" v-model="price" inputmode="decimal" aria-label="\u5408\u5E76\u540E\u5355\u4EF7" placeholder="\u586B\u5199\u91C7\u7528\u5355\u4EF7" /></label><p class="merge-total">\u79FB\u5165 {{taken??'\u5F85\u9009\u62E9'}} \u5347 \u2192 \u91C7\u7528 <strong>{{net??'\u5F85\u586B\u5199'}} \u5347</strong> \xB7 \u4EBA\u5DE5\u8C03\u6574 {{delta??'\u5F85\u6838\u5BF9'}} \u5347</p>
+ <label>\u8C03\u6574\u8BF4\u660E\uFF08\u9009\u586B\uFF09<input v-model="note" maxlength="500" aria-label="\u5408\u5E76\u8C03\u6574\u8BF4\u660E" placeholder="\u5982\uFF1A\u6309\u4EA4\u73ED\u51ED\u8BC1\u4FEE\u6B63" /></label>
+ <template v-if="plan.group==='price_tiers'"><p>\u9ED8\u8BA4\u6309\u6240\u9009\u6765\u6E90\u6C47\u603B\uFF0C\u53EF\u4FEE\u6539\u6E20\u9053\u5206\u914D\uFF1B\u91CD\u65B0\u9009\u62E9\u8BA2\u5355\u4F1A\u91CD\u65B0\u6C47\u603B\u3002</p><div class="merge-channel-fields"><label v-for="c in mergeChannels">{{c[1]}}\uFF08\u5347\uFF09<input v-model="channels[c[0]]" inputmode="decimal" :aria-label="'\u5408\u5E76\u540E'+c[1]+'\u9500\u91CF'" placeholder="\u5F85\u5206\u914D" /></label></div><p role="status">\u6E20\u9053\u5408\u8BA1 {{channelTotal??'\u5F85\u586B\u5199'}} \u5347 \xB7 \u5F85\u5206\u914D\u5DEE\u989D {{remainder??'\u5F85\u6838\u5BF9'}} \u5347</p><p>\u5206\u7C7B\u91D1\u989D\u6309\u91C7\u7528\u5355\u4EF7\u8BA1\u7B97\uFF1B\u539F\u59CB\u5B9E\u4ED8\u4E0E\u73ED\u7ED3\u6536\u6B3E\u660E\u7EC6\u4E0D\u53D8\u3002</p></template>
+ </section><p v-if="error||localError" role="alert" class="merge-error">{{localError||error}}</p>
+ <footer><span>\u786E\u8BA4\u540E\u53EF\u64A4\u9500\uFF1B\u4FDD\u5B58\u4E0D\u6E05\u7A7A\u64A4\u9500\u8BB0\u5F55\u3002</span><button @click="$emit('cancel')">\u53D6\u6D88</button><button class="primary" :disabled="busy||!price.trim()" @click="confirm">\u786E\u8BA4\u5408\u5E76</button></footer></dialog>`
   };
 
   // frontend/report-sheet.js
+  init_api();
+  init_report_order_merge();
   init_report_row_merge();
   init_vue_esm_bundler();
   init_app_context();
@@ -48623,7 +48831,7 @@ ${codeFrame}` : message);
     components: { ReportMergeDialog },
     emits: ["locate-input", "edit-state", "structure-change", "interaction-state"],
     props: { sheets: Array, sheetTabs: Boolean, editor: Object, applyLegacy: Function, resolveLegacyKey: Function, legacyRowAction: Function, legacyChanges: Array, readOnly: Boolean, busy: Boolean, calculating: Boolean },
-    data: () => ({ mergeSelection: [], mergeScope: "", mergePlan: null, mergeError: "", mergePrevious: [], mergeFocus: null, mergedId: "", activeSheet: "", pendingRow: null, editing: null, error: "", reviewOpen: false, selectedAddress: null, flashed: [], previousValues: null, previousScope: null, flashTimer: null, scrolling: false, pointerActive: false, scrollTimer: null }),
+    data: () => ({ mergeLoading: false, mergeSelection: [], mergeScope: "", mergePlan: null, mergeError: "", mergePrevious: [], mergeFocus: null, mergedId: "", activeSheet: "", pendingRow: null, editing: null, error: "", reviewOpen: false, selectedAddress: null, flashed: [], previousValues: null, previousScope: null, flashTimer: null, scrolling: false, pointerActive: false, scrollTimer: null }),
     computed: {
       mergeSheet() {
         var _a, _b, _c;
@@ -48731,13 +48939,36 @@ ${codeFrame}` : message);
         }
         this.mergeSelection = event.target.checked ? [.../* @__PURE__ */ new Set([...this.mergeSelection, row.action.index])] : this.mergeSelection.filter((i) => i !== row.action.index);
       },
-      async openMerge(sheet) {
+      async openMerge(sheet, sourceMode = false) {
         var _a;
-        if (this.readOnly || this.busy || this.calculating || !this.commit()) return;
+        if (this.readOnly || this.busy || this.calculating || this.mergeLoading || !this.commit()) return;
         const group = (_a = sheet.rows.find((r) => this.mergeable(r))) == null ? void 0 : _a.action.group;
         try {
-          this.mergePlan = prepareMerge(this.editor.document, group, this.mergeSelection);
-          this.mergePrevious = this.mergeSelection.map((index) => {
+          this.mergeLoading = true;
+          this.error = "";
+          let indices = [...this.mergeSelection];
+          const all = mergeRows(this.editor.document, group);
+          if (sourceMode) {
+            const oils = new Set(indices.map((i) => {
+              var _a2;
+              return (_a2 = all[i]) == null ? void 0 : _a2.oil;
+            }));
+            if (oils.size !== 1) throw Error("\u8BF7\u5148\u52FE\u9009\u540C\u4E00\u79CD\u6CB9\u54C1\u7684\u4E00\u884C\uFF0C\u518D\u67E5\u770B\u6765\u6E90\u3002");
+            indices = all.flatMap((r, i) => r.oil === all[indices[0]].oil ? [i] : []);
+          }
+          const scope = this.editor.scope(), fingerprint = JSON.stringify(this.editor.document);
+          let plan = prepareMerge(this.editor.document, group, indices, sourceMode);
+          this.mergeFocus = document.activeElement;
+          this.mergeError = "";
+          try {
+            const evidence = await PetrolStationAPI.request(`/api/business-days/${encodeURIComponent(this.editor.businessDate)}/report-order-sources`, { stationName: this.editor.stationName });
+            if (scope !== this.editor.scope() || fingerprint !== JSON.stringify(this.editor.document)) throw Error("\u8868\u683C\u6216\u7AD9\u70B9\u5DF2\u53D8\u5316\uFF0C\u8BF7\u91CD\u65B0\u9009\u62E9\u3002");
+            plan = attachOrderSources(this.editor.document, plan, evidence);
+          } catch (error) {
+            if (sourceMode) throw error;
+            plan.sourceError = "\u6765\u6E90\u6682\u4E0D\u53EF\u7528\uFF1A" + error.message;
+          }
+          this.mergePrevious = indices.map((index) => {
             var _a2, _b;
             return (_b = (_a2 = sheet.rows.find((r) => {
               var _a3;
@@ -48747,10 +48978,11 @@ ${codeFrame}` : message);
               return ((_b2 = (_a3 = c.descriptor) == null ? void 0 : _a3.fact_target) == null ? void 0 : _b2.field) === "report_previous_volume";
             })) == null ? void 0 : _b.descriptor.value;
           });
-          this.mergeFocus = document.activeElement;
-          this.mergeError = "";
+          this.mergePlan = __spreadProps(__spreadValues({}, plan), { sourceMode });
         } catch (error) {
           this.error = error.message;
+        } finally {
+          this.mergeLoading = false;
         }
       },
       async closeMerge() {
@@ -48760,15 +48992,19 @@ ${codeFrame}` : message);
         await nextTick();
         (_a = this.mergeFocus) == null ? void 0 : _a.focus({ preventScroll: true });
       },
-      async confirmMerge(price, channels) {
-        var _a, _b;
+      async confirmMerge(price, channels, details) {
+        var _a, _b, _c;
         if (this.readOnly || this.busy || this.calculating) return;
-        if (!((_a = this.editor) == null ? void 0 : _a.mergeReportRows(this.mergePlan, price, channels, this.mergePrevious))) {
+        const existingIds = new Set(mergeRows(this.editor.document, this.mergePlan.group).map((r) => r.report_tier_id));
+        if (!((_a = this.editor) == null ? void 0 : _a.mergeReportRows(this.mergePlan, price, channels, this.mergePrevious, details))) {
           this.mergeError = ((_b = this.editor) == null ? void 0 : _b.error) || "\u5F53\u524D\u4E0D\u53EF\u5408\u5E76\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5\u3002";
           return;
         }
         const group = this.mergePlan.group, index = this.mergePlan.indices[0];
-        this.mergedId = this.editor.document[group][index].report_tier_id;
+        this.mergedId = (_c = this.editor.document[group].find((r) => {
+          var _a2;
+          return ((_a2 = r.report_tier_id) == null ? void 0 : _a2.startsWith("merge-")) && !existingIds.has(r.report_tier_id);
+        })) == null ? void 0 : _c.report_tier_id;
         this.mergeSelection = [];
         this.$emit("structure-change");
         await this.closeMerge();
@@ -48889,7 +49125,7 @@ ${codeFrame}` : message);
         return row.cells.filter((cell) => column(cell) <= section.columns).map((cell) => column(cell) + cell.colspan > section.columns + 1 ? __spreadProps(__spreadValues({}, cell), { colspan: section.columns - column(cell) + 1 }) : cell);
       },
       tableStyle(sheet, section) {
-        const width = 44 + sheet.widths.slice(0, section.columns).reduce((sum2, value) => sum2 + value * 7 + 5, 0);
+        const width = 44 + sheet.widths.slice(0, section.columns).reduce((sum3, value) => sum3 + value * 7 + 5, 0);
         return "width:" + (sheet.name === "\u9500\u552E\u5FEB\u62A5" ? `max(100%, ${width}px)` : `${width}px`);
       },
       rowHeight(sheet, row) {
@@ -49124,7 +49360,8 @@ ${codeFrame}` : message);
     template: `<section class="report-paper-workspace" :class="{'has-merge-toolbar':mergeSheet}" aria-label="\u53EF\u76F4\u63A5\u586B\u5199\u7684\u62A5\u8868\u4E3B\u8868">
     <div v-if="mergeSheet" class="report-merge-toolbar" role="group" aria-label="\u4EF7\u6863\u5408\u5E76\u64CD\u4F5C\u680F">
       <span class="merge-toolbar-hint">\u52FE\u9009\u540C\u4E00\u6CB9\u54C1\u7684\u591A\u884C</span><strong aria-live="polite">\u5DF2\u9009 {{selectedMergeCount}} \u884C</strong>
-      <button type="button" :disabled="readOnly||busy||calculating||selectedMergeCount<2" @click="openMerge(mergeSheet)">\u5408\u5E76\u6240\u9009\u884C</button>
+      <button type="button" :disabled="readOnly||busy||calculating||mergeLoading||selectedMergeCount<2" @click="openMerge(mergeSheet)">\u5408\u5E76\u6240\u9009\u884C</button>
+      <button type="button" :disabled="readOnly||busy||calculating||mergeLoading||!selectedMergeCount" @click="openMerge(mergeSheet,true)">{{mergeLoading?'\u6B63\u5728\u8BFB\u53D6\u6765\u6E90\u2026':'\u67E5\u770B\u6765\u6E90\u5E76\u5408\u5E76'}}</button>
       <button type="button" :disabled="!selectedMergeCount" @click="mergeSelection=[]">\u6E05\u7A7A\u9009\u62E9</button>
     </div>
     <ReportMergeDialog v-if="mergePlan" :plan="mergePlan" :error="mergeError" :busy="busy||calculating||readOnly" @cancel="closeMerge" @confirm="confirmMerge" />
@@ -49605,9 +49842,9 @@ ${codeFrame}` : message);
         return JSON.stringify(nonOilAmounts.value);
       }
       const hasNonOilDraft = computed2(() => Boolean(nonOilFormBaseline.value && nonOilFormBaseline.value !== nonOilSnapshot()));
-      const nonOilTotal = computed2(() => Math.round(nonOilChannels.reduce((sum2, channel) => {
+      const nonOilTotal = computed2(() => Math.round(nonOilChannels.reduce((sum3, channel) => {
         var _a;
-        return sum2 + ((_a = parseAmount(nonOilAmounts.value[channel.key])) != null ? _a : 0);
+        return sum3 + ((_a = parseAmount(nonOilAmounts.value[channel.key])) != null ? _a : 0);
       }, 0) * 100) / 100);
       const financialEditor = ref(null);
       const financialEditorKey = ref(0);
@@ -50084,9 +50321,9 @@ ${codeFrame}` : message);
         return Math.round(volume * density / 10) / 100;
       }
       const priceDetailChecks = computed2(() => ["92#", "95#", "0#"].map((oil) => {
-        const detailVolume = Math.round(priceRows.value.filter((row) => row.oil === oil).reduce((sum2, row) => {
+        const detailVolume = Math.round(priceRows.value.filter((row) => row.oil === oil).reduce((sum3, row) => {
           var _a;
-          return sum2 + ((_a = parseAmount(row.today_volume)) != null ? _a : 0);
+          return sum3 + ((_a = parseAmount(row.today_volume)) != null ? _a : 0);
         }, 0) * 100) / 100;
         const order = orderSummaryForOil(oil);
         return { oil, detailVolume, orderVolume: order.volume, delta: Math.round((detailVolume - order.volume) * 100) / 100, trafficCount: order.traffic };
@@ -50155,7 +50392,7 @@ ${codeFrame}` : message);
         clearOperationError();
         try {
           const amounts = nonOilAmountsPayload();
-          const total = Object.values(amounts).reduce((sum2, value) => sum2 + value, 0);
+          const total = Object.values(amounts).reduce((sum3, value) => sum3 + value, 0);
           if (total <= 0) throw new Error("\u975E\u6CB9\u54C1\u6536\u6B3E\u5408\u8BA1\u4E3A 0.00 \u5143\u3002\u82E5\u786E\u8BA4\u672C\u65E5\u786E\u65E0\u975E\u6CB9\u54C1\u9500\u552E\uFF0C\u8BF7\u4F7F\u7528\u201C\u786E\u8BA4\u672C\u65E5\u65E0\u975E\u6CB9\u54C1\u9500\u552E\u201D\u3002");
           await persistChanges({ nonOilAmounts: amounts });
           nonOilFormOpen.value = false;
@@ -50859,7 +51096,7 @@ ${codeFrame}` : message);
       }
       function classifiedSaveData(confirmed = false) {
         const rows2 = classifiedRowsPayload();
-        const unbalanced = rows2.map((row, index) => ({ index, delta: Math.round((["cash", "ic_card", "bank_card", "third_party", "other"].reduce((sum2, field) => sum2 + row[field], 0) - row.net_volume) * 100) / 100 })).filter((row) => Math.abs(row.delta) > 0.01);
+        const unbalanced = rows2.map((row, index) => ({ index, delta: Math.round((["cash", "ic_card", "bank_card", "third_party", "other"].reduce((sum3, field) => sum3 + row[field], 0) - row.net_volume) * 100) / 100 })).filter((row) => Math.abs(row.delta) > 0.01);
         if (confirmed && unbalanced.length && !classifiedImbalanceNote.value.trim()) throw new Error(`\u7B2C ${unbalanced.map((row) => row.index + 1).join("\u3001")} \u884C\u6E20\u9053\u5408\u8BA1\u4E0E\u51C0\u9500\u91CF\u4E0D\u5E73\u8861\uFF1B\u8BF7\u586B\u5199\u5DEE\u5F02\u539F\u56E0\uFF0C\u6216\u9009\u62E9\u6682\u5B58\u3002`);
         return { rows: rows2, confirmed, status: confirmed ? "confirmed" : "draft", imbalance_note: classifiedImbalanceNote.value.trim(), note: classifiedNote.value.trim(), revision_reason: classifiedRevisionReason.value.trim() };
       }
@@ -51444,7 +51681,7 @@ ${codeFrame}` : message);
                 if (split[channel.splitKey] !== void 0 && split[channel.splitKey] !== "" && Number.isFinite(Number(split[channel.splitKey]))) amounts[channel.key] = Number(split[channel.splitKey]);
               });
             }
-            await putJson(`/api/business-days/${date2}/supplements/non_oil`, { amounts, cash_amount: Object.values(amounts).reduce((sum2, value) => sum2 + value, 0), payment_method: "\u5206\u9879", manual_confirmed: options.confirmNonOil === true || Object.values(amounts).some((value) => value !== 0) });
+            await putJson(`/api/business-days/${date2}/supplements/non_oil`, { amounts, cash_amount: Object.values(amounts).reduce((sum3, value) => sum3 + value, 0), payment_method: "\u5206\u9879", manual_confirmed: options.confirmNonOil === true || Object.values(amounts).some((value) => value !== 0) });
           }
           if (changes.value.some((item) => item.key === "shift_cash")) {
             const cash = editableValues(["shift_cash"]).shift_cash;
@@ -51748,9 +51985,9 @@ ${codeFrame}` : message);
               return parseAmount((_a3 = item[4]) == null ? void 0 : _a3.value) !== null && parseAmount((_b3 = item[8]) == null ? void 0 : _b3.value) !== null;
             });
             if (aggregate) [4, 5, 6, 8].forEach((col) => {
-              row[col].value = complete ? Math.round(rows2.reduce((sum2, item) => {
+              row[col].value = complete ? Math.round(rows2.reduce((sum3, item) => {
                 var _a3;
-                return sum2 + (parseAmount((_a3 = item[col]) == null ? void 0 : _a3.value, col === 6) || 0);
+                return sum3 + (parseAmount((_a3 = item[col]) == null ? void 0 : _a3.value, col === 6) || 0);
               }, 0) * 100) / 100 : "\u5F85\u5F55\u5165";
             });
             const salesRow = (_g2 = (_f2 = (_e2 = (_d2 = payload.value) == null ? void 0 : _d2.sales) == null ? void 0 : _e2.summary_block) == null ? void 0 : _f2.rows) == null ? void 0 : _g2.find((item) => {
@@ -51758,11 +51995,11 @@ ${codeFrame}` : message);
               return ((_a3 = item[0]) == null ? void 0 : _a3.value) === oil;
             });
             const sales = parseAmount((_h2 = salesRow == null ? void 0 : salesRow[1]) == null ? void 0 : _h2.value);
-            if (row[9]) row[9].value = complete && sales !== null ? Math.round((rows2.reduce((sum2, item) => {
+            if (row[9]) row[9].value = complete && sales !== null ? Math.round((rows2.reduce((sum3, item) => {
               var _a3, _b3, _c3;
-              return sum2 + (parseAmount((_a3 = item[4]) == null ? void 0 : _a3.value) || 0) + (parseAmount((_b3 = item[5]) == null ? void 0 : _b3.value) || 0) + (parseAmount((_c3 = item[6]) == null ? void 0 : _c3.value, true) || 0);
+              return sum3 + (parseAmount((_a3 = item[4]) == null ? void 0 : _a3.value) || 0) + (parseAmount((_b3 = item[5]) == null ? void 0 : _b3.value) || 0) + (parseAmount((_c3 = item[6]) == null ? void 0 : _c3.value, true) || 0);
             }, 0) - sales) * 100) / 100 : "\u4FDD\u5B58\u540E\u91CD\u7B97";
-            if (row[10]) row[10].value = typeof ((_i2 = row[9]) == null ? void 0 : _i2.value) === "number" ? Math.round((row[9].value - rows2.reduce((sum2, item) => sum2 + Number(item[8].value), 0)) * 100) / 100 : "\u5F85\u5F55\u5165";
+            if (row[10]) row[10].value = typeof ((_i2 = row[9]) == null ? void 0 : _i2.value) === "number" ? Math.round((row[9].value - rows2.reduce((sum3, item) => sum3 + Number(item[8].value), 0)) * 100) / 100 : "\u5F85\u5F55\u5165";
           });
           updateGridCells(tanks.title, tanks.rows.flatMap((row, r) => row.map((cell, c) => [r, c, cell.value])));
         }
@@ -51772,9 +52009,9 @@ ${codeFrame}` : message);
             var _a2, _b2;
             if (row[5]) row[5].value = Math.round(((parseAmount((_a2 = row[4]) == null ? void 0 : _a2.value) || 0) - (parseAmount((_b2 = row[3]) == null ? void 0 : _b2.value) || 0)) * 100) / 100;
           });
-          if ((_j = block.total_row) == null ? void 0 : _j[5]) block.total_row[5].value = Math.round(block.rows.reduce((sum2, row) => {
+          if ((_j = block.total_row) == null ? void 0 : _j[5]) block.total_row[5].value = Math.round(block.rows.reduce((sum3, row) => {
             var _a2;
-            return sum2 + (Number((_a2 = row[5]) == null ? void 0 : _a2.value) || 0);
+            return sum3 + (Number((_a2 = row[5]) == null ? void 0 : _a2.value) || 0);
           }, 0) * 100) / 100;
           const totals = payload.value.handover.gun_totals;
           if (totals) {
@@ -51809,14 +52046,14 @@ ${codeFrame}` : message);
         if (block.total_row) {
           for (let col = 2; col < block.total_row.length; col += 1) {
             if (col === 1) continue;
-            block.total_row[col].value = Math.round(block.rows.reduce((sum2, row) => sum2 + numeric(row[col]), 0) * 100) / 100;
+            block.total_row[col].value = Math.round(block.rows.reduce((sum3, row) => sum3 + numeric(row[col]), 0) * 100) / 100;
           }
         }
         const caliber = handover.classified_caliber;
         if (caliber) {
           caliber.amount_source = "\u8349\u7A3F\u8BD5\u7B97\uFF1A\u6E20\u9053\u5347\u6570\xD7\u5355\u4EF7\uFF08\u4FDD\u5B58\u4E0D\u7B49\u4E8E\u786E\u8BA4\uFF09";
-          caliber.row_channel_deltas = block.rows.map((row) => Math.round((row.slice(5, 10).reduce((sum2, cell) => sum2 + numeric(cell), 0) - numeric(row[4])) * 100) / 100);
-          caliber.channel_volume_delta = Math.round(caliber.row_channel_deltas.reduce((sum2, delta) => sum2 + delta, 0) * 100) / 100;
+          caliber.row_channel_deltas = block.rows.map((row) => Math.round((row.slice(5, 10).reduce((sum3, cell) => sum3 + numeric(cell), 0) - numeric(row[4])) * 100) / 100);
+          caliber.channel_volume_delta = Math.round(caliber.row_channel_deltas.reduce((sum3, delta) => sum3 + delta, 0) * 100) / 100;
           caliber.walk_volume = ((_c = (_b = block.total_row) == null ? void 0 : _b[2]) == null ? void 0 : _c.value) || 0;
           caliber.returned = ((_e = (_d = block.total_row) == null ? void 0 : _d[3]) == null ? void 0 : _e.value) || 0;
           caliber.net_volume = ((_g = (_f = block.total_row) == null ? void 0 : _f[4]) == null ? void 0 : _g.value) || 0;
@@ -51853,10 +52090,10 @@ ${codeFrame}` : message);
         const refundIndex = (_d = (_c = payment.split_block.headers) == null ? void 0 : _c.indexOf("\u5145\u503C\u9000\u6B3E")) != null ? _d : -1;
         splitRows.forEach((splitRow, index) => {
           var _a2;
-          const total = splitRow.slice(1).reduce((sum2, cell, offset) => {
+          const total = splitRow.slice(1).reduce((sum3, cell, offset) => {
             const colIndex = offset + 1;
             const amount = Number(cell.value) || 0;
-            return sum2 + (colIndex === refundIndex ? -amount : amount);
+            return sum3 + (colIndex === refundIndex ? -amount : amount);
           }, 0);
           if (summaryRows[index]) {
             const roundedTotal = Math.round(total * 100) / 100;
@@ -51867,20 +52104,20 @@ ${codeFrame}` : message);
         });
         const totalRow = payment.summary_block.total_row;
         [4, 5, 6].forEach((col) => {
-          totalRow[col].value = Math.round(summaryRows.reduce((sum2, row) => sum2 + (Number(row[col].value) || 0), 0) * 100) / 100;
+          totalRow[col].value = Math.round(summaryRows.reduce((sum3, row) => sum3 + (Number(row[col].value) || 0), 0) * 100) / 100;
         });
         const splitTotal = payment.split_block.total_row;
         if (splitTotal) {
           for (let col = 1; col < splitTotal.length; col += 1) {
-            splitTotal[col].value = Math.round(splitRows.reduce((sum2, row) => {
+            splitTotal[col].value = Math.round(splitRows.reduce((sum3, row) => {
               var _a2;
-              return sum2 + (Number((_a2 = row[col]) == null ? void 0 : _a2.value) || 0);
+              return sum3 + (Number((_a2 = row[col]) == null ? void 0 : _a2.value) || 0);
             }, 0) * 100) / 100;
           }
         }
         totalRow[9].value = (_f = (_e = summaryRows[0]) == null ? void 0 : _e[9]) == null ? void 0 : _f.value;
         payment.summary_cards[0].value = ((_h = (_g = summaryRows[0]) == null ? void 0 : _g[5]) == null ? void 0 : _h.value) || 0;
-        payment.summary_cards[1].value = Math.round(summaryRows.reduce((sum2, row) => sum2 + (Number(row[5].value) || 0), 0) * 100) / 100;
+        payment.summary_cards[1].value = Math.round(summaryRows.reduce((sum3, row) => sum3 + (Number(row[5].value) || 0), 0) * 100) / 100;
         payment.summary_cards[2].value = ((_j = (_i = summaryRows[1]) == null ? void 0 : _i[5]) == null ? void 0 : _j.value) || 0;
         payment.meta.fuel_amount_delta = ((_l = (_k = summaryRows[0]) == null ? void 0 : _k[6]) == null ? void 0 : _l.value) || 0;
         notice.value = buildNotice(__spreadProps(__spreadValues({}, payload.value), { payment }));
@@ -52076,20 +52313,20 @@ ${codeFrame}` : message);
           if (!descriptor.editable) return true;
           const isEmpty = value === "" || value === null || value === void 0;
           if (descriptor.format === "text") {
-            const valid4 = Boolean(String(value != null ? value : "").trim());
-            if (!valid4) cellInputError.value = `${descriptorLabel(block, row, col)}\u4E0D\u80FD\u4E3A\u7A7A\u3002`;
-            return valid4;
+            const valid5 = Boolean(String(value != null ? value : "").trim());
+            if (!valid5) cellInputError.value = `${descriptorLabel(block, row, col)}\u4E0D\u80FD\u4E3A\u7A7A\u3002`;
+            return valid5;
           }
           if (isEmpty) {
             if (descriptor.pending) return true;
             cellInputError.value = `${descriptorLabel(block, row, col)}\u4E0D\u80FD\u4E3A\u7A7A\uFF0C\u53EA\u80FD\u8F93\u5165\u6570\u5B57\u3002`;
             return false;
           }
-          const valid3 = parseAmount(value, descriptor.allow_negative) !== null;
-          if (!valid3) {
+          const valid4 = parseAmount(value, descriptor.allow_negative) !== null;
+          if (!valid4) {
             cellInputError.value = descriptor.allow_negative ? `${descriptorLabel(block, row, col)}\u53EA\u80FD\u8F93\u5165\u6570\u5B57\u3002` : `${descriptorLabel(block, row, col)}\u53EA\u80FD\u8F93\u5165\u5927\u4E8E\u7B49\u4E8E 0 \u7684\u6570\u5B57\u3002`;
           }
-          return valid3;
+          return valid4;
         };
         const setGridEditing = (editing) => {
           container.classList.toggle("preview-grid-editing", editing);

@@ -12,7 +12,7 @@ def test_sales_merge_cancel_save_undo_redo_reopen(workbench):
     before=page.evaluate('JSON.stringify(window.workbench.financialEditor.document)')
     for n in (1,2):page.get_by_role('checkbox',name=f'选择第{n}行合并',exact=True).check()
     page.get_by_role('button',name='合并所选行',exact=True).click()
-    dialog=page.get_by_role('dialog');assert dialog.is_visible()
+    dialog=page.get_by_role('dialog');dialog.wait_for(state='visible')
     dialog.get_by_role('button',name='取消',exact=True).click()
     assert page.evaluate('JSON.stringify(window.workbench.financialEditor.document)')==before
     page.get_by_role('button',name='合并所选行',exact=True).click()

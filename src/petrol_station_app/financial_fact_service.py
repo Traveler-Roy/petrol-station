@@ -44,6 +44,13 @@ class FinancialFactService:
         if expected != before['revision']:
             raise RevisionConflictError('事实已被其他窗口修改，请刷新；保留你的未保存内容。', current_revision=before['revision'], current_value=before)
 
+    def order_sources(self, station, day):
+        from .report_order_sources import report_order_sources
+        with self.connection_factory() as connection:
+            begin_read(connection)
+            repo = FinancialFactRepository(connection)
+            return report_order_sources(repo.fuel_orders(repo.day(station, business_date_text(day))))
+
     def view(self, station, day, *, draft=None):
         day = business_date_text(day)
         with self.connection_factory() as connection:
@@ -190,6 +197,9 @@ class FinancialFactService:
             refund_drafts = data.get('_refunds')
             from .report_pump_scope import with_pump_roles
             data = with_pump_roles(canonical_facts(data))
+            if any('report_order_allocations' in r for g in ('sales_price_rows','price_tiers') for r in data.get(g, [])):
+                from .report_order_sources import report_order_sources, validate_changed_allocations
+                validate_changed_allocations(data, before['data'], report_order_sources(repo.fuel_orders(day_id)))
             # A newly adopted workbench snapshot must still reference current
             # sources. Already saved reports remain independently editable.
             import hashlib

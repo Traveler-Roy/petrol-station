@@ -5,7 +5,7 @@ const clone=value=>JSON.parse(JSON.stringify(value));
 const valid=value=>/^\d+(?:\.\d{1,12})?$/.test(String(value??'')) && String(value).split('.')[0].replace(/^0+/,'').length<=13;
 const sum=values=>values.every(valid)?decimalSum(values):null;
 export function mergeRows(document,group){return group==='sales_price_rows'?salesReferenceRows(document):document.price_tiers||[];}
-export function prepareMerge(document,group,indices){
+export function prepareMerge(document,group,indices,allowSingle=false){
   if(!['sales_price_rows','price_tiers'].includes(group))throw Error('当前表不支持合并。');
   indices=[...new Set(indices)].sort((a,b)=>a-b);
   const all=mergeRows(document,group),rows=indices.map(i=>{
@@ -15,7 +15,7 @@ export function prepareMerge(document,group,indices){
     const net=pump?decimalDifference(pump.gross_liters,pump.returned_liters):null;
     return {...row,net_liters:net?.replace(/^\+/,'')??null};
   });
-  if(rows.length<2||rows.some(r=>!r))throw Error('请至少勾选两行。');
+  if(rows.length<(allowSingle?1:2)||rows.some(r=>!r))throw Error('请至少勾选两行。');
   if(new Set(rows.map(r=>r.oil)).size!==1)throw Error('只能合并同一种油品。');
   const net=sum(rows.map(r=>r.net_liters));
   if(net===null||!valid(net))throw Error('请先补齐所选行的销量，再合并。');
