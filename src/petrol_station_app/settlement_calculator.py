@@ -74,6 +74,9 @@ def canonical_facts(data):
                 item['report_returned_liters'] = decimal_text(row.get('report_returned_liters'), '价档回罐升数', optional=True)
             if group == 'price_tiers' and row.get('report_tier_id'):
                 item['report_tier_id'] = str(row['report_tier_id'])[:80]
+            if group == 'price_tiers':
+                from .report_merge_sources import canonical_merge_sources
+                item.update(canonical_merge_sources(row))
             result[group].append(item)
     from .report_row_links import normalize_links
     normalize_links(result, FinancialValidationError)

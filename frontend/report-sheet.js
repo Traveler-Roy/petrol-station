@@ -1,3 +1,5 @@
+import { ReportMergeDialog } from './report-merge-dialog.js';
+import { prepareMerge } from './report-row-merge.js';
 import { nextTick } from 'vue';
 import { PetrolAppBridge as bridge } from './app-context.js';
 import { reportCellStyle } from './report-sheet-style.js';
@@ -8,9 +10,10 @@ import { numericCell, validNumericDraft, numericValue, cellEditValue } from './r
 // into report-owned fields; source references never share editable row arrays.
 export const ReportSheet = {
 
+  components:{ReportMergeDialog},
   emits:['locate-input','edit-state','structure-change','interaction-state'],
   props: { sheets:Array, sheetTabs:Boolean, editor:Object, applyLegacy:Function, resolveLegacyKey:Function, legacyRowAction:Function, legacyChanges:Array, readOnly:Boolean, busy:Boolean, calculating:Boolean },
-  data:()=>({activeSheet:'',pendingRow:null,editing:null,error:'',reviewOpen:false,selectedAddress:null,flashed:[],previousValues:null,previousScope:null,flashTimer:null,scrolling:false,pointerActive:false,scrollTimer:null}),
+  data:()=>({mergeSelection:[],mergeScope:'',mergePlan:null,mergeError:'',mergePrevious:[],mergeFocus:null,mergedId:'',activeSheet:'',pendingRow:null,editing:null,error:'',reviewOpen:false,selectedAddress:null,flashed:[],previousValues:null,previousScope:null,flashTimer:null,scrolling:false,pointerActive:false,scrollTimer:null}),
   computed:{
     savedDocument(){return this.editor?.baseline?JSON.parse(this.editor.baseline):null;},
     draftDirty(){return Boolean(this.editing && !this.sameValue(this.editing.cell,this.editing.value,this.editing.cell.descriptor.value));},
@@ -32,12 +35,37 @@ export const ReportSheet = {
     incompleteCount(){return this.balanceRows.filter(item=>item.row.balance.status==='incomplete').length+this.checkRows.filter(item=>item.check.status==='incomplete').length;},
     shownChanges(){return this.selectedAddress?this.reviewChanges.filter(c=>c.key===this.selectedAddress):this.reviewChanges;},
   },
-  watch:{sheets:{flush:'post',handler(){this.revealAddedRow();this.flashUpdated();}},
+  watch:{'editor.document':{flush:'sync',handler(){this.mergeSelection=[];}},sheets:{flush:'post',handler(){this.revealAddedRow();this.flashUpdated();}},
     editing:{flush:'sync',handler(value){this.$emit('edit-state',Boolean(value));}}},
   mounted(){this.flashUpdated();window.addEventListener('pointerup',this.endScrollPointer,true);window.addEventListener('pointercancel',this.endScrollPointer,true);window.addEventListener('blur',this.endScrollPointer);},
   beforeUnmount(){clearTimeout(this.flashTimer);clearTimeout(this.scrollTimer);window.removeEventListener('pointerup',this.endScrollPointer,true);window.removeEventListener('pointercancel',this.endScrollPointer,true);window.removeEventListener('blur',this.endScrollPointer);},
   methods:{
     cellStyle:reportCellStyle,
+    mergeable(row){return ['sales_price_rows','price_tiers'].includes(row.action?.group)&&row.action.index>=0;},
+    mergeKey(sheet,group){return sheet.name+':'+group;},
+    toggleMerge(sheet,row,event){
+      if(!this.commit()){event.target.checked=false;return;}
+      const key=this.mergeKey(sheet,row.action.group);
+      if(this.mergeScope!==key){this.mergeSelection=[];this.mergeScope=key;}
+      this.mergeSelection=event.target.checked?[...new Set([...this.mergeSelection,row.action.index])]:this.mergeSelection.filter(i=>i!==row.action.index);
+    },
+    async openMerge(sheet){
+      if(this.readOnly||this.busy||this.calculating||!this.commit())return;
+      const group=sheet.rows.find(r=>this.mergeable(r))?.action.group;
+      try{
+        this.mergePlan=prepareMerge(this.editor.document,group,this.mergeSelection);
+        this.mergePrevious=this.mergeSelection.map(index=>sheet.rows.find(r=>r.action?.group===group&&r.action.index===index)?.cells.find(c=>c.descriptor?.fact_target?.field==='report_previous_volume')?.descriptor.value);
+        this.mergeFocus=document.activeElement;this.mergeError='';
+      }catch(error){this.error=error.message;}
+    },
+    async closeMerge(){this.mergePlan=null;this.mergeError='';await nextTick();this.mergeFocus?.focus({preventScroll:true});},
+    async confirmMerge(price,channels){
+      if(this.readOnly||this.busy||this.calculating)return;
+      if(!this.editor?.mergeReportRows(this.mergePlan,price,channels,this.mergePrevious)){this.mergeError=this.editor?.error||'当前不可合并，请稍后重试。';return;}
+      const group=this.mergePlan.group,index=this.mergePlan.indices[0];
+      this.mergedId=this.editor.document[group][index].report_tier_id;
+      this.mergeSelection=[];this.$emit('structure-change');await this.closeMerge();
+    },
     beginScrollPointer(event){
       if(event.target!==event.currentTarget)return;
       const box=event.currentTarget.getBoundingClientRect();
@@ -152,7 +180,7 @@ export const ReportSheet = {
       return !this.sameValue(cell,this.factValue(this.editor?.document,target),this.factValue(this.savedDocument,target,current))
         ?'本次未保存修改；':'已保存编辑，与系统初始值不同；';
     },
-    selectSheet(name){if(this.commit())this.activeSheet=name;},
+    selectSheet(name){if(this.commit()){this.activeSheet=name;this.mergeSelection=[];this.mergeScope='';}},
     adoptSalesReference(){if(!this.readOnly&&!this.busy&&this.commit())this.editor?.adoptSalesReference?.();},
     alignment(row){return row.action?.group==='price_tiers'?this.editor?.netAlignment?.(row.action)||{}:{};},
     alignRow(row){
@@ -236,7 +264,7 @@ export const ReportSheet = {
     editKey(event,cell,sheet){if(['Enter',' '].includes(event.key)&&(!this.editing||event.key==='Enter')){event.preventDefault();this.start(cell,sheet);}},
     async changeRow(action,remove=false){
       if(this.readOnly||this.busy||this.calculating||!this.commit())return;
-      this.$emit('structure-change');
+      this.mergeSelection=[];this.$emit('structure-change');
       if(action.group==='legacy-tank'){this.pendingRow=await this.legacyRowAction?.(action,remove)||null;return;}
       this.pendingRow=this.editor?.changeReportRow(action,remove)||null;
     },
@@ -260,6 +288,7 @@ export const ReportSheet = {
     },
   },
   template:`<section class="report-paper-workspace" aria-label="可直接填写的报表主表">
+    <ReportMergeDialog v-if="mergePlan" :plan="mergePlan" :error="mergeError" :busy="busy||calculating||readOnly" @cancel="closeMerge" @confirm="confirmMerge" />
     <p v-if="error" role="alert">{{error}} <button type="button" @click="cancel">取消本格输入</button></p>
     <nav v-if="sheetTabs&&sheets.length>1" class="report-worksheet-switcher" aria-label="销售日报工作表"><button v-for="sheet in sheets" :key="sheet.name" type="button" :disabled="busy" :aria-pressed="(sheets.some(s=>s.name===activeSheet)?activeSheet:sheets[0]?.name)===sheet.name" @click="selectSheet(sheet.name)">{{sheet.name}}</button></nav>
 
@@ -282,12 +311,13 @@ export const ReportSheet = {
       </article>
     </aside>
     <article v-for="sheet in sheets" v-show="!sheetTabs||(sheets.some(s=>s.name===activeSheet)?activeSheet:sheets[0]?.name)===sheet.name" :key="sheet.name" class="report-paper" :class="{'report-paper--sales':sheet.name==='销售快报'}" :data-sheet="sheet.name">
+      <div v-if="sheet.rows.some(mergeable)" class="report-merge-toolbar"><span>勾选同一油品的多行进行合并</span><strong>已选 {{mergeScope.startsWith(sheet.name+':')?mergeSelection.length:0}} 行</strong><button type="button" :disabled="readOnly||busy||calculating||!mergeScope.startsWith(sheet.name+':')||mergeSelection.length<2" @click="openMerge(sheet)">合并所选行</button><button v-if="mergeScope.startsWith(sheet.name+':')&&mergeSelection.length" @click="mergeSelection=[]">清空选择</button></div>
       <div v-for="section in screenSections(sheet)" :key="section.key" class="report-paper-section" :data-section="section.key">
         <h3 v-if="section.label" class="report-section-heading">{{section.label}}</h3>
         <div class="report-paper-scroll" @pointerdown.capture="beginScrollPointer" @scroll.passive="reportScroll" @wheel.passive="reportWheel"><table class="report-paper-table" :aria-label="section.label||sheet.name" :style="tableStyle(sheet,section)">
         <colgroup><col class="sheet-row-controls"/><col v-for="(width,index) in sheet.widths.slice(0,section.columns)" :key="index" :style="'width:'+(width*7+5)+'px;min-width:'+(width*7+5)+'px'"/></colgroup>
-        <tbody><tr v-for="row in sectionRows(sheet,section)" :key="row.number" :style="'height:'+rowHeight(sheet,row)">
-          <th class="sheet-row-controls"><template v-if="row.action"><button :disabled="readOnly||busy||calculating" type="button" :aria-label="'新增'+row.action.label" @click="changeRow(row.action)">＋</button><button v-if="row.action.index>=0" :disabled="readOnly||busy||calculating||row.action.remove_disabled" :title="row.action.remove_disabled?'含回罐的原价档；请先在今日工作调整回罐':''" type="button" :aria-label="'删除第'+(row.action.index+1)+'行'+row.action.label" @click="changeRow(row.action,true)">−</button></template></th>
+        <tbody><tr v-for="row in sectionRows(sheet,section)" :key="row.number" :class="{'sheet-merged-row':row.action?.report_tier_id===mergedId,'sheet-selected-row':mergeScope===mergeKey(sheet,row.action?.group)&&mergeSelection.includes(row.action?.index)}" :style="'height:'+rowHeight(sheet,row)">
+          <th class="sheet-row-controls"><input v-if="mergeable(row)" type="checkbox" :aria-label="'选择第'+(row.action.index+1)+'行合并'" :disabled="readOnly||busy||calculating" :checked="mergeScope===mergeKey(sheet,row.action.group)&&mergeSelection.includes(row.action.index)" @change="toggleMerge(sheet,row,$event)" /><template v-if="row.action"><button :disabled="readOnly||busy||calculating" type="button" :aria-label="'新增'+row.action.label" @click="changeRow(row.action)">＋</button><button v-if="row.action.index>=0" :disabled="readOnly||busy||calculating||row.action.remove_disabled" :title="row.action.remove_disabled?'含回罐的原价档；请先在今日工作调整回罐':''" type="button" :aria-label="'删除第'+(row.action.index+1)+'行'+row.action.label" @click="changeRow(row.action,true)">−</button></template></th>
           <td v-for="cell in sectionCells(row,section)" :key="cell.address" :rowspan="cell.rowspan" :colspan="cell.colspan" :style="cellStyle(cell.style)"
             :class="{'sheet-editable':cell.descriptor.fact_target&&!readOnly,'sheet-note':cell.descriptor.multiline,'sheet-modified':marked(cell,sheet.name),'sheet-derived':derived(cell),'sheet-calculation-flash':flashed.includes(sheet.name+':'+cell.address),'sheet-unbalanced':row.balance?.status==='mismatch'&&cell.address==='D'+row.number,'sheet-editing':editing?.sheet===sheet.name&&editing?.cell.address===cell.address}"
             :data-address="cell.address" :data-cell-target="cell.descriptor.fact_target?JSON.stringify(cell.descriptor.fact_target):null"

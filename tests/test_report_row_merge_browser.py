@@ -1,0 +1,62 @@
+from test_financial_fact_service import station
+from test_report_isolation_browser import workbench, ready, switch, edit, save
+from test_saved_report_undo_browser import toolbar
+from petrol_station_app.financial_fact_service import FinancialFactService
+
+
+def test_sales_merge_cancel_save_undo_redo_reopen(workbench):
+    page,site,requests,tmp=workbench
+    switch(page,'销售日报');page.get_by_role('button',name='快报明细',exact=True).click();ready(page)
+    page.get_by_role('button',name='新增快报单价行',exact=True).click();ready(page)
+    edit(page,'快报明细','B4','7.75');edit(page,'快报明细','C4','20')
+    before=page.evaluate('JSON.stringify(window.workbench.financialEditor.document)')
+    for n in (1,2):page.get_by_role('checkbox',name=f'选择第{n}行合并',exact=True).check()
+    page.get_by_role('button',name='合并所选行',exact=True).click()
+    dialog=page.get_by_role('dialog');assert dialog.is_visible()
+    dialog.get_by_role('button',name='取消',exact=True).click()
+    assert page.evaluate('JSON.stringify(window.workbench.financialEditor.document)')==before
+    page.get_by_role('button',name='合并所选行',exact=True).click()
+    dialog.get_by_label('合并后单价',exact=True).fill('7.74')
+    dialog.get_by_role('button',name='确认合并',exact=True).click();ready(page)
+    assert not dialog.count()
+    assert page.locator('[data-sheet="快报明细"] [data-address="C3"]').inner_text().strip()=='30.00'
+    save(page)
+    data=FinancialFactService().view(site,'2026-09-30')['data']
+    assert len(data['sales_price_rows'])==1
+    assert len(data['sales_price_rows'][0]['report_merge_sources'])==2
+    assert data['price_tiers'][0]['net_liters']=='10'
+    toolbar(page,'撤销上一步修改').click();ready(page);save(page)
+    assert len(FinancialFactService().view(site,'2026-09-30')['data']['sales_price_rows'])==2
+    toolbar(page,'恢复上一步修改').click();ready(page);save(page)
+    page.reload();ready(page);switch(page,'销售日报');page.get_by_role('button',name='快报明细',exact=True).click();ready(page)
+    assert page.locator('[data-sheet="快报明细"] [data-address="C3"]').inner_text().strip()=='30.00'
+
+
+def test_handover_merge_channels_and_saved_isolation(workbench):
+    page,site,requests,tmp=workbench
+    switch(page,'油交接班表')
+    page.get_by_role('button',name='新增油品单价行',exact=True).click();ready(page)
+    # Existing UI creates a linked row. Fill its gross and return quantities.
+    for address,value in [('B20','20'),('C20','0'),('I20','7.75'),('E20','0'),('F20','0'),('G20','20'),('H20','0')]:edit(page,'油交接班表',address,value)
+    before=page.evaluate('JSON.stringify(window.workbench.financialEditor.document.settlements)')
+    for n in (1,2):page.get_by_role('checkbox',name=f'选择第{n}行合并',exact=True).check()
+    page.get_by_role('button',name='合并所选行',exact=True).click();dialog=page.get_by_role('dialog')
+    assert dialog.get_by_label('合并后现金销量',exact=True).input_value()=='4'
+    page.screenshot(path='/tmp/report-merge-dialog-wide.png')
+    page.set_viewport_size({'width':600,'height':850})
+    page.screenshot(path='/tmp/report-merge-dialog-narrow.png')
+    assert dialog.evaluate('(el)=>el.getBoundingClientRect().width<=window.innerWidth')
+    page.set_viewport_size({'width':1440,'height':1000})
+    dialog.get_by_label('合并后单价',exact=True).fill('7.74')
+    dialog.get_by_label('合并后现金销量',exact=True).fill('5')
+    dialog.get_by_role('button',name='确认合并',exact=True).click()
+    assert '合计必须等于' in dialog.get_by_role('alert').inner_text()
+    dialog.get_by_label('合并后现金销量',exact=True).fill('4')
+    dialog.get_by_role('button',name='确认合并',exact=True).click();ready(page);save(page)
+    data=FinancialFactService().view(site,'2026-09-30')['data']
+    assert len(data['price_tiers'])==1
+    assert data['price_tiers'][0]['net_liters']=='30'
+    assert data['price_tiers'][0]['report_channels']['bank']=='20'
+    assert page.evaluate('JSON.stringify(window.workbench.financialEditor.document.settlements)')==before
+    toolbar(page,'撤销上一步修改').click();ready(page);save(page)
+    assert len(FinancialFactService().view(site,'2026-09-30')['data']['price_tiers'])==2

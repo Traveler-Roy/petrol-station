@@ -14,6 +14,10 @@ def comparison_rows(owned, history, *, complete_previous=False):
     if not owned or complete_previous:
         return result
     current = {tier_key(row) for row in owned}
+    # Merged source prices are already represented by the explicit previous
+    # quantity of their result row; do not resurrect them as previous-only rows.
+    current.update(tier_key({'oil': row['oil'], **source}) for row in owned
+                   for source in row.get('report_merge_sources', []))
     groups = {}
     for row in history:
         key = tier_key(row)

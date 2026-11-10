@@ -1,10 +1,16 @@
 // The report editor and historical import form share FinancialFactEditor's
 // document, save/CAS, permissions, audit reasons and navigation guard.
+import { applyMerge } from './report-row-merge.js';
 import { planNetAlignment } from './report-net-alignment.js';
 import { salesReferenceRows } from './report-fact-scope.js';
 import { decimalDifference, decimalSum } from './report-number.js';
 
 export const reportFactMethods = {
+  mergeReportRows(plan,price,channels,previous) {
+    if(this.actionBusy||this.externalBusy||this.readOnly||!this.baseline)return false;
+    try {this.document=applyMerge(this.document,plan,price,channels,previous);this.error='';return true;}
+    catch(error){this.error=error.message;return false;}
+  },
   adoptSalesReference() {
     if(this.actionBusy||this.externalBusy||this.readOnly||!this.baseline)return false;
     const old=salesReferenceRows(this.document),rows=salesReferenceRows({price_tiers:this.document.price_tiers});

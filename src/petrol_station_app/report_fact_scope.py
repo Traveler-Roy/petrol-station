@@ -56,6 +56,8 @@ def canonical_sales_rows(rows):
         for field in ('unit_price', 'net_liters', 'report_previous_volume'):
             if field != 'report_previous_volume' or field in row:
                 item[field] = decimal_text(row.get(field), '销售快报'+field, optional=True)
+        from .report_merge_sources import canonical_merge_sources
+        item.update(canonical_merge_sources(row))
         result.append(item)
     return result
 
@@ -66,6 +68,10 @@ def merge_report_facts(before, incoming, scope, legacy=None):
         raise FinancialValidationError('报表保存范围无效，请重新打开报表。')
     result = deepcopy(before or {'source': incoming.get('source') or '报表手工补录', 'confirmed': False,
                                  'pumps': [], 'price_tiers': [], 'settlements': []})
+    # Freeze the effective sales reference before handover changes when older
+    # facts have not yet materialized independent sales rows.
+    if scope == 'handover' and 'sales_price_rows' not in result:
+        result['sales_price_rows'] = sales_rows(before or incoming, legacy)
     for key in REPORT_FIELDS[scope]:
         if key in incoming:
             result[key] = deepcopy(incoming[key])
