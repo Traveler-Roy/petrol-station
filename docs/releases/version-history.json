@@ -5408,5 +5408,82 @@
       "Installed program downgrade exercise"
     ],
     "cloud_code_commit": "3436039b474172d3f465172c85fa940603a7ec3a"
+  },
+  "merge_toolbar_320beta2_package": {
+    "version": "3.2.0-beta.2",
+    "created_at": "2026-11-10T06:20:46.350069+00:00",
+    "previous_version": "3.2.0-beta.1",
+    "status": "Win11 candidate packaged and isolated verification passed; customer acceptance pending",
+    "source_snapshot_commit": "cb604969475198bb65b6b10107277d7d223117f9",
+    "source_tag": "v3.2.0-beta.2",
+    "source_bundle": "/home/roy/petrol-station-clean/deliverable/r32-beta2-20261110-cb604969/merge-toolbar-320beta2.bundle",
+    "source_bundle_sha256": "139d7e87a576054032fd4e3c3d0948925700474e95f4a62b41bbb1e9423e425b",
+    "source_restore_verified": true,
+    "archive": "/home/roy/petrol-station-clean/deliverable/r32-beta2-20261110-cb604969",
+    "build_ids": {
+      "x64": "win-x64-20261110-cb60496"
+    },
+    "installer_sha256": {
+      "x64": "d072a0a6ee12157f64b0f80945de83ac630cd5163027853bf0cea9665256c95b"
+    },
+    "platforms": [
+      "Win11 x64"
+    ],
+    "win7_updated": false,
+    "database_schema_version": 17,
+    "financial_rule_version": "pump-settlement-v4-linked-pumps",
+    "analytics_rules_version": "v2-rules-12-linked-pumps",
+    "order_grouping_rule": "rounded-transaction-price-v1",
+    "schema_migrations_added": false,
+    "data_format_note": "No schema migration. New bounded report_merge_sources provenance; old programs may discard provenance when saving. Saved manual facts preserved.",
+    "changes": [
+      "Keep merge toolbar fixed at viewport bottom with selection count and clear action",
+      "Select same-oil rows and merge in a separate dialog with customer-selected price",
+      "Sum and edit channel volumes with total validation; keep original receipts",
+      "Independent sales and handover save/undo/redo; freeze legacy sales reference before handover save"
+    ],
+    "verification": {
+      "source": "2 browser regressions passed: wide/narrow fixed toolbar and merge/save/undo/redo; frontend build passed",
+      "native": "517 original orders imported;54 original tiers merged to53 independently in both reports;16115.68 L preserved;Fixed toolbar top/bottom wide/narrow visibility and hit targets; UI merge/save/undo/save/redo/save verified;restart persistence;6 exported workbooks",
+      "identity": "135 x64 PE binaries, API/UI/embedded version, installer numeric version, BUILD_ID, source static payload and ZIP verified"
+    },
+    "pending": [
+      "Customer acceptance, physical printing and unrelated full regression",
+      "Transaction-price grouping may differ from customer manually classified finished reports",
+      "Actual installed-program downgrade not exercised; usable baseline pending"
+    ],
+    "rollback": {
+      "target_candidate": "3.2.0-beta.1",
+      "program_data_exercised": false,
+      "compatibility": "Schema unchanged; new merge provenance may be dropped by older programs on save; actual downgrade not exercised. Back up current data and verify an isolated copy before rollback.",
+      "approved_usable_target": null
+    },
+    "usable_baseline": "待定",
+    "real_installation_modified": false,
+    "customer_data_modified": false,
+    "cloud": {
+      "original_source_commit": "cb604969475198bb65b6b10107277d7d223117f9",
+      "cloud_code_commit": "3436039b474172d3f465172c85fa940603a7ec3a",
+      "tag": "v3.2.0-beta.2",
+      "source_refs_previously_verified": true
+    },
+    "desktop_delivered": true,
+    "desktop_delivery": {
+      "version": "3.2.0-beta.2",
+      "platform": "Win11 x64",
+      "files": [
+        {
+          "path": "C:\\Users\\Roy\\Desktop\\ps-win7\\PetrolStationApp-Setup-3.2.0-beta.2.exe",
+          "bytes": 32063427,
+          "sha256": "d072a0a6ee12157f64b0f80945de83ac630cd5163027853bf0cea9665256c95b"
+        },
+        {
+          "path": "C:\\Users\\Roy\\Desktop\\ps-win7\\Win11价档合并-使用与测试-3.2.0-beta.2.md",
+          "bytes": 1090,
+          "sha256": "27e533d6665a0b912add6652539b57763693a2f7384b897724b457689c09bc2b"
+        }
+      ],
+      "real_installation_modified": false
+    }
   }
 }

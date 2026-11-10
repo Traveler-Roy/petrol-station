@@ -1999,5 +1999,20 @@
     "tag": "v3.2.0-beta.2",
     "customer_data_uploaded": false,
     "installer_uploaded": false
+  },
+  "merge_toolbar_320beta2_package": {
+    "original_source_commit": "cb604969475198bb65b6b10107277d7d223117f9",
+    "cloud_code_commit": "3436039b474172d3f465172c85fa940603a7ec3a",
+    "tag": "v3.2.0-beta.2",
+    "source_refs_previously_verified": true,
+    "record": "docs/releases/merge-toolbar-320beta2-20261110.json",
+    "build_ids": {
+      "x64": "win-x64-20261110-cb60496"
+    },
+    "installer_sha256": {
+      "x64": "d072a0a6ee12157f64b0f80945de83ac630cd5163027853bf0cea9665256c95b"
+    },
+    "customer_data_uploaded": false,
+    "installer_uploaded": false
   }
 }
