@@ -40,7 +40,23 @@ def test_handover_merge_channels_and_saved_isolation(workbench):
     for address,value in [('B20','20'),('C20','0'),('I20','7.75'),('E20','0'),('F20','0'),('G20','20'),('H20','0')]:edit(page,'油交接班表',address,value)
     before=page.evaluate('JSON.stringify(window.workbench.financialEditor.document.settlements)')
     for n in (1,2):page.get_by_role('checkbox',name=f'选择第{n}行合并',exact=True).check()
+    dock=page.get_by_role('group',name='价档合并操作栏',exact=True)
+    for width,height in [(1440,1000),(600,850)]:
+        page.set_viewport_size({'width':width,'height':height})
+        page.evaluate('window.scrollTo(0,0)')
+        top=dock.bounding_box()
+        page.evaluate('window.scrollTo(0,document.documentElement.scrollHeight)')
+        bottom=dock.bounding_box()
+        assert abs(top['y']-bottom['y'])<1
+        assert 0<=bottom['x'] and bottom['x']+bottom['width']<=width
+        assert 0<=bottom['y'] and bottom['y']+bottom['height']<=height
+        button=page.get_by_role('button',name='合并所选行',exact=True)
+        assert button.is_enabled()
+        assert button.evaluate('(el)=>{const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}')
+    page.screenshot(path='/tmp/report-merge-toolbar-narrow.png')
+    before_scroll=page.evaluate('window.scrollY')
     page.get_by_role('button',name='合并所选行',exact=True).click();dialog=page.get_by_role('dialog')
+    assert abs(page.evaluate('window.scrollY')-before_scroll)<1
     assert dialog.get_by_label('合并后现金销量',exact=True).input_value()=='4'
     page.screenshot(path='/tmp/report-merge-dialog-wide.png')
     page.set_viewport_size({'width':600,'height':850})

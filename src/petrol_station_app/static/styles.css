@@ -7770,7 +7770,13 @@ button.customer-lookup-result:hover:not([disabled]) { border-color: #285f45; box
 @media(max-width:900px){.workbench-with-tools{padding-right:0}.workbench-tool-drawer{top:50vh;width:auto;left:12px;right:12px;bottom:8px}.workbench-with-tools .preparation-results{max-height:30vh;overflow:auto}}
 
 /* Report-owned row merging: keep the underlying preview and scroll position. */
-.report-merge-toolbar{display:flex;align-items:center;gap:16px;flex-wrap:wrap;margin:12px 0;padding:14px;background:#edf7f1;border:1px solid #b9d7c7;border-radius:10px}
+.report-merge-toolbar{position:fixed;z-index:45;right:24px;bottom:16px;display:flex;align-items:center;gap:16px;flex-wrap:wrap;max-width:calc(100vw - 32px);box-sizing:border-box;padding:14px;background:#edf7f1;border:1px solid #b9d7c7;border-radius:12px;box-shadow:0 6px 24px #20304426}
+.report-merge-toolbar button{min-height:44px;padding:10px 16px}
+.report-merge-toolbar button:first-of-type{background:#087c40;color:#fff}
+.report-merge-toolbar button:disabled{opacity:.5}
+.report-paper-workspace.has-merge-toolbar{padding-bottom:110px}
+@media(max-width:700px){.report-merge-toolbar{left:12px;right:12px;bottom:calc(12px + env(safe-area-inset-bottom));max-width:none;gap:10px;justify-content:space-between}.merge-toolbar-hint{display:none}.report-merge-toolbar button{padding:10px}.report-paper-workspace.has-merge-toolbar{padding-bottom:140px}}
+@media print{.report-merge-toolbar{display:none!important}.report-paper-workspace.has-merge-toolbar{padding-bottom:0}}
 .report-paper-table .sheet-row-controls input[type=checkbox]{display:block;width:20px;height:20px;margin:6px auto;accent-color:#087c40}
 .sheet-selected-row td{box-shadow:inset 0 2px #6ba98b,inset 0 -2px #6ba98b}
 .sheet-merged-row td{outline:2px solid #0a8244;outline-offset:-2px}

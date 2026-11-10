@@ -15,6 +15,11 @@ export const ReportSheet = {
   props: { sheets:Array, sheetTabs:Boolean, editor:Object, applyLegacy:Function, resolveLegacyKey:Function, legacyRowAction:Function, legacyChanges:Array, readOnly:Boolean, busy:Boolean, calculating:Boolean },
   data:()=>({mergeSelection:[],mergeScope:'',mergePlan:null,mergeError:'',mergePrevious:[],mergeFocus:null,mergedId:'',activeSheet:'',pendingRow:null,editing:null,error:'',reviewOpen:false,selectedAddress:null,flashed:[],previousValues:null,previousScope:null,flashTimer:null,scrolling:false,pointerActive:false,scrollTimer:null}),
   computed:{
+    mergeSheet(){
+      const name=this.sheets?.some(s=>s.name===this.activeSheet)?this.activeSheet:this.sheets?.[0]?.name;
+      return (this.sheets||[]).find(sheet=>(!this.sheetTabs||sheet.name===name)&&sheet.rows.some(this.mergeable));
+    },
+    selectedMergeCount(){return this.mergeSheet&&this.mergeScope.startsWith(this.mergeSheet.name+':')?this.mergeSelection.length:0;},
     savedDocument(){return this.editor?.baseline?JSON.parse(this.editor.baseline):null;},
     draftDirty(){return Boolean(this.editing && !this.sameValue(this.editing.cell,this.editing.value,this.editing.cell.descriptor.value));},
     reviewSheets(){return (this.sheets||[]).filter(sheet=>!this.sheetTabs||sheet.name===(this.activeSheet||this.sheets[0]?.name));},
@@ -287,7 +292,12 @@ export const ReportSheet = {
       return cell.display ?? String(cell.value);
     },
   },
-  template:`<section class="report-paper-workspace" aria-label="可直接填写的报表主表">
+  template:`<section class="report-paper-workspace" :class="{'has-merge-toolbar':mergeSheet}" aria-label="可直接填写的报表主表">
+    <div v-if="mergeSheet" class="report-merge-toolbar" role="group" aria-label="价档合并操作栏">
+      <span class="merge-toolbar-hint">勾选同一油品的多行</span><strong aria-live="polite">已选 {{selectedMergeCount}} 行</strong>
+      <button type="button" :disabled="readOnly||busy||calculating||selectedMergeCount<2" @click="openMerge(mergeSheet)">合并所选行</button>
+      <button type="button" :disabled="!selectedMergeCount" @click="mergeSelection=[]">清空选择</button>
+    </div>
     <ReportMergeDialog v-if="mergePlan" :plan="mergePlan" :error="mergeError" :busy="busy||calculating||readOnly" @cancel="closeMerge" @confirm="confirmMerge" />
     <p v-if="error" role="alert">{{error}} <button type="button" @click="cancel">取消本格输入</button></p>
     <nav v-if="sheetTabs&&sheets.length>1" class="report-worksheet-switcher" aria-label="销售日报工作表"><button v-for="sheet in sheets" :key="sheet.name" type="button" :disabled="busy" :aria-pressed="(sheets.some(s=>s.name===activeSheet)?activeSheet:sheets[0]?.name)===sheet.name" @click="selectSheet(sheet.name)">{{sheet.name}}</button></nav>
@@ -311,7 +321,7 @@ export const ReportSheet = {
       </article>
     </aside>
     <article v-for="sheet in sheets" v-show="!sheetTabs||(sheets.some(s=>s.name===activeSheet)?activeSheet:sheets[0]?.name)===sheet.name" :key="sheet.name" class="report-paper" :class="{'report-paper--sales':sheet.name==='销售快报'}" :data-sheet="sheet.name">
-      <div v-if="sheet.rows.some(mergeable)" class="report-merge-toolbar"><span>勾选同一油品的多行进行合并</span><strong>已选 {{mergeScope.startsWith(sheet.name+':')?mergeSelection.length:0}} 行</strong><button type="button" :disabled="readOnly||busy||calculating||!mergeScope.startsWith(sheet.name+':')||mergeSelection.length<2" @click="openMerge(sheet)">合并所选行</button><button v-if="mergeScope.startsWith(sheet.name+':')&&mergeSelection.length" @click="mergeSelection=[]">清空选择</button></div>
+
       <div v-for="section in screenSections(sheet)" :key="section.key" class="report-paper-section" :data-section="section.key">
         <h3 v-if="section.label" class="report-section-heading">{{section.label}}</h3>
         <div class="report-paper-scroll" @pointerdown.capture="beginScrollPointer" @scroll.passive="reportScroll" @wheel.passive="reportWheel"><table class="report-paper-table" :aria-label="section.label||sheet.name" :style="tableStyle(sheet,section)">
