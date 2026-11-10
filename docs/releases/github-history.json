@@ -1977,5 +1977,20 @@
     "tag": "v3.2.0-beta.1",
     "customer_data_uploaded": false,
     "installer_uploaded": false
+  },
+  "report_merge_320beta1_package": {
+    "original_source_commit": "323bd535955562ff464df6b39f5b90631a2b3592",
+    "cloud_code_commit": "a75f01c7d66a82f7ee43a046573943d97641cdb6",
+    "tag": "v3.2.0-beta.1",
+    "source_refs_previously_verified": true,
+    "record": "docs/releases/report-merge-320beta1-20261110.json",
+    "build_ids": {
+      "x64": "win-x64-20261110-323bd53"
+    },
+    "installer_sha256": {
+      "x64": "b514dd87e9a6d5231ae5713a760e977d3930bddb0f00c3742128540534f0549c"
+    },
+    "customer_data_uploaded": false,
+    "installer_uploaded": false
   }
 }

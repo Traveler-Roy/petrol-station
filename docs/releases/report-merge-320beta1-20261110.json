@@ -1,0 +1,76 @@
+{
+  "version": "3.2.0-beta.1",
+  "created_at": "2026-11-10T06:03:34.402054+00:00",
+  "previous_version": "3.1.0-beta.27",
+  "status": "Win11 candidate packaged and isolated verification passed; customer acceptance pending",
+  "source_snapshot_commit": "323bd535955562ff464df6b39f5b90631a2b3592",
+  "source_tag": "v3.2.0-beta.1",
+  "source_bundle": "/home/roy/petrol-station-clean/deliverable/r32-beta1-20261110-323bd535/report-merge-320beta1.bundle",
+  "source_bundle_sha256": "06035ba435cbe6cd1eb31a8cc457c352fb8cb01f9f7de08e78dc4ae37c923ace",
+  "source_restore_verified": true,
+  "archive": "/home/roy/petrol-station-clean/deliverable/r32-beta1-20261110-323bd535",
+  "build_ids": {
+    "x64": "win-x64-20261110-323bd53"
+  },
+  "installer_sha256": {
+    "x64": "b514dd87e9a6d5231ae5713a760e977d3930bddb0f00c3742128540534f0549c"
+  },
+  "platforms": [
+    "Win11 x64"
+  ],
+  "win7_updated": false,
+  "database_schema_version": 17,
+  "financial_rule_version": "pump-settlement-v4-linked-pumps",
+  "analytics_rules_version": "v2-rules-12-linked-pumps",
+  "order_grouping_rule": "rounded-transaction-price-v1",
+  "schema_migrations_added": false,
+  "data_format_note": "No schema migration. New bounded report_merge_sources provenance; old programs may discard provenance when saving. Saved manual facts preserved.",
+  "changes": [
+    "Select same-oil rows and merge in a separate dialog with customer-selected price",
+    "Sum and edit channel volumes with total validation; keep original receipts",
+    "Independent sales and handover save/undo/redo; freeze legacy sales reference before handover save"
+  ],
+  "verification": {
+    "source": "49 Python/API/browser tests passed; Node regression and version checks passed",
+    "native": "517 original orders imported;54 original tiers merged to53 independently in both reports;16115.68 L preserved;UI merge/save/undo/save/redo/save verified;restart persistence;6 exported workbooks",
+    "identity": "135 x64 PE binaries, API/UI/embedded version, installer numeric version, BUILD_ID, source static payload and ZIP verified"
+  },
+  "pending": [
+    "Customer acceptance, physical printing and unrelated full regression",
+    "Transaction-price grouping may differ from customer manually classified finished reports",
+    "Actual installed-program downgrade not exercised; usable baseline pending"
+  ],
+  "rollback": {
+    "target_candidate": "3.1.0-beta.27",
+    "program_data_exercised": false,
+    "compatibility": "Schema unchanged; new merge provenance may be dropped by older programs on save; actual downgrade not exercised. Back up current data and verify an isolated copy before rollback.",
+    "approved_usable_target": null
+  },
+  "usable_baseline": "待定",
+  "real_installation_modified": false,
+  "customer_data_modified": false,
+  "cloud": {
+    "original_source_commit": "323bd535955562ff464df6b39f5b90631a2b3592",
+    "cloud_code_commit": "a75f01c7d66a82f7ee43a046573943d97641cdb6",
+    "tag": "v3.2.0-beta.1",
+    "source_refs_previously_verified": true
+  },
+  "desktop_delivered": true,
+  "desktop_delivery": {
+    "version": "3.2.0-beta.1",
+    "platform": "Win11 x64",
+    "files": [
+      {
+        "path": "C:\\Users\\Roy\\Desktop\\ps-win7\\PetrolStationApp-Setup-3.2.0-beta.1.exe",
+        "bytes": 32059834,
+        "sha256": "b514dd87e9a6d5231ae5713a760e977d3930bddb0f00c3742128540534f0549c"
+      },
+      {
+        "path": "C:\\Users\\Roy\\Desktop\\ps-win7\\Win11价档合并-使用与测试-3.2.0-beta.1.md",
+        "bytes": 965,
+        "sha256": "a3d48a32133cad1cd392815ea89d4a27e1efe1f08b8236dc9f6513887748f63c"
+      }
+    ],
+    "real_installation_modified": false
+  }
+}
