@@ -18,7 +18,7 @@ def test_slow_recalculation_preserves_next_input_coalesces_and_cannot_overwrite_
     root=Path(__file__).resolve().parents[1]
     facts=data();facts['confirmed']=False
     FinancialFactService().save(station,'2026-09-30',facts,0,'合成连续编辑')
-    ShiftWorkflowService().save_draft('2026-09-30',{'tank_rows':[dict(tank_no=1,oil='92#',opening_liters=100,closing_liters=90)]},station,0,reason='合成库存')
+    ShiftWorkflowService().save_draft('2026-09-30',{'tank_rows':[dict(tank_no=1,oil='0#',opening_liters=100,closing_liters=90)]},station,0,reason='合成库存')
     entry,bundle=tmp_path/'entry.js',tmp_path/'browser.js'
     entry.write_text(f"""
 import {{createApp}} from 'vue';
@@ -115,13 +115,8 @@ window.workbench=createApp(PreviewWorkbench).mount('#report-preview-app');window
         playwright.expect(receipt('cash')).to_have_text('75')
         page.get_by_role('tab',name='油交接班表',exact=True).click()
         playwright.expect(outflow()).to_have_text('481')
-        page.get_by_role('button',name='新增实体罐',exact=True).first.click();next_request()
-        assert page.evaluate('window.workbench.factPreviewStructurePending')
-        tank('opening_liters').click()
-        playwright.expect(page.locator('.sheet-cell-input')).to_have_count(0)
-        release();page.wait_for_function('!window.workbench.factPreviewBusy && !window.workbench.factPreviewStructurePending')
-        page.get_by_role('button',name='删除第2行实体罐',exact=True).click();next_request();release()
-        page.wait_for_function('!window.workbench.factPreviewBusy && !window.workbench.factPreviewStructurePending')
+        playwright.expect(page.get_by_role('button',name='新增实体罐',exact=True)).to_have_count(0)
+        assert len(page.evaluate('window.workbench.tankRows'))==5
         playwright.expect(outflow()).to_have_text('481')
         page.locator('.report-paper-section[data-section="tanks"]').screenshot(path=str(tmp_path/'tank-header-complete.png'))
         with page.expect_download() as downloaded:

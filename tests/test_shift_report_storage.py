@@ -781,7 +781,7 @@ def test_report_preview_sales_and_handover_models_match_generated_reports():
         assert handover['classified_caliber'] is None
         assert handover['classified_block']['rows'] == []
         assert len(handover['gun_block']['rows']) == 22
-        assert len(handover['tank_block']['rows']) == 4
+        assert len([r for r in handover['tank_block']['rows'] if r[0].get('key')]) == 5
         generated = client.post('/api/reports/generate', json={'business_date':'2026-06-25','mode':'preview'})
         assert generated.status_code == 200
         from openpyxl import load_workbook

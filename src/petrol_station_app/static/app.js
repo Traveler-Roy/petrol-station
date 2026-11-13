@@ -49384,8 +49384,9 @@ ${codeFrame}` : message);
         const next = input2.value.slice(0, input2.selectionStart) + event.data + input2.value.slice(input2.selectionEnd);
         if (!validNumericDraft(next, cell.descriptor)) event.preventDefault();
       },
-      cellInput(event, cell) {
-        if (!this.editing || this.editing.cell !== cell) return;
+      cellInput(event, cell, sheet) {
+        if (!this.editing || this.editing.sheet !== sheet || this.editing.cell.address !== cell.address || JSON.stringify(this.editing.cell.descriptor.fact_target) !== JSON.stringify(cell.descriptor.fact_target)) return;
+        this.editing.cell = cell;
         if (event.isComposing || this.editing.composing) return;
         const input2 = event.target;
         if (numericCell(cell.descriptor) && !validNumericDraft(input2.value, cell.descriptor)) {
@@ -49396,10 +49397,10 @@ ${codeFrame}` : message);
         }
         this.editing.value = input2.value;
       },
-      endCellComposition(event, cell) {
+      endCellComposition(event, cell, sheet) {
         if (!this.editing) return;
         this.editing.composing = false;
-        this.cellInput(event, cell);
+        this.cellInput(event, cell, sheet);
       },
       commitCellKey(event) {
         if (!event.isComposing && event.keyCode !== 229) this.commit();
@@ -49494,7 +49495,7 @@ ${codeFrame}` : message);
             @click="start(cell,sheet.name)" @keydown="editKey($event,cell,sheet.name)">
             <select v-if="editing?.sheet===sheet.name&&editing?.cell.address===cell.address&&options(cell)" class="sheet-cell-input" v-model="editing.value" :aria-label="sheet.name+' '+cell.address" @click.stop @change="commit" @keydown.stop @keydown.esc.prevent="cancel" @blur="commit"><option v-for="option in options(cell)" :value="option[0]" :key="option[0]">{{option[1]}}</option></select>
             <textarea v-else-if="editing?.sheet===sheet.name&&editing?.cell.address===cell.address&&cell.descriptor.multiline" class="sheet-cell-input sheet-note-input" v-model="editing.value" :aria-label="sheet.name+' '+cell.address" :placeholder="cell.descriptor.placeholder" @click.stop @keydown.stop @keydown.ctrl.enter.prevent="commit" @keydown.esc.prevent="cancel" @blur="commit"></textarea>
-            <input v-else-if="editing?.sheet===sheet.name&&editing?.cell.address===cell.address" class="sheet-cell-input" :value="editing.value" :inputmode="numericCell(cell.descriptor)?(cell.descriptor.format==='count'?'numeric':'decimal'):null" :aria-label="sheet.name+' '+cell.address" :maxlength="cell.descriptor.max_length||null" @beforeinput="beforeCellInput($event,cell)" @input="cellInput($event,cell)" @compositionstart="editing.composing=true" @compositionend="endCellComposition($event,cell)" @click.stop @keydown.stop @keydown.enter.prevent="commitCellKey($event)" @keydown.esc.prevent="cancel" @blur="commit" />
+            <input v-else-if="editing?.sheet===sheet.name&&editing?.cell.address===cell.address" class="sheet-cell-input" :value="editing.value" :inputmode="numericCell(cell.descriptor)?(cell.descriptor.format==='count'?'numeric':'decimal'):null" :aria-label="sheet.name+' '+cell.address" :maxlength="cell.descriptor.max_length||null" @beforeinput="beforeCellInput($event,cell)" @input="cellInput($event,cell,sheet.name)" @compositionstart="editing.composing=true" @compositionend="endCellComposition($event,cell,sheet.name)" @click.stop @keydown.stop @keydown.enter.prevent="commitCellKey($event)" @keydown.esc.prevent="cancel" @blur="commit" />
             <span v-else-if="cell.descriptor.multiline&&!text(cell)" class="sheet-note-placeholder">{{cell.descriptor.placeholder}}</span>
             <span v-else class="sheet-cell-value">{{text(cell)}}</span>
             <button v-if="cell.descriptor.subtotal&&cell.descriptor.partial" type="button" class="sheet-subtotal-note" :aria-label="cell.descriptor.change_label+'\uFF1A'+cell.descriptor.display_note+'\uFF0C\u5B9A\u4F4D\u672A\u586B\u9879'" @click.stop="locateMissing(cell,sheet.name)">{{cell.descriptor.display_note}}</button>
@@ -49726,7 +49727,6 @@ ${codeFrame}` : message);
               <div v-if="activeReport === 'handover' && activeSection === 'guns'" class="preview-cell-legend"><b>\u7EFC\u5408\u73ED\u62A5\u5171 {{ activeReportModel.meta?.gun_count || activeBlock.rows.length }} \u628A\u67AA</b>\uFF1B\u6570\u636E\u5DF2\u81EA\u52A8\u5E26\u5165\uFF0C\u9EC4\u5E95\u54C1\u79CD\u3001\u63A5\u73ED/\u4EA4\u73ED\u5B57\u7801\u53EF\u7F16\u8F91\uFF0C\u8D70\u5B57\u6570\u81EA\u52A8\u8BA1\u7B97\uFF1B\u6CB9\u67AA\u884C\u6570\u4E0D\u4E0E\u4E0B\u65B9\u5BA2\u6237\u5206\u7C7B\u4EF7\u6863\u884C\u6570\u76F8\u7B49\u3002</div>
               <div v-if="activeReport === 'handover' && activeSection === 'guns' && activeReportModel.gun_totals" class="preview-cell-legend"><b>\u73ED\u62A5\u539F\u59CB {{ display(activeReportModel.gun_totals.original_volume, 'volume') }} L</b> \xB7 \u4FEE\u8BA2\u540E {{ display(activeReportModel.gun_totals.revised_volume, 'volume') }} L \xB7 \u5DEE\u5F02 {{ display(activeReportModel.gun_totals.revision_delta, 'volume') }} L</div>
               <div v-if="activeReport === 'handover' && activeSection === 'classified' && !activeReportModel.meta?.confirmed_financial" class="preview-cell-legend"><b>\u6CB9\u54C1\u3001\u5355\u4EF7\u3001\u603B\u8D70\u5B57\u6570\u3001\u56DE\u7F50\u4E0E\u5404\u6E20\u9053\u5347\u6570\u53EF\u7F16\u8F91</b>\uFF1B\u51C0\u9500\u91CF=\u603B\u8D70\u5B57\u6570\u2212\u56DE\u7F50\uFF0C\u767D\u5E95\u53EA\u8BFB\u5E76\u81EA\u52A8\u8BA1\u7B97\uFF1B\u672A\u786E\u8BA4\u65F6\u4E3A\u8BA2\u5355\u63A8\u5BFC\u9884\u586B\uFF0C\u53EF\u6574\u8868\u6E05\u7A7A\u540E\u6309\u5BA2\u6237\u5B9E\u9645\u8868\u624B\u5DE5\u586B\u5199\u3002</div>
-              <div v-if="activeReport === 'handover' && activeSection === 'tanks'" class="preview-classified-actions"><span>\u7F50\u53F7\u3001\u54C1\u79CD\u548C\u5E93\u5B58\u8BFB\u6570\u5747\u53EF\u4FEE\u8BA2\uFF1B\u54C1\u79CD\u4ECE 92#\u300195#\u30010# \u4E2D\u9009\u62E9\u3002</span><button type="button" :disabled="readOnly" @click="addTankRow">\u65B0\u589E\u5B9E\u4F53\u7F50</button><button type="button" :disabled="readOnly || tankSelectedRow < 0" @click="removeTankRow">\u5220\u9664\u9009\u4E2D\u7F50</button></div>
               <div v-if="activeReport === 'payment' && activeSection === 'split' && !activeReportModel.meta?.confirmed_financial" class="preview-cell-legend"><button type="button" :disabled="busy || readOnly" @click="jumpToNonOilSummary">\u5728\u8BA2\u5355\u6536\u6B3E\u6C47\u603B\u8865\u5F55\u975E\u6CB9\u54C1\u6536\u6B3E</button><button type="button" :disabled="busy || readOnly" @click="confirmNoNonOil">\u786E\u8BA4\u672C\u65E5\u65E0\u975E\u6CB9\u54C1\u9500\u552E</button><span>\u96F6\u91D1\u989D\u8BB0\u5F55\u4E0D\u4EE3\u8868\u4EBA\u5DE5\u786E\u8BA4\uFF1B\u6709\u9500\u552E\u53EF\u5728\u8BA2\u5355\u6536\u6B3E\u6C47\u603B\u5C31\u5730\u8865\u5F55\uFF0C\u4FDD\u5B58\u540E\u4F1A\u540C\u6B65\u672C\u8868\u3002</span></div>
               <div v-if="cellInputError" class="preview-input-error" role="alert">{{ cellInputError }}</div>
               <div class="preview-grid-scroll"><div :data-block-title="activeBlock.title" :ref="setActiveGridContainer" class="preview-grid"></div></div>
@@ -50551,36 +50551,6 @@ ${codeFrame}` : message);
           if (isCurrentSaveContext(saveContext)) busy.value = false;
         }
       }
-      function tankRowDescriptor(index, values = {}) {
-        var _a, _b, _c, _d, _e, _f, _g, _h;
-        const source = "\u5BA2\u6237\u4EBA\u5DE5\u5F55\u5165";
-        const editable = (field, value, format = "volume", allowNegative = false) => ({
-          key: `tank.${index}.${field}`,
-          value,
-          editable: true,
-          pending: value === "" || value == null,
-          source,
-          format,
-          dirty: true,
-          fill: "input",
-          allow_negative: allowNegative,
-          system_value: null
-        });
-        const derived = (value, sourceText) => ({ key: null, value, editable: false, pending: true, source: sourceText, format: "volume", dirty: false, fill: null, allow_negative: true, system_value: null });
-        return [
-          editable("tank_no", (_a = values.tank_no) != null ? _a : "", "count"),
-          editable("oil", values.oil || "92#", "text"),
-          editable("opening_total_height", (_b = values.opening_total_height) != null ? _b : ""),
-          editable("opening_water_height", (_c = values.opening_water_height) != null ? _c : ""),
-          editable("opening_liters", (_d = values.opening_liters) != null ? _d : ""),
-          editable("incoming_liters", (_e = values.incoming_liters) != null ? _e : ""),
-          editable("transfer_liters", (_f = values.transfer_liters) != null ? _f : "", "volume", true),
-          editable("closing_total_height", (_g = values.closing_total_height) != null ? _g : ""),
-          editable("closing_liters", (_h = values.closing_liters) != null ? _h : ""),
-          derived("\u5F85\u4FDD\u5B58\u540E\u8BA1\u7B97", "\u63A5\u73ED+\u8FDB\u6CB9+\u8C03\u6574-\u9500\u91CF"),
-          derived("\u5F85\u4FDD\u5B58\u540E\u8BA1\u7B97", "\u9884\u8BA1-\u5B9E\u9645")
-        ];
-      }
       function syncTankRowsFromBlock() {
         var _a, _b;
         const block = (_b = (_a = payload.value) == null ? void 0 : _a.handover) == null ? void 0 : _b.tank_block;
@@ -50619,45 +50589,6 @@ ${codeFrame}` : message);
           return __spreadValues({}, row);
         });
       }
-      async function addTankRow(afterIndex = null) {
-        var _a, _b;
-        if (readOnly.value) return;
-        const block = (_b = (_a = payload.value) == null ? void 0 : _a.handover) == null ? void 0 : _b.tank_block;
-        if (!block) return;
-        const aggregateIndex = block.rows.findIndex((row) => {
-          var _a2;
-          return ((_a2 = row[0]) == null ? void 0 : _a2.value) === "\u54C1\u79CD\u5408\u8BA1";
-        });
-        const physicalRows = block.rows.filter((row) => {
-          var _a2;
-          return (_a2 = row[0]) == null ? void 0 : _a2.key;
-        });
-        const after = Number.isInteger(afterIndex) ? physicalRows[afterIndex] : null;
-        const index = after ? block.rows.indexOf(after) + 1 : afterIndex === -1 ? 0 : aggregateIndex < 0 ? block.rows.length : aggregateIndex;
-        if (!await commitActiveEditor()) return;
-        stopGrids();
-        block.rows.splice(index, 0, tankRowDescriptor(`new-${++nextRowId}`));
-        syncTankRowsFromBlock();
-        changes.value.unshift({ key: "tank.structure", label: "\u5B9E\u4F53\u6CB9\u7F50\u7ED3\u6784", before: "\u539F\u7ED3\u6784", after: "\u5DF2\u65B0\u589E\u5B9E\u4F53\u7F50" });
-        await nextTick();
-        renderBlocks();
-        return { group: "legacy", field: `tank.${physicalRows.filter((row) => block.rows.indexOf(row) < index).length}.tank_no` };
-      }
-      async function removeTankRow() {
-        var _a, _b, _c, _d, _e, _f, _g, _h;
-        if (readOnly.value) return;
-        const block = (_b = (_a = payload.value) == null ? void 0 : _a.handover) == null ? void 0 : _b.tank_block;
-        if (!block || tankSelectedRow.value < 0 || ((_d = (_c = block.rows[tankSelectedRow.value]) == null ? void 0 : _c[0]) == null ? void 0 : _d.value) === "\u54C1\u79CD\u5408\u8BA1") return;
-        if (!window.confirm(`\u5220\u9664\u5B9E\u4F53\u6CB9\u7F50 ${(_f = (_e = block.rows[tankSelectedRow.value]) == null ? void 0 : _e[0]) == null ? void 0 : _f.value}\uFF08${(_h = (_g = block.rows[tankSelectedRow.value]) == null ? void 0 : _g[1]) == null ? void 0 : _h.value}\uFF09\uFF1F\u53EF\u64A4\u9500\u672C\u6B21\u4FEE\u6539\u3002`)) return;
-        if (!await commitActiveEditor()) return;
-        stopGrids();
-        block.rows.splice(tankSelectedRow.value, 1);
-        tankSelectedRow.value = -1;
-        syncTankRowsFromBlock();
-        changes.value.unshift({ key: "tank.structure", label: "\u5B9E\u4F53\u6CB9\u7F50\u7ED3\u6784", before: "\u539F\u7ED3\u6784", after: "\u5DF2\u5220\u9664\u5B9E\u4F53\u7F50" });
-        await nextTick();
-        renderBlocks();
-      }
       async function saveTankReadings() {
         if (busy.value) return;
         if (!await commitActiveEditor()) return;
@@ -50687,7 +50618,7 @@ ${codeFrame}` : message);
           const okBody = await PetrolStationAPI.request(`/api/shifts/${encodeURIComponent(selectedDate.value)}/draft`, {
             method: "PUT",
             headers: { "Content-Type": "application/json", "X-Station": encodeURIComponent(saveContext.station) },
-            body: JSON.stringify({ payload: { tank_rows: rows2 }, expected_revision: shiftRevision.value, reason: shiftMutationReason(saveContext) }),
+            body: JSON.stringify({ payload: { tank_rows: rows2, fixed_tank_report: true }, expected_revision: shiftRevision.value, reason: shiftMutationReason(saveContext) }),
             fallback: "\u6CB9\u7F50\u5E93\u5B58\u4FDD\u5B58\u5931\u8D25\u3002"
           });
           if ((okBody == null ? void 0 : okBody.revision) !== void 0 && isCurrentSaveContext(saveContext)) shiftRevision.value = okBody.revision;
@@ -51328,20 +51259,8 @@ ${codeFrame}` : message);
           return [field, String((_c = (_b = (_a = signatureCell(field, source)) == null ? void 0 : _a.descriptor) == null ? void 0 : _b.value) != null ? _c : "")];
         }));
       }
-      async function changeSheetTankRow(action, remove2) {
-        var _a, _b, _c;
-        let added = null;
-        if (remove2) {
-          const block = (_b = (_a = payload.value) == null ? void 0 : _a.handover) == null ? void 0 : _b.tank_block;
-          const row = block == null ? void 0 : block.rows.filter((r) => {
-            var _a2;
-            return (_a2 = r[0]) == null ? void 0 : _a2.key;
-          })[action.index];
-          tankSelectedRow.value = (_c = block == null ? void 0 : block.rows.indexOf(row)) != null ? _c : -1;
-          await removeTankRow();
-        } else added = await addTankRow(action.index);
-        scheduleFactPreview();
-        return added;
+      async function changeSheetTankRow() {
+        return null;
       }
       function sheetLegacyKey(key) {
         var _a, _b, _c, _d;
@@ -51358,6 +51277,7 @@ ${codeFrame}` : message);
       }
       function applySheetLegacy(key, raw) {
         var _a;
+        if (/^tank\.\d+\.(tank_no|oil|opening_water_height)$/.test(key)) return false;
         key = sheetLegacyKey(key);
         if (!key) return false;
         if (key.startsWith("signature.")) {
@@ -51802,7 +51722,7 @@ ${codeFrame}` : message);
                 end_meter: parseAmount((_d2 = row[4]) == null ? void 0 : _d2.value)
               };
             }).filter((row) => row.gun_no != null && (row.start_meter != null || row.end_meter != null || [...changedKeys].some((key) => key.startsWith(`gun.${row.gun_no}.`))));
-            operations.push({ kind: "shift", body: { payload: __spreadValues(__spreadValues({}, changes.value.some((item) => item.key.startsWith("gun.")) ? { gun_rows: gunRows } : {}), tankChanged ? { tank_rows: tanksToSave } : {}), expected_revision: shiftRevision.value, reason: shiftMutationReason(saveContext) } });
+            operations.push({ kind: "shift", body: { payload: __spreadValues(__spreadValues({}, changes.value.some((item) => item.key.startsWith("gun.")) ? { gun_rows: gunRows } : {}), tankChanged ? { tank_rows: tanksToSave, fixed_tank_report: true } : {}), expected_revision: shiftRevision.value, reason: shiftMutationReason(saveContext) } });
           }
           if (changes.value.some((item) => item.key.startsWith("price."))) {
             const rows2 = (((_o = (_n = (_m = payload.value) == null ? void 0 : _m.sales) == null ? void 0 : _n.price_block) == null ? void 0 : _o.rows) || []).map((row) => {
@@ -53163,7 +53083,6 @@ ${codeFrame}` : message);
         addClassifiedRow,
         addPriceDetailRow,
         adoptPriceReference,
-        addTankRow,
         blocks,
         businessDays,
         busy,
@@ -53215,7 +53134,6 @@ ${codeFrame}` : message);
         saveHandoverRequirement,
         savePriceDetail,
         removeClassifiedRow,
-        removeTankRow,
         requirementImpact,
         requirementLabel,
         saveClassifiedCaliber,

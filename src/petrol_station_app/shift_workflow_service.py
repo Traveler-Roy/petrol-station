@@ -379,6 +379,9 @@ class ShiftWorkflowService:
                 defaults=default_shift_input(settings)['tank_rows']
                 inherited=opening_reference(defaults,station_name,business_date,connection=connection)
                 if inherited!=defaults:tank_rows=inherited
+            if tank_rows is not None and payload.get('fixed_tank_report') is True:
+                from .fixed_tank_report import merge_report_tanks
+                tank_rows = merge_report_tanks(tank_rows, (current_value or {}).get('tank_rows'))
             if tank_rows is not None:
                 repository.replace_tanks(session_id, self._normalized_tanks(tank_rows))
             self._audit_write(connection, station_name, business_date, current_value, reason, 'draft_saved')

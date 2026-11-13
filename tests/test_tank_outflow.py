@@ -42,8 +42,8 @@ def test_same_oil_tanks_compute_independently_and_export_matches_preview(station
     assert cells[f'J{start}']['value'].replace('\n', '') == '本班出油升数'
     for side in ('Top','Right','Bottom','Left'):
         assert cells[f'J{start}']['style']['border'+side] == '1px solid #000'
-    expected = [1867, 1257, None, 0]
-    rows = [row['number'] for row in sheet['rows'] if (row.get('action') or {}).get('group') == 'legacy-tank']
+    expected = [None, 1867, 1257, None, 0]
+    rows = list(range(start+1,start+6))
     assert len(rows) == len(expected)
     for row, value in zip(rows, expected):
         descriptor = cells[f'J{row}']['descriptor']

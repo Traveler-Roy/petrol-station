@@ -46,7 +46,7 @@ def test_reference_rows_cash_recharge_and_five_tanks_survive_save_undo(workbench
     switch(page,'销售日报');page.get_by_role('button',name='销售快报',exact=True).click();ready(page)
     expect(cell('销售快报','B5')).to_have_text('100.00');expect(cell('销售快报','E5')).to_have_text('0.00')
     switch(page,'油交接班表')
-    expect(page.get_by_role('button',name='新增实体罐',exact=True)).to_have_count(5)
+    expect(page.get_by_role('button',name='新增实体罐',exact=True)).to_have_count(0)
     after=service.view(station,day)['data']
     assert after['sales_price_rows']==saved['data']['sales_price_rows'] and after['pumps']==saved['data']['pumps'] and after['price_tiers']==saved['data']['price_tiers']
     page.screenshot(path=str(tmp/'five-tanks.png'),full_page=True)

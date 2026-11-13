@@ -269,8 +269,12 @@ export const ReportSheet = {
       const next=input.value.slice(0,input.selectionStart)+event.data+input.value.slice(input.selectionEnd);
       if(!validNumericDraft(next,cell.descriptor))event.preventDefault();
     },
-    cellInput(event,cell){
-      if(!this.editing||this.editing.cell!==cell)return;
+    cellInput(event,cell,sheet){
+      if(!this.editing || this.editing.sheet!==sheet || this.editing.cell.address!==cell.address ||
+        JSON.stringify(this.editing.cell.descriptor.fact_target)!==JSON.stringify(cell.descriptor.fact_target))return;
+      // A recalculated preview can replace the descriptor object for the same
+      // cell. Keep the active buffer connected to its stable sheet/address.
+      this.editing.cell=cell;
       if(event.isComposing||this.editing.composing)return;
       const input=event.target;
       if(numericCell(cell.descriptor)&&!validNumericDraft(input.value,cell.descriptor)){
@@ -281,9 +285,9 @@ export const ReportSheet = {
       }
       this.editing.value=input.value;
     },
-    endCellComposition(event,cell){
+    endCellComposition(event,cell,sheet){
       if(!this.editing)return;
-      this.editing.composing=false;this.cellInput(event,cell);
+      this.editing.composing=false;this.cellInput(event,cell,sheet);
     },
     commitCellKey(event){if(!event.isComposing&&event.keyCode!==229)this.commit();},
     editKey(event,cell,sheet){if(['Enter',' '].includes(event.key)&&(!this.editing||event.key==='Enter')){event.preventDefault();this.start(cell,sheet);}},
@@ -356,7 +360,7 @@ export const ReportSheet = {
             @click="start(cell,sheet.name)" @keydown="editKey($event,cell,sheet.name)">
             <select v-if="editing?.sheet===sheet.name&&editing?.cell.address===cell.address&&options(cell)" class="sheet-cell-input" v-model="editing.value" :aria-label="sheet.name+' '+cell.address" @click.stop @change="commit" @keydown.stop @keydown.esc.prevent="cancel" @blur="commit"><option v-for="option in options(cell)" :value="option[0]" :key="option[0]">{{option[1]}}</option></select>
             <textarea v-else-if="editing?.sheet===sheet.name&&editing?.cell.address===cell.address&&cell.descriptor.multiline" class="sheet-cell-input sheet-note-input" v-model="editing.value" :aria-label="sheet.name+' '+cell.address" :placeholder="cell.descriptor.placeholder" @click.stop @keydown.stop @keydown.ctrl.enter.prevent="commit" @keydown.esc.prevent="cancel" @blur="commit"></textarea>
-            <input v-else-if="editing?.sheet===sheet.name&&editing?.cell.address===cell.address" class="sheet-cell-input" :value="editing.value" :inputmode="numericCell(cell.descriptor)?(cell.descriptor.format==='count'?'numeric':'decimal'):null" :aria-label="sheet.name+' '+cell.address" :maxlength="cell.descriptor.max_length||null" @beforeinput="beforeCellInput($event,cell)" @input="cellInput($event,cell)" @compositionstart="editing.composing=true" @compositionend="endCellComposition($event,cell)" @click.stop @keydown.stop @keydown.enter.prevent="commitCellKey($event)" @keydown.esc.prevent="cancel" @blur="commit" />
+            <input v-else-if="editing?.sheet===sheet.name&&editing?.cell.address===cell.address" class="sheet-cell-input" :value="editing.value" :inputmode="numericCell(cell.descriptor)?(cell.descriptor.format==='count'?'numeric':'decimal'):null" :aria-label="sheet.name+' '+cell.address" :maxlength="cell.descriptor.max_length||null" @beforeinput="beforeCellInput($event,cell)" @input="cellInput($event,cell,sheet.name)" @compositionstart="editing.composing=true" @compositionend="endCellComposition($event,cell,sheet.name)" @click.stop @keydown.stop @keydown.enter.prevent="commitCellKey($event)" @keydown.esc.prevent="cancel" @blur="commit" />
             <span v-else-if="cell.descriptor.multiline&&!text(cell)" class="sheet-note-placeholder">{{cell.descriptor.placeholder}}</span>
             <span v-else class="sheet-cell-value">{{text(cell)}}</span>
             <button v-if="cell.descriptor.subtotal&&cell.descriptor.partial" type="button" class="sheet-subtotal-note" :aria-label="cell.descriptor.change_label+'：'+cell.descriptor.display_note+'，定位未填项'" @click.stop="locateMissing(cell,sheet.name)">{{cell.descriptor.display_note}}</button>

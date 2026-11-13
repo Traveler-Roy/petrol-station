@@ -230,9 +230,8 @@ def write_main_sheets(document, identifier, model, workbook, shift_input):
                 format='volume',allow_negative=True,
                 source='沿用客户原表 E+F-I：接班净油升数＋原发进油升数－交班净油升数；未进油可留空；不含移库或订单推算'),
                 'tank_outflow',[f'E{ti}',f'F{ti}',f'I{ti}'],'本班出油升数')
-            ws._report_rows[ti]={'group':'legacy-tank','index':ti-layout['tank_header_row']-1,'label':'实体罐'}
-        if not tank_rows:
-            ws._report_rows[layout['tank_header_row']+1]={'group':'legacy-tank','index':-1,'label':'实体罐'}
+
+
         # The template supplies headings, merged cells, gun/tank/signature slots.
         for row in range(start,layout['total_row']):
             for col in range(1,11):ws.cell(row,col).value=None

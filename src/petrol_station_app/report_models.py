@@ -474,10 +474,10 @@ def _build_legacy_handover_model(order_workbook: OrderWorkbook, shift_input: dic
         "现金/元", "IC卡/元", "银行卡/元", "第三方/元", "其他/元",
     ]
 
-    # Inventory totals are grouped by oil, but editable physical tanks must keep
-    # their input order. Changing an oil must not move a row under the cursor or
-    # bind its cell index to a different tank.
-    indexed_tanks = [{**row, "_report_index": index} for index, row in enumerate(shift_input.get("tank_rows", []))]
+    # Report slots are fixed; exact tank/oil matching keeps readings and cell
+    # indexes stable even when historical physical rows have a different order.
+    from .fixed_tank_report import fixed_tank_rows
+    indexed_tanks = [{**row, "_report_index": index} for index, row in enumerate(fixed_tank_rows(shift_input.get("tank_rows", [])))]
     tank_rows, tank_warnings = calculate_tank_rows(indexed_tanks, sales_by_oil(order_workbook), number(shift_input.get("tank_difference_threshold")) or 100)
     tank_rows.sort(key=lambda row: (bool(row.get("aggregate")), row.get("_report_index", len(indexed_tanks))))
     tank_model = []
@@ -495,15 +495,15 @@ def _build_legacy_handover_model(order_workbook: OrderWorkbook, shift_input: dic
         key_base = f"tank.{tank_row_index}"
         source = item.get("source") or "现场实体罐人工读数"
         row = [
-            _cell(item.get("tank_no"), key=f"{key_base}.tank_no", editable=True, format="count", source=source, dirty=bool(item.get("source"))),
-            _cell(item.get("oil"), key=f"{key_base}.oil", editable=True, source=source, dirty=bool(item.get("source"))),
+            _cell(item.get("tank_no"), key=f"{key_base}.tank_no", editable=False, format="count", source=source, dirty=False),
+            _cell(item.get("oil"), key=f"{key_base}.oil", editable=False, source=source, dirty=False),
         ]
         for field in tank_fields:
             value = item.get(field)
             optional = field in {"opening_total_height", "opening_water_height", "closing_total_height"}
             row.append(_cell(value if value not in (None, "") else ("现场实测（可选）" if optional else "待录入"),
-                             key=f"{key_base}.{field}", editable=True, pending=value in (None, "") and not optional,
-                             format="volume", source=source, dirty=value not in (None, ""), fill="input",
+                             key=f"{key_base}.{field}", editable=field != "opening_water_height", pending=value in (None, "") and not optional,
+                             format="volume", source=source, dirty=field != "opening_water_height" and value not in (None, ""), fill="input" if field != "opening_water_height" else None,
                              allow_negative=field == "transfer_liters"))
         row.extend([_cell(item.get("expected_closing_liters") if not item.get("pending") else "按品种汇总", format="volume", source="接班+进油+调整-销量"),
                     _cell(item.get("difference_liters") if not item.get("pending") else "待录入", format="volume", source="预计-实际", allow_negative=True)])

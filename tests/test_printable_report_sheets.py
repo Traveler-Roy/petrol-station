@@ -8,6 +8,7 @@ from petrol_station_app.business_day_application_service import BusinessDayAppli
 from petrol_station_app.financial_fact_service import FinancialFactService
 from petrol_station_app.report_application_service import ReportApplicationService
 from test_financial_fact_service import station, data
+from petrol_station_app.fixed_tank_report import fixed_tank_rows, TANK_SLOTS
 
 
 def test_transient_readings_accept_numeric_cash_and_keep_missing_without_mutation():
@@ -35,21 +36,23 @@ def test_linked_row_derives_quantity_preserving_decimal_precision_and_missing():
 
 
 def test_physical_tank_edit_bindings_keep_input_order_when_oils_are_interleaved(station):
-    tanks=[{'tank_no':i+1,'oil':oil} for i,oil in enumerate(['0#','92#','0#','95#','92#'])]
-    preview=BusinessDayApplicationService().report_preview(station,'2026-09-30',draft=data(),report_edits={'tank_rows':tanks})
+    tanks=fixed_tank_rows([])
+    preview=BusinessDayApplicationService().report_preview(station,'2026-09-30',draft=data(),report_edits={'tank_rows':fixed_tank_rows(tanks)})
     cells={c['address']:c for r in preview['printable_sheets']['handover'][0]['rows'] for c in r['cells']}
-    rows=[r for r in preview['printable_sheets']['handover'][0]['rows'] if (r.get('action') or {}).get('group')=='legacy-tank']
+    start=preview['printable_sheets']['handover'][0]['screen_sections'][2]['start']
+    rows=[r for r in preview['printable_sheets']['handover'][0]['rows'] if start<r['number']<=start+5]
     assert len(rows)==5
     for i,row in enumerate(rows):
         number=row['number']
-        assert int(cells[f'A{number}']['value'])==i+1
-        assert cells[f'A{number}']['descriptor']['fact_target']['field']==f'tank.{i}.tank_no'
+        assert int(cells[f'A{number}']['value'])==TANK_SLOTS[i][0]
+        assert not cells[f'A{number}']['descriptor']['editable']
         assert cells[f'B{number}']['value']==tanks[i]['oil']
 
 
 def test_saved_physical_readings_without_imported_shift_survive_preview_reload(station):
     from petrol_station_app.shift_workflow_service import ShiftWorkflowService
-    tanks=[{'tank_no':i+1,'oil':oil,'closing_liters':100+i} for i,oil in enumerate(['0#','92#','0#','95#','92#'])]
+    tanks=fixed_tank_rows([])
+    for i,row in enumerate(tanks):row['closing_liters']=100+i
     ShiftWorkflowService().save_draft('2026-09-30',{'gun_rows':[{'gun_no':1,'oil':'92#','start_meter':191707.65,'end_meter':192014.43}],'tank_rows':tanks},station,0,reason='原表读数')
     preview=BusinessDayApplicationService().report_preview(station,'2026-09-30')
     cells={c['address']:c for r in preview['printable_sheets']['handover'][0]['rows'] for c in r['cells']}
@@ -70,7 +73,7 @@ def test_report_signature_supplement_edits_preview_and_export_without_rewriting_
     FinancialFactService().save(station,'2026-09-30',data(),0,'核对')
     preview=BusinessDayApplicationService().report_preview(station,'2026-09-30')
     sheet=preview['printable_sheets']['handover'][0]
-    signature_row=sheet['screen_sections'][2]['start']+len([r for r in sheet['rows'] if (r.get('action') or {}).get('group')=='legacy-tank'])+1
+    signature_row=sheet['screen_sections'][2]['start']+5+1
     cells={c['address']:c for row in sheet['rows'] for c in row['cells']}
     expected={'A':('交班班长：',''),'D':('接班班长：接班甲','接班甲'),
               'G':('收银员：收银乙','收银乙'),'I':('记账员：','')}
@@ -179,7 +182,7 @@ def test_dynamic_handover_counts_survive_save_reload_and_export(station,tier_cou
         facts['price_tiers'].append(dict(oil='92#',report_row_id=str(i),unit_price='5',net_liters='10',report_channels={'cash':'10'}))
     tanks=[dict(tank_no=i+1,oil='92#',closing_liters=100+i) for i in range(tank_count)]
     service=BusinessDayApplicationService()
-    draft=service.report_preview(station,'2026-09-30',draft=facts,report_edits={'tank_rows':tanks})
+    draft=service.report_preview(station,'2026-09-30',draft=facts,report_edits={'tank_rows':fixed_tank_rows(tanks)})
     FinancialFactService().save(station,'2026-09-30',facts,0,'动态行数测试')
     ShiftWorkflowService().save_draft('2026-09-30',{'gun_rows':[],'tank_rows':tanks},station,0,reason='动态行数测试')
     reloaded=service.report_preview(station,'2026-09-30')
@@ -188,11 +191,12 @@ def test_dynamic_handover_counts_survive_save_reload_and_export(station,tier_cou
         assert len(sheets)==1
         sheet=sheets[0];rows=sheet['rows'];cells={c['address']:c for r in rows for c in r['cells']}
         prices=[r for r in rows if (r.get('action') or {}).get('group')=='price_tiers']
-        stocks=[r for r in rows if (r.get('action') or {}).get('group')=='legacy-tank']
-        assert len(prices)==max(1,tier_count) and len(stocks)==max(1,tank_count)
+        start=sheet['screen_sections'][2]['start']
+        stocks=[r for r in rows if start<r['number']<=start+5]
+        assert len(prices)==max(1,tier_count) and len(stocks)==5
         assert [r['action']['index'] for r in prices]==(list(range(tier_count)) or [-1])
-        assert [r['action']['index'] for r in stocks]==(list(range(tank_count)) or [-1])
-        total=19+max(1,tier_count);signature=total+2+max(1,tank_count)
+        assert all(not r.get('action') for r in stocks)
+        total=19+max(1,tier_count);signature=total+2+5
         assert cells[f'A{total}']['value']=='合计'
         assert str(cells[f'A{signature}']['value']).startswith('交班班长：')
         if tier_count:
@@ -216,7 +220,7 @@ def test_dynamic_handover_counts_survive_save_reload_and_export(station,tier_cou
 
 def test_ordered_tank_draft_wins_over_stale_cell_indexes_after_insertion():
     from petrol_station_app.report_preview_edits import apply_preview_edits
-    rows=[{'tank_no':1,'closing_liters':100},{'tank_no':9,'closing_liters':900},{'tank_no':2,'closing_liters':250}]
+    rows=fixed_tank_rows([]);rows[1]['closing_liters']=900
     result=apply_preview_edits({}, {'tank_rows':rows,'tank.1.closing_liters':250})
     assert result['tank_rows']==rows
 
@@ -234,7 +238,7 @@ def test_new_empty_tier_does_not_replace_table_total_with_order_reference(statio
     assert Decimal(str(cells['D21']['value']))==120
 
 
-def test_saved_empty_tanks_are_not_recreated_from_configuration_with_shift_report(station):
+def test_saved_empty_tanks_display_fixed_slots_without_writing_configuration(station):
     from petrol_station_app.report_service import assemble_report_input
     context=assemble_report_input('2026-09-30',station,'preview',None,{'tank_rows':[]},{'guns':[],'tanks':[]}, {}, [])
-    assert context['tank_rows']==[]
+    assert context['tank_rows']==fixed_tank_rows([])

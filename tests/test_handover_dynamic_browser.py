@@ -30,7 +30,9 @@ def test_dynamic_rows_click_undo_save_reload_and_export(station, tmp_path):
     # but must not create an extra table after the customer's signature row.
     facts['pumps'].append(dict(oil='95#',gross_liters='7.25',returned_liters='0.25'))
     FinancialFactService().save(station,'2026-09-30',facts,0,'合成浏览器数据')
-    tanks=[dict(tank_no=i+1,oil='92#',closing_liters=100+i) for i in range(5)]
+    from petrol_station_app.fixed_tank_report import fixed_tank_rows
+    tanks=fixed_tank_rows([])
+    for i,row in enumerate(tanks):row['closing_liters']=100+i
     ShiftWorkflowService().save_draft('2026-09-30',{'gun_rows':[],'tank_rows':tanks},station,0,reason='合成浏览器数据')
     entry=tmp_path/'browser-entry.js';bundle=tmp_path/'browser.js'
     entry.write_text(f"""
@@ -59,7 +61,7 @@ window.workbench.loadPreview('2026-09-30');
             if path=='/':return route.fulfill(body=html,content_type='text/html')
             if path=='/browser.js':return route.fulfill(body=bundle.read_text(),content_type='text/javascript')
             response=client.request(request.method,path,headers=request.headers,content=request.post_data_buffer)
-            if request.method=='PUT':writes.append((path,response.status_code))
+            if request.method in ('PUT','POST'):writes.append((path,response.status_code))
             if response.status_code>=400:failed.append((path,response.status_code,response.text))
             route.fulfill(status=response.status_code,body=response.content,headers=dict(response.headers))
         page.route('**/*',route_request)
@@ -72,7 +74,8 @@ window.workbench.loadPreview('2026-09-30');
             ready()
             expect(page.locator('.report-paper')).to_have_count(1)
             expect(page.get_by_role('button',name='新增油品单价行',exact=True)).to_have_count(prices,timeout=10000)
-            expect(page.get_by_role('button',name='新增实体罐',exact=True)).to_have_count(stocks,timeout=10000)
+            expect(page.get_by_role('button',name='新增实体罐',exact=True)).to_have_count(0)
+            assert len(page.evaluate('window.workbench.tankRows'))==stocks
         def edit_tank(key,value):
             ready();page.locator(f'''td[data-cell-target*='"field":"{key}"']''').click()
             field=page.locator('.sheet-cell-input');field.fill(value);field.press('Enter');ready()
@@ -110,7 +113,7 @@ window.workbench.loadPreview('2026-09-30');
         assert page.evaluate('window.workbench.hasUnsaved')
         page.locator('.preview-top-actions').get_by_role('button',name='保存修改',exact=True).click()
         page.wait_for_function('!window.workbench.hasUnsaved && !window.workbench.busy')
-        assert any('/supplements/report_signatures' in path and status==200 for path,status in writes),writes
+        assert any('/report-save' in path and status==200 for path,status in writes),writes
         page.reload();page.wait_for_function('window.workbench?.financialEditor?.baseline')
         page.get_by_role('tab',name='油交接班表').click();count(18,5)
         signature_row=page.locator('.report-paper-section[data-section="tanks"] tr').last
@@ -220,36 +223,20 @@ window.workbench.loadPreview('2026-09-30');
         assert page.locator('.report-paper-table tr').count()==initial_rows+1
         assert page.locator('.report-paper-section[data-section="prices"] tr').count()==price_rows+1
         assert page.locator('.report-paper-section[data-section="tanks"] tr').count()==tank_rows
-        page.get_by_role('button',name='新增实体罐',exact=True).nth(0).click();count(19,6)
-        assert page.locator('.report-paper-table tr').count()==initial_rows+2
-        assert page.locator('.report-paper-section[data-section="prices"] tr').count()==price_rows+1
-        assert page.locator('.report-paper-section[data-section="tanks"] tr').count()==tank_rows+1
-        edit_tank('tank.1.tank_no','9');edit_tank('tank.2.closing_liters','222')
-        assert page.evaluate('window.workbench.tankRows[2].tank_no')==2
-        page.get_by_role('button',name='删除第1行实体罐',exact=True).click();count(19,5)
+        edit_tank('tank.1.closing_liters','222')
         edit_tank('tank.1.closing_liters','333')
-        assert page.evaluate('window.workbench.tankRows[1].tank_no')==2
         page.get_by_role('button',name='撤销上一步修改',exact=True).click();ready()
-        assert Decimal(page.locator('td[data-cell-target*=\'"field":"tank.1.closing_liters"\']').inner_text())==222
+        assert page.evaluate('window.workbench.tankRows[1].closing_liters')==222
         page.get_by_role('button',name='撤销全部修改',exact=True).click();count(18,5)
         assert page.locator('.report-paper-table tr').count()==initial_rows
         assert page.locator('.report-paper-section[data-section="prices"] tr').count()==price_rows
         assert page.locator('.report-paper-section[data-section="tanks"] tr').count()==tank_rows
         page.get_by_role('button',name='新增油品单价行',exact=True).nth(0).click();count(19,5)
-        page.get_by_role('button',name='新增实体罐',exact=True).nth(0).click();count(19,6)
-        edit_tank('tank.1.closing_liters','123')
-        before_writes=len(writes)
-        page.locator('.preview-top-actions').get_by_role('button',name='保存修改',exact=True).click();ready()
-        expect(page.get_by_text('第 2 行实体油罐编号需填写正整数',exact=False)).to_be_visible()
-        assert len(writes)==before_writes
-        assert page.evaluate('window.workbench.hasUnsaved')
-        assert page.evaluate('window.workbench.tankRows[1].closing_liters')==123
-        edit_tank('tank.1.tank_no','9');edit_tank('tank.2.closing_liters','222')
+        edit_tank('tank.1.closing_liters','123');edit_tank('tank.2.closing_liters','222')
         page.locator('.preview-top-actions').get_by_role('button',name='保存修改',exact=True).click()
-        page.wait_for_function('!window.workbench.hasUnsaved && !window.workbench.busy');count(19,6)
+        page.wait_for_function('!window.workbench.hasUnsaved && !window.workbench.busy');count(19,5)
         page.reload();page.wait_for_function('window.workbench?.financialEditor?.baseline')
-        page.get_by_role('tab',name='油交接班表').click();count(19,6)
-        assert page.locator('td[data-cell-target*=\'"field":"tank.1.tank_no"\']').inner_text()=='9'
+        page.get_by_role('tab',name='油交接班表').click();count(19,5)
         assert Decimal(page.locator('td[data-cell-target*=\'"field":"tank.1.closing_liters"\']').inner_text())==123
         assert Decimal(page.locator('td[data-cell-target*=\'"field":"tank.2.closing_liters"\']').inner_text())==222
         page.screenshot(path=str(tmp_path/'dynamic-expanded.png'),full_page=True)
@@ -259,14 +246,13 @@ window.workbench.loadPreview('2026-09-30');
         from openpyxl import load_workbook
         book=load_workbook(exported);ws=book.active
         assert book.sheetnames==['油交接班表']
-        assert ws['A41'].value==9 and ws['I42'].value==222
+        assert ws['A41'].value==1 and ws['I42'].value==222
         assert sum(c.value=='交接班表' for row in ws for c in row)==1
         signature_values={str(cell.value) for row in ws for cell in row if cell.value is not None}
         assert {'交班班长：张班长','接班班长：李班长','收银员：','记账员：赵记账'} <= signature_values
         assert not any('历史泵码记录' in value for value in signature_values)
         book.close()
-        page.get_by_role('button',name='删除第2行油品单价行',exact=True).click();count(18,6)
-        page.get_by_role('button',name='删除第2行实体罐',exact=True).click();count(18,5)
+        page.get_by_role('button',name='删除第2行油品单价行',exact=True).click();count(18,5)
         page.locator('.preview-top-actions').get_by_role('button',name='保存修改',exact=True).click()
         page.wait_for_function('!window.workbench.hasUnsaved && !window.workbench.busy')
         page.reload();page.wait_for_function('window.workbench?.financialEditor?.baseline')

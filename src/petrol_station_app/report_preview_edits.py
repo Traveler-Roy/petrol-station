@@ -8,7 +8,8 @@ def apply_preview_edits(shift_input, edits):
         raise FinancialValidationError('报表草稿格式不正确。')
     result=deepcopy(shift_input)
     if isinstance(edits.get('tank_rows'), list):
-        result['tank_rows']=deepcopy(edits['tank_rows'])
+        from .fixed_tank_report import merge_report_tanks
+        result['tank_rows']=merge_report_tanks(edits['tank_rows'], [])
     for key,value in edits.items():
         if key=='shift_cash':
             result['cash_actual']=decimal_text(None if value is None else str(value),'交班表现金',optional=True)
@@ -29,7 +30,7 @@ def apply_preview_edits(shift_input, edits):
         # Individual keys still identify the original rows in the frontend.
         if group=='tank' and isinstance(edits.get('tank_rows'), list):
             continue
-        allowed=('oil','start_meter','end_meter') if group=='gun' else ('tank_no','oil','opening_total_height','opening_water_height','opening_liters','incoming_liters','transfer_liters','closing_total_height','closing_liters')
+        allowed=('oil','start_meter','end_meter') if group=='gun' else ('opening_total_height','opening_liters','incoming_liters','transfer_liters','closing_total_height','closing_liters')
         if field not in allowed:continue
         rows=result.get('gun_rows' if group=='gun' else 'tank_rows',[])
         row=next((r for r in rows if str(r.get('gun_no'))==index),None) if group=='gun' else rows[int(index)] if index.isdigit() and int(index)<len(rows) else None

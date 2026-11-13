@@ -226,7 +226,6 @@ export const PreviewWorkbench = {
               <div v-if="activeReport === 'handover' && activeSection === 'guns'" class="preview-cell-legend"><b>综合班报共 {{ activeReportModel.meta?.gun_count || activeBlock.rows.length }} 把枪</b>；数据已自动带入，黄底品种、接班/交班字码可编辑，走字数自动计算；油枪行数不与下方客户分类价档行数相等。</div>
               <div v-if="activeReport === 'handover' && activeSection === 'guns' && activeReportModel.gun_totals" class="preview-cell-legend"><b>班报原始 {{ display(activeReportModel.gun_totals.original_volume, 'volume') }} L</b> · 修订后 {{ display(activeReportModel.gun_totals.revised_volume, 'volume') }} L · 差异 {{ display(activeReportModel.gun_totals.revision_delta, 'volume') }} L</div>
               <div v-if="activeReport === 'handover' && activeSection === 'classified' && !activeReportModel.meta?.confirmed_financial" class="preview-cell-legend"><b>油品、单价、总走字数、回罐与各渠道升数可编辑</b>；净销量=总走字数−回罐，白底只读并自动计算；未确认时为订单推导预填，可整表清空后按客户实际表手工填写。</div>
-              <div v-if="activeReport === 'handover' && activeSection === 'tanks'" class="preview-classified-actions"><span>罐号、品种和库存读数均可修订；品种从 92#、95#、0# 中选择。</span><button type="button" :disabled="readOnly" @click="addTankRow">新增实体罐</button><button type="button" :disabled="readOnly || tankSelectedRow < 0" @click="removeTankRow">删除选中罐</button></div>
               <div v-if="activeReport === 'payment' && activeSection === 'split' && !activeReportModel.meta?.confirmed_financial" class="preview-cell-legend"><button type="button" :disabled="busy || readOnly" @click="jumpToNonOilSummary">在订单收款汇总补录非油品收款</button><button type="button" :disabled="busy || readOnly" @click="confirmNoNonOil">确认本日无非油品销售</button><span>零金额记录不代表人工确认；有销售可在订单收款汇总就地补录，保存后会同步本表。</span></div>
               <div v-if="cellInputError" class="preview-input-error" role="alert">{{ cellInputError }}</div>
               <div class="preview-grid-scroll"><div :data-block-title="activeBlock.title" :ref="setActiveGridContainer" class="preview-grid"></div></div>
@@ -925,21 +924,6 @@ export const PreviewWorkbench = {
         if (isCurrentSaveContext(saveContext)) busy.value = false;
       }
     }
-    function tankRowDescriptor(index, values = {}) {
-      const source = "客户人工录入";
-      const editable = (field, value, format = "volume", allowNegative = false) => ({
-        key: `tank.${index}.${field}`, value, editable: true, pending: value === "" || value == null,
-        source, format, dirty: true, fill: "input", allow_negative: allowNegative, system_value: null,
-      });
-      const derived = (value, sourceText) => ({ key: null, value, editable: false, pending: true, source: sourceText, format: "volume", dirty: false, fill: null, allow_negative: true, system_value: null });
-      return [
-        editable("tank_no", values.tank_no ?? "", "count"), editable("oil", values.oil || "92#", "text"),
-        editable("opening_total_height", values.opening_total_height ?? ""), editable("opening_water_height", values.opening_water_height ?? ""),
-        editable("opening_liters", values.opening_liters ?? ""), editable("incoming_liters", values.incoming_liters ?? ""),
-        editable("transfer_liters", values.transfer_liters ?? "", "volume", true), editable("closing_total_height", values.closing_total_height ?? ""),
-        editable("closing_liters", values.closing_liters ?? ""), derived("待保存后计算", "接班+进油+调整-销量"), derived("待保存后计算", "预计-实际"),
-      ];
-    }
     function syncTankRowsFromBlock() {
       const block = payload.value?.handover?.tank_block;
       if (!block) return;
@@ -965,36 +949,6 @@ export const PreviewWorkbench = {
         return { ...row };
       });
     }
-    async function addTankRow(afterIndex = null) {
-      if (readOnly.value) return;
-      const block = payload.value?.handover?.tank_block;
-      if (!block) return;
-      const aggregateIndex = block.rows.findIndex((row) => row[0]?.value === "品种合计");
-      const physicalRows = block.rows.filter(row => row[0]?.key);
-      const after = Number.isInteger(afterIndex) ? physicalRows[afterIndex] : null;
-      const index = after ? block.rows.indexOf(after) + 1 : afterIndex === -1 ? 0 : aggregateIndex < 0 ? block.rows.length : aggregateIndex;
-      if (!(await commitActiveEditor())) return;
-      stopGrids();
-      block.rows.splice(index, 0, tankRowDescriptor(`new-${++nextRowId}`));
-      // Keep existing descriptor keys.
-      syncTankRowsFromBlock();
-      changes.value.unshift({ key: "tank.structure", label: "实体油罐结构", before: "原结构", after: "已新增实体罐" });
-      await nextTick(); renderBlocks();
-      return {group:'legacy',field:`tank.${physicalRows.filter(row=>block.rows.indexOf(row)<index).length}.tank_no`};
-    }
-    async function removeTankRow() {
-      if (readOnly.value) return;
-      const block = payload.value?.handover?.tank_block;
-      if (!block || tankSelectedRow.value < 0 || block.rows[tankSelectedRow.value]?.[0]?.value === "品种合计") return;
-      if (!window.confirm(`删除实体油罐 ${block.rows[tankSelectedRow.value]?.[0]?.value}（${block.rows[tankSelectedRow.value]?.[1]?.value}）？可撤销本次修改。`)) return;
-      if (!(await commitActiveEditor())) return;
-      stopGrids();
-      block.rows.splice(tankSelectedRow.value, 1);
-      tankSelectedRow.value = -1;
-      syncTankRowsFromBlock();
-      changes.value.unshift({ key: "tank.structure", label: "实体油罐结构", before: "原结构", after: "已删除实体罐" });
-      await nextTick(); renderBlocks();
-    }
     async function saveTankReadings() {
       if (busy.value) return; // 保存期间忽略重复提交
       if (!(await commitActiveEditor())) return;
@@ -1015,7 +969,7 @@ export const PreviewWorkbench = {
         const okBody = await PetrolStationAPI.request(`/api/shifts/${encodeURIComponent(selectedDate.value)}/draft`, {
           method: "PUT",
           headers: { "Content-Type": "application/json", "X-Station": encodeURIComponent(saveContext.station) },
-          body: JSON.stringify({ payload: { tank_rows: rows }, expected_revision: shiftRevision.value, reason: shiftMutationReason(saveContext) }),
+          body: JSON.stringify({ payload: { tank_rows: rows, fixed_tank_report:true }, expected_revision: shiftRevision.value, reason: shiftMutationReason(saveContext) }),
           fallback: "油罐库存保存失败。",
         });
         // 上下文已切换时，晚到的修订号不属于当前业务日/站点，不能写回。
@@ -1550,17 +1504,7 @@ export const PreviewWorkbench = {
     function readSignatureValues(source) {
       return Object.fromEntries(Object.keys(SIGNATURE_LABELS).map(field=>[field,String(signatureCell(field,source)?.descriptor?.value??'')]));
     }
-    async function changeSheetTankRow(action,remove){
-      let added=null;
-      if(remove){
-        const block=payload.value?.handover?.tank_block;
-        const row=block?.rows.filter(r=>r[0]?.key)[action.index];
-        tankSelectedRow.value=block?.rows.indexOf(row) ?? -1;
-        await removeTankRow();
-      }else added=await addTankRow(action.index);
-      scheduleFactPreview();
-      return added;
-    }
+    async function changeSheetTankRow() { return null; }
     function sheetLegacyKey(key) {
       if(!key.startsWith('tank.'))return key;
       const [,index,field]=key.split('.');
@@ -1568,6 +1512,7 @@ export const PreviewWorkbench = {
       return row?.find(c=>c.key?.endsWith('.'+field))?.key;
     }
     function applySheetLegacy(key,raw) {
+      if(/^tank\.\d+\.(tank_no|oil|opening_water_height)$/.test(key))return false;
       key=sheetLegacyKey(key);
       if(!key)return false;
       if(key.startsWith('signature.')) {
@@ -1902,7 +1847,7 @@ export const PreviewWorkbench = {
           })).filter((row) => row.gun_no != null && (row.start_meter != null || row.end_meter != null || [...changedKeys].some(key=>key.startsWith(`gun.${row.gun_no}.`))));
           operations.push({kind:'shift',body:{payload:{
               ...(changes.value.some((item) => item.key.startsWith("gun.")) ? {gun_rows:gunRows} : {}),
-              ...(tankChanged ? {tank_rows:tanksToSave} : {}),
+              ...(tankChanged ? {tank_rows:tanksToSave,fixed_tank_report:true} : {}),
           },expected_revision:shiftRevision.value,reason:shiftMutationReason(saveContext)}});
         }
         if (changes.value.some((item) => item.key.startsWith("price."))) {
@@ -3133,10 +3078,10 @@ export const PreviewWorkbench = {
     });
     return {
       canUndo, canRedo, redoLastChange, historyKeydown,
-      locateSheetInput, reportSheet, changeSheetTankRow, sheetLegacyKey, applySheetLegacy, revealFactGroup, factPreviewBusy, factPreviewStructurePending, factPreviewError, refreshSheetStructure, scheduleFactPreview, settleFactPreview, locateMissing, confirmReportReview, financialEditor, financialEditorKey, undoLastChange, financialFactsSaved, financialFactsLoaded, readOnly, mutationPermissions, reportStateLabel, reportWarnings, reportNotes, classifiedImbalanceNote, classifiedNote, classifiedRevisionReason, saveClassifiedDraft, cancelNonOilEditor, confirmNoNonOil, hasNonOilDraft, hasUnsaved, canSaveChanges, todayMode, activeBlock, activeReport, activeReportModel, activeSection, addClassifiedRow, addPriceDetailRow, adoptPriceReference, addTankRow, blocks, businessDays, busy, formalActionPending, canGenerateFormal, cellInputError, changes,
+      locateSheetInput, reportSheet, changeSheetTankRow, sheetLegacyKey, applySheetLegacy, revealFactGroup, factPreviewBusy, factPreviewStructurePending, factPreviewError, refreshSheetStructure, scheduleFactPreview, settleFactPreview, locateMissing, confirmReportReview, financialEditor, financialEditorKey, undoLastChange, financialFactsSaved, financialFactsLoaded, readOnly, mutationPermissions, reportStateLabel, reportWarnings, reportNotes, classifiedImbalanceNote, classifiedNote, classifiedRevisionReason, saveClassifiedDraft, cancelNonOilEditor, confirmNoNonOil, hasNonOilDraft, hasUnsaved, canSaveChanges, todayMode, activeBlock, activeReport, activeReportModel, activeSection, addClassifiedRow, addPriceDetailRow, adoptPriceReference, blocks, businessDays, busy, formalActionPending, canGenerateFormal, cellInputError, changes,
       classifiedCaliber, classifiedSelectedRow, clearClassifiedCaliber, confirmPaymentReview, display, downloadPreview, error, formalBlockedText, generateFormal, goTo, handoverPerson, jumpToClassified, jumpToSplit, loadPreview, loading, refreshing, missingCount, payload,
       missingRequirements, inlineRequirements, model, nonOilAmounts, nonOilChannels, nonOilFormOpen, nonOilRequirement, nonOilTotal, notice, openNonOilEditor, openTodayPriceDetail, orderTrafficForOil, priceDetailChecks, priceDetailRecordedBy, priceDetailReason, priceDetailRequirement, priceRowTons, priceRows, removePriceDetailRow, returnOilRows, saveChanges, saveNonOilFromSummary, saveTodayPriceDetail, saveHandoverRequirement, savePriceDetail,
-      removeClassifiedRow, removeTankRow, requirementImpact, requirementLabel, saveClassifiedCaliber, saveTankReadings, sectionChangeCount, sections, selectedDate, setActiveGridContainer, shiftCashInput, shiftRevision, showTodayPriceDetailEditor, stationName, successNotice,
+      removeClassifiedRow, requirementImpact, requirementLabel, saveClassifiedCaliber, saveTankReadings, sectionChangeCount, sections, selectedDate, setActiveGridContainer, shiftCashInput, shiftRevision, showTodayPriceDetailEditor, stationName, successNotice,
       reportTabs, showNonOilSummaryEditor, switchReport, switchSection, switchTodayWorkTab, tankRows, tankSelectedRow, todayWorkflowTabs, undoAll, undoChange, volumeCaliber, jumpToNonOilSummary,
     };
   },

@@ -43,7 +43,9 @@ def save_report(station, day, request):
                 result=ManualSupplementService(require_active_station=True).save(station,day,operation['category'],
                     body['data'],recorded_by=body.get('recorded_by',''),reason=body.get('reason',''),expected_revision=body['expected_revision'])
             elif kind=='shift' and scope=='handover':
-                result=ShiftWorkflowService().save_draft(day,body['payload'],station,body['expected_revision'],reason=body.get('reason',''))
+                payload=dict(body['payload'])
+                if 'tank_rows' in payload:payload['fixed_tank_report']=True
+                result=ShiftWorkflowService().save_draft(day,payload,station,body['expected_revision'],reason=body.get('reason',''))
             elif kind=='financial':
                 result=FinancialFactService().save(station,day,body['data'],body['expected_revision'],body.get('reason',''),report_scope=scope)
             else:raise ValueError('保存内容不属于当前报表。')

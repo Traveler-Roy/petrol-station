@@ -30,7 +30,8 @@ def test_tank_outflow_click_clear_undo_save_reload_and_export(station, tmp_path)
     # but must not create an extra table after the customer's signature row.
     facts['pumps'].append(dict(oil='95#',gross_liters='7.25',returned_liters='0.25'))
     FinancialFactService().save(station,'2026-09-30',facts,0,'合成浏览器数据')
-    tanks=[dict(tank_no=i+1,oil='92#',closing_liters=100+i) for i in range(5)]
+    from petrol_station_app.fixed_tank_report import fixed_tank_rows
+    tanks=fixed_tank_rows([])
     tanks[0].update(opening_liters=5952,closing_liters=5570)
     ShiftWorkflowService().save_draft('2026-09-30',{'gun_rows':[],'tank_rows':tanks},station,0,reason='合成浏览器数据')
     entry=tmp_path/'browser-entry.js';bundle=tmp_path/'browser.js'
@@ -77,7 +78,7 @@ window.workbench.loadPreview('2026-09-30');
         def edit_tank(key,value):
             ready();page.locator(f'''td[data-cell-target*='"field":"{key}"']''').click()
             field=page.locator('.sheet-cell-input');field.fill(value);field.press('Enter');ready()
-        count(18,5)
+        count(18,0)
         signature_section=page.locator('.report-paper-section[data-section="tanks"]')
         header=signature_section.locator('tr').first
         expect(header).to_contain_text('本班出油')

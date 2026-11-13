@@ -99,8 +99,9 @@ def write_customer_handover(document, workbook, shift_input, *, row_counts=None)
     data=calculations.classified_report_data(workbook,shift_input)
     rows=data['rows'] if data['confirmed'] else []
     guns,_=calculations.handover_gun_rows(shift_input)
-    tanks=list(shift_input.get('tank_rows') or [])
-    counts = row_counts or (len(rows), len(tanks), len(guns))
+    from .fixed_tank_report import fixed_tank_rows
+    tanks=fixed_tank_rows(shift_input.get('tank_rows'))
+    counts = (row_counts[0], len(tanks), row_counts[2]) if row_counts else (len(rows), len(tanks), len(guns))
     layout = resize_layout(layout, *counts)
     start = layout['price_start_row']
     # One logical worksheet. Excel handles vertical pagination at print time.
