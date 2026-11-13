@@ -5756,5 +5756,50 @@
     "cloud_push_verified": true,
     "cloud_verified_main": "0a64f09d0a0754f537b09e6f6a1b85ec0a3e918b",
     "cloud_verified_tag": "f8a9ebf8187ad719107e0086cd5448cda45ca94e"
+  },
+  "save_entry_320beta6_source": {
+    "version": "3.2.0-beta.6",
+    "status": "source stage; not packaged",
+    "source_commit": "2213ce766ccf7fb24c4e50d4681d79e89772dc01",
+    "tag": "v3.2.0-beta.6",
+    "source_workspace": "/home/roy/petrol-station-clean",
+    "changed_files": [
+      "frontend/api.js",
+      "frontend/report-preview.js",
+      "frontend/financial-maintenance.js",
+      "frontend/financial-fact-editor.js",
+      "src/petrol_station_app/atomic_save_endpoint.py",
+      "src/petrol_station_app/routers/business_days.py",
+      "src/petrol_station_app/routers/refund_evidence.py",
+      "tests/test_remaining_save_endpoints.py",
+      "tests/test_report_atomic_save_browser.py",
+      "tests/test_financial_maintenance_drafts.mjs",
+      "tests/test_api_client.mjs",
+      "src/petrol_station_app/static/app.js",
+      "src/petrol_station_app/static/index.html",
+      "src/petrol_station_app/version.json",
+      "installer/PetrolStationApp.iss",
+      "docs/verification/2026-11-13-save-entry-followup.md",
+      "docs/verification/2026-11-13-save-entry-fix.md"
+    ],
+    "bundle": "/home/roy/petrol-station-clean/runtime/save-entry-320beta6-20261113/save-entry-320beta6.bundle",
+    "bundle_sha256": "804828bdbba70405fb260a1283e2a937a3de8246d3b08a5c4b1446f0448b01cb",
+    "restore_verified": true,
+    "previous_package": "3.2.0-beta.4",
+    "real_installation_modified": false,
+    "rollback_exercised": false,
+    "database_schema_version": 18,
+    "financial_rule_version": "pump-settlement-v4-linked-pumps",
+    "schema_migration_added": false,
+    "compatibility": "Schema18 adds durable save receipts. Previous program rejects schema18; do not downgrade against live data. Rollback not exercised.",
+    "usable_baseline": "待定",
+    "verification": "docs/verification/2026-11-13-save-entry-fix.md",
+    "pending": [
+      "Win11 package/runtime checks",
+      "Customer acceptance",
+      "Old-version compatibility/rollback exercise"
+    ],
+    "cloud_code_commit": "6d34183a88032dca00ec74fd05fb11db575df7ab",
+    "cloud_push_verified": false
   }
 }

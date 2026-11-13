@@ -2065,5 +2065,12 @@
     "tag": "v3.2.0-beta.5",
     "customer_data_uploaded": false,
     "installer_uploaded": false
+  },
+  "save_entry_320beta6_source": {
+    "source_commit": "2213ce766ccf7fb24c4e50d4681d79e89772dc01",
+    "cloud_code_commit": "6d34183a88032dca00ec74fd05fb11db575df7ab",
+    "tag": "v3.2.0-beta.6",
+    "customer_data_uploaded": false,
+    "installer_uploaded": false
   }
 }
