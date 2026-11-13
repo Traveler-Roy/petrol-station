@@ -5791,7 +5791,7 @@
     "database_schema_version": 18,
     "financial_rule_version": "pump-settlement-v4-linked-pumps",
     "schema_migration_added": false,
-    "compatibility": "Schema18 adds durable save receipts. Previous program rejects schema18; do not downgrade against live data. Rollback not exercised.",
+    "compatibility": "Schema18 unchanged from beta.5; beta.4 rejects schema18. Program rollback and real-data restore not exercised.",
     "usable_baseline": "待定",
     "verification": "docs/verification/2026-11-13-save-entry-fix.md",
     "pending": [
@@ -5800,6 +5800,8 @@
       "Old-version compatibility/rollback exercise"
     ],
     "cloud_code_commit": "6d34183a88032dca00ec74fd05fb11db575df7ab",
-    "cloud_push_verified": false
+    "cloud_push_verified": true,
+    "verified_cloud_main": "7aa4691f58a30148147db7b04ee6f3452b3f9c1a",
+    "previous_source_version": "3.2.0-beta.5"
   }
 }
