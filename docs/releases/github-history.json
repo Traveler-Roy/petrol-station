@@ -2096,5 +2096,20 @@
     "customer_data_uploaded": false,
     "installer_uploaded": false,
     "cloud_push_verified": true
+  },
+  "fixed_tanks_320beta7_package": {
+    "original_source_commit": "e4a355e1def35eb8688d7a95b45ea4317061bf7f",
+    "cloud_code_commit": "2e73120d0c0cb37de97788774548208d2cc93b73",
+    "tag": "v3.2.0-beta.7",
+    "source_refs_previously_verified": true,
+    "record": "docs/releases/fixed-tanks-320beta7-20261113.json",
+    "build_ids": {
+      "x64": "win-x64-20261113-e4a355e"
+    },
+    "installer_sha256": {
+      "x64": "7821e954fc613f7fbbc4c8afffa9ba95120922d290fce7736cb751be7f204c8f"
+    },
+    "customer_data_uploaded": false,
+    "installer_uploaded": false
   }
 }

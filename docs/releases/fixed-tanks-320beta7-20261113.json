@@ -1,0 +1,78 @@
+{
+  "version": "3.2.0-beta.7",
+  "created_at": "2026-11-13T10:27:37.459119+00:00",
+  "previous_version": "3.2.0-beta.6",
+  "status": "Win11 candidate packaged and isolated verification passed; customer acceptance pending",
+  "source_snapshot_commit": "e4a355e1def35eb8688d7a95b45ea4317061bf7f",
+  "source_tag": "v3.2.0-beta.7",
+  "source_bundle": "/home/roy/petrol-station-clean/deliverable/r32-beta7-20261113-e4a355e1/fixed-tanks-320beta7.bundle",
+  "source_bundle_sha256": "7a696418acbecad3feb66fb9cc71f7f377216418a755507be091af01f81b5ecb",
+  "source_restore_verified": true,
+  "archive": "/home/roy/petrol-station-clean/deliverable/r32-beta7-20261113-e4a355e1",
+  "build_ids": {
+    "x64": "win-x64-20261113-e4a355e"
+  },
+  "installer_sha256": {
+    "x64": "7821e954fc613f7fbbc4c8afffa9ba95120922d290fce7736cb751be7f204c8f"
+  },
+  "platforms": [
+    "Win11 x64"
+  ],
+  "win7_updated": false,
+  "database_schema_version": 18,
+  "financial_rule_version": "pump-settlement-v4-linked-pumps",
+  "analytics_rules_version": "v2-rules-12-linked-pumps",
+  "order_grouping_rule": "rounded-transaction-price-v1",
+  "schema_migrations_added": false,
+  "data_format_note": "Schema18 unchanged from beta.6. Fixed report slots match old readings by tank and oil; unmatched historical tank rows retained. Downgrade not exercised.",
+  "changes": [
+    "Fixed five tank slots with readonly tank number and oil",
+    "Opening water height fixed at zero; no row insertion/deletion",
+    "Preserve unmatched historical tanks; preview/export agree",
+    "Keep cell input connected across preview recalculation"
+  ],
+  "verification": {
+    "source": "See docs/verification/2026-11-13-fixed-tank-report.md: fixed slots, readonly columns, historic identity matching, save/undo/export and input repaint regression passed",
+    "native": "Fixed 5 tanks, water zero, readonly columns, readings and signature save/undo/redo/restart passed; Maintenance transaction rollback and tank receipt replay passed; 497 original orders imported;33 tiers merged to27 independently in sales and handover;24 selected orders combine to 7.79 / 639.91 L;13743.34 L preserved;adopted quantity edit preview;save/undo/save/redo/save;restart persistence;6 exported workbooks;wide/narrow dialog checks; help has seven steps and no Win7/removed workbench text",
+    "migration": "Isolated schema17 upgraded to18; station retained; automatic pre-upgrade backup integrity verified; durable save receipts retained after restart",
+    "identity": "135 x64 PE binaries, API/UI/embedded version, installer numeric version, BUILD_ID, source static payload and ZIP verified"
+  },
+  "pending": [
+    "Customer acceptance, physical printing and unrelated full regression",
+    "Adopted price remains customer-confirmed; actual receipts differ from adopted-price calculation",
+    "Actual installed-program downgrade not exercised; usable baseline pending"
+  ],
+  "rollback": {
+    "target_candidate": "3.2.0-beta.6",
+    "program_data_exercised": false,
+    "compatibility": "Schema18 unchanged from beta.6, older report layout differs; program rollback and data restoration require backup and separate validation.",
+    "approved_usable_target": null
+  },
+  "usable_baseline": "待定",
+  "real_installation_modified": false,
+  "customer_data_modified": false,
+  "cloud": {
+    "original_source_commit": "e4a355e1def35eb8688d7a95b45ea4317061bf7f",
+    "cloud_code_commit": "2e73120d0c0cb37de97788774548208d2cc93b73",
+    "tag": "v3.2.0-beta.7",
+    "source_refs_previously_verified": true
+  },
+  "desktop_delivered": true,
+  "desktop_delivery": {
+    "version": "3.2.0-beta.7",
+    "platform": "Win11 x64",
+    "files": [
+      {
+        "path": "C:\\Users\\Roy\\Desktop\\ps-win7\\PetrolStationApp-Setup-3.2.0-beta.7.exe",
+        "bytes": 32079397,
+        "sha256": "7821e954fc613f7fbbc4c8afffa9ba95120922d290fce7736cb751be7f204c8f"
+      },
+      {
+        "path": "C:\\Users\\Roy\\Desktop\\ps-win7\\Win11按来源订单合并-使用说明-3.2.0-beta.7.md",
+        "bytes": 1161,
+        "sha256": "34798916243363964ba216e8dbfa5234b050f77ed76b4e3b240cda1d548fed14"
+      }
+    ],
+    "real_installation_modified": false
+  }
+}
