@@ -2058,5 +2058,12 @@
     },
     "customer_data_uploaded": false,
     "installer_uploaded": false
+  },
+  "atomic_save_320beta5_source": {
+    "source_commit": "b2be40e056efc201782954c9b4750f397a71bbdb",
+    "cloud_code_commit": "f8a9ebf8187ad719107e0086cd5448cda45ca94e",
+    "tag": "v3.2.0-beta.5",
+    "customer_data_uploaded": false,
+    "installer_uploaded": false
   }
 }

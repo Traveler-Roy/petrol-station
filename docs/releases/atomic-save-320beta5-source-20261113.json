@@ -1,0 +1,41 @@
+{
+  "version": "3.2.0-beta.5",
+  "status": "source stage; not packaged",
+  "source_commit": "b2be40e056efc201782954c9b4750f397a71bbdb",
+  "tag": "v3.2.0-beta.5",
+  "source_workspace": "/home/roy/petrol-station-clean",
+  "changed_files": [
+    "frontend/report-preview.js",
+    "src/petrol_station_app/report_save_service.py",
+    "src/petrol_station_app/migrations.py",
+    "src/petrol_station_app/routers/business_days.py",
+    "tests/test_report_atomic_save.py",
+    "tests/test_report_atomic_save_browser.py",
+    "tests/test_report_isolation_browser.py",
+    "src/petrol_station_app/static/app.js",
+    "src/petrol_station_app/static/index.html",
+    "src/petrol_station_app/version.json",
+    "installer/PetrolStationApp.iss",
+    "docs/verification/2026-11-13-atomic-report-save.md",
+    "docs/verification/2026-11-13-save-failure-investigation.md"
+  ],
+  "bundle": "/home/roy/petrol-station-clean/runtime/atomic-save-320beta5-20261113/atomic-save-320beta5.bundle",
+  "bundle_sha256": "0788102a7967d8516704e0017ebb8cb28021ebd84e4fc405f8268014b060f3d5",
+  "restore_verified": true,
+  "previous_package": "3.2.0-beta.4",
+  "real_installation_modified": false,
+  "rollback_exercised": false,
+  "database_schema_version": 18,
+  "financial_rule_version": "pump-settlement-v4-linked-pumps",
+  "schema_migration_added": true,
+  "compatibility": "Schema18 adds durable save receipts. Previous program rejects schema18; do not downgrade against live data. Rollback not exercised.",
+  "usable_baseline": "待定",
+  "verification": "docs/verification/2026-11-13-atomic-report-save.md",
+  "pending": [
+    "Win11 package/runtime checks",
+    "Customer acceptance",
+    "Old-version compatibility/rollback exercise"
+  ],
+  "cloud_code_commit": "f8a9ebf8187ad719107e0086cd5448cda45ca94e",
+  "cloud_push_verified": false
+}
