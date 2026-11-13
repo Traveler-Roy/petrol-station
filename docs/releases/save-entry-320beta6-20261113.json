@@ -1,0 +1,78 @@
+{
+  "version": "3.2.0-beta.6",
+  "created_at": "2026-11-13T09:32:58.238153+00:00",
+  "previous_version": "3.2.0-beta.4",
+  "status": "Win11 candidate packaged and isolated verification passed; customer acceptance pending",
+  "source_snapshot_commit": "2213ce766ccf7fb24c4e50d4681d79e89772dc01",
+  "source_tag": "v3.2.0-beta.6",
+  "source_bundle": "/home/roy/petrol-station-clean/deliverable/r32-beta6-20261113-2213ce76/save-entry-320beta6.bundle",
+  "source_bundle_sha256": "804828bdbba70405fb260a1283e2a937a3de8246d3b08a5c4b1446f0448b01cb",
+  "source_restore_verified": true,
+  "archive": "/home/roy/petrol-station-clean/deliverable/r32-beta6-20261113-2213ce76",
+  "build_ids": {
+    "x64": "win-x64-20261113-2213ce7"
+  },
+  "installer_sha256": {
+    "x64": "669415313f5444469d1c9d70ddc1b8d0ce16f21304430c9a36d089b753a47706"
+  },
+  "platforms": [
+    "Win11 x64"
+  ],
+  "win7_updated": false,
+  "database_schema_version": 18,
+  "financial_rule_version": "pump-settlement-v4-linked-pumps",
+  "analytics_rules_version": "v2-rules-12-linked-pumps",
+  "order_grouping_rule": "rounded-transaction-price-v1",
+  "schema_migrations_added": true,
+  "data_format_note": "Upgrade from beta.4 schema17 to schema18 adds durable save receipts; beta.4 rejects schema18. No downgrade exercise.",
+  "changes": [
+    "Atomic report and supplementary saves",
+    "Durable receipts for lost responses and retries",
+    "Transaction protection for remaining save endpoints",
+    "Atomic channel/refund/financial maintenance"
+  ],
+  "verification": {
+    "source": "See docs/verification/2026-11-13-save-entry-fix.md: rollback, retry, guards, browser save isolation and undo regressions passed",
+    "native": "Maintenance transaction rollback and tank receipt replay passed; 497 original orders imported;33 tiers merged to27 independently in sales and handover;24 selected orders combine to 7.79 / 639.91 L;13743.34 L preserved;adopted quantity edit preview;save/undo/save/redo/save;restart persistence;6 exported workbooks;wide/narrow dialog checks; help has seven steps and no Win7/removed workbench text",
+    "migration": "Isolated schema17 upgraded to18; station retained; automatic pre-upgrade backup integrity verified; durable save receipts retained after restart",
+    "identity": "135 x64 PE binaries, API/UI/embedded version, installer numeric version, BUILD_ID, source static payload and ZIP verified"
+  },
+  "pending": [
+    "Customer acceptance, physical printing and unrelated full regression",
+    "Adopted price remains customer-confirmed; actual receipts differ from adopted-price calculation",
+    "Actual installed-program downgrade not exercised; usable baseline pending"
+  ],
+  "rollback": {
+    "target_candidate": "3.2.0-beta.4",
+    "program_data_exercised": false,
+    "compatibility": "Schema18 is rejected by beta.4; do not downgrade live data. Program rollback and data restoration require backup and separate validation.",
+    "approved_usable_target": null
+  },
+  "usable_baseline": "待定",
+  "real_installation_modified": false,
+  "customer_data_modified": false,
+  "cloud": {
+    "original_source_commit": "2213ce766ccf7fb24c4e50d4681d79e89772dc01",
+    "cloud_code_commit": "6d34183a88032dca00ec74fd05fb11db575df7ab",
+    "tag": "v3.2.0-beta.6",
+    "source_refs_previously_verified": true
+  },
+  "desktop_delivered": true,
+  "desktop_delivery": {
+    "version": "3.2.0-beta.6",
+    "platform": "Win11 x64",
+    "files": [
+      {
+        "path": "C:\\Users\\Roy\\Desktop\\ps-win7\\PetrolStationApp-Setup-3.2.0-beta.6.exe",
+        "bytes": 32078912,
+        "sha256": "669415313f5444469d1c9d70ddc1b8d0ce16f21304430c9a36d089b753a47706"
+      },
+      {
+        "path": "C:\\Users\\Roy\\Desktop\\ps-win7\\Win11按来源订单合并-使用说明-3.2.0-beta.6.md",
+        "bytes": 1161,
+        "sha256": "34798916243363964ba216e8dbfa5234b050f77ed76b4e3b240cda1d548fed14"
+      }
+    ],
+    "real_installation_modified": false
+  }
+}

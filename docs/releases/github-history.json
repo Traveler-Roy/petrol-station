@@ -2073,5 +2073,20 @@
     "customer_data_uploaded": false,
     "installer_uploaded": false,
     "cloud_push_verified": true
+  },
+  "save_entry_320beta6_package": {
+    "original_source_commit": "2213ce766ccf7fb24c4e50d4681d79e89772dc01",
+    "cloud_code_commit": "6d34183a88032dca00ec74fd05fb11db575df7ab",
+    "tag": "v3.2.0-beta.6",
+    "source_refs_previously_verified": true,
+    "record": "docs/releases/save-entry-320beta6-20261113.json",
+    "build_ids": {
+      "x64": "win-x64-20261113-2213ce7"
+    },
+    "installer_sha256": {
+      "x64": "669415313f5444469d1c9d70ddc1b8d0ce16f21304430c9a36d089b753a47706"
+    },
+    "customer_data_uploaded": false,
+    "installer_uploaded": false
   }
 }
