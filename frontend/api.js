@@ -141,7 +141,34 @@ export const PetrolStationAPI = (function attachPetrolStationAPI(root) {
     return init;
   }
 
-  async function request(url, options) {
+  const uncertainSaves = new Map();
+  function receiptSave(url,method) {
+    return ['POST','PUT'].includes(method) && (url==='/api/financial-maintenance/save' ||
+      /^\/api\/business-days\/[^/]+\/(daily-prices|daily-returns|financial-facts|refund-events(?:\/[^/]+)?|supplements\/[^/]+)$/.test(url) ||
+      /^\/api\/shifts\/[^/]+\/(draft|handover|takeover|return)$/.test(url) ||
+      /^\/api\/(settlement-channels|refund-evidence)\/[^/]+$/.test(url));
+  }
+  async function request(url,options) {
+    const opts=options||{}, method=String(opts.method||'GET').toUpperCase();
+    if(!receiptSave(url,method))return requestOnce(url,opts);
+    const headers=stationHeaders(opts.headers,opts.stationName);
+    const identity=JSON.stringify([headers.get('X-Station'),method,url,opts.body]);
+    let key=uncertainSaves.get(identity);
+    if(!key){key=root.crypto?.randomUUID?.() || ('save-'+Date.now()+'-'+Math.random().toString(36).slice(2));uncertainSaves.set(identity,key);}
+    headers.set('X-Save-Request',key);
+    const send=()=>requestOnce(url,{...opts,headers});
+    try {
+      let result;
+      try {result=await send();}
+      catch(error){if((error.status>=400&&error.status<500)||opts.signal?.aborted)throw error;result=await send();}
+      uncertainSaves.delete(identity);return result;
+    } catch(error){
+      if(error.status>=400&&error.status<500)uncertainSaves.delete(identity);
+      throw error;
+    }
+  }
+
+  async function requestOnce(url, options) {
     var opts = options || {};
     var timeoutMs = opts.timeout === undefined ? (/\/api\/(?:.*\/(?:import|validate|commit|preview|generate)|settings\/rebuild-order-business-days|system\/create-full-backup|reports\/(?:file|download))/.test(url) ? 300000 : 30000) : Number(opts.timeout) || 0;
     // 超时覆盖整个请求生命周期：等待响应头、错误详情解析、成功响应体解析。

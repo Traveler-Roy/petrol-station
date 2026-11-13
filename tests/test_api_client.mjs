@@ -362,3 +362,21 @@ test('下载可固定发起站点，作用域失效时不创建或点击文件�
   assert.equal(tab.createdUrls.length, 0);
   assert.equal(tab.clicked.length, 0);
 });
+
+test('保存响应丢失时重试同一编号，失败后的手动重试继续沿用回执', async () => {
+  let failed=true;
+  const tab=makeTab('A',()=>failed ? new TypeError('connection lost') : jsonResponse(200,{revision:2}));
+  const options={method:'PUT',body:JSON.stringify({expected_revision:1,data:{}})};
+  await assert.rejects(tab.api.request('/api/shifts/2026-09-30/draft',options),/connection lost/);
+  assert.equal(tab.requests.length,2);
+  failed=false;
+  await tab.api.request('/api/shifts/2026-09-30/draft',options);
+  const keys=tab.requests.map(r=>r.options.headers.get('X-Save-Request'));
+  assert(keys[0]);assert.equal(new Set(keys).size,1);
+});
+
+test('保存修订冲突不自动重试，也不吞掉冲突详情', async () => {
+  const tab=makeTab('A',()=>jsonResponse(409,{detail:'来源已改变'}));
+  await assert.rejects(tab.api.request('/api/business-days/2026-09-30/daily-returns',{method:'PUT',body:'{}'}),/来源已改变/);
+  assert.equal(tab.requests.length,1);
+});

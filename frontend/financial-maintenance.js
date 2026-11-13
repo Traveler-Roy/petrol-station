@@ -70,10 +70,22 @@ export const FinancialMaintenance = {
     async save(options = {}){
       if(this.busy)return false;
       const epoch=this.epoch;
-      if(this.channelDirty && !await this.saveChannel({notify:false}))return false;
-      if(epoch!==this.epoch)return false;
-      if(this.refundDirty && !await this.saveRefund({notify:false}))return false;
-      if(epoch!==this.epoch)return false;
+      if(this.channelDirty && !this.channelReason.trim()){this.error='请填写本次渠道修订原因。';return false;}
+      if(this.refundDirty && (this.refundReadOnly || !this.refundReason.trim())){this.error='请检查退款业务日修改权限并填写退款核对原因。';return false;}
+      if(this.refundDirty && !this.refund.existing_event_key && !this.refund.source_event_id.trim() && !this.refund.manually_confirmed){
+        this.error='缺可靠流水号时，须人工核对为一个独立退款事件；也可关联已有退款。';return false;}
+      const body={};
+      if(this.channelDirty)body.channel={id:this.channelId,data:{...this.channel,display_order:Number(this.channel.display_order),
+        keywords:this.channel.keywords.split('\n').map(x=>x.trim()).filter(Boolean)},expected_revision:this.channelRevision,reason:this.channelReason};
+      if(this.refundDirty)body.refund={id:this.evidenceKey,data:{...this.refund,
+        existing_event_revision:this.events.find(x=>x.event_key===this.refund.existing_event_key)?.revision},expected_revision:this.evidenceRevision,reason:this.refundReason};
+      if(options.financial)body.financial=options.financial;
+      const response=await this.run(()=>api.request('/api/financial-maintenance/save',{method:'POST',stationName:this.stationName,
+        headers:{'Content-Type':'application/json'},body:JSON.stringify(body)}));
+      if(!response || epoch!==this.epoch)return false;
+      if(response.channel){this.channels=response.channel.channels;this.channelBaseline='';this.channelReason='';this.selectChannel(this.channels.find(x=>x.channel_id===this.channelId));}
+      if(response.refund){this.evidence=this.evidence.filter(x=>x.evidence_key!==this.evidenceKey);this.evidenceKey='';this.refundBaseline='';this.refundReason='';}
+      if(response.financial)options.onFinancialSaved?.(response.financial);
       if(options.notify!==false)this.$emit('saved');
       return true;
     },

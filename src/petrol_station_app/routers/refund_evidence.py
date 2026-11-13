@@ -1,4 +1,5 @@
 """Undated refund evidence can be read and explicitly reconciled at its actual day."""
+from ..atomic_save_endpoint import atomic_save_endpoint
 from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel, conint
 
@@ -22,6 +23,7 @@ def list_pending_refund_evidence() -> dict:
 
 
 @router.put('/api/refund-evidence/{evidence_key}')
+@atomic_save_endpoint
 def reconcile_refund_evidence(evidence_key: str, request: RefundEvidenceResolution) -> dict:
     try:
         return RefundImportService().resolve(active_station(require_explicit=True), evidence_key,

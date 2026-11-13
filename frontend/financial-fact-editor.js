@@ -90,7 +90,7 @@ export const FinancialFactEditor = {
         const response = await api.request(`/api/business-days/${encodeURIComponent(this.businessDate)}/financial-facts`, {stationName:this.stationName});
         if (epoch !== this.epoch || scope !== this.scope()) return;
         this.channels=response.channels;this.settlement=response.settlement;if(options.notify!==false)this.$emit('saved');return true;
-      } catch(error) { if(epoch===this.epoch)this.error=error.message; return false; }
+      } catch(error) { if(epoch===this.epoch)this.error='修改已保存，但维护资料重新读取失败：'+error.message; return false; }
     },
     emitStaged() { this.$emit('staged-change', {business_date:this.businessDate,data:copy(this.document),reason:this.reason,expected_revision:0}); },
     beforeUnload(event) { if (this.dirty || this.actionBusy) { event.preventDefault(); event.returnValue = ''; } },
@@ -135,7 +135,15 @@ export const FinancialFactEditor = {
       try {
         const maintenance = this.maintenance;
         const maintenanceDirty = maintenance?.dirty;
-        if (maintenanceDirty && !await maintenance.save({notify:false})) {
+        if(maintenanceDirty && this.factDirty && !this.reportInline && !this.reason.trim()){
+          this.error='请填写本次确认或修订原因。';return false;
+        }
+        if (maintenanceDirty && !await maintenance.save({notify:false,
+          financial:this.factDirty?{business_date:this.businessDate,data:this.document,expected_revision:this.revision,reason:this.reason?.trim()||'财务维护保存',...(this.reportInline?{report_scope:this.activeReport}:{})}:null,
+          onFinancialSaved:response=>{if(epoch===this.epoch && scope===this.scope()){
+            this.document=reportDocument(response,this.reportInline);this.baseline=JSON.stringify(this.document);this.revision=response.revision;this.reason='';
+          }}
+        })) {
           this.error = maintenance.error || '维护草稿尚未保存，无法生成报表。'; return false;
         }
         if (epoch !== this.epoch || scope !== this.scope()) return false;

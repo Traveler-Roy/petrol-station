@@ -18892,7 +18892,39 @@ ${codeFrame}` : message);
           init.signal = signal;
           return init;
         }
+        const uncertainSaves = /* @__PURE__ */ new Map();
+        function receiptSave(url, method) {
+          return ["POST", "PUT"].includes(method) && (url === "/api/financial-maintenance/save" || /^\/api\/business-days\/[^/]+\/(daily-prices|daily-returns|financial-facts|refund-events(?:\/[^/]+)?|supplements\/[^/]+)$/.test(url) || /^\/api\/shifts\/[^/]+\/(draft|handover|takeover|return)$/.test(url) || /^\/api\/(settlement-channels|refund-evidence)\/[^/]+$/.test(url));
+        }
         async function request(url, options) {
+          var _a, _b, _c;
+          const opts = options || {}, method = String(opts.method || "GET").toUpperCase();
+          if (!receiptSave(url, method)) return requestOnce(url, opts);
+          const headers = stationHeaders(opts.headers, opts.stationName);
+          const identity = JSON.stringify([headers.get("X-Station"), method, url, opts.body]);
+          let key = uncertainSaves.get(identity);
+          if (!key) {
+            key = ((_b = (_a = root.crypto) == null ? void 0 : _a.randomUUID) == null ? void 0 : _b.call(_a)) || "save-" + Date.now() + "-" + Math.random().toString(36).slice(2);
+            uncertainSaves.set(identity, key);
+          }
+          headers.set("X-Save-Request", key);
+          const send = () => requestOnce(url, __spreadProps(__spreadValues({}, opts), { headers }));
+          try {
+            let result2;
+            try {
+              result2 = await send();
+            } catch (error) {
+              if (error.status >= 400 && error.status < 500 || ((_c = opts.signal) == null ? void 0 : _c.aborted)) throw error;
+              result2 = await send();
+            }
+            uncertainSaves.delete(identity);
+            return result2;
+          } catch (error) {
+            if (error.status >= 400 && error.status < 500) uncertainSaves.delete(identity);
+            throw error;
+          }
+        }
+        async function requestOnce(url, options) {
           var opts = options || {};
           var timeoutMs = opts.timeout === void 0 ? /\/api\/(?:.*\/(?:import|validate|commit|preview|generate)|settings\/rebuild-order-business-days|system\/create-full-backup|reports\/(?:file|download))/.test(url) ? 3e5 : 3e4 : Number(opts.timeout) || 0;
           var link2 = buildLink(opts.signal, timeoutMs);
@@ -20068,12 +20100,50 @@ ${codeFrame}` : message);
             this.refundReason = "";
           },
           async save(options = {}) {
+            var _a, _b;
             if (this.busy) return false;
             const epoch = this.epoch;
-            if (this.channelDirty && !await this.saveChannel({ notify: false })) return false;
-            if (epoch !== this.epoch) return false;
-            if (this.refundDirty && !await this.saveRefund({ notify: false })) return false;
-            if (epoch !== this.epoch) return false;
+            if (this.channelDirty && !this.channelReason.trim()) {
+              this.error = "\u8BF7\u586B\u5199\u672C\u6B21\u6E20\u9053\u4FEE\u8BA2\u539F\u56E0\u3002";
+              return false;
+            }
+            if (this.refundDirty && (this.refundReadOnly || !this.refundReason.trim())) {
+              this.error = "\u8BF7\u68C0\u67E5\u9000\u6B3E\u4E1A\u52A1\u65E5\u4FEE\u6539\u6743\u9650\u5E76\u586B\u5199\u9000\u6B3E\u6838\u5BF9\u539F\u56E0\u3002";
+              return false;
+            }
+            if (this.refundDirty && !this.refund.existing_event_key && !this.refund.source_event_id.trim() && !this.refund.manually_confirmed) {
+              this.error = "\u7F3A\u53EF\u9760\u6D41\u6C34\u53F7\u65F6\uFF0C\u987B\u4EBA\u5DE5\u6838\u5BF9\u4E3A\u4E00\u4E2A\u72EC\u7ACB\u9000\u6B3E\u4E8B\u4EF6\uFF1B\u4E5F\u53EF\u5173\u8054\u5DF2\u6709\u9000\u6B3E\u3002";
+              return false;
+            }
+            const body = {};
+            if (this.channelDirty) body.channel = { id: this.channelId, data: __spreadProps(__spreadValues({}, this.channel), {
+              display_order: Number(this.channel.display_order),
+              keywords: this.channel.keywords.split("\n").map((x) => x.trim()).filter(Boolean)
+            }), expected_revision: this.channelRevision, reason: this.channelReason };
+            if (this.refundDirty) body.refund = { id: this.evidenceKey, data: __spreadProps(__spreadValues({}, this.refund), {
+              existing_event_revision: (_a = this.events.find((x) => x.event_key === this.refund.existing_event_key)) == null ? void 0 : _a.revision
+            }), expected_revision: this.evidenceRevision, reason: this.refundReason };
+            if (options.financial) body.financial = options.financial;
+            const response = await this.run(() => PetrolStationAPI.request("/api/financial-maintenance/save", {
+              method: "POST",
+              stationName: this.stationName,
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(body)
+            }));
+            if (!response || epoch !== this.epoch) return false;
+            if (response.channel) {
+              this.channels = response.channel.channels;
+              this.channelBaseline = "";
+              this.channelReason = "";
+              this.selectChannel(this.channels.find((x) => x.channel_id === this.channelId));
+            }
+            if (response.refund) {
+              this.evidence = this.evidence.filter((x) => x.evidence_key !== this.evidenceKey);
+              this.evidenceKey = "";
+              this.refundBaseline = "";
+              this.refundReason = "";
+            }
+            if (response.financial) (_b = options.onFinancialSaved) == null ? void 0 : _b.call(options, response.financial);
             if (options.notify !== false) this.$emit("saved");
             return true;
           },
@@ -20285,7 +20355,7 @@ ${codeFrame}` : message);
               if (options.notify !== false) this.$emit("saved");
               return true;
             } catch (error) {
-              if (epoch === this.epoch) this.error = error.message;
+              if (epoch === this.epoch) this.error = "\u4FEE\u6539\u5DF2\u4FDD\u5B58\uFF0C\u4F46\u7EF4\u62A4\u8D44\u6599\u91CD\u65B0\u8BFB\u53D6\u5931\u8D25\uFF1A" + error.message;
               return false;
             }
           },
@@ -20374,6 +20444,7 @@ ${codeFrame}` : message);
             }
           },
           async save(options = {}) {
+            var _a;
             if (this.staged || this.actionBusy) return false;
             if (this.entry) {
               this.applyEntry();
@@ -20385,7 +20456,22 @@ ${codeFrame}` : message);
             try {
               const maintenance = this.maintenance;
               const maintenanceDirty = maintenance == null ? void 0 : maintenance.dirty;
-              if (maintenanceDirty && !await maintenance.save({ notify: false })) {
+              if (maintenanceDirty && this.factDirty && !this.reportInline && !this.reason.trim()) {
+                this.error = "\u8BF7\u586B\u5199\u672C\u6B21\u786E\u8BA4\u6216\u4FEE\u8BA2\u539F\u56E0\u3002";
+                return false;
+              }
+              if (maintenanceDirty && !await maintenance.save({
+                notify: false,
+                financial: this.factDirty ? __spreadValues({ business_date: this.businessDate, data: this.document, expected_revision: this.revision, reason: ((_a = this.reason) == null ? void 0 : _a.trim()) || "\u8D22\u52A1\u7EF4\u62A4\u4FDD\u5B58" }, this.reportInline ? { report_scope: this.activeReport } : {}) : null,
+                onFinancialSaved: (response) => {
+                  if (epoch === this.epoch && scope === this.scope()) {
+                    this.document = reportDocument(response, this.reportInline);
+                    this.baseline = JSON.stringify(this.document);
+                    this.revision = response.revision;
+                    this.reason = "";
+                  }
+                }
+              })) {
                 this.error = maintenance.error || "\u7EF4\u62A4\u8349\u7A3F\u5C1A\u672A\u4FDD\u5B58\uFF0C\u65E0\u6CD5\u751F\u6210\u62A5\u8868\u3002";
                 return false;
               }
@@ -50410,12 +50496,9 @@ ${codeFrame}` : message);
       async function confirmPaymentReview() {
         if (!selectedDate.value) return;
         if (!window.confirm("\u786E\u8BA4\u5DF2\u5BF9\u7167\u5BCC\u53CB\u5BF9\u8D26\u5355\u6838\u67E5\u6CB9\u54C1\u9500\u552E/\u4F1A\u5458\u5145\u503C\uFF0C\u4E14\u7CFB\u7EDF\u53C2\u8003\u503C\u6B63\u786E\uFF1F")) return;
-        if (!await guardNavigation2()) return;
         clearOperationError();
-        busy.value = true;
         try {
-          await putJson(`/api/business-days/${encodeURIComponent(selectedDate.value)}/supplements/payment_review`, { confirmed_without_changes: true });
-          await loadPreview(selectedDate.value, { fromSave: true });
+          await persistChanges({ supplements: [{ category: "payment_review", data: { confirmed_without_changes: true } }] });
           successNotice.value = "\u5DF2\u4FDD\u5B58\u73B0\u91D1\xB7\u5BCC\u53CB\u53C2\u8003\u5BF9\u8D26\u786E\u8BA4\uFF1B\u6B63\u5F0F\u6307\u6807\u4ECD\u4EE5\u786E\u8BA4\u8D22\u52A1\u4E8B\u5B9E\u4E3A\u51C6\u3002";
         } catch (caught) {
           showSaveError(caught, "\u5BF9\u8D26\u786E\u8BA4\u5931\u8D25\u3002");
@@ -50433,15 +50516,12 @@ ${codeFrame}` : message);
         (_b = (_a = PetrolAppBridge) == null ? void 0 : _a.openTodayPriceDetail) == null ? void 0 : _b.call(_a);
       }
       async function saveHandoverRequirement(kind) {
-        var _a, _b, _c;
         if (busy.value) return;
         if (!await commitActiveEditor()) return;
         if (busy.value) return;
         if (!selectedDate.value) return;
         clearOperationError();
-        const date2 = encodeURIComponent(selectedDate.value);
-        const existing = ((_c = (_b = (_a = payload.value) == null ? void 0 : _a.supplements) == null ? void 0 : _b.return_oil) == null ? void 0 : _c.data) || {};
-        const data = __spreadValues({}, existing);
+        const data = {};
         if (kind === "return_oil") {
           const rows2 = returnOilRows.value.map((row) => ({ oil: row.oil, liters: Number(row.liters) }));
           if (rows2.some((row) => !Number.isFinite(row.liters) || row.liters < 0)) {
@@ -50463,9 +50543,7 @@ ${codeFrame}` : message);
         busy.value = true;
         try {
           saveInFlight = saveContext;
-          if (hasUnsaved.value) await persistChanges();
-          await putJson(`/api/business-days/${date2}/supplements/return_oil`, data);
-          if (isCurrentSaveContext(saveContext)) await loadPreview(selectedDate.value, { fromSave: true });
+          await persistChanges({ supplements: [{ category: "return_oil", data }] });
         } catch (caught) {
           if (isCurrentSaveContext(saveContext)) showSaveError(caught, "\u4FDD\u5B58\u5931\u8D25\u3002");
         } finally {
@@ -50704,9 +50782,7 @@ ${codeFrame}` : message);
         busy.value = true;
         try {
           const rows2 = normalizedPriceDetailRows();
-          if (hasUnsaved.value) await persistChanges();
-          await putJson(`/api/business-days/${encodeURIComponent(selectedDate.value)}/supplements/price_detail`, { rows: rows2 });
-          await loadPreview(selectedDate.value, { fromSave: true });
+          await persistChanges({ supplements: [{ category: "price_detail", data: { rows: rows2 } }] });
         } catch (caught) {
           showSaveError(caught, "\u5FEB\u62A5\u660E\u7EC6\u4FDD\u5B58\u5931\u8D25\u3002");
         } finally {
@@ -51112,9 +51188,7 @@ ${codeFrame}` : message);
         clearOperationError();
         try {
           const data = classifiedSaveData(false);
-          if (hasUnsaved.value) await persistChanges();
-          await putJson(`/api/business-days/${encodeURIComponent(selectedDate.value)}/supplements/classified_sales`, data);
-          await loadPreview(selectedDate.value, { fromSave: true });
+          await persistChanges({ supplements: [{ category: "classified_sales", data }] });
           successNotice.value = "\u5206\u7C7B\u660E\u7EC6\u5DF2\u6682\u5B58\uFF0C\u5C1A\u672A\u786E\u8BA4\uFF1B\u6B63\u5F0F\u62A5\u8868\u4E0D\u91C7\u7528\u672C\u8349\u7A3F\u3002";
         } catch (caught) {
           showSaveError(caught, "\u6682\u5B58\u5931\u8D25\u3002");
@@ -51127,9 +51201,7 @@ ${codeFrame}` : message);
           const data = classifiedSaveData(true);
           if (!window.confirm("\u786E\u8BA4\u9010\u884C\u6838\u5BF9\u5206\u7C7B\u660E\u7EC6\u5E76\u91C7\u7528\u5230\u62A5\u8868\uFF1F\u5B58\u5728\u6E20\u9053\u5DEE\u5F02\u65F6\uFF0C\u5C06\u4FDD\u7559\u586B\u5199\u7684\u4E1A\u52A1\u539F\u56E0\u3002")) return;
           busy.value = true;
-          if (hasUnsaved.value) await persistChanges();
-          await putJson(`/api/business-days/${encodeURIComponent(selectedDate.value)}/supplements/classified_sales`, data);
-          await loadPreview(selectedDate.value, { fromSave: true });
+          await persistChanges({ supplements: [{ category: "classified_sales", data }] });
           successNotice.value = "\u5206\u7C7B\u6536\u6B3E\u660E\u7EC6\u5DF2\u786E\u8BA4\u4FDD\u5B58\uFF1B\u9700\u91CD\u65B0\u751F\u6210 Excel\u3002";
         } catch (caught) {
           showSaveError(caught, "\u5206\u7C7B\u6536\u6B3E\u660E\u7EC6\u4FDD\u5B58\u5931\u8D25\u3002");
@@ -51633,9 +51705,9 @@ ${codeFrame}` : message);
       }
       let pendingAtomicSave = null;
       async function persistChanges(options = {}) {
-        var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s, _t, _u;
+        var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x, _y;
         if (!await commitActiveEditor()) throw new Error(cellInputError.value);
-        if (!selectedDate.value || !hasUnsaved.value) return;
+        if (!selectedDate.value || !hasUnsaved.value && !((_a = options.supplements) == null ? void 0 : _a.length) && !options.nonOilAmounts) return;
         const saveViewport = captureViewport(previewRequestId);
         clearOperationError();
         busy.value = true;
@@ -51644,6 +51716,11 @@ ${codeFrame}` : message);
         const putJson2 = async (url, data) => {
           var _a2, _b2, _c2, _d2, _e2, _f2, _g2, _h2, _i2;
           const category = url.split("/").pop();
+          const prior = operations.findIndex((op) => op.kind === "supplement" && op.category === category);
+          if (prior >= 0) {
+            data = __spreadValues(__spreadValues({}, operations[prior].body.data), data);
+            operations.splice(prior, 1);
+          }
           operations.push({ kind: "supplement", category, body: {
             data,
             recorded_by: "\u62A5\u8868\u9884\u89C8",
@@ -51659,7 +51736,7 @@ ${codeFrame}` : message);
           if (hasFormDraft()) {
             const baseline = JSON.parse(baselineForms);
             if (baseline.cash !== shiftCashInput.value || baseline.person !== handoverPerson.value || JSON.stringify(baseline.returnOil) !== JSON.stringify(returnOilRows.value)) {
-              const data = __spreadValues({}, ((_c = (_b = (_a = payload.value) == null ? void 0 : _a.supplements) == null ? void 0 : _b.return_oil) == null ? void 0 : _c.data) || {});
+              const data = __spreadValues({}, ((_d = (_c = (_b = payload.value) == null ? void 0 : _b.supplements) == null ? void 0 : _c.return_oil) == null ? void 0 : _d.data) || {});
               if (baseline.cash !== shiftCashInput.value) {
                 data.cash_actual = parseAmount(shiftCashInput.value);
                 if (data.cash_actual === null) throw new Error("\u4EA4\u73ED\u8868\u73B0\u91D1\u91D1\u989D\u65E0\u6548\u3002");
@@ -51705,17 +51782,17 @@ ${codeFrame}` : message);
           if (changes.value.some((item) => item.key === "shift_cash")) {
             const cash = editableValues(["shift_cash"]).shift_cash;
             if (cash === void 0) throw new Error("\u4EA4\u73ED\u8868\u73B0\u91D1\u91D1\u989D\u65E0\u6548\uFF0C\u8BF7\u91CD\u65B0\u8F93\u5165\u3002");
-            const existing = ((_f = (_e = (_d = payload.value) == null ? void 0 : _d.supplements) == null ? void 0 : _e.return_oil) == null ? void 0 : _f.data) || {};
+            const existing = ((_g = (_f = (_e = payload.value) == null ? void 0 : _e.supplements) == null ? void 0 : _f.return_oil) == null ? void 0 : _g.data) || {};
             await putJson2(`/api/business-days/${date2}/supplements/return_oil`, __spreadProps(__spreadValues({}, existing), { cash_actual: cash }));
           }
           const signatureKeys = [...changedKeys].filter((key) => key.startsWith("signature."));
           if (signatureKeys.length) {
-            const data = __spreadValues({}, ((_i = (_h = (_g = payload.value) == null ? void 0 : _g.supplements) == null ? void 0 : _h.report_signatures) == null ? void 0 : _i.data) || {});
+            const data = __spreadValues({}, ((_j = (_i = (_h = payload.value) == null ? void 0 : _h.supplements) == null ? void 0 : _i.report_signatures) == null ? void 0 : _j.data) || {});
             for (const key of signatureKeys) data[key.slice("signature.".length)] = signatureValues.value[key.slice("signature.".length)];
             await putJson2(`/api/business-days/${date2}/supplements/report_signatures`, data);
           }
           if (changes.value.some((item) => item.key.startsWith("tank.") || item.key.startsWith("gun."))) {
-            const gunBlock = (_k = (_j = payload.value) == null ? void 0 : _j.handover) == null ? void 0 : _k.gun_block;
+            const gunBlock = (_l = (_k = payload.value) == null ? void 0 : _k.handover) == null ? void 0 : _l.gun_block;
             const gunRows = ((gunBlock == null ? void 0 : gunBlock.rows) || []).map((row) => {
               var _a2, _b2, _c2, _d2;
               return {
@@ -51728,7 +51805,7 @@ ${codeFrame}` : message);
             operations.push({ kind: "shift", body: { payload: __spreadValues(__spreadValues({}, changes.value.some((item) => item.key.startsWith("gun.")) ? { gun_rows: gunRows } : {}), tankChanged ? { tank_rows: tanksToSave } : {}), expected_revision: shiftRevision.value, reason: shiftMutationReason(saveContext) } });
           }
           if (changes.value.some((item) => item.key.startsWith("price."))) {
-            const rows2 = (((_n = (_m = (_l = payload.value) == null ? void 0 : _l.sales) == null ? void 0 : _m.price_block) == null ? void 0 : _n.rows) || []).map((row) => {
+            const rows2 = (((_o = (_n = (_m = payload.value) == null ? void 0 : _m.sales) == null ? void 0 : _n.price_block) == null ? void 0 : _o.rows) || []).map((row) => {
               var _a2, _b2, _c2, _d2, _e2;
               return {
                 oil: (_a2 = row[0]) == null ? void 0 : _a2.value,
@@ -51744,12 +51821,17 @@ ${codeFrame}` : message);
           if (changes.value.some((item) => item.key.startsWith("classified.")) || hasFormDraft() && ["classifiedImbalanceNote", "classifiedNote", "classifiedRevisionReason"].some((key) => JSON.parse(baselineForms)[key] !== JSON.parse(formSnapshot())[key])) {
             await putJson2(`/api/business-days/${date2}/supplements/classified_sales`, classifiedSaveData(false));
           }
-          if ((_o = financialEditor.value) == null ? void 0 : _o.dirty) {
+          for (const item of options.supplements || []) {
+            const prior = operations.find((op) => op.kind === "supplement" && op.category === item.category);
+            const base = (prior == null ? void 0 : prior.body.data) || ((_r = (_q = (_p = payload.value) == null ? void 0 : _p.supplements) == null ? void 0 : _q[item.category]) == null ? void 0 : _r.data) || {};
+            await putJson2("/supplements/" + item.category, __spreadValues(__spreadValues({}, base), item.data));
+          }
+          if ((_s = financialEditor.value) == null ? void 0 : _s.dirty) {
             const editor = financialEditor.value;
             operations.push({ kind: "financial", body: {
-              data: __spreadProps(__spreadValues({}, editor.document), { source: ((_p = editor.document.source) == null ? void 0 : _p.trim()) || "\u62A5\u8868\u624B\u5DE5\u8865\u5F55" }),
+              data: __spreadProps(__spreadValues({}, editor.document), { source: ((_t = editor.document.source) == null ? void 0 : _t.trim()) || "\u62A5\u8868\u624B\u5DE5\u8865\u5F55" }),
               expected_revision: editor.revision,
-              reason: ((_q = editor.reason) == null ? void 0 : _q.trim()) || "\u62A5\u8868\u539F\u683C\u4FDD\u5B58"
+              reason: ((_u = editor.reason) == null ? void 0 : _u.trim()) || "\u62A5\u8868\u539F\u683C\u4FDD\u5B58"
             } });
           }
           if (operations.length) {
@@ -51800,14 +51882,14 @@ ${codeFrame}` : message);
           if (isCurrentSaveContext(saveContext)) {
             await loadPreview(selectedDate.value, { fromSave: true, viewport: saveViewport });
             if (nonOilChanged) {
-              const reviewStillMissing = (((_r = payload.value) == null ? void 0 : _r.supplement_requirements) || []).some((item) => item.key === "payment_review" && item.status === "missing");
+              const reviewStillMissing = (((_v = payload.value) == null ? void 0 : _v.supplement_requirements) || []).some((item) => item.key === "payment_review" && item.status === "missing");
               successNotice.value = reviewStillMissing ? "\u975E\u6CB9\u54C1\u9500\u552E\u6536\u6B3E\u5DF2\u4FDD\u5B58\uFF1B\u4ECD\u5F85\u5904\u7406\u7684\u662F\u6CB9\u54C1\u9500\u552E/\u4F1A\u5458\u5145\u503C\u7684\u73B0\u91D1\xB7\u5BCC\u53CB\u5BF9\u8D26\u3002" : "\u975E\u6CB9\u54C1\u9500\u552E\u6536\u6B3E\u5DF2\u4FDD\u5B58\uFF0C\u5F85\u8865\u5F55\u72B6\u6001\u5DF2\u66F4\u65B0\u3002";
             } else if (reviewChanged) {
               successNotice.value = "\u6CB9\u54C1\u9500\u552E/\u4F1A\u5458\u5145\u503C\u7684\u73B0\u91D1\xB7\u5BCC\u53CB\u53CA\u5145\u503C\u9000\u6B3E\u5DF2\u4FDD\u5B58\uFF0C\u5F85\u8865\u5F55\u72B6\u6001\u5DF2\u66F4\u65B0\u3002";
             } else {
               successNotice.value = "\u4FEE\u6539\u5DF2\u4FDD\u5B58\u3002";
             }
-            await ((_t = (_s = PetrolAppBridge) == null ? void 0 : _s.refreshBusinessDay) == null ? void 0 : _t.call(_s, saveContext.date));
+            await ((_x = (_w = PetrolAppBridge) == null ? void 0 : _w.refreshBusinessDay) == null ? void 0 : _x.call(_w, saveContext.date));
           }
         } catch (caught) {
           if (isCurrentSaveContext(saveContext)) {
@@ -51821,7 +51903,7 @@ ${codeFrame}` : message);
           if (saveInFlight === saveContext) saveInFlight = null;
           if (isCurrentSaveContext(saveContext)) {
             busy.value = false;
-            lastUndoFrame = ((_u = financialEditor.value) == null ? void 0 : _u.baseline) ? captureUndoFrame() : null;
+            lastUndoFrame = ((_y = financialEditor.value) == null ? void 0 : _y.baseline) ? captureUndoFrame() : null;
           }
         }
       }

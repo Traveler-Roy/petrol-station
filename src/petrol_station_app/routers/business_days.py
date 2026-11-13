@@ -1,12 +1,14 @@
 """HTTP adapters for business-day workflows, supplements, shifts and previews."""
-
 from __future__ import annotations
+
+from ..atomic_save_endpoint import atomic_save_endpoint
+
 
 from typing import Optional
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import JSONResponse
-from pydantic import BaseModel, conint
+from pydantic import BaseModel, Field, conint
 
 from ..business_day_application_service import (
     BusinessDayApplicationService,
@@ -79,6 +81,7 @@ def preview_daily_prices(business_date: str, request: DailyPriceTrialRequest) ->
 
 
 @router.put('/api/business-days/{business_date}/daily-prices')
+@atomic_save_endpoint
 def save_daily_prices(business_date: str, request: DailyPriceRequest) -> dict:
     from ..daily_price_service import DailyPriceService
     return _financial_write(lambda: DailyPriceService().save(active_station(require_explicit=True), business_date,
@@ -101,6 +104,7 @@ def get_daily_returns(business_date: str) -> dict:
 
 
 @router.put('/api/business-days/{business_date}/daily-returns')
+@atomic_save_endpoint
 def save_daily_returns(business_date: str, request: DailyReturnRequest) -> dict:
     from ..daily_return_service import DailyReturnService
     return _financial_write(lambda: DailyReturnService().save(active_station(require_explicit=True), business_date,
@@ -210,6 +214,7 @@ def get_manual_supplements(business_date: str) -> dict:
 
 
 @router.put("/api/business-days/{business_date}/supplements/{category}")
+@atomic_save_endpoint
 def put_manual_supplement(
     business_date: str, category: str, request: SupplementRequest
 ) -> dict:
@@ -252,6 +257,7 @@ def get_shift(business_date: str) -> dict:
 
 
 @router.put("/api/shifts/{business_date}/draft")
+@atomic_save_endpoint
 def save_shift_draft_endpoint(business_date: str, request: ShiftRequest) -> dict:
     try:
         return _business_days.save_shift_draft(
@@ -268,6 +274,7 @@ def save_shift_draft_endpoint(business_date: str, request: ShiftRequest) -> dict
 
 
 @router.put("/api/shifts/{business_date}/handover")
+@atomic_save_endpoint
 def submit_shift_handover(business_date: str, request: ShiftRequest) -> dict:
     try:
         return _business_days.save_shift_handover(
@@ -284,6 +291,7 @@ def submit_shift_handover(business_date: str, request: ShiftRequest) -> dict:
 
 
 @router.post("/api/shifts/{business_date}/takeover")
+@atomic_save_endpoint
 def submit_shift_takeover(business_date: str, request: ShiftRequest) -> dict:
     try:
         return _business_days.confirm_shift_takeover(
@@ -300,6 +308,7 @@ def submit_shift_takeover(business_date: str, request: ShiftRequest) -> dict:
 
 
 @router.post("/api/shifts/{business_date}/return")
+@atomic_save_endpoint
 def return_shift_handover_endpoint(business_date: str, request: ShiftRequest) -> dict:
     try:
         return _business_days.return_shift_handover(
@@ -379,13 +388,10 @@ def get_report_order_sources(business_date: str) -> dict:
 
 
 @router.put('/api/business-days/{business_date}/financial-facts')
+@atomic_save_endpoint
 def put_financial_facts(business_date: str, request: FinancialFactRequest) -> dict:
-    def write():
-        from ..database import atomic_write_scope
-        with atomic_write_scope():
-            return _financial.save(active_station(require_explicit=True), business_date,
-                request.data, request.expected_revision, request.reason, report_scope=request.report_scope)
-    return _financial_write(write)
+    return _financial_write(lambda: _financial.save(active_station(require_explicit=True), business_date,
+        request.data, request.expected_revision, request.reason, report_scope=request.report_scope))
 
 
 @router.get('/api/settlement-channels')
@@ -394,18 +400,21 @@ def get_settlement_channels() -> dict:
 
 
 @router.put('/api/settlement-channels/{channel_id}')
+@atomic_save_endpoint
 def put_settlement_channel(channel_id: str, request: FinancialFactRequest) -> dict:
     return _financial_write(lambda: _financial.save_channel(active_station(require_explicit=True), channel_id,
         request.data, request.expected_revision, request.reason))
 
 
 @router.post('/api/business-days/{business_date}/refund-events')
+@atomic_save_endpoint
 def create_refund_event(business_date: str, request: FinancialFactRequest) -> dict:
     return _financial_write(lambda: _financial.save_refund(active_station(require_explicit=True), business_date,
         request.data, request.expected_revision, request.reason))
 
 
 @router.put('/api/business-days/{business_date}/refund-events/{event_key}')
+@atomic_save_endpoint
 def update_refund_event(business_date: str, event_key: str, request: FinancialFactRequest) -> dict:
     return _financial_write(lambda: _financial.save_refund(active_station(require_explicit=True), business_date,
         request.data, request.expected_revision, request.reason, event_key=event_key))
@@ -421,3 +430,44 @@ class ReportSaveRequest(BaseModel):
 def save_report_endpoint(business_date: str, request: ReportSaveRequest) -> dict:
     from ..report_save_service import save_report
     return _financial_write(lambda: save_report(active_station(require_explicit=True), business_date, request.model_dump()))
+
+
+class MaintenanceItem(BaseModel):
+    id: str
+    data: dict
+    expected_revision: conint(strict=True, ge=0)
+    reason: str
+
+
+class MaintenanceFinancial(BaseModel):
+    report_scope: str | None = None
+    business_date: str
+    data: dict
+    expected_revision: conint(strict=True, ge=0)
+    reason: str
+
+
+class MaintenanceSaveRequest(BaseModel):
+    channel: MaintenanceItem | None = None
+    refund: MaintenanceItem | None = None
+    financial: MaintenanceFinancial | None = None
+
+
+@router.post('/api/financial-maintenance/save')
+@atomic_save_endpoint
+def save_financial_maintenance(request: MaintenanceSaveRequest) -> dict:
+    def write():
+        from ..refund_import_service import RefundImportService
+        station=active_station(require_explicit=True)
+        result={}
+        if request.channel:
+            item=request.channel.model_dump()
+            result['channel']=_financial.save_channel(station,item['id'],item['data'],item['expected_revision'],item['reason'])
+        if request.refund:
+            item=request.refund.model_dump()
+            result['refund']=RefundImportService().resolve(station,item['id'],item['data'],item['expected_revision'],item['reason'])
+        if request.financial:
+            item=request.financial.model_dump()
+            result['financial']=_financial.save(station,item['business_date'],item['data'],item['expected_revision'],item['reason'],report_scope=item['report_scope'])
+        return result
+    return _financial_write(write)

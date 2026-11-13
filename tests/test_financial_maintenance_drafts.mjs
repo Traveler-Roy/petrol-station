@@ -18,6 +18,13 @@ function fixture() {
   child.channels=[channel];child.selectChannel(channel);
   api.request=async (url,options={})=>{
     calls.push({url,...options});
+    if(url==='/api/financial-maintenance/save'){
+      const body=JSON.parse(options.body), response={};
+      if(body.channel)response.channel={channels:[{...channel,...body.channel.data,revision:2}]};
+      if(body.refund)response.refund={resolved:true};
+      if(body.financial)response.financial={data:parent.document,revision:2};
+      return response;
+    }
     if(url.includes('settlement-channels'))return {channels:[{...channel,...JSON.parse(options.body).data,revision:2}]};
     if(url.includes('refund-evidence'))return {};
     return {data:parent.document,revision:2,channels:child.channels,settlement:{},mutation_permissions:{can_modify:true}};
@@ -38,21 +45,22 @@ test('maintenance-only save needs its own reason, saves before refresh and suppr
     f.child.channel.label='现金新名称';assert.equal(await f.parent.save({notify:false}),false);
     assert.match(f.parent.error,/渠道修订原因/);assert.equal(f.calls.length,0);assert(f.parent.dirty);
     f.child.channelReason='核对名称';assert.equal(await f.parent.save({notify:false}),true);
-    assert.deepEqual(f.calls.map(r=>r.method||'GET'),['PUT','GET']);assert.equal(f.parent.channels[0].label,'现金新名称');
+    assert.deepEqual(f.calls.map(r=>r.method||'GET'),['POST','GET']);assert.equal(f.parent.channels[0].label,'现金新名称');
     assert.equal(f.parent.dirty,false);assert.deepEqual(f.events,[]);
   }finally{f.app.unmount();}
 });
-test('mixed fact/channel/refund save preserves failure draft and does not repeat already saved channel', async()=>{
+test('mixed fact/channel/refund save validates all drafts before a single atomic request', async()=>{
   const f=fixture();try {
     f.parent.baseline=JSON.stringify(f.parent.document);f.parent.document.discount_amount='10';f.parent.reason='核对优惠';
     f.child.channel.label='新名称';f.child.channelReason='核对名称';
     f.child.selectEvidence({evidence_key:'e1',revision:1});f.child.refund.amount='7';
     assert.equal(await f.parent.save({notify:false}),false);assert.match(f.parent.error,/退款核对原因/);
-    assert.equal(f.child.channelDirty,false);assert(f.child.refundDirty);assert(f.parent.factDirty);assert.equal(f.calls.length,1);
+    assert.equal(f.child.channelDirty,true);assert(f.child.refundDirty);assert(f.parent.factDirty);assert.equal(f.calls.length,0);
     f.child.refundReason='核对退款';f.child.refund.manually_confirmed=true;
     assert.equal(await f.parent.save({notify:false}),true);assert.equal(f.parent.dirty,false);
-    assert.equal(f.calls.filter(r=>r.url.includes('settlement-channels')).length,1);
-    assert.deepEqual(f.calls.map(r=>r.method||'GET'),['PUT','PUT','PUT','GET']);assert.deepEqual(f.events,[]);
+    assert.equal(f.calls.filter(r=>r.url==='/api/financial-maintenance/save').length,1);
+    assert.deepEqual(Object.keys(JSON.parse(f.calls[0].body)).sort(),['channel','financial','refund']);
+    assert.deepEqual(f.calls.map(r=>r.method||'GET'),['POST','GET']);assert.deepEqual(f.events,[]);
   }finally{f.app.unmount();}
 });
 test('conflict retains nested draft, pending requests lock parent, discard guard covers maintenance', async()=>{

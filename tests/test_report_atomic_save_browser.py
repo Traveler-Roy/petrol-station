@@ -50,3 +50,19 @@ def test_refresh_failure_is_reported_as_saved_and_draft_history_survives(workben
     assert '修改已保存，但重新读取失败' in page.locator('body').inner_text()
     assert FinancialFactService().view(site,'2026-09-30')['data']['sales_price_rows'][0]['net_liters']=='20'
     assert page.locator('.preview-top-actions').get_by_role('button',name='撤销上一步修改',exact=True).is_enabled()
+
+def test_independent_cash_button_saves_draft_and_cash_in_one_batch(workbench):
+    page,site,requests,tmp=workbench
+    switch(page,'油交接班表');edit(page,'油交接班表','I19','11')
+    page.evaluate("window.workbench.shiftCashInput='12'")
+    batches=[];legacy=[]
+    def record(route):
+        batches.append(route.request.post_data_json);route.fallback()
+    page.route('**/report-save',record)
+    page.route('**/supplements/return_oil',lambda route:(legacy.append(route.request.method),route.abort()))
+    page.evaluate("window.workbench.saveHandoverRequirement('shift_cash')")
+    ready(page)
+    assert not legacy
+    assert len(batches)==1
+    assert any(op.get('category')=='return_oil' for op in batches[0]['operations'])
+    assert FinancialFactService().view(site,'2026-09-30')['data']['price_tiers'][0]['unit_price']=='11'
