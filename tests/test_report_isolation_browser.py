@@ -51,6 +51,11 @@ window.workbench=createApp(SalesWorkbench,{{businessDate:'2026-09-30',stationNam
             if path=='/':return route.fulfill(body=html,content_type='text/html')
             if path=='/bundle.js':return route.fulfill(body=bundle.read_text(),content_type='text/javascript')
             if path=='/styles.css':return route.fulfill(body=(root/'src/petrol_station_app/static/styles.css').read_text(),content_type='text/css')
+            if r.method=='POST' and path.endswith('/report-save'):
+                batch=json.loads(r.post_data)
+                requests.extend({**op['body'],'report_scope':batch['report_scope']} for op in batch['operations'] if op['kind']=='financial')
+                if page.evaluate('Boolean(window.rejectReportSave)'):
+                    return route.fulfill(status=409,json={'detail':'隔离保存冲突'})
             if r.method=='PUT' and path.endswith('/financial-facts'):
                 requests.append(json.loads(r.post_data))
                 if page.evaluate('Boolean(window.rejectReportSave)'):
@@ -103,7 +108,7 @@ def switch(page,name):
 
 
 def save(page):
-    with page.expect_response(lambda r:r.request.method=='PUT' and r.url.endswith('/financial-facts')) as result:
+    with page.expect_response(lambda r:r.request.method=='POST' and r.url.endswith('/report-save')) as result:
         page.locator('.preview-top-actions').get_by_role('button',name='保存修改',exact=True).click()
     assert result.value.status==200;ready(page)
 

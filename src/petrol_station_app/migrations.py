@@ -21,7 +21,7 @@ from .paths import application_root
 from .station_configuration import validate_station_settings
 
 
-CURRENT_SCHEMA_VERSION = 17
+CURRENT_SCHEMA_VERSION = 18
 
 _MIGRATION_1_SECURITY_TABLES = """
 CREATE TABLE IF NOT EXISTS schema_migrations (
@@ -252,6 +252,13 @@ MIGRATIONS: list[tuple[int, str, str]] = [
     (15, "月度目标与班组生效映射", "SELECT 1;"),
     (16, "报表正式与参考用途登记", "SELECT 1;"),
     (17, "本机全部站点历史数据修改保护", HISTORY_PROTECTION_SCHEMA),
+    (18, "报表原子保存回执", """
+CREATE TABLE IF NOT EXISTS report_save_receipts (
+ station TEXT NOT NULL, day TEXT NOT NULL, request_id TEXT NOT NULL,
+ digest TEXT NOT NULL, response TEXT NOT NULL,
+ PRIMARY KEY(station,day,request_id)
+);
+"""),
 ]
 
 

@@ -1823,6 +1823,7 @@ export const PreviewWorkbench = {
       supplementReasonDrafts.set(key, reason.trim());
       return reason.trim();
     }
+    let pendingAtomicSave = null;
     async function persistChanges(options = {}) {
       if (!(await commitActiveEditor())) throw new Error(cellInputError.value);
       if (!selectedDate.value || !hasUnsaved.value) return;
@@ -1830,6 +1831,13 @@ export const PreviewWorkbench = {
       clearOperationError();
       busy.value = true;
       const saveContext = captureSaveContext();
+      const operations = [];
+      const putJson = async (url, data) => {
+        const category = url.split('/').pop();
+        operations.push({kind:'supplement',category,body:{data,recorded_by:'报表预览',
+          reason:financialEditor.value?.reason?.trim() || '报表原格保存',
+          expected_revision:Number(payload.value?.supplements?.[category]?.revision ?? payload.value?.supplement_revisions?.[category] ?? 0)}});
+      };
       try {
         saveInFlight = saveInFlight || saveContext;
         const date = encodeURIComponent(selectedDate.value);
@@ -1903,17 +1911,10 @@ export const PreviewWorkbench = {
             start_meter: parseAmount(row[3]?.value),
             end_meter: parseAmount(row[4]?.value),
           })).filter((row) => row.gun_no != null && (row.start_meter != null || row.end_meter != null || [...changedKeys].some(key=>key.startsWith(`gun.${row.gun_no}.`))));
-          const okBody = await PetrolStationAPI.request(`/api/shifts/${date}/draft`, {
-            method: "PUT", headers: { "Content-Type": "application/json", "X-Station": encodeURIComponent(saveContext.station) },
-            body: JSON.stringify({ payload: {
-              ...(changes.value.some((item) => item.key.startsWith("gun.")) ? { gun_rows: gunRows } : {}),
-              ...(tankChanged ? { tank_rows: tanksToSave } : {}),
-            }, expected_revision: shiftRevision.value, reason: shiftMutationReason(saveContext) }),
-            fallback: "油交接班表保存失败。",
-          });
-          if (okBody?.revision !== undefined && isCurrentSaveContext(saveContext)) shiftRevision.value = okBody.revision;
-          if (isCurrentSaveContext(saveContext)) supplementReasonDrafts.delete(`${saveContext.station}|${selectedDate.value}|shift`);
-          if (isCurrentSaveContext(saveContext)) generationState.value = "stale";
+          operations.push({kind:'shift',body:{payload:{
+              ...(changes.value.some((item) => item.key.startsWith("gun.")) ? {gun_rows:gunRows} : {}),
+              ...(tankChanged ? {tank_rows:tanksToSave} : {}),
+          },expected_revision:shiftRevision.value,reason:shiftMutationReason(saveContext)}});
         }
         if (changes.value.some((item) => item.key.startsWith("price."))) {
           const rows = (payload.value?.sales?.price_block?.rows || []).map((row) => ({
@@ -1927,9 +1928,50 @@ export const PreviewWorkbench = {
           await putJson(`/api/business-days/${date}/supplements/classified_sales`, classifiedSaveData(false));
         }
         if (financialEditor.value?.dirty) {
-          if (!(await financialEditor.value.save({ notify: false }))) throw new Error(financialEditor.value?.error || "财务事实尚未保存，无法生成报表。");
-          if (!isCurrentSaveContext(saveContext)) return;
-          generationState.value = "stale";
+          const editor=financialEditor.value;
+          operations.push({kind:'financial',body:{data:{...editor.document,source:editor.document.source?.trim() || '报表手工补录'},expected_revision:editor.revision,
+            reason:editor.reason?.trim() || '报表原格保存'}});
+        }
+        if (operations.length) {
+          const content=JSON.stringify({report_scope:activeReport.value,operations});
+          const identity=saveContext.station+'|'+saveContext.date;
+          if(pendingAtomicSave && pendingAtomicSave.identity===identity && pendingAtomicSave.content!==content)
+            throw new Error('上次保存结果尚未确认，请先恢复到上次提交内容并重试，或重新读取核对已保存数据；当前草稿仍保留。');
+          if(!pendingAtomicSave || pendingAtomicSave.identity!==identity)
+            pendingAtomicSave={identity,content,body:{...JSON.parse(content),request_id:crypto.randomUUID()}};
+          let response;
+          const send=()=>PetrolStationAPI.request(`/api/business-days/${date}/report-save`,{
+            method:'POST',stationName:saveContext.station,headers:{'Content-Type':'application/json'},
+            body:JSON.stringify(pendingAtomicSave.body),timeout:120000});
+          try {
+            try {response=await send();}
+            catch(caught){
+              if(caught.status>=400 && caught.status<500)throw caught;
+              // A lost response may follow a successful commit. Reuse the same
+              // request identity so the server returns its durable receipt.
+              response=await send();
+            }
+          } catch(caught) {
+            if(caught.status>=400 && caught.status<500)pendingAtomicSave=null;
+            throw caught;
+          }
+          if(!response.saved)throw new Error('保存结果尚未确认，请重试。');
+          pendingAtomicSave=null;
+          if(!isCurrentSaveContext(saveContext))return;
+          response.results.forEach((result,index)=>{
+            const op=operations[index];
+            if(op.kind==='shift')shiftRevision.value=result.revision;
+            if(op.kind==='supplement'){
+              payload.value.supplements ||= {};
+              payload.value.supplements[op.category]=result.supplement;
+            }
+            if(op.kind==='financial' && financialEditor.value){
+              financialEditor.value.revision=result.revision;
+              financialEditor.value.baseline=JSON.stringify(financialEditor.value.document);
+              financialEditor.value.reason='';
+            }
+          });
+          generationState.value='stale';
         }
         // 上下文已切换时不重载、不提示，避免把旧上下文的结果写进新上下文。
         if (isCurrentSaveContext(saveContext)) {

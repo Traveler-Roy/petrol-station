@@ -1,0 +1,52 @@
+from fastapi.testclient import TestClient
+from petrol_station_app.app import app
+from petrol_station_app.financial_fact_service import FinancialFactService
+from test_financial_fact_service import station
+from test_report_isolation_browser import workbench, ready, edit, switch, save
+
+def test_lost_success_response_retries_same_receipt(workbench):
+    page,site,requests,tmp=workbench
+    switch(page,'销售日报');page.get_by_role('button',name='快报明细',exact=True).click()
+    edit(page,'快报明细','C3','20')
+    bodies=[];client=TestClient(app)
+    def intercept(route):
+        r=route.request;bodies.append(r.post_data)
+        if len(bodies)==1:
+            response=client.post('/api/business-days/2026-09-30/report-save',content=r.post_data_buffer,headers=r.headers)
+            assert response.status_code==200
+            route.abort('failed')
+        else:route.fallback()
+    page.route('**/report-save',intercept)
+    page.locator('.preview-top-actions').get_by_role('button',name='保存修改',exact=True).click()
+    page.wait_for_function("!window.workbench.busy && !window.workbench.hasUnsaved")
+    assert len(bodies)==2 and bodies[0]==bodies[1]
+    result=FinancialFactService().view(site,'2026-09-30')
+    assert result['revision']==2 # fixture revision 1, only one new commit
+    assert result['data']['sales_price_rows'][0]['net_liters']=='20'
+
+def test_signature_and_tank_share_one_request(workbench):
+    page,site,requests,tmp=workbench;switch(page,'油交接班表')
+    def field_edit(field,value):
+        ready(page)
+        target=page.locator('td[data-cell-target]').evaluate_all('(els)=>els.map(e=>({a:e.dataset.address,t:JSON.parse(e.dataset.cellTarget)}))')
+        address=next(x['a'] for x in target if x['t'].get('field')==field)
+        edit(page,'油交接班表',address,value)
+    field_edit('signature.cashier','事务签字');field_edit('tank.0.opening_liters','123')
+    batches=[]
+    def record(route):
+        batches.append(route.request.post_data_json);route.fallback()
+    page.route('**/report-save',record);save(page)
+    assert len(batches)==1
+    assert [op['kind'] for op in batches[0]['operations']]==['supplement','shift']
+    page.reload();ready(page);switch(page,'油交接班表')
+    assert '事务签字' in page.locator('.report-paper').inner_text()
+
+def test_refresh_failure_is_reported_as_saved_and_draft_history_survives(workbench):
+    page,site,requests,tmp=workbench
+    switch(page,'销售日报');page.get_by_role('button',name='快报明细',exact=True).click()
+    edit(page,'快报明细','C3','20')
+    page.route('**/report-preview',lambda route:route.fulfill(status=500,json={'detail':'模拟预览读取失败'}))
+    save(page)
+    assert '修改已保存，但重新读取失败' in page.locator('body').inner_text()
+    assert FinancialFactService().view(site,'2026-09-30')['data']['sales_price_rows'][0]['net_liters']=='20'
+    assert page.locator('.preview-top-actions').get_by_role('button',name='撤销上一步修改',exact=True).is_enabled()

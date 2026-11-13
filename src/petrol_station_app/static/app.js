@@ -51631,14 +51631,26 @@ ${codeFrame}` : message);
         supplementReasonDrafts.set(key, reason.trim());
         return reason.trim();
       }
+      let pendingAtomicSave = null;
       async function persistChanges(options = {}) {
-        var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s, _t;
+        var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s, _t, _u;
         if (!await commitActiveEditor()) throw new Error(cellInputError.value);
         if (!selectedDate.value || !hasUnsaved.value) return;
         const saveViewport = captureViewport(previewRequestId);
         clearOperationError();
         busy.value = true;
         const saveContext = captureSaveContext();
+        const operations = [];
+        const putJson2 = async (url, data) => {
+          var _a2, _b2, _c2, _d2, _e2, _f2, _g2, _h2, _i2;
+          const category = url.split("/").pop();
+          operations.push({ kind: "supplement", category, body: {
+            data,
+            recorded_by: "\u62A5\u8868\u9884\u89C8",
+            reason: ((_b2 = (_a2 = financialEditor.value) == null ? void 0 : _a2.reason) == null ? void 0 : _b2.trim()) || "\u62A5\u8868\u539F\u683C\u4FDD\u5B58",
+            expected_revision: Number((_i2 = (_h2 = (_e2 = (_d2 = (_c2 = payload.value) == null ? void 0 : _c2.supplements) == null ? void 0 : _d2[category]) == null ? void 0 : _e2.revision) != null ? _h2 : (_g2 = (_f2 = payload.value) == null ? void 0 : _f2.supplement_revisions) == null ? void 0 : _g2[category]) != null ? _i2 : 0)
+          } });
+        };
         try {
           saveInFlight = saveInFlight || saveContext;
           const date2 = encodeURIComponent(selectedDate.value);
@@ -51657,12 +51669,12 @@ ${codeFrame}` : message);
                 data.rows = returnOilRows.value.map((row) => ({ oil: row.oil, liters: parseAmount(row.liters) }));
                 if (data.rows.some((row) => row.liters === null)) throw new Error("\u56DE\u7F50\u5347\u6570\u9700\u4E3A\u975E\u8D1F\u6570\u5B57\u3002");
               }
-              await putJson(`/api/business-days/${date2}/supplements/return_oil`, data);
+              await putJson2(`/api/business-days/${date2}/supplements/return_oil`, data);
             }
             if (JSON.stringify(baseline.price) !== JSON.stringify(priceRows.value)) {
               const rows2 = normalizedPriceDetailRows();
               if (!rows2.length) throw new Error("\u8BF7\u81F3\u5C11\u586B\u5199\u4E00\u6761\u5FEB\u62A5\u660E\u7EC6\u3002");
-              await putJson(`/api/business-days/${date2}/supplements/price_detail`, { rows: rows2 });
+              await putJson2(`/api/business-days/${date2}/supplements/price_detail`, { rows: rows2 });
             }
           }
           const changedKeys = new Set(changes.value.map((item) => item.key));
@@ -51670,7 +51682,7 @@ ${codeFrame}` : message);
           const nonOilChanged = [...changedKeys].some((key) => key.startsWith("split.\u975E\u6CB9\u54C1\u9500\u552E.")) || Boolean(options.nonOilAmounts);
           if (reviewChanged) {
             const split = editableValues(["split."]);
-            await putJson(`/api/business-days/${date2}/supplements/payment_review`, {
+            await putJson2(`/api/business-days/${date2}/supplements/payment_review`, {
               fuel_cash: split["split.\u6CB9\u54C1\u9500\u552E.\u73B0\u91D1"],
               fuel_fuyou: split["split.\u6CB9\u54C1\u9500\u552E.\u5BCC\u53CB\u6536\u6B3E"],
               recharge_cash: split["split.\u4F1A\u5458\u5145\u503C.\u73B0\u91D1"],
@@ -51688,19 +51700,19 @@ ${codeFrame}` : message);
                 if (split[channel.splitKey] !== void 0 && split[channel.splitKey] !== "" && Number.isFinite(Number(split[channel.splitKey]))) amounts[channel.key] = Number(split[channel.splitKey]);
               });
             }
-            await putJson(`/api/business-days/${date2}/supplements/non_oil`, { amounts, cash_amount: Object.values(amounts).reduce((sum3, value) => sum3 + value, 0), payment_method: "\u5206\u9879", manual_confirmed: options.confirmNonOil === true || Object.values(amounts).some((value) => value !== 0) });
+            await putJson2(`/api/business-days/${date2}/supplements/non_oil`, { amounts, cash_amount: Object.values(amounts).reduce((sum3, value) => sum3 + value, 0), payment_method: "\u5206\u9879", manual_confirmed: options.confirmNonOil === true || Object.values(amounts).some((value) => value !== 0) });
           }
           if (changes.value.some((item) => item.key === "shift_cash")) {
             const cash = editableValues(["shift_cash"]).shift_cash;
             if (cash === void 0) throw new Error("\u4EA4\u73ED\u8868\u73B0\u91D1\u91D1\u989D\u65E0\u6548\uFF0C\u8BF7\u91CD\u65B0\u8F93\u5165\u3002");
             const existing = ((_f = (_e = (_d = payload.value) == null ? void 0 : _d.supplements) == null ? void 0 : _e.return_oil) == null ? void 0 : _f.data) || {};
-            await putJson(`/api/business-days/${date2}/supplements/return_oil`, __spreadProps(__spreadValues({}, existing), { cash_actual: cash }));
+            await putJson2(`/api/business-days/${date2}/supplements/return_oil`, __spreadProps(__spreadValues({}, existing), { cash_actual: cash }));
           }
           const signatureKeys = [...changedKeys].filter((key) => key.startsWith("signature."));
           if (signatureKeys.length) {
             const data = __spreadValues({}, ((_i = (_h = (_g = payload.value) == null ? void 0 : _g.supplements) == null ? void 0 : _h.report_signatures) == null ? void 0 : _i.data) || {});
             for (const key of signatureKeys) data[key.slice("signature.".length)] = signatureValues.value[key.slice("signature.".length)];
-            await putJson(`/api/business-days/${date2}/supplements/report_signatures`, data);
+            await putJson2(`/api/business-days/${date2}/supplements/report_signatures`, data);
           }
           if (changes.value.some((item) => item.key.startsWith("tank.") || item.key.startsWith("gun."))) {
             const gunBlock = (_k = (_j = payload.value) == null ? void 0 : _j.handover) == null ? void 0 : _k.gun_block;
@@ -51713,15 +51725,7 @@ ${codeFrame}` : message);
                 end_meter: parseAmount((_d2 = row[4]) == null ? void 0 : _d2.value)
               };
             }).filter((row) => row.gun_no != null && (row.start_meter != null || row.end_meter != null || [...changedKeys].some((key) => key.startsWith(`gun.${row.gun_no}.`))));
-            const okBody = await PetrolStationAPI.request(`/api/shifts/${date2}/draft`, {
-              method: "PUT",
-              headers: { "Content-Type": "application/json", "X-Station": encodeURIComponent(saveContext.station) },
-              body: JSON.stringify({ payload: __spreadValues(__spreadValues({}, changes.value.some((item) => item.key.startsWith("gun.")) ? { gun_rows: gunRows } : {}), tankChanged ? { tank_rows: tanksToSave } : {}), expected_revision: shiftRevision.value, reason: shiftMutationReason(saveContext) }),
-              fallback: "\u6CB9\u4EA4\u63A5\u73ED\u8868\u4FDD\u5B58\u5931\u8D25\u3002"
-            });
-            if ((okBody == null ? void 0 : okBody.revision) !== void 0 && isCurrentSaveContext(saveContext)) shiftRevision.value = okBody.revision;
-            if (isCurrentSaveContext(saveContext)) supplementReasonDrafts.delete(`${saveContext.station}|${selectedDate.value}|shift`);
-            if (isCurrentSaveContext(saveContext)) generationState.value = "stale";
+            operations.push({ kind: "shift", body: { payload: __spreadValues(__spreadValues({}, changes.value.some((item) => item.key.startsWith("gun.")) ? { gun_rows: gunRows } : {}), tankChanged ? { tank_rows: tanksToSave } : {}), expected_revision: shiftRevision.value, reason: shiftMutationReason(saveContext) } });
           }
           if (changes.value.some((item) => item.key.startsWith("price."))) {
             const rows2 = (((_n = (_m = (_l = payload.value) == null ? void 0 : _l.sales) == null ? void 0 : _m.price_block) == null ? void 0 : _n.rows) || []).map((row) => {
@@ -51735,27 +51739,75 @@ ${codeFrame}` : message);
               };
             });
             if (rows2.some((row) => !row.oil || Object.values(row).slice(1).some((value) => !Number.isFinite(value)))) throw new Error("\u5FEB\u62A5\u660E\u7EC6\u5B58\u5728\u672A\u5B8C\u6210\u7684\u5B57\u6BB5\u3002");
-            await putJson(`/api/business-days/${date2}/supplements/price_detail`, { rows: rows2 });
+            await putJson2(`/api/business-days/${date2}/supplements/price_detail`, { rows: rows2 });
           }
           if (changes.value.some((item) => item.key.startsWith("classified.")) || hasFormDraft() && ["classifiedImbalanceNote", "classifiedNote", "classifiedRevisionReason"].some((key) => JSON.parse(baselineForms)[key] !== JSON.parse(formSnapshot())[key])) {
-            await putJson(`/api/business-days/${date2}/supplements/classified_sales`, classifiedSaveData(false));
+            await putJson2(`/api/business-days/${date2}/supplements/classified_sales`, classifiedSaveData(false));
           }
           if ((_o = financialEditor.value) == null ? void 0 : _o.dirty) {
-            if (!await financialEditor.value.save({ notify: false })) throw new Error(((_p = financialEditor.value) == null ? void 0 : _p.error) || "\u8D22\u52A1\u4E8B\u5B9E\u5C1A\u672A\u4FDD\u5B58\uFF0C\u65E0\u6CD5\u751F\u6210\u62A5\u8868\u3002");
+            const editor = financialEditor.value;
+            operations.push({ kind: "financial", body: {
+              data: __spreadProps(__spreadValues({}, editor.document), { source: ((_p = editor.document.source) == null ? void 0 : _p.trim()) || "\u62A5\u8868\u624B\u5DE5\u8865\u5F55" }),
+              expected_revision: editor.revision,
+              reason: ((_q = editor.reason) == null ? void 0 : _q.trim()) || "\u62A5\u8868\u539F\u683C\u4FDD\u5B58"
+            } });
+          }
+          if (operations.length) {
+            const content = JSON.stringify({ report_scope: activeReport.value, operations });
+            const identity = saveContext.station + "|" + saveContext.date;
+            if (pendingAtomicSave && pendingAtomicSave.identity === identity && pendingAtomicSave.content !== content)
+              throw new Error("\u4E0A\u6B21\u4FDD\u5B58\u7ED3\u679C\u5C1A\u672A\u786E\u8BA4\uFF0C\u8BF7\u5148\u6062\u590D\u5230\u4E0A\u6B21\u63D0\u4EA4\u5185\u5BB9\u5E76\u91CD\u8BD5\uFF0C\u6216\u91CD\u65B0\u8BFB\u53D6\u6838\u5BF9\u5DF2\u4FDD\u5B58\u6570\u636E\uFF1B\u5F53\u524D\u8349\u7A3F\u4ECD\u4FDD\u7559\u3002");
+            if (!pendingAtomicSave || pendingAtomicSave.identity !== identity)
+              pendingAtomicSave = { identity, content, body: __spreadProps(__spreadValues({}, JSON.parse(content)), { request_id: crypto.randomUUID() }) };
+            let response;
+            const send = () => PetrolStationAPI.request(`/api/business-days/${date2}/report-save`, {
+              method: "POST",
+              stationName: saveContext.station,
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify(pendingAtomicSave.body),
+              timeout: 12e4
+            });
+            try {
+              try {
+                response = await send();
+              } catch (caught) {
+                if (caught.status >= 400 && caught.status < 500) throw caught;
+                response = await send();
+              }
+            } catch (caught) {
+              if (caught.status >= 400 && caught.status < 500) pendingAtomicSave = null;
+              throw caught;
+            }
+            if (!response.saved) throw new Error("\u4FDD\u5B58\u7ED3\u679C\u5C1A\u672A\u786E\u8BA4\uFF0C\u8BF7\u91CD\u8BD5\u3002");
+            pendingAtomicSave = null;
             if (!isCurrentSaveContext(saveContext)) return;
+            response.results.forEach((result2, index) => {
+              var _a2;
+              const op = operations[index];
+              if (op.kind === "shift") shiftRevision.value = result2.revision;
+              if (op.kind === "supplement") {
+                (_a2 = payload.value).supplements || (_a2.supplements = {});
+                payload.value.supplements[op.category] = result2.supplement;
+              }
+              if (op.kind === "financial" && financialEditor.value) {
+                financialEditor.value.revision = result2.revision;
+                financialEditor.value.baseline = JSON.stringify(financialEditor.value.document);
+                financialEditor.value.reason = "";
+              }
+            });
             generationState.value = "stale";
           }
           if (isCurrentSaveContext(saveContext)) {
             await loadPreview(selectedDate.value, { fromSave: true, viewport: saveViewport });
             if (nonOilChanged) {
-              const reviewStillMissing = (((_q = payload.value) == null ? void 0 : _q.supplement_requirements) || []).some((item) => item.key === "payment_review" && item.status === "missing");
+              const reviewStillMissing = (((_r = payload.value) == null ? void 0 : _r.supplement_requirements) || []).some((item) => item.key === "payment_review" && item.status === "missing");
               successNotice.value = reviewStillMissing ? "\u975E\u6CB9\u54C1\u9500\u552E\u6536\u6B3E\u5DF2\u4FDD\u5B58\uFF1B\u4ECD\u5F85\u5904\u7406\u7684\u662F\u6CB9\u54C1\u9500\u552E/\u4F1A\u5458\u5145\u503C\u7684\u73B0\u91D1\xB7\u5BCC\u53CB\u5BF9\u8D26\u3002" : "\u975E\u6CB9\u54C1\u9500\u552E\u6536\u6B3E\u5DF2\u4FDD\u5B58\uFF0C\u5F85\u8865\u5F55\u72B6\u6001\u5DF2\u66F4\u65B0\u3002";
             } else if (reviewChanged) {
               successNotice.value = "\u6CB9\u54C1\u9500\u552E/\u4F1A\u5458\u5145\u503C\u7684\u73B0\u91D1\xB7\u5BCC\u53CB\u53CA\u5145\u503C\u9000\u6B3E\u5DF2\u4FDD\u5B58\uFF0C\u5F85\u8865\u5F55\u72B6\u6001\u5DF2\u66F4\u65B0\u3002";
             } else {
               successNotice.value = "\u4FEE\u6539\u5DF2\u4FDD\u5B58\u3002";
             }
-            await ((_s = (_r = PetrolAppBridge) == null ? void 0 : _r.refreshBusinessDay) == null ? void 0 : _s.call(_r, saveContext.date));
+            await ((_t = (_s = PetrolAppBridge) == null ? void 0 : _s.refreshBusinessDay) == null ? void 0 : _t.call(_s, saveContext.date));
           }
         } catch (caught) {
           if (isCurrentSaveContext(saveContext)) {
@@ -51769,7 +51821,7 @@ ${codeFrame}` : message);
           if (saveInFlight === saveContext) saveInFlight = null;
           if (isCurrentSaveContext(saveContext)) {
             busy.value = false;
-            lastUndoFrame = ((_t = financialEditor.value) == null ? void 0 : _t.baseline) ? captureUndoFrame() : null;
+            lastUndoFrame = ((_u = financialEditor.value) == null ? void 0 : _u.baseline) ? captureUndoFrame() : null;
           }
         }
       }

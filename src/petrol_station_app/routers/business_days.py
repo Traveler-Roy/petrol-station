@@ -380,8 +380,12 @@ def get_report_order_sources(business_date: str) -> dict:
 
 @router.put('/api/business-days/{business_date}/financial-facts')
 def put_financial_facts(business_date: str, request: FinancialFactRequest) -> dict:
-    return _financial_write(lambda: _financial.save(active_station(require_explicit=True), business_date,
-        request.data, request.expected_revision, request.reason, report_scope=request.report_scope))
+    def write():
+        from ..database import atomic_write_scope
+        with atomic_write_scope():
+            return _financial.save(active_station(require_explicit=True), business_date,
+                request.data, request.expected_revision, request.reason, report_scope=request.report_scope)
+    return _financial_write(write)
 
 
 @router.get('/api/settlement-channels')
@@ -405,3 +409,15 @@ def create_refund_event(business_date: str, request: FinancialFactRequest) -> di
 def update_refund_event(business_date: str, event_key: str, request: FinancialFactRequest) -> dict:
     return _financial_write(lambda: _financial.save_refund(active_station(require_explicit=True), business_date,
         request.data, request.expected_revision, request.reason, event_key=event_key))
+
+
+class ReportSaveRequest(BaseModel):
+    request_id: str
+    report_scope: str
+    operations: list[dict]
+
+
+@router.post('/api/business-days/{business_date}/report-save')
+def save_report_endpoint(business_date: str, request: ReportSaveRequest) -> dict:
+    from ..report_save_service import save_report
+    return _financial_write(lambda: save_report(active_station(require_explicit=True), business_date, request.model_dump()))
