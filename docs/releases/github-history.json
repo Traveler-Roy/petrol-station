@@ -2154,5 +2154,20 @@
     "tag": "v3.2.0-beta.11",
     "customer_data_uploaded": false,
     "installer_uploaded": false
+  },
+  "save_status_320beta11_package": {
+    "original_source_commit": "40b2cad7d39a253fb8408ffbefe73dd9eaa6ff60",
+    "cloud_code_commit": "0eb27d1092803dc81dbe0b5c146c5fcd142aa7c3",
+    "tag": "v3.2.0-beta.11",
+    "source_refs_previously_verified": true,
+    "record": "docs/releases/save-status-320beta11-20261114.json",
+    "build_ids": {
+      "x64": "win-x64-20261114-40b2cad"
+    },
+    "installer_sha256": {
+      "x64": "9fe10273015a69ef53cc4c480ca0317f5ec0134e88b4cd11528b388733098a38"
+    },
+    "customer_data_uploaded": false,
+    "installer_uploaded": false
   }
 }
