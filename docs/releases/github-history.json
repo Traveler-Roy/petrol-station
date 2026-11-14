@@ -2147,5 +2147,12 @@
     "tag": "v3.2.0-beta.10",
     "customer_data_uploaded": false,
     "installer_uploaded": false
+  },
+  "save_status_320beta11_source": {
+    "source_commit": "40b2cad7d39a253fb8408ffbefe73dd9eaa6ff60",
+    "cloud_code_commit": "0eb27d1092803dc81dbe0b5c146c5fcd142aa7c3",
+    "tag": "v3.2.0-beta.11",
+    "customer_data_uploaded": false,
+    "installer_uploaded": false
   }
 }
