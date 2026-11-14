@@ -102,7 +102,7 @@ export const PreviewWorkbench = {
           </section>
           <p v-if="factPreviewError" role="alert">计算结果暂未更新：{{ factPreviewError }} <button type="button" @click="scheduleFactPreview">重试计算</button></p>
           <div v-if="activeReportModel?.meta?.price_detail_stale" class="preview-notice" role="alert"><strong>人工快报明细需复核</strong>：订单、分类、密度或历史依据变化；已保留人工值，请核对后重新保存。</div>
-          <div v-if="error && activeReportModel" class="preview-notice" role="alert">⚠ {{ error }}</div>
+          <div v-if="error && activeReportModel" class="preview-notice" role="alert">⚠ {{ error }} <button v-if="hasPendingSave" type="button" :disabled="busy || loading" @click="recoverPendingSave">核对上次保存并重新读取</button></div>
           <div v-if="loading && !refreshing" class="report-preview-loading"><strong>正在生成所见即所得预览…</strong><span>数据不会离开本机</span></div>
           <div v-else-if="error && !activeReportModel" class="preview-error"><strong>暂时无法显示预览</strong><span>{{ error }}</span><button type="button" @click="loadPreview()">重新读取</button></div>
           <div v-else-if="!activeReportModel" class="preview-error"><strong>请选择已有订单的业务日</strong><span>导入订单后即可预览。</span></div>
@@ -1818,7 +1818,39 @@ export const PreviewWorkbench = {
       supplementReasonDrafts.set(key, reason.trim());
       return reason.trim();
     }
-    let pendingAtomicSave = null;
+    const pendingAtomicSaves = new Map();
+    const pendingSaveSequence = ref(0);
+    const hasPendingSave = computed(() => {
+      pendingSaveSequence.value;
+      return pendingAtomicSaves.has(currentStationName()+'|'+selectedDate.value);
+    });
+    function forgetPendingSave(identity, pending) {
+      if (pendingAtomicSaves.get(identity) === pending) {
+        pendingAtomicSaves.delete(identity); pendingSaveSequence.value++;
+      }
+    }
+    async function resolvePendingSave(station, day) {
+      const identity = station+'|'+day, pending = pendingAtomicSaves.get(identity);
+      if (!pending) return;
+      try {
+        const result = await PetrolStationAPI.request(`/api/business-days/${encodeURIComponent(day)}/report-save`, {
+          method:'POST', stationName:station, headers:{'Content-Type':'application/json'},
+          body:JSON.stringify(pending.body), timeout:120000,
+        });
+        if (!result.saved) throw new Error('上次保存结果仍待确认，请稍后重试；草稿保留。');
+        forgetPendingSave(identity, pending);
+      } catch (caught) {
+        // A rejected atomic transaction has no partial changes. A lost success
+        // always returns the receipt before revision/protection checks.
+        if (caught.status >= 400 && caught.status < 500) forgetPendingSave(identity, pending);
+        else throw caught;
+      }
+    }
+    async function recoverPendingSave() {
+      if (busy.value || loading.value || !(await commitActiveEditor())) return;
+      if (!window.confirm('将重试并核对原来的保存请求，然后读取服务器数据。之后尚未保存的修改将放弃，是否继续？')) return;
+      await loadPreview(selectedDate.value, {discardDraft:true});
+    }
     async function persistChanges(options = {}) {
       if (!(await commitActiveEditor())) throw new Error(cellInputError.value);
       if (!selectedDate.value || (!hasUnsaved.value && !options.supplements?.length && !options.nonOilAmounts)) return;
@@ -1937,10 +1969,13 @@ export const PreviewWorkbench = {
         if (operations.length) {
           const content=JSON.stringify({report_scope:activeReport.value,operations});
           const identity=saveContext.station+'|'+saveContext.date;
-          if(pendingAtomicSave && pendingAtomicSave.identity===identity && pendingAtomicSave.content!==content)
+          let pendingAtomicSave = pendingAtomicSaves.get(identity);
+          if(pendingAtomicSave && pendingAtomicSave.content!==content)
             throw new Error('上次保存结果尚未确认，请先恢复到上次提交内容并重试，或重新读取核对已保存数据；当前草稿仍保留。');
-          if(!pendingAtomicSave || pendingAtomicSave.identity!==identity)
-            pendingAtomicSave={identity,content,body:{...JSON.parse(content),request_id:crypto.randomUUID()}};
+          if(!pendingAtomicSave) {
+            pendingAtomicSave={identity,content,body:{...JSON.parse(content),request_id:PetrolStationAPI.newSaveRequestId()}};
+            pendingAtomicSaves.set(identity,pendingAtomicSave);pendingSaveSequence.value++;
+          }
           let response;
           const send=()=>PetrolStationAPI.request(`/api/business-days/${date}/report-save`,{
             method:'POST',stationName:saveContext.station,headers:{'Content-Type':'application/json'},
@@ -1954,11 +1989,11 @@ export const PreviewWorkbench = {
               response=await send();
             }
           } catch(caught) {
-            if(caught.status>=400 && caught.status<500)pendingAtomicSave=null;
+            if(caught.status>=400 && caught.status<500)forgetPendingSave(identity,pendingAtomicSave);
             throw caught;
           }
           if(!response.saved)throw new Error('保存结果尚未确认，请重试。');
-          pendingAtomicSave=null;
+          forgetPendingSave(identity,pendingAtomicSave);
           if(!isCurrentSaveContext(saveContext))return;
           response.results.forEach((result,index)=>{
             const op=operations[index];
@@ -2933,6 +2968,8 @@ export const PreviewWorkbench = {
       if (!selectedDate.value) { model.value = null; return; }
       loading.value = true;
       try {
+        if (!options.fromSave) await resolvePendingSave(nextStation, nextDate);
+        if (requestId !== previewRequestId) return;
         const nextPayload = await PetrolStationAPI.request(
           `/api/business-days/${encodeURIComponent(selectedDate.value)}/report-preview`,
           { fallback: "无法读取该业务日的预览数据。" },
@@ -3140,7 +3177,7 @@ export const PreviewWorkbench = {
       event.returnValue = "";
     });
     return {
-      jumpToTankActions, confirmTankClosing, readPreviousTankClosing, canUndo, canRedo, redoLastChange, historyKeydown,
+      hasPendingSave, recoverPendingSave, jumpToTankActions, confirmTankClosing, readPreviousTankClosing, canUndo, canRedo, redoLastChange, historyKeydown,
       locateSheetInput, reportSheet, changeSheetTankRow, sheetLegacyKey, applySheetLegacy, revealFactGroup, factPreviewBusy, factPreviewStructurePending, factPreviewError, refreshSheetStructure, scheduleFactPreview, settleFactPreview, locateMissing, confirmReportReview, financialEditor, financialEditorKey, undoLastChange, financialFactsSaved, financialFactsLoaded, readOnly, mutationPermissions, reportStateLabel, reportWarnings, reportNotes, classifiedImbalanceNote, classifiedNote, classifiedRevisionReason, saveClassifiedDraft, cancelNonOilEditor, confirmNoNonOil, hasNonOilDraft, hasUnsaved, canSaveChanges, todayMode, activeBlock, activeReport, activeReportModel, activeSection, addClassifiedRow, addPriceDetailRow, adoptPriceReference, blocks, businessDays, busy, formalActionPending, canGenerateFormal, cellInputError, changes,
       classifiedCaliber, classifiedSelectedRow, clearClassifiedCaliber, confirmPaymentReview, display, downloadPreview, error, formalBlockedText, generateFormal, goTo, handoverPerson, jumpToClassified, jumpToSplit, loadPreview, loading, refreshing, missingCount, payload,
       missingRequirements, inlineRequirements, model, nonOilAmounts, nonOilChannels, nonOilFormOpen, nonOilRequirement, nonOilTotal, notice, openNonOilEditor, openTodayPriceDetail, orderTrafficForOil, priceDetailChecks, priceDetailRecordedBy, priceDetailReason, priceDetailRequirement, priceRowTons, priceRows, removePriceDetailRow, returnOilRows, saveChanges, saveNonOilFromSummary, saveTodayPriceDetail, saveHandoverRequirement, savePriceDetail,

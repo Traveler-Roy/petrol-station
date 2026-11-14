@@ -382,8 +382,12 @@ class ShiftWorkflowService:
                 if inherited!=defaults:tank_rows=inherited
             if tank_rows is not None and payload.get('fixed_tank_report') is True:
                 from .fixed_tank_report import merge_report_tanks
-                tank_rows = merge_report_tanks(tank_rows, (current_value or {}).get('tank_rows'))
-            if tank_rows is not None:
+                # Validate only the five submitted slots. Historical rows outside
+                # the report remain untouched, including old noncanonical values.
+                fixed_rows = self._normalized_tanks(merge_report_tanks(tank_rows, []))
+                for row in fixed_rows:
+                    repository.upsert_handover_tank(session_id, row)
+            elif tank_rows is not None:
                 repository.replace_tanks(session_id, self._normalized_tanks(tank_rows))
             self._audit_write(connection, station_name, business_date, current_value, reason, 'draft_saved')
             OperationLogRepository(connection).add(
@@ -426,8 +430,8 @@ class ShiftWorkflowService:
                     nullable_number(row.get("returned_liters")),
                     row.get("note") or "",
                 )
-            for row in payload.get("tank_rows", []):
-                repository.upsert_handover_tank(session_id, self._tank_values(row))
+            for row in self._normalized_tanks(payload.get("tank_rows", [])):
+                repository.upsert_handover_tank(session_id, row)
             self._audit_write(connection, station_name, business_date, current_value, reason, 'handover_submitted')
             OperationLogRepository(connection).add(
                 "shift_handover_submitted", f"{business_date} 交班已提交", "info", self.now()

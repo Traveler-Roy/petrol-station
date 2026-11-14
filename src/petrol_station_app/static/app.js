@@ -18892,19 +18892,30 @@ ${codeFrame}` : message);
           init.signal = signal;
           return init;
         }
+        let saveSequence = 0;
+        function newSaveRequestId() {
+          var _a, _b;
+          if (typeof ((_a = root.crypto) == null ? void 0 : _a.randomUUID) === "function") return root.crypto.randomUUID();
+          if (typeof ((_b = root.crypto) == null ? void 0 : _b.getRandomValues) === "function") {
+            const bytes = new Uint8Array(16);
+            root.crypto.getRandomValues(bytes);
+            return "save-" + Array.from(bytes, (value) => value.toString(16).padStart(2, "0")).join("");
+          }
+          return "save-" + Date.now().toString(36) + "-" + (++saveSequence).toString(36) + "-" + Math.random().toString(36).slice(2) + "-" + Math.random().toString(36).slice(2);
+        }
         const uncertainSaves = /* @__PURE__ */ new Map();
         function receiptSave(url, method) {
-          return ["POST", "PUT"].includes(method) && (url === "/api/financial-maintenance/save" || /^\/api\/business-days\/[^/]+\/(daily-prices|daily-returns|financial-facts|refund-events(?:\/[^/]+)?|supplements\/[^/]+)$/.test(url) || /^\/api\/shifts\/[^/]+\/(draft|handover|takeover|return)$/.test(url) || /^\/api\/(settlement-channels|refund-evidence)\/[^/]+$/.test(url));
+          return ["POST", "PUT"].includes(method) && (url === "/api/financial-maintenance/save" || /^\/api\/business-days\/[^/]+\/(daily-prices|daily-returns|financial-facts|refund-events(?:\/[^/]+)?|supplements\/[^/]+)$/.test(url) || /^\/api\/shifts\/[^/]+\/(draft|handover|takeover|return|confirm-tank-closing)$/.test(url) || /^\/api\/(settlement-channels|refund-evidence)\/[^/]+$/.test(url));
         }
         async function request(url, options) {
-          var _a, _b, _c;
+          var _a;
           const opts = options || {}, method = String(opts.method || "GET").toUpperCase();
           if (!receiptSave(url, method)) return requestOnce(url, opts);
           const headers = stationHeaders(opts.headers, opts.stationName);
           const identity = JSON.stringify([headers.get("X-Station"), method, url, opts.body]);
           let key = uncertainSaves.get(identity);
           if (!key) {
-            key = ((_b = (_a = root.crypto) == null ? void 0 : _a.randomUUID) == null ? void 0 : _b.call(_a)) || "save-" + Date.now() + "-" + Math.random().toString(36).slice(2);
+            key = newSaveRequestId();
             uncertainSaves.set(identity, key);
           }
           headers.set("X-Save-Request", key);
@@ -18914,7 +18925,7 @@ ${codeFrame}` : message);
             try {
               result2 = await send();
             } catch (error) {
-              if (error.status >= 400 && error.status < 500 || ((_c = opts.signal) == null ? void 0 : _c.aborted)) throw error;
+              if (error.status >= 400 && error.status < 500 || ((_a = opts.signal) == null ? void 0 : _a.aborted)) throw error;
               result2 = await send();
             }
             uncertainSaves.delete(identity);
@@ -19002,6 +19013,7 @@ ${codeFrame}` : message);
         }
         return {
           ApiError,
+          newSaveRequestId,
           request,
           download,
           stationHeaders,
@@ -49604,7 +49616,7 @@ ${codeFrame}` : message);
           </section>
           <p v-if="factPreviewError" role="alert">\u8BA1\u7B97\u7ED3\u679C\u6682\u672A\u66F4\u65B0\uFF1A{{ factPreviewError }} <button type="button" @click="scheduleFactPreview">\u91CD\u8BD5\u8BA1\u7B97</button></p>
           <div v-if="activeReportModel?.meta?.price_detail_stale" class="preview-notice" role="alert"><strong>\u4EBA\u5DE5\u5FEB\u62A5\u660E\u7EC6\u9700\u590D\u6838</strong>\uFF1A\u8BA2\u5355\u3001\u5206\u7C7B\u3001\u5BC6\u5EA6\u6216\u5386\u53F2\u4F9D\u636E\u53D8\u5316\uFF1B\u5DF2\u4FDD\u7559\u4EBA\u5DE5\u503C\uFF0C\u8BF7\u6838\u5BF9\u540E\u91CD\u65B0\u4FDD\u5B58\u3002</div>
-          <div v-if="error && activeReportModel" class="preview-notice" role="alert">\u26A0 {{ error }}</div>
+          <div v-if="error && activeReportModel" class="preview-notice" role="alert">\u26A0 {{ error }} <button v-if="hasPendingSave" type="button" :disabled="busy || loading" @click="recoverPendingSave">\u6838\u5BF9\u4E0A\u6B21\u4FDD\u5B58\u5E76\u91CD\u65B0\u8BFB\u53D6</button></div>
           <div v-if="loading && !refreshing" class="report-preview-loading"><strong>\u6B63\u5728\u751F\u6210\u6240\u89C1\u5373\u6240\u5F97\u9884\u89C8\u2026</strong><span>\u6570\u636E\u4E0D\u4F1A\u79BB\u5F00\u672C\u673A</span></div>
           <div v-else-if="error && !activeReportModel" class="preview-error"><strong>\u6682\u65F6\u65E0\u6CD5\u663E\u793A\u9884\u89C8</strong><span>{{ error }}</span><button type="button" @click="loadPreview()">\u91CD\u65B0\u8BFB\u53D6</button></div>
           <div v-else-if="!activeReportModel" class="preview-error"><strong>\u8BF7\u9009\u62E9\u5DF2\u6709\u8BA2\u5355\u7684\u4E1A\u52A1\u65E5</strong><span>\u5BFC\u5165\u8BA2\u5355\u540E\u5373\u53EF\u9884\u89C8\u3002</span></div>
@@ -51706,7 +51718,41 @@ ${codeFrame}` : message);
         supplementReasonDrafts.set(key, reason.trim());
         return reason.trim();
       }
-      let pendingAtomicSave = null;
+      const pendingAtomicSaves = /* @__PURE__ */ new Map();
+      const pendingSaveSequence = ref(0);
+      const hasPendingSave = computed2(() => {
+        pendingSaveSequence.value;
+        return pendingAtomicSaves.has(currentStationName() + "|" + selectedDate.value);
+      });
+      function forgetPendingSave(identity, pending) {
+        if (pendingAtomicSaves.get(identity) === pending) {
+          pendingAtomicSaves.delete(identity);
+          pendingSaveSequence.value++;
+        }
+      }
+      async function resolvePendingSave(station, day) {
+        const identity = station + "|" + day, pending = pendingAtomicSaves.get(identity);
+        if (!pending) return;
+        try {
+          const result2 = await PetrolStationAPI.request(`/api/business-days/${encodeURIComponent(day)}/report-save`, {
+            method: "POST",
+            stationName: station,
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(pending.body),
+            timeout: 12e4
+          });
+          if (!result2.saved) throw new Error("\u4E0A\u6B21\u4FDD\u5B58\u7ED3\u679C\u4ECD\u5F85\u786E\u8BA4\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5\uFF1B\u8349\u7A3F\u4FDD\u7559\u3002");
+          forgetPendingSave(identity, pending);
+        } catch (caught) {
+          if (caught.status >= 400 && caught.status < 500) forgetPendingSave(identity, pending);
+          else throw caught;
+        }
+      }
+      async function recoverPendingSave() {
+        if (busy.value || loading.value || !await commitActiveEditor()) return;
+        if (!window.confirm("\u5C06\u91CD\u8BD5\u5E76\u6838\u5BF9\u539F\u6765\u7684\u4FDD\u5B58\u8BF7\u6C42\uFF0C\u7136\u540E\u8BFB\u53D6\u670D\u52A1\u5668\u6570\u636E\u3002\u4E4B\u540E\u5C1A\u672A\u4FDD\u5B58\u7684\u4FEE\u6539\u5C06\u653E\u5F03\uFF0C\u662F\u5426\u7EE7\u7EED\uFF1F")) return;
+        await loadPreview(selectedDate.value, { discardDraft: true });
+      }
       async function persistChanges(options = {}) {
         var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x, _y;
         if (!await commitActiveEditor()) throw new Error(cellInputError.value);
@@ -51840,10 +51886,14 @@ ${codeFrame}` : message);
           if (operations.length) {
             const content = JSON.stringify({ report_scope: activeReport.value, operations });
             const identity = saveContext.station + "|" + saveContext.date;
-            if (pendingAtomicSave && pendingAtomicSave.identity === identity && pendingAtomicSave.content !== content)
+            let pendingAtomicSave = pendingAtomicSaves.get(identity);
+            if (pendingAtomicSave && pendingAtomicSave.content !== content)
               throw new Error("\u4E0A\u6B21\u4FDD\u5B58\u7ED3\u679C\u5C1A\u672A\u786E\u8BA4\uFF0C\u8BF7\u5148\u6062\u590D\u5230\u4E0A\u6B21\u63D0\u4EA4\u5185\u5BB9\u5E76\u91CD\u8BD5\uFF0C\u6216\u91CD\u65B0\u8BFB\u53D6\u6838\u5BF9\u5DF2\u4FDD\u5B58\u6570\u636E\uFF1B\u5F53\u524D\u8349\u7A3F\u4ECD\u4FDD\u7559\u3002");
-            if (!pendingAtomicSave || pendingAtomicSave.identity !== identity)
-              pendingAtomicSave = { identity, content, body: __spreadProps(__spreadValues({}, JSON.parse(content)), { request_id: crypto.randomUUID() }) };
+            if (!pendingAtomicSave) {
+              pendingAtomicSave = { identity, content, body: __spreadProps(__spreadValues({}, JSON.parse(content)), { request_id: PetrolStationAPI.newSaveRequestId() }) };
+              pendingAtomicSaves.set(identity, pendingAtomicSave);
+              pendingSaveSequence.value++;
+            }
             let response;
             const send = () => PetrolStationAPI.request(`/api/business-days/${date2}/report-save`, {
               method: "POST",
@@ -51860,11 +51910,11 @@ ${codeFrame}` : message);
                 response = await send();
               }
             } catch (caught) {
-              if (caught.status >= 400 && caught.status < 500) pendingAtomicSave = null;
+              if (caught.status >= 400 && caught.status < 500) forgetPendingSave(identity, pendingAtomicSave);
               throw caught;
             }
             if (!response.saved) throw new Error("\u4FDD\u5B58\u7ED3\u679C\u5C1A\u672A\u786E\u8BA4\uFF0C\u8BF7\u91CD\u8BD5\u3002");
-            pendingAtomicSave = null;
+            forgetPendingSave(identity, pendingAtomicSave);
             if (!isCurrentSaveContext(saveContext)) return;
             response.results.forEach((result2, index) => {
               var _a2;
@@ -52906,6 +52956,8 @@ ${codeFrame}` : message);
         }
         loading.value = true;
         try {
+          if (!options.fromSave) await resolvePendingSave(nextStation, nextDate);
+          if (requestId !== previewRequestId) return;
           const nextPayload = await PetrolStationAPI.request(
             `/api/business-days/${encodeURIComponent(selectedDate.value)}/report-preview`,
             { fallback: "\u65E0\u6CD5\u8BFB\u53D6\u8BE5\u4E1A\u52A1\u65E5\u7684\u9884\u89C8\u6570\u636E\u3002" }
@@ -53121,6 +53173,8 @@ ${codeFrame}` : message);
         event.returnValue = "";
       });
       return {
+        hasPendingSave,
+        recoverPendingSave,
         jumpToTankActions,
         confirmTankClosing,
         readPreviousTankClosing,

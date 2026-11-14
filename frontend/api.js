@@ -141,11 +141,22 @@ export const PetrolStationAPI = (function attachPetrolStationAPI(root) {
     return init;
   }
 
+  let saveSequence = 0;
+  function newSaveRequestId() {
+    if (typeof root.crypto?.randomUUID === 'function') return root.crypto.randomUUID();
+    if (typeof root.crypto?.getRandomValues === 'function') {
+      const bytes = new Uint8Array(16); root.crypto.getRandomValues(bytes);
+      return 'save-' + Array.from(bytes, value => value.toString(16).padStart(2, '0')).join('');
+    }
+    return 'save-' + Date.now().toString(36) + '-' + (++saveSequence).toString(36) + '-' +
+      Math.random().toString(36).slice(2) + '-' + Math.random().toString(36).slice(2);
+  }
+
   const uncertainSaves = new Map();
   function receiptSave(url,method) {
     return ['POST','PUT'].includes(method) && (url==='/api/financial-maintenance/save' ||
       /^\/api\/business-days\/[^/]+\/(daily-prices|daily-returns|financial-facts|refund-events(?:\/[^/]+)?|supplements\/[^/]+)$/.test(url) ||
-      /^\/api\/shifts\/[^/]+\/(draft|handover|takeover|return)$/.test(url) ||
+      /^\/api\/shifts\/[^/]+\/(draft|handover|takeover|return|confirm-tank-closing)$/.test(url) ||
       /^\/api\/(settlement-channels|refund-evidence)\/[^/]+$/.test(url));
   }
   async function request(url,options) {
@@ -154,7 +165,7 @@ export const PetrolStationAPI = (function attachPetrolStationAPI(root) {
     const headers=stationHeaders(opts.headers,opts.stationName);
     const identity=JSON.stringify([headers.get('X-Station'),method,url,opts.body]);
     let key=uncertainSaves.get(identity);
-    if(!key){key=root.crypto?.randomUUID?.() || ('save-'+Date.now()+'-'+Math.random().toString(36).slice(2));uncertainSaves.set(identity,key);}
+    if(!key){key=newSaveRequestId();uncertainSaves.set(identity,key);}
     headers.set('X-Save-Request',key);
     const send=()=>requestOnce(url,{...opts,headers});
     try {
@@ -257,6 +268,7 @@ export const PetrolStationAPI = (function attachPetrolStationAPI(root) {
 
   return {
     ApiError,
+    newSaveRequestId,
     request,
     download,
     stationHeaders,
