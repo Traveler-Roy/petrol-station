@@ -1,0 +1,38 @@
+{
+  "version": "3.2.0-beta.10",
+  "status": "source stage; not packaged",
+  "source_commit": "9ce3b4fd53b481e8da21912bb4d26751278f0c94",
+  "tag": "v3.2.0-beta.10",
+  "source_workspace": "/home/roy/petrol-station-clean",
+  "changed_files": [
+    "frontend/api.js",
+    "frontend/report-preview.js",
+    "src/petrol_station_app/shift_workflow_service.py",
+    "src/petrol_station_app/static/app.js",
+    "src/petrol_station_app/static/index.html",
+    "src/petrol_station_app/version.json",
+    "installer/PetrolStationApp.iss",
+    "tests/test_save_recovery_browser.py",
+    "tests/test_legacy_tank_save_compatibility.py",
+    "docs/verification/2026-11-14-save-recovery-fixes.md"
+  ],
+  "bundle": "/home/roy/petrol-station-clean/runtime/save-recovery-320beta10-20261114/save-recovery-320beta10.bundle",
+  "bundle_sha256": "5377bb76dcbbbbd3c018b81b4de07b95e648fd96fd4c436213500f9eec8afeb3",
+  "restore_verified": true,
+  "previous_package": "3.2.0-beta.8",
+  "real_installation_modified": false,
+  "rollback_exercised": false,
+  "database_schema_version": 18,
+  "financial_rule_version": "pump-settlement-v4-linked-pumps",
+  "schema_migration_added": false,
+  "compatibility": "Schema18 unchanged. Legacy rows retained in place; request receipts unchanged. Previous source beta.9, previous package beta.8. Downgrade not exercised.",
+  "usable_baseline": "待定",
+  "verification": "docs/verification/2026-11-14-save-recovery-fixes.md",
+  "pending": [
+    "Win11 package/runtime checks",
+    "Customer acceptance",
+    "Old-version compatibility/rollback exercise"
+  ],
+  "cloud_code_commit": "3c19095418b51afea385dcb618298dda4995cd8d",
+  "cloud_push_verified": false
+}
