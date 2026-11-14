@@ -1,0 +1,38 @@
+{
+  "version": "3.2.0-beta.12",
+  "status": "source stage; not packaged",
+  "source_commit": "01e5057b8d2bb681761dd65ae75ac66c62ed60cb",
+  "tag": "v3.2.0-beta.12",
+  "source_workspace": "/home/roy/petrol-station-clean",
+  "changed_files": [
+    "frontend/report-preview.js",
+    "frontend/report-sheet.js",
+    "src/petrol_station_app/static/styles.css",
+    "src/petrol_station_app/static/app.js",
+    "src/petrol_station_app/static/index.html",
+    "src/petrol_station_app/version.json",
+    "installer/PetrolStationApp.iss",
+    "tests/test_confirmed_tank_opening_browser.py",
+    "tests/test_save_recovery_browser.py",
+    "docs/verification/2026-11-14-tank-confirmation-guidance.md"
+  ],
+  "bundle": "/home/roy/petrol-station-clean/runtime/tank-guidance-320beta12-20261114/tank-guidance-320beta12.bundle",
+  "bundle_sha256": "b3d8324be409b6b54b6f2b652e5aed5be4986615b2bde769668263445c1736e9",
+  "restore_verified": true,
+  "previous_package": "3.2.0-beta.11",
+  "real_installation_modified": false,
+  "rollback_exercised": false,
+  "database_schema_version": 18,
+  "financial_rule_version": "pump-settlement-v4-linked-pumps",
+  "schema_migration_added": false,
+  "compatibility": "Schema18 unchanged. Legacy rows retained in place; request receipts unchanged. Previous source beta.11, previous package beta.11. Downgrade not exercised.",
+  "usable_baseline": "待定",
+  "verification": "docs/verification/2026-11-14-tank-confirmation-guidance.md",
+  "pending": [
+    "Win11 package/runtime checks",
+    "Customer acceptance",
+    "Old-version compatibility/rollback exercise"
+  ],
+  "cloud_code_commit": "9b034fcd3cbce5e6c73cf3b00521d67e590324ed",
+  "cloud_push_verified": false
+}
