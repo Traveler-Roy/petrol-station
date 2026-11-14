@@ -2133,5 +2133,12 @@
     },
     "customer_data_uploaded": false,
     "installer_uploaded": false
+  },
+  "tank_actions_320beta9_source": {
+    "source_commit": "93cb3ff6fec5306cc6d48b1f534f829d0e3e93fc",
+    "cloud_code_commit": "4cef87f7ceff8c65c34ec659050f4de6cb44a527",
+    "tag": "v3.2.0-beta.9",
+    "customer_data_uploaded": false,
+    "installer_uploaded": false
   }
 }

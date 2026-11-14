@@ -1,0 +1,37 @@
+{
+  "version": "3.2.0-beta.9",
+  "status": "source stage; not packaged",
+  "source_commit": "93cb3ff6fec5306cc6d48b1f534f829d0e3e93fc",
+  "tag": "v3.2.0-beta.9",
+  "source_workspace": "/home/roy/petrol-station-clean",
+  "changed_files": [
+    "frontend/report-preview.js",
+    "frontend/report-sheet.js",
+    "src/petrol_station_app/static/styles.css",
+    "src/petrol_station_app/static/app.js",
+    "src/petrol_station_app/static/index.html",
+    "src/petrol_station_app/version.json",
+    "installer/PetrolStationApp.iss",
+    "tests/test_confirmed_tank_opening_browser.py",
+    "docs/verification/2026-11-14-tank-actions-ui.md"
+  ],
+  "bundle": "/home/roy/petrol-station-clean/runtime/tank-actions-320beta9-20261114/tank-actions-320beta9.bundle",
+  "bundle_sha256": "8358615ce1315e7716963b56a5f3e1710d6128e82a357e74680a50a3915bebca",
+  "restore_verified": true,
+  "previous_package": "3.2.0-beta.8",
+  "real_installation_modified": false,
+  "rollback_exercised": false,
+  "database_schema_version": 18,
+  "financial_rule_version": "pump-settlement-v4-linked-pumps",
+  "schema_migration_added": false,
+  "compatibility": "UI-only change. Schema18 unchanged from beta.8. Downgrade not exercised.",
+  "usable_baseline": "待定",
+  "verification": "docs/verification/2026-11-14-tank-actions-ui.md",
+  "pending": [
+    "Win11 package/runtime checks",
+    "Customer acceptance",
+    "Old-version compatibility/rollback exercise"
+  ],
+  "cloud_code_commit": "4cef87f7ceff8c65c34ec659050f4de6cb44a527",
+  "cloud_push_verified": false
+}
