@@ -2111,5 +2111,12 @@
     },
     "customer_data_uploaded": false,
     "installer_uploaded": false
+  },
+  "confirmed_tanks_320beta8_source": {
+    "source_commit": "007d30582a997786311b454c1a42691a3aaed6c7",
+    "cloud_code_commit": "dcbe79e9b6f369e3653843f0c11b60bf42e74f4b",
+    "tag": "v3.2.0-beta.8",
+    "customer_data_uploaded": false,
+    "installer_uploaded": false
   }
 }
