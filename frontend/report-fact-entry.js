@@ -1,3 +1,4 @@
+import { PetrolStationAPI } from './api.js';
 // The report editor and historical import form share FinancialFactEditor's
 // document, save/CAS, permissions, audit reasons and navigation guard.
 import { applyDetailedMerge } from './report-order-merge.js';
@@ -93,11 +94,11 @@ export const reportFactMethods = {
       if(row.report_row_id&&['pumps','price_tiers'].includes(group))for(const key of ['pumps','price_tiers'])next[key]=next[key].filter(item=>item.report_row_id!==row.report_row_id);
       else next[group].splice(action.index,1);
     } else if(group==='sales_price_rows'){
-      const id='sales-'+crypto.randomUUID();const oil=next[group][action.index]?.oil||'92#';
+      const id='sales-'+PetrolStationAPI.newSaveRequestId();const oil=next[group][action.index]?.oil||'92#';
       next[group].splice((action.index??next[group].length-1)+1,0,{oil,report_tier_id:id,unit_price:'',net_liters:''});
       added={group,report_row_id:id};
     } else if(group==='price_tiers'){
-      const id='row-'+crypto.randomUUID();added={group,report_row_id:id};const oil=next.price_tiers[action.index]?.oil||'92#';
+      const id='row-'+PetrolStationAPI.newSaveRequestId();added={group,report_row_id:id};const oil=next.price_tiers[action.index]?.oil||'92#';
       if(action.quantityOnly){
         next.price_tiers.splice((action.index??next.price_tiers.length-1)+1,0,{oil,report_tier_id:id,unit_price:'',net_liters:''});
       }else{
@@ -105,7 +106,7 @@ export const reportFactMethods = {
         next.price_tiers.splice((action.index??next.price_tiers.length-1)+1,0,{oil,report_row_id:id,unit_price:'',net_liters:''});
       }
     } else if(group==='_refunds'){
-      const id='refund-'+crypto.randomUUID();added={group,report_row_id:id,field:'amount'};
+      const id='refund-'+PetrolStationAPI.newSaveRequestId();added={group,report_row_id:id,field:'amount'};
       next[group].push({report_row_id:id,event_key:'',revision:0,original_order_no:'',refunded_at:'',channel_id:'',amount:'',source:'',source_event_id:'',manually_confirmed:false});
     } else if(group==='discount_evidence')next[group].push({source:'',evidence_key:'',group_key:'',scope:'detail',kind:'',amount:''});
     else if(group==='pumps')next[group].push({oil:'92#',gross_liters:'',returned_liters:''});

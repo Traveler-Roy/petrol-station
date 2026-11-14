@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="zh-CN">
   <head>
+    <meta name="renderer" content="webkit">
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>加油站表单智能整理系统</title>
@@ -9,7 +10,17 @@
     <link rel="stylesheet" href="/styles.css?v=d0d18352010e" />
   </head>
   <body>
+    <div id="browser-support-warning" role="alert" style="display:none;padding:24px;font-size:20px;line-height:1.6;background:#fff3cd;color:#664d03">
+      当前浏览器内核不支持报表编辑，请将360浏览器切换为极速模式；若仍有此提示，请升级浏览器或使用新版Edge后重新打开。此页面尚未提交修改。
+    </div>
+    <script>
+      // ES5 syntax deliberately: show a useful message even in IE mode.
+      if (!window.Proxy || !window.Promise || !window.fetch || !window.Headers ||
+          !window.BigInt || !Object.fromEntries || !Array.prototype.flatMap || !window.EventSource) {
+        document.getElementById('browser-support-warning').style.display = 'block';
+      }
+    </script>
     <div id="app"></div>
-    <script src="/app.js?v=de2066189c5f"></script>
+    <script src="/app.js?v=6b1bc5f01370"></script>
   </body>
 </html>

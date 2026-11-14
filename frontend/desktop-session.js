@@ -1,3 +1,4 @@
+import { PetrolStationAPI } from './api.js';
 // A live connection survives background-tab timer throttling. Closing a page
 // releases it; refresh and back/forward navigation reconnect within the grace.
 export function startDesktopSession() {
@@ -5,7 +6,7 @@ export function startDesktopSession() {
   let clientId;
   const connect = () => {
     if (!connection) {
-      clientId = crypto.randomUUID();
+      clientId = PetrolStationAPI.newSaveRequestId();
       connection = new EventSource("/api/desktop/session?client_id=" + clientId);
     }
   };

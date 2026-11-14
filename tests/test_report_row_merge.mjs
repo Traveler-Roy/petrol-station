@@ -10,3 +10,14 @@ test('linked handover pumps preserve returns and gross total',()=>{const origina
 test('unknown channels remain unassigned, zero price valid, missing volume rejected',()=>{const original=doc();delete original.price_tiers[0].report_channels;const plan=prepareMerge(original,'price_tiers',[0,1]);assert.equal(plan.channels.cash,'');assert.throws(()=>applyMerge(original,plan,'0',plan.channels),/合计/);assert.equal(applyMerge(original,plan,'0',{cash:'30',member:'0',bank:'0',third_party:'0'}).price_tiers[0].unit_price,'0');original.price_tiers[0].net_liters=null;assert.throws(()=>prepareMerge(original,'price_tiers',[0,1]),/补齐/);});
 test('confirmed returns stay at original price and are not discarded',()=>{const original=doc();original.return_oil_totals={'92#':'2'};original.price_tiers[0].report_returned_liters='2';original.price_tiers[1].report_returned_liters='0';const plan=prepareMerge(original,'price_tiers',[0,1]);assert.throws(()=>applyMerge(original,plan,'7.75',plan.channels),/原单价/);assert.equal(applyMerge(original,plan,'7.74',plan.channels).price_tiers[0].report_returned_liters,'2');});
 test('a target price already on an unselected row requires selecting that row',()=>{const original=doc();original.sales_price_rows.push({oil:'92#',unit_price:'7.76',net_liters:'1',report_tier_id:'e'});const plan=prepareMerge(original,'sales_price_rows',[0,1]);assert.throws(()=>applyMerge(original,plan,'7.76',{},[]),/一并勾选/);});
+
+test('merge works when browser has no randomUUID',()=>{
+ const previous=Object.getOwnPropertyDescriptor(globalThis,'crypto');
+ try {
+  Object.defineProperty(globalThis,'crypto',{value:undefined,configurable:true});
+  const original=doc(),plan=prepareMerge(original,'sales_price_rows',[0,1]);
+  const a=applyMerge(original,plan,'7.74',{},[]),b=applyMerge(original,plan,'7.74',{},[]);
+  assert.equal(a.sales_price_rows[0].net_liters,'0.3');
+  assert.notEqual(a.sales_price_rows[0].report_tier_id,b.sales_price_rows[0].report_tier_id);
+ } finally { if(previous)Object.defineProperty(globalThis,'crypto',previous);else delete globalThis.crypto; }
+});

@@ -40,6 +40,7 @@ def test_unknown_save_result_is_resolved_before_new_save(workbench):
     def failure(route):route.fulfill(status=503,json={'detail':'合成临时服务失败'})
     page.route('**/report-save',failure)
     click_save(page)
+    assert page.evaluate('window.workbench.reportStateLabel')=='保存结果待确认'
     page.unroute('**/report-save',failure)
     page.get_by_role('button',name='核对上次保存并重新读取',exact=True).click();ready(page)
     change(page,666);click_save(page)
@@ -97,3 +98,32 @@ def test_confirmation_response_loss_retries_same_receipt_then_allows_save(workbe
     assert service.shift_queries.for_business_day('2026-09-30',site,'shift')['revision']==2
     change(page,555);save(page)
     assert service.shift_queries.for_business_day('2026-09-30',site,'shift')['revision']==3
+
+
+def test_rejected_save_is_not_saved_and_preserves_draft(workbench):
+    page,site,requests,tmp=workbench
+    switch(page,'油交接班表');change(page,555)
+    page.evaluate('window.rejectReportSave=true')
+    click_save(page)
+    assert page.evaluate('window.workbench.reportStateLabel')=='本次修改未保存'
+    assert page.evaluate('window.workbench.hasUnsaved')
+    assert not page.evaluate('window.workbench.hasPendingSave')
+
+
+def test_previous_closing_read_failure_is_not_save_failure(workbench):
+    page,site,requests,tmp=workbench
+    switch(page,'油交接班表')
+    page.route('**/previous-closing',lambda route:route.abort('failed'))
+    page.get_by_role('button',name='读取前日交班',exact=True).click();ready(page)
+    assert page.evaluate('window.workbench.reportStateLabel')=='前日交班读取失败'
+
+
+def test_browser_exception_before_request_keeps_unsaved_status(workbench):
+    page,site,requests,tmp=workbench
+    switch(page,'油交接班表');change(page,555)
+    page.evaluate('Object.defineProperty(window.crypto,"randomUUID",{value:()=>{throw new TypeError("模拟浏览器执行异常")},configurable:true})')
+    click_save(page)
+    assert page.evaluate('window.workbench.reportStateLabel')=='本次修改未保存'
+    assert '浏览器执行或通信异常' in page.evaluate('window.workbench.error')
+    assert page.evaluate('window.workbench.hasUnsaved')
+    assert not page.evaluate('window.workbench.hasPendingSave')

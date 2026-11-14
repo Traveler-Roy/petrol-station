@@ -28,6 +28,277 @@
   };
   var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
 
+  // frontend/app-context.js
+  var PetrolAppBridge;
+  var init_app_context = __esm({
+    "frontend/app-context.js"() {
+      PetrolAppBridge = {};
+    }
+  });
+
+  // frontend/api.js
+  var PetrolStationAPI;
+  var init_api = __esm({
+    "frontend/api.js"() {
+      init_app_context();
+      PetrolStationAPI = (function attachPetrolStationAPI(root) {
+        "use strict";
+        var DOC = root.document || null;
+        function ApiError(message, init) {
+          Error.call(this, message);
+          this.name = "ApiError";
+          this.message = String(message || "");
+          var options = init || {};
+          this.status = options.status || 0;
+          this.statusText = options.statusText || "";
+          this.detail = options.detail !== void 0 ? options.detail : null;
+          this.url = options.url || "";
+          if (Error.captureStackTrace) Error.captureStackTrace(this, ApiError);
+        }
+        ApiError.prototype = Object.create(Error.prototype);
+        ApiError.prototype.constructor = ApiError;
+        function makeTimeoutError(url, timeoutMs) {
+          var error = new Error(`\u8BF7\u6C42\u8D85\u65F6\uFF08${timeoutMs}ms\uFF09\uFF0C\u5982\u5DF2\u63D0\u4EA4\u5199\u5165\uFF0C\u7ED3\u679C\u5F85\u786E\u8BA4\uFF0C\u8BF7\u5237\u65B0\u67E5\u8BE2\u540E\u518D\u64CD\u4F5C\uFF1A${url}`);
+          error.name = "TimeoutError";
+          error.url = url;
+          error.timeout = timeoutMs;
+          return error;
+        }
+        function isAbortError(error) {
+          return Boolean(error) && error.name === "AbortError";
+        }
+        function isTimeoutError(error) {
+          return Boolean(error) && error.name === "TimeoutError";
+        }
+        function currentStationName2() {
+          var bridge = PetrolAppBridge || {};
+          var getName = bridge.getStationName;
+          if (typeof getName !== "function") return "";
+          try {
+            return getName() || "";
+          } catch (e) {
+            return "";
+          }
+        }
+        function stationHeaders(extra, stationNameOverride) {
+          var headers = new root.Headers(extra || {});
+          var station = stationNameOverride === void 0 ? currentStationName2() : stationNameOverride;
+          if (station && !headers.has("X-Station")) {
+            headers.set("X-Station", encodeURIComponent(station));
+          }
+          return headers;
+        }
+        function buildLink(callerSignal, timeoutMs) {
+          var hasAbortController = typeof root.AbortController === "function";
+          if (!timeoutMs || !hasAbortController) {
+            return { signal: callerSignal, cancel() {
+            }, isTimedOut: () => false };
+          }
+          var controller = new root.AbortController();
+          var cause = null;
+          var timer = null;
+          var onCallerAbort = null;
+          function abortAs(nextCause) {
+            if (cause) return;
+            cause = nextCause;
+            if (timer) {
+              root.clearTimeout(timer);
+              timer = null;
+            }
+            controller.abort();
+          }
+          if (callerSignal) {
+            if (callerSignal.aborted) {
+              abortAs("caller");
+            } else {
+              onCallerAbort = () => abortAs("caller");
+              callerSignal.addEventListener("abort", onCallerAbort);
+            }
+          }
+          timer = root.setTimeout(() => abortAs("timeout"), timeoutMs);
+          return {
+            signal: controller.signal,
+            cancel() {
+              if (timer) {
+                root.clearTimeout(timer);
+                timer = null;
+              }
+              if (callerSignal && onCallerAbort) callerSignal.removeEventListener("abort", onCallerAbort);
+            },
+            isTimedOut: () => cause === "timeout"
+          };
+        }
+        function messageFromDetail(detail, fallback) {
+          if (detail && typeof detail === "object") {
+            if (typeof detail.message === "string" && detail.message) return detail.message;
+            try {
+              return JSON.stringify(detail);
+            } catch (e) {
+              return fallback;
+            }
+          }
+          if (typeof detail === "string" && detail) return detail;
+          return fallback;
+        }
+        async function errorFromResponse(url, response, fallback) {
+          var detail = null;
+          try {
+            var body = await response.json();
+            if (body && typeof body === "object" && "detail" in body) detail = body.detail;
+          } catch (error) {
+            if (isAbortError(error) || isTimeoutError(error)) throw error;
+          }
+          return new ApiError(messageFromDetail(detail, fallback), {
+            status: response.status,
+            statusText: response.statusText || "",
+            detail,
+            url
+          });
+        }
+        function fetchInit(opts, headers, signal) {
+          var init = Object.assign({}, opts);
+          delete init.timeout;
+          delete init.fallback;
+          delete init.filename;
+          delete init.stationName;
+          delete init.shouldDownload;
+          init.headers = headers;
+          init.signal = signal;
+          return init;
+        }
+        let saveSequence = 0;
+        function newSaveRequestId() {
+          var _a, _b;
+          if (typeof ((_a = root.crypto) == null ? void 0 : _a.randomUUID) === "function") return root.crypto.randomUUID();
+          if (typeof ((_b = root.crypto) == null ? void 0 : _b.getRandomValues) === "function") {
+            const bytes = new Uint8Array(16);
+            root.crypto.getRandomValues(bytes);
+            return "save-" + Array.from(bytes, (value) => value.toString(16).padStart(2, "0")).join("");
+          }
+          return "save-" + Date.now().toString(36) + "-" + (++saveSequence).toString(36) + "-" + Math.random().toString(36).slice(2) + "-" + Math.random().toString(36).slice(2);
+        }
+        const uncertainSaves = /* @__PURE__ */ new Map();
+        function receiptSave(url, method) {
+          return ["POST", "PUT"].includes(method) && (url === "/api/financial-maintenance/save" || /^\/api\/business-days\/[^/]+\/(daily-prices|daily-returns|financial-facts|refund-events(?:\/[^/]+)?|supplements\/[^/]+)$/.test(url) || /^\/api\/shifts\/[^/]+\/(draft|handover|takeover|return|confirm-tank-closing)$/.test(url) || /^\/api\/(settlement-channels|refund-evidence)\/[^/]+$/.test(url));
+        }
+        async function request(url, options) {
+          var _a;
+          const opts = options || {}, method = String(opts.method || "GET").toUpperCase();
+          if (!receiptSave(url, method)) return requestOnce(url, opts);
+          const headers = stationHeaders(opts.headers, opts.stationName);
+          const identity = JSON.stringify([headers.get("X-Station"), method, url, opts.body]);
+          let key = uncertainSaves.get(identity);
+          if (!key) {
+            key = newSaveRequestId();
+            uncertainSaves.set(identity, key);
+          }
+          headers.set("X-Save-Request", key);
+          const send = () => requestOnce(url, __spreadProps(__spreadValues({}, opts), { headers }));
+          try {
+            let result2;
+            try {
+              result2 = await send();
+            } catch (error) {
+              if (error.status >= 400 && error.status < 500 || ((_a = opts.signal) == null ? void 0 : _a.aborted)) throw error;
+              result2 = await send();
+            }
+            uncertainSaves.delete(identity);
+            return result2;
+          } catch (error) {
+            if (error.status >= 400 && error.status < 500) uncertainSaves.delete(identity);
+            throw error;
+          }
+        }
+        async function requestOnce(url, options) {
+          var opts = options || {};
+          var timeoutMs = opts.timeout === void 0 ? /\/api\/(?:.*\/(?:import|validate|commit|preview|generate)|settings\/rebuild-order-business-days|system\/create-full-backup|reports\/(?:file|download))/.test(url) ? 3e5 : 3e4 : Number(opts.timeout) || 0;
+          var link2 = buildLink(opts.signal, timeoutMs);
+          try {
+            var response = await root.fetch(url, fetchInit(opts, stationHeaders(opts.headers, opts.stationName), link2.signal));
+            if (!response.ok) {
+              var fallback = typeof opts.fallback === "string" && opts.fallback ? opts.fallback : `${response.status} ${response.statusText}`.trim();
+              throw await errorFromResponse(url, response, fallback);
+            }
+            if (response.status === 204) return null;
+            var contentType = "";
+            try {
+              contentType = response.headers && typeof response.headers.get === "function" ? response.headers.get("content-type") || "" : "";
+            } catch (e) {
+              contentType = "";
+            }
+            var text = await response.text();
+            if (text.trim() === "") return null;
+            if (contentType.indexOf("json") !== -1) return JSON.parse(text);
+            return text;
+          } catch (error) {
+            if (isAbortError(error) && link2.isTimedOut()) throw makeTimeoutError(url, timeoutMs);
+            throw error;
+          } finally {
+            link2.cancel();
+          }
+        }
+        function filenameFromDisposition(headers) {
+          if (!headers || typeof headers.get !== "function") return "";
+          var disposition = headers.get("content-disposition") || "";
+          if (!disposition) return "";
+          var star2 = disposition.match(/filename\*\s*=\s*(?:UTF-8|utf-8)''([^;]+)/);
+          if (star2) {
+            try {
+              return decodeURIComponent(star2[1].trim().replace(/["']/g, ""));
+            } catch (e) {
+              return star2[1].trim().replace(/["']/g, "");
+            }
+          }
+          var plain = disposition.match(/filename\s*=\s*"?([^";]+)"?/);
+          return plain ? plain[1].trim() : "";
+        }
+        async function download(url, options) {
+          var opts = options || {};
+          var timeoutMs = opts.timeout === void 0 ? 3e5 : Number(opts.timeout) || 0;
+          var link2 = buildLink(opts.signal, timeoutMs);
+          try {
+            var response = await root.fetch(url, fetchInit(opts, stationHeaders(opts.headers, opts.stationName), link2.signal));
+            if (!response.ok) {
+              var fallback = typeof opts.fallback === "string" && opts.fallback ? opts.fallback : `\u4E0B\u8F7D\u5931\u8D25\uFF08${response.status}\uFF09`;
+              throw await errorFromResponse(url, response, fallback);
+            }
+            var blob = await response.blob();
+            var filename = opts.filename || filenameFromDisposition(response.headers) || "";
+            if (typeof opts.shouldDownload === "function" && !opts.shouldDownload()) {
+              return { blob, filename, cancelled: true };
+            }
+            var objectUrl = root.URL.createObjectURL(blob);
+            var linkNode = DOC.createElement("a");
+            linkNode.href = objectUrl;
+            linkNode.download = filename;
+            linkNode.rel = "noopener";
+            linkNode.hidden = true;
+            DOC.body.append(linkNode);
+            linkNode.click();
+            linkNode.remove();
+            root.setTimeout(() => root.URL.revokeObjectURL(objectUrl), 0);
+            return { blob, filename, objectUrl };
+          } catch (error) {
+            if (isAbortError(error) && link2.isTimedOut()) throw makeTimeoutError(url, timeoutMs);
+            throw error;
+          } finally {
+            link2.cancel();
+          }
+        }
+        return {
+          ApiError,
+          newSaveRequestId,
+          request,
+          download,
+          stationHeaders,
+          currentStationName: currentStationName2,
+          isAbortError,
+          isTimeoutError
+        };
+      })(typeof window !== "undefined" ? window : globalThis);
+    }
+  });
+
   // node_modules/@vue/shared/dist/shared.esm-bundler.js
   // @__NO_SIDE_EFFECTS__
   function makeMap(str) {
@@ -18754,277 +19025,6 @@ ${codeFrame}` : message);
     }
   });
 
-  // frontend/app-context.js
-  var PetrolAppBridge;
-  var init_app_context = __esm({
-    "frontend/app-context.js"() {
-      PetrolAppBridge = {};
-    }
-  });
-
-  // frontend/api.js
-  var PetrolStationAPI;
-  var init_api = __esm({
-    "frontend/api.js"() {
-      init_app_context();
-      PetrolStationAPI = (function attachPetrolStationAPI(root) {
-        "use strict";
-        var DOC = root.document || null;
-        function ApiError(message, init) {
-          Error.call(this, message);
-          this.name = "ApiError";
-          this.message = String(message || "");
-          var options = init || {};
-          this.status = options.status || 0;
-          this.statusText = options.statusText || "";
-          this.detail = options.detail !== void 0 ? options.detail : null;
-          this.url = options.url || "";
-          if (Error.captureStackTrace) Error.captureStackTrace(this, ApiError);
-        }
-        ApiError.prototype = Object.create(Error.prototype);
-        ApiError.prototype.constructor = ApiError;
-        function makeTimeoutError(url, timeoutMs) {
-          var error = new Error(`\u8BF7\u6C42\u8D85\u65F6\uFF08${timeoutMs}ms\uFF09\uFF0C\u5982\u5DF2\u63D0\u4EA4\u5199\u5165\uFF0C\u7ED3\u679C\u5F85\u786E\u8BA4\uFF0C\u8BF7\u5237\u65B0\u67E5\u8BE2\u540E\u518D\u64CD\u4F5C\uFF1A${url}`);
-          error.name = "TimeoutError";
-          error.url = url;
-          error.timeout = timeoutMs;
-          return error;
-        }
-        function isAbortError(error) {
-          return Boolean(error) && error.name === "AbortError";
-        }
-        function isTimeoutError(error) {
-          return Boolean(error) && error.name === "TimeoutError";
-        }
-        function currentStationName2() {
-          var bridge = PetrolAppBridge || {};
-          var getName = bridge.getStationName;
-          if (typeof getName !== "function") return "";
-          try {
-            return getName() || "";
-          } catch (e) {
-            return "";
-          }
-        }
-        function stationHeaders(extra, stationNameOverride) {
-          var headers = new root.Headers(extra || {});
-          var station = stationNameOverride === void 0 ? currentStationName2() : stationNameOverride;
-          if (station && !headers.has("X-Station")) {
-            headers.set("X-Station", encodeURIComponent(station));
-          }
-          return headers;
-        }
-        function buildLink(callerSignal, timeoutMs) {
-          var hasAbortController = typeof root.AbortController === "function";
-          if (!timeoutMs || !hasAbortController) {
-            return { signal: callerSignal, cancel() {
-            }, isTimedOut: () => false };
-          }
-          var controller = new root.AbortController();
-          var cause = null;
-          var timer = null;
-          var onCallerAbort = null;
-          function abortAs(nextCause) {
-            if (cause) return;
-            cause = nextCause;
-            if (timer) {
-              root.clearTimeout(timer);
-              timer = null;
-            }
-            controller.abort();
-          }
-          if (callerSignal) {
-            if (callerSignal.aborted) {
-              abortAs("caller");
-            } else {
-              onCallerAbort = () => abortAs("caller");
-              callerSignal.addEventListener("abort", onCallerAbort);
-            }
-          }
-          timer = root.setTimeout(() => abortAs("timeout"), timeoutMs);
-          return {
-            signal: controller.signal,
-            cancel() {
-              if (timer) {
-                root.clearTimeout(timer);
-                timer = null;
-              }
-              if (callerSignal && onCallerAbort) callerSignal.removeEventListener("abort", onCallerAbort);
-            },
-            isTimedOut: () => cause === "timeout"
-          };
-        }
-        function messageFromDetail(detail, fallback) {
-          if (detail && typeof detail === "object") {
-            if (typeof detail.message === "string" && detail.message) return detail.message;
-            try {
-              return JSON.stringify(detail);
-            } catch (e) {
-              return fallback;
-            }
-          }
-          if (typeof detail === "string" && detail) return detail;
-          return fallback;
-        }
-        async function errorFromResponse(url, response, fallback) {
-          var detail = null;
-          try {
-            var body = await response.json();
-            if (body && typeof body === "object" && "detail" in body) detail = body.detail;
-          } catch (error) {
-            if (isAbortError(error) || isTimeoutError(error)) throw error;
-          }
-          return new ApiError(messageFromDetail(detail, fallback), {
-            status: response.status,
-            statusText: response.statusText || "",
-            detail,
-            url
-          });
-        }
-        function fetchInit(opts, headers, signal) {
-          var init = Object.assign({}, opts);
-          delete init.timeout;
-          delete init.fallback;
-          delete init.filename;
-          delete init.stationName;
-          delete init.shouldDownload;
-          init.headers = headers;
-          init.signal = signal;
-          return init;
-        }
-        let saveSequence = 0;
-        function newSaveRequestId() {
-          var _a, _b;
-          if (typeof ((_a = root.crypto) == null ? void 0 : _a.randomUUID) === "function") return root.crypto.randomUUID();
-          if (typeof ((_b = root.crypto) == null ? void 0 : _b.getRandomValues) === "function") {
-            const bytes = new Uint8Array(16);
-            root.crypto.getRandomValues(bytes);
-            return "save-" + Array.from(bytes, (value) => value.toString(16).padStart(2, "0")).join("");
-          }
-          return "save-" + Date.now().toString(36) + "-" + (++saveSequence).toString(36) + "-" + Math.random().toString(36).slice(2) + "-" + Math.random().toString(36).slice(2);
-        }
-        const uncertainSaves = /* @__PURE__ */ new Map();
-        function receiptSave(url, method) {
-          return ["POST", "PUT"].includes(method) && (url === "/api/financial-maintenance/save" || /^\/api\/business-days\/[^/]+\/(daily-prices|daily-returns|financial-facts|refund-events(?:\/[^/]+)?|supplements\/[^/]+)$/.test(url) || /^\/api\/shifts\/[^/]+\/(draft|handover|takeover|return|confirm-tank-closing)$/.test(url) || /^\/api\/(settlement-channels|refund-evidence)\/[^/]+$/.test(url));
-        }
-        async function request(url, options) {
-          var _a;
-          const opts = options || {}, method = String(opts.method || "GET").toUpperCase();
-          if (!receiptSave(url, method)) return requestOnce(url, opts);
-          const headers = stationHeaders(opts.headers, opts.stationName);
-          const identity = JSON.stringify([headers.get("X-Station"), method, url, opts.body]);
-          let key = uncertainSaves.get(identity);
-          if (!key) {
-            key = newSaveRequestId();
-            uncertainSaves.set(identity, key);
-          }
-          headers.set("X-Save-Request", key);
-          const send = () => requestOnce(url, __spreadProps(__spreadValues({}, opts), { headers }));
-          try {
-            let result2;
-            try {
-              result2 = await send();
-            } catch (error) {
-              if (error.status >= 400 && error.status < 500 || ((_a = opts.signal) == null ? void 0 : _a.aborted)) throw error;
-              result2 = await send();
-            }
-            uncertainSaves.delete(identity);
-            return result2;
-          } catch (error) {
-            if (error.status >= 400 && error.status < 500) uncertainSaves.delete(identity);
-            throw error;
-          }
-        }
-        async function requestOnce(url, options) {
-          var opts = options || {};
-          var timeoutMs = opts.timeout === void 0 ? /\/api\/(?:.*\/(?:import|validate|commit|preview|generate)|settings\/rebuild-order-business-days|system\/create-full-backup|reports\/(?:file|download))/.test(url) ? 3e5 : 3e4 : Number(opts.timeout) || 0;
-          var link2 = buildLink(opts.signal, timeoutMs);
-          try {
-            var response = await root.fetch(url, fetchInit(opts, stationHeaders(opts.headers, opts.stationName), link2.signal));
-            if (!response.ok) {
-              var fallback = typeof opts.fallback === "string" && opts.fallback ? opts.fallback : `${response.status} ${response.statusText}`.trim();
-              throw await errorFromResponse(url, response, fallback);
-            }
-            if (response.status === 204) return null;
-            var contentType = "";
-            try {
-              contentType = response.headers && typeof response.headers.get === "function" ? response.headers.get("content-type") || "" : "";
-            } catch (e) {
-              contentType = "";
-            }
-            var text = await response.text();
-            if (text.trim() === "") return null;
-            if (contentType.indexOf("json") !== -1) return JSON.parse(text);
-            return text;
-          } catch (error) {
-            if (isAbortError(error) && link2.isTimedOut()) throw makeTimeoutError(url, timeoutMs);
-            throw error;
-          } finally {
-            link2.cancel();
-          }
-        }
-        function filenameFromDisposition(headers) {
-          if (!headers || typeof headers.get !== "function") return "";
-          var disposition = headers.get("content-disposition") || "";
-          if (!disposition) return "";
-          var star2 = disposition.match(/filename\*\s*=\s*(?:UTF-8|utf-8)''([^;]+)/);
-          if (star2) {
-            try {
-              return decodeURIComponent(star2[1].trim().replace(/["']/g, ""));
-            } catch (e) {
-              return star2[1].trim().replace(/["']/g, "");
-            }
-          }
-          var plain = disposition.match(/filename\s*=\s*"?([^";]+)"?/);
-          return plain ? plain[1].trim() : "";
-        }
-        async function download(url, options) {
-          var opts = options || {};
-          var timeoutMs = opts.timeout === void 0 ? 3e5 : Number(opts.timeout) || 0;
-          var link2 = buildLink(opts.signal, timeoutMs);
-          try {
-            var response = await root.fetch(url, fetchInit(opts, stationHeaders(opts.headers, opts.stationName), link2.signal));
-            if (!response.ok) {
-              var fallback = typeof opts.fallback === "string" && opts.fallback ? opts.fallback : `\u4E0B\u8F7D\u5931\u8D25\uFF08${response.status}\uFF09`;
-              throw await errorFromResponse(url, response, fallback);
-            }
-            var blob = await response.blob();
-            var filename = opts.filename || filenameFromDisposition(response.headers) || "";
-            if (typeof opts.shouldDownload === "function" && !opts.shouldDownload()) {
-              return { blob, filename, cancelled: true };
-            }
-            var objectUrl = root.URL.createObjectURL(blob);
-            var linkNode = DOC.createElement("a");
-            linkNode.href = objectUrl;
-            linkNode.download = filename;
-            linkNode.rel = "noopener";
-            linkNode.hidden = true;
-            DOC.body.append(linkNode);
-            linkNode.click();
-            linkNode.remove();
-            root.setTimeout(() => root.URL.revokeObjectURL(objectUrl), 0);
-            return { blob, filename, objectUrl };
-          } catch (error) {
-            if (isAbortError(error) && link2.isTimedOut()) throw makeTimeoutError(url, timeoutMs);
-            throw error;
-          } finally {
-            link2.cancel();
-          }
-        }
-        return {
-          ApiError,
-          newSaveRequestId,
-          request,
-          download,
-          stationHeaders,
-          currentStationName: currentStationName2,
-          isAbortError,
-          isTimeoutError
-        };
-      })(typeof window !== "undefined" ? window : globalThis);
-    }
-  });
-
   // frontend/decision-dialog.js
   function requestDecision(options) {
     let resolve2;
@@ -19425,7 +19425,7 @@ ${codeFrame}` : message);
     price = String(price).trim();
     if (!valid(price)) throw Error("\u8BF7\u8F93\u5165\u6709\u6548\u7684\u5408\u5E76\u540E\u5355\u4EF7\u3002");
     if (mergeRows(document2, plan.group).some((r, i) => !plan.indices.includes(i) && r.oil === plan.oil && decimalDifference(r.unit_price, price) === "0")) throw Error("\u5F53\u524D\u8868\u5DF2\u6709\u8BE5\u6CB9\u54C1\u3001\u8BE5\u5355\u4EF7\u7684\u884C\uFF0C\u8BF7\u4E00\u5E76\u52FE\u9009\u540E\u5408\u5E76\u3002");
-    const next = clone(document2), row = { oil: plan.oil, unit_price: price, net_liters: plan.net, report_tier_id: "merge-" + crypto.randomUUID() };
+    const next = clone(document2), row = { oil: plan.oil, unit_price: price, net_liters: plan.net, report_tier_id: "merge-" + PetrolStationAPI.newSaveRequestId() };
     row.report_merge_sources = plan.rows.flatMap((r) => r.report_merge_sources || [{ id: r.report_tier_id || r.report_row_id || "", unit_price: r.unit_price, net_liters: r.net_liters }]);
     if (row.report_merge_sources.length > 1e3) throw Error("\u5408\u5E76\u6765\u6E90\u8D85\u8FC71000\u884C\uFF0C\u8BF7\u5206\u5F00\u5904\u7406\u3002");
     if (plan.group === "price_tiers") {
@@ -19461,6 +19461,7 @@ ${codeFrame}` : message);
   var mergeChannels, clone, valid, sum;
   var init_report_row_merge = __esm({
     "frontend/report-row-merge.js"() {
+      init_api();
       init_report_number();
       init_report_fact_scope();
       mergeChannels = [["cash", "\u73B0\u91D1"], ["member", "IC\u5361"], ["bank", "\u94F6\u884C\u5361"], ["third_party", "\u7B2C\u4E09\u65B9"]];
@@ -19546,7 +19547,7 @@ ${codeFrame}` : message);
       oil: plan.oil,
       unit_price: String(price).trim(),
       net_liters: chosen.net,
-      report_tier_id: "merge-" + crypto.randomUUID(),
+      report_tier_id: "merge-" + PetrolStationAPI.newSaveRequestId(),
       report_order_allocations: collapse(chosen.selected.map((e) => ({ id: e.id, liters: e.adopted }))),
       report_order_binding: plan.orderEvidence.binding,
       report_merge_adjustment: { taken: chosen.taken, adopted: chosen.net, note: String(details.note || "").slice(0, 500) }
@@ -19589,6 +19590,7 @@ ${codeFrame}` : message);
   var copy, valid2, equal, minus, sum2, positive;
   var init_report_order_merge = __esm({
     "frontend/report-order-merge.js"() {
+      init_api();
       init_report_number();
       init_report_row_merge();
       copy = (x) => JSON.parse(JSON.stringify(x));
@@ -19646,6 +19648,7 @@ ${codeFrame}` : message);
   var reportFactMethods, reportEntryFields, reportFactTemplate;
   var init_report_fact_entry = __esm({
     "frontend/report-fact-entry.js"() {
+      init_api();
       init_report_order_merge();
       init_report_net_alignment();
       init_report_fact_scope();
@@ -19785,12 +19788,12 @@ ${codeFrame}` : message);
             if (row.report_row_id && ["pumps", "price_tiers"].includes(group)) for (const key of ["pumps", "price_tiers"]) next[key] = next[key].filter((item) => item.report_row_id !== row.report_row_id);
             else next[group].splice(action.index, 1);
           } else if (group === "sales_price_rows") {
-            const id = "sales-" + crypto.randomUUID();
+            const id = "sales-" + PetrolStationAPI.newSaveRequestId();
             const oil = ((_a = next[group][action.index]) == null ? void 0 : _a.oil) || "92#";
             next[group].splice(((_b = action.index) != null ? _b : next[group].length - 1) + 1, 0, { oil, report_tier_id: id, unit_price: "", net_liters: "" });
             added = { group, report_row_id: id };
           } else if (group === "price_tiers") {
-            const id = "row-" + crypto.randomUUID();
+            const id = "row-" + PetrolStationAPI.newSaveRequestId();
             added = { group, report_row_id: id };
             const oil = ((_c = next.price_tiers[action.index]) == null ? void 0 : _c.oil) || "92#";
             if (action.quantityOnly) {
@@ -19800,7 +19803,7 @@ ${codeFrame}` : message);
               next.price_tiers.splice(((_e = action.index) != null ? _e : next.price_tiers.length - 1) + 1, 0, { oil, report_row_id: id, unit_price: "", net_liters: "" });
             }
           } else if (group === "_refunds") {
-            const id = "refund-" + crypto.randomUUID();
+            const id = "refund-" + PetrolStationAPI.newSaveRequestId();
             added = { group, report_row_id: id, field: "amount" };
             next[group].push({ report_row_id: id, event_key: "", revision: 0, original_order_no: "", refunded_at: "", channel_id: "", amount: "", source: "", source_event_id: "", manually_confirmed: false });
           } else if (group === "discount_evidence") next[group].push({ source: "", evidence_key: "", group_key: "", scope: "detail", kind: "", amount: "" });
@@ -26603,12 +26606,13 @@ ${codeFrame}` : message);
   });
 
   // frontend/desktop-session.js
+  init_api();
   function startDesktopSession() {
     let connection;
     let clientId;
     const connect = () => {
       if (!connection) {
-        clientId = crypto.randomUUID();
+        clientId = PetrolStationAPI.newSaveRequestId();
         connection = new EventSource("/api/desktop/session?client_id=" + clientId);
       }
     };
@@ -48856,8 +48860,8 @@ ${codeFrame}` : message);
           const nodes = [...this.$refs.dialog.querySelectorAll("button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled)")].filter((e) => e.getClientRects().length);
           if (event.shiftKey && document.activeElement === nodes[0]) {
             event.preventDefault();
-            (_a = nodes.at(-1)) == null ? void 0 : _a.focus();
-          } else if (!event.shiftKey && document.activeElement === nodes.at(-1)) {
+            (_a = nodes[nodes.length - 1]) == null ? void 0 : _a.focus();
+          } else if (!event.shiftKey && document.activeElement === nodes[nodes.length - 1]) {
             event.preventDefault();
             (_b = nodes[0]) == null ? void 0 : _b.focus();
           }
@@ -49616,7 +49620,7 @@ ${codeFrame}` : message);
           </section>
           <p v-if="factPreviewError" role="alert">\u8BA1\u7B97\u7ED3\u679C\u6682\u672A\u66F4\u65B0\uFF1A{{ factPreviewError }} <button type="button" @click="scheduleFactPreview">\u91CD\u8BD5\u8BA1\u7B97</button></p>
           <div v-if="activeReportModel?.meta?.price_detail_stale" class="preview-notice" role="alert"><strong>\u4EBA\u5DE5\u5FEB\u62A5\u660E\u7EC6\u9700\u590D\u6838</strong>\uFF1A\u8BA2\u5355\u3001\u5206\u7C7B\u3001\u5BC6\u5EA6\u6216\u5386\u53F2\u4F9D\u636E\u53D8\u5316\uFF1B\u5DF2\u4FDD\u7559\u4EBA\u5DE5\u503C\uFF0C\u8BF7\u6838\u5BF9\u540E\u91CD\u65B0\u4FDD\u5B58\u3002</div>
-          <div v-if="error && activeReportModel" class="preview-notice" role="alert">\u26A0 {{ error }} <button v-if="hasPendingSave" type="button" :disabled="busy || loading" @click="recoverPendingSave">\u6838\u5BF9\u4E0A\u6B21\u4FDD\u5B58\u5E76\u91CD\u65B0\u8BFB\u53D6</button></div>
+          <div v-if="error && activeReportModel" class="preview-notice" role="alert">\u26A0 {{ error }} <button v-if="errorStage === 'reload'" type="button" :disabled="busy || loading" @click="retrySavedRefresh">\u91CD\u8BD5\u5237\u65B0</button> <button v-if="hasPendingSave" type="button" :disabled="busy || loading" @click="recoverPendingSave">\u6838\u5BF9\u4E0A\u6B21\u4FDD\u5B58\u5E76\u91CD\u65B0\u8BFB\u53D6</button></div>
           <div v-if="loading && !refreshing" class="report-preview-loading"><strong>\u6B63\u5728\u751F\u6210\u6240\u89C1\u5373\u6240\u5F97\u9884\u89C8\u2026</strong><span>\u6570\u636E\u4E0D\u4F1A\u79BB\u5F00\u672C\u673A</span></div>
           <div v-else-if="error && !activeReportModel" class="preview-error"><strong>\u6682\u65F6\u65E0\u6CD5\u663E\u793A\u9884\u89C8</strong><span>{{ error }}</span><button type="button" @click="loadPreview()">\u91CD\u65B0\u8BFB\u53D6</button></div>
           <div v-else-if="!activeReportModel" class="preview-error"><strong>\u8BF7\u9009\u62E9\u5DF2\u6709\u8BA2\u5355\u7684\u4E1A\u52A1\u65E5</strong><span>\u5BFC\u5165\u8BA2\u5355\u540E\u5373\u53EF\u9884\u89C8\u3002</span></div>
@@ -49979,13 +49983,14 @@ ${codeFrame}` : message);
         var _a;
         return Boolean(selectedDate.value && hasUnsaved.value && !readOnly.value && !loading.value && !busy.value && !formalActionPending.value && !((_a = financialEditor.value) == null ? void 0 : _a.actionBusy));
       });
-      const reportStateLabel = computed2(() => error.value ? { load: "\u6570\u636E\u8BFB\u53D6\u5931\u8D25", save: "\u4FDD\u5B58\u5931\u8D25", reload: "\u4FEE\u6539\u5DF2\u4FDD\u5B58\uFF0C\u4F46\u91CD\u65B0\u8BFB\u53D6\u5931\u8D25" }[errorStage.value] || "\u64CD\u4F5C\u5931\u8D25" : loading.value ? "\u6B63\u5728\u8BFB\u53D6" : hasUnsaved.value ? "\u6709\u672A\u4FDD\u5B58\u4FEE\u6539" : generationState.value === "generated" ? "\u5DF2\u751F\u6210\u6700\u65B0\u62A5\u8868" : generationState.value === "stale" ? "\u5DF2\u4FDD\u5B58\uFF0C\u9700\u91CD\u65B0\u751F\u6210" : "\u5DF2\u8F7D\u5165\u4FDD\u5B58\u6570\u636E");
+      const reportStateLabel = computed2(() => error.value ? { load: "\u6570\u636E\u8BFB\u53D6\u5931\u8D25", save: "\u672C\u6B21\u4FEE\u6539\u672A\u4FDD\u5B58", pending: "\u4FDD\u5B58\u7ED3\u679C\u5F85\u786E\u8BA4", reload: "\u4FEE\u6539\u5DF2\u4FDD\u5B58\uFF0C\u4F46\u9875\u9762\u5237\u65B0\u5931\u8D25", read: "\u524D\u65E5\u4EA4\u73ED\u8BFB\u53D6\u5931\u8D25", confirm: "\u4EA4\u73ED\u8BFB\u6570\u786E\u8BA4\u5931\u8D25" }[errorStage.value] || "\u64CD\u4F5C\u5931\u8D25" : loading.value ? "\u6B63\u5728\u8BFB\u53D6" : hasUnsaved.value ? "\u6709\u672A\u4FDD\u5B58\u4FEE\u6539" : generationState.value === "generated" ? "\u5DF2\u751F\u6210\u6700\u65B0\u62A5\u8868" : generationState.value === "stale" ? "\u5DF2\u4FDD\u5B58\uFF0C\u9700\u91CD\u65B0\u751F\u6210" : "\u5DF2\u8F7D\u5165\u4FDD\u5B58\u6570\u636E");
       function clearOperationError() {
         error.value = "";
         errorStage.value = null;
       }
       function showSaveError(caught, fallback) {
-        if (errorStage.value !== "reload" || !error.value) errorStage.value = "save";
+        if (error.value && ["reload", "pending", "save"].includes(errorStage.value)) return;
+        errorStage.value = "save";
         error.value = (caught == null ? void 0 : caught.message) || fallback;
       }
       const reportWarnings = computed2(() => {
@@ -50649,7 +50654,10 @@ ${codeFrame}` : message);
             successNotice.value = "\u4EA4\u73ED\u8BFB\u6570\u5DF2\u786E\u8BA4\uFF0C\u53EF\u7528\u4E8E\u6B21\u65E5\u63A5\u73ED\u3002\u4FEE\u6539\u4EA4\u73ED\u8BFB\u6570\u5E76\u4FDD\u5B58\u540E\uFF0C\u9700\u8981\u91CD\u65B0\u786E\u8BA4\u3002";
           }
         } catch (caught) {
-          if (isCurrentSaveContext(context)) showSaveError(caught, "\u4EA4\u73ED\u8BFB\u6570\u786E\u8BA4\u5931\u8D25\u3002");
+          if (isCurrentSaveContext(context)) {
+            errorStage.value = "confirm";
+            error.value = (caught.status >= 400 && caught.status < 500 ? "\u672C\u6B21\u786E\u8BA4\u672A\u5B8C\u6210\u3002" : "\u786E\u8BA4\u7ED3\u679C\u5F85\u6838\u5BF9\uFF0C\u8BF7\u91CD\u8BD5\u786E\u8BA4\uFF1B\u62A5\u8868\u5DF2\u4FDD\u5B58\u7684\u6570\u636E\u4E0D\u53D7\u5F71\u54CD\u3002") + ((caught == null ? void 0 : caught.message) || "");
+          }
         } finally {
           if (saveInFlight === context) saveInFlight = null;
           if (isCurrentSaveContext(context)) busy.value = false;
@@ -50663,7 +50671,10 @@ ${codeFrame}` : message);
         try {
           result2 = await PetrolStationAPI.request(`/api/shifts/${encodeURIComponent(context.date)}/previous-closing`, { stationName: context.station });
         } catch (caught) {
-          if (isCurrentSaveContext(context)) showSaveError(caught, "\u524D\u65E5\u4EA4\u73ED\u8BFB\u53D6\u5931\u8D25\u3002");
+          if (isCurrentSaveContext(context)) {
+            errorStage.value = "read";
+            error.value = "\u672A\u8BFB\u53D6\u5230\u524D\u65E5\u4EA4\u73ED\uFF0C\u5F53\u524D\u4FEE\u6539\u4E0D\u53D8\u3002" + ((caught == null ? void 0 : caught.message) || "\u8BF7\u7A0D\u540E\u91CD\u8BD5\u3002");
+          }
           return;
         } finally {
           if (isCurrentSaveContext(context)) busy.value = false;
@@ -51753,6 +51764,24 @@ ${codeFrame}` : message);
         if (!window.confirm("\u5C06\u91CD\u8BD5\u5E76\u6838\u5BF9\u539F\u6765\u7684\u4FDD\u5B58\u8BF7\u6C42\uFF0C\u7136\u540E\u8BFB\u53D6\u670D\u52A1\u5668\u6570\u636E\u3002\u4E4B\u540E\u5C1A\u672A\u4FDD\u5B58\u7684\u4FEE\u6539\u5C06\u653E\u5F03\uFF0C\u662F\u5426\u7EE7\u7EED\uFF1F")) return;
         await loadPreview(selectedDate.value, { discardDraft: true });
       }
+      async function retrySavedRefresh() {
+        var _a, _b;
+        if (busy.value || loading.value) return;
+        const context = captureSaveContext();
+        clearOperationError();
+        try {
+          await loadPreview(context.date);
+          if (!isCurrentSaveContext(context)) return;
+          if (error.value) throw new Error(error.value);
+          await ((_b = (_a = PetrolAppBridge) == null ? void 0 : _a.refreshBusinessDay) == null ? void 0 : _b.call(_a, context.date));
+          if (isCurrentSaveContext(context)) clearOperationError();
+        } catch (caught) {
+          if (isCurrentSaveContext(context)) {
+            errorStage.value = "reload";
+            error.value = "\u6B64\u524D\u4FEE\u6539\u5DF2\u4FDD\u5B58\uFF0C\u9875\u9762\u5237\u65B0\u4ECD\u672A\u5B8C\u6210\uFF1B\u5F53\u524D\u8349\u7A3F\u4FDD\u7559\u3002\u539F\u56E0\uFF1A" + ((caught == null ? void 0 : caught.message) || "\u672A\u77E5\u5F02\u5E38");
+          }
+        }
+      }
       async function persistChanges(options = {}) {
         var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x, _y;
         if (!await commitActiveEditor()) throw new Error(cellInputError.value);
@@ -51762,6 +51791,7 @@ ${codeFrame}` : message);
         busy.value = true;
         const saveContext = captureSaveContext();
         const operations = [];
+        let savedConfirmed = false;
         const putJson2 = async (url, data) => {
           var _a2, _b2, _c2, _d2, _e2, _f2, _g2, _h2, _i2;
           const category = url.split("/").pop();
@@ -51914,6 +51944,7 @@ ${codeFrame}` : message);
               throw caught;
             }
             if (!response.saved) throw new Error("\u4FDD\u5B58\u7ED3\u679C\u5C1A\u672A\u786E\u8BA4\uFF0C\u8BF7\u91CD\u8BD5\u3002");
+            savedConfirmed = true;
             forgetPendingSave(identity, pendingAtomicSave);
             if (!isCurrentSaveContext(saveContext)) return;
             response.results.forEach((result2, index) => {
@@ -51946,10 +51977,12 @@ ${codeFrame}` : message);
           }
         } catch (caught) {
           if (isCurrentSaveContext(saveContext)) {
-            if (errorStage.value !== "reload") {
-              errorStage.value = "save";
-              error.value = (caught == null ? void 0 : caught.message) || "\u4FDD\u5B58\u4FEE\u6539\u5931\u8D25\u3002";
-            }
+            const pending = pendingAtomicSaves.has(saveContext.station + "|" + saveContext.date);
+            errorStage.value = savedConfirmed ? "reload" : pending ? "pending" : "save";
+            const guidance = savedConfirmed ? "\u670D\u52A1\u5668\u5DF2\u786E\u8BA4\u4FDD\u5B58\u6210\u529F\uFF0C\u9875\u9762\u66F4\u65B0\u672A\u5B8C\u6210\u3002\u65E0\u9700\u91CD\u590D\u4FDD\u5B58\uFF1B\u53EF\u91CD\u8BD5\u5237\u65B0\u3002" : pending ? "\u5C1A\u672A\u6536\u5230\u786E\u5B9A\u7684\u4FDD\u5B58\u7ED3\u679C\u3002\u8BF7\u52FF\u5173\u95ED\u9875\u9762\uFF0C\u5148\u6838\u5BF9\u4E0A\u6B21\u4FDD\u5B58\uFF1B\u4E0D\u8981\u91CD\u590D\u5F55\u5165\u3002" : "\u672C\u6B21\u4FEE\u6539\u672A\u5199\u5165\uFF0C\u9875\u9762\u8349\u7A3F\u4ECD\u4FDD\u7559\u3002\u8BF7\u5904\u7406\u539F\u56E0\u540E\u518D\u6B21\u4FDD\u5B58\u3002";
+            const browserError = caught instanceof TypeError || caught instanceof ReferenceError || caught instanceof SyntaxError;
+            error.value = guidance + (browserError ? " \u6D4F\u89C8\u5668\u6267\u884C\u6216\u901A\u4FE1\u5F02\u5E38\uFF1A" : " \u539F\u56E0\uFF1A") + ((caught == null ? void 0 : caught.message) || "\u672A\u77E5\u5F02\u5E38");
+            console.error("[report-save]", { stage: errorStage.value, name: caught == null ? void 0 : caught.name, status: (caught == null ? void 0 : caught.status) || 0, browser: navigator.userAgent });
           }
           throw caught;
         } finally {
@@ -53037,7 +53070,7 @@ ${codeFrame}` : message);
         } catch (caught) {
           if (requestId !== previewRequestId) return;
           if (!options.fromSave && !sameDocument) model.value = null;
-          errorStage.value = options.fromSave ? "reload" : "load";
+          errorStage.value = options.fromSave ? "reload" : hasPendingSave.value ? "pending" : "load";
           error.value = (caught == null ? void 0 : caught.message) || "\u65E0\u6CD5\u8BFB\u53D6\u9884\u89C8\u6570\u636E\u3002";
           if (options.fromSave) {
             loading.value = false;
@@ -53182,6 +53215,8 @@ ${codeFrame}` : message);
         canRedo,
         redoLastChange,
         historyKeydown,
+        errorStage,
+        retrySavedRefresh,
         locateSheetInput,
         reportSheet,
         changeSheetTankRow,

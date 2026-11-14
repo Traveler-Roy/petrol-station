@@ -26,7 +26,7 @@ export const ReportMergeDialog={
   takeChanged(e){e.adopted=e.take;if(e.selected)this.syncChannels();},
   confirm(){this.localError='';if(this.mode==='orders'&&this.selection.error){this.localError=this.selection.error;return;}
    this.$emit('confirm',this.price,this.channels,this.mode==='orders'?{kind:'orders',items:this.items.map(({key,selected,take,adopted})=>({key,selected,take,adopted})),note:this.note}:{kind:'rows',values:this.values,note:this.note});},
-  trap(event){if(event.key==='Tab'){const nodes=[...this.$refs.dialog.querySelectorAll('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled)')].filter(e=>e.getClientRects().length);if(event.shiftKey&&document.activeElement===nodes[0]){event.preventDefault();nodes.at(-1)?.focus();}else if(!event.shiftKey&&document.activeElement===nodes.at(-1)){event.preventDefault();nodes[0]?.focus();}}},
+  trap(event){if(event.key==='Tab'){const nodes=[...this.$refs.dialog.querySelectorAll('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled)')].filter(e=>e.getClientRects().length);if(event.shiftKey&&document.activeElement===nodes[0]){event.preventDefault();nodes[nodes.length-1]?.focus();}else if(!event.shiftKey&&document.activeElement===nodes[nodes.length-1]){event.preventDefault();nodes[0]?.focus();}}},
  },
  template:`<dialog ref="dialog" class="report-merge-dialog" aria-labelledby="merge-title" @cancel.prevent="$emit('cancel')" @keydown.stop="trap">
  <header><div><h2 id="merge-title">合并 {{plan.oil}} 价档</h2><p>选来源、改采用值，确认后只更新当前报表。</p></div><button aria-label="关闭合并窗口" @click="$emit('cancel')">×</button></header>

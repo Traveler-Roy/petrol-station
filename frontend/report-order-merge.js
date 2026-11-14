@@ -1,3 +1,4 @@
+import { PetrolStationAPI } from './api.js';
 import {decimalSum,decimalDifference} from './report-number.js';
 import {mergeChannels,mergeRows,applyMerge} from './report-row-merge.js';
 const copy=x=>JSON.parse(JSON.stringify(x));
@@ -71,7 +72,7 @@ export function applyDetailedMerge(document,plan,price,channels,previous,details
  if(!valid(price))throw Error('请输入有效的合并后单价。');
  if(plan.group==='price_tiers'&&(mergeChannels.some(([c])=>!valid(channels[c]))||!equal(sum(mergeChannels.map(([c])=>channels[c])),chosen.net)))throw Error('四个渠道的销量合计必须等于总销量；没有销量的渠道请填0。');
  const next=copy(document),selected=new Map(chosen.selected.map(e=>[e.key,e])),touched=new Set(chosen.selected.map(e=>e.index));
- const merged={oil:plan.oil,unit_price:String(price).trim(),net_liters:chosen.net,report_tier_id:'merge-'+crypto.randomUUID(),
+ const merged={oil:plan.oil,unit_price:String(price).trim(),net_liters:chosen.net,report_tier_id:'merge-'+PetrolStationAPI.newSaveRequestId(),
   report_order_allocations:collapse(chosen.selected.map(e=>({id:e.id,liters:e.adopted}))),report_order_binding:plan.orderEvidence.binding,
   report_merge_adjustment:{taken:chosen.taken,adopted:chosen.net,note:String(details.note||'').slice(0,500)}};
  if(plan.group==='price_tiers')merged.report_channels=copy(channels);

@@ -1,3 +1,4 @@
+import { PetrolStationAPI } from './api.js';
 import { decimalSum, decimalDifference } from './report-number.js';
 import { salesReferenceRows } from './report-fact-scope.js';
 export const mergeChannels = [['cash','现金'],['member','IC卡'],['bank','银行卡'],['third_party','第三方']];
@@ -27,7 +28,7 @@ export function applyMerge(document,plan,price,channels,previous){
   price=String(price).trim();
   if(!valid(price))throw Error('请输入有效的合并后单价。');
   if(mergeRows(document,plan.group).some((r,i)=>!plan.indices.includes(i)&&r.oil===plan.oil&&decimalDifference(r.unit_price,price)==='0'))throw Error('当前表已有该油品、该单价的行，请一并勾选后合并。');
-  const next=clone(document),row={oil:plan.oil,unit_price:price,net_liters:plan.net,report_tier_id:'merge-'+crypto.randomUUID()};
+  const next=clone(document),row={oil:plan.oil,unit_price:price,net_liters:plan.net,report_tier_id:'merge-'+PetrolStationAPI.newSaveRequestId()};
   row.report_merge_sources=plan.rows.flatMap(r=>r.report_merge_sources||[{id:r.report_tier_id||r.report_row_id||'',unit_price:r.unit_price,net_liters:r.net_liters}]);
   if(row.report_merge_sources.length>1000)throw Error('合并来源超过1000行，请分开处理。');
   if(plan.group==='price_tiers'){
