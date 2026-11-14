@@ -80,11 +80,8 @@ export const PreviewWorkbench = {
         </div>
       </div>
 
-      <div v-if="activeReport === 'handover' && payload" class="preview-tank-tools">
-        <strong>油罐接班读数</strong>
-        <button type="button" :disabled="busy || loading || readOnly || formalActionPending || financialEditor?.actionBusy" @click="readPreviousTankClosing">读取前日交班</button>
-        <button type="button" :disabled="busy || loading || readOnly || formalActionPending || financialEditor?.actionBusy" @click="confirmTankClosing">确认交班读数</button>
-        <span>交班读数保存并确认后，次日自动带入；已有保存记录需主动读取。</span>
+      <div v-if="activeReport === 'handover' && payload" class="preview-tank-shortcut">
+        <button type="button" @click="jumpToTankActions">油罐接班 / 交班操作 <span aria-hidden="true">↓</span></button>
       </div>
 
       <div class="preview-body">
@@ -109,7 +106,20 @@ export const PreviewWorkbench = {
           <div v-if="loading && !refreshing" class="report-preview-loading"><strong>正在生成所见即所得预览…</strong><span>数据不会离开本机</span></div>
           <div v-else-if="error && !activeReportModel" class="preview-error"><strong>暂时无法显示预览</strong><span>{{ error }}</span><button type="button" @click="loadPreview()">重新读取</button></div>
           <div v-else-if="!activeReportModel" class="preview-error"><strong>请选择已有订单的业务日</strong><span>导入订单后即可预览。</span></div>
-          <ReportSheet @locate-input="locateSheetInput" @edit-state="settleFactPreview" @interaction-state="settleFactPreview" @structure-change="refreshSheetStructure" v-else-if="payload?.printable_sheets" ref="reportSheet" :sheets="payload.printable_sheets[activeReport]" :sheet-tabs="activeReport==='sales'" :editor="financialEditor" :apply-legacy="applySheetLegacy" :resolve-legacy-key="sheetLegacyKey" :legacy-row-action="changeSheetTankRow" :legacy-changes="changes" :read-only="readOnly" :calculating="factPreviewBusy" :busy="busy || loading || factPreviewStructurePending || formalActionPending || financialEditor?.actionBusy" />
+          <ReportSheet @locate-input="locateSheetInput" @edit-state="settleFactPreview" @interaction-state="settleFactPreview" @structure-change="refreshSheetStructure" v-else-if="payload?.printable_sheets" ref="reportSheet" :sheets="payload.printable_sheets[activeReport]" :sheet-tabs="activeReport==='sales'" :editor="financialEditor" :apply-legacy="applySheetLegacy" :resolve-legacy-key="sheetLegacyKey" :legacy-row-action="changeSheetTankRow" :legacy-changes="changes" :read-only="readOnly" :calculating="factPreviewBusy"  :busy="busy || loading || factPreviewStructurePending || formalActionPending || financialEditor?.actionBusy">
+            <template #section-actions="{ section }">
+              <div v-if="activeReport === 'handover' && section.key === 'tanks'" class="preview-tank-tools" role="group" aria-label="油罐接班与交班操作" tabindex="-1">
+                <div class="tank-action-item">
+                  <div><strong>接班时</strong><span>把昨天的交班油高、升数填入下表</span></div>
+                  <button type="button" class="tank-action-read" :disabled="busy || loading || readOnly || factPreviewBusy || factPreviewStructurePending || formalActionPending || financialEditor?.actionBusy" @click="readPreviousTankClosing"><span aria-hidden="true">↓</span> 读取前日交班</button>
+                </div>
+                <div class="tank-action-item">
+                  <div><strong>交班后</strong><span>先保存下表，再确认，供明天接班使用</span></div>
+                  <button type="button" class="tank-action-confirm" :disabled="busy || loading || readOnly || factPreviewBusy || factPreviewStructurePending || formalActionPending || financialEditor?.actionBusy" @click="confirmTankClosing"><span aria-hidden="true">✓</span> 确认交班读数</button>
+                </div>
+              </div>
+            </template>
+          </ReportSheet>
           <template v-else>
             <section v-if="activeSection === 'summary'" class="preview-summary-cards" aria-label="报表摘要">
               <article v-for="card in activeReportModel.summary_cards" :key="card.label"><span>{{ card.label }}</span><strong>{{ display(card.value, card.format) }}</strong></article>
@@ -955,6 +965,12 @@ export const PreviewWorkbench = {
         seen.add(key);
         return { ...row };
       });
+    }
+    function jumpToTankActions(event) {
+      const panel = event.currentTarget.closest('.preview-shell')?.querySelector('.preview-tank-tools');
+      if (!panel) return;
+      panel.scrollIntoView({ block: 'center', behavior: 'auto' });
+      panel.focus({ preventScroll: true });
     }
     async function confirmTankClosing() {
       if (busy.value || readOnly.value || !(await commitActiveEditor())) return;
@@ -3124,7 +3140,7 @@ export const PreviewWorkbench = {
       event.returnValue = "";
     });
     return {
-      confirmTankClosing, readPreviousTankClosing, canUndo, canRedo, redoLastChange, historyKeydown,
+      jumpToTankActions, confirmTankClosing, readPreviousTankClosing, canUndo, canRedo, redoLastChange, historyKeydown,
       locateSheetInput, reportSheet, changeSheetTankRow, sheetLegacyKey, applySheetLegacy, revealFactGroup, factPreviewBusy, factPreviewStructurePending, factPreviewError, refreshSheetStructure, scheduleFactPreview, settleFactPreview, locateMissing, confirmReportReview, financialEditor, financialEditorKey, undoLastChange, financialFactsSaved, financialFactsLoaded, readOnly, mutationPermissions, reportStateLabel, reportWarnings, reportNotes, classifiedImbalanceNote, classifiedNote, classifiedRevisionReason, saveClassifiedDraft, cancelNonOilEditor, confirmNoNonOil, hasNonOilDraft, hasUnsaved, canSaveChanges, todayMode, activeBlock, activeReport, activeReportModel, activeSection, addClassifiedRow, addPriceDetailRow, adoptPriceReference, blocks, businessDays, busy, formalActionPending, canGenerateFormal, cellInputError, changes,
       classifiedCaliber, classifiedSelectedRow, clearClassifiedCaliber, confirmPaymentReview, display, downloadPreview, error, formalBlockedText, generateFormal, goTo, handoverPerson, jumpToClassified, jumpToSplit, loadPreview, loading, refreshing, missingCount, payload,
       missingRequirements, inlineRequirements, model, nonOilAmounts, nonOilChannels, nonOilFormOpen, nonOilRequirement, nonOilTotal, notice, openNonOilEditor, openTodayPriceDetail, orderTrafficForOil, priceDetailChecks, priceDetailRecordedBy, priceDetailReason, priceDetailRequirement, priceRowTons, priceRows, removePriceDetailRow, returnOilRows, saveChanges, saveNonOilFromSummary, saveTodayPriceDetail, saveHandoverRequirement, savePriceDetail,

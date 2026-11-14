@@ -49451,8 +49451,8 @@ ${codeFrame}` : message);
         return (_a = cell.display) != null ? _a : String(cell.value);
       }
     },
-    template: `<section class="report-paper-workspace" :class="{'has-merge-toolbar':mergeSheet}" aria-label="\u53EF\u76F4\u63A5\u586B\u5199\u7684\u62A5\u8868\u4E3B\u8868">
-    <div v-if="mergeSheet" class="report-merge-toolbar" role="group" aria-label="\u4EF7\u6863\u5408\u5E76\u64CD\u4F5C\u680F">
+    template: `<section class="report-paper-workspace" :class="{'has-merge-toolbar':mergeSheet && selectedMergeCount}" aria-label="\u53EF\u76F4\u63A5\u586B\u5199\u7684\u62A5\u8868\u4E3B\u8868">
+    <div v-if="mergeSheet && selectedMergeCount" class="report-merge-toolbar" role="group" aria-label="\u4EF7\u6863\u5408\u5E76\u64CD\u4F5C\u680F">
       <span class="merge-toolbar-hint">\u52FE\u9009\u540C\u4E00\u6CB9\u54C1\u7684\u591A\u884C</span><strong aria-live="polite">\u5DF2\u9009 {{selectedMergeCount}} \u884C</strong>
       <button type="button" :disabled="readOnly||busy||calculating||mergeLoading||selectedMergeCount<2" @click="openMerge(mergeSheet)">\u5408\u5E76\u6240\u9009\u884C</button>
       <button type="button" :disabled="readOnly||busy||calculating||mergeLoading||!selectedMergeCount" @click="openMerge(mergeSheet,true)">{{mergeLoading?'\u6B63\u5728\u8BFB\u53D6\u6765\u6E90\u2026':'\u67E5\u770B\u6765\u6E90\u5E76\u5408\u5E76'}}</button>
@@ -49484,6 +49484,7 @@ ${codeFrame}` : message);
 
       <div v-for="section in screenSections(sheet)" :key="section.key" class="report-paper-section" :data-section="section.key">
         <h3 v-if="section.label" class="report-section-heading">{{section.label}}</h3>
+        <slot name="section-actions" :section="section" :sheet="sheet"></slot>
         <div class="report-paper-scroll" @pointerdown.capture="beginScrollPointer" @scroll.passive="reportScroll" @wheel.passive="reportWheel"><table class="report-paper-table" :aria-label="section.label||sheet.name" :style="tableStyle(sheet,section)">
         <colgroup><col class="sheet-row-controls"/><col v-for="(width,index) in sheet.widths.slice(0,section.columns)" :key="index" :style="'width:'+(width*7+5)+'px;min-width:'+(width*7+5)+'px'"/></colgroup>
         <tbody><tr v-for="row in sectionRows(sheet,section)" :key="row.number" :class="{'sheet-merged-row':row.action?.report_tier_id===mergedId,'sheet-selected-row':mergeScope===mergeKey(sheet,row.action?.group)&&mergeSelection.includes(row.action?.index)}" :style="'height:'+rowHeight(sheet,row)">
@@ -49581,11 +49582,8 @@ ${codeFrame}` : message);
         </div>
       </div>
 
-      <div v-if="activeReport === 'handover' && payload" class="preview-tank-tools">
-        <strong>\u6CB9\u7F50\u63A5\u73ED\u8BFB\u6570</strong>
-        <button type="button" :disabled="busy || loading || readOnly || formalActionPending || financialEditor?.actionBusy" @click="readPreviousTankClosing">\u8BFB\u53D6\u524D\u65E5\u4EA4\u73ED</button>
-        <button type="button" :disabled="busy || loading || readOnly || formalActionPending || financialEditor?.actionBusy" @click="confirmTankClosing">\u786E\u8BA4\u4EA4\u73ED\u8BFB\u6570</button>
-        <span>\u4EA4\u73ED\u8BFB\u6570\u4FDD\u5B58\u5E76\u786E\u8BA4\u540E\uFF0C\u6B21\u65E5\u81EA\u52A8\u5E26\u5165\uFF1B\u5DF2\u6709\u4FDD\u5B58\u8BB0\u5F55\u9700\u4E3B\u52A8\u8BFB\u53D6\u3002</span>
+      <div v-if="activeReport === 'handover' && payload" class="preview-tank-shortcut">
+        <button type="button" @click="jumpToTankActions">\u6CB9\u7F50\u63A5\u73ED / \u4EA4\u73ED\u64CD\u4F5C <span aria-hidden="true">\u2193</span></button>
       </div>
 
       <div class="preview-body">
@@ -49610,7 +49608,20 @@ ${codeFrame}` : message);
           <div v-if="loading && !refreshing" class="report-preview-loading"><strong>\u6B63\u5728\u751F\u6210\u6240\u89C1\u5373\u6240\u5F97\u9884\u89C8\u2026</strong><span>\u6570\u636E\u4E0D\u4F1A\u79BB\u5F00\u672C\u673A</span></div>
           <div v-else-if="error && !activeReportModel" class="preview-error"><strong>\u6682\u65F6\u65E0\u6CD5\u663E\u793A\u9884\u89C8</strong><span>{{ error }}</span><button type="button" @click="loadPreview()">\u91CD\u65B0\u8BFB\u53D6</button></div>
           <div v-else-if="!activeReportModel" class="preview-error"><strong>\u8BF7\u9009\u62E9\u5DF2\u6709\u8BA2\u5355\u7684\u4E1A\u52A1\u65E5</strong><span>\u5BFC\u5165\u8BA2\u5355\u540E\u5373\u53EF\u9884\u89C8\u3002</span></div>
-          <ReportSheet @locate-input="locateSheetInput" @edit-state="settleFactPreview" @interaction-state="settleFactPreview" @structure-change="refreshSheetStructure" v-else-if="payload?.printable_sheets" ref="reportSheet" :sheets="payload.printable_sheets[activeReport]" :sheet-tabs="activeReport==='sales'" :editor="financialEditor" :apply-legacy="applySheetLegacy" :resolve-legacy-key="sheetLegacyKey" :legacy-row-action="changeSheetTankRow" :legacy-changes="changes" :read-only="readOnly" :calculating="factPreviewBusy" :busy="busy || loading || factPreviewStructurePending || formalActionPending || financialEditor?.actionBusy" />
+          <ReportSheet @locate-input="locateSheetInput" @edit-state="settleFactPreview" @interaction-state="settleFactPreview" @structure-change="refreshSheetStructure" v-else-if="payload?.printable_sheets" ref="reportSheet" :sheets="payload.printable_sheets[activeReport]" :sheet-tabs="activeReport==='sales'" :editor="financialEditor" :apply-legacy="applySheetLegacy" :resolve-legacy-key="sheetLegacyKey" :legacy-row-action="changeSheetTankRow" :legacy-changes="changes" :read-only="readOnly" :calculating="factPreviewBusy"  :busy="busy || loading || factPreviewStructurePending || formalActionPending || financialEditor?.actionBusy">
+            <template #section-actions="{ section }">
+              <div v-if="activeReport === 'handover' && section.key === 'tanks'" class="preview-tank-tools" role="group" aria-label="\u6CB9\u7F50\u63A5\u73ED\u4E0E\u4EA4\u73ED\u64CD\u4F5C" tabindex="-1">
+                <div class="tank-action-item">
+                  <div><strong>\u63A5\u73ED\u65F6</strong><span>\u628A\u6628\u5929\u7684\u4EA4\u73ED\u6CB9\u9AD8\u3001\u5347\u6570\u586B\u5165\u4E0B\u8868</span></div>
+                  <button type="button" class="tank-action-read" :disabled="busy || loading || readOnly || factPreviewBusy || factPreviewStructurePending || formalActionPending || financialEditor?.actionBusy" @click="readPreviousTankClosing"><span aria-hidden="true">\u2193</span> \u8BFB\u53D6\u524D\u65E5\u4EA4\u73ED</button>
+                </div>
+                <div class="tank-action-item">
+                  <div><strong>\u4EA4\u73ED\u540E</strong><span>\u5148\u4FDD\u5B58\u4E0B\u8868\uFF0C\u518D\u786E\u8BA4\uFF0C\u4F9B\u660E\u5929\u63A5\u73ED\u4F7F\u7528</span></div>
+                  <button type="button" class="tank-action-confirm" :disabled="busy || loading || readOnly || factPreviewBusy || factPreviewStructurePending || formalActionPending || financialEditor?.actionBusy" @click="confirmTankClosing"><span aria-hidden="true">\u2713</span> \u786E\u8BA4\u4EA4\u73ED\u8BFB\u6570</button>
+                </div>
+              </div>
+            </template>
+          </ReportSheet>
           <template v-else>
             <section v-if="activeSection === 'summary'" class="preview-summary-cards" aria-label="\u62A5\u8868\u6458\u8981">
               <article v-for="card in activeReportModel.summary_cards" :key="card.label"><span>{{ card.label }}</span><strong>{{ display(card.value, card.format) }}</strong></article>
@@ -50595,6 +50606,13 @@ ${codeFrame}` : message);
           seen2.add(key);
           return __spreadValues({}, row);
         });
+      }
+      function jumpToTankActions(event) {
+        var _a;
+        const panel = (_a = event.currentTarget.closest(".preview-shell")) == null ? void 0 : _a.querySelector(".preview-tank-tools");
+        if (!panel) return;
+        panel.scrollIntoView({ block: "center", behavior: "auto" });
+        panel.focus({ preventScroll: true });
       }
       async function confirmTankClosing() {
         if (busy.value || readOnly.value || !await commitActiveEditor()) return;
@@ -53103,6 +53121,7 @@ ${codeFrame}` : message);
         event.returnValue = "";
       });
       return {
+        jumpToTankActions,
         confirmTankClosing,
         readPreviousTankClosing,
         canUndo,

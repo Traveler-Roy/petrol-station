@@ -316,8 +316,8 @@ export const ReportSheet = {
       return cell.display ?? String(cell.value);
     },
   },
-  template:`<section class="report-paper-workspace" :class="{'has-merge-toolbar':mergeSheet}" aria-label="可直接填写的报表主表">
-    <div v-if="mergeSheet" class="report-merge-toolbar" role="group" aria-label="价档合并操作栏">
+  template:`<section class="report-paper-workspace" :class="{'has-merge-toolbar':mergeSheet && selectedMergeCount}" aria-label="可直接填写的报表主表">
+    <div v-if="mergeSheet && selectedMergeCount" class="report-merge-toolbar" role="group" aria-label="价档合并操作栏">
       <span class="merge-toolbar-hint">勾选同一油品的多行</span><strong aria-live="polite">已选 {{selectedMergeCount}} 行</strong>
       <button type="button" :disabled="readOnly||busy||calculating||mergeLoading||selectedMergeCount<2" @click="openMerge(mergeSheet)">合并所选行</button>
       <button type="button" :disabled="readOnly||busy||calculating||mergeLoading||!selectedMergeCount" @click="openMerge(mergeSheet,true)">{{mergeLoading?'正在读取来源…':'查看来源并合并'}}</button>
@@ -349,6 +349,7 @@ export const ReportSheet = {
 
       <div v-for="section in screenSections(sheet)" :key="section.key" class="report-paper-section" :data-section="section.key">
         <h3 v-if="section.label" class="report-section-heading">{{section.label}}</h3>
+        <slot name="section-actions" :section="section" :sheet="sheet"></slot>
         <div class="report-paper-scroll" @pointerdown.capture="beginScrollPointer" @scroll.passive="reportScroll" @wheel.passive="reportWheel"><table class="report-paper-table" :aria-label="section.label||sheet.name" :style="tableStyle(sheet,section)">
         <colgroup><col class="sheet-row-controls"/><col v-for="(width,index) in sheet.widths.slice(0,section.columns)" :key="index" :style="'width:'+(width*7+5)+'px;min-width:'+(width*7+5)+'px'"/></colgroup>
         <tbody><tr v-for="row in sectionRows(sheet,section)" :key="row.number" :class="{'sheet-merged-row':row.action?.report_tier_id===mergedId,'sheet-selected-row':mergeScope===mergeKey(sheet,row.action?.group)&&mergeSelection.includes(row.action?.index)}" :style="'height:'+rowHeight(sheet,row)">
