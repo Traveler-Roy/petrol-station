@@ -93,7 +93,7 @@ def test_confirmation_response_loss_retries_same_receipt_then_allows_save(workbe
             route.abort('failed')
         else:route.fallback()
     page.route('**/confirm-tank-closing',lost)
-    page.get_by_role('button',name='确认交班读数',exact=True).click();ready(page)
+    page.get_by_role('button',name='确认本日交班读数',exact=True).click();ready(page)
     assert len(keys)==2 and keys[0] and keys[0]==keys[1]
     assert service.shift_queries.for_business_day('2026-09-30',site,'shift')['revision']==2
     change(page,555);save(page)

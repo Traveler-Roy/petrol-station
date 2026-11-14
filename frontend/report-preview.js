@@ -106,17 +106,24 @@ export const PreviewWorkbench = {
           <div v-if="loading && !refreshing" class="report-preview-loading"><strong>正在生成所见即所得预览…</strong><span>数据不会离开本机</span></div>
           <div v-else-if="error && !activeReportModel" class="preview-error"><strong>暂时无法显示预览</strong><span>{{ error }}</span><button type="button" @click="loadPreview()">重新读取</button></div>
           <div v-else-if="!activeReportModel" class="preview-error"><strong>请选择已有订单的业务日</strong><span>导入订单后即可预览。</span></div>
-          <ReportSheet @locate-input="locateSheetInput" @edit-state="settleFactPreview" @interaction-state="settleFactPreview" @structure-change="refreshSheetStructure" v-else-if="payload?.printable_sheets" ref="reportSheet" :sheets="payload.printable_sheets[activeReport]" :sheet-tabs="activeReport==='sales'" :editor="financialEditor" :apply-legacy="applySheetLegacy" :resolve-legacy-key="sheetLegacyKey" :legacy-row-action="changeSheetTankRow" :legacy-changes="changes" :read-only="readOnly" :calculating="factPreviewBusy"  :busy="busy || loading || factPreviewStructurePending || formalActionPending || financialEditor?.actionBusy">
+          <ReportSheet @locate-input="locateSheetInput" @edit-state="settleFactPreview" @interaction-state="settleFactPreview" @structure-change="refreshSheetStructure" v-else-if="payload?.printable_sheets" ref="reportSheet" :sheets="payload.printable_sheets[activeReport]" :sheet-tabs="activeReport==='sales'" :editor="financialEditor" :apply-legacy="applySheetLegacy" :resolve-legacy-key="sheetLegacyKey" :legacy-row-action="changeSheetTankRow" :legacy-changes="changes" :missing-legacy-keys="tankValidationShown ? tankClosingMissing.map(item=>item.key) : []" :read-only="readOnly" :calculating="factPreviewBusy"  :busy="busy || loading || factPreviewStructurePending || formalActionPending || financialEditor?.actionBusy">
             <template #section-actions="{ section }">
               <div v-if="activeReport === 'handover' && section.key === 'tanks'" class="preview-tank-tools" role="group" aria-label="油罐接班与交班操作" tabindex="-1">
                 <div class="tank-action-item">
-                  <div><strong>接班时</strong><span>把昨天的交班油高、升数填入下表</span></div>
+                  <div><strong>接班时</strong><span>只填本日接班栏，不需要确认本日交班</span></div>
                   <button type="button" class="tank-action-read" :disabled="busy || loading || readOnly || factPreviewBusy || factPreviewStructurePending || formalActionPending || financialEditor?.actionBusy" @click="readPreviousTankClosing"><span aria-hidden="true">↓</span> 读取前日交班</button>
                 </div>
                 <div class="tank-action-item">
-                  <div><strong>交班后</strong><span>先保存下表，再确认，供明天接班使用</span></div>
-                  <button type="button" class="tank-action-confirm" :disabled="busy || loading || readOnly || factPreviewBusy || factPreviewStructurePending || formalActionPending || financialEditor?.actionBusy" @click="confirmTankClosing"><span aria-hidden="true">✓</span> 确认交班读数</button>
+                  <div><strong>交班后</strong><span>填齐并保存本日交班油高、升数后确认，供明天接班使用</span></div>
+                  <button type="button" class="tank-action-confirm" :disabled="busy || loading || readOnly || factPreviewBusy || factPreviewStructurePending || formalActionPending || financialEditor?.actionBusy" @click="confirmTankClosing"><span aria-hidden="true">✓</span> 确认本日交班读数</button>
                 </div>
+                <p v-if="tankReadNotice" class="tank-operation-notice" role="status">{{ tankReadNotice }}<span v-if="tankReadNotice.startsWith('前日交班数据已填入')">{{ hasUnsaved ? ' 请核对后保存。' : ' 接班栏无待保存修改。' }}</span></p>
+                <div v-if="tankValidationShown" class="tank-confirm-guidance" role="status">
+                  <strong>{{ tankClosingMissing.length ? '尚不能确认：请先填写并保存本日交班读数。' : hasUnsaved ? '交班读数已填齐，请先保存修改，再确认本日交班。' : '交班读数已填齐并保存，可以确认本日交班。' }}</strong>
+                  <span v-if="tankClosingMissing.length">缺少以下读数，点击可定位补填（实际为零请填写0）：</span>
+                  <div class="tank-missing-links"><button v-for="item in tankClosingMissing" :key="item.key" type="button" :disabled="busy || loading" @click="locateTankClosing(item.key)">{{ item.label }}</button></div>
+                </div>
+                <p v-if="tankConfirmNotice" class="tank-operation-notice" :class="{'tank-confirm-guidance': tankConfirmProblem}" :role="tankConfirmProblem ? 'alert' : 'status'">{{ tankConfirmNotice }}</p>
               </div>
             </template>
           </ReportSheet>
@@ -437,7 +444,7 @@ export const PreviewWorkbench = {
     const hasUnsaved = computed(() => changes.value.length > 0 || hasFormDraft() || hasNonOilDraft.value || Boolean(financialEditor.value?.dirty) || Boolean(reportSheet.value?.draftDirty));
     const canSaveChanges = computed(() => Boolean(selectedDate.value && hasUnsaved.value && !readOnly.value && !loading.value && !busy.value && !formalActionPending.value && !financialEditor.value?.actionBusy));
     const reportStateLabel = computed(() => error.value
-      ? ({ load: "数据读取失败", save: "本次修改未保存", pending: "保存结果待确认", reload: "修改已保存，但页面刷新失败", read: "前日交班读取失败", confirm: "交班读数确认失败" }[errorStage.value] || "操作失败")
+      ? ({ load: "数据读取失败", save: "本次修改未保存", pending: "保存结果待确认", reload: "修改已保存，但页面刷新失败", read: "前日交班读取失败", confirm: "交班读数确认失败", "confirm-blocked": "尚不能确认本日交班", "confirm-pending": "交班确认结果待核对" }[errorStage.value] || "操作失败")
       : loading.value ? "正在读取" : hasUnsaved.value ? "有未保存修改" : generationState.value === "generated" ? "已生成最新报表" : generationState.value === "stale" ? "已保存，需重新生成" : "已载入保存数据");
     function clearOperationError() {
       error.value = "";
@@ -967,6 +974,24 @@ export const PreviewWorkbench = {
         return { ...row };
       });
     }
+    const tankReadNotice = ref('');
+    const tankConfirmNotice = ref('');
+    const tankConfirmProblem = ref(false);
+    const tankValidationShown = ref(false);
+    const tankClosingMissing = computed(() => tankRows.value.flatMap((row,index) =>
+      [['closing_total_height','交班油水总高'],['closing_liters','交班净油升数']]
+        .filter(([field]) => row[field] == null || String(row[field]).trim() === '')
+        .map(([field,label]) => ({key:`tank.${index}.${field}`,label:`${row.tank_no}号罐·${row.oil}：${label}`}))));
+    function resetTankNotices() {
+      tankReadNotice.value=''; tankConfirmNotice.value=''; tankConfirmProblem.value=false; tankValidationShown.value=false;
+    }
+    watch(() => [selectedDate.value, stationName.value], resetTankNotices);
+    watch(() => JSON.stringify(tankRows.value.map(row=>[row.closing_total_height,row.closing_liters])), () => {
+      tankConfirmNotice.value=''; tankConfirmProblem.value=false;
+    });
+    async function locateTankClosing(key) {
+      await reportSheet.value?.focusTarget(target=>target.group==='legacy' && target.field===key);
+    }
     function jumpToTankActions(event) {
       const panel = event.currentTarget.closest('.preview-shell')?.querySelector('.preview-tank-tools');
       if (!panel) return;
@@ -975,7 +1000,10 @@ export const PreviewWorkbench = {
     }
     async function confirmTankClosing() {
       if (busy.value || readOnly.value || !(await commitActiveEditor())) return;
-      if (hasUnsaved.value) { error.value = '请先保存修改，再确认交班读数。'; return; }
+      if (['confirm','confirm-blocked','confirm-pending'].includes(errorStage.value)) clearOperationError();
+      tankConfirmNotice.value=''; tankConfirmProblem.value=false;
+      tankValidationShown.value=true;
+      if (tankClosingMissing.value.length || hasUnsaved.value) return;
       if (!window.confirm('确认五个油罐的交班油水总高和净油升数无误？确认后可作为次日接班依据。')) return;
       const context = captureSaveContext();
       busy.value = true; saveInFlight = context;
@@ -987,9 +1015,13 @@ export const PreviewWorkbench = {
         });
         if (isCurrentSaveContext(context)) {
           shiftRevision.value = result.revision;
-          error.value = ''; successNotice.value = '交班读数已确认，可用于次日接班。修改交班读数并保存后，需要重新确认。';
+          clearOperationError(); tankValidationShown.value=false;
+          tankConfirmNotice.value=successNotice.value='本日交班读数已确认，可用于次日接班。修改交班读数并保存后，需要重新确认。';
         }
-      } catch (caught) { if (isCurrentSaveContext(context)) { errorStage.value = 'confirm'; error.value = (caught.status >= 400 && caught.status < 500 ? '本次确认未完成。' : '确认结果待核对，请重试确认；报表已保存的数据不受影响。') + (caught?.message || ''); } }
+      } catch (caught) { if (isCurrentSaveContext(context)) { tankValidationShown.value=false; tankConfirmProblem.value=true;
+          const rejected=caught.status >= 400 && caught.status < 500;
+          errorStage.value=rejected ? 'confirm-blocked' : 'confirm-pending';
+          error.value=tankConfirmNotice.value=(rejected ? '尚不能确认本日交班：' : '交班确认结果待核对，请重试确认；已保存的数据不受影响。原因：') + (caught?.message || '请求异常'); } }
       finally { if (saveInFlight === context) saveInFlight = null; if (isCurrentSaveContext(context)) busy.value = false; }
     }
     async function readPreviousTankClosing() {
@@ -997,12 +1029,13 @@ export const PreviewWorkbench = {
       const context = captureSaveContext();
       busy.value = true;
       let result;
+      tankReadNotice.value='';
       try {
         result = await PetrolStationAPI.request(`/api/shifts/${encodeURIComponent(context.date)}/previous-closing`, { stationName: context.station });
-      } catch (caught) { if (isCurrentSaveContext(context)) { errorStage.value = 'read'; error.value = '未读取到前日交班，当前修改不变。' + (caught?.message || '请稍后重试。'); } return; }
+      } catch (caught) { if (isCurrentSaveContext(context)) { errorStage.value = 'read'; error.value = tankReadNotice.value = '未读取到前日交班，当前修改不变。' + (caught?.message || '请稍后重试。'); } return; }
       finally { if (isCurrentSaveContext(context)) busy.value = false; }
       if (!isCurrentSaveContext(context)) return;
-      if (!result.confirmed) { error.value = `${result.business_date} 没有已确认的交班读数，请先打开该日油交接班表保存并确认。`; return; }
+      if (!result.confirmed) { tankReadNotice.value = `${result.business_date} 没有已确认的交班读数，请先打开该日油交接班表保存并确认。`; return; }
       if (!window.confirm(`将 ${result.business_date} 已确认的交班油高和升数填入本日接班栏，替换这两列现有值；其他读数不变。可以撤销，保存后生效。是否继续？`)) return;
       for (const [index, row] of tankRows.value.entries()) {
         const prior = result.tank_rows.find(r => r.tank_no === row.tank_no && r.oil === row.oil);
@@ -1011,7 +1044,8 @@ export const PreviewWorkbench = {
           if (prior[field] != null) applySheetLegacy(`tank.${index}.${field}`, String(prior[field]));
         }
       }
-      error.value = ''; successNotice.value = '前日交班读数已填入接班栏，请核对后保存；可撤销本次填写。';
+      if (['read','confirm','confirm-blocked','confirm-pending'].includes(errorStage.value)) clearOperationError();
+      tankReadNotice.value=successNotice.value='前日交班数据已填入本日接班栏；无需点击“确认本日交班读数”。';
     }
     async function saveTankReadings() {
       if (busy.value) return; // 保存期间忽略重复提交
@@ -3092,6 +3126,7 @@ export const PreviewWorkbench = {
     // 但不从 app.js 接收或写入任何内部 ref。新站点就绪事件再走本组件自身加载入口。
     function resetPreviewForStation() {
       clearReportHistory();
+      resetTankNotices();
       pendingViewport=null;refreshing.value=false;
       previewRequestId += 1;
       reportScopeGeneration += 1;
@@ -3202,7 +3237,7 @@ export const PreviewWorkbench = {
       event.returnValue = "";
     });
     return {
-      hasPendingSave, recoverPendingSave, jumpToTankActions, confirmTankClosing, readPreviousTankClosing, canUndo, canRedo, redoLastChange, historyKeydown,
+      tankReadNotice, tankConfirmNotice, tankConfirmProblem, tankValidationShown, tankClosingMissing, locateTankClosing, hasPendingSave, recoverPendingSave, jumpToTankActions, confirmTankClosing, readPreviousTankClosing, canUndo, canRedo, redoLastChange, historyKeydown,
       errorStage, retrySavedRefresh, locateSheetInput, reportSheet, changeSheetTankRow, sheetLegacyKey, applySheetLegacy, revealFactGroup, factPreviewBusy, factPreviewStructurePending, factPreviewError, refreshSheetStructure, scheduleFactPreview, settleFactPreview, locateMissing, confirmReportReview, financialEditor, financialEditorKey, undoLastChange, financialFactsSaved, financialFactsLoaded, readOnly, mutationPermissions, reportStateLabel, reportWarnings, reportNotes, classifiedImbalanceNote, classifiedNote, classifiedRevisionReason, saveClassifiedDraft, cancelNonOilEditor, confirmNoNonOil, hasNonOilDraft, hasUnsaved, canSaveChanges, todayMode, activeBlock, activeReport, activeReportModel, activeSection, addClassifiedRow, addPriceDetailRow, adoptPriceReference, blocks, businessDays, busy, formalActionPending, canGenerateFormal, cellInputError, changes,
       classifiedCaliber, classifiedSelectedRow, clearClassifiedCaliber, confirmPaymentReview, display, downloadPreview, error, formalBlockedText, generateFormal, goTo, handoverPerson, jumpToClassified, jumpToSplit, loadPreview, loading, refreshing, missingCount, payload,
       missingRequirements, inlineRequirements, model, nonOilAmounts, nonOilChannels, nonOilFormOpen, nonOilRequirement, nonOilTotal, notice, openNonOilEditor, openTodayPriceDetail, orderTrafficForOil, priceDetailChecks, priceDetailRecordedBy, priceDetailReason, priceDetailRequirement, priceRowTons, priceRows, removePriceDetailRow, returnOilRows, saveChanges, saveNonOilFromSummary, saveTodayPriceDetail, saveHandoverRequirement, savePriceDetail,

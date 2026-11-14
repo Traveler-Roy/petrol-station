@@ -7817,3 +7817,13 @@ button.customer-lookup-result:hover:not([disabled]) { border-color: #285f45; box
   .preview-tank-tools button { width: 100%; }
 }
 @media print { .preview-tank-tools, .preview-tank-shortcut { display: none !important; } }
+
+/* Keep tank validation next to the action, separate from save/network errors. */
+.tank-operation-notice, .tank-confirm-guidance { grid-column: 1 / -1; margin: 0; padding: 14px 16px; border-radius: 8px; font-size: 18px; line-height: 1.6; }
+.tank-operation-notice { color: #125c38; background: #e1f1e7; }
+.tank-confirm-guidance { color: #704600; background: #fff3d8; }
+.tank-confirm-guidance > strong, .tank-confirm-guidance > span { display: block; }
+.tank-missing-links { display:flex; flex-wrap:wrap; gap:8px; margin-top:8px; }
+.preview-tank-tools .tank-missing-links button { min-height:40px; padding:6px 12px; border:1px solid #b7842a; background:#fff; color:#704600; font-size:16px; }
+.report-paper-table td.sheet-required-missing { outline: 3px solid #bd7617; outline-offset: -3px; }
+@media print { .report-paper-table td.sheet-required-missing { outline:none; } }

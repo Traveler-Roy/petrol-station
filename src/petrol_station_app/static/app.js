@@ -48938,7 +48938,7 @@ ${codeFrame}` : message);
   var ReportSheet = {
     components: { ReportMergeDialog },
     emits: ["locate-input", "edit-state", "structure-change", "interaction-state"],
-    props: { sheets: Array, sheetTabs: Boolean, editor: Object, applyLegacy: Function, resolveLegacyKey: Function, legacyRowAction: Function, legacyChanges: Array, readOnly: Boolean, busy: Boolean, calculating: Boolean },
+    props: { sheets: Array, sheetTabs: Boolean, editor: Object, applyLegacy: Function, resolveLegacyKey: Function, legacyRowAction: Function, legacyChanges: Array, missingLegacyKeys: Array, readOnly: Boolean, busy: Boolean, calculating: Boolean },
     data: () => ({ mergeLoading: false, mergeSelection: [], mergeScope: "", mergePlan: null, mergeError: "", mergePrevious: [], mergeFocus: null, mergedId: "", activeSheet: "", pendingRow: null, editing: null, error: "", reviewOpen: false, selectedAddress: null, flashed: [], previousValues: null, previousScope: null, flashTimer: null, scrolling: false, pointerActive: false, scrollTimer: null }),
     computed: {
       mergeSheet() {
@@ -49506,7 +49506,7 @@ ${codeFrame}` : message);
         <tbody><tr v-for="row in sectionRows(sheet,section)" :key="row.number" :class="{'sheet-merged-row':row.action?.report_tier_id===mergedId,'sheet-selected-row':mergeScope===mergeKey(sheet,row.action?.group)&&mergeSelection.includes(row.action?.index)}" :style="'height:'+rowHeight(sheet,row)">
           <th class="sheet-row-controls"><input v-if="mergeable(row)" type="checkbox" :aria-label="'\u9009\u62E9\u7B2C'+(row.action.index+1)+'\u884C\u5408\u5E76'" :disabled="readOnly||busy||calculating" :checked="mergeScope===mergeKey(sheet,row.action.group)&&mergeSelection.includes(row.action.index)" @change="toggleMerge(sheet,row,$event)" /><template v-if="row.action"><button :disabled="readOnly||busy||calculating" type="button" :aria-label="'\u65B0\u589E'+row.action.label" @click="changeRow(row.action)">\uFF0B</button><button v-if="row.action.index>=0" :disabled="readOnly||busy||calculating||row.action.remove_disabled" :title="row.action.remove_disabled?'\u542B\u56DE\u7F50\u7684\u539F\u4EF7\u6863\uFF1B\u8BF7\u5148\u5728\u4ECA\u65E5\u5DE5\u4F5C\u8C03\u6574\u56DE\u7F50':''" type="button" :aria-label="'\u5220\u9664\u7B2C'+(row.action.index+1)+'\u884C'+row.action.label" @click="changeRow(row.action,true)">\u2212</button></template></th>
           <td v-for="cell in sectionCells(row,section)" :key="cell.address" :rowspan="cell.rowspan" :colspan="cell.colspan" :style="cellStyle(cell.style)"
-            :class="{'sheet-editable':cell.descriptor.fact_target&&!readOnly,'sheet-note':cell.descriptor.multiline,'sheet-modified':marked(cell,sheet.name),'sheet-derived':derived(cell),'sheet-calculation-flash':flashed.includes(sheet.name+':'+cell.address),'sheet-unbalanced':row.balance?.status==='mismatch'&&cell.address==='D'+row.number,'sheet-editing':editing?.sheet===sheet.name&&editing?.cell.address===cell.address}"
+            :class="{'sheet-required-missing':missingLegacyKeys?.includes(cell.descriptor.fact_target?.group==='legacy'?cell.descriptor.fact_target.field:null),'sheet-editable':cell.descriptor.fact_target&&!readOnly,'sheet-note':cell.descriptor.multiline,'sheet-modified':marked(cell,sheet.name),'sheet-derived':derived(cell),'sheet-calculation-flash':flashed.includes(sheet.name+':'+cell.address),'sheet-unbalanced':row.balance?.status==='mismatch'&&cell.address==='D'+row.number,'sheet-editing':editing?.sheet===sheet.name&&editing?.cell.address===cell.address}"
             :data-address="cell.address" :data-cell-target="cell.descriptor.fact_target?JSON.stringify(cell.descriptor.fact_target):null"
             :tabindex="cell.descriptor.fact_target||derived(cell)||cell.descriptor.partial?0:null" :title="(derived(cell)?'\u8BA1\u7B97\u8054\u52A8\uFF1B\u521D\u59CB '+reviewValue(cell.descriptor.calculated_origin)+' \u2192 \u5F53\u524D '+reviewValue(cell.descriptor.value)+'\uFF1B\u70B9\u51FB\u67E5\u770B\u53D8\u5316\uFF1B':markerDescription(cell,sheet.name))+(cell.descriptor.source||'')+(cell.descriptor.placeholder?'\uFF1B'+cell.descriptor.placeholder:'')+(cell.descriptor.display_note?'\uFF1B'+cell.descriptor.display_note:'')+(cell.descriptor.fact_target?'\uFF1B\u70B9\u51FB\u539F\u683C\u4FEE\u6539':'\uFF1B\u53EA\u8BFB')"
             @click="start(cell,sheet.name)" @keydown="editKey($event,cell,sheet.name)">
@@ -49624,17 +49624,24 @@ ${codeFrame}` : message);
           <div v-if="loading && !refreshing" class="report-preview-loading"><strong>\u6B63\u5728\u751F\u6210\u6240\u89C1\u5373\u6240\u5F97\u9884\u89C8\u2026</strong><span>\u6570\u636E\u4E0D\u4F1A\u79BB\u5F00\u672C\u673A</span></div>
           <div v-else-if="error && !activeReportModel" class="preview-error"><strong>\u6682\u65F6\u65E0\u6CD5\u663E\u793A\u9884\u89C8</strong><span>{{ error }}</span><button type="button" @click="loadPreview()">\u91CD\u65B0\u8BFB\u53D6</button></div>
           <div v-else-if="!activeReportModel" class="preview-error"><strong>\u8BF7\u9009\u62E9\u5DF2\u6709\u8BA2\u5355\u7684\u4E1A\u52A1\u65E5</strong><span>\u5BFC\u5165\u8BA2\u5355\u540E\u5373\u53EF\u9884\u89C8\u3002</span></div>
-          <ReportSheet @locate-input="locateSheetInput" @edit-state="settleFactPreview" @interaction-state="settleFactPreview" @structure-change="refreshSheetStructure" v-else-if="payload?.printable_sheets" ref="reportSheet" :sheets="payload.printable_sheets[activeReport]" :sheet-tabs="activeReport==='sales'" :editor="financialEditor" :apply-legacy="applySheetLegacy" :resolve-legacy-key="sheetLegacyKey" :legacy-row-action="changeSheetTankRow" :legacy-changes="changes" :read-only="readOnly" :calculating="factPreviewBusy"  :busy="busy || loading || factPreviewStructurePending || formalActionPending || financialEditor?.actionBusy">
+          <ReportSheet @locate-input="locateSheetInput" @edit-state="settleFactPreview" @interaction-state="settleFactPreview" @structure-change="refreshSheetStructure" v-else-if="payload?.printable_sheets" ref="reportSheet" :sheets="payload.printable_sheets[activeReport]" :sheet-tabs="activeReport==='sales'" :editor="financialEditor" :apply-legacy="applySheetLegacy" :resolve-legacy-key="sheetLegacyKey" :legacy-row-action="changeSheetTankRow" :legacy-changes="changes" :missing-legacy-keys="tankValidationShown ? tankClosingMissing.map(item=>item.key) : []" :read-only="readOnly" :calculating="factPreviewBusy"  :busy="busy || loading || factPreviewStructurePending || formalActionPending || financialEditor?.actionBusy">
             <template #section-actions="{ section }">
               <div v-if="activeReport === 'handover' && section.key === 'tanks'" class="preview-tank-tools" role="group" aria-label="\u6CB9\u7F50\u63A5\u73ED\u4E0E\u4EA4\u73ED\u64CD\u4F5C" tabindex="-1">
                 <div class="tank-action-item">
-                  <div><strong>\u63A5\u73ED\u65F6</strong><span>\u628A\u6628\u5929\u7684\u4EA4\u73ED\u6CB9\u9AD8\u3001\u5347\u6570\u586B\u5165\u4E0B\u8868</span></div>
+                  <div><strong>\u63A5\u73ED\u65F6</strong><span>\u53EA\u586B\u672C\u65E5\u63A5\u73ED\u680F\uFF0C\u4E0D\u9700\u8981\u786E\u8BA4\u672C\u65E5\u4EA4\u73ED</span></div>
                   <button type="button" class="tank-action-read" :disabled="busy || loading || readOnly || factPreviewBusy || factPreviewStructurePending || formalActionPending || financialEditor?.actionBusy" @click="readPreviousTankClosing"><span aria-hidden="true">\u2193</span> \u8BFB\u53D6\u524D\u65E5\u4EA4\u73ED</button>
                 </div>
                 <div class="tank-action-item">
-                  <div><strong>\u4EA4\u73ED\u540E</strong><span>\u5148\u4FDD\u5B58\u4E0B\u8868\uFF0C\u518D\u786E\u8BA4\uFF0C\u4F9B\u660E\u5929\u63A5\u73ED\u4F7F\u7528</span></div>
-                  <button type="button" class="tank-action-confirm" :disabled="busy || loading || readOnly || factPreviewBusy || factPreviewStructurePending || formalActionPending || financialEditor?.actionBusy" @click="confirmTankClosing"><span aria-hidden="true">\u2713</span> \u786E\u8BA4\u4EA4\u73ED\u8BFB\u6570</button>
+                  <div><strong>\u4EA4\u73ED\u540E</strong><span>\u586B\u9F50\u5E76\u4FDD\u5B58\u672C\u65E5\u4EA4\u73ED\u6CB9\u9AD8\u3001\u5347\u6570\u540E\u786E\u8BA4\uFF0C\u4F9B\u660E\u5929\u63A5\u73ED\u4F7F\u7528</span></div>
+                  <button type="button" class="tank-action-confirm" :disabled="busy || loading || readOnly || factPreviewBusy || factPreviewStructurePending || formalActionPending || financialEditor?.actionBusy" @click="confirmTankClosing"><span aria-hidden="true">\u2713</span> \u786E\u8BA4\u672C\u65E5\u4EA4\u73ED\u8BFB\u6570</button>
                 </div>
+                <p v-if="tankReadNotice" class="tank-operation-notice" role="status">{{ tankReadNotice }}<span v-if="tankReadNotice.startsWith('\u524D\u65E5\u4EA4\u73ED\u6570\u636E\u5DF2\u586B\u5165')">{{ hasUnsaved ? ' \u8BF7\u6838\u5BF9\u540E\u4FDD\u5B58\u3002' : ' \u63A5\u73ED\u680F\u65E0\u5F85\u4FDD\u5B58\u4FEE\u6539\u3002' }}</span></p>
+                <div v-if="tankValidationShown" class="tank-confirm-guidance" role="status">
+                  <strong>{{ tankClosingMissing.length ? '\u5C1A\u4E0D\u80FD\u786E\u8BA4\uFF1A\u8BF7\u5148\u586B\u5199\u5E76\u4FDD\u5B58\u672C\u65E5\u4EA4\u73ED\u8BFB\u6570\u3002' : hasUnsaved ? '\u4EA4\u73ED\u8BFB\u6570\u5DF2\u586B\u9F50\uFF0C\u8BF7\u5148\u4FDD\u5B58\u4FEE\u6539\uFF0C\u518D\u786E\u8BA4\u672C\u65E5\u4EA4\u73ED\u3002' : '\u4EA4\u73ED\u8BFB\u6570\u5DF2\u586B\u9F50\u5E76\u4FDD\u5B58\uFF0C\u53EF\u4EE5\u786E\u8BA4\u672C\u65E5\u4EA4\u73ED\u3002' }}</strong>
+                  <span v-if="tankClosingMissing.length">\u7F3A\u5C11\u4EE5\u4E0B\u8BFB\u6570\uFF0C\u70B9\u51FB\u53EF\u5B9A\u4F4D\u8865\u586B\uFF08\u5B9E\u9645\u4E3A\u96F6\u8BF7\u586B\u51990\uFF09\uFF1A</span>
+                  <div class="tank-missing-links"><button v-for="item in tankClosingMissing" :key="item.key" type="button" :disabled="busy || loading" @click="locateTankClosing(item.key)">{{ item.label }}</button></div>
+                </div>
+                <p v-if="tankConfirmNotice" class="tank-operation-notice" :class="{'tank-confirm-guidance': tankConfirmProblem}" :role="tankConfirmProblem ? 'alert' : 'status'">{{ tankConfirmNotice }}</p>
               </div>
             </template>
           </ReportSheet>
@@ -49983,7 +49990,7 @@ ${codeFrame}` : message);
         var _a;
         return Boolean(selectedDate.value && hasUnsaved.value && !readOnly.value && !loading.value && !busy.value && !formalActionPending.value && !((_a = financialEditor.value) == null ? void 0 : _a.actionBusy));
       });
-      const reportStateLabel = computed2(() => error.value ? { load: "\u6570\u636E\u8BFB\u53D6\u5931\u8D25", save: "\u672C\u6B21\u4FEE\u6539\u672A\u4FDD\u5B58", pending: "\u4FDD\u5B58\u7ED3\u679C\u5F85\u786E\u8BA4", reload: "\u4FEE\u6539\u5DF2\u4FDD\u5B58\uFF0C\u4F46\u9875\u9762\u5237\u65B0\u5931\u8D25", read: "\u524D\u65E5\u4EA4\u73ED\u8BFB\u53D6\u5931\u8D25", confirm: "\u4EA4\u73ED\u8BFB\u6570\u786E\u8BA4\u5931\u8D25" }[errorStage.value] || "\u64CD\u4F5C\u5931\u8D25" : loading.value ? "\u6B63\u5728\u8BFB\u53D6" : hasUnsaved.value ? "\u6709\u672A\u4FDD\u5B58\u4FEE\u6539" : generationState.value === "generated" ? "\u5DF2\u751F\u6210\u6700\u65B0\u62A5\u8868" : generationState.value === "stale" ? "\u5DF2\u4FDD\u5B58\uFF0C\u9700\u91CD\u65B0\u751F\u6210" : "\u5DF2\u8F7D\u5165\u4FDD\u5B58\u6570\u636E");
+      const reportStateLabel = computed2(() => error.value ? { load: "\u6570\u636E\u8BFB\u53D6\u5931\u8D25", save: "\u672C\u6B21\u4FEE\u6539\u672A\u4FDD\u5B58", pending: "\u4FDD\u5B58\u7ED3\u679C\u5F85\u786E\u8BA4", reload: "\u4FEE\u6539\u5DF2\u4FDD\u5B58\uFF0C\u4F46\u9875\u9762\u5237\u65B0\u5931\u8D25", read: "\u524D\u65E5\u4EA4\u73ED\u8BFB\u53D6\u5931\u8D25", confirm: "\u4EA4\u73ED\u8BFB\u6570\u786E\u8BA4\u5931\u8D25", "confirm-blocked": "\u5C1A\u4E0D\u80FD\u786E\u8BA4\u672C\u65E5\u4EA4\u73ED", "confirm-pending": "\u4EA4\u73ED\u786E\u8BA4\u7ED3\u679C\u5F85\u6838\u5BF9" }[errorStage.value] || "\u64CD\u4F5C\u5931\u8D25" : loading.value ? "\u6B63\u5728\u8BFB\u53D6" : hasUnsaved.value ? "\u6709\u672A\u4FDD\u5B58\u4FEE\u6539" : generationState.value === "generated" ? "\u5DF2\u751F\u6210\u6700\u65B0\u62A5\u8868" : generationState.value === "stale" ? "\u5DF2\u4FDD\u5B58\uFF0C\u9700\u91CD\u65B0\u751F\u6210" : "\u5DF2\u8F7D\u5165\u4FDD\u5B58\u6570\u636E");
       function clearOperationError() {
         error.value = "";
         errorStage.value = null;
@@ -50624,6 +50631,26 @@ ${codeFrame}` : message);
           return __spreadValues({}, row);
         });
       }
+      const tankReadNotice = ref("");
+      const tankConfirmNotice = ref("");
+      const tankConfirmProblem = ref(false);
+      const tankValidationShown = ref(false);
+      const tankClosingMissing = computed2(() => tankRows.value.flatMap((row, index) => [["closing_total_height", "\u4EA4\u73ED\u6CB9\u6C34\u603B\u9AD8"], ["closing_liters", "\u4EA4\u73ED\u51C0\u6CB9\u5347\u6570"]].filter(([field]) => row[field] == null || String(row[field]).trim() === "").map(([field, label]) => ({ key: `tank.${index}.${field}`, label: `${row.tank_no}\u53F7\u7F50\xB7${row.oil}\uFF1A${label}` }))));
+      function resetTankNotices() {
+        tankReadNotice.value = "";
+        tankConfirmNotice.value = "";
+        tankConfirmProblem.value = false;
+        tankValidationShown.value = false;
+      }
+      watch2(() => [selectedDate.value, stationName.value], resetTankNotices);
+      watch2(() => JSON.stringify(tankRows.value.map((row) => [row.closing_total_height, row.closing_liters])), () => {
+        tankConfirmNotice.value = "";
+        tankConfirmProblem.value = false;
+      });
+      async function locateTankClosing(key) {
+        var _a;
+        await ((_a = reportSheet.value) == null ? void 0 : _a.focusTarget((target) => target.group === "legacy" && target.field === key));
+      }
       function jumpToTankActions(event) {
         var _a;
         const panel = (_a = event.currentTarget.closest(".preview-shell")) == null ? void 0 : _a.querySelector(".preview-tank-tools");
@@ -50633,10 +50660,11 @@ ${codeFrame}` : message);
       }
       async function confirmTankClosing() {
         if (busy.value || readOnly.value || !await commitActiveEditor()) return;
-        if (hasUnsaved.value) {
-          error.value = "\u8BF7\u5148\u4FDD\u5B58\u4FEE\u6539\uFF0C\u518D\u786E\u8BA4\u4EA4\u73ED\u8BFB\u6570\u3002";
-          return;
-        }
+        if (["confirm", "confirm-blocked", "confirm-pending"].includes(errorStage.value)) clearOperationError();
+        tankConfirmNotice.value = "";
+        tankConfirmProblem.value = false;
+        tankValidationShown.value = true;
+        if (tankClosingMissing.value.length || hasUnsaved.value) return;
         if (!window.confirm("\u786E\u8BA4\u4E94\u4E2A\u6CB9\u7F50\u7684\u4EA4\u73ED\u6CB9\u6C34\u603B\u9AD8\u548C\u51C0\u6CB9\u5347\u6570\u65E0\u8BEF\uFF1F\u786E\u8BA4\u540E\u53EF\u4F5C\u4E3A\u6B21\u65E5\u63A5\u73ED\u4F9D\u636E\u3002")) return;
         const context = captureSaveContext();
         busy.value = true;
@@ -50650,13 +50678,17 @@ ${codeFrame}` : message);
           });
           if (isCurrentSaveContext(context)) {
             shiftRevision.value = result2.revision;
-            error.value = "";
-            successNotice.value = "\u4EA4\u73ED\u8BFB\u6570\u5DF2\u786E\u8BA4\uFF0C\u53EF\u7528\u4E8E\u6B21\u65E5\u63A5\u73ED\u3002\u4FEE\u6539\u4EA4\u73ED\u8BFB\u6570\u5E76\u4FDD\u5B58\u540E\uFF0C\u9700\u8981\u91CD\u65B0\u786E\u8BA4\u3002";
+            clearOperationError();
+            tankValidationShown.value = false;
+            tankConfirmNotice.value = successNotice.value = "\u672C\u65E5\u4EA4\u73ED\u8BFB\u6570\u5DF2\u786E\u8BA4\uFF0C\u53EF\u7528\u4E8E\u6B21\u65E5\u63A5\u73ED\u3002\u4FEE\u6539\u4EA4\u73ED\u8BFB\u6570\u5E76\u4FDD\u5B58\u540E\uFF0C\u9700\u8981\u91CD\u65B0\u786E\u8BA4\u3002";
           }
         } catch (caught) {
           if (isCurrentSaveContext(context)) {
-            errorStage.value = "confirm";
-            error.value = (caught.status >= 400 && caught.status < 500 ? "\u672C\u6B21\u786E\u8BA4\u672A\u5B8C\u6210\u3002" : "\u786E\u8BA4\u7ED3\u679C\u5F85\u6838\u5BF9\uFF0C\u8BF7\u91CD\u8BD5\u786E\u8BA4\uFF1B\u62A5\u8868\u5DF2\u4FDD\u5B58\u7684\u6570\u636E\u4E0D\u53D7\u5F71\u54CD\u3002") + ((caught == null ? void 0 : caught.message) || "");
+            tankValidationShown.value = false;
+            tankConfirmProblem.value = true;
+            const rejected = caught.status >= 400 && caught.status < 500;
+            errorStage.value = rejected ? "confirm-blocked" : "confirm-pending";
+            error.value = tankConfirmNotice.value = (rejected ? "\u5C1A\u4E0D\u80FD\u786E\u8BA4\u672C\u65E5\u4EA4\u73ED\uFF1A" : "\u4EA4\u73ED\u786E\u8BA4\u7ED3\u679C\u5F85\u6838\u5BF9\uFF0C\u8BF7\u91CD\u8BD5\u786E\u8BA4\uFF1B\u5DF2\u4FDD\u5B58\u7684\u6570\u636E\u4E0D\u53D7\u5F71\u54CD\u3002\u539F\u56E0\uFF1A") + ((caught == null ? void 0 : caught.message) || "\u8BF7\u6C42\u5F02\u5E38");
           }
         } finally {
           if (saveInFlight === context) saveInFlight = null;
@@ -50668,12 +50700,13 @@ ${codeFrame}` : message);
         const context = captureSaveContext();
         busy.value = true;
         let result2;
+        tankReadNotice.value = "";
         try {
           result2 = await PetrolStationAPI.request(`/api/shifts/${encodeURIComponent(context.date)}/previous-closing`, { stationName: context.station });
         } catch (caught) {
           if (isCurrentSaveContext(context)) {
             errorStage.value = "read";
-            error.value = "\u672A\u8BFB\u53D6\u5230\u524D\u65E5\u4EA4\u73ED\uFF0C\u5F53\u524D\u4FEE\u6539\u4E0D\u53D8\u3002" + ((caught == null ? void 0 : caught.message) || "\u8BF7\u7A0D\u540E\u91CD\u8BD5\u3002");
+            error.value = tankReadNotice.value = "\u672A\u8BFB\u53D6\u5230\u524D\u65E5\u4EA4\u73ED\uFF0C\u5F53\u524D\u4FEE\u6539\u4E0D\u53D8\u3002" + ((caught == null ? void 0 : caught.message) || "\u8BF7\u7A0D\u540E\u91CD\u8BD5\u3002");
           }
           return;
         } finally {
@@ -50681,7 +50714,7 @@ ${codeFrame}` : message);
         }
         if (!isCurrentSaveContext(context)) return;
         if (!result2.confirmed) {
-          error.value = `${result2.business_date} \u6CA1\u6709\u5DF2\u786E\u8BA4\u7684\u4EA4\u73ED\u8BFB\u6570\uFF0C\u8BF7\u5148\u6253\u5F00\u8BE5\u65E5\u6CB9\u4EA4\u63A5\u73ED\u8868\u4FDD\u5B58\u5E76\u786E\u8BA4\u3002`;
+          tankReadNotice.value = `${result2.business_date} \u6CA1\u6709\u5DF2\u786E\u8BA4\u7684\u4EA4\u73ED\u8BFB\u6570\uFF0C\u8BF7\u5148\u6253\u5F00\u8BE5\u65E5\u6CB9\u4EA4\u63A5\u73ED\u8868\u4FDD\u5B58\u5E76\u786E\u8BA4\u3002`;
           return;
         }
         if (!window.confirm(`\u5C06 ${result2.business_date} \u5DF2\u786E\u8BA4\u7684\u4EA4\u73ED\u6CB9\u9AD8\u548C\u5347\u6570\u586B\u5165\u672C\u65E5\u63A5\u73ED\u680F\uFF0C\u66FF\u6362\u8FD9\u4E24\u5217\u73B0\u6709\u503C\uFF1B\u5176\u4ED6\u8BFB\u6570\u4E0D\u53D8\u3002\u53EF\u4EE5\u64A4\u9500\uFF0C\u4FDD\u5B58\u540E\u751F\u6548\u3002\u662F\u5426\u7EE7\u7EED\uFF1F`)) return;
@@ -50692,8 +50725,8 @@ ${codeFrame}` : message);
             if (prior[field] != null) applySheetLegacy(`tank.${index}.${field}`, String(prior[field]));
           }
         }
-        error.value = "";
-        successNotice.value = "\u524D\u65E5\u4EA4\u73ED\u8BFB\u6570\u5DF2\u586B\u5165\u63A5\u73ED\u680F\uFF0C\u8BF7\u6838\u5BF9\u540E\u4FDD\u5B58\uFF1B\u53EF\u64A4\u9500\u672C\u6B21\u586B\u5199\u3002";
+        if (["read", "confirm", "confirm-blocked", "confirm-pending"].includes(errorStage.value)) clearOperationError();
+        tankReadNotice.value = successNotice.value = "\u524D\u65E5\u4EA4\u73ED\u6570\u636E\u5DF2\u586B\u5165\u672C\u65E5\u63A5\u73ED\u680F\uFF1B\u65E0\u9700\u70B9\u51FB\u201C\u786E\u8BA4\u672C\u65E5\u4EA4\u73ED\u8BFB\u6570\u201D\u3002";
       }
       async function saveTankReadings() {
         if (busy.value) return;
@@ -53088,6 +53121,7 @@ ${codeFrame}` : message);
       }
       function resetPreviewForStation() {
         clearReportHistory();
+        resetTankNotices();
         pendingViewport = null;
         refreshing.value = false;
         previewRequestId += 1;
@@ -53206,6 +53240,12 @@ ${codeFrame}` : message);
         event.returnValue = "";
       });
       return {
+        tankReadNotice,
+        tankConfirmNotice,
+        tankConfirmProblem,
+        tankValidationShown,
+        tankClosingMissing,
+        locateTankClosing,
         hasPendingSave,
         recoverPendingSave,
         jumpToTankActions,
