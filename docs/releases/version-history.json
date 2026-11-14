@@ -6058,5 +6058,83 @@
     ],
     "cloud_code_commit": "dcbe79e9b6f369e3653843f0c11b60bf42e74f4b",
     "cloud_push_verified": false
+  },
+  "confirmed_tanks_320beta8_package": {
+    "version": "3.2.0-beta.8",
+    "created_at": "2026-11-14T06:50:17.092082+00:00",
+    "previous_version": "3.2.0-beta.7",
+    "status": "Win11 candidate packaged and isolated verification passed; customer acceptance pending",
+    "source_snapshot_commit": "007d30582a997786311b454c1a42691a3aaed6c7",
+    "source_tag": "v3.2.0-beta.8",
+    "source_bundle": "/home/roy/petrol-station-clean/deliverable/r32-beta8-20261114-007d3058/confirmed-tanks-320beta8.bundle",
+    "source_bundle_sha256": "8204f61b526bfc0edb1a01e9ee5e3c1e901352485676866a4aac9232a3381852",
+    "source_restore_verified": true,
+    "archive": "/home/roy/petrol-station-clean/deliverable/r32-beta8-20261114-007d3058",
+    "build_ids": {
+      "x64": "win-x64-20261114-007d305"
+    },
+    "installer_sha256": {
+      "x64": "d87c41839203f642101ac1136a2a1503e44d392f10a25ad092c9d662daf2ddf5"
+    },
+    "platforms": [
+      "Win11 x64"
+    ],
+    "win7_updated": false,
+    "database_schema_version": 18,
+    "financial_rule_version": "pump-settlement-v4-linked-pumps",
+    "analytics_rules_version": "v2-rules-12-linked-pumps",
+    "order_grouping_rule": "rounded-transaction-price-v1",
+    "schema_migrations_added": false,
+    "data_format_note": "Schema18 unchanged from beta.7. Confirmed closing snapshots stored in existing audit history; old versions do not enforce confirmation. Downgrade not exercised.",
+    "changes": [
+      "Explicit confirmation of saved five-tank closing readings",
+      "Confirmed previous calendar day readings prefill an unsaved new day by tank and oil",
+      "Manual read asks before replacing opening columns; saved undo/redo retained",
+      "Closing edits invalidate confirmation; current saved snapshots stay unchanged"
+    ],
+    "verification": {
+      "source": "See docs/verification/2026-11-14-confirmed-tank-opening.md: 30 backend regression checks and 13 additional checks passed (overlapping sets); confirmation, auto fill, explicit read, undo and Excel export",
+      "native": "Confirmed prior-day automatic opening values and explicit read/save/undo/redo/restart checks passed. Fixed 5 tanks, water zero, readonly columns, readings and signature save/undo/redo/restart passed; Maintenance transaction rollback and tank receipt replay passed; 497 original orders imported;33 tiers merged to27 independently in sales and handover;24 selected orders combine to 7.79 / 639.91 L;13743.34 L preserved;adopted quantity edit preview;save/undo/save/redo/save;restart persistence;6 exported workbooks;wide/narrow dialog checks; help has seven steps and no Win7/removed workbench text",
+      "migration": "Isolated schema17 upgraded to18; station retained; automatic pre-upgrade backup integrity verified; durable save receipts retained after restart",
+      "identity": "135 x64 PE binaries, API/UI/embedded version, installer numeric version, BUILD_ID, source static payload and ZIP verified"
+    },
+    "pending": [
+      "Customer acceptance, physical printing and unrelated full regression",
+      "Adopted price remains customer-confirmed; actual receipts differ from adopted-price calculation",
+      "Actual installed-program downgrade not exercised; usable baseline pending"
+    ],
+    "rollback": {
+      "target_candidate": "3.2.0-beta.7",
+      "program_data_exercised": false,
+      "compatibility": "Schema18 unchanged from beta.7, older programs do not enforce tank closing confirmation; program rollback and data restoration require backup and separate validation.",
+      "approved_usable_target": null
+    },
+    "usable_baseline": "待定",
+    "real_installation_modified": false,
+    "customer_data_modified": false,
+    "cloud": {
+      "original_source_commit": "007d30582a997786311b454c1a42691a3aaed6c7",
+      "cloud_code_commit": "dcbe79e9b6f369e3653843f0c11b60bf42e74f4b",
+      "tag": "v3.2.0-beta.8",
+      "source_refs_previously_verified": true
+    },
+    "desktop_delivered": true,
+    "desktop_delivery": {
+      "version": "3.2.0-beta.8",
+      "platform": "Win11 x64",
+      "files": [
+        {
+          "path": "C:\\Users\\Roy\\Desktop\\ps-win7\\PetrolStationApp-Setup-3.2.0-beta.8.exe",
+          "bytes": 32083486,
+          "sha256": "d87c41839203f642101ac1136a2a1503e44d392f10a25ad092c9d662daf2ddf5"
+        },
+        {
+          "path": "C:\\Users\\Roy\\Desktop\\ps-win7\\Win11前日交班自动填写-使用说明-3.2.0-beta.8.md",
+          "bytes": 519,
+          "sha256": "bca0f1c5d84b1a493b685ffe4618e08757821c2f0a6aafeda01449ec4f55d731"
+        }
+      ],
+      "real_installation_modified": false
+    }
   }
 }

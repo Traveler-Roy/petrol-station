@@ -2118,5 +2118,20 @@
     "tag": "v3.2.0-beta.8",
     "customer_data_uploaded": false,
     "installer_uploaded": false
+  },
+  "confirmed_tanks_320beta8_package": {
+    "original_source_commit": "007d30582a997786311b454c1a42691a3aaed6c7",
+    "cloud_code_commit": "dcbe79e9b6f369e3653843f0c11b60bf42e74f4b",
+    "tag": "v3.2.0-beta.8",
+    "source_refs_previously_verified": true,
+    "record": "docs/releases/confirmed-tanks-320beta8-20261114.json",
+    "build_ids": {
+      "x64": "win-x64-20261114-007d305"
+    },
+    "installer_sha256": {
+      "x64": "d87c41839203f642101ac1136a2a1503e44d392f10a25ad092c9d662daf2ddf5"
+    },
+    "customer_data_uploaded": false,
+    "installer_uploaded": false
   }
 }
