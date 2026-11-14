@@ -49581,6 +49581,13 @@ ${codeFrame}` : message);
         </div>
       </div>
 
+      <div v-if="activeReport === 'handover' && payload" class="preview-tank-tools">
+        <strong>\u6CB9\u7F50\u63A5\u73ED\u8BFB\u6570</strong>
+        <button type="button" :disabled="busy || loading || readOnly || formalActionPending || financialEditor?.actionBusy" @click="readPreviousTankClosing">\u8BFB\u53D6\u524D\u65E5\u4EA4\u73ED</button>
+        <button type="button" :disabled="busy || loading || readOnly || formalActionPending || financialEditor?.actionBusy" @click="confirmTankClosing">\u786E\u8BA4\u4EA4\u73ED\u8BFB\u6570</button>
+        <span>\u4EA4\u73ED\u8BFB\u6570\u4FDD\u5B58\u5E76\u786E\u8BA4\u540E\uFF0C\u6B21\u65E5\u81EA\u52A8\u5E26\u5165\uFF1B\u5DF2\u6709\u4FDD\u5B58\u8BB0\u5F55\u9700\u4E3B\u52A8\u8BFB\u53D6\u3002</span>
+      </div>
+
       <div class="preview-body">
         <main class="preview-workspace">
       <FinancialFactEditor ref="financialEditor" :key="financialEditorKey" managed report-inline :active-report="activeReport" @loaded="financialFactsLoaded" @draft-change="scheduleFactPreview" @entry-applied="revealFactGroup" :external-busy="busy || formalActionPending" v-if="payload && selectedDate" :business-date="selectedDate" :station-name="payload.station_name" @saved="financialFactsSaved" />
@@ -50588,6 +50595,64 @@ ${codeFrame}` : message);
           seen2.add(key);
           return __spreadValues({}, row);
         });
+      }
+      async function confirmTankClosing() {
+        if (busy.value || readOnly.value || !await commitActiveEditor()) return;
+        if (hasUnsaved.value) {
+          error.value = "\u8BF7\u5148\u4FDD\u5B58\u4FEE\u6539\uFF0C\u518D\u786E\u8BA4\u4EA4\u73ED\u8BFB\u6570\u3002";
+          return;
+        }
+        if (!window.confirm("\u786E\u8BA4\u4E94\u4E2A\u6CB9\u7F50\u7684\u4EA4\u73ED\u6CB9\u6C34\u603B\u9AD8\u548C\u51C0\u6CB9\u5347\u6570\u65E0\u8BEF\uFF1F\u786E\u8BA4\u540E\u53EF\u4F5C\u4E3A\u6B21\u65E5\u63A5\u73ED\u4F9D\u636E\u3002")) return;
+        const context = captureSaveContext();
+        busy.value = true;
+        saveInFlight = context;
+        try {
+          const result2 = await PetrolStationAPI.request(`/api/shifts/${encodeURIComponent(context.date)}/confirm-tank-closing`, {
+            method: "POST",
+            stationName: context.station,
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ payload: {}, expected_revision: shiftRevision.value })
+          });
+          if (isCurrentSaveContext(context)) {
+            shiftRevision.value = result2.revision;
+            error.value = "";
+            successNotice.value = "\u4EA4\u73ED\u8BFB\u6570\u5DF2\u786E\u8BA4\uFF0C\u53EF\u7528\u4E8E\u6B21\u65E5\u63A5\u73ED\u3002\u4FEE\u6539\u4EA4\u73ED\u8BFB\u6570\u5E76\u4FDD\u5B58\u540E\uFF0C\u9700\u8981\u91CD\u65B0\u786E\u8BA4\u3002";
+          }
+        } catch (caught) {
+          if (isCurrentSaveContext(context)) showSaveError(caught, "\u4EA4\u73ED\u8BFB\u6570\u786E\u8BA4\u5931\u8D25\u3002");
+        } finally {
+          if (saveInFlight === context) saveInFlight = null;
+          if (isCurrentSaveContext(context)) busy.value = false;
+        }
+      }
+      async function readPreviousTankClosing() {
+        if (busy.value || readOnly.value || !await commitActiveEditor()) return;
+        const context = captureSaveContext();
+        busy.value = true;
+        let result2;
+        try {
+          result2 = await PetrolStationAPI.request(`/api/shifts/${encodeURIComponent(context.date)}/previous-closing`, { stationName: context.station });
+        } catch (caught) {
+          if (isCurrentSaveContext(context)) showSaveError(caught, "\u524D\u65E5\u4EA4\u73ED\u8BFB\u53D6\u5931\u8D25\u3002");
+          return;
+        } finally {
+          if (isCurrentSaveContext(context)) busy.value = false;
+        }
+        if (!isCurrentSaveContext(context)) return;
+        if (!result2.confirmed) {
+          error.value = `${result2.business_date} \u6CA1\u6709\u5DF2\u786E\u8BA4\u7684\u4EA4\u73ED\u8BFB\u6570\uFF0C\u8BF7\u5148\u6253\u5F00\u8BE5\u65E5\u6CB9\u4EA4\u63A5\u73ED\u8868\u4FDD\u5B58\u5E76\u786E\u8BA4\u3002`;
+          return;
+        }
+        if (!window.confirm(`\u5C06 ${result2.business_date} \u5DF2\u786E\u8BA4\u7684\u4EA4\u73ED\u6CB9\u9AD8\u548C\u5347\u6570\u586B\u5165\u672C\u65E5\u63A5\u73ED\u680F\uFF0C\u66FF\u6362\u8FD9\u4E24\u5217\u73B0\u6709\u503C\uFF1B\u5176\u4ED6\u8BFB\u6570\u4E0D\u53D8\u3002\u53EF\u4EE5\u64A4\u9500\uFF0C\u4FDD\u5B58\u540E\u751F\u6548\u3002\u662F\u5426\u7EE7\u7EED\uFF1F`)) return;
+        for (const [index, row] of tankRows.value.entries()) {
+          const prior = result2.tank_rows.find((r) => r.tank_no === row.tank_no && r.oil === row.oil);
+          if (!prior) continue;
+          for (const field of ["opening_total_height", "opening_liters"]) {
+            if (prior[field] != null) applySheetLegacy(`tank.${index}.${field}`, String(prior[field]));
+          }
+        }
+        error.value = "";
+        successNotice.value = "\u524D\u65E5\u4EA4\u73ED\u8BFB\u6570\u5DF2\u586B\u5165\u63A5\u73ED\u680F\uFF0C\u8BF7\u6838\u5BF9\u540E\u4FDD\u5B58\uFF1B\u53EF\u64A4\u9500\u672C\u6B21\u586B\u5199\u3002";
       }
       async function saveTankReadings() {
         if (busy.value) return;
@@ -53038,6 +53103,8 @@ ${codeFrame}` : message);
         event.returnValue = "";
       });
       return {
+        confirmTankClosing,
+        readPreviousTankClosing,
         canUndo,
         canRedo,
         redoLastChange,

@@ -256,6 +256,29 @@ def get_shift(business_date: str) -> dict:
     return _business_days.shift_payload(active_station(), business_date)
 
 
+@router.get("/api/shifts/{business_date}/previous-closing")
+def get_previous_tank_closing(business_date: str) -> dict:
+    from ..tank_opening_reference import previous_closing
+    from ..file_utils import business_date_text
+    try:
+        return previous_closing(active_station(require_explicit=True), business_date_text(business_date))
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
+@router.post("/api/shifts/{business_date}/confirm-tank-closing")
+@atomic_save_endpoint
+def confirm_tank_closing_endpoint(business_date: str, request: ShiftRequest) -> dict:
+    from ..shift_workflow_service import ShiftWorkflowService
+    try:
+        return ShiftWorkflowService(require_active_station=True).confirm_tank_closing(business_date,
+            active_station(require_explicit=True), request.expected_revision)
+    except RevisionConflictError as exc:
+        return _revision_conflict_response(exc)
+    except ValueError as exc:
+        raise HTTPException(status_code=409, detail=str(exc)) from exc
+
+
 @router.put("/api/shifts/{business_date}/draft")
 @atomic_save_endpoint
 def save_shift_draft_endpoint(business_date: str, request: ShiftRequest) -> dict:

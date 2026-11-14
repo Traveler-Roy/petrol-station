@@ -80,6 +80,13 @@ export const PreviewWorkbench = {
         </div>
       </div>
 
+      <div v-if="activeReport === 'handover' && payload" class="preview-tank-tools">
+        <strong>油罐接班读数</strong>
+        <button type="button" :disabled="busy || loading || readOnly || formalActionPending || financialEditor?.actionBusy" @click="readPreviousTankClosing">读取前日交班</button>
+        <button type="button" :disabled="busy || loading || readOnly || formalActionPending || financialEditor?.actionBusy" @click="confirmTankClosing">确认交班读数</button>
+        <span>交班读数保存并确认后，次日自动带入；已有保存记录需主动读取。</span>
+      </div>
+
       <div class="preview-body">
         <main class="preview-workspace">
       <FinancialFactEditor ref="financialEditor" :key="financialEditorKey" managed report-inline :active-report="activeReport" @loaded="financialFactsLoaded" @draft-change="scheduleFactPreview" @entry-applied="revealFactGroup" :external-busy="busy || formalActionPending" v-if="payload && selectedDate" :business-date="selectedDate" :station-name="payload.station_name" @saved="financialFactsSaved" />
@@ -948,6 +955,46 @@ export const PreviewWorkbench = {
         seen.add(key);
         return { ...row };
       });
+    }
+    async function confirmTankClosing() {
+      if (busy.value || readOnly.value || !(await commitActiveEditor())) return;
+      if (hasUnsaved.value) { error.value = '请先保存修改，再确认交班读数。'; return; }
+      if (!window.confirm('确认五个油罐的交班油水总高和净油升数无误？确认后可作为次日接班依据。')) return;
+      const context = captureSaveContext();
+      busy.value = true; saveInFlight = context;
+      try {
+        const result = await PetrolStationAPI.request(`/api/shifts/${encodeURIComponent(context.date)}/confirm-tank-closing`, {
+          method: 'POST', stationName: context.station,
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ payload: {}, expected_revision: shiftRevision.value }),
+        });
+        if (isCurrentSaveContext(context)) {
+          shiftRevision.value = result.revision;
+          error.value = ''; successNotice.value = '交班读数已确认，可用于次日接班。修改交班读数并保存后，需要重新确认。';
+        }
+      } catch (caught) { if (isCurrentSaveContext(context)) showSaveError(caught, '交班读数确认失败。'); }
+      finally { if (saveInFlight === context) saveInFlight = null; if (isCurrentSaveContext(context)) busy.value = false; }
+    }
+    async function readPreviousTankClosing() {
+      if (busy.value || readOnly.value || !(await commitActiveEditor())) return;
+      const context = captureSaveContext();
+      busy.value = true;
+      let result;
+      try {
+        result = await PetrolStationAPI.request(`/api/shifts/${encodeURIComponent(context.date)}/previous-closing`, { stationName: context.station });
+      } catch (caught) { if (isCurrentSaveContext(context)) showSaveError(caught, '前日交班读取失败。'); return; }
+      finally { if (isCurrentSaveContext(context)) busy.value = false; }
+      if (!isCurrentSaveContext(context)) return;
+      if (!result.confirmed) { error.value = `${result.business_date} 没有已确认的交班读数，请先打开该日油交接班表保存并确认。`; return; }
+      if (!window.confirm(`将 ${result.business_date} 已确认的交班油高和升数填入本日接班栏，替换这两列现有值；其他读数不变。可以撤销，保存后生效。是否继续？`)) return;
+      for (const [index, row] of tankRows.value.entries()) {
+        const prior = result.tank_rows.find(r => r.tank_no === row.tank_no && r.oil === row.oil);
+        if (!prior) continue;
+        for (const field of ['opening_total_height', 'opening_liters']) {
+          if (prior[field] != null) applySheetLegacy(`tank.${index}.${field}`, String(prior[field]));
+        }
+      }
+      error.value = ''; successNotice.value = '前日交班读数已填入接班栏，请核对后保存；可撤销本次填写。';
     }
     async function saveTankReadings() {
       if (busy.value) return; // 保存期间忽略重复提交
@@ -3077,7 +3124,7 @@ export const PreviewWorkbench = {
       event.returnValue = "";
     });
     return {
-      canUndo, canRedo, redoLastChange, historyKeydown,
+      confirmTankClosing, readPreviousTankClosing, canUndo, canRedo, redoLastChange, historyKeydown,
       locateSheetInput, reportSheet, changeSheetTankRow, sheetLegacyKey, applySheetLegacy, revealFactGroup, factPreviewBusy, factPreviewStructurePending, factPreviewError, refreshSheetStructure, scheduleFactPreview, settleFactPreview, locateMissing, confirmReportReview, financialEditor, financialEditorKey, undoLastChange, financialFactsSaved, financialFactsLoaded, readOnly, mutationPermissions, reportStateLabel, reportWarnings, reportNotes, classifiedImbalanceNote, classifiedNote, classifiedRevisionReason, saveClassifiedDraft, cancelNonOilEditor, confirmNoNonOil, hasNonOilDraft, hasUnsaved, canSaveChanges, todayMode, activeBlock, activeReport, activeReportModel, activeSection, addClassifiedRow, addPriceDetailRow, adoptPriceReference, blocks, businessDays, busy, formalActionPending, canGenerateFormal, cellInputError, changes,
       classifiedCaliber, classifiedSelectedRow, clearClassifiedCaliber, confirmPaymentReview, display, downloadPreview, error, formalBlockedText, generateFormal, goTo, handoverPerson, jumpToClassified, jumpToSplit, loadPreview, loading, refreshing, missingCount, payload,
       missingRequirements, inlineRequirements, model, nonOilAmounts, nonOilChannels, nonOilFormOpen, nonOilRequirement, nonOilTotal, notice, openNonOilEditor, openTodayPriceDetail, orderTrafficForOil, priceDetailChecks, priceDetailRecordedBy, priceDetailReason, priceDetailRequirement, priceRowTons, priceRows, removePriceDetailRow, returnOilRows, saveChanges, saveNonOilFromSummary, saveTodayPriceDetail, saveHandoverRequirement, savePriceDetail,

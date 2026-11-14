@@ -74,11 +74,15 @@ def test_preview_export_fixed_slots_zero_and_readings(station):
 
 def test_yesterday_closing_matches_fixed_slots_without_inheriting_structure(station):
     from petrol_station_app.tank_opening_reference import opening_reference
-    ShiftWorkflowService().save_draft('2026-09-29',{'tank_rows':[
-        dict(tank_no=1,oil='92#',closing_liters=123,closing_total_height=45),
-        dict(tank_no=3,oil='0#',closing_liters=999)]},station,0,reason='合成前日交班')
+    rows=fixed_tank_rows([])
+    for row in rows:row.update(closing_liters=0,closing_total_height=0)
+    rows[1].update(closing_liters=123,closing_total_height=45)
+    rows.append(dict(tank_no=3,oil='0#',closing_liters=999))
+    service=ShiftWorkflowService()
+    saved=service.save_draft('2026-09-29',{'tank_rows':rows},station,0,reason='合成前日交班')
+    service.confirm_tank_closing('2026-09-29',station,saved['revision'])
     result=opening_reference(fixed_tank_rows([]),station,'2026-09-30',inherit_structure=False)
     assert len(result)==5 and result[1]['opening_liters']==123
     assert result[1]['opening_total_height']==45
-    assert result[3]['opening_liters'] is None
+    assert result[3]['opening_liters']==0
     assert all(r['opening_water_height']==0 for r in result)

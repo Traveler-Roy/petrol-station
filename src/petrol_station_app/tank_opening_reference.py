@@ -1,4 +1,5 @@
 """Yesterday's closing readings are references for an unsaved new day only."""
+import json
 from copy import deepcopy
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
@@ -21,6 +22,37 @@ def identity(row):
         return None
 
 
+def closing_snapshot(rows):
+    from .fixed_tank_report import fixed_tank_rows
+    return [{key: row.get(key) for key in ('tank_no', 'oil', 'closing_total_height', 'closing_liters')}
+            for row in fixed_tank_rows(rows)]
+
+
+def closing_confirmed(connection, station, business_date, saved):
+    if not saved:
+        return False
+    record = connection.execute(
+        "SELECT payload_json FROM business_fact_revisions WHERE station_name=? AND business_date=? "
+        "AND object_type='shift_session' AND object_key='shift' ORDER BY id DESC LIMIT 1",
+        (station, business_date)).fetchone()
+    if not record:
+        return False
+    payload = json.loads(record['payload_json'])
+    return payload.get('confirmed_tank_closing') == closing_snapshot(saved.get('tank_rows', []))
+
+
+def previous_closing(station, business_date):
+    from .fixed_tank_report import fixed_tank_rows
+    previous = (date.fromisoformat(business_date) - timedelta(days=1)).isoformat()
+    with connect() as connection:
+        begin_read(connection)
+        saved = ShiftQueryService.in_connection(connection, previous, station, 'shift')
+        confirmed = closing_confirmed(connection, station, previous, saved)
+        rows = opening_reference(fixed_tank_rows([]), station, business_date,
+                                 connection=connection, inherit_structure=False)
+    return {'business_date': previous, 'confirmed': confirmed, 'tank_rows': rows}
+
+
 def opening_reference(rows, station, business_date, *, connection=None, inherit_structure=True):
     if connection is None:
         with connect() as snapshot:
@@ -29,7 +61,7 @@ def opening_reference(rows, station, business_date, *, connection=None, inherit_
     previous = (date.fromisoformat(business_date) - timedelta(days=1)).isoformat()
     saved = ShiftQueryService.in_connection(connection, previous, station, 'shift')
     result = deepcopy(rows)
-    saved_rows=(saved or {}).get('tank_rows',[])
+    saved_rows=(saved or {}).get('tank_rows',[]) if closing_confirmed(connection, station, previous, saved) else []
     saved_keys=[identity(row) for row in saved_rows]
     # A saved physical layout supersedes the unchanged default template.
     # Explicit new configuration or already-entered current readings still win.

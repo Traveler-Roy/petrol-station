@@ -376,8 +376,9 @@ class ShiftWorkflowService:
                 from .shift import default_shift_input
                 from .tank_opening_reference import opening_reference
                 settings=StationSettingsService(lambda:borrow_transaction(connection)).runtime_settings_for_station(station_name)
-                defaults=default_shift_input(settings)['tank_rows']
-                inherited=opening_reference(defaults,station_name,business_date,connection=connection)
+                from .fixed_tank_report import fixed_tank_rows
+                defaults=fixed_tank_rows(default_shift_input(settings)['tank_rows'])
+                inherited=opening_reference(defaults,station_name,business_date,connection=connection,inherit_structure=False)
                 if inherited!=defaults:tank_rows=inherited
             if tank_rows is not None and payload.get('fixed_tank_report') is True:
                 from .fixed_tank_report import merge_report_tanks
@@ -505,6 +506,23 @@ class ShiftWorkflowService:
             )
         return self.shift_queries.for_business_day(business_date, station_name, SHIFT_OBJECT_KEY) or {}
 
+    def confirm_tank_closing(self, business_date, station_name, expected_revision):
+        business_date = business_date_text(business_date)
+        from .tank_opening_reference import closing_snapshot
+        with self.connection_factory() as connection:
+            before, reason = self._prepare_write(connection, station_name, business_date,
+                                                 expected_revision, '确认交班油罐读数')
+            rows = closing_snapshot((before or {}).get('tank_rows', []))
+            if not before or any(row[field] in (None, '') for row in rows
+                                 for field in ('closing_total_height', 'closing_liters')):
+                raise ValueError('请先填写并保存五个油罐的交班油水总高和交班净油升数，再确认。')
+            revision = self.revisions.bump_in_connection(connection, station_name, business_date, SHIFT_OBJECT_KEY)
+            self.revisions.append_fact_in_connection(connection, station_name, business_date,
+                'shift_session', SHIFT_OBJECT_KEY, 'tank_closing_confirmed',
+                {'before': before, 'after': {**before, 'revision': revision}, 'confirmed_tank_closing': rows},
+                reason=reason, revision=revision)
+        return {'revision': revision, 'confirmed': True}
+
     def _prepare_write(self, connection, station, day, expected_revision, reason):
         if self.require_active_station:
             begin_station_write(connection, station)
@@ -521,10 +539,13 @@ class ShiftWorkflowService:
         return before, reason
 
     def _audit_write(self, connection, station, day, before, reason, action):
+        from .tank_opening_reference import closing_confirmed, closing_snapshot
+        was_confirmed = closing_confirmed(connection, station, day, before)
         revision = self.revisions.bump_in_connection(connection, station, day, SHIFT_OBJECT_KEY)
         after = self.shift_queries.in_connection(connection, day, station, SHIFT_OBJECT_KEY)
         self.revisions.append_fact_in_connection(connection, station, day, 'shift_session', SHIFT_OBJECT_KEY,
-            action, {'before': before, 'after': after}, source_id=SHIFT_OBJECT_KEY,
+            action, {'before': before, 'after': after, **({'confirmed_tank_closing': closing_snapshot(after['tank_rows'])}
+                if was_confirmed and closing_snapshot(before['tank_rows']) == closing_snapshot(after['tank_rows']) else {})}, source_id=SHIFT_OBJECT_KEY,
             reason=reason, revision=revision)
 
     def _session_id(

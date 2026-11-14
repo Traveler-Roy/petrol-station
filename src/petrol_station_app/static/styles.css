@@ -7796,3 +7796,6 @@ button.customer-lookup-result:hover:not([disabled]) { border-color: #285f45; box
 .merge-before td input:not([type=checkbox]){width:110px;padding:8px;font-size:16px;box-sizing:border-box}
 .merge-before td input[type=checkbox]{width:20px;height:20px}.merge-source-orders td{font-size:14px}
 .merge-pages{justify-content:flex-end}.report-merge-dialog details{margin:12px 0}.report-merge-dialog footer{z-index:2}
+
+.preview-tank-tools { display:flex; flex-wrap:wrap; align-items:center; gap:12px; padding:12px 20px; background:#f5faf8; border-bottom:1px solid #d8e5df; }
+.preview-tank-tools span { color:#52665e; }

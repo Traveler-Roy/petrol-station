@@ -213,8 +213,14 @@ def test_generated_workbooks_use_active_pumps_and_keep_original_records(station,
 
 @pytest.mark.parametrize('closing_height,closing_liters',[(1183,5488),(0,0),(None,None)])
 def test_new_day_tank_opening_uses_previous_closing_and_reads_do_not_save(station,closing_height,closing_liters):
-    ShiftWorkflowService().save_draft('2026-09-29',{'tank_rows':[dict(tank_no=1,oil='0#',
-        closing_total_height=closing_height,closing_liters=closing_liters)]},station,0,reason='合成昨天交班')
+    from petrol_station_app.fixed_tank_report import fixed_tank_rows
+    rows=fixed_tank_rows([])
+    for row in rows:row.update(closing_total_height=0,closing_liters=0)
+    rows[0].update(closing_total_height=closing_height,closing_liters=closing_liters)
+    service=ShiftWorkflowService()
+    saved=service.save_draft('2026-09-29',{'tank_rows':rows},station,0,reason='合成昨天交班')
+    if closing_height is not None and closing_liters is not None:
+        service.confirm_tank_closing('2026-09-29',station,saved['revision'])
     result=preview(station);tank=next(row for row in result['tank_rows'] if row['tank_no']==1)
     assert tank['opening_total_height']==closing_height and tank['opening_liters']==closing_liters
     assert ShiftWorkflowService().shift_queries.for_business_day(DAY,station,'shift') is None
@@ -236,7 +242,12 @@ def test_explicit_new_tank_oil_does_not_match_by_number_only(station):
 
 def test_first_gun_only_save_retains_carried_opening_and_later_saves_keep_manual_values(station):
     service=ShiftWorkflowService()
-    service.save_draft('2026-09-29',{'tank_rows':[dict(tank_no=1,oil='0#',closing_total_height=1183,closing_liters=5488)]},station,0,reason='合成昨天')
+    from petrol_station_app.fixed_tank_report import fixed_tank_rows
+    rows=fixed_tank_rows([])
+    for row in rows:row.update(closing_total_height=0,closing_liters=0)
+    rows[0].update(closing_total_height=1183,closing_liters=5488)
+    previous=service.save_draft('2026-09-29',{'tank_rows':rows},station,0,reason='合成昨天')
+    service.confirm_tank_closing('2026-09-29',station,previous['revision'])
     saved=service.save_draft(DAY,{'gun_rows':[dict(gun_no=1,oil='92#',start_meter=0,end_meter=10)]},station,0,reason='合成先保存油枪')
     tank=next(row for row in saved['tank_rows'] if row['tank_no']==1)
     assert tank['opening_liters']==5488 and tank['opening_total_height']==1183
