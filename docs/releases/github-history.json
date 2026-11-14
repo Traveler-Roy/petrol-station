@@ -2176,5 +2176,20 @@
     "tag": "v3.2.0-beta.12",
     "customer_data_uploaded": false,
     "installer_uploaded": false
+  },
+  "tank_guidance_320beta12_package": {
+    "original_source_commit": "01e5057b8d2bb681761dd65ae75ac66c62ed60cb",
+    "cloud_code_commit": "9b034fcd3cbce5e6c73cf3b00521d67e590324ed",
+    "tag": "v3.2.0-beta.12",
+    "source_refs_previously_verified": true,
+    "record": "docs/releases/tank-guidance-320beta12-20261114.json",
+    "build_ids": {
+      "x64": "win-x64-20261114-01e5057"
+    },
+    "installer_sha256": {
+      "x64": "a4c7e0d9d7ea7a961bd2d86ddd508aeef3dff3ed97a8f0ba00e7e100e464b63e"
+    },
+    "customer_data_uploaded": false,
+    "installer_uploaded": false
   }
 }
