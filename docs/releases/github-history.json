@@ -2234,6 +2234,10 @@
     "cloud_code_commit": "2620afca13a33edba0d995a30dca8bcce7f54869",
     "tag": "v3.2.0-beta.17",
     "customer_data_uploaded": false,
-    "installer_uploaded": false
+    "installer_uploaded": false,
+    "push_verified": true,
+    "verified_remote_main": "056d5a77785ec9fcc252c98c52f02d9de4addba0",
+    "verified_remote_tag": "2620afca13a33edba0d995a30dca8bcce7f54869",
+    "checked_at": "2026-11-16T07:23:46.334867+00:00"
   }
 }

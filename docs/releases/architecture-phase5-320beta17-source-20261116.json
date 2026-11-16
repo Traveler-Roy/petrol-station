@@ -141,5 +141,8 @@
     "One intermittent HTTP409 in undo browser suite; isolated and group rechecks pass, original cause unconfirmed; enhanced failure response evidence retained."
   ],
   "cloud_code_commit": "2620afca13a33edba0d995a30dca8bcce7f54869",
-  "cloud_push_verified": false
+  "cloud_push_verified": true,
+  "verified_remote_main": "056d5a77785ec9fcc252c98c52f02d9de4addba0",
+  "verified_remote_tag": "2620afca13a33edba0d995a30dca8bcce7f54869",
+  "remote_checked_at": "2026-11-16T07:23:46.334867+00:00"
 }
