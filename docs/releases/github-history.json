@@ -2215,5 +2215,14 @@
     "push_verified": true,
     "verified_main_commit": "d909fa6264c2042f5f66bf8e47f0aaf855104b1b",
     "verified_tag_commit": "5a15edf14126f58063c3ebc799751a3070e92c1a"
+  },
+  "architecture_phase4_320beta16_source": {
+    "source_commit": "ed14655bbcf7092b303bc0c966104a77fae6bc75",
+    "source_docs_commit": "30eb24126bef97b63963811406431dbe59d73a1e",
+    "cloud_code_commit": "46f89c4914ddf4ecfe035b4cf95c82f158ef6b1e",
+    "cloud_docs_commit": "668a98ba2838e5ca6d7bb65b268ef0b3a9808093",
+    "tag": "v3.2.0-beta.16",
+    "customer_data_uploaded": false,
+    "installer_uploaded": false
   }
 }
