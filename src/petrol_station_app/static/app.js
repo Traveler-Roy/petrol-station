@@ -22754,9 +22754,6 @@ ${codeFrame}` : message);
   });
 
   // frontend/global-navigation.js
-  function activeSection() {
-    return state2.activeView === "today" && todayState.shiftDetailOpen ? "forms" : state2.activeView;
-  }
   function setDrawerOpen(open) {
     state2.drawerOpen = Boolean(open);
   }
@@ -22782,7 +22779,6 @@ ${codeFrame}` : message);
   var init_global_navigation = __esm({
     "frontend/global-navigation.js"() {
       init_ui_actions();
-      init_today_state();
       init_notifications();
       init_vue_esm_bundler();
       DEFAULT_STATION_NAME = "\u76C8\u66E6\u5EFA\u5317\u52A0\u6CB9\u7AD9";
@@ -22815,7 +22811,6 @@ ${codeFrame}` : message);
       ASSETS = "/assets/home/";
       NAV_LINKS = [
         { view: "today", label: "\u5DE5\u4F5C\u53F0", image: "01-workbench.png" },
-        { view: "forms", label: "\u8868\u5355\u6574\u7406", image: "02-forms.png" },
         { view: "report-preview", label: "\u62A5\u8868\u9884\u89C8", image: "03-reports.png" },
         { view: "analytics", label: "\u7ECF\u8425\u6570\u636E\u770B\u677F", image: "04-dashboard.png" },
         { view: "customer-analysis", label: "\u5BA2\u6237\u8FD0\u8425", image: "05-customers.png" },
@@ -22833,7 +22828,6 @@ ${codeFrame}` : message);
           });
         },
         data: () => ({ nav: state2, links: NAV_LINKS, assets: ASSETS, tip: null }),
-        computed: { activeSection },
         methods: {
           go(view) {
             this.tip = null;
@@ -22853,7 +22847,7 @@ ${codeFrame}` : message);
       <button id="global-nav-close" class="nav-drawer-close" type="button" aria-label="\u5173\u95ED\u5BFC\u822A" @click="close">\u5173\u95ED</button>
     </div>
     <nav class="side-nav" aria-label="\u529F\u80FD\u5BFC\u822A">
-      <button v-for="link in links" :key="link.view" type="button" :class="['nav-link', { active: activeSection === link.view, 'nav-link-secondary': link.secondary }]" :data-target-view="link.view" :aria-label="link.label" :aria-current="activeSection === link.view ? 'page' : null" @click="go(link.view)" @mouseenter="showTip($event, link.label)" @mouseleave="tip = null" @focus="showTip($event, link.label)" @blur="tip = null">
+      <button v-for="link in links" :key="link.view" type="button" :class="['nav-link', { active: nav.activeView === link.view, 'nav-link-secondary': link.secondary }]" :data-target-view="link.view" :aria-label="link.label" :aria-current="nav.activeView === link.view ? 'page' : null" @click="go(link.view)" @mouseenter="showTip($event, link.label)" @mouseleave="tip = null" @focus="showTip($event, link.label)" @blur="tip = null">
         <img class="rail-icon" :src="assets + link.image" alt="" />
         <span class="nav-label"><strong>{{ link.label }}</strong><small v-if="link.view === 'today'" id="today-nav-status">{{ nav.todayStatus }}</small></span>
       </button>
@@ -22883,7 +22877,7 @@ ${codeFrame}` : message);
         data: () => ({ nav: state2 }),
         computed: { pageTitle() {
           var _a;
-          return ((_a = NAV_LINKS.find((link2) => link2.view === activeSection())) == null ? void 0 : _a.label) || "\u5E2E\u52A9\u4E0E\u4F7F\u7528\u8BF4\u660E";
+          return ((_a = NAV_LINKS.find((link2) => link2.view === state2.activeView)) == null ? void 0 : _a.label) || "\u5E2E\u52A9\u4E0E\u4F7F\u7528\u8BF4\u660E";
         } },
         methods: {
           openDrawer() {
@@ -26201,14 +26195,7 @@ ${codeFrame}` : message);
     });
     const shell = globalNav();
     shell.onNavigate(async (view) => {
-      var _a, _b;
       closeGlobalNav();
-      if (view === "forms") {
-        if (await showView("today") === false) return;
-        if ((_a = todayState.latestBusinessDayPayload) == null ? void 0 : _a.summary) await navigateWorkflowStep(5);
-        else (_b = el("workflow-order-upload")) == null ? void 0 : _b.focus();
-        return;
-      }
       if (view === "today" && todayState.shiftDetailOpen) {
         if (await PetrolAppBridge.closeTodayHandover() === false) return;
       }
@@ -50389,7 +50376,7 @@ ${codeFrame}` : message);
       const classifiedSelectedRow = ref(-1);
       const tankSelectedRow = ref(-1);
       const shiftRevision = ref(0);
-      const activeSection2 = ref(todayMode ? "comparison" : "customer");
+      const activeSection = ref(todayMode ? "comparison" : "customer");
       const gridContainers = /* @__PURE__ */ new Map();
       const gridInstances = /* @__PURE__ */ new Map();
       const baselineValues = /* @__PURE__ */ new Map();
@@ -50587,7 +50574,7 @@ ${codeFrame}` : message);
         return (REPORT_SECTIONS[activeReport.value] || []).filter((def2) => Boolean(report[def2.blockKey])).map((def2) => __spreadProps(__spreadValues({}, def2), { title: report[def2.blockKey].title }));
       });
       const activeBlock = computed2(() => {
-        const def2 = sections.value.find((item) => item.key === activeSection2.value);
+        const def2 = sections.value.find((item) => item.key === activeSection.value);
         return def2 && activeReportModel.value ? activeReportModel.value[def2.blockKey] : null;
       });
       function sectionChangeCount(sectionKey, reportKey = activeReport.value) {
@@ -50603,7 +50590,7 @@ ${codeFrame}` : message);
       async function switchSection(sectionKey) {
         if (!await commitActiveEditor()) return;
         cellInputError.value = "";
-        activeSection2.value = sectionKey;
+        activeSection.value = sectionKey;
         await nextTick();
         renderBlocks();
       }
@@ -50640,7 +50627,7 @@ ${codeFrame}` : message);
         editHistory.state.loading = true;
         cellInputError.value = "";
         activeReport.value = reportKey;
-        activeSection2.value = ((_b = (_a = REPORT_SECTIONS[reportKey]) == null ? void 0 : _a[0]) == null ? void 0 : _b.key) || "summary";
+        activeSection.value = ((_b = (_a = REPORT_SECTIONS[reportKey]) == null ? void 0 : _a[0]) == null ? void 0 : _b.key) || "summary";
         await nextTick();
         renderBlocks();
         if (changed) resumeReportHistory();
@@ -50653,7 +50640,7 @@ ${codeFrame}` : message);
         editHistory.state.loading = true;
         cellInputError.value = "";
         activeReport.value = tab.report;
-        activeSection2.value = tab.section;
+        activeSection.value = tab.section;
         await nextTick();
         renderBlocks();
         if (changed) resumeReportHistory();
@@ -50868,7 +50855,7 @@ ${codeFrame}` : message);
         var _a;
         return (((_a = payload.value) == null ? void 0 : _a.supplement_requirements) || []).find((item) => item.key === "price_detail") || null;
       });
-      const showTodayPriceDetailEditor = computed2(() => todayMode && activeReport.value === "sales" && activeSection2.value === "price");
+      const showTodayPriceDetailEditor = computed2(() => todayMode && activeReport.value === "sales" && activeSection.value === "price");
       function orderSummaryForOil(oil) {
         var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m;
         const reference = (_c = (_b = (_a = payload.value) == null ? void 0 : _a.sales) == null ? void 0 : _b.meta) == null ? void 0 : _c.order_reference_by_oil;
@@ -50908,7 +50895,7 @@ ${codeFrame}` : message);
       }));
       const showNonOilSummaryEditor = computed2(() => {
         var _a, _b, _c, _d, _e, _f, _g;
-        return !todayMode && !((_c = (_b = (_a = payload.value) == null ? void 0 : _a.payment) == null ? void 0 : _b.meta) == null ? void 0 : _c.confirmed_financial) && activeReport.value === "payment" && activeSection2.value === "summary" && Boolean(((_d = nonOilRequirement.value) == null ? void 0 : _d.status) === "missing" || ((_g = (_f = (_e = payload.value) == null ? void 0 : _e.supplements) == null ? void 0 : _f.non_oil) == null ? void 0 : _g.data));
+        return !todayMode && !((_c = (_b = (_a = payload.value) == null ? void 0 : _a.payment) == null ? void 0 : _b.meta) == null ? void 0 : _c.confirmed_financial) && activeReport.value === "payment" && activeSection.value === "summary" && Boolean(((_d = nonOilRequirement.value) == null ? void 0 : _d.status) === "missing" || ((_g = (_f = (_e = payload.value) == null ? void 0 : _e.supplements) == null ? void 0 : _f.non_oil) == null ? void 0 : _g.data));
       });
       function requirementLabel(requirement) {
         if ((requirement == null ? void 0 : requirement.key) === "payment_review") return "\u6CB9\u54C1\u9500\u552E/\u4F1A\u5458\u5145\u503C\uFF1A\u73B0\u91D1\xB7\u5BCC\u53CB\u5BF9\u8D26";
@@ -52769,7 +52756,7 @@ ${codeFrame}` : message);
         stopGrids();
         const container = gridContainers.get(block.title);
         if (!container) return;
-        const isClassifiedBlock = activeReport.value === "handover" && activeSection2.value === "classified" && !((_b = (_a = activeReportModel.value) == null ? void 0 : _a.meta) == null ? void 0 : _b.confirmed_financial) && block === ((_c = activeReportModel.value) == null ? void 0 : _c.classified_block);
+        const isClassifiedBlock = activeReport.value === "handover" && activeSection.value === "classified" && !((_b = (_a = activeReportModel.value) == null ? void 0 : _a.meta) == null ? void 0 : _b.confirmed_financial) && block === ((_c = activeReportModel.value) == null ? void 0 : _c.classified_block);
         const cells = [...block.rows || [], ...block.total_row ? [block.total_row] : []];
         cells.flat().forEach((cell) => {
           if (!(cell == null ? void 0 : cell.key) || baselineValues.has(cell.key)) return;
@@ -53210,8 +53197,8 @@ ${codeFrame}` : message);
           if (rowComponent.getData().__total) return;
           table.getRows().forEach((item) => item.getElement().classList.remove("preview-grid-active-row"));
           rowComponent.getElement().classList.add("preview-grid-active-row");
-          if (activeReport.value === "handover" && activeSection2.value === "classified") classifiedSelectedRow.value = row;
-          if (activeReport.value === "handover" && activeSection2.value === "tanks") {
+          if (activeReport.value === "handover" && activeSection.value === "classified") classifiedSelectedRow.value = row;
+          if (activeReport.value === "handover" && activeSection.value === "tanks") {
             tankSelectedRow.value = ((_b2 = (_a2 = block.rows[row]) == null ? void 0 : _a2[0]) == null ? void 0 : _b2.value) !== "\u54C1\u79CD\u5408\u8BA1" ? row : -1;
           }
         });
@@ -53227,8 +53214,8 @@ ${codeFrame}` : message);
           if (!record || record.__total) return;
           const row = record.__rowIndex;
           table.getRows().forEach((item) => item.getElement().classList.toggle("preview-grid-active-row", item === component));
-          if (activeReport.value === "handover" && activeSection2.value === "classified") classifiedSelectedRow.value = row;
-          if (activeReport.value === "handover" && activeSection2.value === "tanks") tankSelectedRow.value = ((_f = (_e = block.rows[row]) == null ? void 0 : _e[0]) == null ? void 0 : _f.value) !== "\u54C1\u79CD\u5408\u8BA1" ? row : -1;
+          if (activeReport.value === "handover" && activeSection.value === "classified") classifiedSelectedRow.value = row;
+          if (activeReport.value === "handover" && activeSection.value === "tanks") tankSelectedRow.value = ((_f = (_e = block.rows[row]) == null ? void 0 : _e[0]) == null ? void 0 : _f.value) !== "\u54C1\u79CD\u5408\u8BA1" ? row : -1;
         }, { capture: true, signal: pasteController.signal });
         let pasteAnchor = null;
         table.on("cellClick", (_event, cell) => {
@@ -53346,7 +53333,7 @@ ${codeFrame}` : message);
             var _a2;
             return Boolean((_a2 = nextPayload == null ? void 0 : nextPayload[activeReport.value]) == null ? void 0 : _a2[definition.blockKey]);
           });
-          activeSection2.value = reportSections.some((definition) => definition.key === activeSection2.value) ? activeSection2.value : ((_a = reportSections[0]) == null ? void 0 : _a.key) || "summary";
+          activeSection.value = reportSections.some((definition) => definition.key === activeSection.value) ? activeSection.value : ((_a = reportSections[0]) == null ? void 0 : _a.key) || "summary";
           baselineValues.clear();
           baselinePayload = JSON.parse(JSON.stringify(nextPayload));
           signatureValues.value = readSignatureValues(nextPayload);
@@ -53454,7 +53441,7 @@ ${codeFrame}` : message);
         tankSelectedRow.value = -1;
         shiftRevision.value = 0;
         activeReport.value = todayMode ? "sales" : "payment";
-        activeSection2.value = todayMode ? "comparison" : "customer";
+        activeSection.value = todayMode ? "comparison" : "customer";
         baselineValues.clear();
         baselinePayload = null;
         baselineForms = "";
@@ -53480,7 +53467,7 @@ ${codeFrame}` : message);
               if (!await switchTodayWorkTab(tab)) return;
             } else {
               activeReport.value = tab.report;
-              activeSection2.value = tab.section;
+              activeSection.value = tab.section;
             }
           }
         }
@@ -53586,7 +53573,7 @@ ${codeFrame}` : message);
         activeBlock,
         activeReport,
         activeReportModel,
-        activeSection: activeSection2,
+        activeSection,
         addClassifiedRow,
         addPriceDetailRow,
         adoptPriceReference,

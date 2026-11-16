@@ -1,6 +1,5 @@
 import { uiActionMixin } from "./ui-actions.js";
 
-import { todayState } from "./today-state.js";
 import { ToastRegion } from "./notifications.js";
 // 全局导航外壳：顶部栏 + 侧边导航抽屉由本模块持久挂载并响应式渲染。
 // app.js 不再直接改写这里的 DOM，而是通过 PetrolGlobalNavigation.setState()
@@ -37,14 +36,12 @@ const handlers = {
 const ASSETS = "/assets/home/";
 const NAV_LINKS = [
   { view: "today", label: "工作台", image: "01-workbench.png" },
-  { view: "forms", label: "表单整理", image: "02-forms.png" },
   { view: "report-preview", label: "报表预览", image: "03-reports.png" },
   { view: "analytics", label: "经营数据看板", image: "04-dashboard.png" },
   { view: "customer-analysis", label: "客户运营", image: "05-customers.png" },
   { view: "history", label: "历史业务日", image: "06-history.png", secondary: true },
   { view: "settings", label: "系统设置", image: "07-settings.png" },
 ];
-function activeSection() { return state.activeView === "today" && todayState.shiftDetailOpen ? "forms" : state.activeView; }
 
 export const GlobalDrawer = {
   setup() {
@@ -56,7 +53,6 @@ export const GlobalDrawer = {
     });
   },
   data: () => ({ nav: state, links: NAV_LINKS, assets: ASSETS, tip: null }),
-  computed: { activeSection },
   methods: {
     go(view) {
       this.tip = null;
@@ -72,7 +68,7 @@ export const GlobalDrawer = {
       <button id="global-nav-close" class="nav-drawer-close" type="button" aria-label="关闭导航" @click="close">关闭</button>
     </div>
     <nav class="side-nav" aria-label="功能导航">
-      <button v-for="link in links" :key="link.view" type="button" :class="['nav-link', { active: activeSection === link.view, 'nav-link-secondary': link.secondary }]" :data-target-view="link.view" :aria-label="link.label" :aria-current="activeSection === link.view ? 'page' : null" @click="go(link.view)" @mouseenter="showTip($event, link.label)" @mouseleave="tip = null" @focus="showTip($event, link.label)" @blur="tip = null">
+      <button v-for="link in links" :key="link.view" type="button" :class="['nav-link', { active: nav.activeView === link.view, 'nav-link-secondary': link.secondary }]" :data-target-view="link.view" :aria-label="link.label" :aria-current="nav.activeView === link.view ? 'page' : null" @click="go(link.view)" @mouseenter="showTip($event, link.label)" @mouseleave="tip = null" @focus="showTip($event, link.label)" @blur="tip = null">
         <img class="rail-icon" :src="assets + link.image" alt="" />
         <span class="nav-label"><strong>{{ link.label }}</strong><small v-if="link.view === 'today'" id="today-nav-status">{{ nav.todayStatus }}</small></span>
       </button>
@@ -99,7 +95,7 @@ export const TopBar = {
     return { root };
   },
   data: () => ({ nav: state }),
-  computed: { pageTitle() { return NAV_LINKS.find(link => link.view === activeSection())?.label || "帮助与使用说明"; } },
+  computed: { pageTitle() { return NAV_LINKS.find(link => link.view === state.activeView)?.label || "帮助与使用说明"; } },
   methods: {
     openDrawer() { setDrawerOpen(true); },
     onBusinessDayChange(event) {

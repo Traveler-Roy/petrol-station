@@ -413,7 +413,7 @@ def test_topbar_responsive_layout_and_real_station_name():
 def test_sidebar_navigation_matches_customer_goal_architecture():
     nav = (STATIC.parents[2] / "frontend" / "global-navigation.js").read_text(encoding="utf-8")
     nav_targets = re.findall(r'\{ view: "([^"]+)"', nav)
-    assert nav_targets == ["today", "forms", "report-preview", "analytics", "customer-analysis", "history", "settings"]
+    assert nav_targets == ["today", "report-preview", "analytics", "customer-analysis", "history", "settings"]
     assert "secondary: true" in nav
     assert 'aria-label="功能导航"' in nav
 
@@ -1249,7 +1249,7 @@ def test_global_navigation_shell_owns_topbar_and_drawer_rendering():
     assert 'PetrolGlobalNavigation' in source
     assert "reactive" in source
     # 外壳以状态驱动顶栏与抽屉：导航高亮、业务日/站点下拉、站点名、健康文案。
-    assert 'activeSection === link.view' in source
+    assert 'nav.activeView === link.view' in source
     assert ':value="nav.activeBusinessDate"' in source
     assert ':value="nav.activeStation"' in source
     assert 'v-model="nav.activeBusinessDate"' not in source

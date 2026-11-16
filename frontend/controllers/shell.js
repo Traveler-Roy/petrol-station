@@ -390,12 +390,6 @@ export function bindEvents() {
   // Vue 外壳负责抽屉与顶栏的渲染和事件；这里只注册业务回调。
   shell.onNavigate(async (view) => {
     closeGlobalNav();
-    if (view === 'forms') {
-      if (await showView('today') === false) return;
-      if (todayState.latestBusinessDayPayload?.summary) await navigateWorkflowStep(5);
-      else el('workflow-order-upload')?.focus();
-      return;
-    }
     if (view === 'today' && todayState.shiftDetailOpen) {
       if (await PetrolAppBridge.closeTodayHandover() === false) return;
     }

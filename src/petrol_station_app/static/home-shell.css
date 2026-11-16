@@ -75,7 +75,7 @@
 .home-mode > .workspace { min-height: 100vh; display: flex; flex-direction: column; }
 .app-shell .today-work-view { padding: 0 32px 20px; width: 100%; max-width: 1640px; margin: 0 auto; }
 .today-work-view .today-header { position: relative; min-height: 214px; margin: 0 -32px; padding: 40px 48px 42px; overflow: hidden; isolation: isolate; align-items: flex-start; }
-.home-hero-image { position: absolute; right: 0; top: 0; width: 59%; height: 100%; object-fit: cover; object-position: center 27%; opacity: .52; z-index: -1; }
+.home-hero-image { position: absolute; right: 0; top: 0; width: 59%; height: 100%; object-fit: contain; object-position: right center; opacity: .52; z-index: -1; }
 .home-hero-copy { position: relative; max-width: 70%; padding: 0; }
 .today-header .home-hero-copy h1 { font-size: 36px; line-height: 1.35; margin: 6px 0 10px; font-weight: 750; letter-spacing: -.6px; }
 .today-header .home-hero-copy > p:first-child { font-size: 15px; color: #56615e; }
