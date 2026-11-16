@@ -95,7 +95,6 @@ class ConfirmShiftReportRequest(BaseModel):
 
 @router.get("/api/health")
 def health() -> dict:
-    ensure_runtime_dirs()
     return {
         "status": "local-running",
         "mode": "windows-local",

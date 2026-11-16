@@ -54435,10 +54435,81 @@ ${codeFrame}` : message);
     return application;
   }
 
+  // frontend/data-startup.js
+  init_api();
+  async function prepareDataStartup() {
+    let state4;
+    try {
+      state4 = await PetrolStationAPI.request("/api/startup");
+    } catch (error) {
+      state4 = { state: "error", message: error.message };
+    }
+    if (state4.state === "ready") return;
+    const panel = document.createElement("section");
+    panel.className = "data-startup";
+    panel.innerHTML = `<div class="data-startup-card"><h1></h1><p class="data-startup-description"></p>
+    <p class="data-startup-location"></p><p role="alert"></p>
+    <label><input type="checkbox"> \u6211\u5DF2\u5173\u95ED\u5176\u4ED6\u7248\u672C\u7A0B\u5E8F\uFF0C\u5E76\u786E\u8BA4\u6267\u884C\u4EE5\u4E0B\u64CD\u4F5C</label>
+    <div><button type="button" class="data-startup-action"></button> <button type="button" class="data-startup-retry">\u91CD\u65B0\u68C0\u67E5</button></div>
+    <p class="data-startup-note">\u9996\u6B21\u5EFA\u7ACB\u65B0\u73AF\u5883\u540E\uFF0C\u8BF7\u5F55\u5165\u5FC5\u8981\u7684\u524D\u65E5\u9500\u91CF\u3001\u7D2F\u8BA1\u57FA\u6570\u548C\u4EA4\u73ED\u8BFB\u6570\u3002\u7ECF\u8425\u5206\u6790\u4EC5\u8986\u76D6\u65B0\u73AF\u5883\u5185\u5DF2\u6709\u7684\u8D44\u6599\uFF0C\u7F3A\u5931\u65E5\u671F\u4E0D\u7B97\u4F5C\u96F6\u3002</p></div>`;
+    document.body.append(panel);
+    const title = panel.querySelector("h1");
+    const description = panel.querySelector(".data-startup-description");
+    const location2 = panel.querySelector(".data-startup-location");
+    const errorBox = panel.querySelector('[role="alert"]');
+    const check = panel.querySelector("input");
+    const action = panel.querySelector(".data-startup-action");
+    const retry = panel.querySelector(".data-startup-retry");
+    let busy = false;
+    function render2() {
+      const legacy = state4.state === "legacy", upgrade = state4.state === "upgrade";
+      title.textContent = legacy ? "\u5EFA\u7ACB\u65B0\u7684\u6D4B\u8BD5\u73AF\u5883" : upgrade ? "\u672C\u6B21\u66F4\u65B0\u9700\u8981\u5347\u7EA7\u6570\u636E" : "\u6570\u636E\u6682\u65F6\u65E0\u6CD5\u6253\u5F00";
+      description.textContent = legacy ? "\u5148\u5907\u4EFD\u5E76\u6821\u9A8C\u65E7\u6D4B\u8BD5\u8D44\u6599\uFF0C\u518D\u5EFA\u7ACB\u72EC\u7ACB\u7684\u65B0\u6570\u636E\u76EE\u5F55\u3002\u65E7\u76EE\u5F55\u4FDD\u7559\uFF0C\u65E7\u4E1A\u52A1\u6570\u636E\u4E0D\u4F1A\u5BFC\u5165\u65B0\u73AF\u5883\u3002" : upgrade ? "\u5148\u4FDD\u5B58\u5B8C\u6574\u5907\u4EFD\uFF0C\u5728\u526F\u672C\u4E2D\u5347\u7EA7\u5E76\u6821\u9A8C\u3002\u5168\u90E8\u6210\u529F\u540E\u624D\u542F\u7528\u5347\u7EA7\u7ED3\u679C\uFF1B\u65E5\u5E38\u7248\u672C\u66F4\u65B0\u65E0\u9700\u91CD\u65B0\u5EFA\u5E93\u3002" : state4.state === "newer" ? "\u6570\u636E\u5E93\u6765\u81EA\u66F4\u65B0\u7248\u672C\uFF0C\u8BF7\u7528\u5BF9\u5E94\u7684\u65B0\u7248\u672C\u6253\u5F00\u3002\u5F53\u524D\u7A0B\u5E8F\u4E0D\u4F1A\u964D\u7EA7\u6216\u6E05\u7A7A\u6570\u636E\u3002" : state4.message || "\u6570\u636E\u8EAB\u4EFD\u65E0\u6CD5\u8BC6\u522B\u3002\u8BF7\u4FDD\u7559\u539F\u76EE\u5F55\uFF0C\u8054\u7CFB\u7EF4\u62A4\u4EBA\u5458\u68C0\u67E5\u3002";
+      location2.textContent = state4.data_directory ? `\u5F53\u524D\u6570\u636E\u76EE\u5F55\uFF1A${state4.data_directory}` : "";
+      check.parentElement.hidden = !(legacy || upgrade);
+      action.hidden = !(legacy || upgrade);
+      action.textContent = busy ? "\u6B63\u5728\u5904\u7406\uFF0C\u8BF7\u7B49\u5F85\u2026" : legacy ? "\u5C01\u5B58\u65E7\u6570\u636E\u5E76\u5EFA\u7ACB\u65B0\u73AF\u5883" : "\u5907\u4EFD\u5E76\u5347\u7EA7\u6570\u636E";
+      action.disabled = busy || !check.checked;
+      check.disabled = retry.disabled = busy;
+    }
+    render2();
+    return new Promise((resolve2) => {
+      check.onchange = render2;
+      async function run(mutation) {
+        if (busy) return;
+        busy = true;
+        errorBox.textContent = "";
+        render2();
+        try {
+          state4 = await PetrolStationAPI.request("/api/startup", mutation ? {
+            method: "POST",
+            timeout: 0,
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ action: state4.state === "legacy" ? "new-test" : "upgrade", expected_token: state4.token, confirmed: check.checked })
+          } : {});
+          if (state4.state === "ready") {
+            panel.remove();
+            resolve2();
+            return;
+          }
+        } catch (error) {
+          errorBox.textContent = error.message;
+        } finally {
+          busy = false;
+          render2();
+        }
+      }
+      action.onclick = () => run(true);
+      retry.onclick = () => run(false);
+    });
+  }
+
   // frontend/main.js
   startDesktopSession();
-  startApplication();
-  Promise.resolve().then(() => init_page_entry());
+  prepareDataStartup().then(() => {
+    startApplication();
+    Promise.resolve().then(() => init_page_entry());
+  });
 })();
 /*! Bundled license information:
 

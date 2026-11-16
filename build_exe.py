@@ -12,7 +12,7 @@ import zipfile
 
 
 ROOT = Path(__file__).resolve().parent
-BUILD_DIR = ROOT / "build" / "pyinstaller"
+BUILD_DIR = Path(os.environ["PETROL_BUILD_DIR"]) if os.environ.get("PETROL_BUILD_DIR") else ROOT / "build" / "pyinstaller"
 DELIVERY_README_SOURCE = ROOT / "docs" / "delivery" / "Windows使用说明.txt"
 DELIVERY_README_FILENAME = "Windows使用说明.txt"
 WINDOWS7_README_SOURCE = ROOT / "docs" / "delivery" / "Windows7使用说明.txt"

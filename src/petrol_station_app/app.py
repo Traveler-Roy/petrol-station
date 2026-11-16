@@ -11,10 +11,10 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from .business_date_policy import BusinessDateLockedError
 
-from .database import ensure_runtime_dirs
+from .data_lifecycle import prepare_startup, DataActionRequired
 from .paths import bundled_resource_dir
 from .routers import analytics, business_days, customers, imports, reports, system
-from .routers import refund_evidence
+from .routers import refund_evidence, startup
 from .routers.context import bind_request_station, reset_request_station
 from .static_assets import VersionedStaticFiles
 from .desktop_session import router as desktop_router
@@ -23,12 +23,17 @@ from .request_diagnostics import trace_request
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    ensure_runtime_dirs()
+    prepare_startup()
     yield
 
 
 app = FastAPI(title="加油站表单智能整理系统", lifespan=lifespan)
 app.middleware("http")(trace_request)
+
+
+@app.exception_handler(DataActionRequired)
+async def data_action_required_handler(request: Request, exc: DataActionRequired):
+    return JSONResponse(status_code=503, content={"detail": str(exc), "code": "data_action_required"})
 
 
 @app.exception_handler(BusinessDateLockedError)
@@ -50,6 +55,7 @@ async def bind_station_scope(request: Request, call_next):
 # paths share prefixes, and static assets must remain last.
 app.include_router(system.router)
 app.include_router(desktop_router)
+app.include_router(startup.router)
 app.include_router(imports.router)
 app.include_router(business_days.overview_router)
 app.include_router(imports.history_router)

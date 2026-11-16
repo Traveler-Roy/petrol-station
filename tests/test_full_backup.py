@@ -65,7 +65,7 @@ def test_windows_registered_paths_match_portable_backup_manifest(tmp_path, upgra
     assert "\\" in registered
     if upgrading:
         _downgrade_marker()
-        database.init_database()
+        database.upgrade_database()
         backup = next((paths.backups_dir() / "full").glob("pre_upgrade_*"))
     else:
         backup = backup_service.create_full_backup(tmp_path / "exports")
@@ -142,14 +142,14 @@ def test_startup_upgrade_preserves_original_files_and_old_schema():
     manifest = report.parent / "manifest.json"
     manifest.write_text('{"legacy": true}', encoding="utf-8")
     _downgrade_marker()
-    database.init_database()
+    database.upgrade_database()
     backups = list((paths.backups_dir() / "full").glob("pre_upgrade_*"))
     assert len(backups) == 1
     result = backup_service.validate_full_backup(backups[0])
     assert result["schema_version"] == migrations.CURRENT_SCHEMA_VERSION - 1
     for original in (source, report, manifest):
         assert (backups[0] / original.relative_to(paths.application_root())).read_bytes() == original.read_bytes()
-    database.init_database()
+    database.upgrade_database()
     assert len(list((paths.backups_dir() / "full").glob("pre_upgrade_*"))) == 1
 
 
@@ -160,7 +160,7 @@ def test_missing_source_aborts_upgrade_without_touching_database():
     _downgrade_marker()
     original = paths.database_path().read_bytes()
     with pytest.raises(migrations.MigrationError, match="完整恢复点创建失败"):
-        database.init_database()
+        database.upgrade_database()
     assert paths.database_path().read_bytes() == original
     assert not list((paths.backups_dir() / "full").iterdir())
 
@@ -174,7 +174,7 @@ def test_failed_migration_retains_complete_recovery_point(monkeypatch):
         (migrations.CURRENT_SCHEMA_VERSION, "broken", "INSERT INTO missing_table VALUES (1)")
     ])
     with pytest.raises(migrations.MigrationError):
-        database.init_database()
+        database.upgrade_database()
     assert paths.database_path().read_bytes() == original
     backup = next((paths.backups_dir() / "full").glob("pre_upgrade_*"))
     assert backup_service.validate_full_backup(backup)["valid"]

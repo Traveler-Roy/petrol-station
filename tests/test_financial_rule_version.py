@@ -47,7 +47,7 @@ def test_schema11_invalidates_legacy_batches_without_deleting_files(archived):
         connection.execute("DELETE FROM schema_migrations WHERE version>=11")
         connection.execute("INSERT INTO customer_intelligence_state VALUES ('测试站', 'old', '')")
     database.invalidate_database_initialization()
-    database.init_database()
+    database.upgrade_database()
     history = ReportBatchQueryService().history("测试站")
     assert history[0]["needs_regeneration"]
     assert history[0]["financial_rule_version"] == "orders-v1"

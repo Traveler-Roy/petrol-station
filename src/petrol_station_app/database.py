@@ -226,11 +226,11 @@ def _upgrade_lock(lock_path: Path) -> Iterator[None]:
             handle.close()
 
 
-_initialized_signatures: dict[str, tuple[int, int, int, int]] = {}
+_initialized_signatures: dict[str, tuple[int, ...]] = {}
 _report_recovery_checked_paths: set[str] = set()
 
 
-def database_signature(path: Path) -> tuple[int, int, int, int] | None:
+def database_signature(path: Path) -> tuple[int, ...] | None:
     """Database identity and schema, independent of normal data writes."""
     from .migrations import schema_version
     try:
@@ -241,7 +241,8 @@ def database_signature(path: Path) -> tuple[int, int, int, int] | None:
     try:
         connection.execute("BEGIN")
         cookie = int(connection.execute("PRAGMA schema_version").fetchone()[0])
-        return stat.st_dev, stat.st_ino, cookie, schema_version(connection)
+        app_id = int(connection.execute("PRAGMA application_id").fetchone()[0])
+        return stat.st_dev, stat.st_ino, cookie, schema_version(connection), app_id
     finally:
         connection.close()
 
@@ -280,13 +281,17 @@ def init_database() -> None:
         signature = database_signature(path)
         if signature is not None and _initialized_signatures.get(key) == signature:
             return
+        from .data_lifecycle import require_ready_identity
+        from .dataset_repository import DatasetRepository
+        require_ready_identity(path)
+        new_database = not DatasetRepository().inspect(path)["exists"]
         from_version = database_schema.read_schema_version_readonly(path)
         if from_version > CURRENT_SCHEMA_VERSION:
             raise MigrationError(
                 f"数据库版本 v{from_version} 高于本程序支持的 v{CURRENT_SCHEMA_VERSION}，"
                 "请使用更新版本的程序打开，已保持原库不变。"
             )
-        if path.exists() and from_version < CURRENT_SCHEMA_VERSION:
+        if not new_database and from_version < CURRENT_SCHEMA_VERSION:
             from .backup_service import create_pre_upgrade_backup
 
             try:
@@ -324,6 +329,8 @@ def init_database() -> None:
         else:
             database_schema.apply_base_schema(path)
             ensure_schema_current(path, paths.backups_dir())
+        if new_database:
+            DatasetRepository().mark_new(path)
         # Only the first initialization of this database in the current process is
         # a startup boundary. Schema changes can re-enter init_database; ordinary
         # data writes reuse the initialized schema. Neither they must not "recover" a live generation.
@@ -331,6 +338,13 @@ def init_database() -> None:
             _recover_interrupted_report_batches(path)
             _report_recovery_checked_paths.add(key)
         _initialized_signatures[key] = database_signature(path)
+
+
+def upgrade_database() -> None:
+    """Explicit maintenance entry. Unmarked old test datasets are never migrated."""
+    from .data_lifecycle import authorize_schema_upgrade
+    with authorize_schema_upgrade():
+        init_database()
 
 
 def _recover_interrupted_report_batches(path: Path) -> None:

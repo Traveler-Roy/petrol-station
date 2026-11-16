@@ -1,7 +1,7 @@
 """F08：真实初始化入口对“更高版本数据库”必须只读拒绝，不得先写库。
 
 既有 `test_database_migrations.py` 只测 `migrations.ensure_schema_current` 函数；
-本文件测真实启动入口 `database.init_database()`（经 `ensure_runtime_dirs()` 被每个
+本文件测真实启动入口 `database.upgrade_database()`（经 `ensure_runtime_dirs()` 被每个
 请求触发），防止“高版本拒绝发生在写库之后”。
 """
 
@@ -51,7 +51,7 @@ def test_real_init_rejects_future_db_without_creating_tables(tmp_path, monkeypat
     before_tables = _table_names(db_path)
 
     with pytest.raises(migrations.MigrationError):
-        database.init_database()
+        database.upgrade_database()
 
     assert db_path.read_bytes() == before_bytes, "高版本拒绝不得改写原库文件"
     after_tables = _table_names(db_path)
@@ -70,6 +70,7 @@ def _create_legacy_db(db_path) -> None:
     """无 schema_migrations 的旧库：只有一张业务表。"""
     db_path.parent.mkdir(parents=True, exist_ok=True)
     connection = sqlite3.connect(db_path)
+    connection.execute("PRAGMA application_id=1347638322")
     connection.execute("CREATE TABLE sample (id INTEGER PRIMARY KEY, name TEXT NOT NULL)")
     connection.execute("INSERT INTO sample(name) VALUES ('原始数据')")
     connection.commit()
@@ -82,7 +83,7 @@ def test_real_init_upgrade_backup_precedes_base_schema(tmp_path, monkeypatch):
     db_path = tmp_path / "runtime" / "data" / "petrol_station.db"
     _create_legacy_db(db_path)
 
-    database.init_database()
+    database.upgrade_database()
 
     backups = list((tmp_path / "runtime" / "backups").glob("petrol_station_pre_v0_*.db"))
     assert len(backups) == 1, "真实入口必须生成且只生成一份升级前备份"
@@ -132,7 +133,7 @@ def test_real_init_failure_after_replace_does_not_claim_original_unchanged(tmp_p
     monkeypatch.setattr(sqlite3, "connect", failing_connect)
 
     with pytest.raises(migrations.MigrationError) as captured:
-        database.init_database()
+        database.upgrade_database()
 
     message = str(captured.value)
     assert "原库保持不变" not in message, "替换已发生，错误描述不得声称原库未动"
@@ -167,7 +168,7 @@ def test_real_init_fails_when_wal_cleanup_fails(tmp_path, monkeypatch):
     monkeypatch.setattr(migrations, "remove_stale_wal_siblings", blocked_cleanup)
 
     with pytest.raises(migrations.MigrationError, match="无法清理旧日志残留"):
-        database.init_database()
+        database.upgrade_database()
 
 
 def test_real_init_upgrade_includes_committed_wal_frames(tmp_path, monkeypatch):
@@ -186,7 +187,7 @@ def test_real_init_upgrade_includes_committed_wal_frames(tmp_path, monkeypatch):
     connection.commit()
     try:
         # 连接保持打开：已提交内容可能仍只存在于 -wal 文件。
-        database.init_database()
+        database.upgrade_database()
     finally:
         connection.close()
 
@@ -216,7 +217,7 @@ def test_real_init_later_upgrade_failure_does_not_modify_original(tmp_path, monk
 
     monkeypatch.setattr(migrations, "ensure_schema_current", fail_after_base)
     with pytest.raises(migrations.MigrationError, match="后续迁移失败"):
-        database.init_database()
+        database.upgrade_database()
 
     assert db_path.read_bytes() == before_bytes
     assert _table_names(db_path) == before_tables == {"sample"}
@@ -231,7 +232,7 @@ def test_two_processes_init_serially_without_corruption(tmp_path, monkeypatch):
     code = (
         "import os;"
         "from petrol_station_app import database;"
-        "database.init_database();"
+        "database.upgrade_database();"
         "print('ok')"
     )
     env = {**os.environ, "PETROL_STATION_HOME": str(tmp_path)}

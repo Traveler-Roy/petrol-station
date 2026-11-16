@@ -1,5 +1,8 @@
 import { startDesktopSession } from "./desktop-session.js";
 import { startApplication } from "./component-host.js";
+import { prepareDataStartup } from "./data-startup.js";
 startDesktopSession();
-startApplication();
-import("./page-entry.js");
+prepareDataStartup().then(() => {
+  startApplication();
+  import("./page-entry.js");
+});

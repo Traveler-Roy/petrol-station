@@ -128,7 +128,7 @@ def create_full_backup(destination_dir: Path | None = None, *, attempts: int = 3
     raise BackupError(last_error)
 
 
-def create_pre_upgrade_backup(database_path: Path, destination_dir: Path) -> Path:
+def create_pre_upgrade_backup(database_path: Path, destination_dir: Path, *, purpose: str = "before-schema-upgrade") -> Path:
     """Back up an old schema without calling database initialization recursively.
 
     The caller holds the schema upgrade lock. A reserved SQLite write lock also
@@ -170,7 +170,7 @@ def create_pre_upgrade_backup(database_path: Path, destination_dir: Path) -> Pat
                 raise BackupError(f"备份期间来源文件发生变化：{relative}")
         manifest = {
             "format": "petrol-station-full-backup-v1",
-            "purpose": "before-schema-upgrade",
+            "purpose": purpose,
             "created_at": datetime.now().isoformat(timespec="seconds"),
             "build_id": BUILD_ID,
             "schema_version": version,

@@ -7,7 +7,7 @@ import time
 import logging
 from hashlib import sha256
 
-from .paths import runtime_dir
+from .paths import data_home_base
 
 
 def _metadata_operation(operation):
@@ -26,7 +26,7 @@ def _metadata_operation(operation):
 class DesktopInstance:
     def __init__(self, build_id, base_port):
         key = sha256((build_id + ":" + str(base_port)).encode()).hexdigest()[:24]
-        directory = runtime_dir()
+        directory = data_home_base() / "runtime"
         directory.mkdir(parents=True, exist_ok=True)
         self.path = directory / ("desktop-instance-" + key + ".json")
         self.file = (directory / ("desktop-instance-" + key + ".lock")).open("a+b")

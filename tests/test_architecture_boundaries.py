@@ -540,6 +540,8 @@ _API_ROUTE_BASELINE = (
     ("/api/settings/stations/{name}", "DELETE", "delete_station"),
     ("/api/desktop/session", "GET", "browser_session"),
     ("/api/desktop/session/{client_id}/close", "POST", "close_browser_page"),
+    ("/api/startup", "GET", "get_startup"),
+    ("/api/startup", "POST", "change_startup"),
     ("/api/orders/validate", "POST", "validate_order_upload"),
     ("/api/orders/import", "POST", "import_order_files"),
     ("/api/shift-reports/import", "POST", "import_shift_report_files"),
@@ -640,7 +642,7 @@ def test_app_is_assembly_only_and_uses_domain_routers():
         and node.func.attr == "include_router"
     ]
     assert [ast.unparse(call.args[0]) for call in includes] == [
-        'system.router', 'desktop_router', 'imports.router', 'business_days.overview_router',
+        'system.router', 'desktop_router', 'startup.router', 'imports.router', 'business_days.overview_router',
         'imports.history_router', 'business_days.router', 'reports.router', 'system.logs_router',
         'analytics.router', 'customers.router', 'refund_evidence.router',
     ]
@@ -727,7 +729,7 @@ def test_legacy_station_settings_table_is_isolated_to_configuration_migration_bo
 
 def test_domain_routers_do_not_import_private_symbols_from_peer_routers():
     """Shared behavior must use a public application/service API, never router internals."""
-    domains = {"system", "imports", "business_days", "reports", "analytics", "customers", "refund_evidence"}
+    domains = {"system", "imports", "business_days", "reports", "analytics", "customers", "refund_evidence", "startup"}
     for domain in domains:
         tree = _module_tree(SRC / "routers" / f"{domain}.py")
         for node in ast.walk(tree):
@@ -746,7 +748,7 @@ def test_domain_routers_do_not_import_private_symbols_from_peer_routers():
 
 def test_domain_routers_own_their_endpoint_functions_without_a_central_handler_facade():
     assert not (SRC / "http_handlers.py").exists(), "domain endpoints must not be centralized in http_handlers.py"
-    domains = {"system", "imports", "business_days", "reports", "analytics", "customers", "refund_evidence"}
+    domains = {"system", "imports", "business_days", "reports", "analytics", "customers", "refund_evidence", "startup"}
     decorated_by_module = {}
     for domain in domains:
         tree = _module_tree(SRC / "routers" / f"{domain}.py")

@@ -17,7 +17,7 @@ from collections import OrderedDict
 from datetime import date
 from typing import Any, Callable
 
-from . import database
+from . import database, paths
 
 # 分析规则（build_analytics_v2 的口径、分层阈值、窗口等）变更时递增，
 # 旧规则下构建的缓存条目自动失效。
@@ -141,7 +141,7 @@ def load_analytics_v2(
     """
     signature = revision_signature(station)
     cutoff_key = requested_cutoff if requested_cutoff else date.today().isoformat()
-    key = (namespace, station, cutoff_key, signature, ANALYTICS_RULES_VERSION)
+    key = (str(paths.database_path().resolve()), namespace, station, cutoff_key, signature, ANALYTICS_RULES_VERSION)
     cached = _cache.get(key)
     if cached is not _MISS:
         return cached
@@ -197,19 +197,22 @@ def warm_async(
     一个预热任务，重复调用直接返回 False。预热失败静默忽略——下一次
     前台请求仍会按需重建。
     """
+    home = paths.application_root()
+    warm_key = (str(home), station)
     with _warm_lock:
-        if station in _warm_running:
+        if warm_key in _warm_running:
             return False
-        _warm_running.add(station)
+        _warm_running.add(warm_key)
 
     def _run() -> None:
         try:
-            load_analytics_v2(station, requested_cutoff, builder, namespace=namespace)
+            with paths.isolated_data_home(home):
+                load_analytics_v2(station, requested_cutoff, builder, namespace=namespace)
         except Exception:
             pass
         finally:
             with _warm_lock:
-                _warm_running.discard(station)
+                _warm_running.discard(warm_key)
 
     thread = threading.Thread(target=_run, daemon=True, name=f"analytics-warm-{station}")
     thread.start()

@@ -4,9 +4,13 @@ import os
 from hashlib import sha256
 from pathlib import Path
 import sys
+import json
+import re
+from contextvars import ContextVar
+from contextlib import contextmanager
 
 
-def application_root() -> Path:
+def data_home_base() -> Path:
     """Location for durable user data, outside a PyInstaller temporary bundle."""
     configured = os.environ.get("PETROL_STATION_HOME", "").strip()
     if configured:
@@ -23,6 +27,42 @@ def application_root() -> Path:
     return Path(__file__).resolve().parents[2]
 
 
+_HOME_OVERRIDE = ContextVar("petrol_data_home_override", default=None)
+
+
+def application_root() -> Path:
+    """Resolve the selected dataset; invalid selectors never fall back to old data."""
+    if _HOME_OVERRIDE.get() is not None:
+        return _HOME_OVERRIDE.get()
+    base = data_home_base()
+    selector = base / "active-dataset.json"
+    if not selector.exists():
+        return base
+    try:
+        value = json.loads(selector.read_text(encoding="utf-8"))
+        name = value["directory"]
+        if not re.fullmatch(r"dataset-[a-f0-9]{32}", name):
+            raise ValueError("invalid dataset directory")
+        target = base / "datasets" / name
+        if target.is_symlink() or target.resolve().parent != (base / "datasets").resolve():
+            raise ValueError("dataset points outside its home")
+        if not (target / "runtime/data/petrol_station.db").is_file():
+            raise ValueError("selected database is missing")
+        return target
+    except (OSError, ValueError, KeyError, TypeError) as exc:
+        raise RuntimeError("数据目录记录损坏或所选数据库缺失，请保留目录并联系维护人员；未切回旧库。") from exc
+
+
+@contextmanager
+def isolated_data_home(root: Path):
+    """A context-local home for initializing a new dataset before publication."""
+    token = _HOME_OVERRIDE.set(Path(root).resolve())
+    try:
+        yield
+    finally:
+        _HOME_OVERRIDE.reset(token)
+
+
 def bundled_resource_dir(*parts: str) -> Path:
     """Locate read-only files bundled with the application or used from source."""
     if hasattr(sys, "_MEIPASS"):
@@ -31,13 +71,13 @@ def bundled_resource_dir(*parts: str) -> Path:
 
 
 def data_instance_id() -> str:
-    """Identify the resolved data home without exposing its path to clients.
+    """Identify the stable launcher home without exposing its path.
 
-    Copies of a database in different homes are separate instances. Resolve
-    aliases and normalize Windows casing so the same home can still be reused.
-    Computing this identity does not create or modify any data.
+    Selecting a new dataset inside that home must not create a second desktop
+    server. Database caches use the actual selected database path separately.
+    This identity stays readable even if the active selector needs repair.
     """
-    canonical = os.path.normcase(str(application_root().resolve()))
+    canonical = os.path.normcase(str(data_home_base().resolve()))
     return sha256(("petrol-data-home-v1\0" + canonical).encode("utf-8")).hexdigest()
 
 

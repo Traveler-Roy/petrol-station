@@ -248,7 +248,9 @@ def test_legacy_database_migration_adds_station_columns_and_rescopes_dedup(monke
     legacy.commit()
     legacy.close()
 
-    database.init_database()
+    from petrol_station_app.dataset_repository import DatasetRepository
+    DatasetRepository().mark_new(paths.database_path())
+    database.upgrade_database()
 
     recovery = next((tmp_path / "runtime/backups/full").glob("pre_upgrade_*"))
     assert (recovery / "runtime/uploads/legacy.xlsx").read_bytes() == source.read_bytes()

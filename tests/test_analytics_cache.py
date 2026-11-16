@@ -130,7 +130,11 @@ def test_signature_changes_and_rebuilds_after_order_import_and_delete(monkeypatc
         assert analytics_cache.revision_signature(station) != signature_before
         overview = client.get("/api/analytics/overview")
         assert overview.status_code == 200
-        assert overview.json()["recent_summary"]["fuel_paid_amount"] is None
+        # Existing order references are displayed as a subtotal, never as
+        # confirmed complete finance. Import/delete must refresh both views.
+        assert overview.json()["recent_summary"]["fuel_paid_amount"] == '400.00'
+        assert overview.json()["recent_summary"]["metrics"]["fuel_paid_amount"]["status"] == 'reference'
+        assert overview.json()["recent_summary"]["completeness"]["complete"] is False
         assert len(calls) == 2
         assert overview.json()["order_finance_reference"]["recent_summary"]["fuel_paid_amount"] == 400
 

@@ -15,7 +15,7 @@ from hashlib import sha256
 if not getattr(sys, "frozen", False):
     sys.path.insert(0, str(Path(__file__).resolve().parent / "src"))
 
-from petrol_station_app.paths import application_root, bundled_resource_dir, data_instance_id
+from petrol_station_app.paths import data_home_base, bundled_resource_dir, data_instance_id
 from petrol_station_app.build_info import BUILD_ID
 from petrol_station_app.static_assets import versioned_index
 
@@ -31,7 +31,7 @@ def configure_windowed_logging():
     ):
         return None
 
-    log_path = application_root() / "runtime" / "desktop.log"
+    log_path = data_home_base() / "runtime" / "desktop.log"
     log_path.parent.mkdir(parents=True, exist_ok=True)
     stream = log_path.open("a", encoding="utf-8")
     if is_windowed_process or not getattr(sys.stdout, "write", None):
