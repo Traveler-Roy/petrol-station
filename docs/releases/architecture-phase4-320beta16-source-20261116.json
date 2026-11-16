@@ -227,5 +227,8 @@
   ],
   "cloud_docs_commit": "668a98ba2838e5ca6d7bb65b268ef0b3a9808093",
   "cloud_code_commit": "46f89c4914ddf4ecfe035b4cf95c82f158ef6b1e",
-  "cloud_push_verified": false
+  "cloud_push_verified": true,
+  "verified_remote_main": "84fc7859469db8175598c15d8e3074451151f3ff",
+  "verified_remote_tag": "46f89c4914ddf4ecfe035b4cf95c82f158ef6b1e",
+  "remote_checked_at": "2026-11-16T07:03:00.445439+00:00"
 }
