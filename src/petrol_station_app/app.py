@@ -18,6 +18,7 @@ from .routers import refund_evidence
 from .routers.context import bind_request_station, reset_request_station
 from .static_assets import VersionedStaticFiles
 from .desktop_session import router as desktop_router
+from .request_diagnostics import trace_request
 
 
 @asynccontextmanager
@@ -27,6 +28,7 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="加油站表单智能整理系统", lifespan=lifespan)
+app.middleware("http")(trace_request)
 
 
 @app.exception_handler(BusinessDateLockedError)

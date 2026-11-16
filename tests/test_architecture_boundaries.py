@@ -522,8 +522,8 @@ def test_app_imports_services_not_repositories():
                 )
 
 
-# Captured from the pre-router FastAPI application.  This is deliberately a
-# route-table baseline rather than a decorator/source-count assertion.
+# Reviewed route contract. Includes desktop leases, price/return services, tank
+# confirmation and atomic report saves added since the original router split.
 _API_ROUTE_BASELINE = (
     ("/api/system/history-protection", "GET", "get_history_protection"),
     ("/api/system/history-protection", "PUT", "put_history_protection"),
@@ -538,6 +538,8 @@ _API_ROUTE_BASELINE = (
     ("/api/settings/order-business-days-source", "GET", "order_business_days_source_endpoint"),
     ("/api/settings/stations", "GET", "list_stations"),
     ("/api/settings/stations/{name}", "DELETE", "delete_station"),
+    ("/api/desktop/session", "GET", "browser_session"),
+    ("/api/desktop/session/{client_id}/close", "POST", "close_browser_page"),
     ("/api/orders/validate", "POST", "validate_order_upload"),
     ("/api/orders/import", "POST", "import_order_files"),
     ("/api/shift-reports/import", "POST", "import_shift_report_files"),
@@ -549,6 +551,11 @@ _API_ROUTE_BASELINE = (
     ("/api/business-day-history", "GET", "get_business_day_history"),
     ("/api/imports", "GET", "list_imports"),
     ("/api/imports/{batch_id}", "DELETE", "delete_import"),
+    ("/api/business-days/{business_date}/daily-prices", "GET", "get_daily_prices"),
+    ("/api/business-days/{business_date}/daily-prices/preview", "POST", "preview_daily_prices"),
+    ("/api/business-days/{business_date}/daily-prices", "PUT", "save_daily_prices"),
+    ("/api/business-days/{business_date}/daily-returns", "GET", "get_daily_returns"),
+    ("/api/business-days/{business_date}/daily-returns", "PUT", "save_daily_returns"),
     ("/api/business-days/{business_date}", "GET", "get_business_day"),
     ("/api/business-days/{business_date}/history-detail", "GET", "get_business_day_history_detail"),
     ("/api/business-days/{business_date}/revisions", "GET", "get_business_day_revisions"),
@@ -558,6 +565,8 @@ _API_ROUTE_BASELINE = (
     ("/api/business-days/{business_date}/supplements/{category}", "PUT", "put_manual_supplement"),
     ("/api/business-days/{business_date}/supplements/{category}", "DELETE", "delete_manual_supplement_endpoint"),
     ("/api/shifts/{business_date}", "GET", "get_shift"),
+    ("/api/shifts/{business_date}/previous-closing", "GET", "get_previous_tank_closing"),
+    ("/api/shifts/{business_date}/confirm-tank-closing", "POST", "confirm_tank_closing_endpoint"),
     ("/api/shifts/{business_date}/draft", "PUT", "save_shift_draft_endpoint"),
     ("/api/shifts/{business_date}/handover", "PUT", "submit_shift_handover"),
     ("/api/shifts/{business_date}/takeover", "POST", "submit_shift_takeover"),
@@ -570,11 +579,14 @@ _API_ROUTE_BASELINE = (
     ("/api/business-days/{business_date}/report-draft-preview", "POST", "preview_report_draft"),
     ("/api/business-days/{business_date}/report-readiness", "GET", "get_report_readiness"),
     ("/api/business-days/{business_date}/financial-facts", "GET", "get_financial_facts"),
+    ("/api/business-days/{business_date}/report-order-sources", "GET", "get_report_order_sources"),
     ("/api/business-days/{business_date}/financial-facts", "PUT", "put_financial_facts"),
     ("/api/settlement-channels", "GET", "get_settlement_channels"),
     ("/api/settlement-channels/{channel_id}", "PUT", "put_settlement_channel"),
     ("/api/business-days/{business_date}/refund-events", "POST", "create_refund_event"),
     ("/api/business-days/{business_date}/refund-events/{event_key}", "PUT", "update_refund_event"),
+    ("/api/business-days/{business_date}/report-save", "POST", "save_report_endpoint"),
+    ("/api/financial-maintenance/save", "POST", "save_financial_maintenance"),
     ("/api/reports/generate", "POST", "generate_report_files"),
     ("/api/reports/download/{upload_id}/{filename}", "GET", "download_report"),
     ("/api/reports/file/{batch_id}/{filename}", "GET", "download_report_file"),
@@ -627,7 +639,11 @@ def test_app_is_assembly_only_and_uses_domain_routers():
         and isinstance(node.func, ast.Attribute)
         and node.func.attr == "include_router"
     ]
-    assert len(includes) == 10
+    assert [ast.unparse(call.args[0]) for call in includes] == [
+        'system.router', 'desktop_router', 'imports.router', 'business_days.overview_router',
+        'imports.history_router', 'business_days.router', 'reports.router', 'system.logs_router',
+        'analytics.router', 'customers.router', 'refund_evidence.router',
+    ]
 
 
 def test_router_modules_are_independently_importable_and_free_of_sql_or_repositories():
@@ -747,17 +763,19 @@ def test_domain_routers_own_their_endpoint_functions_without_a_central_handler_f
                 for decorator in node.decorator_list
             )
         }
+    # Desktop lifecycle is infrastructure, not a business-domain facade.
+    decorated_by_module['petrol_station_app.desktop_session'] = {'browser_session', 'close_browser_page'}
     for _, _, name, route in _api_routes():
         assert route.endpoint.__module__ in decorated_by_module
         assert route.endpoint.__name__ in decorated_by_module[route.endpoint.__module__]
 
 
-def test_fastapi_route_table_openapi_and_route_order_match_pre_router_baseline():
+def test_fastapi_route_table_openapi_and_route_order_match_reviewed_contract():
     routes = _api_routes()
     actual = [(path, method, name) for path, method, name, _ in routes]
     assert actual == list(_API_ROUTE_BASELINE)
     assert len({(path, method) for path, method, _ in actual}) == len(actual)
-    file_downloads = {"download_report", "download_report_file"}
+    file_downloads = {"download_report", "download_report_file", "browser_session", "close_browser_page"}
     assert all(route.status_code is None for *_, route in routes)
     assert all(
         route.response_model is (None if name in file_downloads else dict)

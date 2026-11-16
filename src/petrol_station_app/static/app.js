@@ -209,16 +209,51 @@
             throw error;
           }
         }
+        const diagnosticEvents = [];
+        let diagnosticRelease = {};
+        function recordDiagnostic(event) {
+          const safe = {
+            time: (/* @__PURE__ */ new Date()).toISOString(),
+            request_id: event.request_id || "",
+            outcome: event.outcome || "",
+            status: Number(event.status) || 0
+          };
+          diagnosticEvents.push(safe);
+          if (diagnosticEvents.length > 100) diagnosticEvents.shift();
+        }
+        function diagnosticSnapshot() {
+          var _a, _b;
+          return {
+            release: __spreadValues({}, diagnosticRelease),
+            browser: ((_a = root.navigator) == null ? void 0 : _a.userAgent) || "",
+            capabilities: { randomUUID: typeof ((_b = root.crypto) == null ? void 0 : _b.randomUUID) === "function", bigInt: typeof BigInt === "function" },
+            events: diagnosticEvents.map((event) => __spreadValues({}, event))
+          };
+        }
+        function exportDiagnostics() {
+          const blob = new Blob([JSON.stringify(diagnosticSnapshot(), null, 2)], { type: "application/json" });
+          const url = root.URL.createObjectURL(blob), node = DOC.createElement("a");
+          node.href = url;
+          node.download = "petrol-save-diagnostics.json";
+          DOC.body.append(node);
+          node.click();
+          node.remove();
+          root.setTimeout(() => root.URL.revokeObjectURL(url), 0);
+        }
         async function requestOnce(url, options) {
           var opts = options || {};
           var timeoutMs = opts.timeout === void 0 ? /\/api\/(?:.*\/(?:import|validate|commit|preview|generate)|settings\/rebuild-order-business-days|system\/create-full-backup|reports\/(?:file|download))/.test(url) ? 3e5 : 3e4 : Number(opts.timeout) || 0;
           var link2 = buildLink(opts.signal, timeoutMs);
+          var headers = stationHeaders(opts.headers, opts.stationName);
+          var traceId = headers.get("X-Diagnostic-ID") || headers.get("X-Save-Request") || newSaveRequestId();
+          headers.set("X-Diagnostic-ID", traceId);
           try {
-            var response = await root.fetch(url, fetchInit(opts, stationHeaders(opts.headers, opts.stationName), link2.signal));
+            var response = await root.fetch(url, fetchInit(opts, headers, link2.signal));
             if (!response.ok) {
               var fallback = typeof opts.fallback === "string" && opts.fallback ? opts.fallback : `${response.status} ${response.statusText}`.trim();
               throw await errorFromResponse(url, response, fallback);
             }
+            recordDiagnostic({ request_id: traceId, status: response.status, outcome: "response_received" });
             if (response.status === 204) return null;
             var contentType = "";
             try {
@@ -228,10 +263,16 @@
             }
             var text = await response.text();
             if (text.trim() === "") return null;
-            if (contentType.indexOf("json") !== -1) return JSON.parse(text);
+            if (contentType.indexOf("json") !== -1) {
+              const value = JSON.parse(text);
+              if (url === "/api/health") diagnosticRelease = { version: value.version, build_id: value.build_id };
+              return value;
+            }
             return text;
           } catch (error) {
-            if (isAbortError(error) && link2.isTimedOut()) throw makeTimeoutError(url, timeoutMs);
+            if (isAbortError(error) && link2.isTimedOut()) error = makeTimeoutError(url, timeoutMs);
+            error.requestId = traceId;
+            recordDiagnostic({ request_id: traceId, status: error.status, outcome: "request_error" });
             throw error;
           } finally {
             link2.cancel();
@@ -286,6 +327,9 @@
           }
         }
         return {
+          recordDiagnostic,
+          diagnosticSnapshot,
+          exportDiagnostics,
           ApiError,
           newSaveRequestId,
           request,
@@ -26645,6 +26689,45 @@ ${codeFrame}` : message);
   // frontend/preview-boundary.js
   init_vue_esm_bundler();
 
+  // frontend/save-outcome.js
+  function saveOutcome({ committed: committed2 = false, pending = false, requestId = "", status = 0, reasonCode = "" } = {}) {
+    if (committed2) return {
+      code: "COMMITTED_REFRESH_FAILED",
+      stage: "reload",
+      requestId,
+      status,
+      guidance: "\u670D\u52A1\u5668\u5DF2\u786E\u8BA4\u4FDD\u5B58\u6210\u529F\uFF0C\u9875\u9762\u66F4\u65B0\u672A\u5B8C\u6210\u3002\u65E0\u9700\u91CD\u590D\u4FDD\u5B58\uFF1B\u53EF\u91CD\u8BD5\u5237\u65B0\u3002"
+    };
+    if (pending) return {
+      code: "SAVE_OUTCOME_UNKNOWN",
+      stage: "pending",
+      requestId,
+      status,
+      guidance: "\u5C1A\u672A\u6536\u5230\u786E\u5B9A\u7684\u4FDD\u5B58\u7ED3\u679C\u3002\u8BF7\u52FF\u5173\u95ED\u9875\u9762\uFF0C\u5148\u6838\u5BF9\u4E0A\u6B21\u4FDD\u5B58\uFF1B\u4E0D\u8981\u91CD\u590D\u5F55\u5165\u3002"
+    };
+    if (reasonCode === "revision_conflict") return {
+      code: "REVISION_CONFLICT",
+      stage: "save",
+      requestId,
+      status,
+      guidance: "\u8D44\u6599\u5DF2\u88AB\u5176\u4ED6\u64CD\u4F5C\u66F4\u65B0\uFF0C\u672C\u6B21\u4FEE\u6539\u672A\u5199\u5165\uFF0C\u9875\u9762\u8349\u7A3F\u4FDD\u7559\u3002\u8BF7\u5148\u6838\u5BF9\u6700\u65B0\u6570\u636E\u3002"
+    };
+    if (reasonCode === "business_date_read_only") return {
+      code: "BUSINESS_DATE_READ_ONLY",
+      stage: "save",
+      requestId,
+      status,
+      guidance: "\u5F53\u524D\u4E1A\u52A1\u65E5\u4E0D\u5141\u8BB8\u4FEE\u6539\uFF0C\u672C\u6B21\u4FEE\u6539\u672A\u5199\u5165\uFF0C\u9875\u9762\u8349\u7A3F\u4FDD\u7559\u3002\u8BF7\u6838\u5BF9\u5386\u53F2\u4FDD\u62A4\u8BBE\u7F6E\u548C\u4E1A\u52A1\u65E5\u671F\u3002"
+    };
+    return {
+      code: "NOT_COMMITTED",
+      stage: "save",
+      requestId,
+      status,
+      guidance: "\u672C\u6B21\u4FEE\u6539\u672A\u5199\u5165\uFF0C\u9875\u9762\u8349\u7A3F\u4ECD\u4FDD\u7559\u3002\u8BF7\u5904\u7406\u539F\u56E0\u540E\u518D\u6B21\u4FDD\u5B58\u3002"
+    };
+  }
+
   // frontend/report-preview.js
   init_history_protection();
   init_app_context();
@@ -49620,7 +49703,7 @@ ${codeFrame}` : message);
           </section>
           <p v-if="factPreviewError" role="alert">\u8BA1\u7B97\u7ED3\u679C\u6682\u672A\u66F4\u65B0\uFF1A{{ factPreviewError }} <button type="button" @click="scheduleFactPreview">\u91CD\u8BD5\u8BA1\u7B97</button></p>
           <div v-if="activeReportModel?.meta?.price_detail_stale" class="preview-notice" role="alert"><strong>\u4EBA\u5DE5\u5FEB\u62A5\u660E\u7EC6\u9700\u590D\u6838</strong>\uFF1A\u8BA2\u5355\u3001\u5206\u7C7B\u3001\u5BC6\u5EA6\u6216\u5386\u53F2\u4F9D\u636E\u53D8\u5316\uFF1B\u5DF2\u4FDD\u7559\u4EBA\u5DE5\u503C\uFF0C\u8BF7\u6838\u5BF9\u540E\u91CD\u65B0\u4FDD\u5B58\u3002</div>
-          <div v-if="error && activeReportModel" class="preview-notice" role="alert">\u26A0 {{ error }} <button v-if="errorStage === 'reload'" type="button" :disabled="busy || loading" @click="retrySavedRefresh">\u91CD\u8BD5\u5237\u65B0</button> <button v-if="hasPendingSave" type="button" :disabled="busy || loading" @click="recoverPendingSave">\u6838\u5BF9\u4E0A\u6B21\u4FDD\u5B58\u5E76\u91CD\u65B0\u8BFB\u53D6</button></div>
+          <div v-if="error && activeReportModel" class="preview-notice" role="alert">\u26A0 {{ error }} <button type="button" @click="exportSaveDiagnostics">\u5BFC\u51FA\u8BCA\u65AD\u4FE1\u606F</button> <button v-if="errorStage === 'reload'" type="button" :disabled="busy || loading" @click="retrySavedRefresh">\u91CD\u8BD5\u5237\u65B0</button> <button v-if="hasPendingSave" type="button" :disabled="busy || loading" @click="recoverPendingSave">\u6838\u5BF9\u4E0A\u6B21\u4FDD\u5B58\u5E76\u91CD\u65B0\u8BFB\u53D6</button></div>
           <div v-if="loading && !refreshing" class="report-preview-loading"><strong>\u6B63\u5728\u751F\u6210\u6240\u89C1\u5373\u6240\u5F97\u9884\u89C8\u2026</strong><span>\u6570\u636E\u4E0D\u4F1A\u79BB\u5F00\u672C\u673A</span></div>
           <div v-else-if="error && !activeReportModel" class="preview-error"><strong>\u6682\u65F6\u65E0\u6CD5\u663E\u793A\u9884\u89C8</strong><span>{{ error }}</span><button type="button" @click="loadPreview()">\u91CD\u65B0\u8BFB\u53D6</button></div>
           <div v-else-if="!activeReportModel" class="preview-error"><strong>\u8BF7\u9009\u62E9\u5DF2\u6709\u8BA2\u5355\u7684\u4E1A\u52A1\u65E5</strong><span>\u5BFC\u5165\u8BA2\u5355\u540E\u5373\u53EF\u9884\u89C8\u3002</span></div>
@@ -50688,7 +50771,7 @@ ${codeFrame}` : message);
             tankConfirmProblem.value = true;
             const rejected = caught.status >= 400 && caught.status < 500;
             errorStage.value = rejected ? "confirm-blocked" : "confirm-pending";
-            error.value = tankConfirmNotice.value = (rejected ? "\u5C1A\u4E0D\u80FD\u786E\u8BA4\u672C\u65E5\u4EA4\u73ED\uFF1A" : "\u4EA4\u73ED\u786E\u8BA4\u7ED3\u679C\u5F85\u6838\u5BF9\uFF0C\u8BF7\u91CD\u8BD5\u786E\u8BA4\uFF1B\u5DF2\u4FDD\u5B58\u7684\u6570\u636E\u4E0D\u53D7\u5F71\u54CD\u3002\u539F\u56E0\uFF1A") + ((caught == null ? void 0 : caught.message) || "\u8BF7\u6C42\u5F02\u5E38");
+            error.value = tankConfirmNotice.value = (rejected ? "\u5C1A\u4E0D\u80FD\u786E\u8BA4\u672C\u65E5\u4EA4\u73ED\uFF1A" : "\u4EA4\u73ED\u786E\u8BA4\u7ED3\u679C\u5F85\u6838\u5BF9\uFF0C\u8BF7\u91CD\u8BD5\u786E\u8BA4\uFF1B\u5DF2\u4FDD\u5B58\u7684\u6570\u636E\u4E0D\u53D7\u5F71\u54CD\u3002\u539F\u56E0\uFF1A") + ((caught == null ? void 0 : caught.message) || "\u8BF7\u6C42\u5F02\u5E38") + ((caught == null ? void 0 : caught.requestId) ? `\uFF08\u8BCA\u65AD\u7F16\u53F7\uFF1A${caught.requestId}\uFF09` : "");
           }
         } finally {
           if (saveInFlight === context) saveInFlight = null;
@@ -51781,7 +51864,7 @@ ${codeFrame}` : message);
           const result2 = await PetrolStationAPI.request(`/api/business-days/${encodeURIComponent(day)}/report-save`, {
             method: "POST",
             stationName: station,
-            headers: { "Content-Type": "application/json" },
+            headers: { "Content-Type": "application/json", "X-Diagnostic-ID": pending.body.request_id },
             body: JSON.stringify(pending.body),
             timeout: 12e4
           });
@@ -51816,7 +51899,7 @@ ${codeFrame}` : message);
         }
       }
       async function persistChanges(options = {}) {
-        var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x, _y;
+        var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x, _y, _z;
         if (!await commitActiveEditor()) throw new Error(cellInputError.value);
         if (!selectedDate.value || !hasUnsaved.value && !((_a = options.supplements) == null ? void 0 : _a.length) && !options.nonOilAmounts) return;
         const saveViewport = captureViewport(previewRequestId);
@@ -51825,6 +51908,7 @@ ${codeFrame}` : message);
         const saveContext = captureSaveContext();
         const operations = [];
         let savedConfirmed = false;
+        let saveRequestId = "";
         const putJson2 = async (url, data) => {
           var _a2, _b2, _c2, _d2, _e2, _f2, _g2, _h2, _i2;
           const category = url.split("/").pop();
@@ -51957,11 +52041,12 @@ ${codeFrame}` : message);
               pendingAtomicSaves.set(identity, pendingAtomicSave);
               pendingSaveSequence.value++;
             }
+            saveRequestId = pendingAtomicSave.body.request_id;
             let response;
             const send = () => PetrolStationAPI.request(`/api/business-days/${date2}/report-save`, {
               method: "POST",
               stationName: saveContext.station,
-              headers: { "Content-Type": "application/json" },
+              headers: { "Content-Type": "application/json", "X-Diagnostic-ID": saveRequestId },
               body: JSON.stringify(pendingAtomicSave.body),
               timeout: 12e4
             });
@@ -52011,10 +52096,12 @@ ${codeFrame}` : message);
         } catch (caught) {
           if (isCurrentSaveContext(saveContext)) {
             const pending = pendingAtomicSaves.has(saveContext.station + "|" + saveContext.date);
-            errorStage.value = savedConfirmed ? "reload" : pending ? "pending" : "save";
-            const guidance = savedConfirmed ? "\u670D\u52A1\u5668\u5DF2\u786E\u8BA4\u4FDD\u5B58\u6210\u529F\uFF0C\u9875\u9762\u66F4\u65B0\u672A\u5B8C\u6210\u3002\u65E0\u9700\u91CD\u590D\u4FDD\u5B58\uFF1B\u53EF\u91CD\u8BD5\u5237\u65B0\u3002" : pending ? "\u5C1A\u672A\u6536\u5230\u786E\u5B9A\u7684\u4FDD\u5B58\u7ED3\u679C\u3002\u8BF7\u52FF\u5173\u95ED\u9875\u9762\uFF0C\u5148\u6838\u5BF9\u4E0A\u6B21\u4FDD\u5B58\uFF1B\u4E0D\u8981\u91CD\u590D\u5F55\u5165\u3002" : "\u672C\u6B21\u4FEE\u6539\u672A\u5199\u5165\uFF0C\u9875\u9762\u8349\u7A3F\u4ECD\u4FDD\u7559\u3002\u8BF7\u5904\u7406\u539F\u56E0\u540E\u518D\u6B21\u4FDD\u5B58\u3002";
+            const outcome = saveOutcome({ committed: savedConfirmed, pending, requestId: saveRequestId || (caught == null ? void 0 : caught.requestId) || "", status: caught == null ? void 0 : caught.status, reasonCode: (_y = caught == null ? void 0 : caught.detail) == null ? void 0 : _y.code });
+            errorStage.value = outcome.stage;
+            const guidance = outcome.guidance;
+            PetrolStationAPI.recordDiagnostic({ request_id: outcome.requestId, status: outcome.status, outcome: outcome.code });
             const browserError = caught instanceof TypeError || caught instanceof ReferenceError || caught instanceof SyntaxError;
-            error.value = guidance + (browserError ? " \u6D4F\u89C8\u5668\u6267\u884C\u6216\u901A\u4FE1\u5F02\u5E38\uFF1A" : " \u539F\u56E0\uFF1A") + ((caught == null ? void 0 : caught.message) || "\u672A\u77E5\u5F02\u5E38");
+            error.value = guidance + (browserError ? " \u6D4F\u89C8\u5668\u6267\u884C\u6216\u901A\u4FE1\u5F02\u5E38\uFF1A" : " \u539F\u56E0\uFF1A") + ((caught == null ? void 0 : caught.message) || "\u672A\u77E5\u5F02\u5E38") + (outcome.requestId ? `\uFF08\u8BCA\u65AD\u7F16\u53F7\uFF1A${outcome.requestId}\uFF09` : "");
             console.error("[report-save]", { stage: errorStage.value, name: caught == null ? void 0 : caught.name, status: (caught == null ? void 0 : caught.status) || 0, browser: navigator.userAgent });
           }
           throw caught;
@@ -52022,7 +52109,7 @@ ${codeFrame}` : message);
           if (saveInFlight === saveContext) saveInFlight = null;
           if (isCurrentSaveContext(saveContext)) {
             busy.value = false;
-            lastUndoFrame = ((_y = financialEditor.value) == null ? void 0 : _y.baseline) ? captureUndoFrame() : null;
+            lastUndoFrame = ((_z = financialEditor.value) == null ? void 0 : _z.baseline) ? captureUndoFrame() : null;
           }
         }
       }
@@ -53240,6 +53327,7 @@ ${codeFrame}` : message);
         event.returnValue = "";
       });
       return {
+        exportSaveDiagnostics: PetrolStationAPI.exportDiagnostics,
         tankReadNotice,
         tankConfirmNotice,
         tankConfirmProblem,

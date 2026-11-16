@@ -179,19 +179,41 @@ export const PetrolStationAPI = (function attachPetrolStationAPI(root) {
     }
   }
 
+  const diagnosticEvents = [];
+  let diagnosticRelease = {};
+  function recordDiagnostic(event) {
+    // Fixed schema: never copy request bodies, server detail, URLs or station names.
+    const safe = {time:new Date().toISOString(), request_id:event.request_id || '',
+      outcome:event.outcome || '', status:Number(event.status)||0};
+    diagnosticEvents.push(safe);
+    if(diagnosticEvents.length>100)diagnosticEvents.shift();
+  }
+  function diagnosticSnapshot() { return {release:{...diagnosticRelease}, browser:root.navigator?.userAgent || '',
+    capabilities:{randomUUID:typeof root.crypto?.randomUUID==='function',bigInt:typeof BigInt==='function'},
+    events:diagnosticEvents.map(event=>({...event}))}; }
+  function exportDiagnostics() {
+    const blob=new Blob([JSON.stringify(diagnosticSnapshot(),null,2)],{type:'application/json'});
+    const url=root.URL.createObjectURL(blob), node=DOC.createElement('a');
+    node.href=url;node.download='petrol-save-diagnostics.json';DOC.body.append(node);node.click();node.remove();
+    root.setTimeout(()=>root.URL.revokeObjectURL(url),0);
+  }
   async function requestOnce(url, options) {
     var opts = options || {};
     var timeoutMs = opts.timeout === undefined ? (/\/api\/(?:.*\/(?:import|validate|commit|preview|generate)|settings\/rebuild-order-business-days|system\/create-full-backup|reports\/(?:file|download))/.test(url) ? 300000 : 30000) : Number(opts.timeout) || 0;
     // 超时覆盖整个请求生命周期：等待响应头、错误详情解析、成功响应体解析。
     var link = buildLink(opts.signal, timeoutMs);
+    var headers=stationHeaders(opts.headers,opts.stationName);
+    var traceId=headers.get('X-Diagnostic-ID') || headers.get('X-Save-Request') || newSaveRequestId();
+    headers.set('X-Diagnostic-ID',traceId);
     try {
-      var response = await root.fetch(url, fetchInit(opts, stationHeaders(opts.headers, opts.stationName), link.signal));
+      var response = await root.fetch(url, fetchInit(opts, headers, link.signal));
       if (!response.ok) {
         var fallback = typeof opts.fallback === "string" && opts.fallback
           ? opts.fallback
           : `${response.status} ${response.statusText}`.trim();
         throw await errorFromResponse(url, response, fallback);
       }
+      recordDiagnostic({request_id:traceId,status:response.status,outcome:'response_received'});
       if (response.status === 204) return null;
       var contentType = "";
       try {
@@ -201,10 +223,16 @@ export const PetrolStationAPI = (function attachPetrolStationAPI(root) {
       }
       var text = await response.text();
       if (text.trim() === "") return null;
-      if (contentType.indexOf("json") !== -1) return JSON.parse(text);
+      if (contentType.indexOf("json") !== -1) {
+        const value=JSON.parse(text);
+        if(url==='/api/health')diagnosticRelease={version:value.version,build_id:value.build_id};
+        return value;
+      }
       return text;
     } catch (error) {
-      if (isAbortError(error) && link.isTimedOut()) throw makeTimeoutError(url, timeoutMs);
+      if (isAbortError(error) && link.isTimedOut()) error = makeTimeoutError(url, timeoutMs);
+      error.requestId=traceId;
+      recordDiagnostic({request_id:traceId,status:error.status,outcome:'request_error'});
       throw error;
     } finally {
       link.cancel();
@@ -267,6 +295,7 @@ export const PetrolStationAPI = (function attachPetrolStationAPI(root) {
   }
 
   return {
+    recordDiagnostic, diagnosticSnapshot, exportDiagnostics,
     ApiError,
     newSaveRequestId,
     request,

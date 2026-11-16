@@ -1,3 +1,4 @@
+import { saveOutcome } from './save-outcome.js';
 import { dateReadOnly, effectivePermissions } from './history-protection.js';
 import { PetrolAppBridge } from "./app-context.js";
 import { PetrolStationAPI } from "./api.js";
@@ -102,7 +103,7 @@ export const PreviewWorkbench = {
           </section>
           <p v-if="factPreviewError" role="alert">计算结果暂未更新：{{ factPreviewError }} <button type="button" @click="scheduleFactPreview">重试计算</button></p>
           <div v-if="activeReportModel?.meta?.price_detail_stale" class="preview-notice" role="alert"><strong>人工快报明细需复核</strong>：订单、分类、密度或历史依据变化；已保留人工值，请核对后重新保存。</div>
-          <div v-if="error && activeReportModel" class="preview-notice" role="alert">⚠ {{ error }} <button v-if="errorStage === 'reload'" type="button" :disabled="busy || loading" @click="retrySavedRefresh">重试刷新</button> <button v-if="hasPendingSave" type="button" :disabled="busy || loading" @click="recoverPendingSave">核对上次保存并重新读取</button></div>
+          <div v-if="error && activeReportModel" class="preview-notice" role="alert">⚠ {{ error }} <button type="button" @click="exportSaveDiagnostics">导出诊断信息</button> <button v-if="errorStage === 'reload'" type="button" :disabled="busy || loading" @click="retrySavedRefresh">重试刷新</button> <button v-if="hasPendingSave" type="button" :disabled="busy || loading" @click="recoverPendingSave">核对上次保存并重新读取</button></div>
           <div v-if="loading && !refreshing" class="report-preview-loading"><strong>正在生成所见即所得预览…</strong><span>数据不会离开本机</span></div>
           <div v-else-if="error && !activeReportModel" class="preview-error"><strong>暂时无法显示预览</strong><span>{{ error }}</span><button type="button" @click="loadPreview()">重新读取</button></div>
           <div v-else-if="!activeReportModel" class="preview-error"><strong>请选择已有订单的业务日</strong><span>导入订单后即可预览。</span></div>
@@ -1021,7 +1022,7 @@ export const PreviewWorkbench = {
       } catch (caught) { if (isCurrentSaveContext(context)) { tankValidationShown.value=false; tankConfirmProblem.value=true;
           const rejected=caught.status >= 400 && caught.status < 500;
           errorStage.value=rejected ? 'confirm-blocked' : 'confirm-pending';
-          error.value=tankConfirmNotice.value=(rejected ? '尚不能确认本日交班：' : '交班确认结果待核对，请重试确认；已保存的数据不受影响。原因：') + (caught?.message || '请求异常'); } }
+          error.value=tankConfirmNotice.value=(rejected ? '尚不能确认本日交班：' : '交班确认结果待核对，请重试确认；已保存的数据不受影响。原因：') + (caught?.message || '请求异常') + (caught?.requestId ? `（诊断编号：${caught.requestId}）` : ''); } }
       finally { if (saveInFlight === context) saveInFlight = null; if (isCurrentSaveContext(context)) busy.value = false; }
     }
     async function readPreviousTankClosing() {
@@ -1869,7 +1870,7 @@ export const PreviewWorkbench = {
       if (!pending) return;
       try {
         const result = await PetrolStationAPI.request(`/api/business-days/${encodeURIComponent(day)}/report-save`, {
-          method:'POST', stationName:station, headers:{'Content-Type':'application/json'},
+          method:'POST', stationName:station, headers:{'Content-Type':'application/json','X-Diagnostic-ID':pending.body.request_id},
           body:JSON.stringify(pending.body), timeout:120000,
         });
         if (!result.saved) throw new Error('上次保存结果仍待确认，请稍后重试；草稿保留。');
@@ -1912,6 +1913,7 @@ export const PreviewWorkbench = {
       const saveContext = captureSaveContext();
       const operations = [];
       let savedConfirmed = false;
+      let saveRequestId = '';
       const putJson = async (url, data) => {
         const category = url.split('/').pop();
         const prior=operations.findIndex(op=>op.kind==='supplement'&&op.category===category);
@@ -2029,9 +2031,10 @@ export const PreviewWorkbench = {
             pendingAtomicSave={identity,content,body:{...JSON.parse(content),request_id:PetrolStationAPI.newSaveRequestId()}};
             pendingAtomicSaves.set(identity,pendingAtomicSave);pendingSaveSequence.value++;
           }
+          saveRequestId=pendingAtomicSave.body.request_id;
           let response;
           const send=()=>PetrolStationAPI.request(`/api/business-days/${date}/report-save`,{
-            method:'POST',stationName:saveContext.station,headers:{'Content-Type':'application/json'},
+            method:'POST',stationName:saveContext.station,headers:{'Content-Type':'application/json','X-Diagnostic-ID':saveRequestId},
             body:JSON.stringify(pendingAtomicSave.body),timeout:120000});
           try {
             try {response=await send();}
@@ -2083,13 +2086,12 @@ export const PreviewWorkbench = {
       } catch (caught) {
         if (isCurrentSaveContext(saveContext)) {
           const pending = pendingAtomicSaves.has(saveContext.station+'|'+saveContext.date);
-          errorStage.value = savedConfirmed ? "reload" : pending ? "pending" : "save";
-          const guidance = savedConfirmed
-            ? "服务器已确认保存成功，页面更新未完成。无需重复保存；可重试刷新。"
-            : pending ? "尚未收到确定的保存结果。请勿关闭页面，先核对上次保存；不要重复录入。"
-            : "本次修改未写入，页面草稿仍保留。请处理原因后再次保存。";
+          const outcome=saveOutcome({committed:savedConfirmed,pending,requestId:saveRequestId || caught?.requestId || '',status:caught?.status,reasonCode:caught?.detail?.code});
+          errorStage.value=outcome.stage;
+          const guidance=outcome.guidance;
+          PetrolStationAPI.recordDiagnostic({request_id:outcome.requestId,status:outcome.status,outcome:outcome.code});
           const browserError = caught instanceof TypeError || caught instanceof ReferenceError || caught instanceof SyntaxError;
-          error.value = guidance + (browserError ? " 浏览器执行或通信异常：" : " 原因：") + (caught?.message || "未知异常");
+          error.value = guidance + (browserError ? " 浏览器执行或通信异常：" : " 原因：") + (caught?.message || "未知异常") + (outcome.requestId ? `（诊断编号：${outcome.requestId}）` : "");
           console.error('[report-save]', {stage:errorStage.value, name:caught?.name, status:caught?.status || 0, browser:navigator.userAgent});
         }
         throw caught;
@@ -3237,7 +3239,7 @@ export const PreviewWorkbench = {
       event.returnValue = "";
     });
     return {
-      tankReadNotice, tankConfirmNotice, tankConfirmProblem, tankValidationShown, tankClosingMissing, locateTankClosing, hasPendingSave, recoverPendingSave, jumpToTankActions, confirmTankClosing, readPreviousTankClosing, canUndo, canRedo, redoLastChange, historyKeydown,
+      exportSaveDiagnostics: PetrolStationAPI.exportDiagnostics, tankReadNotice, tankConfirmNotice, tankConfirmProblem, tankValidationShown, tankClosingMissing, locateTankClosing, hasPendingSave, recoverPendingSave, jumpToTankActions, confirmTankClosing, readPreviousTankClosing, canUndo, canRedo, redoLastChange, historyKeydown,
       errorStage, retrySavedRefresh, locateSheetInput, reportSheet, changeSheetTankRow, sheetLegacyKey, applySheetLegacy, revealFactGroup, factPreviewBusy, factPreviewStructurePending, factPreviewError, refreshSheetStructure, scheduleFactPreview, settleFactPreview, locateMissing, confirmReportReview, financialEditor, financialEditorKey, undoLastChange, financialFactsSaved, financialFactsLoaded, readOnly, mutationPermissions, reportStateLabel, reportWarnings, reportNotes, classifiedImbalanceNote, classifiedNote, classifiedRevisionReason, saveClassifiedDraft, cancelNonOilEditor, confirmNoNonOil, hasNonOilDraft, hasUnsaved, canSaveChanges, todayMode, activeBlock, activeReport, activeReportModel, activeSection, addClassifiedRow, addPriceDetailRow, adoptPriceReference, blocks, businessDays, busy, formalActionPending, canGenerateFormal, cellInputError, changes,
       classifiedCaliber, classifiedSelectedRow, clearClassifiedCaliber, confirmPaymentReview, display, downloadPreview, error, formalBlockedText, generateFormal, goTo, handoverPerson, jumpToClassified, jumpToSplit, loadPreview, loading, refreshing, missingCount, payload,
       missingRequirements, inlineRequirements, model, nonOilAmounts, nonOilChannels, nonOilFormOpen, nonOilRequirement, nonOilTotal, notice, openNonOilEditor, openTodayPriceDetail, orderTrafficForOil, priceDetailChecks, priceDetailRecordedBy, priceDetailReason, priceDetailRequirement, priceRowTons, priceRows, removePriceDetailRow, returnOilRows, saveChanges, saveNonOilFromSummary, saveTodayPriceDetail, saveHandoverRequirement, savePriceDetail,

@@ -21,7 +21,12 @@ test('only the component host owns a Vue application and controllers use explici
     const source=read('frontend/'+name);
     if (/\bcreateApp\(/.test(source)) roots.push(name);
     assert.doesNotMatch(source, /window\.Petrol[A-Z]|window\[name\]/, name);
-    if(name !== 'api.js') assert.doesNotMatch(source, /\bfetch\(/, name);
+    if(name === 'desktop-session.js') {
+      // Only the pagehide lease-release beacon fallback may bypass JSON API handling.
+      assert.equal([...source.matchAll(/\bfetch\(/g)].length, 1);
+      assert.match(source, /if \(!navigator\.sendBeacon\(url\)\) fetch\(url, \{ method: "POST", keepalive: true \}\)/);
+      assert.match(source, /const url = "\/api\/desktop\/session\/" \+ clientId \+ "\/close"/);
+    } else if(name !== 'api.js') assert.doesNotMatch(source, /\bfetch\(/, name);
   }
   assert.deepEqual(roots,['component-host.js']);
   const host=read('frontend/component-host.js');

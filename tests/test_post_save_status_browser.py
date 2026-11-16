@@ -23,6 +23,17 @@ def test_successful_commit_refresh_failure_is_saved_and_retry_does_not_write(wor
     assert page.evaluate('window.workbench.reportStateLabel')=='修改已保存，但页面刷新失败'
     assert '服务器已确认保存成功' in page.evaluate('window.workbench.error')
     assert '模拟保存后浏览器刷新异常' in page.evaluate('window.workbench.error')
+    # Export works in the actual browser, and commit/HTTP diagnostics share one ID.
+    with page.expect_download() as pending_download:
+        page.get_by_role('button',name='导出诊断信息',exact=True).click()
+    import json
+    snapshot=json.loads(Path(pending_download.value.path()).read_text())
+    event=next(e for e in snapshot['events'] if e['outcome']=='COMMITTED_REFRESH_FAILED')
+    assert event['request_id'] in page.evaluate('window.workbench.error')
+    assert any(e['request_id']==event['request_id'] and e['outcome']=='response_received' for e in snapshot['events'])
+    from petrol_station_app.paths import runtime_dir
+    records=[json.loads(line) for line in (runtime_dir()/'request-diagnostics.jsonl').read_text().splitlines()]
+    assert any(r['request_id']==event['request_id'] and r['status']==200 and r['route'].endswith('/report-save') for r in records)
     revision=value['revision']
     page.evaluate('window.failRefresh=false')
     page.get_by_role('button',name='重试刷新',exact=True).click();ready(page)
