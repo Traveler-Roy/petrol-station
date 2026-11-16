@@ -10,4 +10,4 @@
 
 ## 后续成品交付
 
-3.1.0-beta.27已基于冻结源码完成Win11 x64构建与隔离核验，安装包、教程及清单已复制到桌面ps-win7目录并核验SHA256。未覆盖真实安装。详见[发布记录](../releases/transaction-price-beta27-20261109.json)。
+3.1.0-beta.27已基于冻结源码完成Win11 x64构建与隔离核验，安装包、教程及清单已复制到桌面ps-win7目录并核验SHA256。未覆盖真实安装。详见[发布记录](../../releases/transaction-price-beta27-20261109.json)。
