@@ -9,7 +9,7 @@ from .station_write_service import begin_station_write
 from .financial_fact_repository import FinancialFactRepository
 from .financial_fact_service import FinancialFactService
 from .manual_supplement_query_service import ManualSupplementWriteService
-from .revision_service import RevisionConflictError
+from .revision_service import RevisionConflictError, RevisionRepository
 from .daily_returns import supplement, return_view, canonical_returns, apply_returns, original_price_config
 
 
@@ -23,8 +23,8 @@ class DailyReturnService:
             begin_read(connection)
             repo = FinancialFactRepository(connection)
             day_id = repo.day(station, day)
-            revision = connection.execute("SELECT revision FROM object_revisions WHERE station_name=? AND business_date=? AND object_key='supplement:daily_returns'", (station, day)).fetchone()
-            return {**return_view(repo, day_id), 'revision': revision[0] if revision else 0,
+            revision = RevisionRepository(connection).object_revision(station, day, 'supplement:daily_returns')
+            return {**return_view(repo, day_id), 'revision': revision,
                 'financial_revision': repo.facts(day_id)['revision'], 'source_bindings': repo.source_bindings(day_id),
                 'mutation_permissions': BusinessDatePolicy().permissions(day, connection=connection)}
 
@@ -36,11 +36,11 @@ class DailyReturnService:
             repo = FinancialFactRepository(connection)
             day_id = repo.day(station, day)
             before = repo.facts(day_id)
-            from .sales_workbench import number, OILS
+            from .daily_returns import return_number, OILS
             manual = value.get('original_prices', (supplement(repo, day_id, 'daily_returns') or {}).get('original_prices', {}))
             if not isinstance(manual, dict) or any(oil not in OILS for oil in manual):
                 raise ValueError('原价油品无效。')
-            manual = {oil: str(number(v)) for oil,v in manual.items() if v not in (None, '')}
+            manual = {oil: str(return_number(v)) for oil,v in manual.items() if v not in (None, '')}
             if any(Decimal(v)<=0 or Decimal(v)>=1000 or Decimal(v)!=Decimal(v).quantize(Decimal('.01')) for v in manual.values()):
                 raise ValueError('原价须大于0、小于1000，最多两位小数。')
             config = original_price_config(repo, day_id, manual)

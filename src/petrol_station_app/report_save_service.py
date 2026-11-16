@@ -3,6 +3,7 @@ import hashlib
 import json
 import re
 from .database import atomic_write_scope
+from .save_receipt_repository import SaveReceiptRepository
 from .financial_fact_service import FinancialFactService
 from .manual_supplement_service import ManualSupplementService
 from .shift_workflow_service import ShiftWorkflowService
@@ -24,7 +25,7 @@ def save_report(station, day, request):
         raise ValueError('报表保存操作数量无效。')
     digest=hashlib.sha256(json.dumps(request,sort_keys=True,ensure_ascii=False).encode()).hexdigest()
     with atomic_write_scope() as conn:
-        previous=conn.execute('SELECT digest,response FROM report_save_receipts WHERE station=? AND day=? AND request_id=?',(station,day,key)).fetchone()
+        previous=SaveReceiptRepository(conn).find(station,day,key)
         if previous:
             if previous['digest']!=digest:raise ValueError('保存请求标识已被其他内容使用，请重新核对。')
             return json.loads(previous['response'])
@@ -51,6 +52,5 @@ def save_report(station, day, request):
             else:raise ValueError('保存内容不属于当前报表。')
             results.append(result)
         response={'saved':True,'request_id':key,'results':results}
-        conn.execute('INSERT INTO report_save_receipts(station,day,request_id,digest,response) VALUES (?,?,?,?,?)',
-                     (station,day,key,digest,json.dumps(response,ensure_ascii=False)))
+        SaveReceiptRepository(conn).add(station,day,key,digest,json.dumps(response,ensure_ascii=False))
     return response

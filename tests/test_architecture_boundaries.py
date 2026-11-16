@@ -469,7 +469,7 @@ def test_no_repository_class_owns_transactions():
 _SQL_CALLS = {"execute", "executemany", "executescript"}
 # 明确的数据库基础设施模块：版本化迁移、连接/启动、基础结构与触发器、
 # 分析缓存的修订签名（缓存失效探测，非业务口径）、完整备份对快照库的只读校验。
-_SQL_INFRA_MODULES = {"migrations", "database", "database_schema", "analytics_cache", "backup_service"}
+_SQL_INFRA_MODULES = {"migrations", "database", "database_schema", "database_constraints", "analytics_cache", "backup_service"}
 
 
 def test_direct_sql_only_in_repositories_or_db_infrastructure():
@@ -717,7 +717,7 @@ def test_legacy_station_settings_table_is_isolated_to_configuration_migration_bo
         for path in _source_modules()
         if path.name not in allowed
         and re.search(
-            r"\\b(?:FROM|INTO|UPDATE|TABLE)\\s+(?:IF\\s+(?:NOT\\s+)?EXISTS\\s+)?station_settings\\b",
+            r"\b(?:FROM|INTO|UPDATE|TABLE)\s+(?:IF\s+(?:NOT\s+)?EXISTS\s+)?station_settings\b",
             path.read_text(encoding="utf-8"),
             re.IGNORECASE,
         )
@@ -879,3 +879,28 @@ def test_no_central_application_service_facade_was_added():
         "order_import_application_service.py", "report_application_service.py",
         "station_application_service.py",
     }
+
+
+def test_retired_sales_workbench_implementation_is_absent_but_history_is_retained():
+    retired = (
+        'src/petrol_station_app/sales_workbench.py',
+        'src/petrol_station_app/sales_workbench_service.py',
+        'frontend/sales-workbench.js', 'frontend/sales-workbench-route.js',
+        'frontend/pages/sales-workbench.js',
+    )
+    assert not [name for name in retired if (ROOT / name).exists()]
+    # Retention markers are part of the saved-document contract, not live entrypoints.
+    assert 'sales_workbench_origin' in (SRC / 'report_fact_scope.py').read_text()
+    assert 'handover_workbench_origin' in (SRC / 'settlement_calculator.py').read_text()
+
+
+def test_constraint_policy_is_owned_by_database_infrastructure():
+    for path in _source_modules():
+        if path.stem in _SQL_INFRA_MODULES:
+            continue
+        assert not re.search(r'PRAGMA\s+foreign_keys\s*=', path.read_text(), re.I), path.name
+    # Constraints infrastructure may inspect structural integrity, never CRUD business data.
+    tree = _module_tree(SRC / 'database_constraints.py')
+    for node in ast.walk(tree):
+        if isinstance(node, ast.Constant) and isinstance(node.value, str):
+            assert not re.match(r'\s*(INSERT|UPDATE|DELETE|REPLACE)\b', node.value, re.I)

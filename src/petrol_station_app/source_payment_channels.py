@@ -1,6 +1,7 @@
 """Discover explicit receipt names in the day's sources without writing on reads."""
 import hashlib
 import json
+from .report_source_repository import ReportSourceRepository
 
 from .order_status import is_effective_fuel_payload, has_original_payment
 from .sales_channel_bindings import match_channel
@@ -18,15 +19,14 @@ def effective_order(kind, order):
 def source_channels(repo, day_id, configured):
     channels = list(configured)
     names = set()
-    for row in repo.connection.execute(
-            'SELECT order_type,payload_json FROM order_records WHERE business_day_id=?', (day_id,)):
+    sources = ReportSourceRepository(repo.connection)
+    for row in sources.orders(day_id):
         order = json.loads(row['payload_json'])
         if effective_order(row['order_type'], order):
             names.add(str(order.get('支付方式') or '').strip())
-    for row in repo.connection.execute(
-            'SELECT finance_payload_json FROM shift_report_imports WHERE business_day_id=?', (day_id,)):
+    for row in sources.shifts(day_id):
         names.update(str(item.get('支付类型') or '').strip()
-                     for item in json.loads(row[0]).get('rows', []))
+                     for item in json.loads(row['finance_payload_json']).get('rows', []))
     for name in sorted(names):
         # Totals and unidentified sources are not new receipt channels. Disabled
         # or ambiguous existing mappings must not be silently resurrected.

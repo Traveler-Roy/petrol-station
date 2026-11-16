@@ -7,6 +7,7 @@ from datetime import datetime
 from typing import Any, Callable
 
 from .database import begin_immediate, begin_read, connect, now_text
+from .database_constraints import configuration_write_connection
 from .station_configuration import (
     BUSINESS_SETTING_KEYS,
     business_setting_changes,
@@ -41,10 +42,6 @@ class StationSettingsRepository:
             "SELECT name FROM sqlite_master WHERE type = 'table'"
         ).fetchall()
         return required <= {str(row[0]) for row in rows}
-
-    def enable_foreign_keys(self) -> None:
-        """SQLite applies foreign-key enforcement per connection."""
-        self.connection.execute("PRAGMA foreign_keys = ON")
 
     def revision(self) -> int:
         return int(self.connection.execute("SELECT revision FROM configuration_revision WHERE id = 1").fetchone()[0])
@@ -495,9 +492,8 @@ class StationSettingsService:
         if not name:
             raise ValueError("站点名称不能为空。")
         current = self._now()
-        with self.connection_factory() as connection:
+        with configuration_write_connection(self.connection_factory) as connection:
             repository = StationSettingsRepository(connection)
-            repository.enable_foreign_keys()
             if not repository.has_versioned_schema():
                 legacy = self._decode(repository.payload_json())
                 return {key: legacy[key] for key in BUSINESS_SETTING_KEYS}
@@ -539,9 +535,8 @@ class StationSettingsService:
         business = validate_business_settings(payload)
         current = self._now()
         effect = self._normalise_effective_at(effective_at) if effective_at else current
-        with self.connection_factory() as connection:
+        with configuration_write_connection(self.connection_factory) as connection:
             repository = StationSettingsRepository(connection)
-            repository.enable_foreign_keys()
             if not repository.has_versioned_schema():
                 raise RuntimeError("数据库尚未升级到站点配置版本化结构。")
             begin_immediate(connection)
@@ -586,9 +581,8 @@ class StationSettingsService:
         if not name:
             raise ValueError("站点名称不能为空。")
         current = self._now()
-        with self.connection_factory() as connection:
+        with configuration_write_connection(self.connection_factory) as connection:
             repository = StationSettingsRepository(connection)
-            repository.enable_foreign_keys()
             if not repository.has_versioned_schema():
                 raise RuntimeError("数据库尚未升级到站点配置版本化结构。")
             begin_immediate(connection)
@@ -619,9 +613,8 @@ class StationSettingsService:
         current = self._now()
         effect = self._normalise_effective_at(effective_at) if effective_at else current
         business = {key: normalized[key] for key in BUSINESS_SETTING_KEYS}
-        with self.connection_factory() as connection:
+        with configuration_write_connection(self.connection_factory) as connection:
             repository = StationSettingsRepository(connection)
-            repository.enable_foreign_keys()
             if not repository.has_versioned_schema():
                 begin_immediate(connection)
                 previous = self._decode(repository.payload_json())
@@ -726,9 +719,8 @@ class StationSettingsService:
         name = str(station_name or "").strip()
         if not name:
             raise ValueError("站点名称不能为空。")
-        with self.connection_factory() as connection:
+        with configuration_write_connection(self.connection_factory) as connection:
             repository = StationSettingsRepository(connection)
-            repository.enable_foreign_keys()
             begin_immediate(connection)
             revision = repository.revision()
             if revision != expected_revision:

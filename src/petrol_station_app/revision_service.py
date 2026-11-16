@@ -67,6 +67,13 @@ class RevisionRepository:
             values,
         )
 
+    def latest_fact(self, station_name, business_date, object_type, object_key):
+        row = self.connection.execute(
+            'SELECT payload_json FROM business_fact_revisions WHERE station_name=? AND business_date=? '
+            'AND object_type=? AND object_key=? ORDER BY id DESC LIMIT 1',
+            (station_name, business_date, object_type, object_key)).fetchone()
+        return json.loads(row['payload_json']) if row else None
+
     def fact_history(self, station_name: str, business_date: str) -> list[sqlite3.Row]:
         return self.connection.execute(
             """

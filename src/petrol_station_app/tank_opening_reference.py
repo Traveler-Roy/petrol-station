@@ -1,5 +1,5 @@
 """Yesterday's closing readings are references for an unsaved new day only."""
-import json
+from .revision_service import RevisionRepository
 from copy import deepcopy
 from datetime import date, timedelta
 from decimal import Decimal, InvalidOperation
@@ -31,13 +31,9 @@ def closing_snapshot(rows):
 def closing_confirmed(connection, station, business_date, saved):
     if not saved:
         return False
-    record = connection.execute(
-        "SELECT payload_json FROM business_fact_revisions WHERE station_name=? AND business_date=? "
-        "AND object_type='shift_session' AND object_key='shift' ORDER BY id DESC LIMIT 1",
-        (station, business_date)).fetchone()
-    if not record:
+    payload = RevisionRepository(connection).latest_fact(station, business_date, 'shift_session', 'shift')
+    if payload is None:
         return False
-    payload = json.loads(record['payload_json'])
     return payload.get('confirmed_tank_closing') == closing_snapshot(saved.get('tank_rows', []))
 
 

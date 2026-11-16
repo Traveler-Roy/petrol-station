@@ -17,6 +17,7 @@ from typing import Iterator
 from uuid import uuid4
 
 from . import database_schema, paths
+from .database_constraints import set_foreign_keys
 
 
 def now_text() -> str:
@@ -45,6 +46,8 @@ def connect() -> sqlite3.Connection:
     ensure_runtime_dirs()
     connection = sqlite3.connect(paths.database_path())
     connection.row_factory = sqlite3.Row
+    # Explicit legacy business policy; strict configuration writes opt in.
+    set_foreign_keys(connection, enabled=False)
     return connection
 
 

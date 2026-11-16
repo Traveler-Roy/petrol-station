@@ -11,6 +11,7 @@ from fastapi.encoders import jsonable_encoder
 from starlette.responses import Response
 
 from .database import atomic_write_scope
+from .save_receipt_repository import SaveReceiptRepository
 
 
 class _RejectedResponse(Exception):
@@ -51,11 +52,7 @@ def atomic_save_endpoint(endpoint):
         try:
             with atomic_write_scope() as connection:
                 if key:
-                    previous = connection.execute(
-                        "SELECT digest,response FROM report_save_receipts "
-                        "WHERE station=? AND day=? AND request_id=?",
-                        (station, namespace, key),
-                    ).fetchone()
+                    previous = SaveReceiptRepository(connection).find(station, namespace, key)
                     if previous:
                         if previous["digest"] != digest:
                             raise HTTPException(409, "同一保存编号不能用于不同内容。")
@@ -68,11 +65,7 @@ def atomic_save_endpoint(endpoint):
                 result = jsonable_encoder(result)
                 encoded = json.dumps(result, ensure_ascii=False, allow_nan=False)
                 if key:
-                    connection.execute(
-                        "INSERT INTO report_save_receipts"
-                        "(station,day,request_id,digest,response) VALUES (?,?,?,?,?)",
-                        (station, namespace, key, digest, encoded),
-                    )
+                    SaveReceiptRepository(connection).add(station, namespace, key, digest, encoded)
             return result
         except _RejectedResponse as exc:
             return exc.response

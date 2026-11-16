@@ -21,7 +21,6 @@ def workbench(station,tmp_path,request):
     root=Path(__file__).resolve().parents[1]
     today_mode=getattr(request,'param',{}).get('today_mode',False)
     real_http=getattr(request,'param',{}).get('real_http',False)
-    workbench_only=getattr(request,'param',{}).get('workbench_only',False)
     facts=data();facts['confirmed']=False
     facts['pumps'][0]['report_row_id']='kept-handover'
     facts['price_tiers'][0].update(report_row_id='kept-handover',report_channels={'cash':'4','member':'6','bank':'0','third_party':'0'})
@@ -33,12 +32,6 @@ import {{PetrolAppBridge}} from {json.dumps(str(root/'frontend/app-context.js'))
 window.switchChoice='cancel';
 Object.assign(PetrolAppBridge,{{getStationName:()=>{json.dumps(station)},getBusinessDate:()=> '2026-09-30',registerDraftGuard:()=>()=>{{}},openSalesWorkbench:opts=>{{window.workbenchNavigation=opts;}},askUnsaved:async()=>window.switchChoice}});
 window.workbench=createApp(PreviewWorkbench,{{todayMode:{json.dumps(today_mode)}}}).mount('#report-preview-app');window.workbench.loadPreview('2026-09-30');''')
-    if workbench_only:
-        entry.write_text(f'''import {{createApp}} from 'vue';
-import {{SalesWorkbench}} from {json.dumps(str(root/'frontend/sales-workbench.js'))};
-import {{PetrolAppBridge}} from {json.dumps(str(root/'frontend/app-context.js'))};
-Object.assign(PetrolAppBridge,{{getStationName:()=>{json.dumps(station)},getBusinessDate:()=> '2026-09-30',registerDraftGuard:()=>()=>{{}}}});
-window.workbench=createApp(SalesWorkbench,{{businessDate:'2026-09-30',stationName:{json.dumps(station)}}}).mount('#report-preview-app');''')
     subprocess.run([str(root/'node_modules/.bin/esbuild'),str(entry),'--bundle','--format=iife','--alias:vue=vue/dist/vue.esm-bundler.js','--loader:.css=empty','--define:__VUE_OPTIONS_API__=true','--define:__VUE_PROD_DEVTOOLS__=false','--define:__VUE_PROD_HYDRATION_MISMATCH_DETAILS__=false',f'--outfile={bundle}'],check=True,capture_output=True)
     html='<html><head><link rel="stylesheet" href="/styles.css"></head><body><div id="report-preview-app"></div><script src="/bundle.js"></script></body></html>'
     client=TestClient(app)
@@ -87,7 +80,7 @@ window.workbench=createApp(SalesWorkbench,{{businessDate:'2026-09-30',stationNam
             page.goto(f'http://127.0.0.1:{server.server_port}/')
         else:
             page.route('**/*',route_request);page.goto('http://127.0.0.1:18987/')
-        page.wait_for_function('window.workbench?.server && !window.workbench.busy' if workbench_only else 'window.workbench?.financialEditor?.baseline && !window.workbench.loading')
+        page.wait_for_function('window.workbench?.financialEditor?.baseline && !window.workbench.loading')
         yield page,station,requests,tmp_path
         assert not errors,errors
         browser.close()
@@ -110,7 +103,7 @@ def switch(page,name):
 def save(page):
     with page.expect_response(lambda r:r.request.method=='POST' and r.url.endswith('/report-save')) as result:
         page.locator('.preview-top-actions').get_by_role('button',name='保存修改',exact=True).click()
-    assert result.value.status==200;ready(page)
+    assert result.value.status==200, result.value.text();ready(page)
 
 
 def test_sales_add_edit_delete_save_reopen_keeps_handover(workbench):

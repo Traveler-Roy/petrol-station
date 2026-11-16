@@ -3,6 +3,7 @@ import json
 from copy import deepcopy
 from decimal import Decimal, InvalidOperation, localcontext
 from .analytics import normalize_oil_name
+from .report_source_repository import ReportSourceRepository
 from .sales_channel_bindings import order_binding_key, SalesChannelBindings
 from .settlement_calculator import calculate_settlement, money
 from .source_payment_channels import effective_order, named_channel
@@ -20,10 +21,10 @@ def imported_reference(repo, day_id, channels):
     """Only explicit amounts are suggested; absent categories/returns stay absent."""
     data = dict(source='已导入订单明细／综合班报（自动带入，待核对）', confirmed=False,
                 pumps=[], price_tiers=[], settlements=[], discount_amount=None, discount_source='')
-    records = [{**dict(r), 'data':json.loads(r['payload_json'])} for r in repo.connection.execute(
-        'SELECT id,import_batch_id,order_type,payload_json FROM order_records WHERE business_day_id=? ORDER BY id', (day_id,))]
+    sources = ReportSourceRepository(repo.connection)
+    records = [{**dict(r), 'data':json.loads(r['payload_json'])} for r in sources.orders(day_id)]
     saved = repo.facts(day_id)['data']
-    day = repo.connection.execute('SELECT station_name,business_date FROM business_days WHERE id=?', (day_id,)).fetchone()
+    day = sources.day(day_id)
     bindings = SalesChannelBindings(repo).resolve(day['station_name'], day['business_date'], saved, records)['bindings'] if day and saved else {}
     volumes, receivables, tiers, receipts, invalid = {}, {}, {}, {}, set()
     receipt_ids = set()
@@ -74,7 +75,7 @@ def imported_reference(repo, day_id, channels):
                 else: receipts[key] = receipts.get(key, Decimal(0)) + value
         if bonus_values and all(v is not None for v in bonus_values):
             data['recharge_bonus_total'] = str(sum(bonus_values, Decimal(0)))
-        shift = repo.connection.execute('SELECT gun_payload_json,finance_payload_json FROM shift_report_imports WHERE business_day_id=?', (day_id,)).fetchone()
+        shift = sources.shift(day_id)
         if shift:
             grouped = {}
             for row in json.loads(shift['gun_payload_json']).get('guns', []):
@@ -104,8 +105,7 @@ def imported_reference(repo, day_id, channels):
                 data['price_tiers'].append(dict(oil=oil, unit_price=str(price), net_liters=str(quantity)))
             for oil in volumes:
                 data['pumps'].append(dict(oil=oil, gross_liters=None, returned_liters=None))
-        supplements = {r['category']:json.loads(r['payload_json']) for r in repo.connection.execute(
-            'SELECT category,payload_json FROM manual_supplements WHERE business_day_id=?', (day_id,))}
+        supplements = sources.supplements(day_id)
         classified = supplements.get('classified_sales') or {}
         if classified.get('confirmed', classified.get('status') == 'confirmed') and classified.get('rows'):
             data['pumps'], data['price_tiers'] = [], []

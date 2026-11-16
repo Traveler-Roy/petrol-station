@@ -15,6 +15,7 @@ import json
 import os
 from pathlib import Path
 import sqlite3
+from .database_constraints import foreign_key_violations
 from uuid import uuid4
 
 from .paths import application_root
@@ -663,13 +664,6 @@ def backup_before_upgrade(db_path: Path, from_version: int, backups_dir: Path) -
     return _backup_database(Path(db_path), from_version, Path(backups_dir))
 
 
-def _foreign_key_violations(connection: sqlite3.Connection) -> set:
-    return {
-        tuple(str(value) for value in row)
-        for row in connection.execute("PRAGMA foreign_key_check").fetchall()
-    }
-
-
 def _check_work_copy(connection: sqlite3.Connection, baseline_violations: set) -> None:
     """迁移不得引入新的外键违规；旧库本身已有的违规原样保留。
 
@@ -681,7 +675,7 @@ def _check_work_copy(connection: sqlite3.Connection, baseline_violations: set) -
     integrity = connection.execute("PRAGMA integrity_check").fetchone()
     if not integrity or str(integrity[0]).lower() != "ok":
         raise MigrationError(f"工作副本完整性校验失败：{integrity[0] if integrity else '无结果'}")
-    new_violations = _foreign_key_violations(connection) - baseline_violations
+    new_violations = foreign_key_violations(connection) - baseline_violations
     if new_violations:
         raise MigrationError(f"迁移引入了 {len(new_violations)} 条新的外键违规，已中止")
 
@@ -705,7 +699,7 @@ def ensure_schema_current(
     connection = sqlite3.connect(db_path)
     try:
         from_version = schema_version(connection)
-        baseline_violations = _foreign_key_violations(connection)
+        baseline_violations = foreign_key_violations(connection)
     finally:
         connection.close()
     if from_version > CURRENT_SCHEMA_VERSION:

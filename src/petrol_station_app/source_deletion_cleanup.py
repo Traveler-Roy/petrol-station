@@ -1,65 +1,35 @@
-"""Clear active day inputs when its last imported source is removed.
+"""Clear active inputs after the last source; keep revision and audit history.
 
-The caller owns the source deletion transaction and its permission checks.
-Audit history and invalidated report artifacts remain evidence only.
+The source-deletion caller owns permission checks and the entire transaction.
 """
 from .revision_service import RevisionRepository
+from .source_deletion_repository import SourceDeletionRepository
 
 
 def clear_sourceless_days(connection, station, dates, revisions, reason):
-    tables = {row[0] for row in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+    repository = SourceDeletionRepository(connection)
     cleared = []
     for day in sorted(set(dates)):
-        row = connection.execute(
-            'SELECT id FROM business_days WHERE station_name=? AND business_date=?',
-            (station, day)).fetchone()
-        if row is None:
+        day_id = repository.day_id(station, day)
+        if day_id is None or repository.has_sources(day_id):
             continue
-        day_id = row[0]
-        if any(connection.execute(f'SELECT 1 FROM {table} WHERE business_day_id=? LIMIT 1',
-                                  (day_id,)).fetchone()
-               for table in ('order_records', 'shift_report_imports') if table in tables):
-            continue
-
-        counts = {}
-        # Keep revision numbers even though the values are physically removed.
-        # Otherwise an old tab can recreate deleted data using revision zero,
-        # or overwrite the first newly saved document using a reused revision.
-        if 'object_revisions' in tables:
+        # Retain monotonic revisions so old tabs cannot recreate deleted inputs.
+        if 'object_revisions' in repository.tables:
             from .manual_supplement_service import SUPPLEMENT_CATEGORIES
-            keys = {r[0] for r in connection.execute(
-                'SELECT object_key FROM object_revisions WHERE station_name=? AND business_date=?',
-                (station, day))}
+            keys = repository.object_keys(station, day)
             keys |= {'shift', 'shift_report_confirmation', 'financial_facts'}
             keys |= {'supplement:' + category for category in SUPPLEMENT_CATEGORIES | {'daily_prices', 'daily_returns'}}
-            if 'manual_supplements' in tables:
-                keys |= {'supplement:' + r[0] for r in connection.execute(
-                    'SELECT category FROM manual_supplements WHERE business_day_id=?', (day_id,))}
-            if 'financial_day_facts' in tables:
-                facts = connection.execute('SELECT revision FROM financial_day_facts WHERE business_day_id=?',
-                                           (day_id,)).fetchone()
-                if facts:
-                    repository = RevisionRepository(connection)
-                    previous = repository.object_revision(station, day, 'financial_facts')
-                    repository.save_object_revision(station, day, 'financial_facts',
-                                                    max(previous, facts[0]), revisions.now())
+            keys |= repository.supplement_keys(day_id)
+            financial_revision = repository.financial_revision(day_id)
+            if financial_revision is not None:
+                revision_repository = RevisionRepository(connection)
+                previous = revision_repository.object_revision(station, day, 'financial_facts')
+                revision_repository.save_object_revision(station, day, 'financial_facts',
+                                                        max(previous, financial_revision), revisions.now())
             for key in sorted(keys):
                 revisions.bump_in_connection(connection, station, day, key)
-
-        if 'shift_sessions' in tables:
-            for table in ('shift_gun_readings', 'shift_tank_readings'):
-                if table in tables:
-                    counts[table] = connection.execute(
-                        f'DELETE FROM {table} WHERE session_id IN '
-                        '(SELECT id FROM shift_sessions WHERE business_day_id=?)', (day_id,)).rowcount
-        for table in ('shift_sessions', 'manual_supplements', 'financial_day_facts', 'customer_references'):
-            if table in tables:
-                counts[table] = connection.execute(
-                    f'DELETE FROM {table} WHERE business_day_id=?', (day_id,)).rowcount
-        columns = {r[1] for r in connection.execute('PRAGMA table_info(business_days)')}
-        mode = ", shift_report_mode='pending'" if 'shift_report_mode' in columns else ''
-        connection.execute(f"UPDATE business_days SET status='open'{mode}, updated_at=? WHERE id=?",
-                           (revisions.now(), day_id))
+        counts = repository.clear_active_inputs(day_id)
+        repository.reopen_day(day_id, revisions.now())
         revisions.append_fact_in_connection(connection, station, day, 'business_day_reset', 'daily',
             'cleared', {'removed_records': counts, 'after': None}, reason=reason)
         cleared.append(day)

@@ -1,7 +1,6 @@
 """Daily prices share supplement revisions and financial-fact transactions."""
 from copy import deepcopy
 from decimal import Decimal
-import json
 
 from .database import connect, begin_read, borrow_transaction
 from .business_date_policy import BusinessDatePolicy, assert_business_dates_writable
@@ -11,7 +10,8 @@ from .financial_fact_repository import FinancialFactRepository
 from .financial_fact_service import FinancialFactService
 from .manual_supplement_query_service import ManualSupplementWriteService
 from .report_import_reference import imported_reference
-from .revision_service import RevisionConflictError
+from .revision_service import RevisionConflictError, RevisionRepository
+from .report_source_repository import ReportSourceRepository
 from .daily_prices import allocate_prices, canonical_prices
 from .daily_returns import shift_reference, supplement, apply_returns
 
@@ -26,13 +26,10 @@ class DailyPriceService:
             begin_read(connection)
             repo = FinancialFactRepository(connection)
             day_id = repo.day(station, day)
-            row = connection.execute("SELECT payload_json FROM manual_supplements WHERE business_day_id=? AND category='daily_prices'", (day_id,)).fetchone()
-            saved = json.loads(row[0]) if row else None
-            revision = connection.execute("SELECT revision FROM object_revisions WHERE station_name=? AND business_date=? AND object_key='supplement:daily_prices'", (station, day)).fetchone()
-            previous = connection.execute("""SELECT d.business_date,s.payload_json FROM manual_supplements s
-                JOIN business_days d ON d.id=s.business_day_id
-                WHERE d.station_name=? AND d.business_date<? AND s.category='daily_prices'
-                ORDER BY d.business_date DESC LIMIT 1""", (station, day)).fetchone()
+            sources = ReportSourceRepository(connection)
+            saved = sources.supplement(day_id, 'daily_prices')
+            revision = RevisionRepository(connection).object_revision(station, day, 'supplement:daily_prices')
+            previous = sources.previous_supplement(station, day, 'daily_prices')
             orders = repo.fuel_orders(day_id)
             result = allocate_prices(orders, config if config is not None else saved or {'oils': []})
             returns = supplement(repo, day_id, 'daily_returns')
@@ -45,11 +42,11 @@ class DailyPriceService:
             return {'station_name': station, 'business_date': day, 'config': saved,
                 'original_prices': originals,
                 'required_oils': sorted({normalize_oil_name(o.get('油号')) for o in orders if is_effective_fuel_payload(o)} | {oil for oil,item in originals.items() if item['gross_liters'] is not None and Decimal(item['gross_liters']) > 0}),
-                'revision': revision[0] if revision else 0, 'financial_revision': facts['revision'],
+                'revision': revision, 'financial_revision': facts['revision'],
                 'has_saved_tiers': bool((facts['data'] or {}).get('price_tiers')),
                 'source_bindings': repo.source_bindings(day_id),
                 'mutation_permissions': BusinessDatePolicy().permissions(day, connection=connection),
-                'previous': {'business_date': previous[0], 'config': json.loads(previous[1])} if previous else None,
+                'previous': previous,
                 **result}
 
     def save(self, station, day, config, expected_revision, financial_revision, source_bindings, apply, reason):

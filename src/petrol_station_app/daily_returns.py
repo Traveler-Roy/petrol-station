@@ -5,18 +5,32 @@ import json
 
 from .analytics import normalize_oil_name
 from .daily_prices import CHANNELS
+from .report_source_repository import ReportSourceRepository
 from .order_status import is_effective_fuel_payload
 
 OILS = ('92#', '95#', '0#')
 
 
+def return_number(value, *, signed=False, optional=False):
+    if optional and value in (None, ''):
+        return None
+    try:
+        if isinstance(value, bool):
+            raise ValueError()
+        n = Decimal(str(value))
+        if not n.is_finite() or abs(n) > Decimal('1000000000000') or (not signed and n < 0) or n != n.quantize(Decimal('.000000000001')):
+            raise ValueError()
+        return n
+    except (InvalidOperation, ValueError, TypeError):
+        raise ValueError('请输入有效数字，最多12位小数；数量不能为负。') from None
+
+
 def supplement(repo, day_id, category):
-    row = repo.connection.execute('SELECT payload_json FROM manual_supplements WHERE business_day_id=? AND category=?', (day_id, category)).fetchone()
-    return json.loads(row[0]) if row else None
+    return ReportSourceRepository(repo.connection).supplement(day_id, category)
 
 
 def shift_reference(repo, day_id):
-    row = repo.connection.execute('SELECT gun_payload_json,oil_payload_json FROM shift_report_imports WHERE business_day_id=?', (day_id,)).fetchone()
+    row = ReportSourceRepository(repo.connection).shift(day_id)
     result = {oil: {'prices': set(), 'gross_liters': None} for oil in OILS}
     if row:
         for gun in json.loads(row[0]).get('guns', []):
