@@ -7033,7 +7033,7 @@
     "created_at": "2026-11-16T08:22:01.736633+00:00",
     "status": "source candidate retained; native build preflight failed before artifact creation; superseded by beta.19",
     "cloud_code_commit": "6086e6e3ac115e1474caf6c9a906321f91593d9b",
-    "cloud_push_verified": false,
+    "cloud_push_verified": true,
     "checks": {
       "python_browser_gate_passed": 183,
       "node_gate_passed": 17,
@@ -7079,7 +7079,10 @@
     },
     "artifacts": {},
     "usable_baseline": "待定",
-    "real_installation_modified": false
+    "real_installation_modified": false,
+    "verified_remote_main": "a83bd4b67f8640defa1d69239a5162ec2a8f5f4d",
+    "verified_remote_tag": "6086e6e3ac115e1474caf6c9a906321f91593d9b",
+    "remote_checked_at": "2026-11-16T08:34:15.700245+00:00"
   },
   "architecture_phase6_320beta19_candidate": {
     "version": "3.2.0-beta.19",
@@ -7215,7 +7218,7 @@
       "matches_manifest": true
     },
     "cloud_code_commit": "d27dae8a3c4db9c1049f0d35ab4356a7cb823bf8",
-    "cloud_push_verified": false,
+    "cloud_push_verified": true,
     "real_installation_modified": false,
     "usable_baseline": "待定",
     "rollback_plan": "Keep complete base data home including active-dataset.json, datasets and archives plus the current program. No usable rollback baseline is asserted; test old program/database combinations in isolated copies before selecting a restore point. Never overwrite post-upgrade business data.",
@@ -7226,6 +7229,9 @@
       "Prior intermittent HTTP409 root cause unconfirmed; not reproduced in this gate",
       "Previously recorded full-suite fixture failures not covered by these selected gates",
       "Global business foreign-key enforcement not enabled"
-    ]
+    ],
+    "verified_remote_main": "a83bd4b67f8640defa1d69239a5162ec2a8f5f4d",
+    "verified_remote_tag": "d27dae8a3c4db9c1049f0d35ab4356a7cb823bf8",
+    "remote_checked_at": "2026-11-16T08:34:15.700245+00:00"
   }
 }
