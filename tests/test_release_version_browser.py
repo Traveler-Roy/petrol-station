@@ -23,7 +23,9 @@ def test_navigation_and_help_show_server_version_without_a_hardcoded_fallback(st
             route.fulfill(status=response.status_code,body=response.content,headers=dict(response.headers))
         page.route('**/*',route_request)
         page.goto('http://127.0.0.1:18987/#help')
-        playwright.expect(page.locator('#app-version')).to_have_text('版本：V'+meta['version'])
+        playwright.expect(page.locator('#app-version')).to_have_text('v'+meta['version'])
+        page.locator('.station-card').hover()
+        playwright.expect(page.locator('#app-version')).to_be_visible()
         playwright.expect(page.locator('#help-app-version')).to_have_text(meta['version'])
         assert page.locator('#help-build-id').inner_text()
         help_page=page.locator('.help-page-content')
@@ -34,12 +36,12 @@ def test_navigation_and_help_show_server_version_without_a_hardcoded_fallback(st
         # The same JS bundle must render a newer server after a program update.
         override={'version':'3.2.0-beta.2','build_id':'future-test-build','status':'local-running'}
         page.reload()
-        playwright.expect(page.locator('#app-version')).to_have_text('版本：V3.2.0-beta.2')
+        playwright.expect(page.locator('#app-version')).to_have_text('v3.2.0-beta.2')
         playwright.expect(page.locator('#help-app-version')).to_have_text('3.2.0-beta.2')
         playwright.expect(page.locator('#help-build-id')).to_have_text('future-test-build')
         override={'build_id':'legacy-test-build','status':'local-running'}
         page.reload()
-        playwright.expect(page.locator('#app-version')).to_have_text('版本：未提供版本号')
+        playwright.expect(page.locator('#app-version')).to_have_text('未提供版本号')
         playwright.expect(page.locator('#help-app-version')).to_have_text('未提供版本号')
         assert errors==[]
         browser.close()

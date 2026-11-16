@@ -602,7 +602,7 @@ def test_mobile_navigation_expands_the_same_rail():
     responsive = css.split("@media (max-width: 600px)", 1)[1]
     assert '.app-shell > .nav-drawer { display: none; }' in responsive
     assert '.app-shell.nav-expanded > .nav-drawer { display: flex;' in responsive
-    assert '.nav-drawer .nav-link > .nav-label { display: none; }' in responsive
+    assert '.nav-drawer .nav-link > .nav-label { display: none; }' in css
     assert '.nav-expanded .nav-drawer .nav-link > .nav-label { display: grid; }' in responsive
 
 

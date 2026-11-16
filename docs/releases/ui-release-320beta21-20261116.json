@@ -1,0 +1,27 @@
+{
+  "version": "3.2.0-beta.21",
+  "tag": "v3.2.0-beta.21",
+  "source_commit": "72578eb085ce58b0b47293467b5c1e555f447c00",
+  "parent_commit": "260eea68517dacac15b2ad76fdb4aed6705374b2",
+  "workspace": "/home/roy/petrol-station-clean",
+  "files": [
+    "src/petrol_station_app/version.json",
+    "installer/PetrolStationApp.iss",
+    "src/petrol_station_app/static/home-shell.css",
+    "src/petrol_station_app/static/index.html",
+    "tests/test_static_ui.py"
+  ],
+  "deleted": [],
+  "bundle": "/home/roy/petrol-station-clean/runtime/ui-release-320beta21-20261116/frozen/3.2.0-beta.21.bundle",
+  "bundle_sha256": "92f44bf74be2e97fb2fa8e7491299a66555c59c6134db79f809a58cf76e648f0",
+  "source_restore_verified": true,
+  "installed": false,
+  "rollback_exercised": false,
+  "created_at": "2026-11-16T10:20:56.986450+00:00",
+  "status": "internal superseded candidate",
+  "reason": "Complete inclusion of UI session desktop EXE icon and installer relative icon path relocation in beta.22",
+  "cloud_code_commit": "8b7f9584c20583558d8feb71ecc9452368abd49f",
+  "cloud_push_verified": true,
+  "superseded_by": "3.2.0-beta.22",
+  "usable_baseline": "待定"
+}

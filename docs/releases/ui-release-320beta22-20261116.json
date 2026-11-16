@@ -1,0 +1,138 @@
+{
+  "version": "3.2.0-beta.22",
+  "tag": "v3.2.0-beta.22",
+  "source_commit": "91d60050d19a0bda9b7e6c2269168942a1117f65",
+  "parent_commit": "72578eb085ce58b0b47293467b5c1e555f447c00",
+  "workspace": "/home/roy/petrol-station-clean",
+  "files": [
+    "build_exe.py",
+    "src/petrol_station_app/version.json",
+    "installer/PetrolStationApp.iss",
+    "tools/release_candidate.py"
+  ],
+  "deleted": [],
+  "bundle": "/home/roy/petrol-station-clean/runtime/ui-release-320beta22-20261116/frozen/3.2.0-beta.22.bundle",
+  "bundle_sha256": "b5e0e74c44b0afd4cf2cf81928ea18a581d0205b2d4178a32b40e79660438e89",
+  "source_restore_verified": true,
+  "installed": false,
+  "rollback_exercised": false,
+  "created_at": "2026-11-16T10:23:12.948116+00:00",
+  "status": "Win11 x64 test candidate built; runtime identity checked; not installed",
+  "previous_packaged_candidate": "3.2.0-beta.19",
+  "previous_delivered_package": "3.2.0-beta.12",
+  "platform": "Windows 11 x64",
+  "build_id": "win-x64-20261116-91d6005",
+  "artifacts": {
+    "PetrolStationApp.zip": {
+      "sha256": "4a62f6f7fa7535be6176b1095da204c1e9c37b996d94ea34d57df0f84a0e7ed7",
+      "size": 51830640,
+      "path": "/home/roy/petrol-station-clean/deliverable/versions/3.2.0-beta.22-91d60050d19a/PetrolStationApp.zip"
+    },
+    "PetrolStationApp-Setup-3.2.0-beta.22.exe": {
+      "sha256": "6d73710de20862de333c8eb174135cc1c9687292290641879de2e3fa65ace231",
+      "size": 41466945,
+      "path": "/home/roy/petrol-station-clean/deliverable/versions/3.2.0-beta.22-91d60050d19a/PetrolStationApp-Setup-3.2.0-beta.22.exe"
+    }
+  },
+  "archive": "/home/roy/petrol-station-clean/deliverable/versions/3.2.0-beta.22-91d60050d19a",
+  "source_bundle_archive": "/home/roy/petrol-station-clean/deliverable/versions/3.2.0-beta.22-91d60050d19a/3.2.0-beta.22.bundle",
+  "dependency_files": {
+    "requirements.txt": "02cda5ee4f7359ee3597130a86537a0b0867dd38c05f41222314c81150d9d2f6",
+    "package.json": "e267321b081d91f8f569e2b3530c7bde27fd11abd8de20fb04fced28d2f115d3",
+    "package-lock.json": "8a60a5b7cbbd77bb229a46b1b41abe7b6b4c85bb34a6cf3cab6901a74640ac40"
+  },
+  "build_environment": {
+    "path": "/home/roy/petrol-station-clean/deliverable/versions/3.2.0-beta.22-91d60050d19a/environment.json",
+    "sha256": "becf7e89ad57df96d705593257c3c590eec095b77c3f2c240b6e409141236561"
+  },
+  "resolved_dependencies": {
+    "path": "/home/roy/petrol-station-clean/deliverable/versions/3.2.0-beta.22-91d60050d19a/requirements-resolved.txt",
+    "sha256": "108277730cc7fa3d3e1e238bbbf097a7e2a16392525bb8697db09c97dc7704d9"
+  },
+  "runtime_identity": {
+    "checked_at": "2026-11-16T18:25:51+08:00",
+    "method": "无外部 PETROL_BUILD_ID 启动打包 EXE（PETROL_STATION_HOME 隔离、BROWSER=false），轮询 /api/health 并记录原始响应；结束后 taskkill 结束进程树",
+    "external_petrol_build_id": null,
+    "zip": {
+      "path": "C:\\Users\\Roy\\AppData\\Local\\PetrolStationBuild\\beta32022-91d60050d19a-x64\\artifacts\\PetrolStationApp.zip",
+      "sha256": "4a62f6f7fa7535be6176b1095da204c1e9c37b996d94ea34d57df0f84a0e7ed7"
+    },
+    "exe_sha256": "3e1ad6329c57349a4710c9826777888a9747af2fa78d073a96f53d60fbaebd8f",
+    "port": 19222,
+    "endpoint": "http://127.0.0.1:19222/api/health",
+    "response": {
+      "status": "local-running",
+      "mode": "windows-local",
+      "service": "petrol-station-app",
+      "build_id": "win-x64-20261116-91d6005",
+      "version": "3.2.0-beta.22",
+      "version_channel": "beta",
+      "data_instance_id": "ec50ca549fa4be3641f10322c0c24b5d6014838f8d9b9259ffc507a8e9ca92d0"
+    },
+    "build_id": "win-x64-20261116-91d6005",
+    "expected_build_id": "win-x64-20261116-91d6005",
+    "matches_manifest": true
+  },
+  "installer_resource": {
+    "file_version": "3.2.0.22",
+    "verified": true,
+    "executable_icon_resource": true
+  },
+  "checks": {
+    "production_matches_frozen": true,
+    "selected_release_gate": {
+      "candidate": "3.2.0-beta.20",
+      "python_passed": 191,
+      "python_failed": 1,
+      "node_passed": 17,
+      "failure": "Obsolete exact label expectation 版本：V; actual server version correctly rendered as v"
+    },
+    "final_targeted_checks": {
+      "passed": 98,
+      "failed": 1,
+      "skipped": 1,
+      "failure": "Obsolete desktop.log instruction after architecture data-home change",
+      "failure_recheck_passed": 1
+    },
+    "version_ui_recheck": "passed with actual visibility and server version override checks",
+    "ui_browser_smoke": "passed; compact rail desktop labels hidden, expanded labels visible, navigation/upload/four viewport images checked",
+    "prior_409": "not reproduced; root cause remains unconfirmed",
+    "full_suite": false,
+    "real_installation_modified": false,
+    "customer_360": "pending",
+    "test_assertion_corrections": {
+      "tests/test_release_version_browser.py": "44bfce7ee241309b926d6a6ad861efd9101d63f7f42be23ab115fe1e7fa6f57d",
+      "tests/test_static_ui.py": "cc705d32e820eaaa3dd3d27bfa75a4f13e29f5a01151b2ca903e63e9445c0d2f",
+      "tests/test_packaging.py": "4dd5c629877c7a1fe3e5e1c10370e38e8fd6b2c648d6c774af3b32b8aa7ad8b6"
+    }
+  },
+  "database_schema_version": 18,
+  "dataset_application_id": 1347638322,
+  "financial_rule_version": "pump-settlement-v4-linked-pumps",
+  "changes": [
+    "Include six architecture remediation stages from beta.19",
+    "Include other UI session workbench, compact navigation, forms entry, progress overview and static graphics",
+    "Fix compact navigation CSS specificity; include EXE and installer icons"
+  ],
+  "ui_checkpoint": "31917a8aaaad3c99b2e9719cf2862b1b52daaca2",
+  "usable_baseline": "待定",
+  "real_installation_modified": false,
+  "compatibility": "Schema18 and finance rule unchanged. New dataset marker and selector are required; unmarked old test data require explicit archiving into an independent new home. Same-schema later updates reuse data. Future schema upgrades require explicit action. Old-program compatibility with the new selector is not assumed.",
+  "rollback_plan": "Keep complete base data home including active-dataset.json, datasets and archives plus the current program. No usable rollback baseline is asserted; test old program/database combinations in isolated copies before selecting a restore point. Never overwrite post-upgrade business data.",
+  "pending": [
+    "Customer Win11/360 real-kernel editing, background/sleep/resume, printing and download acceptance",
+    "Real installation/upgrade and old-program/data rollback exercise",
+    "Prior intermittent HTTP409 root cause unconfirmed; not reproduced in this gate",
+    "Previously recorded full-suite fixture failures not covered by these selected gates",
+    "Global business foreign-key enforcement not enabled"
+  ],
+  "cloud_code_commit": "7d864832343ba6c4f1dcb90f2d6891f39c29e949",
+  "cloud_push_verified": true,
+  "delivery_copy": {
+    "path": "C:\\Users\\Roy\\Desktop\\ps-win7\\PetrolStationApp-Setup-3.2.0-beta.22.exe",
+    "sha256": "6d73710de20862de333c8eb174135cc1c9687292290641879de2e3fa65ace231",
+    "verified": true
+  },
+  "verified_remote_code_main": "7d864832343ba6c4f1dcb90f2d6891f39c29e949",
+  "verified_remote_tag": "7d864832343ba6c4f1dcb90f2d6891f39c29e949"
+}

@@ -34,7 +34,7 @@ def test_delivery_readme_is_generated_with_current_scope_and_log_path(tmp_path):
         r"标准 Desktop 目录不存在或不是文件夹时，数据目录回退为 %LOCALAPPDATA%\PetrolStationApp；如果 LOCALAPPDATA 也不可用，最终回退为 %USERPROFILE%\AppData\Local\PetrolStationApp。",
         "请备份实际使用的数据目录。",
         "删除班报会使与该班报关联的旧报表失效；必须重新上传班报，或明确跳过班报，然后重新生成报表。",
-        r"未打开页面时，请查看实际数据目录下的 runtime\desktop.log，并将该日志文件发给维护人员。",
+        r"未打开页面时，请查看基础数据目录下的 runtime\desktop.log。报表问题请同时提供发生时间、版本、诊断ID及当前数据目录 runtime\request-diagnostics.jsonl 的对应记录。",
         "程序端口会自动回退，无需您修改端口设置。",
         "关闭最后一个程序页面后，后台约 5 秒自动退出；刷新页面或保留其他程序标签页时不会退出。",
         "后台会等待正在处理的保存或导出完成后退出。",

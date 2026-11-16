@@ -2263,5 +2263,41 @@
     "verified_remote_main": "a83bd4b67f8640defa1d69239a5162ec2a8f5f4d",
     "verified_remote_tag": "d27dae8a3c4db9c1049f0d35ab4356a7cb823bf8",
     "checked_at": "2026-11-16T08:34:15.700245+00:00"
+  },
+  "ui_release_320beta20": {
+    "version": "3.2.0-beta.20",
+    "source_commit": "260eea68517dacac15b2ad76fdb4aed6705374b2",
+    "cloud_code_commit": "b7b8f1ed44504c9da243cccf9aa5ea1416a0d7dc",
+    "tag": "v3.2.0-beta.20",
+    "push_verified": true,
+    "customer_data_uploaded": false,
+    "installer_uploaded": false,
+    "status": "internal superseded candidate",
+    "installed": false,
+    "rollback_exercised": false
+  },
+  "ui_release_320beta21": {
+    "version": "3.2.0-beta.21",
+    "source_commit": "72578eb085ce58b0b47293467b5c1e555f447c00",
+    "cloud_code_commit": "8b7f9584c20583558d8feb71ecc9452368abd49f",
+    "tag": "v3.2.0-beta.21",
+    "push_verified": true,
+    "customer_data_uploaded": false,
+    "installer_uploaded": false,
+    "status": "internal superseded candidate",
+    "installed": false,
+    "rollback_exercised": false
+  },
+  "ui_release_320beta22": {
+    "version": "3.2.0-beta.22",
+    "source_commit": "91d60050d19a0bda9b7e6c2269168942a1117f65",
+    "cloud_code_commit": "7d864832343ba6c4f1dcb90f2d6891f39c29e949",
+    "tag": "v3.2.0-beta.22",
+    "push_verified": true,
+    "customer_data_uploaded": false,
+    "installer_uploaded": false,
+    "status": "Win11 x64 test candidate built; runtime identity checked; not installed",
+    "installed": false,
+    "rollback_exercised": false
   }
 }
