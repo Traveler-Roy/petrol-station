@@ -1,6 +1,6 @@
-<div class="app-shell" :class="{ 'report-preview-mode': navigation.view === 'report-preview' }">
+<div class="app-shell" :class="{ 'report-preview-mode': navigation.view === 'report-preview', 'home-mode': navigation.view === 'today', 'nav-expanded': nav.drawerOpen }">
       <div id="global-nav-backdrop" class="nav-backdrop" :hidden="!nav.drawerOpen" @click="nav.drawerOpen = false"></div>
-      <aside id="global-nav-drawer" class="nav-drawer" aria-label="主导航" :hidden="!nav.drawerOpen"><GlobalDrawer /></aside>
+      <aside id="global-nav-drawer" class="nav-drawer" aria-label="主导航"><GlobalDrawer /></aside>
 
       <main class="workspace">
         <header class="topbar"><TopBar /></header>

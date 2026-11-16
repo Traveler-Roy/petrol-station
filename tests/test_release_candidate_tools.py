@@ -49,9 +49,19 @@ def test_freeze_restores_exact_changed_source_and_refuses_output_reuse(fixture_s
     with pytest.raises(ValueError,match='modified'):release.check_source(args.output/'source',args.version)
 
 
-@pytest.mark.parametrize('name',['../escape.py','.git/config','runtime/data.db','data/customer.xlsx','secret.key','photo.jpg','__pycache__/x.pyc','datasets/store.py','active-dataset.json'])
+@pytest.mark.parametrize('name',['../escape.py','.git/config','runtime/data.db','data/customer.xlsx','secret.key','photo.jpg','screenshot.png','src/petrol_station_app/static/assets/customer.xlsx','__pycache__/x.pyc','datasets/store.py','active-dataset.json'])
 def test_freeze_does_not_copy_escaped_or_business_payload(tmp_path,name):
     with pytest.raises(ValueError): release.source_file(tmp_path,name)
+
+
+def test_freeze_allows_product_icons_but_not_external_symlinks(tmp_path):
+    name = 'src/petrol_station_app/static/assets/home/icon.png'
+    assert release.source_file(tmp_path, name) == tmp_path/name
+    target = tmp_path/name
+    target.parent.mkdir(parents=True)
+    target.symlink_to('/tmp/external-icon.png')
+    with pytest.raises(ValueError, match='escapes'):
+        release.source_file(tmp_path, name)
 
 
 def test_check_rejects_untracked_files_and_wrong_version(fixture_source):

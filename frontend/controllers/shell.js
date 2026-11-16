@@ -388,9 +388,18 @@ export function bindEvents() {
   });
   const shell = globalNav();
   // Vue 外壳负责抽屉与顶栏的渲染和事件；这里只注册业务回调。
-  shell.onNavigate((view) => {
+  shell.onNavigate(async (view) => {
     closeGlobalNav();
-    showView(view);
+    if (view === 'forms') {
+      if (await showView('today') === false) return;
+      if (todayState.latestBusinessDayPayload?.summary) await navigateWorkflowStep(5);
+      else el('workflow-order-upload')?.focus();
+      return;
+    }
+    if (view === 'today' && todayState.shiftDetailOpen) {
+      if (await PetrolAppBridge.closeTodayHandover() === false) return;
+    }
+    return showView(view);
   });
   shell.onBusinessDayChange((value) => {
     return selectPreviewBusinessDate(value);
@@ -400,6 +409,14 @@ export function bindEvents() {
     if (event.currentTarget) {
       openSmartImportPicker(el("workflow-order-upload"), "order");
     }
+  });
+  registerAction("#workflow-order-drop", async (event) => {
+    const files = event.dataTransfer?.files;
+    if (!files?.length || smartImportIsOpen()) return;
+    const owner = smartImportOwner();
+    if (!owner?.preparePicker(el('workflow-order-upload'), 'order')) return;
+    try { await previewSmartImportFiles(files, 'order'); }
+    catch (error) { toastError('文件识别失败：', error); }
   });
   registerAction("#top-new-business-day", async (event) => {
     if (event.currentTarget) {
@@ -699,7 +716,14 @@ if (analyticsRetry) {
   registerAction('#smart-import-order-files', event => importPickedFiles(event, 'order'));
   registerAction('#smart-import-shift-files', event => importPickedFiles(event, 'shift_report'));
   document.addEventListener("keydown", (event) => {
-    if (event.key === "Escape" && el("global-nav-drawer") && !el("global-nav-drawer").hidden) {
+    if (event.key === 'Tab' && globalNavState().drawerOpen) {
+      const controls = Array.from(el('global-nav-drawer').querySelectorAll('button, [tabindex="0"]')).filter(node => !node.disabled && node.getClientRects().length);
+      const first = controls[0], last = controls[controls.length - 1];
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+      return;
+    }
+    if (event.key === "Escape" && globalNavState().drawerOpen) {
       event.preventDefault();
       closeGlobalNav();
       return;

@@ -7,11 +7,27 @@ export const panelState = reactive({ model: { title: "", description: "", action
 
 export const WorkflowTask = {
   components: { DailyReturnsEditor },
-  data: () => panelState,
+  data: () => ({ dragging: false }),
   mixins: [uiActionMixin],
-  computed: { today() { return todayState; } },
+  computed: {
+    today() { return todayState; },
+    model() { return panelState.model; },
+    uploadEntry() { return this.model.actions?.length === 1 && this.model.actions[0].id === 'workflow-order-upload' && !this.model.recap; },
+  },
+  methods: {
+    dragLeave(event) { if (!event.currentTarget.contains(event.relatedTarget)) this.dragging = false; },
+    dropOrders(event) { this.dragging = false; return this.runAction(event); },
+  },
 
   template: `
+    <div v-if="uploadEntry" id="workflow-order-drop" class="home-upload-task" :class="{ 'is-dragging': dragging }" @dragover.prevent="dragging = true" @dragleave="dragLeave" @drop.prevent="dropOrders">
+      <img class="home-upload-image" src="/assets/home/02-forms.png" alt="" />
+      <div class="home-upload-content">
+        <div class="workflow-task-copy"><h2>{{ model.title }}</h2><p>{{ model.description }}</p></div>
+        <div class="home-upload-actions"><button id="workflow-order-upload" type="button" class="primary-button" @click="runAction($event)" :disabled="today.handoverClosing || actionBusy('workflow-order-upload') || actionBusy('workflow-order-drop')">选择订单明细</button><span>{{ dragging ? '松开文件，开始识别' : '或将文件拖拽到此处' }}</span></div>
+      </div>
+    </div>
+    <template v-else>
     <div class="workflow-task-copy"><h2>{{ model.title }}</h2><p>{{ model.description }}</p></div>
     <p v-if="model.status" class="workflow-task-status" role="status">{{ model.status }}</p>
     <DailyReturnsEditor v-if="model.dailyReturns" :business-date="model.businessDate" />
@@ -24,6 +40,7 @@ export const WorkflowTask = {
     <div v-if="model.review" :class="['workflow-review', model.review.kind]"><strong>{{ model.review.title }}</strong><p>{{ model.review.text }}</p><button :id="model.review.button.id" type="button" :class="model.review.button.className" @click="runAction($event)" :disabled="today.handoverClosing || actionBusy(model.review.button.id)">{{ model.review.button.label }}</button></div>
     <template v-for="action in model.afterActions || []" :key="action.id"><button type="button" :id="action.id" :class="action.className" @click="runAction($event)" :disabled="today.handoverClosing || actionBusy(action.id)">{{ action.label }}</button></template>
     <button v-if="model.backAction" type="button" :id="model.backAction.id" :class="model.backAction.className" @click="runAction($event)" :disabled="today.handoverClosing || actionBusy(model.backAction.id)">{{ model.backAction.label }}</button>
+    </template>
   `,
 };
 export const PetrolTodayWorkflowTask = { render(value) { panelState.model = value; return true; }, dispose() { panelState.model = { title: "", description: "", actions: [] }; } };

@@ -20926,12 +20926,38 @@ ${codeFrame}` : message);
       panelState5 = reactive({ model: { title: "", description: "", actions: [] } });
       WorkflowTask = {
         components: { DailyReturnsEditor },
-        data: () => panelState5,
+        data: () => ({ dragging: false }),
         mixins: [uiActionMixin],
-        computed: { today() {
-          return todayState;
-        } },
+        computed: {
+          today() {
+            return todayState;
+          },
+          model() {
+            return panelState5.model;
+          },
+          uploadEntry() {
+            var _a;
+            return ((_a = this.model.actions) == null ? void 0 : _a.length) === 1 && this.model.actions[0].id === "workflow-order-upload" && !this.model.recap;
+          }
+        },
+        methods: {
+          dragLeave(event) {
+            if (!event.currentTarget.contains(event.relatedTarget)) this.dragging = false;
+          },
+          dropOrders(event) {
+            this.dragging = false;
+            return this.runAction(event);
+          }
+        },
         template: `
+    <div v-if="uploadEntry" id="workflow-order-drop" class="home-upload-task" :class="{ 'is-dragging': dragging }" @dragover.prevent="dragging = true" @dragleave="dragLeave" @drop.prevent="dropOrders">
+      <img class="home-upload-image" src="/assets/home/02-forms.png" alt="" />
+      <div class="home-upload-content">
+        <div class="workflow-task-copy"><h2>{{ model.title }}</h2><p>{{ model.description }}</p></div>
+        <div class="home-upload-actions"><button id="workflow-order-upload" type="button" class="primary-button" @click="runAction($event)" :disabled="today.handoverClosing || actionBusy('workflow-order-upload') || actionBusy('workflow-order-drop')">\u9009\u62E9\u8BA2\u5355\u660E\u7EC6</button><span>{{ dragging ? '\u677E\u5F00\u6587\u4EF6\uFF0C\u5F00\u59CB\u8BC6\u522B' : '\u6216\u5C06\u6587\u4EF6\u62D6\u62FD\u5230\u6B64\u5904' }}</span></div>
+      </div>
+    </div>
+    <template v-else>
     <div class="workflow-task-copy"><h2>{{ model.title }}</h2><p>{{ model.description }}</p></div>
     <p v-if="model.status" class="workflow-task-status" role="status">{{ model.status }}</p>
     <DailyReturnsEditor v-if="model.dailyReturns" :business-date="model.businessDate" />
@@ -20944,6 +20970,7 @@ ${codeFrame}` : message);
     <div v-if="model.review" :class="['workflow-review', model.review.kind]"><strong>{{ model.review.title }}</strong><p>{{ model.review.text }}</p><button :id="model.review.button.id" type="button" :class="model.review.button.className" @click="runAction($event)" :disabled="today.handoverClosing || actionBusy(model.review.button.id)">{{ model.review.button.label }}</button></div>
     <template v-for="action in model.afterActions || []" :key="action.id"><button type="button" :id="action.id" :class="action.className" @click="runAction($event)" :disabled="today.handoverClosing || actionBusy(action.id)">{{ action.label }}</button></template>
     <button v-if="model.backAction" type="button" :id="model.backAction.id" :class="model.backAction.className" @click="runAction($event)" :disabled="today.handoverClosing || actionBusy(model.backAction.id)">{{ model.backAction.label }}</button>
+    </template>
   `
       };
       PetrolTodayWorkflowTask = { render(value) {
@@ -22727,6 +22754,9 @@ ${codeFrame}` : message);
   });
 
   // frontend/global-navigation.js
+  function activeSection() {
+    return state2.activeView === "today" && todayState.shiftDetailOpen ? "forms" : state2.activeView;
+  }
   function setDrawerOpen(open) {
     state2.drawerOpen = Boolean(open);
   }
@@ -22748,10 +22778,11 @@ ${codeFrame}` : message);
       window.removeEventListener("resize", update);
     };
   }
-  var DEFAULT_STATION_NAME, state2, handlers, NAV_LINKS, GlobalDrawer, TopBar, topbarResizeObserver, PetrolGlobalNavigation;
+  var DEFAULT_STATION_NAME, state2, handlers, ASSETS, NAV_LINKS, GlobalDrawer, TopBar, topbarResizeObserver, PetrolGlobalNavigation;
   var init_global_navigation = __esm({
     "frontend/global-navigation.js"() {
       init_ui_actions();
+      init_today_state();
       init_notifications();
       init_vue_esm_bundler();
       DEFAULT_STATION_NAME = "\u76C8\u66E6\u5EFA\u5317\u52A0\u6CB9\u7AD9";
@@ -22781,18 +22812,35 @@ ${codeFrame}` : message);
         stationChange: null
         // (stationName) => void
       };
+      ASSETS = "/assets/home/";
       NAV_LINKS = [
-        { view: "today", label: "\u4ECA\u65E5\u5DE5\u4F5C", icon: "clipboard", status: true },
-        { view: "report-preview", label: "\u62A5\u8868\u9884\u89C8", glyph: "\u25A6", hint: "\u8865\u5F55\u4E0E\u51FA\u62A5" },
-        { view: "analytics", label: "\u7ECF\u8425\u6570\u636E\u770B\u677F", icon: "chart" },
-        { view: "customer-analysis", label: "\u5BA2\u6237\u8FD0\u8425", icon: "person" },
-        { view: "history", label: "\u5386\u53F2\u4E1A\u52A1\u65E5", icon: "calendar", hint: "\u4FEE\u8BA2\u4E0E\u8FFD\u6EAF", secondary: true }
+        { view: "today", label: "\u5DE5\u4F5C\u53F0", image: "01-workbench.png" },
+        { view: "forms", label: "\u8868\u5355\u6574\u7406", image: "02-forms.png" },
+        { view: "report-preview", label: "\u62A5\u8868\u9884\u89C8", image: "03-reports.png" },
+        { view: "analytics", label: "\u7ECF\u8425\u6570\u636E\u770B\u677F", image: "04-dashboard.png" },
+        { view: "customer-analysis", label: "\u5BA2\u6237\u8FD0\u8425", image: "05-customers.png" },
+        { view: "history", label: "\u5386\u53F2\u4E1A\u52A1\u65E5", image: "06-history.png", secondary: true },
+        { view: "settings", label: "\u7CFB\u7EDF\u8BBE\u7F6E", image: "07-settings.png" }
       ];
       GlobalDrawer = {
-        data: () => ({ nav: state2, links: NAV_LINKS }),
+        setup() {
+          watch2(() => state2.drawerOpen, async (open) => {
+            var _a, _b;
+            await nextTick();
+            const drawer = document.getElementById("global-nav-drawer");
+            if (open) (_a = drawer == null ? void 0 : drawer.querySelector(".nav-link.active, .nav-link")) == null ? void 0 : _a.focus();
+            else if (drawer == null ? void 0 : drawer.contains(document.activeElement)) (_b = document.getElementById("global-nav-toggle")) == null ? void 0 : _b.focus();
+          });
+        },
+        data: () => ({ nav: state2, links: NAV_LINKS, assets: ASSETS, tip: null }),
+        computed: { activeSection },
         methods: {
           go(view) {
-            if (typeof handlers.navigate === "function") handlers.navigate(view);
+            this.tip = null;
+            if (typeof handlers.navigate === "function") return handlers.navigate(view);
+          },
+          showTip(event, label) {
+            this.tip = { label, top: event.currentTarget.getBoundingClientRect().top };
           },
           close() {
             setDrawerOpen(false);
@@ -22800,22 +22848,24 @@ ${codeFrame}` : message);
         },
         template: `
     <div class="logo-block">
-      <div class="fuel-logo" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M5 21V4a1 1 0 0 1 1-1h8a1 1 0 0 1 1 1v17M4 21h12M8 7h4m4-1 3 3v8a2 2 0 0 0 4 0v-5l-3-3" /></svg></div>
-      <div class="brand-title">\u52A0\u6CB9\u7AD9\u8868\u5355\u667A\u80FD\u6574\u7406\u7CFB\u7EDF</div>
-      <button id="global-nav-close" class="nav-drawer-close" type="button" aria-label="\u5173\u95ED\u5BFC\u822A" @click="close">\xD7</button>
+      <button class="rail-brand" type="button" aria-label="\u52A0\u6CB9\u7AD9\u8868\u5355\u6574\u7406\u7CFB\u7EDF \xB7 \u5DE5\u4F5C\u53F0" title="\u52A0\u6CB9\u7AD9\u8868\u5355\u6574\u7406\u7CFB\u7EDF" @click="go('today')"><img :src="assets + 'app-icon.png'" alt="" /></button>
+      <div class="brand-title">\u52A0\u6CB9\u7AD9\u8868\u5355<br>\u6574\u7406\u7CFB\u7EDF</div>
+      <button id="global-nav-close" class="nav-drawer-close" type="button" aria-label="\u5173\u95ED\u5BFC\u822A" @click="close">\u5173\u95ED</button>
     </div>
-    <nav class="side-nav">
-      <button v-for="link in links" :key="link.view" type="button" :class="['nav-link', { active: nav.activeView === link.view, 'nav-link-secondary': link.secondary }]" :data-target-view="link.view" @click="go(link.view)">
-        <span v-if="link.icon" class="nav-icon" :data-icon="link.icon" aria-hidden="true"></span>
-        <span v-else class="nav-icon" aria-hidden="true">{{ link.glyph }}</span>
-        <span><strong>{{ link.label }}</strong><small v-if="link.status" id="today-nav-status">{{ nav.todayStatus }}</small><small v-else-if="link.hint">{{ link.hint }}</small></span>
+    <nav class="side-nav" aria-label="\u529F\u80FD\u5BFC\u822A">
+      <button v-for="link in links" :key="link.view" type="button" :class="['nav-link', { active: activeSection === link.view, 'nav-link-secondary': link.secondary }]" :data-target-view="link.view" :aria-label="link.label" :aria-current="activeSection === link.view ? 'page' : null" @click="go(link.view)" @mouseenter="showTip($event, link.label)" @mouseleave="tip = null" @focus="showTip($event, link.label)" @blur="tip = null">
+        <img class="rail-icon" :src="assets + link.image" alt="" />
+        <span class="nav-label"><strong>{{ link.label }}</strong><small v-if="link.view === 'today'" id="today-nav-status">{{ nav.todayStatus }}</small></span>
       </button>
     </nav>
     <div class="sidebar-utilities">
-      <button type="button" :class="{ active: nav.activeView === 'settings' }" data-target-view="settings" @click="go('settings')">\u7CFB\u7EDF\u8BBE\u7F6E</button>
-      <button type="button" :class="{ active: nav.activeView === 'help' }" data-target-view="help" @click="go('help')">\u5E2E\u52A9\u4E0E\u4F7F\u7528\u8BF4\u660E</button>
+      <button type="button" :class="{ active: nav.activeView === 'help' }" data-target-view="help" aria-label="\u5E2E\u52A9\u4E0E\u4F7F\u7528\u8BF4\u660E" title="\u5E2E\u52A9\u4E0E\u4F7F\u7528\u8BF4\u660E" @click="go('help')">\u5E2E\u52A9</button>
     </div>
-    <div class="station-card"><div class="station-mark">\u7AD9</div><strong id="station-card-name">{{ nav.stationName }}</strong><span id="app-version" :title="nav.buildId">\u7248\u672C\uFF1A{{ nav.appVersion ? 'V' + nav.appVersion : nav.versionLoaded ? '\u672A\u63D0\u4F9B\u7248\u672C\u53F7' : '\u8BFB\u53D6\u4E2D\u2026' }}</span><span>\u672C\u5730\u90E8\u7F72</span></div>
+    <div class="station-card" tabindex="0" aria-label="\u5F53\u524D\u7AD9\u70B9\u4E0E\u7248\u672C">
+      <span class="station-indicator" aria-hidden="true"></span>
+      <div class="station-card-detail"><strong id="station-card-name">{{ nav.stationName }}</strong><span id="app-version" :title="nav.buildId">{{ nav.appVersion ? 'v' + nav.appVersion : nav.versionLoaded ? '\u672A\u63D0\u4F9B\u7248\u672C\u53F7' : '\u8BFB\u53D6\u4E2D\u2026' }}</span><span>\u672C\u5730\u90E8\u7F72</span></div>
+    </div>
+    <span v-if="tip" class="rail-tooltip" :style="{ top: tip.top + 'px' }" aria-hidden="true">{{ tip.label }}</span>
   `
       };
       TopBar = {
@@ -22831,6 +22881,10 @@ ${codeFrame}` : message);
           return { root };
         },
         data: () => ({ nav: state2 }),
+        computed: { pageTitle() {
+          var _a;
+          return ((_a = NAV_LINKS.find((link2) => link2.view === activeSection())) == null ? void 0 : _a.label) || "\u5E2E\u52A9\u4E0E\u4F7F\u7528\u8BF4\u660E";
+        } },
         methods: {
           openDrawer() {
             setDrawerOpen(true);
@@ -22848,8 +22902,8 @@ ${codeFrame}` : message);
         },
         template: `
     <span ref="root" hidden></span><ToastRegion />
-    <button id="global-nav-toggle" class="menu-btn" type="button" aria-label="\u6253\u5F00\u5BFC\u822A" @click="openDrawer">\u2630</button>
-    <strong id="topbar-station-name">{{ nav.stationName }}</strong>
+    <button id="global-nav-toggle" class="menu-btn" type="button" aria-label="\u6253\u5F00\u5BFC\u822A" aria-controls="global-nav-drawer" :aria-expanded="nav.drawerOpen" @click="openDrawer">\u5BFC\u822A</button>
+    <strong id="topbar-page-title">{{ pageTitle }}</strong>
     <label class="top-day-switcher">\u4E1A\u52A1\u65E5
       <select id="business-day-select" :value="nav.activeBusinessDate" @change="onBusinessDayChange">
         <option v-if="!nav.businessDays.length" value="">\u6682\u65E0\u5386\u53F2</option>
@@ -22867,7 +22921,7 @@ ${codeFrame}` : message);
       </select>
     </label>
     <span id="station-switch-status" class="top-station-status" :class="nav.switchStatusType" role="status" aria-live="polite">{{ nav.switchStatusText }}</span>
-    <span class="local-status"><span aria-hidden="true"></span><span id="health-text">{{ nav.healthText }}</span></span>
+    <span class="local-status" :class="{ disconnected: nav.healthText.includes('\u672A\u8FDE\u63A5') }" :title="nav.healthText"><span aria-hidden="true"></span><span id="health-text">{{ nav.healthText }}</span></span>
   `
       };
       topbarResizeObserver = null;
@@ -26146,9 +26200,19 @@ ${codeFrame}` : message);
       showView(target);
     });
     const shell = globalNav();
-    shell.onNavigate((view) => {
+    shell.onNavigate(async (view) => {
+      var _a, _b;
       closeGlobalNav();
-      showView(view);
+      if (view === "forms") {
+        if (await showView("today") === false) return;
+        if ((_a = todayState.latestBusinessDayPayload) == null ? void 0 : _a.summary) await navigateWorkflowStep(5);
+        else (_b = el("workflow-order-upload")) == null ? void 0 : _b.focus();
+        return;
+      }
+      if (view === "today" && todayState.shiftDetailOpen) {
+        if (await PetrolAppBridge.closeTodayHandover() === false) return;
+      }
+      return showView(view);
     });
     shell.onBusinessDayChange((value) => {
       return selectPreviewBusinessDate(value);
@@ -26157,6 +26221,18 @@ ${codeFrame}` : message);
     registerAction("#workflow-order-upload", async (event) => {
       if (event.currentTarget) {
         openSmartImportPicker(el("workflow-order-upload"), "order");
+      }
+    });
+    registerAction("#workflow-order-drop", async (event) => {
+      var _a;
+      const files = (_a = event.dataTransfer) == null ? void 0 : _a.files;
+      if (!(files == null ? void 0 : files.length) || smartImportIsOpen()) return;
+      const owner = smartImportOwner();
+      if (!(owner == null ? void 0 : owner.preparePicker(el("workflow-order-upload"), "order"))) return;
+      try {
+        await previewSmartImportFiles(files, "order");
+      } catch (error) {
+        toastError("\u6587\u4EF6\u8BC6\u522B\u5931\u8D25\uFF1A", error);
       }
     });
     registerAction("#top-new-business-day", async (event) => {
@@ -26458,7 +26534,19 @@ ${codeFrame}` : message);
     registerAction("#smart-import-order-files", (event) => importPickedFiles(event, "order"));
     registerAction("#smart-import-shift-files", (event) => importPickedFiles(event, "shift_report"));
     document.addEventListener("keydown", (event) => {
-      if (event.key === "Escape" && el("global-nav-drawer") && !el("global-nav-drawer").hidden) {
+      if (event.key === "Tab" && globalNavState().drawerOpen) {
+        const controls = Array.from(el("global-nav-drawer").querySelectorAll('button, [tabindex="0"]')).filter((node) => !node.disabled && node.getClientRects().length);
+        const first = controls[0], last = controls[controls.length - 1];
+        if (event.shiftKey && document.activeElement === first) {
+          event.preventDefault();
+          last == null ? void 0 : last.focus();
+        } else if (!event.shiftKey && document.activeElement === last) {
+          event.preventDefault();
+          first == null ? void 0 : first.focus();
+        }
+        return;
+      }
+      if (event.key === "Escape" && globalNavState().drawerOpen) {
         event.preventDefault();
         closeGlobalNav();
         return;
@@ -50301,7 +50389,7 @@ ${codeFrame}` : message);
       const classifiedSelectedRow = ref(-1);
       const tankSelectedRow = ref(-1);
       const shiftRevision = ref(0);
-      const activeSection = ref(todayMode ? "comparison" : "customer");
+      const activeSection2 = ref(todayMode ? "comparison" : "customer");
       const gridContainers = /* @__PURE__ */ new Map();
       const gridInstances = /* @__PURE__ */ new Map();
       const baselineValues = /* @__PURE__ */ new Map();
@@ -50499,7 +50587,7 @@ ${codeFrame}` : message);
         return (REPORT_SECTIONS[activeReport.value] || []).filter((def2) => Boolean(report[def2.blockKey])).map((def2) => __spreadProps(__spreadValues({}, def2), { title: report[def2.blockKey].title }));
       });
       const activeBlock = computed2(() => {
-        const def2 = sections.value.find((item) => item.key === activeSection.value);
+        const def2 = sections.value.find((item) => item.key === activeSection2.value);
         return def2 && activeReportModel.value ? activeReportModel.value[def2.blockKey] : null;
       });
       function sectionChangeCount(sectionKey, reportKey = activeReport.value) {
@@ -50515,7 +50603,7 @@ ${codeFrame}` : message);
       async function switchSection(sectionKey) {
         if (!await commitActiveEditor()) return;
         cellInputError.value = "";
-        activeSection.value = sectionKey;
+        activeSection2.value = sectionKey;
         await nextTick();
         renderBlocks();
       }
@@ -50552,7 +50640,7 @@ ${codeFrame}` : message);
         editHistory.state.loading = true;
         cellInputError.value = "";
         activeReport.value = reportKey;
-        activeSection.value = ((_b = (_a = REPORT_SECTIONS[reportKey]) == null ? void 0 : _a[0]) == null ? void 0 : _b.key) || "summary";
+        activeSection2.value = ((_b = (_a = REPORT_SECTIONS[reportKey]) == null ? void 0 : _a[0]) == null ? void 0 : _b.key) || "summary";
         await nextTick();
         renderBlocks();
         if (changed) resumeReportHistory();
@@ -50565,7 +50653,7 @@ ${codeFrame}` : message);
         editHistory.state.loading = true;
         cellInputError.value = "";
         activeReport.value = tab.report;
-        activeSection.value = tab.section;
+        activeSection2.value = tab.section;
         await nextTick();
         renderBlocks();
         if (changed) resumeReportHistory();
@@ -50780,7 +50868,7 @@ ${codeFrame}` : message);
         var _a;
         return (((_a = payload.value) == null ? void 0 : _a.supplement_requirements) || []).find((item) => item.key === "price_detail") || null;
       });
-      const showTodayPriceDetailEditor = computed2(() => todayMode && activeReport.value === "sales" && activeSection.value === "price");
+      const showTodayPriceDetailEditor = computed2(() => todayMode && activeReport.value === "sales" && activeSection2.value === "price");
       function orderSummaryForOil(oil) {
         var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m;
         const reference = (_c = (_b = (_a = payload.value) == null ? void 0 : _a.sales) == null ? void 0 : _b.meta) == null ? void 0 : _c.order_reference_by_oil;
@@ -50820,7 +50908,7 @@ ${codeFrame}` : message);
       }));
       const showNonOilSummaryEditor = computed2(() => {
         var _a, _b, _c, _d, _e, _f, _g;
-        return !todayMode && !((_c = (_b = (_a = payload.value) == null ? void 0 : _a.payment) == null ? void 0 : _b.meta) == null ? void 0 : _c.confirmed_financial) && activeReport.value === "payment" && activeSection.value === "summary" && Boolean(((_d = nonOilRequirement.value) == null ? void 0 : _d.status) === "missing" || ((_g = (_f = (_e = payload.value) == null ? void 0 : _e.supplements) == null ? void 0 : _f.non_oil) == null ? void 0 : _g.data));
+        return !todayMode && !((_c = (_b = (_a = payload.value) == null ? void 0 : _a.payment) == null ? void 0 : _b.meta) == null ? void 0 : _c.confirmed_financial) && activeReport.value === "payment" && activeSection2.value === "summary" && Boolean(((_d = nonOilRequirement.value) == null ? void 0 : _d.status) === "missing" || ((_g = (_f = (_e = payload.value) == null ? void 0 : _e.supplements) == null ? void 0 : _f.non_oil) == null ? void 0 : _g.data));
       });
       function requirementLabel(requirement) {
         if ((requirement == null ? void 0 : requirement.key) === "payment_review") return "\u6CB9\u54C1\u9500\u552E/\u4F1A\u5458\u5145\u503C\uFF1A\u73B0\u91D1\xB7\u5BCC\u53CB\u5BF9\u8D26";
@@ -52681,7 +52769,7 @@ ${codeFrame}` : message);
         stopGrids();
         const container = gridContainers.get(block.title);
         if (!container) return;
-        const isClassifiedBlock = activeReport.value === "handover" && activeSection.value === "classified" && !((_b = (_a = activeReportModel.value) == null ? void 0 : _a.meta) == null ? void 0 : _b.confirmed_financial) && block === ((_c = activeReportModel.value) == null ? void 0 : _c.classified_block);
+        const isClassifiedBlock = activeReport.value === "handover" && activeSection2.value === "classified" && !((_b = (_a = activeReportModel.value) == null ? void 0 : _a.meta) == null ? void 0 : _b.confirmed_financial) && block === ((_c = activeReportModel.value) == null ? void 0 : _c.classified_block);
         const cells = [...block.rows || [], ...block.total_row ? [block.total_row] : []];
         cells.flat().forEach((cell) => {
           if (!(cell == null ? void 0 : cell.key) || baselineValues.has(cell.key)) return;
@@ -53122,8 +53210,8 @@ ${codeFrame}` : message);
           if (rowComponent.getData().__total) return;
           table.getRows().forEach((item) => item.getElement().classList.remove("preview-grid-active-row"));
           rowComponent.getElement().classList.add("preview-grid-active-row");
-          if (activeReport.value === "handover" && activeSection.value === "classified") classifiedSelectedRow.value = row;
-          if (activeReport.value === "handover" && activeSection.value === "tanks") {
+          if (activeReport.value === "handover" && activeSection2.value === "classified") classifiedSelectedRow.value = row;
+          if (activeReport.value === "handover" && activeSection2.value === "tanks") {
             tankSelectedRow.value = ((_b2 = (_a2 = block.rows[row]) == null ? void 0 : _a2[0]) == null ? void 0 : _b2.value) !== "\u54C1\u79CD\u5408\u8BA1" ? row : -1;
           }
         });
@@ -53139,8 +53227,8 @@ ${codeFrame}` : message);
           if (!record || record.__total) return;
           const row = record.__rowIndex;
           table.getRows().forEach((item) => item.getElement().classList.toggle("preview-grid-active-row", item === component));
-          if (activeReport.value === "handover" && activeSection.value === "classified") classifiedSelectedRow.value = row;
-          if (activeReport.value === "handover" && activeSection.value === "tanks") tankSelectedRow.value = ((_f = (_e = block.rows[row]) == null ? void 0 : _e[0]) == null ? void 0 : _f.value) !== "\u54C1\u79CD\u5408\u8BA1" ? row : -1;
+          if (activeReport.value === "handover" && activeSection2.value === "classified") classifiedSelectedRow.value = row;
+          if (activeReport.value === "handover" && activeSection2.value === "tanks") tankSelectedRow.value = ((_f = (_e = block.rows[row]) == null ? void 0 : _e[0]) == null ? void 0 : _f.value) !== "\u54C1\u79CD\u5408\u8BA1" ? row : -1;
         }, { capture: true, signal: pasteController.signal });
         let pasteAnchor = null;
         table.on("cellClick", (_event, cell) => {
@@ -53258,7 +53346,7 @@ ${codeFrame}` : message);
             var _a2;
             return Boolean((_a2 = nextPayload == null ? void 0 : nextPayload[activeReport.value]) == null ? void 0 : _a2[definition.blockKey]);
           });
-          activeSection.value = reportSections.some((definition) => definition.key === activeSection.value) ? activeSection.value : ((_a = reportSections[0]) == null ? void 0 : _a.key) || "summary";
+          activeSection2.value = reportSections.some((definition) => definition.key === activeSection2.value) ? activeSection2.value : ((_a = reportSections[0]) == null ? void 0 : _a.key) || "summary";
           baselineValues.clear();
           baselinePayload = JSON.parse(JSON.stringify(nextPayload));
           signatureValues.value = readSignatureValues(nextPayload);
@@ -53366,7 +53454,7 @@ ${codeFrame}` : message);
         tankSelectedRow.value = -1;
         shiftRevision.value = 0;
         activeReport.value = todayMode ? "sales" : "payment";
-        activeSection.value = todayMode ? "comparison" : "customer";
+        activeSection2.value = todayMode ? "comparison" : "customer";
         baselineValues.clear();
         baselinePayload = null;
         baselineForms = "";
@@ -53392,7 +53480,7 @@ ${codeFrame}` : message);
               if (!await switchTodayWorkTab(tab)) return;
             } else {
               activeReport.value = tab.report;
-              activeSection.value = tab.section;
+              activeSection2.value = tab.section;
             }
           }
         }
@@ -53498,7 +53586,7 @@ ${codeFrame}` : message);
         activeBlock,
         activeReport,
         activeReportModel,
-        activeSection,
+        activeSection: activeSection2,
         addClassifiedRow,
         addPriceDetailRow,
         adoptPriceReference,
@@ -53599,6 +53687,57 @@ ${codeFrame}` : message);
 
   // frontend/pages/today.js
   init_shift_report_panel();
+
+  // frontend/workflow-overview.js
+  init_vue_esm_bundler();
+  init_today_workflow_progress();
+  var WorkflowOverview = {
+    setup() {
+      const canvas = ref(null);
+      const total = computed2(() => panelState4.items.length || 7);
+      const processed = computed2(() => panelState4.items.filter((item) => item.complete || item.skipped).length);
+      const skipped = computed2(() => panelState4.items.filter((item) => item.skipped).length);
+      const percent = computed2(() => Math.round(processed.value / total.value * 100));
+      const current = computed2(() => {
+        var _a;
+        return ((_a = panelState4.items.find((item) => item.current)) == null ? void 0 : _a.label) || "\u4ECA\u65E5\u6D41\u7A0B\u5DF2\u5B8C\u6210";
+      });
+      function draw() {
+        const element = canvas.value;
+        if (!element) return;
+        const ratio = window.devicePixelRatio || 1;
+        element.width = element.height = 120 * ratio;
+        const ctx = element.getContext("2d");
+        ctx.scale(ratio, ratio);
+        ctx.lineWidth = 12;
+        ctx.strokeStyle = "#eef0ee";
+        ctx.beginPath();
+        ctx.arc(60, 60, 51, 0, Math.PI * 2);
+        ctx.stroke();
+        if (percent.value) {
+          ctx.strokeStyle = "#0f5a43";
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.arc(60, 60, 51, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * processed.value / total.value);
+          ctx.stroke();
+        }
+      }
+      onMounted(draw);
+      watch2(percent, draw);
+      return { canvas, total, processed, skipped, percent, current };
+    },
+    template: `<aside class="home-progress-card" aria-label="\u4ECA\u65E5\u8FDB\u5EA6">
+    <h2>\u4ECA\u65E5\u8FDB\u5EA6</h2>
+    <div class="home-progress-content">
+      <div class="home-progress-ring" role="progressbar" aria-label="\u4ECA\u65E5\u6D41\u7A0B\u5DF2\u5904\u7406\u8FDB\u5EA6" :aria-valuenow="processed" :aria-valuemax="total" aria-valuemin="0">
+        <canvas ref="canvas" aria-hidden="true"></canvas><strong>{{ percent }}%</strong>
+      </div>
+      <div class="home-progress-copy"><strong>{{ processed }} / {{ total }} \u6B65</strong><p>{{ processed ? current : '\u5F00\u59CB\u5904\u7406\u4ECA\u65E5\u4E1A\u52A1\u65E5' }}</p><small v-if="skipped">\u542B {{ skipped }} \u6B65\u5DF2\u8DF3\u8FC7</small></div>
+    </div>
+  </aside>`
+  };
+
+  // frontend/pages/today.js
   init_today_workflow_progress();
   init_today_workflow_task();
   init_navigation();
@@ -53609,14 +53748,18 @@ ${codeFrame}` : message);
   // frontend/pages/today.html
   var today_default = `<section class="view-panel dashboard-view today-work-view" data-view="today" :class="{ active: navigation.view === 'today' }" v-show="navigation.view === 'today'" aria-label="\u4ECA\u65E5\u5DE5\u4F5C">
           <header id="today-header" class="today-header" :hidden="!today.workflowVisible || today.shiftDetailOpen">
-            <div><p id="today-business-date">{{ today.dateLabel }}</p><h1 id="today-title">\u5B8C\u6210\u4ECA\u5929\u7684\u5DE5\u4F5C</h1></div>
+            <img class="home-hero-image" src="/assets/home/08-station-background.png" alt="" />
+            <div class="home-hero-copy"><p id="today-business-date">{{ today.dateLabel }}</p><h1 id="today-title">\u5B8C\u6210\u4ECA\u5929\u7684\u5DE5\u4F5C</h1><p class="home-hero-description">\u6309\u6D41\u7A0B\u6574\u7406\u6BCF\u65E5\u8868\u5355\uFF0C\u751F\u6210\u7ECF\u8425\u62A5\u8868\u4E0E\u53F0\u8D26\u3002</p></div>
             <p id="today-completion-status" role="status" aria-live="polite">{{ today.completionStatus }}</p>
           </header>
           <p v-if="datePermissions?.can_modify === false" class="dashboard-status-text warning" role="status">\u8BE5\u4E1A\u52A1\u65E5\u53EA\u8BFB\u3002\u53EF\u4FEE\u6539\u8303\u56F4\uFF1A{{ datePermissions.allowed_from }} \u81F3 {{ datePermissions.allowed_to }}\uFF1B\u4ECD\u53EF\u67E5\u8BE2\u3001\u4E0B\u8F7D\u548C\u6309\u5DF2\u4FDD\u5B58\u8D44\u6599\u91CD\u65B0\u751F\u6210\u3002</p>
           <p v-if="today.message" id="upload-result" :class="['dashboard-status-text', today.messageType]" role="status">{{ today.message }}</p>
           <details v-if="!today.shiftDetailOpen && today.latestBusinessDayPayload?.report_readiness?.can_generate === false" class="preview-notice"><summary>{{ today.latestBusinessDayPayload.report_readiness.message }}</summary><ul><li v-for="(item,index) in today.latestBusinessDayPayload.report_readiness.missing_items" :key="index">{{ item.message }}</li></ul><p v-if="!today.latestBusinessDayPayload.report_readiness.financial_inputs_complete">\u8BF7\u8FDB\u5165\u7B2C4\u6B65\uFF0C\u5728\u62A5\u8868\u9EC4\u8272\u683C\u8865\u9F50\u5FC5\u8981\u8D44\u6599\u5E76\u4FDD\u5B58\u786E\u8BA4\uFF1B\u7F3A\u9879\u63D0\u793A\u53EF\u76F4\u63A5\u5B9A\u4F4D\u3002</p></details>
           <ol id="workflow-steps" class="workflow-steps" aria-label="\u4ECA\u65E5\u5DE5\u4F5C\u8FDB\u5EA6"><WorkflowProgress /></ol>
-          <section id="workflow-current-task" class="workflow-current-task" :hidden="!today.workflowVisible || today.shiftDetailOpen"><WorkflowTask /></section>
+          <div class="home-task-layout" :hidden="!today.workflowVisible || today.shiftDetailOpen" :class="{ 'home-task-layout-expanded': today.workflowStep > 2 }">
+            <section id="workflow-current-task" class="workflow-current-task"><WorkflowTask /></section>
+            <WorkflowOverview />
+          </div>
           <aside id="workflow-context" class="workflow-context" aria-label="\u5DF2\u5B8C\u6210\u6B65\u9AA4\u6458\u8981" :hidden="!today.workflowVisible || today.workflowStep !== 2"><h2>\u5DF2\u5BFC\u5165\u7684\u8BA2\u5355\u6587\u4EF6</h2><p>{{ today.orderFilename }}</p></aside>
           <section id="today-dashboard-entry" class="today-dashboard-entry" :hidden="!today.dashboardEntryVisible">
             <div><strong>\u7ECF\u8425\u8D44\u6599\u53EF\u67E5\u770B</strong><span>\u5DF2\u6709\u6570\u636E\u968F\u65F6\u67E5\u770B\uFF1B\u672A\u6838\u5BF9\u91D1\u989D\u4E0E\u4E0D\u5B8C\u6574\u7EDF\u8BA1\u4F1A\u5355\u72EC\u63D0\u793A\u3002</span></div>
@@ -53637,7 +53780,7 @@ ${codeFrame}` : message);
 `;
 
   // frontend/pages/today.js
-  var TodayView = { components: { CompletedReportList, CompletedSummary, PreviewBoundary, ShiftReportPanel, WorkflowProgress, WorkflowTask }, setup: () => ({ navigation, runAction, actionBusy, today: todayState, datePermissions: computed2(() => {
+  var TodayView = { components: { CompletedReportList, CompletedSummary, PreviewBoundary, ShiftReportPanel, WorkflowProgress, WorkflowTask, WorkflowOverview }, setup: () => ({ navigation, runAction, actionBusy, today: todayState, datePermissions: computed2(() => {
     var _a;
     return effectivePermissions((_a = todayState.latestBusinessDayPayload) == null ? void 0 : _a.mutation_permissions);
   }) }), template: today_default };
@@ -54371,9 +54514,9 @@ ${codeFrame}` : message);
   init_settings_state();
 
   // frontend/shell.html
-  var shell_default = `<div class="app-shell" :class="{ 'report-preview-mode': navigation.view === 'report-preview' }">
+  var shell_default = `<div class="app-shell" :class="{ 'report-preview-mode': navigation.view === 'report-preview', 'home-mode': navigation.view === 'today', 'nav-expanded': nav.drawerOpen }">
       <div id="global-nav-backdrop" class="nav-backdrop" :hidden="!nav.drawerOpen" @click="nav.drawerOpen = false"></div>
-      <aside id="global-nav-drawer" class="nav-drawer" aria-label="\u4E3B\u5BFC\u822A" :hidden="!nav.drawerOpen"><GlobalDrawer /></aside>
+      <aside id="global-nav-drawer" class="nav-drawer" aria-label="\u4E3B\u5BFC\u822A"><GlobalDrawer /></aside>
 
       <main class="workspace">
         <header class="topbar"><TopBar /></header>

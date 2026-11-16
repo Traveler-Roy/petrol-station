@@ -413,25 +413,20 @@ def test_topbar_responsive_layout_and_real_station_name():
 def test_sidebar_navigation_matches_customer_goal_architecture():
     nav = (STATIC.parents[2] / "frontend" / "global-navigation.js").read_text(encoding="utf-8")
     nav_targets = re.findall(r'\{ view: "([^"]+)"', nav)
-    assert nav_targets == ["today", "report-preview", "analytics", "customer-analysis", "history"]
+    assert nav_targets == ["today", "forms", "report-preview", "analytics", "customer-analysis", "history", "settings"]
     assert "secondary: true" in nav
-    assert "修订与追溯" in nav
+    assert 'aria-label="功能导航"' in nav
 
-def test_desktop_navigation_lives_in_overlay_drawer():
+def test_desktop_navigation_is_a_persistent_compact_rail():
     html = shell_source()
-    css = (STATIC / "styles.css").read_text(encoding="utf-8")
-    nav_source = (STATIC.parents[2] / "frontend" / "global-navigation.js").read_text(encoding="utf-8")
-    assert 'id="global-nav-toggle"' not in html
-    assert 'id="global-nav-toggle"' in nav_source
-    assert 'id="global-nav-drawer"' in html
+    css = (STATIC / "home-shell.css").read_text(encoding="utf-8")
+    assert 'class="nav-drawer" aria-label="主导航"' in html
+    assert 'aria-label="主导航" :hidden=' not in html
     assert 'id="global-nav-backdrop"' in html
-    assert 'class="nav-drawer" aria-label="主导航" :hidden="!nav.drawerOpen"' in html
-    drawer = css.split(".nav-drawer {", 1)[1].split("}", 1)[0]
-    assert "position: fixed" in drawer
-    assert "z-index: 201" in drawer
-    # 抽屉默认收起，全站内容区不再有常驻侧边栏
-    assert ".nav-drawer[hidden]" in css
-    assert "grid-template-columns: minmax(0, 1fr)" in css
+    assert "padding-left: 76px" in css
+    assert "width: 76px" in css
+    assert '.nav-drawer .nav-link:focus-visible' in css
+    assert '.rail-tooltip' in css
 
 
 def test_global_header_does_not_compete_with_daily_workflow():
@@ -602,12 +597,12 @@ def test_completed_dashboard_shows_shift_confirmation_status():
     assert ".completed-confirmation-status" in css
 
 
-def test_900px_navigation_uses_same_overlay_drawer():
-    css = (STATIC / "styles.css").read_text(encoding="utf-8")
-    responsive = css.rsplit("@media (max-width: 900px)", 1)[1]
-    # 窄屏不再把侧边栏摊平成横排，统一走同一个浮层抽屉
-    assert ".side-nav" not in responsive
-    assert "width: min(320px, 88vw)" in responsive
+def test_mobile_navigation_expands_the_same_rail():
+    css = (STATIC / "home-shell.css").read_text(encoding="utf-8")
+    responsive = css.split("@media (max-width: 600px)", 1)[1]
+    assert '.app-shell > .nav-drawer { display: none; }' in responsive
+    assert '.app-shell.nav-expanded > .nav-drawer { display: flex;' in responsive
+    assert '.nav-expanded .nav-label { display: grid; }' in responsive
 
 
 def test_completed_chart_cards_are_retired_with_the_legacy_renderer():
@@ -1253,7 +1248,7 @@ def test_global_navigation_shell_owns_topbar_and_drawer_rendering():
     assert 'PetrolGlobalNavigation' in source
     assert "reactive" in source
     # 外壳以状态驱动顶栏与抽屉：导航高亮、业务日/站点下拉、站点名、健康文案。
-    assert 'nav.activeView === link.view' in source
+    assert 'activeSection === link.view' in source
     assert ':value="nav.activeBusinessDate"' in source
     assert ':value="nav.activeStation"' in source
     assert 'v-model="nav.activeBusinessDate"' not in source
@@ -1528,7 +1523,7 @@ def test_static_assets_bump_cache_buster_for_report_preview():
 
     html = shell_source()
     references = re.findall(r'(?:src|href)="(/[\w./-]+\.(?:js|css))\?v=([a-f0-9]{12})"', html)
-    assert len(references) == 3
+    assert {path for path, _ in references} == {"/app.css", "/styles.css", "/home-shell.css", "/app.js"}
     for asset_path, version in references:
         assert version == sha256((STATIC / asset_path.lstrip("/")).read_bytes()).hexdigest()[:12]
 

@@ -52,7 +52,11 @@ def source_file(source, relative):
     if source.resolve() not in candidate.parents:
         raise ValueError(f'Source path escapes workspace: {relative}')
     # Customer input/output and secrets do not belong in a source changes list.
-    if (path.suffix.lower() in {'.db', '.sqlite', '.xlsx', '.xls', '.png', '.jpg', '.exe', '.zip', '.pem', '.key', '.pyc'}
+    ui_png = ((path.parts[:4] == ('src', 'petrol_station_app', 'static', 'assets')
+               or path.parts[:2] == ('installer', 'assets'))
+              and path.suffix.lower() == '.png')
+    if (path.suffix.lower() in {'.db', '.sqlite', '.xlsx', '.xls', '.jpg', '.exe', '.zip', '.pem', '.key', '.pyc'}
+            or (path.suffix.lower() == '.png' and not ui_png)
             or path.parts[0] in {'runtime', 'deliverable', 'data', 'datasets', 'archives', '.aws', '.ssh'}
             or path.name in {'active-dataset.json', '.env'} or '__pycache__' in path.parts):
         raise ValueError(f'Not a source change: {relative}')
@@ -147,8 +151,10 @@ def build_win11(args):
         subprocess.run([str(args.compiler), str(target)], cwd=source, env=env, stdout=log, stderr=subprocess.STDOUT, check=True)
     bundled = artifacts/'PetrolStationApp/_internal/petrol_station_app'
     if json.loads((bundled/'version.json').read_text(encoding='utf-8')) != meta: raise ValueError('Embedded version mismatch')
-    for item in (source/'src/petrol_station_app/static').iterdir():
-        if item.is_file() and digest(item) != digest(bundled/'static'/item.name): raise ValueError('Static asset mismatch: '+item.name)
+    static = source/'src/petrol_station_app/static'
+    for item in static.rglob('*'):
+        relative = item.relative_to(static)
+        if item.is_file() and digest(item) != digest(bundled/'static'/relative): raise ValueError('Static asset mismatch: '+str(relative))
     from build_exe import pe_machine
     for item in (artifacts/'PetrolStationApp').rglob('*'):
         if item.suffix.lower() in {'.exe','.dll','.pyd'} and pe_machine(item) != 0x8664: raise ValueError('Non-x64 binary: '+str(item))
