@@ -49,7 +49,7 @@
 .nav-drawer .nav-link:hover { background: #315e56; }
 .nav-drawer .nav-link:focus-visible { outline: 2px solid #ffa24a; outline-offset: 1px; }
 .rail-icon { display: block; width: 34px; height: 34px; border-radius: 8px; object-fit: contain; }
-.nav-drawer .nav-label { display: none; }
+.nav-drawer .nav-link > .nav-label { display: none; }
 .nav-drawer .nav-link-secondary { margin-top: 22px; }
 .nav-drawer .nav-link-secondary::before { content: ''; position: absolute; top: -17px; left: 7px; right: 7px; border-top: 1px solid #4a6a65; }
 .rail-tooltip { position: fixed; left: 86px; z-index: 210; padding: 12px 16px; border-radius: 8px; background: #173e3b; color: white; box-shadow: 0 4px 12px #142b2824; pointer-events: none; white-space: nowrap; }
@@ -164,7 +164,7 @@
   .nav-expanded .nav-drawer-close { display: block; font-size: 12px; }
   .nav-expanded .side-nav { overflow: visible; }
   .nav-expanded .nav-link { width: 100%; justify-content: flex-start; gap: 14px; }
-  .nav-expanded .nav-label { display: grid; }
+  .nav-expanded .nav-drawer .nav-link > .nav-label { display: grid; }
   .nav-expanded .rail-tooltip { display: none; }
   .nav-expanded .station-card-detail { visibility: visible; position: static; background: transparent; box-shadow: none; padding: 8px; }
   .nav-expanded .station-indicator { display: none; }
@@ -213,7 +213,7 @@
 .nav-expanded .nav-drawer-close { display: block; font-size: 12px; }
 .nav-expanded .side-nav { overflow: visible; }
 .nav-expanded .nav-link { width: 100%; justify-content: flex-start; gap: 14px; }
-.nav-expanded .nav-label { display: grid; }
+.nav-expanded .nav-drawer .nav-link > .nav-label { display: grid; }
 .nav-expanded .rail-tooltip { display: none; }
 .nav-expanded .station-card-detail { visibility: visible; position: static; background: transparent; box-shadow: none; padding: 8px; }
 .nav-expanded .station-indicator { display: none; }
