@@ -6452,5 +6452,50 @@
       ],
       "real_installation_modified": false
     }
+  },
+  "architecture_phase1_320beta13_source": {
+    "version": "3.2.0-beta.13",
+    "status": "source stage; not packaged",
+    "source_commit": "e576aeb9af5dda5f62b2df2e8c1e4cd2d33ec55c",
+    "tag": "v3.2.0-beta.13",
+    "source_workspace": "/home/roy/petrol-station-clean",
+    "changed_files": [
+      "frontend/api.js",
+      "frontend/report-preview.js",
+      "frontend/save-outcome.js",
+      "src/petrol_station_app/app.py",
+      "src/petrol_station_app/request_diagnostics.py",
+      "src/petrol_station_app/static/app.js",
+      "src/petrol_station_app/static/index.html",
+      "src/petrol_station_app/version.json",
+      "installer/PetrolStationApp.iss",
+      "tests/test_request_diagnostics.py",
+      "tests/test_save_outcome.mjs",
+      "tests/test_post_save_status_browser.py",
+      "tests/test_architecture_boundaries.py",
+      "tests/test_frontend_architecture.mjs",
+      "docs/verification/2026-11-16-project-architecture-review.md",
+      "docs/verification/2026-11-16-architecture-phase1.md"
+    ],
+    "bundle": "/home/roy/petrol-station-clean/runtime/architecture-phase1-320beta13-20261116/architecture-phase1-320beta13.bundle",
+    "bundle_sha256": "7f069990961966c202f5d368124b78e9b66925759bcff91b7026909b85dc9b44",
+    "restore_verified": true,
+    "previous_package": "3.2.0-beta.12",
+    "real_installation_modified": false,
+    "rollback_exercised": false,
+    "database_schema_version": 18,
+    "financial_rule_version": "pump-settlement-v4-linked-pumps",
+    "schema_migration_added": false,
+    "compatibility": "Schema18 unchanged. Legacy rows retained in place; request receipts unchanged. Previous source beta.12, previous package beta.12. Downgrade not exercised.",
+    "usable_baseline": "待定",
+    "verification": "docs/verification/2026-11-16-architecture-phase1.md",
+    "pending": [
+      "Existing direct SQL architecture violations (phase5)",
+      "Win11 package/runtime checks",
+      "Customer acceptance",
+      "Old-version compatibility/rollback exercise"
+    ],
+    "cloud_code_commit": "81d84b852212764dbb331b415d6e96f2ae05c495",
+    "cloud_push_verified": false
   }
 }
