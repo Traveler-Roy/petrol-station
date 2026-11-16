@@ -147,6 +147,10 @@ def build_win11(args):
         old_output, old_source = 'OutputDir=..\\deliverable', 'Source: "..\\deliverable\\PetrolStationApp\\*"'
         if recipe.count(old_output) != 1 or recipe.count(old_source) != 1: raise ValueError('Installer recipe layout changed')
         recipe = recipe.replace(old_output, 'OutputDir='+str(artifacts)).replace(old_source, 'Source: "'+str(artifacts/'PetrolStationApp')+'\\*"')
+        # The generated recipe lives in the build directory; its icon must
+        # still resolve against the immutable source installer directory.
+        recipe = recipe.replace('SetupIconFile=assets\\app-icon.ico',
+                                'SetupIconFile='+str(source/'installer/assets/app-icon.ico'))
         target = output/'PetrolStationApp.iss'; target.write_text(recipe, encoding='utf-8')
         subprocess.run([str(args.compiler), str(target)], cwd=source, env=env, stdout=log, stderr=subprocess.STDOUT, check=True)
     bundled = artifacts/'PetrolStationApp/_internal/petrol_station_app'

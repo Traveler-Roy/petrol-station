@@ -173,6 +173,8 @@ def pyinstaller_command(
         "--specpath", str(build_dir),
         str(ROOT / "desktop_launcher.py"),
     ]
+    if name == "PetrolStationApp":
+        command.extend(["--icon", str(ROOT / "installer" / "assets" / "app-icon.ico")])
     binaries = runtime_binaries(expected_machine=binary_machine)
     if extra_binaries:
         if binary_machine is not None:
