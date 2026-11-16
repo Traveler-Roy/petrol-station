@@ -41,5 +41,7 @@
     "Old-version compatibility/rollback exercise"
   ],
   "cloud_code_commit": "81d84b852212764dbb331b415d6e96f2ae05c495",
-  "cloud_push_verified": false
+  "cloud_push_verified": true,
+  "verified_cloud_main": "89196b4ce2412f8fb02f2c11ca9899ab3fdd8c03",
+  "verified_cloud_tag": "81d84b852212764dbb331b415d6e96f2ae05c495"
 }
