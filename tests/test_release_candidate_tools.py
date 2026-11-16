@@ -49,7 +49,7 @@ def test_freeze_restores_exact_changed_source_and_refuses_output_reuse(fixture_s
     with pytest.raises(ValueError,match='modified'):release.check_source(args.output/'source',args.version)
 
 
-@pytest.mark.parametrize('name',['../escape.py','.git/config','runtime/data.db','data/customer.xlsx','secret.key','photo.jpg'])
+@pytest.mark.parametrize('name',['../escape.py','.git/config','runtime/data.db','data/customer.xlsx','secret.key','photo.jpg','__pycache__/x.pyc','datasets/store.py','active-dataset.json'])
 def test_freeze_does_not_copy_escaped_or_business_payload(tmp_path,name):
     with pytest.raises(ValueError): release.source_file(tmp_path,name)
 
@@ -59,3 +59,12 @@ def test_check_rejects_untracked_files_and_wrong_version(fixture_source):
     with pytest.raises(ValueError,match='version'):release.check_source(source,'9.0.0')
     (source/'extra.py').write_text('untracked')
     with pytest.raises(ValueError,match='untracked'):release.check_source(source,'3.2.0-beta.1')
+
+
+def test_windows_release_check_ignores_mode_only_but_rejects_content_changes(fixture_source):
+    source,_=fixture_source
+    path=source/'frontend/example.js'
+    path.chmod(0o755)
+    assert release.check_source(source,'3.2.0-beta.1')['version']=='3.2.0-beta.1'
+    path.write_text('changed content')
+    with pytest.raises(ValueError):release.check_source(source,'3.2.0-beta.1')

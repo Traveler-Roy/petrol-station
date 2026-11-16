@@ -11,6 +11,10 @@
 
 # Runtime data and customer-provided source files
 runtime/
+datasets/
+archives/
+active-dataset.json
+.active-dataset-*.json
 prd ＆information/
 
 # Build and delivery artifacts

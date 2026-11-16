@@ -37,7 +37,11 @@ def write_json(path, value):
 
 
 def git(source, *args):
-    return subprocess.check_output(['git', '-C', str(source), *args], text=True).strip()
+    # Windows reads a WSL checkout with different executable-bit and global
+    # CRLF defaults. Content hashes below remain authoritative; these scoped
+    # settings do not modify the checkout or the user's global Git config.
+    return subprocess.check_output(['git', '-c', 'core.filemode=false', '-c', 'core.autocrlf=false',
+                                    '-C', str(source), *args], text=True).strip()
 
 
 def source_file(source, relative):
@@ -48,7 +52,9 @@ def source_file(source, relative):
     if source.resolve() not in candidate.parents:
         raise ValueError(f'Source path escapes workspace: {relative}')
     # Customer input/output and secrets do not belong in a source changes list.
-    if path.suffix.lower() in {'.db', '.sqlite', '.xlsx', '.xls', '.png', '.jpg', '.exe', '.zip', '.pem', '.key'} or path.parts[0] in {'runtime', 'deliverable', 'data', '.aws', '.ssh'}:
+    if (path.suffix.lower() in {'.db', '.sqlite', '.xlsx', '.xls', '.png', '.jpg', '.exe', '.zip', '.pem', '.key', '.pyc'}
+            or path.parts[0] in {'runtime', 'deliverable', 'data', 'datasets', 'archives', '.aws', '.ssh'}
+            or path.name in {'active-dataset.json', '.env'} or '__pycache__' in path.parts):
         raise ValueError(f'Not a source change: {relative}')
     return candidate
 
