@@ -1,0 +1,181 @@
+{
+  "version": "3.2.0-beta.23",
+  "tag": "v3.2.0-beta.23",
+  "source_commit": "4acad741225cf0f81f0569694a4b6b09692cf30e",
+  "parent_commit": "91d60050d19a0bda9b7e6c2269168942a1117f65",
+  "workspace": "/home/roy/petrol-station-clean",
+  "files": [
+    "frontend/global-navigation.js",
+    "frontend/controllers/shell.js",
+    "src/petrol_station_app/static/app.js",
+    "src/petrol_station_app/static/index.html",
+    "src/petrol_station_app/static/home-shell.css",
+    "installer/assets/app-icon.ico",
+    "src/petrol_station_app/version.json",
+    "installer/PetrolStationApp.iss",
+    "tests/test_static_ui.py",
+    "tests/test_packaging.py",
+    "tests/test_release_version_browser.py"
+  ],
+  "deleted": [],
+  "bundle": "/home/roy/petrol-station-clean/runtime/ui-release-320beta23-20261116/frozen/3.2.0-beta.23.bundle",
+  "bundle_sha256": "b81dc99e3fdebb1d6d115b9e53769b63edfafee040cae779e59dd74252b26c4f",
+  "source_restore_verified": true,
+  "installed": false,
+  "rollback_exercised": false,
+  "created_at": "2026-11-16T10:46:31.833440+00:00",
+  "status": "Win11 x64 test candidate built; resources and isolated runtime identity verified; not installed",
+  "previous_packaged_candidate": "3.2.0-beta.22",
+  "previous_delivered_package": "3.2.0-beta.22",
+  "platform": "Windows 11 x64",
+  "build_id": "win-x64-20261116-4acad74",
+  "archive": "/home/roy/petrol-station-clean/deliverable/versions/3.2.0-beta.23-4acad741225c",
+  "source_bundle_archive": "/home/roy/petrol-station-clean/deliverable/versions/3.2.0-beta.23-4acad741225c/3.2.0-beta.23.bundle",
+  "artifacts": {
+    "PetrolStationApp.zip": {
+      "path": "/home/roy/petrol-station-clean/deliverable/versions/3.2.0-beta.23-4acad741225c/PetrolStationApp.zip",
+      "sha256": "28747f6a1a5d4ff9f35cda5a74be38c81c9a9b579688750542f82ff1e88eaedc",
+      "size": 51839976
+    },
+    "PetrolStationApp-Setup-3.2.0-beta.23.exe": {
+      "path": "/home/roy/petrol-station-clean/deliverable/versions/3.2.0-beta.23-4acad741225c/PetrolStationApp-Setup-3.2.0-beta.23.exe",
+      "sha256": "0fd9058394b30214586229ca72a54ee1b37d70093416168955727ef96dffb0d4",
+      "size": 41490856
+    }
+  },
+  "dependency_files": {
+    "requirements.txt": "02cda5ee4f7359ee3597130a86537a0b0867dd38c05f41222314c81150d9d2f6",
+    "package.json": "e267321b081d91f8f569e2b3530c7bde27fd11abd8de20fb04fced28d2f115d3",
+    "package-lock.json": "8a60a5b7cbbd77bb229a46b1b41abe7b6b4c85bb34a6cf3cab6901a74640ac40"
+  },
+  "resolved_dependencies": {
+    "path": "/home/roy/petrol-station-clean/deliverable/versions/3.2.0-beta.23-4acad741225c/requirements-resolved.txt",
+    "sha256": "108277730cc7fa3d3e1e238bbbf097a7e2a16392525bb8697db09c97dc7704d9",
+    "size": 783
+  },
+  "build_environment": {
+    "path": "/home/roy/petrol-station-clean/deliverable/versions/3.2.0-beta.23-4acad741225c/environment.json",
+    "sha256": "60dd193da2fdb990d21b1edaf61dc4a7df3af5a406350e1ad3311de1895f3456",
+    "size": 1672
+  },
+  "runtime_identity": {
+    "checked_at": "2026-11-16T18:52:05+08:00",
+    "method": "无外部 PETROL_BUILD_ID 启动打包 EXE（PETROL_STATION_HOME 隔离、BROWSER=false），轮询 /api/health 并记录原始响应；结束后 taskkill 结束进程树",
+    "external_petrol_build_id": null,
+    "zip": {
+      "path": "C:\\Users\\Roy\\AppData\\Local\\PetrolStationBuild\\beta32023-4acad741225c-x64\\artifacts\\PetrolStationApp.zip",
+      "sha256": "28747f6a1a5d4ff9f35cda5a74be38c81c9a9b579688750542f82ff1e88eaedc"
+    },
+    "exe_sha256": "a25c2b864eec1bb078c78f915981c6732054893224a63a6977fbbe01d8462b56",
+    "port": 19223,
+    "endpoint": "http://127.0.0.1:19223/api/health",
+    "response": {
+      "status": "local-running",
+      "mode": "windows-local",
+      "service": "petrol-station-app",
+      "build_id": "win-x64-20261116-4acad74",
+      "version": "3.2.0-beta.23",
+      "version_channel": "beta",
+      "data_instance_id": "bcce838a160efdb3eeb31e0f35d2af72f0b38bbae55cb4a15a31cd8f8c2228e7"
+    },
+    "build_id": "win-x64-20261116-4acad74",
+    "expected_build_id": "win-x64-20261116-4acad74",
+    "matches_manifest": true
+  },
+  "installer_resource": {
+    "exe": {
+      "file_version": null,
+      "icon_sizes_matched": 7,
+      "icon_frames": 7
+    },
+    "installer": {
+      "file_version": "3.2.0.23",
+      "icon_sizes_matched": 7,
+      "icon_frames": 7
+    }
+  },
+  "checks": {
+    "packaging_release_tests": {
+      "passed": 97,
+      "skipped": 1
+    },
+    "ui_static_tests_passed": 6,
+    "frontend_architecture": "passed",
+    "asset_content_versions": "passed",
+    "scope": {
+      "backend_files_unchanged": 144,
+      "supplied_ico_exact_match": true,
+      "forms_navigation_removed": true,
+      "hero_full_image_contain": true,
+      "version": "3.2.0-beta.23"
+    },
+    "packaged_static_resources": "all recursively matched frozen source",
+    "x64_pe_files": "all verified",
+    "zip": "integrity and every content hash verified",
+    "runtime_identity": "passed",
+    "browser_visual_recheck": "not run this revision; prior beta.22 evidence retained, not claimed as beta.23 verification",
+    "full_suite": false,
+    "real_installation_modified": false
+  },
+  "database_schema_version": 18,
+  "dataset_application_id": 1347638322,
+  "financial_rule_version": "pump-settlement-v4-linked-pumps",
+  "changes": [
+    "Remove unsupported forms sidebar entry and its navigation/title mapping",
+    "Use exact user-supplied transparent ICO, all seven image sizes embedded in executable and installer",
+    "Display entire home hero image with contain scaling; retain source aspect ratio"
+  ],
+  "compatibility": "All 144 backend Python files match beta.22 exactly; schema18, financial rules and dependencies unchanged. Only frontend, icon and release identity changes.",
+  "rollback_plan": "Keep complete base data home including active-dataset.json, datasets and archives plus the current program. No usable rollback baseline is asserted; test old program/database combinations in isolated copies before selecting a restore point. Never overwrite post-upgrade business data.",
+  "usable_baseline": "待定",
+  "real_installation_modified": false,
+  "pending": [
+    "Current revision browser visual and interaction recheck not performed",
+    "Customer Win11/360 acceptance",
+    "Real installation/upgrade and program/data rollback exercise",
+    "Previously recorded intermittent HTTP409 root cause and unrelated full-suite failures remain outside this UI release"
+  ],
+  "cloud_code_commit": "66f14248ac3d712dbfdab8f13cc69db8e48e391e",
+  "cloud_push_verified": true,
+  "verified_remote_code_main": "66f14248ac3d712dbfdab8f13cc69db8e48e391e",
+  "verified_remote_tag": "66f14248ac3d712dbfdab8f13cc69db8e48e391e",
+  "delivery_copy": {
+    "path": "/mnt/c/Users/Roy/Desktop/ps-win7/PetrolStationApp-Setup-3.2.0-beta.23.exe",
+    "sha256": "0fd9058394b30214586229ca72a54ee1b37d70093416168955727ef96dffb0d4",
+    "size": 41490856,
+    "windows_path": "C:\\Users\\Roy\\Desktop\\ps-win7\\PetrolStationApp-Setup-3.2.0-beta.23.exe",
+    "verified": true
+  },
+  "evidence": {
+    "packaging-tests.log": {
+      "path": "/home/roy/petrol-station-clean/runtime/ui-release-320beta23-20261116/packaging-tests.log",
+      "sha256": "91bc7ce774180a1f0bebd6d386ef6cdbafef07e7b3c8947a3b4ec13e38e4fc9d",
+      "size": 735
+    },
+    "ui-static-tests.log": {
+      "path": "/home/roy/petrol-station-clean/runtime/ui-release-320beta23-20261116/ui-static-tests.log",
+      "sha256": "414d8affe045119393d6ac349baf942ed1f940ea1740f8779ddc70414e1cc80a",
+      "size": 114
+    },
+    "frontend-architecture.log": {
+      "path": "/home/roy/petrol-station-clean/runtime/ui-release-320beta23-20261116/frontend-architecture.log",
+      "sha256": "7aa97e151ed230dc2c39bcb53ab8d3549c96f3bee2cb1bc292bb9133d3a2534c",
+      "size": 264
+    },
+    "scope-check.json": {
+      "path": "/home/roy/petrol-station-clean/runtime/ui-release-320beta23-20261116/scope-check.json",
+      "sha256": "f798e4a9c37055bd2cbdb397324524708bd5bb6ad7c9e1281ec0df4b52ea53b6",
+      "size": 173
+    },
+    "runtime-identity.json": {
+      "path": "/home/roy/petrol-station-clean/runtime/ui-release-320beta23-20261116/runtime-identity.json",
+      "sha256": "16f0f5104fdaf0e547b6724030e790ee0dab9170fc7b29287a0cb70ebec177ca",
+      "size": 1107
+    },
+    "installer-resource.json": {
+      "path": "/home/roy/petrol-station-clean/runtime/ui-release-320beta23-20261116/installer-resource.json",
+      "sha256": "bb3ff5961f036aae08fd565a6f0cdb42b53065df3f11573b95c38a72bde41e1d",
+      "size": 209
+    }
+  }
+}

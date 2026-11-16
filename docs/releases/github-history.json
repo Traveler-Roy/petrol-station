@@ -2299,5 +2299,17 @@
     "status": "Win11 x64 test candidate built; runtime identity checked; not installed",
     "installed": false,
     "rollback_exercised": false
+  },
+  "ui_release_320beta23": {
+    "version": "3.2.0-beta.23",
+    "source_commit": "4acad741225cf0f81f0569694a4b6b09692cf30e",
+    "cloud_code_commit": "66f14248ac3d712dbfdab8f13cc69db8e48e391e",
+    "tag": "v3.2.0-beta.23",
+    "push_verified": true,
+    "customer_data_uploaded": false,
+    "installer_uploaded": false,
+    "installed": false,
+    "rollback_exercised": false,
+    "checked_at": "2026-11-16T10:53:59.748021+00:00"
   }
 }
