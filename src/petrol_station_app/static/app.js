@@ -50638,7 +50638,7 @@ ${codeFrame}` : message);
             method: "POST",
             stationName: scope.station,
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ data: editor.document, expected_revision: editor.revision, reason: editor.reason, report_edits: __spreadValues(__spreadValues({}, Object.fromEntries(changes.value.map((c) => {
+            body: JSON.stringify({ compact: true, data: editor.document, expected_revision: editor.revision, reason: editor.reason, report_edits: __spreadValues(__spreadValues({}, Object.fromEntries(changes.value.map((c) => {
               var _a;
               return [c.key, c.key.startsWith("signature.") ? signatureValues.value[c.key.slice("signature.".length)] : (_a = findCell(c.key)) == null ? void 0 : _a.cell.value];
             }))), changes.value.some((c) => c.key.startsWith("tank.")) ? { tank_rows: tankRows.value } : {}) })
@@ -51807,7 +51807,7 @@ ${codeFrame}` : message);
       });
       const canRedo = computed2(() => redoFrames.value.length > 0);
       function captureUndoFrame() {
-        var _a, _b, _c, _d, _e;
+        var _a, _b, _c, _d;
         return JSON.parse(JSON.stringify({
           report: activeReport.value,
           payload: { [activeReport.value]: toRaw((_a = payload.value) == null ? void 0 : _a[activeReport.value]), printable_sheets: { [activeReport.value]: toRaw((_c = (_b = payload.value) == null ? void 0 : _b.printable_sheets) == null ? void 0 : _c[activeReport.value]) } },
@@ -51817,8 +51817,11 @@ ${codeFrame}` : message);
           priceReason: priceDetailReason.value,
           pricePerson: priceDetailRecordedBy.value,
           signatures: toRaw(signatureValues.value),
-          facts: toRaw((_d = financialEditor.value) == null ? void 0 : _d.document),
-          factReason: (_e = financialEditor.value) == null ? void 0 : _e.reason
+          facts: Object.fromEntries((reportFields[activeReport.value] || []).filter((key) => {
+            var _a2;
+            return key in (((_a2 = financialEditor.value) == null ? void 0 : _a2.document) || {});
+          }).map((key) => [key, toRaw(financialEditor.value.document[key])])),
+          factReason: (_d = financialEditor.value) == null ? void 0 : _d.reason
         }));
       }
       watch2(() => {

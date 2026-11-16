@@ -106,13 +106,19 @@ def write_customer_handover(document, workbook, shift_input, *, row_counts=None)
     start = layout['price_start_row']
     # One logical worksheet. Excel handles vertical pagination at print time.
     ws=document.create_sheet('油交接班表',0)
+    styles = {}
     for r, indexes in enumerate(layout['cell_styles'],1):
         ws.row_dimensions[r].height=layout['heights'][r-1]
         for c,index in enumerate(indexes,1):
-            spec=layout['styles'][str(index)];cell=ws.cell(r,c)
-            cell.font=Font(**spec['font']);cell.alignment=Alignment(**spec['alignment'])
-            cell.border=Border(**{k:Side(style='thin' if value else None) for k,value in spec['border'].items()})
-            cell.number_format=spec['number_format'] or 'General'
+            cell=ws.cell(r,c)
+            if index not in styles:
+                spec=layout['styles'][str(index)]
+                cell.font=Font(**spec['font']);cell.alignment=Alignment(**spec['alignment'])
+                cell.border=Border(**{k:Side(style='thin' if value else None) for k,value in spec['border'].items()})
+                cell.number_format=spec['number_format'] or 'General'
+                styles[index] = copy(cell._style)
+            else:
+                cell._style = copy(styles[index])
     for c,width in enumerate(layout['widths'],1):ws.column_dimensions[get_column_letter(c)].width=width
     for key,value in layout['labels'].items():
         r,c=map(int,key.split(','));ws.cell(r,c,value)

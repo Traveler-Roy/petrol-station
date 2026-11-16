@@ -699,7 +699,7 @@ export const PreviewWorkbench = {
       try {
         const next = await PetrolStationAPI.request(`/api/business-days/${encodeURIComponent(scope.date)}/report-draft-preview`, {
           method:'POST', stationName:scope.station, headers:{'Content-Type':'application/json'},
-          body:JSON.stringify({data:editor.document, expected_revision:editor.revision, reason:editor.reason, report_edits:{...Object.fromEntries(changes.value.map(c=>[c.key,c.key.startsWith('signature.')?signatureValues.value[c.key.slice('signature.'.length)]:findCell(c.key)?.cell.value])),...(changes.value.some(c=>c.key.startsWith('tank.'))?{tank_rows:tankRows.value}:{})}}),
+          body:JSON.stringify({compact:true, data:editor.document, expected_revision:editor.revision, reason:editor.reason, report_edits:{...Object.fromEntries(changes.value.map(c=>[c.key,c.key.startsWith('signature.')?signatureValues.value[c.key.slice('signature.'.length)]:findCell(c.key)?.cell.value])),...(changes.value.some(c=>c.key.startsWith('tank.'))?{tank_rows:tankRows.value}:{})}}),
         });
         if (sequence !== factPreviewSequence || !isCurrentSaveContext(scope) || document !== JSON.stringify(editor.document) || busy.value) return;
         pendingFactPreview = { sequence, scope, document, next };
@@ -1623,7 +1623,10 @@ export const PreviewWorkbench = {
         payload:{[activeReport.value]:toRaw(payload.value?.[activeReport.value]),printable_sheets:{[activeReport.value]:toRaw(payload.value?.printable_sheets?.[activeReport.value])}},
         changes:toRaw(changes.value), forms:JSON.parse(formSnapshot()),
         nonOil:toRaw(nonOilAmounts.value), priceReason:priceDetailReason.value, pricePerson:priceDetailRecordedBy.value,
-        signatures:toRaw(signatureValues.value),facts:toRaw(financialEditor.value?.document), factReason:financialEditor.value?.reason}));
+        signatures:toRaw(signatureValues.value),
+        facts:Object.fromEntries((reportFields[activeReport.value]||[])
+          .filter(key=>key in (financialEditor.value?.document||{}))
+          .map(key=>[key,toRaw(financialEditor.value.document[key])])), factReason:financialEditor.value?.reason}));
     }
     watch(() => JSON.stringify({changes:changes.value, forms:formSnapshot(), nonOil:nonOilAmounts.value,
       priceReason:priceDetailReason.value, pricePerson:priceDetailRecordedBy.value,

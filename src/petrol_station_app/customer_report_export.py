@@ -31,6 +31,7 @@ def _line_count(text, width, font_size):
 def fit_cell_text(ws):
     """Explicit wrap and sufficient height, including merged titles/signatures."""
     spans = {(m.min_row,m.min_col):m for m in ws.merged_cells.ranges}
+    alignments = {}
     for row in ws:
         for cell in row:
             if isinstance(cell, MergedCell) or cell.value is None:
@@ -38,11 +39,14 @@ def fit_cell_text(ws):
             merged = spans.get((cell.row,cell.column))
             left,right = (merged.min_col,merged.max_col) if merged else (cell.column,cell.column)
             top,bottom = (merged.min_row,merged.max_row) if merged else (cell.row,cell.row)
-            alignment = copy(cell.alignment)
-            alignment.wrap_text = isinstance(cell.value,str)
-            alignment.shrink_to_fit = False
-            alignment.vertical = alignment.vertical or 'center'
-            cell.alignment = alignment
+            key = (cell._style.alignmentId if cell._style is not None else 0, isinstance(cell.value,str))
+            if key not in alignments:
+                alignment = copy(cell.alignment)
+                alignment.wrap_text = key[1]
+                alignment.shrink_to_fit = False
+                alignment.vertical = alignment.vertical or 'center'
+                alignments[key] = alignment
+            cell.alignment = alignments[key]
             if isinstance(cell.value,str):
                 # A literal backslash-n from a source template is a line break.
                 cell.value = cell.value.replace('\\n','\n')
@@ -88,13 +92,17 @@ def readable_sheet(ws, identifier):
         for col in range(1, 14):
             dimension = ws.column_dimensions[get_column_letter(col)]
             dimension.width = max(dimension.width or 13, 10 if col == 1 else 14)
+    fonts = {}
     for row in ws:
         for cell in row:
             if isinstance(cell, MergedCell):
                 continue
-            font = copy(cell.font)
-            font.sz = max(font.sz or 11, 12 if handover else 11)
-            cell.font = font
+            key = cell._style.fontId if cell._style is not None else 0
+            if key not in fonts:
+                font = copy(cell.font)
+                font.sz = max(font.sz or 11, 12 if handover else 11)
+                fonts[key] = font
+            cell.font = fonts[key]
         index = row[0].row
         ws.row_dimensions[index].height = max(ws.row_dimensions[index].height or 15, 24 if handover else 22)
     fit_cell_text(ws)

@@ -473,7 +473,7 @@ class BusinessDayApplicationService:
             raise BusinessDayNotFoundError("没有找到该日期的订单明细。")
         return self._dashboard_payload(upload)
 
-    def report_preview(self, station_name: str, business_date: str, *, draft=None, report_edits=None) -> dict:
+    def report_preview(self, station_name: str, business_date: str, *, draft=None, report_edits=None, compact=False) -> dict:
         from .database import read_snapshot_scope
         with read_snapshot_scope() as connection:
             workbook = OrderRecordQueryService().load_business_day_workbook(
@@ -528,17 +528,17 @@ class BusinessDayApplicationService:
                 shift_input['confirmed_financial'] = preview_financial_view(FinancialFactService().view(station_name, business_date, draft=draft, include_report_tokens=False))
                 shift_input['financial_snapshot'] = financial_snapshot_model(shift_input['confirmed_financial'])
             result = {
-                "financial_view": FinancialFactService().view(station_name, business_date),
+                "financial_view": None if compact else FinancialFactService().view(station_name, business_date),
                 "business_date": business_date,
                 "station_name": station_name,
                 "data_status": "latest",
                 "supplement_revisions": supplement_snapshot['supplement_revisions'],
-                "report_readiness": FinancialFactService().readiness(station_name, business_date),
+                "report_readiness": None if compact else FinancialFactService().readiness(station_name, business_date),
                 "business_day_status": state["status"],
                 "mutation_permissions": state["mutation_permissions"],
                 "shift_report_mode": state["shift_report_mode"],
                 "supplements": supplements,
-                "daily_return_review": DailyReturnService().view(station_name, business_date),
+                "daily_return_review": None if compact else DailyReturnService().view(station_name, business_date),
                 "supplement_requirements": requirements,
                 "shift_revision": int(saved['revision']) if saved else RevisionService().object_revision(station_name, business_date, SHIFT_OBJECT_KEY),
                 "tank_rows": shift_input.get("tank_rows") or [],
@@ -547,11 +547,12 @@ class BusinessDayApplicationService:
                 "sales": sales_preview_model(workbook, shift_input),
                 "handover": handover_preview_model(workbook, shift_input),
             }
-            result['snapshot_revisions'] = {
-                'source': result['financial_view']['source_revision'],
-                'financial': result['financial_view']['revision'],
-                'shift': result['shift_revision'], 'supplements':result['supplement_revisions'],
-            }
+            if not compact:
+                result['snapshot_revisions'] = {
+                    'source': result['financial_view']['source_revision'],
+                    'financial': result['financial_view']['revision'],
+                    'shift': result['shift_revision'], 'supplements':result['supplement_revisions'],
+                }
             from .financial_fact_repository import FinancialFactRepository
             from .report_origin_document import recover_system_document
             from .report_import_reference import preview_financial_view
@@ -570,4 +571,16 @@ class BusinessDayApplicationService:
         annotate_handover_review(result['printable_sheets'].get('handover', []))
         from .report_consistency_review import annotate_report_consistency
         annotate_report_consistency(result['printable_sheets'], station_name, business_date, shift_input, workbook, original_financial=original_financial)
+        if compact:
+            # A background trial calculation is not a new editor checkpoint.
+            # Return all cross-sheet calculations, but no duplicate saved facts,
+            # permissions or CAS tokens that could accidentally rebase a draft.
+            blocks = {
+                'sales': ('summary_block','comparison_block','price_reference_block','financial_block'),
+                'payment': ('customer_block','summary_block','split_block','store_block','financial_block'),
+                'handover': ('classified_block','tier_block','channel_block','financial_block'),
+            }
+            return {**{name: {key: result[name][key] for key in (*keys, 'summary_cards') if key in result[name]}
+                       for name, keys in blocks.items()},
+                    'fact_settlement': result['fact_settlement'], 'printable_sheets': result['printable_sheets']}
         return result

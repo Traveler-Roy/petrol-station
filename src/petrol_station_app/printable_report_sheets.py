@@ -5,7 +5,7 @@ never editor controls. Financial values still come from the confirmed model.
 """
 from datetime import date, datetime
 from decimal import Decimal, localcontext, ROUND_HALF_UP
-from copy import deepcopy
+from copy import deepcopy, copy
 from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, Border, Side, PatternFill
 from openpyxl.comments import Comment
@@ -61,11 +61,18 @@ def base(ws, title, width, end):
     ws.merge_cells(start_row=1,start_column=1,end_row=1,end_column=width)
     ws.cell(1,1,title).data_type='s'
     ws.row_dimensions[1].height=30
+    styles = {}
     for row in ws.iter_rows(min_row=1,max_row=end,min_col=1,max_col=width):
         for c in row:
-            c.font=Font(name='宋体',size=11,bold=c.row<=3)
-            c.alignment=Alignment(horizontal='center',vertical='center',wrap_text=True)
-            c.border=Border(**{side:Side(style='thin') for side in ('left','right','top','bottom')})
+            header = c.row <= 3
+            if header not in styles:
+                c.font=Font(name='宋体',size=11,bold=header)
+                c.alignment=Alignment(horizontal='center',vertical='center',wrap_text=True)
+                c.border=Border(**{side:Side(style='thin') for side in ('left','right','top','bottom')})
+                styles[header] = copy(c._style)
+            else:
+                # Style arrays are mutable; each cell needs its own array.
+                c._style = copy(styles[header])
     for col in range(1,width+1): ws.column_dimensions[get_column_letter(col)].width=15
     ws.print_area=f'A1:{get_column_letter(width)}{end}'
     ws.sheet_properties.pageSetUpPr.fitToPage=True
