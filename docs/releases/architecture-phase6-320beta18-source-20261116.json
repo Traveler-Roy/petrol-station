@@ -1,0 +1,103 @@
+{
+  "version": "3.2.0-beta.18",
+  "tag": "v3.2.0-beta.18",
+  "source_commit": "7991d22b8dfa31842a31dbffdcdfe7876d19c5c7",
+  "parent_commit": "5a15c6e73404b4cccc679f17a3a33e0484aec54c",
+  "workspace": "/home/roy/petrol-station-clean",
+  "files": [
+    "AGENTS.md",
+    "build_exe.py",
+    "desktop_launcher.py",
+    "docs/README.md",
+    "docs/delivery/Windows使用说明.txt",
+    "docs/releases/architecture-phase5-320beta17-source-20261116.json",
+    "docs/releases/version-history.json",
+    "docs/交付验收操作规程.md",
+    "docs/发布与验收索引.md",
+    "docs/架构分析报告.md",
+    "frontend/data-startup.js",
+    "frontend/main.js",
+    "installer/PetrolStationApp.iss",
+    "src/petrol_station_app/analytics_cache.py",
+    "src/petrol_station_app/app.py",
+    "src/petrol_station_app/backup_service.py",
+    "src/petrol_station_app/data_lifecycle.py",
+    "src/petrol_station_app/database.py",
+    "src/petrol_station_app/dataset_repository.py",
+    "src/petrol_station_app/desktop_instance.py",
+    "src/petrol_station_app/paths.py",
+    "src/petrol_station_app/routers/startup.py",
+    "src/petrol_station_app/routers/system.py",
+    "src/petrol_station_app/static/app.js",
+    "src/petrol_station_app/static/index.html",
+    "src/petrol_station_app/static/styles.css",
+    "src/petrol_station_app/version.json",
+    "tests/test_analytics_cache.py",
+    "tests/test_architecture_boundaries.py",
+    "tests/test_data_startup.py",
+    "tests/test_data_startup_browser.py",
+    "tests/test_financial_rule_version.py",
+    "tests/test_full_backup.py",
+    "tests/test_multi_station.py",
+    "tests/test_release_candidate_tools.py",
+    "tests/test_schema_upgrade_guard.py",
+    "tools/check_release_candidate.py",
+    "tools/release_candidate.py"
+  ],
+  "deleted": [],
+  "bundle": "/home/roy/petrol-station-clean/runtime/architecture-phase6-320beta18-20261116/frozen/3.2.0-beta.18.bundle",
+  "bundle_sha256": "aa439c19ed52521f7eaa4ce1837fb03d6437540f3091ba375157b0232a36c4fe",
+  "source_restore_verified": true,
+  "installed": false,
+  "rollback_exercised": false,
+  "created_at": "2026-11-16T08:22:01.736633+00:00",
+  "status": "source candidate retained; native build preflight failed before artifact creation; superseded by beta.19",
+  "cloud_code_commit": "6086e6e3ac115e1474caf6c9a906321f91593d9b",
+  "cloud_push_verified": false,
+  "checks": {
+    "python_browser_gate_passed": 183,
+    "node_gate_passed": 17,
+    "supplemental_python_passed": 45,
+    "supplemental_tests": [
+      "tests/test_data_startup.py",
+      "tests/test_full_backup.py",
+      "tests/test_multi_station.py",
+      "tests/test_financial_rule_version.py"
+    ],
+    "full_suite": false,
+    "customer_360": "pending",
+    "real_installation_modified": false,
+    "prior_intermittent_409": "not reproduced in this gate; earlier root cause unconfirmed",
+    "evidence": {
+      "python.log": {
+        "path": "runtime/architecture-phase6-320beta18-20261116/gates/python.log",
+        "sha256": "ab8c5fe4023e969cfc0a04309106241d4fcbb5271689047ea94075e63ca35559"
+      },
+      "node.log": {
+        "path": "runtime/architecture-phase6-320beta18-20261116/gates/node.log",
+        "sha256": "f9523ea69adc622ae39012f72c367e16e0bd506e9ac1855bcbed25d8f079c222"
+      },
+      "verification.json": {
+        "path": "runtime/architecture-phase6-320beta18-20261116/gates/verification.json",
+        "sha256": "38749a91dd71fbe2e34b4d1ca4f96a355c99992e87476bdd5e298aba79a663e3"
+      }
+    },
+    "initial_failures_reviewed": [
+      "Architecture route contract updated for explicit startup endpoints",
+      "Empty SQLite file with no schema objects is now a fresh initialization, not an old dataset",
+      "Browser bridge Host fixed to match actual origin in startup test",
+      "Analytics cache assertion aligned to existing available-subtotal rule, with completeness/reference assertions retained"
+    ],
+    "native_build_attempt": {
+      "version": "3.2.0-beta.18",
+      "stage": "before output creation",
+      "status": "blocked by cross-platform Git mode/CRLF defaults",
+      "artifact_created": false,
+      "source_content_changed": false,
+      "superseded_by": "3.2.0-beta.19"
+    }
+  },
+  "artifacts": {},
+  "usable_baseline": "待定",
+  "real_installation_modified": false
+}

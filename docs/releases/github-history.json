@@ -2239,5 +2239,23 @@
     "verified_remote_main": "056d5a77785ec9fcc252c98c52f02d9de4addba0",
     "verified_remote_tag": "2620afca13a33edba0d995a30dca8bcce7f54869",
     "checked_at": "2026-11-16T07:23:46.334867+00:00"
+  },
+  "architecture_phase6_320beta18_source": {
+    "version": "3.2.0-beta.18",
+    "source_commit": "7991d22b8dfa31842a31dbffdcdfe7876d19c5c7",
+    "cloud_code_commit": "6086e6e3ac115e1474caf6c9a906321f91593d9b",
+    "tag": "v3.2.0-beta.18",
+    "push_verified": false,
+    "customer_data_uploaded": false,
+    "installer_uploaded": false
+  },
+  "architecture_phase6_320beta19_candidate": {
+    "version": "3.2.0-beta.19",
+    "source_commit": "1d5c247bfabca36aa651fb98cc781c483f792599",
+    "cloud_code_commit": "d27dae8a3c4db9c1049f0d35ab4356a7cb823bf8",
+    "tag": "v3.2.0-beta.19",
+    "push_verified": false,
+    "customer_data_uploaded": false,
+    "installer_uploaded": false
   }
 }

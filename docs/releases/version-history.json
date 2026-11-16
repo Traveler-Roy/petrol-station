@@ -6977,5 +6977,255 @@
     "verified_remote_main": "056d5a77785ec9fcc252c98c52f02d9de4addba0",
     "verified_remote_tag": "2620afca13a33edba0d995a30dca8bcce7f54869",
     "remote_checked_at": "2026-11-16T07:23:46.334867+00:00"
+  },
+  "architecture_phase6_320beta18_source": {
+    "version": "3.2.0-beta.18",
+    "tag": "v3.2.0-beta.18",
+    "source_commit": "7991d22b8dfa31842a31dbffdcdfe7876d19c5c7",
+    "parent_commit": "5a15c6e73404b4cccc679f17a3a33e0484aec54c",
+    "workspace": "/home/roy/petrol-station-clean",
+    "files": [
+      "AGENTS.md",
+      "build_exe.py",
+      "desktop_launcher.py",
+      "docs/README.md",
+      "docs/delivery/Windows使用说明.txt",
+      "docs/releases/architecture-phase5-320beta17-source-20261116.json",
+      "docs/releases/version-history.json",
+      "docs/交付验收操作规程.md",
+      "docs/发布与验收索引.md",
+      "docs/架构分析报告.md",
+      "frontend/data-startup.js",
+      "frontend/main.js",
+      "installer/PetrolStationApp.iss",
+      "src/petrol_station_app/analytics_cache.py",
+      "src/petrol_station_app/app.py",
+      "src/petrol_station_app/backup_service.py",
+      "src/petrol_station_app/data_lifecycle.py",
+      "src/petrol_station_app/database.py",
+      "src/petrol_station_app/dataset_repository.py",
+      "src/petrol_station_app/desktop_instance.py",
+      "src/petrol_station_app/paths.py",
+      "src/petrol_station_app/routers/startup.py",
+      "src/petrol_station_app/routers/system.py",
+      "src/petrol_station_app/static/app.js",
+      "src/petrol_station_app/static/index.html",
+      "src/petrol_station_app/static/styles.css",
+      "src/petrol_station_app/version.json",
+      "tests/test_analytics_cache.py",
+      "tests/test_architecture_boundaries.py",
+      "tests/test_data_startup.py",
+      "tests/test_data_startup_browser.py",
+      "tests/test_financial_rule_version.py",
+      "tests/test_full_backup.py",
+      "tests/test_multi_station.py",
+      "tests/test_release_candidate_tools.py",
+      "tests/test_schema_upgrade_guard.py",
+      "tools/check_release_candidate.py",
+      "tools/release_candidate.py"
+    ],
+    "deleted": [],
+    "bundle": "/home/roy/petrol-station-clean/runtime/architecture-phase6-320beta18-20261116/frozen/3.2.0-beta.18.bundle",
+    "bundle_sha256": "aa439c19ed52521f7eaa4ce1837fb03d6437540f3091ba375157b0232a36c4fe",
+    "source_restore_verified": true,
+    "installed": false,
+    "rollback_exercised": false,
+    "created_at": "2026-11-16T08:22:01.736633+00:00",
+    "status": "source candidate retained; native build preflight failed before artifact creation; superseded by beta.19",
+    "cloud_code_commit": "6086e6e3ac115e1474caf6c9a906321f91593d9b",
+    "cloud_push_verified": false,
+    "checks": {
+      "python_browser_gate_passed": 183,
+      "node_gate_passed": 17,
+      "supplemental_python_passed": 45,
+      "supplemental_tests": [
+        "tests/test_data_startup.py",
+        "tests/test_full_backup.py",
+        "tests/test_multi_station.py",
+        "tests/test_financial_rule_version.py"
+      ],
+      "full_suite": false,
+      "customer_360": "pending",
+      "real_installation_modified": false,
+      "prior_intermittent_409": "not reproduced in this gate; earlier root cause unconfirmed",
+      "evidence": {
+        "python.log": {
+          "path": "runtime/architecture-phase6-320beta18-20261116/gates/python.log",
+          "sha256": "ab8c5fe4023e969cfc0a04309106241d4fcbb5271689047ea94075e63ca35559"
+        },
+        "node.log": {
+          "path": "runtime/architecture-phase6-320beta18-20261116/gates/node.log",
+          "sha256": "f9523ea69adc622ae39012f72c367e16e0bd506e9ac1855bcbed25d8f079c222"
+        },
+        "verification.json": {
+          "path": "runtime/architecture-phase6-320beta18-20261116/gates/verification.json",
+          "sha256": "38749a91dd71fbe2e34b4d1ca4f96a355c99992e87476bdd5e298aba79a663e3"
+        }
+      },
+      "initial_failures_reviewed": [
+        "Architecture route contract updated for explicit startup endpoints",
+        "Empty SQLite file with no schema objects is now a fresh initialization, not an old dataset",
+        "Browser bridge Host fixed to match actual origin in startup test",
+        "Analytics cache assertion aligned to existing available-subtotal rule, with completeness/reference assertions retained"
+      ],
+      "native_build_attempt": {
+        "version": "3.2.0-beta.18",
+        "stage": "before output creation",
+        "status": "blocked by cross-platform Git mode/CRLF defaults",
+        "artifact_created": false,
+        "source_content_changed": false,
+        "superseded_by": "3.2.0-beta.19"
+      }
+    },
+    "artifacts": {},
+    "usable_baseline": "待定",
+    "real_installation_modified": false
+  },
+  "architecture_phase6_320beta19_candidate": {
+    "version": "3.2.0-beta.19",
+    "tag": "v3.2.0-beta.19",
+    "source_commit": "1d5c247bfabca36aa651fb98cc781c483f792599",
+    "parent_commit": "7991d22b8dfa31842a31dbffdcdfe7876d19c5c7",
+    "workspace": "/home/roy/petrol-station-clean",
+    "files": [
+      ".gitignore",
+      "docs/架构分析报告.md",
+      "installer/PetrolStationApp.iss",
+      "src/petrol_station_app/version.json",
+      "tests/test_release_candidate_tools.py",
+      "tools/release_candidate.py"
+    ],
+    "deleted": [],
+    "bundle": "/home/roy/petrol-station-clean/runtime/architecture-phase6-320beta19-20261116/frozen/3.2.0-beta.19.bundle",
+    "bundle_sha256": "29ca1fe5d665767816656979165a5839054687a4c9e3b90019758b099e31c50a",
+    "source_restore_verified": true,
+    "installed": false,
+    "rollback_exercised": false,
+    "created_at": "2026-11-16T08:26:10.562342+00:00",
+    "status": "Win11 x64 candidate built and runtime identity checked; not installed; customer acceptance pending",
+    "previous_source": "3.2.0-beta.18",
+    "previous_delivered_package": "3.2.0-beta.12",
+    "database_schema_version": 18,
+    "dataset_application_id": 1347638322,
+    "financial_rule_version": "pump-settlement-v4-linked-pumps",
+    "build_id": "win-x64-20261116-1d5c247",
+    "platform": "Windows 11 x64",
+    "source_bundle_archive": "/home/roy/petrol-station-clean/deliverable/versions/3.2.0-beta.19-1d5c247bfabc/3.2.0-beta.19.bundle",
+    "archive": "/home/roy/petrol-station-clean/deliverable/versions/3.2.0-beta.19-1d5c247bfabc",
+    "artifacts": {
+      "PetrolStationApp.zip": {
+        "sha256": "0da570c49967e5b4cf9e4e29ffc9961d086f5fed9a7065107b3b5fd052078174",
+        "size": 41477035,
+        "path": "/home/roy/petrol-station-clean/deliverable/versions/3.2.0-beta.19-1d5c247bfabc/PetrolStationApp.zip"
+      },
+      "PetrolStationApp-Setup-3.2.0-beta.19.exe": {
+        "sha256": "84281e627daa30106257daab93de4b66e32645cdede37d7f8b6854c583675962",
+        "size": 32096858,
+        "path": "/home/roy/petrol-station-clean/deliverable/versions/3.2.0-beta.19-1d5c247bfabc/PetrolStationApp-Setup-3.2.0-beta.19.exe"
+      }
+    },
+    "dependency_files": {
+      "requirements.txt": "02cda5ee4f7359ee3597130a86537a0b0867dd38c05f41222314c81150d9d2f6",
+      "package.json": "e267321b081d91f8f569e2b3530c7bde27fd11abd8de20fb04fced28d2f115d3",
+      "package-lock.json": "8a60a5b7cbbd77bb229a46b1b41abe7b6b4c85bb34a6cf3cab6901a74640ac40"
+    },
+    "resolved_dependencies": {
+      "path": "/home/roy/petrol-station-clean/deliverable/versions/3.2.0-beta.19-1d5c247bfabc/requirements-resolved.txt",
+      "sha256": "108277730cc7fa3d3e1e238bbbf097a7e2a16392525bb8697db09c97dc7704d9"
+    },
+    "build_environment": {
+      "path": "/home/roy/petrol-station-clean/deliverable/versions/3.2.0-beta.19-1d5c247bfabc/environment.json",
+      "sha256": "40ca51534d7e4019ac6f9967e65dc89fe0f2c170b2e34cd6fab1a0aa99affc8c"
+    },
+    "checks": {
+      "python_browser_gate_passed": 183,
+      "node_gate_passed": 17,
+      "supplemental_python_passed": 45,
+      "supplemental_tests": [
+        "tests/test_data_startup.py",
+        "tests/test_full_backup.py",
+        "tests/test_multi_station.py",
+        "tests/test_financial_rule_version.py"
+      ],
+      "full_suite": false,
+      "customer_360": "pending",
+      "real_installation_modified": false,
+      "prior_intermittent_409": "not reproduced in this gate; earlier root cause unconfirmed",
+      "evidence": {
+        "python.log": {
+          "path": "runtime/architecture-phase6-320beta18-20261116/gates/python.log",
+          "sha256": "ab8c5fe4023e969cfc0a04309106241d4fcbb5271689047ea94075e63ca35559"
+        },
+        "node.log": {
+          "path": "runtime/architecture-phase6-320beta18-20261116/gates/node.log",
+          "sha256": "f9523ea69adc622ae39012f72c367e16e0bd506e9ac1855bcbed25d8f079c222"
+        },
+        "verification.json": {
+          "path": "runtime/architecture-phase6-320beta18-20261116/gates/verification.json",
+          "sha256": "38749a91dd71fbe2e34b4d1ca4f96a355c99992e87476bdd5e298aba79a663e3"
+        }
+      },
+      "initial_failures_reviewed": [
+        "Architecture route contract updated for explicit startup endpoints",
+        "Empty SQLite file with no schema objects is now a fresh initialization, not an old dataset",
+        "Browser bridge Host fixed to match actual origin in startup test",
+        "Analytics cache assertion aligned to existing available-subtotal rule, with completeness/reference assertions retained"
+      ],
+      "native_build_attempt": {
+        "version": "3.2.0-beta.18",
+        "stage": "before output creation",
+        "status": "blocked by cross-platform Git mode/CRLF defaults",
+        "artifact_created": false,
+        "source_content_changed": false,
+        "superseded_by": "3.2.0-beta.19"
+      },
+      "release_tool_recheck_passed": 12,
+      "version_identity_recheck_passed": 4,
+      "version": "3.2.0-beta.19",
+      "native_build_status": "passed",
+      "runtime_identity_verified": true,
+      "installed": false
+    },
+    "installer_resource": {
+      "file_version": "3.2.0.19",
+      "verified": true
+    },
+    "runtime_identity": {
+      "checked_at": "2026-11-16T16:30:13+08:00",
+      "method": "无外部 PETROL_BUILD_ID 启动打包 EXE（PETROL_STATION_HOME 隔离、BROWSER=false），轮询 /api/health 并记录原始响应；结束后 taskkill 结束进程树",
+      "external_petrol_build_id": null,
+      "zip": {
+        "path": "C:\\Users\\Roy\\AppData\\Local\\PetrolStationBuild\\beta32019-1d5c247bfabc-x64\\artifacts\\PetrolStationApp.zip",
+        "sha256": "0da570c49967e5b4cf9e4e29ffc9961d086f5fed9a7065107b3b5fd052078174"
+      },
+      "exe_sha256": "3359a0df8b2ecb8d0b8406b2547665b7508082339d16e347895134ef2e058b48",
+      "port": 19219,
+      "endpoint": "http://127.0.0.1:19219/api/health",
+      "response": {
+        "status": "local-running",
+        "mode": "windows-local",
+        "service": "petrol-station-app",
+        "build_id": "win-x64-20261116-1d5c247",
+        "version": "3.2.0-beta.19",
+        "version_channel": "beta",
+        "data_instance_id": "9301d73586617f8619a23ba82348484c04e337c749a95a1975797cc3c7d094ed"
+      },
+      "build_id": "win-x64-20261116-1d5c247",
+      "expected_build_id": "win-x64-20261116-1d5c247",
+      "matches_manifest": true
+    },
+    "cloud_code_commit": "d27dae8a3c4db9c1049f0d35ab4356a7cb823bf8",
+    "cloud_push_verified": false,
+    "real_installation_modified": false,
+    "usable_baseline": "待定",
+    "rollback_plan": "Keep complete base data home including active-dataset.json, datasets and archives plus the current program. No usable rollback baseline is asserted; test old program/database combinations in isolated copies before selecting a restore point. Never overwrite post-upgrade business data.",
+    "compatibility": "Schema18 and finance rule unchanged. New dataset marker and selector are required; unmarked old test data require explicit archiving into an independent new home. Same-schema later updates reuse data. Future schema upgrades require explicit action. Old-program compatibility with the new selector is not assumed.",
+    "pending": [
+      "Customer Win11/360 real-kernel editing, background/sleep/resume, printing and download acceptance",
+      "Real installation/upgrade and old-program/data rollback exercise",
+      "Prior intermittent HTTP409 root cause unconfirmed; not reproduced in this gate",
+      "Previously recorded full-suite fixture failures not covered by these selected gates",
+      "Global business foreign-key enforcement not enabled"
+    ]
   }
 }
