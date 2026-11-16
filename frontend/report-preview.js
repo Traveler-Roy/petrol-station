@@ -91,7 +91,7 @@ export const PreviewWorkbench = {
 
       <div class="preview-body">
         <main class="preview-workspace">
-      <FinancialFactEditor ref="financialEditor" :key="financialEditorKey" managed report-inline :active-report="activeReport" @loaded="financialFactsLoaded" @draft-change="scheduleFactPreview" @entry-applied="revealFactGroup" :external-busy="busy || formalActionPending" v-if="payload && selectedDate" :business-date="selectedDate" :station-name="payload.station_name" @saved="financialFactsSaved" />
+      <FinancialFactEditor ref="financialEditor" :key="financialEditorKey" managed report-inline :initial-view="payload.financial_view" :active-report="activeReport" @loaded="financialFactsLoaded" @draft-change="scheduleFactPreview" @entry-applied="revealFactGroup" :external-busy="busy || formalActionPending" v-if="payload && selectedDate" :business-date="selectedDate" :station-name="payload.station_name" @saved="financialFactsSaved" />
           <nav v-if="false" class="today-work-tabs" role="tablist" aria-label="班结录入项目">
             <button v-for="tab in todayWorkflowTabs" :key="tab.key" type="button" role="tab"
               :class="{ active: activeReport === tab.report && activeSection === tab.section }"
@@ -1903,7 +1903,7 @@ export const PreviewWorkbench = {
         }
         if (financialEditor.value?.dirty) {
           const editor=financialEditor.value;
-          operations.push({kind:'financial',body:{data:{...editor.document,source:editor.document.source?.trim() || '报表手工补录'},expected_revision:editor.revision,
+          operations.push({kind:'financial',body:{data:{...editor.document,source:editor.document.source?.trim() || '报表手工补录'},expected_revision:editor.revision,expected_report_token:editor.reportTokens?.[activeReport.value],
             reason:editor.reason?.trim() || '报表原格保存'}});
         }
         if (operations.length) {
@@ -1919,6 +1919,7 @@ export const PreviewWorkbench = {
             }
             if(op.kind==='financial' && financialEditor.value){
               financialEditor.value.revision=result.revision;
+              financialEditor.value.reportTokens=result.report_tokens||{};
               financialEditor.value.baseline=JSON.stringify(financialEditor.value.document);
               financialEditor.value.reason='';
             }

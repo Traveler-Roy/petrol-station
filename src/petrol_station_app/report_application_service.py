@@ -62,80 +62,82 @@ class ReportApplicationService:
             )
         if not station_name:
             raise ReportApplicationError("当前请求缺少站点。", 422)
-        readiness = FinancialFactService().readiness(station_name, business_date)
-        report_mode = mode if mode in {"preview", "formal"} else "preview"
-        incomplete = not readiness['can_generate']
-        if report_mode == 'formal' and incomplete:
-            report_mode = 'preview'  # Generate saved partial data, without asserting confirmation.
-        if expected_source_revision is not None and expected_source_revision != readiness['source_revision']:
-            raise ReportApplicationError({'code':'report_source_changed', 'message':'报表来源已变化，请重新核对后生成。',
-                                          'source_revision':readiness['source_revision']},409)
-        configuration_snapshot = (
-            StationSettingsService().runtime_configuration_snapshot_for_station(
-                station_name
+        from .database import read_snapshot_scope
+        with read_snapshot_scope():
+            readiness = FinancialFactService().readiness(station_name, business_date)
+            report_mode = mode if mode in {"preview", "formal"} else "preview"
+            incomplete = not readiness['can_generate']
+            if report_mode == 'formal' and incomplete:
+                report_mode = 'preview'  # Generate saved partial data, without asserting confirmation.
+            if expected_source_revision is not None and expected_source_revision != readiness['source_revision']:
+                raise ReportApplicationError({'code':'report_source_changed', 'message':'报表来源已变化，请重新核对后生成。',
+                                              'source_revision':readiness['source_revision']},409)
+            configuration_snapshot = (
+                StationSettingsService().runtime_configuration_snapshot_for_station(
+                    station_name
+                )
             )
-        )
-        station_settings = configuration_snapshot["settings"]
-        station_config_version_id = configuration_snapshot["version_id"]
-        source_revision = readiness['source_revision']
-        workbook = OrderRecordQueryService().load_business_day_workbook(
-            station_name, business_date
-        )
-        if workbook is None:
-            raise ReportApplicationError("该业务日没有可用订单数据。", 404)
-        saved_shift = ShiftQueryService().for_business_day(
-            business_date, station_name, SHIFT_OBJECT_KEY
-        )
-        shift_report = ShiftReportQueryService().for_business_day(
-            business_date, station_name
-        )
-        state = BusinessDayQueryService().state(station_name, business_date)
-        report_basis = (
-            "orders_only"
-            if state["shift_report_mode"] == "skipped"
-            else "orders_and_shift"
-        )
-        if report_mode == "formal" and GENERATED_FINANCIAL_RULE_VERSION != TARGET_FINANCIAL_RULE_VERSION and not (
-            bool(saved_shift and saved_shift.get("status") == "confirmed")
-            or state["status"] == "confirmed"
-            or report_basis == "orders_only"
-        ):
-            raise ReportApplicationError(
-                "正式报表需要确认班报；如当天不上传班报，请先明确选择仅订单数据出报。",
-                409,
+            station_settings = configuration_snapshot["settings"]
+            station_config_version_id = configuration_snapshot["version_id"]
+            source_revision = readiness['source_revision']
+            workbook = OrderRecordQueryService().load_business_day_workbook(
+                station_name, business_date
             )
-        supplements = ManualSupplementQueryService().supplements_for_business_day(
-            station_name, business_date
-        )
-        requirements = build_supplement_requirements(
-            workbook,
-            build_dashboard_summary(workbook),
-            shift_report,
-            supplements,
-            saved_shift,
-            station_name=station_name,
-            station_settings=station_settings,
-        )
-        warnings: list[str] = ['资料未完整：已按当前保存资料生成，空白保留，参考值待核对；不代表财务签字。'] if incomplete else []
-        if report_mode == "formal" and GENERATED_FINANCIAL_RULE_VERSION != TARGET_FINANCIAL_RULE_VERSION and any(
-            item.get("key") == "payment_review" and item.get("status") == "missing"
-            for item in requirements
-        ):
-            warnings.append(
-                "油品销售/会员充值的现金·富友尚未人工对账，本次按系统参考值生成；非油品销售的人工补录已照常采用。"
+            if workbook is None:
+                raise ReportApplicationError("该业务日没有可用订单数据。", 404)
+            saved_shift = ShiftQueryService().for_business_day(
+                business_date, station_name, SHIFT_OBJECT_KEY
             )
-        assembled = assemble_report_input(
-            business_date,
-            station_name,
-            report_mode,
-            workbook,
-            saved_shift,
-            shift_report,
-            supplements,
-            requirements,
-            shift_input,
-            station_settings=station_settings,
-        )
+            shift_report = ShiftReportQueryService().for_business_day(
+                business_date, station_name
+            )
+            state = BusinessDayQueryService().state(station_name, business_date)
+            report_basis = (
+                "orders_only"
+                if state["shift_report_mode"] == "skipped"
+                else "orders_and_shift"
+            )
+            if report_mode == "formal" and GENERATED_FINANCIAL_RULE_VERSION != TARGET_FINANCIAL_RULE_VERSION and not (
+                bool(saved_shift and saved_shift.get("status") == "confirmed")
+                or state["status"] == "confirmed"
+                or report_basis == "orders_only"
+            ):
+                raise ReportApplicationError(
+                    "正式报表需要确认班报；如当天不上传班报，请先明确选择仅订单数据出报。",
+                    409,
+                )
+            supplements = ManualSupplementQueryService().supplements_for_business_day(
+                station_name, business_date
+            )
+            requirements = build_supplement_requirements(
+                workbook,
+                build_dashboard_summary(workbook),
+                shift_report,
+                supplements,
+                saved_shift,
+                station_name=station_name,
+                station_settings=station_settings,
+            )
+            warnings: list[str] = ['资料未完整：已按当前保存资料生成，空白保留，参考值待核对；不代表财务签字。'] if incomplete else []
+            if report_mode == "formal" and GENERATED_FINANCIAL_RULE_VERSION != TARGET_FINANCIAL_RULE_VERSION and any(
+                item.get("key") == "payment_review" and item.get("status") == "missing"
+                for item in requirements
+            ):
+                warnings.append(
+                    "油品销售/会员充值的现金·富友尚未人工对账，本次按系统参考值生成；非油品销售的人工补录已照常采用。"
+                )
+            assembled = assemble_report_input(
+                business_date,
+                station_name,
+                report_mode,
+                workbook,
+                saved_shift,
+                shift_report,
+                supplements,
+                requirements,
+                shift_input,
+                station_settings=station_settings,
+            )
         output_dir = report_output_dir(business_date, station_name)
         staging_dir = output_dir.with_name(
             f".{output_dir.name}.generating_{uuid4().hex}"

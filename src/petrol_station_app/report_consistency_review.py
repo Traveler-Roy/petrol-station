@@ -5,13 +5,13 @@ from decimal import Decimal, localcontext
 from .confirmed_report_models import numeric
 
 
-def annotate_report_consistency(sheets,station,business_date,shift_input,workbook):
+def annotate_report_consistency(sheets,station,business_date,shift_input,workbook, *, original_financial=None):
     from .financial_fact_service import FinancialFactService
     from .report_import_reference import preview_financial_view
     from .reports import confirmed_report_documents
     from .printable_report_sheets import serialize
     original=deepcopy(shift_input)
-    original['confirmed_financial']=preview_financial_view(FinancialFactService().view(
+    original['confirmed_financial']=deepcopy(original_financial) if original_financial is not None else preview_financial_view(FinancialFactService().view(
         station,business_date,draft=shift_input.get('system_report_facts') or shift_input['saved_report_facts']))
     for group in ('gun_rows','tank_rows'):
         if 'system_'+group in original:original[group]=deepcopy(original['system_'+group])

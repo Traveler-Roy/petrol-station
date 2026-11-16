@@ -36,7 +36,7 @@ def confirmed_sales_history(station, business_date):
         settings_service = StationSettingsService(factory)
         # The source list, every day's facts and effective configuration must
         # come from one database snapshot, including during another tab's save.
-        sources = [(day, service.view(station, day),
+        sources = [(day, service.view(station, day, include_report_tokens=False),
                     settings_service.configuration_snapshot_for_station(station, day + ' 12:00:00')['settings'])
                    for day in days]
     cumulative, previous = {}, {}

@@ -204,6 +204,20 @@ class FinancialFactRepository:
                 WHERE station_name=? AND business_date=? AND object_type='business_day_reset'),0)
             ORDER BY id""", (station,day,station,day)).fetchall()
 
+    def report_revision_markers(self, station, day):
+        rows = self.connection.execute("""SELECT revision,payload_json FROM business_fact_revisions
+            WHERE station_name=? AND business_date=? AND object_type='financial_facts'
+            AND id > COALESCE((SELECT MAX(id) FROM business_fact_revisions
+                WHERE station_name=? AND business_date=? AND object_type='business_day_reset'),0)
+            ORDER BY id""", (station,day,station,day)).fetchall()
+        result = {'sales':0, 'payment':0, 'handover':0}
+        for row in rows:
+            scope = json.loads(row['payload_json']).get('report_scope')
+            for key in result:
+                if scope not in result or key == scope:
+                    result[key] = max(result[key], row['revision'])
+        return result
+
     def channel_history_after(self, station, cursor):
         return self.connection.execute("""SELECT id,object_key,payload_json FROM business_fact_revisions
             WHERE station_name=? AND object_type='settlement_channel' AND id>? ORDER BY id DESC""",

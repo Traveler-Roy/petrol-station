@@ -84,7 +84,7 @@ def _legacy_origin(field, shift_input):
     return row.get(name)
 
 
-def annotate_saved_edit_origins(sheets, station, business_date, shift_input):
+def annotate_saved_edit_origins(sheets, station, business_date, shift_input, *, revisions=None):
     """Add an origin to editable cells; never mutate report values or Excel."""
     data = (shift_input.get('confirmed_financial') or {}).get('data') or {}
     locations = {}
@@ -106,9 +106,10 @@ def annotate_saved_edit_origins(sheets, station, business_date, shift_input):
     if not locations:
         shift_input['system_report_facts']=shift_input.get('saved_report_facts',data)
         return sheets
-    with connect() as connection:
-        begin_read(connection)
-        revisions = FinancialFactRepository(connection).financial_history(station, business_date)
+    if revisions is None:
+        with connect() as connection:
+            begin_read(connection)
+            revisions = FinancialFactRepository(connection).financial_history(station, business_date)
     origins = {}
     from .report_origin_document import recover_system_document
     shift_input['system_report_facts']=recover_system_document(shift_input.get('saved_report_facts',data),revisions)

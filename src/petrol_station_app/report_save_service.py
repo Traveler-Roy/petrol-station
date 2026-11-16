@@ -47,7 +47,7 @@ def save_report(station, day, request):
                 if 'tank_rows' in payload:payload['fixed_tank_report']=True
                 result=ShiftWorkflowService().save_draft(day,payload,station,body['expected_revision'],reason=body.get('reason',''))
             elif kind=='financial':
-                result=FinancialFactService().save(station,day,body['data'],body['expected_revision'],body.get('reason',''),report_scope=scope)
+                result=FinancialFactService().save(station,day,body['data'],body['expected_revision'],body.get('reason',''),report_scope=scope,expected_report_token=body.get('expected_report_token'))
             else:raise ValueError('保存内容不属于当前报表。')
             results.append(result)
         response={'saved':True,'request_id':key,'results':results}

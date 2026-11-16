@@ -236,7 +236,7 @@ def assemble_report_input(
     shift_input["supplement_requirements"] = requirements
     shift_input["business_date"] = business_date
     shift_input["report_mode"] = mode
-    shift_input['confirmed_financial'] = FinancialFactService().view(station, business_date)
+    shift_input['confirmed_financial'] = FinancialFactService().view(station, business_date, include_report_tokens=False)
     if mode != 'formal':
         from .report_import_reference import preview_financial_view
         shift_input['confirmed_financial'] = preview_financial_view(shift_input['confirmed_financial'])

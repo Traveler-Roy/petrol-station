@@ -39,7 +39,7 @@ def begin_read(connection: sqlite3.Connection) -> None:
 
 def connect() -> sqlite3.Connection:
     """Return a ready connection, initializing schema and migrations on first use."""
-    active = _ACTIVE_WRITE.get()
+    active = _ACTIVE_WRITE.get() or _ACTIVE_READ.get()
     if active is not None:
         return _BorrowedConnection(active)
     ensure_runtime_dirs()
@@ -82,6 +82,35 @@ class _BorrowedConnection:
 
 
 _ACTIVE_WRITE = ContextVar("petrol_atomic_write", default=None)
+
+
+_ACTIVE_READ = ContextVar("petrol_report_read", default=None)
+
+
+@contextlib.contextmanager
+def read_snapshot_scope():
+    """Share a pinned, read-only SQLite snapshot across nested query services.
+
+    The owner closes the read transaction before Excel rendering/file output.
+    When called inside an atomic write, read its uncommitted state instead.
+    """
+    active = _ACTIVE_WRITE.get() or _ACTIVE_READ.get()
+    if active is not None:
+        yield _BorrowedConnection(active)
+        return
+    connection = connect()
+    token = None
+    try:
+        connection.execute("PRAGMA query_only=ON")
+        begin_read(connection)
+        connection.execute("SELECT COUNT(*) FROM sqlite_master").fetchone()
+        token = _ACTIVE_READ.set(_WriteScope(connection))
+        yield _BorrowedConnection(_ACTIVE_READ.get())
+    finally:
+        if token is not None:
+            _ACTIVE_READ.reset(token)
+        connection.rollback()
+        connection.close()
 
 
 def borrow_transaction(connection):

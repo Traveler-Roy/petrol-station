@@ -20277,9 +20277,9 @@ ${codeFrame}` : message);
       };
       FinancialFactEditor = {
         components: { FinancialMaintenance },
-        props: { reportInline: Boolean, activeReport: String, businessDate: String, stationName: String, staged: Boolean, stagedChannels: Array, stagedDraft: Object, stagedBusy: Boolean, managed: Boolean, externalBusy: Boolean },
+        props: { initialView: Object, reportInline: Boolean, activeReport: String, businessDate: String, stationName: String, staged: Boolean, stagedChannels: Array, stagedDraft: Object, stagedBusy: Boolean, managed: Boolean, externalBusy: Boolean },
         emits: ["saved", "loaded", "staged-change", "draft-change", "entry-applied"],
-        data: () => ({ entry: null, open: false, busy: false, savingAll: false, maintenance: null, error: "", notice: "", document: empty(), baseline: "", revision: 0, channels: [], permissions: null, settlement: null, reason: "", history: [], restoring: false, epoch: 0, unregister: null, permissionTimer: null }),
+        data: () => ({ entry: null, open: false, busy: false, savingAll: false, maintenance: null, error: "", notice: "", document: empty(), baseline: "", revision: 0, reportTokens: {}, channels: [], permissions: null, settlement: null, reason: "", history: [], restoring: false, epoch: 0, unregister: null, permissionTimer: null }),
         computed: {
           entryFields() {
             var _a;
@@ -20470,11 +20470,13 @@ ${codeFrame}` : message);
             this.busy = true;
             this.error = "";
             try {
-              const response = await PetrolStationAPI.request(`/api/business-days/${encodeURIComponent(this.businessDate)}/financial-facts`, { stationName: this.stationName });
+              const initial = this.initialView;
+              const response = initial && initial.station_name === this.stationName && initial.business_date === this.businessDate ? copy2(initial) : await PetrolStationAPI.request(`/api/business-days/${encodeURIComponent(this.businessDate)}/financial-facts`, { stationName: this.stationName });
               if (epoch !== this.epoch || scope !== this.scope()) return;
               this.document = reportDocument(response, this.reportInline);
               this.baseline = JSON.stringify(this.document);
               this.revision = response.revision;
+              this.reportTokens = response.report_tokens || {};
               this.channels = response.channels;
               this.permissions = response.mutation_permissions;
               this.settlement = response.settlement;
@@ -20521,12 +20523,13 @@ ${codeFrame}` : message);
               }
               if (maintenanceDirty && !await maintenance.save({
                 notify: false,
-                financial: this.factDirty ? __spreadValues({ business_date: this.businessDate, data: this.document, expected_revision: this.revision, reason: ((_a = this.reason) == null ? void 0 : _a.trim()) || "\u8D22\u52A1\u7EF4\u62A4\u4FDD\u5B58" }, this.reportInline ? { report_scope: this.activeReport } : {}) : null,
+                financial: this.factDirty ? __spreadValues({ business_date: this.businessDate, data: this.document, expected_revision: this.revision, reason: ((_a = this.reason) == null ? void 0 : _a.trim()) || "\u8D22\u52A1\u7EF4\u62A4\u4FDD\u5B58" }, this.reportInline ? { report_scope: this.activeReport, expected_report_token: this.reportTokens[this.activeReport] } : {}) : null,
                 onFinancialSaved: (response) => {
                   if (epoch === this.epoch && scope === this.scope()) {
                     this.document = reportDocument(response, this.reportInline);
                     this.baseline = JSON.stringify(this.document);
                     this.revision = response.revision;
+                    this.reportTokens = response.report_tokens || {};
                     this.reason = "";
                   }
                 }
@@ -20566,12 +20569,13 @@ ${codeFrame}` : message);
                   data: this.document,
                   expected_revision: this.revision,
                   reason: this.reason
-                }, this.reportInline ? { report_scope: this.activeReport } : {}))
+                }, this.reportInline ? { report_scope: this.activeReport, expected_report_token: this.reportTokens[this.activeReport] } : {}))
               });
               if (scope !== this.scope() || epoch !== this.epoch) return false;
               this.document = reportDocument(response, this.reportInline);
               this.baseline = JSON.stringify(this.document);
               this.revision = response.revision;
+              this.reportTokens = response.report_tokens || {};
               this.permissions = response.mutation_permissions;
               this.settlement = response.settlement;
               this.reason = "";
@@ -49961,7 +49965,7 @@ ${codeFrame}` : message);
 
       <div class="preview-body">
         <main class="preview-workspace">
-      <FinancialFactEditor ref="financialEditor" :key="financialEditorKey" managed report-inline :active-report="activeReport" @loaded="financialFactsLoaded" @draft-change="scheduleFactPreview" @entry-applied="revealFactGroup" :external-busy="busy || formalActionPending" v-if="payload && selectedDate" :business-date="selectedDate" :station-name="payload.station_name" @saved="financialFactsSaved" />
+      <FinancialFactEditor ref="financialEditor" :key="financialEditorKey" managed report-inline :initial-view="payload.financial_view" :active-report="activeReport" @loaded="financialFactsLoaded" @draft-change="scheduleFactPreview" @entry-applied="revealFactGroup" :external-busy="busy || formalActionPending" v-if="payload && selectedDate" :business-date="selectedDate" :station-name="payload.station_name" @saved="financialFactsSaved" />
           <nav v-if="false" class="today-work-tabs" role="tablist" aria-label="\u73ED\u7ED3\u5F55\u5165\u9879\u76EE">
             <button v-for="tab in todayWorkflowTabs" :key="tab.key" type="button" role="tab"
               :class="{ active: activeReport === tab.report && activeSection === tab.section }"
@@ -52040,7 +52044,7 @@ ${codeFrame}` : message);
         }
       }
       async function persistChanges(options = {}) {
-        var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x, _y, _z;
+        var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x, _y, _z, _A;
         if (!await commitActiveEditor()) throw new Error(cellInputError.value);
         if (!selectedDate.value || !hasUnsaved.value && !((_a = options.supplements) == null ? void 0 : _a.length) && !options.nonOilAmounts) return;
         const saveViewport = captureViewport(previewRequestId);
@@ -52168,7 +52172,8 @@ ${codeFrame}` : message);
             operations.push({ kind: "financial", body: {
               data: __spreadProps(__spreadValues({}, editor.document), { source: ((_t = editor.document.source) == null ? void 0 : _t.trim()) || "\u62A5\u8868\u624B\u5DE5\u8865\u5F55" }),
               expected_revision: editor.revision,
-              reason: ((_u = editor.reason) == null ? void 0 : _u.trim()) || "\u62A5\u8868\u539F\u683C\u4FDD\u5B58"
+              expected_report_token: (_u = editor.reportTokens) == null ? void 0 : _u[activeReport.value],
+              reason: ((_v = editor.reason) == null ? void 0 : _v.trim()) || "\u62A5\u8868\u539F\u683C\u4FDD\u5B58"
             } });
           }
           if (operations.length) {
@@ -52187,6 +52192,7 @@ ${codeFrame}` : message);
               }
               if (op.kind === "financial" && financialEditor.value) {
                 financialEditor.value.revision = result2.revision;
+                financialEditor.value.reportTokens = result2.report_tokens || {};
                 financialEditor.value.baseline = JSON.stringify(financialEditor.value.document);
                 financialEditor.value.reason = "";
               }
@@ -52196,19 +52202,19 @@ ${codeFrame}` : message);
           if (isCurrentSaveContext(saveContext)) {
             await loadPreview(selectedDate.value, { fromSave: true, viewport: saveViewport });
             if (nonOilChanged) {
-              const reviewStillMissing = (((_v = payload.value) == null ? void 0 : _v.supplement_requirements) || []).some((item) => item.key === "payment_review" && item.status === "missing");
+              const reviewStillMissing = (((_w = payload.value) == null ? void 0 : _w.supplement_requirements) || []).some((item) => item.key === "payment_review" && item.status === "missing");
               successNotice.value = reviewStillMissing ? "\u975E\u6CB9\u54C1\u9500\u552E\u6536\u6B3E\u5DF2\u4FDD\u5B58\uFF1B\u4ECD\u5F85\u5904\u7406\u7684\u662F\u6CB9\u54C1\u9500\u552E/\u4F1A\u5458\u5145\u503C\u7684\u73B0\u91D1\xB7\u5BCC\u53CB\u5BF9\u8D26\u3002" : "\u975E\u6CB9\u54C1\u9500\u552E\u6536\u6B3E\u5DF2\u4FDD\u5B58\uFF0C\u5F85\u8865\u5F55\u72B6\u6001\u5DF2\u66F4\u65B0\u3002";
             } else if (reviewChanged) {
               successNotice.value = "\u6CB9\u54C1\u9500\u552E/\u4F1A\u5458\u5145\u503C\u7684\u73B0\u91D1\xB7\u5BCC\u53CB\u53CA\u5145\u503C\u9000\u6B3E\u5DF2\u4FDD\u5B58\uFF0C\u5F85\u8865\u5F55\u72B6\u6001\u5DF2\u66F4\u65B0\u3002";
             } else {
               successNotice.value = "\u4FEE\u6539\u5DF2\u4FDD\u5B58\u3002";
             }
-            await ((_x = (_w = PetrolAppBridge) == null ? void 0 : _w.refreshBusinessDay) == null ? void 0 : _x.call(_w, saveContext.date));
+            await ((_y = (_x = PetrolAppBridge) == null ? void 0 : _x.refreshBusinessDay) == null ? void 0 : _y.call(_x, saveContext.date));
           }
         } catch (caught) {
           if (isCurrentSaveContext(saveContext)) {
             const pending = saveCoordinator.hasPending(saveContext.station, saveContext.date);
-            const outcome = saveOutcome({ committed: savedConfirmed, pending, requestId: saveRequestId || (caught == null ? void 0 : caught.requestId) || "", status: caught == null ? void 0 : caught.status, reasonCode: (_y = caught == null ? void 0 : caught.detail) == null ? void 0 : _y.code });
+            const outcome = saveOutcome({ committed: savedConfirmed, pending, requestId: saveRequestId || (caught == null ? void 0 : caught.requestId) || "", status: caught == null ? void 0 : caught.status, reasonCode: (_z = caught == null ? void 0 : caught.detail) == null ? void 0 : _z.code });
             errorStage.value = outcome.stage;
             const guidance = outcome.guidance;
             PetrolStationAPI.recordDiagnostic({ request_id: outcome.requestId, status: outcome.status, outcome: outcome.code });
@@ -52221,7 +52227,7 @@ ${codeFrame}` : message);
           reportSession.finish(saveContext);
           if (isCurrentSaveContext(saveContext)) {
             busy.value = false;
-            editHistory.state.last = ((_z = financialEditor.value) == null ? void 0 : _z.baseline) ? captureUndoFrame() : null;
+            editHistory.state.last = ((_A = financialEditor.value) == null ? void 0 : _A.baseline) ? captureUndoFrame() : null;
           }
         }
       }

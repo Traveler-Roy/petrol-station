@@ -474,85 +474,100 @@ class BusinessDayApplicationService:
         return self._dashboard_payload(upload)
 
     def report_preview(self, station_name: str, business_date: str, *, draft=None, report_edits=None) -> dict:
-        workbook = OrderRecordQueryService().load_business_day_workbook(
-            station_name, business_date
-        )
-        if workbook is None:
-            raise BusinessDayNotFoundError("该业务日没有可用订单数据。")
-        saved = ShiftQueryService().for_business_day(
-            business_date, station_name, SHIFT_OBJECT_KEY
-        )
-        shift_report = ShiftReportQueryService().for_business_day(
-            business_date, station_name
-        )
-        supplement_snapshot = ManualSupplementQueryService().snapshot(
-            station_name, business_date
-        )
-        supplements = supplement_snapshot['supplements']
-        order_summary = build_dashboard_summary(workbook)
-        requirements = build_supplement_requirements(
-            workbook,
-            order_summary,
-            shift_report,
-            supplements,
-            saved,
-            station_name=station_name,
-        )
-        shift_input = assemble_report_input(
-            business_date,
-            station_name,
-            "preview",
-            workbook,
-            saved,
-            shift_report,
-            supplements,
-            requirements,
-        )
-        if report_edits:
-            from .report_preview_edits import apply_preview_edits
-            shift_input = apply_preview_edits(shift_input, report_edits)
-        state = BusinessDayQueryService().state(station_name, business_date)
-        shift_input['saved_report_facts'] = shift_input['confirmed_financial'].get('data') or {}
-        order_counts = {row['name']: row['orders'] for row in order_summary.oil_breakdown}
-        shift_input['system_report_defaults'] = {
-            field: order_counts.get(oil, 0) for oil, field in
-            (('92#','traffic_92'),('95#','traffic_95'),('0#','traffic_0'))}
-        shift_input['system_report_defaults'].update({
-            field: (shift_input.get('confirmed_sales_history') or {}).get('cumulative_before_tons_by_oil', {}).get(oil)
-            for oil, field in (('92#','cumulative_before_92'),('95#','cumulative_before_95'),('0#','cumulative_before_0'))})
-        if draft is not None:
-            from .financial_snapshot_model import financial_snapshot_model
+        from .database import read_snapshot_scope
+        with read_snapshot_scope() as connection:
+            workbook = OrderRecordQueryService().load_business_day_workbook(
+                station_name, business_date
+            )
+            if workbook is None:
+                raise BusinessDayNotFoundError("该业务日没有可用订单数据。")
+            saved = ShiftQueryService().for_business_day(
+                business_date, station_name, SHIFT_OBJECT_KEY
+            )
+            shift_report = ShiftReportQueryService().for_business_day(
+                business_date, station_name
+            )
+            supplement_snapshot = ManualSupplementQueryService().snapshot(
+                station_name, business_date
+            )
+            supplements = supplement_snapshot['supplements']
+            order_summary = build_dashboard_summary(workbook)
+            requirements = build_supplement_requirements(
+                workbook,
+                order_summary,
+                shift_report,
+                supplements,
+                saved,
+                station_name=station_name,
+            )
+            shift_input = assemble_report_input(
+                business_date,
+                station_name,
+                "preview",
+                workbook,
+                saved,
+                shift_report,
+                supplements,
+                requirements,
+            )
+            if report_edits:
+                from .report_preview_edits import apply_preview_edits
+                shift_input = apply_preview_edits(shift_input, report_edits)
+            state = BusinessDayQueryService().state(station_name, business_date)
+            shift_input['saved_report_facts'] = shift_input['confirmed_financial'].get('data') or {}
+            order_counts = {row['name']: row['orders'] for row in order_summary.oil_breakdown}
+            shift_input['system_report_defaults'] = {
+                field: order_counts.get(oil, 0) for oil, field in
+                (('92#','traffic_92'),('95#','traffic_95'),('0#','traffic_0'))}
+            shift_input['system_report_defaults'].update({
+                field: (shift_input.get('confirmed_sales_history') or {}).get('cumulative_before_tons_by_oil', {}).get(oil)
+                for oil, field in (('92#','cumulative_before_92'),('95#','cumulative_before_95'),('0#','cumulative_before_0'))})
+            if draft is not None:
+                from .financial_snapshot_model import financial_snapshot_model
+                from .report_import_reference import preview_financial_view
+                shift_input['confirmed_financial'] = preview_financial_view(FinancialFactService().view(station_name, business_date, draft=draft, include_report_tokens=False))
+                shift_input['financial_snapshot'] = financial_snapshot_model(shift_input['confirmed_financial'])
+            result = {
+                "financial_view": FinancialFactService().view(station_name, business_date),
+                "business_date": business_date,
+                "station_name": station_name,
+                "data_status": "latest",
+                "supplement_revisions": supplement_snapshot['supplement_revisions'],
+                "report_readiness": FinancialFactService().readiness(station_name, business_date),
+                "business_day_status": state["status"],
+                "mutation_permissions": state["mutation_permissions"],
+                "shift_report_mode": state["shift_report_mode"],
+                "supplements": supplements,
+                "daily_return_review": DailyReturnService().view(station_name, business_date),
+                "supplement_requirements": requirements,
+                "shift_revision": int(saved['revision']) if saved else RevisionService().object_revision(station_name, business_date, SHIFT_OBJECT_KEY),
+                "tank_rows": shift_input.get("tank_rows") or [],
+                "payment": payment_preview_model(workbook, shift_input),
+                "financial_snapshot": shift_input['financial_snapshot'],
+                "sales": sales_preview_model(workbook, shift_input),
+                "handover": handover_preview_model(workbook, shift_input),
+            }
+            result['snapshot_revisions'] = {
+                'source': result['financial_view']['source_revision'],
+                'financial': result['financial_view']['revision'],
+                'shift': result['shift_revision'], 'supplements':result['supplement_revisions'],
+            }
+            from .financial_fact_repository import FinancialFactRepository
+            from .report_origin_document import recover_system_document
             from .report_import_reference import preview_financial_view
-            shift_input['confirmed_financial'] = preview_financial_view(FinancialFactService().view(station_name, business_date, draft=draft))
-            shift_input['financial_snapshot'] = financial_snapshot_model(shift_input['confirmed_financial'])
-        result = {
-            "business_date": business_date,
-            "station_name": station_name,
-            "data_status": "latest",
-            "supplement_revisions": supplement_snapshot['supplement_revisions'],
-            "report_readiness": FinancialFactService().readiness(station_name, business_date),
-            "business_day_status": state["status"],
-            "mutation_permissions": state["mutation_permissions"],
-            "shift_report_mode": state["shift_report_mode"],
-            "supplements": supplements,
-            "daily_return_review": DailyReturnService().view(station_name, business_date),
-            "supplement_requirements": requirements,
-            "shift_revision": int(saved['revision']) if saved else RevisionService().object_revision(station_name, business_date, SHIFT_OBJECT_KEY),
-            "tank_rows": shift_input.get("tank_rows") or [],
-            "payment": payment_preview_model(workbook, shift_input),
-            "financial_snapshot": shift_input['financial_snapshot'],
-            "sales": sales_preview_model(workbook, shift_input),
-            "handover": handover_preview_model(workbook, shift_input),
-        }
+            revisions = FinancialFactRepository(connection).financial_history(station_name, business_date)
+            system_facts = recover_system_document(shift_input['saved_report_facts'], revisions)
+            original_financial = preview_financial_view(FinancialFactService().view(
+                station_name, business_date, draft=system_facts or shift_input['saved_report_facts'], include_report_tokens=False))
         from .report_fact_cells import attach_fact_cells
         attach_fact_cells(result, shift_input['confirmed_financial'])
         from .reports import confirmed_report_documents
         from .printable_report_sheets import serialize
         result['printable_sheets'] = { {'sales_daily':'sales','payment_detail':'payment','shift_handover':'handover'}[key]: [serialize(sheet) for sheet in item[3]] for key,item in confirmed_report_documents(workbook, shift_input, main_only=True, models=result).items() }
         from .report_edit_origins import annotate_saved_edit_origins
-        annotate_saved_edit_origins(result['printable_sheets'], station_name, business_date, shift_input)
+        annotate_saved_edit_origins(result['printable_sheets'], station_name, business_date, shift_input, revisions=revisions)
         from .handover_review import annotate_handover_review
         annotate_handover_review(result['printable_sheets'].get('handover', []))
         from .report_consistency_review import annotate_report_consistency
-        annotate_report_consistency(result['printable_sheets'], station_name, business_date, shift_input, workbook)
+        annotate_report_consistency(result['printable_sheets'], station_name, business_date, shift_input, workbook, original_financial=original_financial)
         return result

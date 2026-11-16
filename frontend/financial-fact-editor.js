@@ -19,9 +19,9 @@ const reportDocument = (response, inline) => {
 
 export const FinancialFactEditor = {
   components: {FinancialMaintenance},
-  props: { reportInline: Boolean, activeReport: String, businessDate: String, stationName: String, staged: Boolean, stagedChannels: Array, stagedDraft: Object, stagedBusy: Boolean, managed: Boolean, externalBusy: Boolean },
+  props: { initialView: Object, reportInline: Boolean, activeReport: String, businessDate: String, stationName: String, staged: Boolean, stagedChannels: Array, stagedDraft: Object, stagedBusy: Boolean, managed: Boolean, externalBusy: Boolean },
   emits: ['saved', 'loaded', 'staged-change', 'draft-change', 'entry-applied'],
-  data: () => ({ entry: null, open: false, busy: false, savingAll: false, maintenance: null, error: '', notice: '', document: empty(), baseline: '', revision: 0, channels: [], permissions: null, settlement: null, reason: '', history: [], restoring: false, epoch: 0, unregister: null, permissionTimer: null }),
+  data: () => ({ entry: null, open: false, busy: false, savingAll: false, maintenance: null, error: '', notice: '', document: empty(), baseline: '', revision: 0, reportTokens: {}, channels: [], permissions: null, settlement: null, reason: '', history: [], restoring: false, epoch: 0, unregister: null, permissionTimer: null }),
   computed: {
     entryFields() { return reportEntryFields[this.entry?.group] || []; },
     entryTitle() { return {pumps:'泵码与回罐',price_tiers:'挂牌价档',settlements:'渠道收款',discount:'优惠凭证'}[this.entry?.group] || ''; },
@@ -110,10 +110,12 @@ export const FinancialFactEditor = {
       const epoch = ++this.epoch, scope = this.scope();
       this.busy = true; this.error = '';
       try {
-        const response = await api.request(`/api/business-days/${encodeURIComponent(this.businessDate)}/financial-facts`, { stationName: this.stationName });
+        const initial=this.initialView;
+        const response = initial && initial.station_name===this.stationName && initial.business_date===this.businessDate
+          ? copy(initial) : await api.request(`/api/business-days/${encodeURIComponent(this.businessDate)}/financial-facts`, { stationName: this.stationName });
         if (epoch !== this.epoch || scope !== this.scope()) return;
         this.document = reportDocument(response, this.reportInline); this.baseline = JSON.stringify(this.document);
-        this.revision = response.revision; this.channels = response.channels;
+        this.revision = response.revision; this.reportTokens=response.report_tokens||{}; this.channels = response.channels;
         this.permissions = response.mutation_permissions; this.settlement = response.settlement; this.reason = ''; this.history = [];
         this.$emit('loaded');
       } catch (error) { if (epoch === this.epoch) this.error = error.message; }
@@ -139,9 +141,9 @@ export const FinancialFactEditor = {
           this.error='请填写本次确认或修订原因。';return false;
         }
         if (maintenanceDirty && !await maintenance.save({notify:false,
-          financial:this.factDirty?{business_date:this.businessDate,data:this.document,expected_revision:this.revision,reason:this.reason?.trim()||'财务维护保存',...(this.reportInline?{report_scope:this.activeReport}:{})}:null,
+          financial:this.factDirty?{business_date:this.businessDate,data:this.document,expected_revision:this.revision,reason:this.reason?.trim()||'财务维护保存',...(this.reportInline?{report_scope:this.activeReport,expected_report_token:this.reportTokens[this.activeReport]}:{})}:null,
           onFinancialSaved:response=>{if(epoch===this.epoch && scope===this.scope()){
-            this.document=reportDocument(response,this.reportInline);this.baseline=JSON.stringify(this.document);this.revision=response.revision;this.reason='';
+            this.document=reportDocument(response,this.reportInline);this.baseline=JSON.stringify(this.document);this.revision=response.revision;this.reportTokens=response.report_tokens||{};this.reason='';
           }}
         })) {
           this.error = maintenance.error || '维护草稿尚未保存，无法生成报表。'; return false;
@@ -166,10 +168,10 @@ export const FinancialFactEditor = {
         const response = await api.request(`/api/business-days/${encodeURIComponent(this.businessDate)}/financial-facts`, {
           method: 'PUT', stationName: this.stationName, headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ data: this.document, expected_revision: this.revision, reason: this.reason,
-            ...(this.reportInline?{report_scope:this.activeReport}:{}) }),
+            ...(this.reportInline?{report_scope:this.activeReport,expected_report_token:this.reportTokens[this.activeReport]}:{}) }),
         });
         if (scope !== this.scope() || epoch !== this.epoch) return false;
-        this.document = reportDocument(response, this.reportInline); this.baseline = JSON.stringify(this.document); this.revision = response.revision;
+        this.document = reportDocument(response, this.reportInline); this.baseline = JSON.stringify(this.document); this.revision = response.revision; this.reportTokens=response.report_tokens||{};
         this.permissions = response.mutation_permissions; this.settlement = response.settlement; this.reason = '';
         this.history = []; this.notice = this.document.confirmed ? '已保存核对资料及修订记录。' : '草稿已保存；可继续补齐，生成时再核对必要资料。'; if (options.notify !== false) this.$emit('saved'); return true;
       } catch (error) { if (scope === this.scope() && epoch === this.epoch) this.error = error.message; return false; }

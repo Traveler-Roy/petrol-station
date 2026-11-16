@@ -51,7 +51,7 @@ class FinancialFactService:
             repo = FinancialFactRepository(connection)
             return report_order_sources(repo.fuel_orders(repo.day(station, business_date_text(day))))
 
-    def view(self, station, day, *, draft=None):
+    def view(self, station, day, *, draft=None, include_report_tokens=True):
         day = business_date_text(day)
         with self.connection_factory() as connection:
             begin_read(connection)
@@ -59,6 +59,8 @@ class FinancialFactService:
             day_id = repo.day(station, day)
             facts = repo.facts(day_id)
             stored_facts = facts
+            from .report_revision_token import report_tokens
+            tokens = report_tokens(repo, station, day, stored_facts) if include_report_tokens else {}
             if draft is not None:
                 facts = {**facts, 'data': canonical_facts({**draft, 'source': draft.get('source') or '未保存报表草稿'})}
                 # Price-tier returns are owned by the daily return step. Match
@@ -140,7 +142,7 @@ class FinancialFactService:
             {**r, 'manually_confirmed':r['status']=='confirmed'} for r in refunds if r.get('original_order_type') in ('recharge', None)]
         return {'station_name':station, 'business_date':day, **facts, 'channels':channels, 'refunds':refunds, 'report_refund_rows':refund_rows,
                 'reference_data':reference_data if include_reference else None, 'order_report_reference':order_report_reference,
-                'pending_refunds':pending_refunds,
+                'pending_refunds':pending_refunds, 'report_tokens':tokens,
                 'sales_reference_rows':sales_reference_rows,
                 'report_confirmation':report_confirmation,
                 'source_binding_status':'changed' if source_changed else 'bound' if facts['data'] and facts['data'].get('source_bindings') is not None else 'unbound',
@@ -148,7 +150,7 @@ class FinancialFactService:
                 'source_revision':source_revision}
 
     def readiness(self, station, day):
-        view = self.view(station, day)
+        view = self.view(station, day, include_report_tokens=False)
         result = view['settlement']
         enabled = GENERATED_FINANCIAL_RULE_VERSION == TARGET_FINANCIAL_RULE_VERSION
         missing = list(result['missing_items'])
@@ -169,7 +171,7 @@ class FinancialFactService:
                 'reference_label':('确认财务参考预览；不替代正式文件' if enabled else '确认财务参考预览；正式规则待验收启用'),
                 'sources':{'facts':view['revision'], 'refunds':{r['event_key']:r['revision'] for r in view['refunds']}}}
 
-    def save(self, station, day, data, expected_revision, reason, *, system_update=False, report_scope=None):
+    def save(self, station, day, data, expected_revision, reason, *, system_update=False, report_scope=None, expected_report_token=None):
         day = business_date_text(day)
         incoming = deepcopy(data)
         reason = self._reason(reason)
@@ -179,7 +181,17 @@ class FinancialFactService:
             repo = FinancialFactRepository(connection)
             day_id = repo.day(station, day)
             before = repo.facts(day_id)
-            self._revision(before, expected_revision)
+            if expected_report_token is None:
+                self._revision(before, expected_revision)
+            else:
+                from .report_revision_token import report_tokens
+                if report_scope not in ('sales','payment','handover') or not isinstance(expected_report_token,str) or len(expected_report_token)!=64:
+                    raise FinancialValidationError('报表修订标识无效，请重新读取。')
+                if type(expected_revision) is not int or expected_revision < 0 or expected_revision > before['revision']:
+                    self._revision(before, expected_revision)
+                if expected_report_token != report_tokens(repo,station,day,before)[report_scope]:
+                    raise RevisionConflictError('本报表或共同依据已变化，请核对最新资料；保留你的未保存内容。',
+                        current_revision=before['revision'], current_value=before)
             from .report_fact_scope import merge_report_facts, sales_rows
             from .daily_returns import supplement
             legacy_sales = (supplement(repo, day_id, 'price_detail') or {}).get('rows')

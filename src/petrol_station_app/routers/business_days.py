@@ -54,6 +54,7 @@ class FinancialFactRequest(BaseModel):
     expected_revision: conint(strict=True, ge=0)
     reason: str
     report_scope: Optional[str] = None
+    expected_report_token: Optional[str] = None
 
 
 class DailyPriceTrialRequest(BaseModel):
@@ -414,7 +415,7 @@ def get_report_order_sources(business_date: str) -> dict:
 @atomic_save_endpoint
 def put_financial_facts(business_date: str, request: FinancialFactRequest) -> dict:
     return _financial_write(lambda: _financial.save(active_station(require_explicit=True), business_date,
-        request.data, request.expected_revision, request.reason, report_scope=request.report_scope))
+        request.data, request.expected_revision, request.reason, report_scope=request.report_scope,expected_report_token=request.expected_report_token))
 
 
 @router.get('/api/settlement-channels')
@@ -464,6 +465,7 @@ class MaintenanceItem(BaseModel):
 
 class MaintenanceFinancial(BaseModel):
     report_scope: str | None = None
+    expected_report_token: str | None = None
     business_date: str
     data: dict
     expected_revision: conint(strict=True, ge=0)
@@ -491,6 +493,6 @@ def save_financial_maintenance(request: MaintenanceSaveRequest) -> dict:
             result['refund']=RefundImportService().resolve(station,item['id'],item['data'],item['expected_revision'],item['reason'])
         if request.financial:
             item=request.financial.model_dump()
-            result['financial']=_financial.save(station,item['business_date'],item['data'],item['expected_revision'],item['reason'],report_scope=item['report_scope'])
+            result['financial']=_financial.save(station,item['business_date'],item['data'],item['expected_revision'],item['reason'],report_scope=item['report_scope'],expected_report_token=item['expected_report_token'])
         return result
     return _financial_write(write)
