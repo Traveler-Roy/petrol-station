@@ -2228,5 +2228,12 @@
     "verified_remote_main": "84fc7859469db8175598c15d8e3074451151f3ff",
     "verified_remote_tag": "46f89c4914ddf4ecfe035b4cf95c82f158ef6b1e",
     "checked_at": "2026-11-16T07:03:00.445439+00:00"
+  },
+  "architecture_phase5_320beta17_source": {
+    "source_commit": "5a15c6e73404b4cccc679f17a3a33e0484aec54c",
+    "cloud_code_commit": "2620afca13a33edba0d995a30dca8bcce7f54869",
+    "tag": "v3.2.0-beta.17",
+    "customer_data_uploaded": false,
+    "installer_uploaded": false
   }
 }

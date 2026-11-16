@@ -1,0 +1,145 @@
+{
+  "version": "3.2.0-beta.17",
+  "status": "source stage; not packaged",
+  "previous_source": "3.2.0-beta.16",
+  "previous_package": "3.2.0-beta.12",
+  "source_commit": "5a15c6e73404b4cccc679f17a3a33e0484aec54c",
+  "tag": "v3.2.0-beta.17",
+  "source_workspace": "/home/roy/petrol-station-clean",
+  "changed_files": [
+    "docs/releases/architecture-phase4-320beta16-source-20261116.json",
+    "docs/releases/version-history.json",
+    "docs/交付验收操作规程.md",
+    "docs/发布与验收索引.md",
+    "installer/PetrolStationApp.iss",
+    "src/petrol_station_app/atomic_save_endpoint.py",
+    "src/petrol_station_app/daily_price_service.py",
+    "src/petrol_station_app/daily_return_service.py",
+    "src/petrol_station_app/daily_returns.py",
+    "src/petrol_station_app/database.py",
+    "src/petrol_station_app/database_constraints.py",
+    "src/petrol_station_app/migrations.py",
+    "src/petrol_station_app/report_import_reference.py",
+    "src/petrol_station_app/report_save_service.py",
+    "src/petrol_station_app/report_source_repository.py",
+    "src/petrol_station_app/revision_service.py",
+    "src/petrol_station_app/save_receipt_repository.py",
+    "src/petrol_station_app/source_deletion_cleanup.py",
+    "src/petrol_station_app/source_deletion_repository.py",
+    "src/petrol_station_app/source_payment_channels.py",
+    "src/petrol_station_app/static/index.html",
+    "src/petrol_station_app/static/styles.css",
+    "src/petrol_station_app/station_settings_service.py",
+    "src/petrol_station_app/tank_opening_reference.py",
+    "src/petrol_station_app/version.json",
+    "tests/test_architecture_boundaries.py",
+    "tests/test_database_constraints.py",
+    "tests/test_report_isolation_browser.py",
+    "tests/test_retired_workbench_history.py",
+    "tools/audit_database_constraints.py"
+  ],
+  "deleted_files": [
+    "src/petrol_station_app/sales_workbench.py",
+    "src/petrol_station_app/sales_workbench_service.py",
+    "frontend/sales-workbench.js",
+    "frontend/sales-workbench-route.js",
+    "frontend/pages/sales-workbench.js",
+    "tests/test_sales_workbench.py",
+    "tests/test_sales_workbench_browser.py",
+    "tests/test_sales_workbench_page_browser.py"
+  ],
+  "bundle": "/home/roy/petrol-station-clean/runtime/architecture-phase5-320beta17-20261116/architecture-phase5-320beta17.bundle",
+  "bundle_sha256": "ee0e1290bfc4f68760954a5b9ddbd0af32c3db2b116f29809aff7b0e1541b102",
+  "restore_verified": true,
+  "real_installation_modified": false,
+  "rollback_exercised": false,
+  "database_schema_version": 18,
+  "financial_rule_version": "pump-settlement-v4-linked-pumps",
+  "schema_migration_added": false,
+  "compatibility": "Schema18 unchanged. Business FK compatibility retained explicitly; standalone configuration enforces FKs; nested configuration rejects newly introduced FK violations. Historical workbench documents/origins/audits retained; only unreachable implementation removed. Program/database downgrade not exercised.",
+  "usable_baseline": "待定",
+  "checks": {
+    "architecture_passed": 50,
+    "python_browser_distinct_cases_with_passing_final_observation": 179,
+    "node_passed": 10,
+    "full_suite_run": false,
+    "preview_sheet_hashes_match_beta16": true,
+    "runs": [
+      {
+        "core_passed": 132,
+        "failed": 1,
+        "failure": "New legacy-history fixture incorrectly created a new fabricated origin; revised to seed a saved historical record."
+      },
+      {
+        "integration_passed": 42,
+        "failed": 2,
+        "failures": [
+          "Retired PUT returned 405 rather than 404; test now accepts both rejection responses.",
+          "Undo context-switch case received HTTP409 at its first save; response body was not retained then."
+        ]
+      },
+      {
+        "failed_cases_recheck_passed": 2
+      },
+      {
+        "entire_undo_group_recheck_passed": 7
+      },
+      {
+        "constraint_recheck_passed": 9,
+        "new_cases": 3
+      }
+    ],
+    "open_observation": {
+      "case": "test_failed_save_retains_history_and_context_changes_clear_it",
+      "initial_http_status": 409,
+      "isolated_recheck": "passed",
+      "whole_group_recheck": "7 passed",
+      "root_cause": "unconfirmed; insufficient original response evidence",
+      "followup": "test helper now includes failed save response text; retain for next full integration run"
+    },
+    "evidence": {
+      "core-tests.log": {
+        "path": "runtime/architecture-phase5-320beta17-20261116/core-tests.log",
+        "sha256": "b16e472e118d4f28c6a34cf567072de1b696cce57dd5696e965c59fed55b8664"
+      },
+      "integration-tests.log": {
+        "path": "runtime/architecture-phase5-320beta17-20261116/integration-tests.log",
+        "sha256": "290e6542946540b06e8a71901a923a98b64c95bb3b8748b9a8375fa2983c0390"
+      },
+      "failure-recheck.log": {
+        "path": "runtime/architecture-phase5-320beta17-20261116/failure-recheck.log",
+        "sha256": "227e02b24e4a5c7b184ff553bd7215f0ff18d08cd96b5f5574d17319935a27fc"
+      },
+      "undo-group-recheck.json": {
+        "path": "runtime/architecture-phase5-320beta17-20261116/undo-group-recheck.json",
+        "sha256": "cf861db74830b8f3c3d0cfe9e969b94300a32f71e564db92f33060eb52fe08d8"
+      },
+      "constraint-audit-recheck.json": {
+        "path": "runtime/architecture-phase5-320beta17-20261116/constraint-audit-recheck.json",
+        "sha256": "6f3d6f0ac16cba6e7aede60ea65733e4f8754f0587ee676c5ea70a8bb729a22a"
+      },
+      "node-modules.log": {
+        "path": "runtime/architecture-phase5-320beta17-20261116/node-modules.log",
+        "sha256": "09e76191804a3684d0b0c7491f89895f497906f81dc44eb479c22861f0903870"
+      },
+      "node-architecture.log": {
+        "path": "runtime/architecture-phase5-320beta17-20261116/node-architecture.log",
+        "sha256": "66a6394ce168c053c253be60f1e9660083e9f18756b1ad97d0af895897c695ca"
+      },
+      "preview-equivalence.json": {
+        "path": "runtime/architecture-phase5-320beta17-20261116/preview-equivalence.json",
+        "sha256": "ec3e37e81e74c3edc9d27b967225cdaf695c55e3fa79a490b64d1aa980b6d321"
+      }
+    }
+  },
+  "pending": [
+    "Existing legacy failures recorded in phase3 remain unresolved unless explicitly superseded by this verification",
+    "Global FK enforcement requires a separate data/retention migration; not enabled",
+    "Customer 360/Win11 packaged validation",
+    "Release tooling and upgrade-copy matrix (phase6)",
+    "Old-version compatibility and rollback exercise",
+    "One intermittent HTTP409 in undo browser suite; isolated and group rechecks pass, original cause unconfirmed; enhanced failure response evidence retained."
+  ],
+  "cloud_code_commit": "2620afca13a33edba0d995a30dca8bcce7f54869",
+  "cloud_push_verified": false
+}
