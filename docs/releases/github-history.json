@@ -2198,5 +2198,12 @@
     "tag": "v3.2.0-beta.13",
     "customer_data_uploaded": false,
     "installer_uploaded": false
+  },
+  "architecture_phase2_320beta14_source": {
+    "source_commit": "86ebc2e59db5c98a7271c74050884ab5dceff794",
+    "cloud_code_commit": "07dc3a76196869a6512fe4efeda578e4d4c50c0e",
+    "tag": "v3.2.0-beta.14",
+    "customer_data_uploaded": false,
+    "installer_uploaded": false
   }
 }

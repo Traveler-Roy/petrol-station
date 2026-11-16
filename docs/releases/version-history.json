@@ -6499,5 +6499,46 @@
     "cloud_push_verified": true,
     "verified_cloud_main": "89196b4ce2412f8fb02f2c11ca9899ab3fdd8c03",
     "verified_cloud_tag": "81d84b852212764dbb331b415d6e96f2ae05c495"
+  },
+  "architecture_phase2_320beta14_source": {
+    "version": "3.2.0-beta.14",
+    "status": "source stage; not packaged",
+    "source_commit": "86ebc2e59db5c98a7271c74050884ab5dceff794",
+    "tag": "v3.2.0-beta.14",
+    "source_workspace": "/home/roy/petrol-station-clean",
+    "changed_files": [
+      "frontend/report-preview.js",
+      "frontend/report-session.js",
+      "frontend/report-save-coordinator.js",
+      "frontend/report-edit-history.js",
+      "frontend/tank-closing-actions.js",
+      "src/petrol_station_app/static/app.js",
+      "src/petrol_station_app/static/index.html",
+      "src/petrol_station_app/version.json",
+      "installer/PetrolStationApp.iss",
+      "tests/test_report_editor_modules.mjs",
+      "tests/test_report_atomic_save_browser.py",
+      "docs/verification/2026-11-16-architecture-phase2.md"
+    ],
+    "bundle": "/home/roy/petrol-station-clean/runtime/architecture-phase2-320beta14-20261116/architecture-phase2-320beta14.bundle",
+    "bundle_sha256": "607f7cb1cbca272962b9bbf5536e45132da353795658f2d6fef4c2baf3b07fde",
+    "restore_verified": true,
+    "previous_package": "3.2.0-beta.12",
+    "real_installation_modified": false,
+    "rollback_exercised": false,
+    "database_schema_version": 18,
+    "financial_rule_version": "pump-settlement-v4-linked-pumps",
+    "schema_migration_added": false,
+    "compatibility": "Schema18 unchanged. Legacy rows retained in place; request receipts unchanged. Previous source beta.13, previous package beta.12. Downgrade not exercised.",
+    "usable_baseline": "待定",
+    "verification": "docs/verification/2026-11-16-architecture-phase2.md",
+    "pending": [
+      "Existing direct SQL architecture violations (phase5)",
+      "Win11 package/runtime checks",
+      "Customer acceptance",
+      "Old-version compatibility/rollback exercise"
+    ],
+    "cloud_code_commit": "07dc3a76196869a6512fe4efeda578e4d4c50c0e",
+    "cloud_push_verified": false
   }
 }
