@@ -6592,6 +6592,8 @@
       "Old-version compatibility/rollback exercise"
     ],
     "cloud_code_commit": "5a15edf14126f58063c3ebc799751a3070e92c1a",
-    "cloud_push_verified": false
+    "cloud_push_verified": true,
+    "cloud_verified_main_commit": "d909fa6264c2042f5f66bf8e47f0aaf855104b1b",
+    "cloud_verified_tag_commit": "5a15edf14126f58063c3ebc799751a3070e92c1a"
   }
 }

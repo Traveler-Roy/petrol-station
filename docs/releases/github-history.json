@@ -2211,6 +2211,9 @@
     "cloud_code_commit": "5a15edf14126f58063c3ebc799751a3070e92c1a",
     "tag": "v3.2.0-beta.15",
     "customer_data_uploaded": false,
-    "installer_uploaded": false
+    "installer_uploaded": false,
+    "push_verified": true,
+    "verified_main_commit": "d909fa6264c2042f5f66bf8e47f0aaf855104b1b",
+    "verified_tag_commit": "5a15edf14126f58063c3ebc799751a3070e92c1a"
   }
 }
