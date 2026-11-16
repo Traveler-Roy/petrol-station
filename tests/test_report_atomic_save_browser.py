@@ -47,7 +47,9 @@ def test_refresh_failure_is_reported_as_saved_and_draft_history_survives(workben
     edit(page,'快报明细','C3','20')
     page.route('**/report-preview',lambda route:route.fulfill(status=500,json={'detail':'模拟预览读取失败'}))
     save(page)
-    assert '修改已保存，但重新读取失败' in page.locator('body').inner_text()
+    assert page.evaluate('window.workbench.errorStage')=='reload'
+    assert '服务器已确认保存成功' in page.evaluate('window.workbench.error')
+    assert page.get_by_role('button',name='重试刷新',exact=True).is_enabled()
     assert FinancialFactService().view(site,'2026-09-30')['data']['sales_price_rows'][0]['net_liters']=='20'
     assert page.locator('.preview-top-actions').get_by_role('button',name='撤销上一步修改',exact=True).is_enabled()
 

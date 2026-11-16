@@ -19376,34 +19376,6 @@ ${codeFrame}` : message);
     }
   });
 
-  // frontend/report-number.js
-  function decimalSum(values) {
-    const numbers = values.filter((value) => value != null && String(value).trim() !== "").map((value) => String(value).trim());
-    if (!numbers.length || numbers.some((value) => !/^\d+(?:\.\d+)?$/.test(value))) return null;
-    const parts = numbers.map((value) => value.split(".")), places = Math.max(...parts.map(([, fraction2 = ""]) => fraction2.length));
-    const sum3 = parts.reduce((result2, [whole, fraction2 = ""]) => result2 + BigInt(whole + fraction2.padEnd(places, "0")), BigInt(0));
-    const digits = sum3.toString().padStart(places + 1, "0"), fraction = places ? digits.slice(-places).replace(/0+$/, "") : "";
-    return (places ? digits.slice(0, -places) : digits) + (fraction ? "." + fraction : "");
-  }
-  function decimalDifference(current, original) {
-    const parse = (value) => {
-      const match = String(value != null ? value : "").match(/^(-?)(\d+)(?:\.(\d+))?$/);
-      return match ? { negative: match[1], whole: match[2], fraction: match[3] || "" } : null;
-    };
-    const a = parse(current), b = parse(original);
-    if (!a || !b) return null;
-    const places = Math.max(a.fraction.length, b.fraction.length);
-    const integer = (n) => BigInt((n.negative || "") + n.whole + n.fraction.padEnd(places, "0"));
-    const difference = integer(a) - integer(b), zero = BigInt(0), sign = difference < zero ? "-" : difference > zero ? "+" : "";
-    const digits = (difference < zero ? -difference : difference).toString().padStart(places + 1, "0");
-    const fraction = places ? digits.slice(-places).replace(/0+$/, "") : "";
-    return sign + (places ? digits.slice(0, -places) : digits) + (fraction ? "." + fraction : "");
-  }
-  var init_report_number = __esm({
-    "frontend/report-number.js"() {
-    }
-  });
-
   // frontend/report-fact-scope.js
   function salesReferenceRows(document2) {
     var _a;
@@ -19433,6 +19405,34 @@ ${codeFrame}` : message);
         payment: ["settlements", "payment_note", "payment_fuel_note", "payment_recharge_note", "payment_non_oil_note", "payment_recharge_receivable", "payment_non_oil_receivable", "recharge_bonus_total", "payment_recharge_refund", "return_oil_amount", "discount_amount", "discount_source", "discount_evidence", "_refunds"],
         handover: ["pumps", "price_tiers", "handover_workbench_origin"]
       };
+    }
+  });
+
+  // frontend/report-number.js
+  function decimalSum(values) {
+    const numbers = values.filter((value) => value != null && String(value).trim() !== "").map((value) => String(value).trim());
+    if (!numbers.length || numbers.some((value) => !/^\d+(?:\.\d+)?$/.test(value))) return null;
+    const parts = numbers.map((value) => value.split(".")), places = Math.max(...parts.map(([, fraction2 = ""]) => fraction2.length));
+    const sum3 = parts.reduce((result2, [whole, fraction2 = ""]) => result2 + BigInt(whole + fraction2.padEnd(places, "0")), BigInt(0));
+    const digits = sum3.toString().padStart(places + 1, "0"), fraction = places ? digits.slice(-places).replace(/0+$/, "") : "";
+    return (places ? digits.slice(0, -places) : digits) + (fraction ? "." + fraction : "");
+  }
+  function decimalDifference(current, original) {
+    const parse = (value) => {
+      const match = String(value != null ? value : "").match(/^(-?)(\d+)(?:\.(\d+))?$/);
+      return match ? { negative: match[1], whole: match[2], fraction: match[3] || "" } : null;
+    };
+    const a = parse(current), b = parse(original);
+    if (!a || !b) return null;
+    const places = Math.max(a.fraction.length, b.fraction.length);
+    const integer = (n) => BigInt((n.negative || "") + n.whole + n.fraction.padEnd(places, "0"));
+    const difference = integer(a) - integer(b), zero = BigInt(0), sign = difference < zero ? "-" : difference > zero ? "+" : "";
+    const digits = (difference < zero ? -difference : difference).toString().padStart(places + 1, "0");
+    const fraction = places ? digits.slice(-places).replace(/0+$/, "") : "";
+    return sign + (places ? digits.slice(0, -places) : digits) + (fraction ? "." + fraction : "");
+  }
+  var init_report_number = __esm({
+    "frontend/report-number.js"() {
     }
   });
 
@@ -26688,6 +26688,280 @@ ${codeFrame}` : message);
 
   // frontend/preview-boundary.js
   init_vue_esm_bundler();
+
+  // frontend/report-session.js
+  function createReportSession(getIdentity) {
+    let generation = 0, inFlight = null;
+    function capture() {
+      return __spreadValues({ generation }, getIdentity());
+    }
+    function isCurrent2(context) {
+      const current = getIdentity();
+      return context.generation === generation && context.date === current.date && context.station === current.station;
+    }
+    return {
+      capture,
+      isCurrent: isCurrent2,
+      get inFlight() {
+        return inFlight;
+      },
+      start(context) {
+        inFlight = context;
+      },
+      startIfIdle(context) {
+        inFlight || (inFlight = context);
+      },
+      finish(context) {
+        if (inFlight === context) inFlight = null;
+      },
+      invalidate() {
+        generation += 1;
+      },
+      reset() {
+        generation += 1;
+        inFlight = null;
+      }
+    };
+  }
+
+  // frontend/report-save-coordinator.js
+  init_vue_esm_bundler();
+  init_api();
+  function createReportSaveCoordinator(api = PetrolStationAPI) {
+    const pending = /* @__PURE__ */ new Map(), sequence3 = ref(0);
+    const key = (station, day) => JSON.stringify([station, day]);
+    const rejected = (error) => error.status >= 400 && error.status < 500;
+    function forget(identity, command) {
+      if (pending.get(identity) === command) {
+        pending.delete(identity);
+        sequence3.value++;
+      }
+    }
+    function hasPending(station, day) {
+      sequence3.value;
+      return pending.has(key(station, day));
+    }
+    function send(station, day, command) {
+      return api.request(`/api/business-days/${encodeURIComponent(day)}/report-save`, {
+        method: "POST",
+        stationName: station,
+        headers: { "Content-Type": "application/json", "X-Diagnostic-ID": command.body.request_id },
+        body: JSON.stringify(command.body),
+        timeout: 12e4
+      });
+    }
+    async function save({ station, date: date2 }, reportScope, operations, onRequest = () => {
+    }) {
+      const identity = key(station, date2), content = JSON.stringify({ report_scope: reportScope, operations });
+      let command = pending.get(identity);
+      if (command && command.content !== content)
+        throw new Error("\u4E0A\u6B21\u4FDD\u5B58\u7ED3\u679C\u5C1A\u672A\u786E\u8BA4\uFF0C\u8BF7\u5148\u6062\u590D\u5230\u4E0A\u6B21\u63D0\u4EA4\u5185\u5BB9\u5E76\u91CD\u8BD5\uFF0C\u6216\u91CD\u65B0\u8BFB\u53D6\u6838\u5BF9\u5DF2\u4FDD\u5B58\u6570\u636E\uFF1B\u5F53\u524D\u8349\u7A3F\u4ECD\u4FDD\u7559\u3002");
+      if (!command) {
+        command = { content, body: __spreadProps(__spreadValues({}, JSON.parse(content)), { request_id: api.newSaveRequestId() }) };
+        pending.set(identity, command);
+        sequence3.value++;
+      }
+      onRequest(command.body.request_id);
+      try {
+        let result2;
+        try {
+          result2 = await send(station, date2, command);
+        } catch (error) {
+          if (rejected(error)) throw error;
+          result2 = await send(station, date2, command);
+        }
+        if (!result2.saved) throw new Error("\u4FDD\u5B58\u7ED3\u679C\u5C1A\u672A\u786E\u8BA4\uFF0C\u8BF7\u91CD\u8BD5\u3002");
+        forget(identity, command);
+        return result2;
+      } catch (error) {
+        if (rejected(error)) forget(identity, command);
+        throw error;
+      }
+    }
+    async function resolve2(station, day) {
+      const identity = key(station, day), command = pending.get(identity);
+      if (!command) return;
+      try {
+        const result2 = await send(station, day, command);
+        if (!result2.saved) throw new Error("\u4E0A\u6B21\u4FDD\u5B58\u7ED3\u679C\u4ECD\u5F85\u786E\u8BA4\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5\uFF1B\u8349\u7A3F\u4FDD\u7559\u3002");
+        forget(identity, command);
+      } catch (error) {
+        if (rejected(error)) forget(identity, command);
+        else throw error;
+      }
+    }
+    return { hasPending, save, resolve: resolve2 };
+  }
+
+  // frontend/report-edit-history.js
+  init_vue_esm_bundler();
+  init_report_fact_scope();
+  function historyContent(frame) {
+    const facts = Object.fromEntries((reportFields[frame.report] || []).map((key) => {
+      var _a;
+      return [key, (_a = frame.facts) == null ? void 0 : _a[key]];
+    }));
+    const formKeys = { sales: ["price", "priceReason", "pricePerson"], payment: ["cash"], handover: ["returnOil", "person", "classifiedImbalanceNote", "classifiedNote", "classifiedRevisionReason"] }[frame.report] || [];
+    return JSON.stringify(__spreadProps(__spreadValues(__spreadValues({
+      facts,
+      changes: frame.changes,
+      forms: Object.fromEntries(formKeys.map((key) => [key, frame.forms[key]]))
+    }, frame.report === "payment" ? { nonOil: frame.nonOil } : {}), frame.report === "handover" ? { signatures: frame.signatures } : {}), {
+      reason: frame.factReason
+    }));
+  }
+  function createReportEditHistory({ getReport, capture, canCapture }) {
+    const undo = ref([]), redo = ref([]), reports = /* @__PURE__ */ new Map();
+    const state4 = { last: null, restoring: false, loading: false };
+    function seed() {
+      state4.last = canCapture() ? capture() : null;
+    }
+    function remember() {
+      reports.set(getReport(), { undo: undo.value, redo: redo.value });
+    }
+    function resume() {
+      const history2 = reports.get(getReport());
+      undo.value = (history2 == null ? void 0 : history2.undo) || [];
+      redo.value = (history2 == null ? void 0 : history2.redo) || [];
+      seed();
+    }
+    function clear() {
+      reports.clear();
+      undo.value = [];
+      redo.value = [];
+      state4.last = null;
+    }
+    function discardCurrent() {
+      undo.value = [];
+      redo.value = [];
+      reports.delete(getReport());
+      state4.last = null;
+    }
+    function record() {
+      var _a;
+      if (state4.restoring || state4.loading || !canCapture()) return;
+      const current = capture();
+      if (((_a = state4.last) == null ? void 0 : _a.facts) && state4.last.report === getReport() && historyContent(state4.last) !== historyContent(current)) {
+        undo.value.push(state4.last);
+        if (undo.value.length > 50) undo.value.shift();
+        redo.value = [];
+      }
+      state4.last = current;
+    }
+    async function undoOne(restore) {
+      redo.value.push(capture());
+      await restore(undo.value.pop());
+    }
+    async function redoOne(restore) {
+      undo.value.push(capture());
+      await restore(redo.value.pop());
+    }
+    function resetToCheckpoint(previous) {
+      undo.value = [];
+      redo.value = [previous];
+      seed();
+      state4.restoring = false;
+    }
+    return { undo, redo, state: state4, seed, remember, resume, clear, discardCurrent, record, undoOne, redoOne, resetToCheckpoint };
+  }
+
+  // frontend/tank-closing-actions.js
+  init_vue_esm_bundler();
+  init_api();
+  function createTankClosingActions({ tankRows, selectedDate, stationName, reportSheet, busy, readOnly, hasUnsaved, shiftRevision, error, errorStage, successNotice, commitActiveEditor, clearOperationError, applySheetLegacy, reportSession, api = PetrolStationAPI, confirm = (message) => window.confirm(message) }) {
+    const captureSaveContext = reportSession.capture, isCurrentSaveContext = reportSession.isCurrent;
+    const tankReadNotice = ref("");
+    const tankConfirmNotice = ref("");
+    const tankConfirmProblem = ref(false);
+    const tankValidationShown = ref(false);
+    const tankClosingMissing = computed2(() => tankRows.value.flatMap((row, index) => [["closing_total_height", "\u4EA4\u73ED\u6CB9\u6C34\u603B\u9AD8"], ["closing_liters", "\u4EA4\u73ED\u51C0\u6CB9\u5347\u6570"]].filter(([field]) => row[field] == null || String(row[field]).trim() === "").map(([field, label]) => ({ key: `tank.${index}.${field}`, label: `${row.tank_no}\u53F7\u7F50\xB7${row.oil}\uFF1A${label}` }))));
+    function resetTankNotices() {
+      tankReadNotice.value = "";
+      tankConfirmNotice.value = "";
+      tankConfirmProblem.value = false;
+      tankValidationShown.value = false;
+    }
+    watch2(() => [selectedDate.value, stationName.value], resetTankNotices);
+    watch2(() => JSON.stringify(tankRows.value.map((row) => [row.closing_total_height, row.closing_liters])), () => {
+      tankConfirmNotice.value = "";
+      tankConfirmProblem.value = false;
+    });
+    async function locateTankClosing(key) {
+      var _a;
+      await ((_a = reportSheet.value) == null ? void 0 : _a.focusTarget((target) => target.group === "legacy" && target.field === key));
+    }
+    async function confirmTankClosing() {
+      if (busy.value || readOnly.value || !await commitActiveEditor()) return;
+      if (["confirm", "confirm-blocked", "confirm-pending"].includes(errorStage.value)) clearOperationError();
+      tankConfirmNotice.value = "";
+      tankConfirmProblem.value = false;
+      tankValidationShown.value = true;
+      if (tankClosingMissing.value.length || hasUnsaved.value) return;
+      if (!confirm("\u786E\u8BA4\u4E94\u4E2A\u6CB9\u7F50\u7684\u4EA4\u73ED\u6CB9\u6C34\u603B\u9AD8\u548C\u51C0\u6CB9\u5347\u6570\u65E0\u8BEF\uFF1F\u786E\u8BA4\u540E\u53EF\u4F5C\u4E3A\u6B21\u65E5\u63A5\u73ED\u4F9D\u636E\u3002")) return;
+      const context = captureSaveContext();
+      busy.value = true;
+      reportSession.start(context);
+      try {
+        const result2 = await api.request(`/api/shifts/${encodeURIComponent(context.date)}/confirm-tank-closing`, {
+          method: "POST",
+          stationName: context.station,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ payload: {}, expected_revision: shiftRevision.value })
+        });
+        if (isCurrentSaveContext(context)) {
+          shiftRevision.value = result2.revision;
+          clearOperationError();
+          tankValidationShown.value = false;
+          tankConfirmNotice.value = successNotice.value = "\u672C\u65E5\u4EA4\u73ED\u8BFB\u6570\u5DF2\u786E\u8BA4\uFF0C\u53EF\u7528\u4E8E\u6B21\u65E5\u63A5\u73ED\u3002\u4FEE\u6539\u4EA4\u73ED\u8BFB\u6570\u5E76\u4FDD\u5B58\u540E\uFF0C\u9700\u8981\u91CD\u65B0\u786E\u8BA4\u3002";
+        }
+      } catch (caught) {
+        if (isCurrentSaveContext(context)) {
+          tankValidationShown.value = false;
+          tankConfirmProblem.value = true;
+          const rejected = caught.status >= 400 && caught.status < 500;
+          errorStage.value = rejected ? "confirm-blocked" : "confirm-pending";
+          error.value = tankConfirmNotice.value = (rejected ? "\u5C1A\u4E0D\u80FD\u786E\u8BA4\u672C\u65E5\u4EA4\u73ED\uFF1A" : "\u4EA4\u73ED\u786E\u8BA4\u7ED3\u679C\u5F85\u6838\u5BF9\uFF0C\u8BF7\u91CD\u8BD5\u786E\u8BA4\uFF1B\u5DF2\u4FDD\u5B58\u7684\u6570\u636E\u4E0D\u53D7\u5F71\u54CD\u3002\u539F\u56E0\uFF1A") + ((caught == null ? void 0 : caught.message) || "\u8BF7\u6C42\u5F02\u5E38") + ((caught == null ? void 0 : caught.requestId) ? `\uFF08\u8BCA\u65AD\u7F16\u53F7\uFF1A${caught.requestId}\uFF09` : "");
+        }
+      } finally {
+        reportSession.finish(context);
+        if (isCurrentSaveContext(context)) busy.value = false;
+      }
+    }
+    async function readPreviousTankClosing() {
+      if (busy.value || readOnly.value || !await commitActiveEditor()) return;
+      const context = captureSaveContext();
+      busy.value = true;
+      let result2;
+      tankReadNotice.value = "";
+      try {
+        result2 = await api.request(`/api/shifts/${encodeURIComponent(context.date)}/previous-closing`, { stationName: context.station });
+      } catch (caught) {
+        if (isCurrentSaveContext(context)) {
+          errorStage.value = "read";
+          error.value = tankReadNotice.value = "\u672A\u8BFB\u53D6\u5230\u524D\u65E5\u4EA4\u73ED\uFF0C\u5F53\u524D\u4FEE\u6539\u4E0D\u53D8\u3002" + ((caught == null ? void 0 : caught.message) || "\u8BF7\u7A0D\u540E\u91CD\u8BD5\u3002");
+        }
+        return;
+      } finally {
+        if (isCurrentSaveContext(context)) busy.value = false;
+      }
+      if (!isCurrentSaveContext(context)) return;
+      if (!result2.confirmed) {
+        tankReadNotice.value = `${result2.business_date} \u6CA1\u6709\u5DF2\u786E\u8BA4\u7684\u4EA4\u73ED\u8BFB\u6570\uFF0C\u8BF7\u5148\u6253\u5F00\u8BE5\u65E5\u6CB9\u4EA4\u63A5\u73ED\u8868\u4FDD\u5B58\u5E76\u786E\u8BA4\u3002`;
+        return;
+      }
+      if (!confirm(`\u5C06 ${result2.business_date} \u5DF2\u786E\u8BA4\u7684\u4EA4\u73ED\u6CB9\u9AD8\u548C\u5347\u6570\u586B\u5165\u672C\u65E5\u63A5\u73ED\u680F\uFF0C\u66FF\u6362\u8FD9\u4E24\u5217\u73B0\u6709\u503C\uFF1B\u5176\u4ED6\u8BFB\u6570\u4E0D\u53D8\u3002\u53EF\u4EE5\u64A4\u9500\uFF0C\u4FDD\u5B58\u540E\u751F\u6548\u3002\u662F\u5426\u7EE7\u7EED\uFF1F`)) return;
+      for (const [index, row] of tankRows.value.entries()) {
+        const prior = result2.tank_rows.find((r) => r.tank_no === row.tank_no && r.oil === row.oil);
+        if (!prior) continue;
+        for (const field of ["opening_total_height", "opening_liters"]) {
+          if (prior[field] != null) applySheetLegacy(`tank.${index}.${field}`, String(prior[field]));
+        }
+      }
+      if (["read", "confirm", "confirm-blocked", "confirm-pending"].includes(errorStage.value)) clearOperationError();
+      tankReadNotice.value = successNotice.value = "\u524D\u65E5\u4EA4\u73ED\u6570\u636E\u5DF2\u586B\u5165\u672C\u65E5\u63A5\u73ED\u680F\uFF1B\u65E0\u9700\u70B9\u51FB\u201C\u786E\u8BA4\u672C\u65E5\u4EA4\u73ED\u8BFB\u6570\u201D\u3002";
+    }
+    return { tankReadNotice, tankConfirmNotice, tankConfirmProblem, tankValidationShown, tankClosingMissing, resetTankNotices, locateTankClosing, confirmTankClosing, readPreviousTankClosing };
+  }
 
   // frontend/save-outcome.js
   function saveOutcome({ committed: committed2 = false, pending = false, requestId = "", status = 0, reasonCode = "" } = {}) {
@@ -50034,14 +50308,8 @@ ${codeFrame}` : message);
       let loadedDate = "";
       let loadedStation = "";
       let baselineForms = "";
-      let saveGeneration = 0;
-      let saveInFlight = null;
-      function captureSaveContext() {
-        return { generation: saveGeneration, date: selectedDate.value, station: currentStationName() };
-      }
-      function isCurrentSaveContext(context) {
-        return context.generation === saveGeneration && context.date === selectedDate.value && context.station === currentStationName();
-      }
+      const reportSession = createReportSession(() => ({ date: selectedDate.value, station: currentStationName() }));
+      const captureSaveContext = reportSession.capture, isCurrentSaveContext = reportSession.isCurrent;
       function formSnapshot() {
         return JSON.stringify({ returnOil: returnOilRows.value, cash: shiftCashInput.value, person: handoverPerson.value, price: priceRows.value, priceReason: priceDetailReason.value, pricePerson: priceDetailRecordedBy.value, classifiedImbalanceNote: classifiedImbalanceNote.value, classifiedNote: classifiedNote.value, classifiedRevisionReason: classifiedRevisionReason.value });
       }
@@ -50277,27 +50545,27 @@ ${codeFrame}` : message);
         var _a, _b;
         const changed = reportKey !== activeReport.value;
         if (!await guardReportBoundary(reportKey)) return false;
-        historyLoading = true;
+        editHistory.state.loading = true;
         cellInputError.value = "";
         activeReport.value = reportKey;
         activeSection.value = ((_b = (_a = REPORT_SECTIONS[reportKey]) == null ? void 0 : _a[0]) == null ? void 0 : _b.key) || "summary";
         await nextTick();
         renderBlocks();
         if (changed) resumeReportHistory();
-        historyLoading = false;
+        editHistory.state.loading = false;
         return true;
       }
       async function switchTodayWorkTab(tab) {
         const changed = tab.report !== activeReport.value;
         if (!await guardReportBoundary(tab.report)) return false;
-        historyLoading = true;
+        editHistory.state.loading = true;
         cellInputError.value = "";
         activeReport.value = tab.report;
         activeSection.value = tab.section;
         await nextTick();
         renderBlocks();
         if (changed) resumeReportHistory();
-        historyLoading = false;
+        editHistory.state.loading = false;
         return true;
       }
       const factPreviewBusy = ref(false);
@@ -50667,12 +50935,12 @@ ${codeFrame}` : message);
         const saveContext = captureSaveContext();
         busy.value = true;
         try {
-          saveInFlight = saveContext;
+          reportSession.start(saveContext);
           await persistChanges({ supplements: [{ category: "return_oil", data }] });
         } catch (caught) {
           if (isCurrentSaveContext(saveContext)) showSaveError(caught, "\u4FDD\u5B58\u5931\u8D25\u3002");
         } finally {
-          if (saveInFlight === saveContext) saveInFlight = null;
+          reportSession.finish(saveContext);
           if (isCurrentSaveContext(saveContext)) busy.value = false;
         }
       }
@@ -50714,102 +50982,39 @@ ${codeFrame}` : message);
           return __spreadValues({}, row);
         });
       }
-      const tankReadNotice = ref("");
-      const tankConfirmNotice = ref("");
-      const tankConfirmProblem = ref(false);
-      const tankValidationShown = ref(false);
-      const tankClosingMissing = computed2(() => tankRows.value.flatMap((row, index) => [["closing_total_height", "\u4EA4\u73ED\u6CB9\u6C34\u603B\u9AD8"], ["closing_liters", "\u4EA4\u73ED\u51C0\u6CB9\u5347\u6570"]].filter(([field]) => row[field] == null || String(row[field]).trim() === "").map(([field, label]) => ({ key: `tank.${index}.${field}`, label: `${row.tank_no}\u53F7\u7F50\xB7${row.oil}\uFF1A${label}` }))));
-      function resetTankNotices() {
-        tankReadNotice.value = "";
-        tankConfirmNotice.value = "";
-        tankConfirmProblem.value = false;
-        tankValidationShown.value = false;
-      }
-      watch2(() => [selectedDate.value, stationName.value], resetTankNotices);
-      watch2(() => JSON.stringify(tankRows.value.map((row) => [row.closing_total_height, row.closing_liters])), () => {
-        tankConfirmNotice.value = "";
-        tankConfirmProblem.value = false;
+      const {
+        tankReadNotice,
+        tankConfirmNotice,
+        tankConfirmProblem,
+        tankValidationShown,
+        tankClosingMissing,
+        resetTankNotices,
+        locateTankClosing,
+        confirmTankClosing,
+        readPreviousTankClosing
+      } = createTankClosingActions({
+        tankRows,
+        selectedDate,
+        stationName,
+        reportSheet,
+        busy,
+        readOnly,
+        hasUnsaved,
+        shiftRevision,
+        error,
+        errorStage,
+        successNotice,
+        commitActiveEditor,
+        clearOperationError,
+        applySheetLegacy,
+        reportSession
       });
-      async function locateTankClosing(key) {
-        var _a;
-        await ((_a = reportSheet.value) == null ? void 0 : _a.focusTarget((target) => target.group === "legacy" && target.field === key));
-      }
       function jumpToTankActions(event) {
         var _a;
         const panel = (_a = event.currentTarget.closest(".preview-shell")) == null ? void 0 : _a.querySelector(".preview-tank-tools");
         if (!panel) return;
         panel.scrollIntoView({ block: "center", behavior: "auto" });
         panel.focus({ preventScroll: true });
-      }
-      async function confirmTankClosing() {
-        if (busy.value || readOnly.value || !await commitActiveEditor()) return;
-        if (["confirm", "confirm-blocked", "confirm-pending"].includes(errorStage.value)) clearOperationError();
-        tankConfirmNotice.value = "";
-        tankConfirmProblem.value = false;
-        tankValidationShown.value = true;
-        if (tankClosingMissing.value.length || hasUnsaved.value) return;
-        if (!window.confirm("\u786E\u8BA4\u4E94\u4E2A\u6CB9\u7F50\u7684\u4EA4\u73ED\u6CB9\u6C34\u603B\u9AD8\u548C\u51C0\u6CB9\u5347\u6570\u65E0\u8BEF\uFF1F\u786E\u8BA4\u540E\u53EF\u4F5C\u4E3A\u6B21\u65E5\u63A5\u73ED\u4F9D\u636E\u3002")) return;
-        const context = captureSaveContext();
-        busy.value = true;
-        saveInFlight = context;
-        try {
-          const result2 = await PetrolStationAPI.request(`/api/shifts/${encodeURIComponent(context.date)}/confirm-tank-closing`, {
-            method: "POST",
-            stationName: context.station,
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ payload: {}, expected_revision: shiftRevision.value })
-          });
-          if (isCurrentSaveContext(context)) {
-            shiftRevision.value = result2.revision;
-            clearOperationError();
-            tankValidationShown.value = false;
-            tankConfirmNotice.value = successNotice.value = "\u672C\u65E5\u4EA4\u73ED\u8BFB\u6570\u5DF2\u786E\u8BA4\uFF0C\u53EF\u7528\u4E8E\u6B21\u65E5\u63A5\u73ED\u3002\u4FEE\u6539\u4EA4\u73ED\u8BFB\u6570\u5E76\u4FDD\u5B58\u540E\uFF0C\u9700\u8981\u91CD\u65B0\u786E\u8BA4\u3002";
-          }
-        } catch (caught) {
-          if (isCurrentSaveContext(context)) {
-            tankValidationShown.value = false;
-            tankConfirmProblem.value = true;
-            const rejected = caught.status >= 400 && caught.status < 500;
-            errorStage.value = rejected ? "confirm-blocked" : "confirm-pending";
-            error.value = tankConfirmNotice.value = (rejected ? "\u5C1A\u4E0D\u80FD\u786E\u8BA4\u672C\u65E5\u4EA4\u73ED\uFF1A" : "\u4EA4\u73ED\u786E\u8BA4\u7ED3\u679C\u5F85\u6838\u5BF9\uFF0C\u8BF7\u91CD\u8BD5\u786E\u8BA4\uFF1B\u5DF2\u4FDD\u5B58\u7684\u6570\u636E\u4E0D\u53D7\u5F71\u54CD\u3002\u539F\u56E0\uFF1A") + ((caught == null ? void 0 : caught.message) || "\u8BF7\u6C42\u5F02\u5E38") + ((caught == null ? void 0 : caught.requestId) ? `\uFF08\u8BCA\u65AD\u7F16\u53F7\uFF1A${caught.requestId}\uFF09` : "");
-          }
-        } finally {
-          if (saveInFlight === context) saveInFlight = null;
-          if (isCurrentSaveContext(context)) busy.value = false;
-        }
-      }
-      async function readPreviousTankClosing() {
-        if (busy.value || readOnly.value || !await commitActiveEditor()) return;
-        const context = captureSaveContext();
-        busy.value = true;
-        let result2;
-        tankReadNotice.value = "";
-        try {
-          result2 = await PetrolStationAPI.request(`/api/shifts/${encodeURIComponent(context.date)}/previous-closing`, { stationName: context.station });
-        } catch (caught) {
-          if (isCurrentSaveContext(context)) {
-            errorStage.value = "read";
-            error.value = tankReadNotice.value = "\u672A\u8BFB\u53D6\u5230\u524D\u65E5\u4EA4\u73ED\uFF0C\u5F53\u524D\u4FEE\u6539\u4E0D\u53D8\u3002" + ((caught == null ? void 0 : caught.message) || "\u8BF7\u7A0D\u540E\u91CD\u8BD5\u3002");
-          }
-          return;
-        } finally {
-          if (isCurrentSaveContext(context)) busy.value = false;
-        }
-        if (!isCurrentSaveContext(context)) return;
-        if (!result2.confirmed) {
-          tankReadNotice.value = `${result2.business_date} \u6CA1\u6709\u5DF2\u786E\u8BA4\u7684\u4EA4\u73ED\u8BFB\u6570\uFF0C\u8BF7\u5148\u6253\u5F00\u8BE5\u65E5\u6CB9\u4EA4\u63A5\u73ED\u8868\u4FDD\u5B58\u5E76\u786E\u8BA4\u3002`;
-          return;
-        }
-        if (!window.confirm(`\u5C06 ${result2.business_date} \u5DF2\u786E\u8BA4\u7684\u4EA4\u73ED\u6CB9\u9AD8\u548C\u5347\u6570\u586B\u5165\u672C\u65E5\u63A5\u73ED\u680F\uFF0C\u66FF\u6362\u8FD9\u4E24\u5217\u73B0\u6709\u503C\uFF1B\u5176\u4ED6\u8BFB\u6570\u4E0D\u53D8\u3002\u53EF\u4EE5\u64A4\u9500\uFF0C\u4FDD\u5B58\u540E\u751F\u6548\u3002\u662F\u5426\u7EE7\u7EED\uFF1F`)) return;
-        for (const [index, row] of tankRows.value.entries()) {
-          const prior = result2.tank_rows.find((r) => r.tank_no === row.tank_no && r.oil === row.oil);
-          if (!prior) continue;
-          for (const field of ["opening_total_height", "opening_liters"]) {
-            if (prior[field] != null) applySheetLegacy(`tank.${index}.${field}`, String(prior[field]));
-          }
-        }
-        if (["read", "confirm", "confirm-blocked", "confirm-pending"].includes(errorStage.value)) clearOperationError();
-        tankReadNotice.value = successNotice.value = "\u524D\u65E5\u4EA4\u73ED\u6570\u636E\u5DF2\u586B\u5165\u672C\u65E5\u63A5\u73ED\u680F\uFF1B\u65E0\u9700\u70B9\u51FB\u201C\u786E\u8BA4\u672C\u65E5\u4EA4\u73ED\u8BFB\u6570\u201D\u3002";
       }
       async function saveTankReadings() {
         if (busy.value) return;
@@ -50836,7 +51041,7 @@ ${codeFrame}` : message);
         const saveContext = captureSaveContext();
         busy.value = true;
         try {
-          saveInFlight = saveContext;
+          reportSession.start(saveContext);
           const okBody = await PetrolStationAPI.request(`/api/shifts/${encodeURIComponent(selectedDate.value)}/draft`, {
             method: "PUT",
             headers: { "Content-Type": "application/json", "X-Station": encodeURIComponent(saveContext.station) },
@@ -50849,7 +51054,7 @@ ${codeFrame}` : message);
         } catch (caught) {
           if (isCurrentSaveContext(saveContext)) showSaveError(caught, "\u6CB9\u7F50\u5E93\u5B58\u4FDD\u5B58\u5931\u8D25\u3002");
         } finally {
-          if (saveInFlight === saveContext) saveInFlight = null;
+          reportSession.finish(saveContext);
           if (isCurrentSaveContext(saveContext)) busy.value = false;
         }
       }
@@ -51578,27 +51783,18 @@ ${codeFrame}` : message);
       async function undoChange(key) {
         if (await commitActiveEditor()) restoreChange(key);
       }
-      const undoFrames = ref([]), redoFrames = ref([]);
-      let lastUndoFrame = null, restoringUndo = false, historyLoading = false;
-      const reportHistories = /* @__PURE__ */ new Map();
-      function rememberReportHistory() {
-        reportHistories.set(activeReport.value, { undo: undoFrames.value, redo: redoFrames.value });
-      }
-      function resumeReportHistory() {
-        var _a;
-        const history2 = reportHistories.get(activeReport.value);
-        undoFrames.value = (history2 == null ? void 0 : history2.undo) || [];
-        redoFrames.value = (history2 == null ? void 0 : history2.redo) || [];
-        lastUndoFrame = ((_a = financialEditor.value) == null ? void 0 : _a.baseline) ? captureUndoFrame() : null;
-      }
-      function clearReportHistory() {
-        reportHistories.clear();
-        undoFrames.value = [];
-        redoFrames.value = [];
-        lastUndoFrame = null;
-      }
+      const editHistory = createReportEditHistory({
+        getReport: () => activeReport.value,
+        capture: captureUndoFrame,
+        canCapture: () => {
+          var _a;
+          return Boolean((_a = financialEditor.value) == null ? void 0 : _a.baseline);
+        }
+      });
+      const undoFrames = editHistory.undo, redoFrames = editHistory.redo;
+      const rememberReportHistory = editHistory.remember, resumeReportHistory = editHistory.resume, clearReportHistory = editHistory.clear;
       function financialFactsLoaded() {
-        lastUndoFrame = captureUndoFrame();
+        editHistory.state.last = captureUndoFrame();
         nextTick(restoreViewport);
       }
       const canUndo = computed2(() => {
@@ -51621,20 +51817,6 @@ ${codeFrame}` : message);
           factReason: (_e = financialEditor.value) == null ? void 0 : _e.reason
         }));
       }
-      function historyContent(frame) {
-        const facts = Object.fromEntries((reportFields[frame.report] || []).map((key) => {
-          var _a;
-          return [key, (_a = frame.facts) == null ? void 0 : _a[key]];
-        }));
-        const formKeys = { sales: ["price", "priceReason", "pricePerson"], payment: ["cash"], handover: ["returnOil", "person", "classifiedImbalanceNote", "classifiedNote", "classifiedRevisionReason"] }[frame.report] || [];
-        return JSON.stringify(__spreadProps(__spreadValues(__spreadValues({
-          facts,
-          changes: frame.changes,
-          forms: Object.fromEntries(formKeys.map((key) => [key, frame.forms[key]]))
-        }, frame.report === "payment" ? { nonOil: frame.nonOil } : {}), frame.report === "handover" ? { signatures: frame.signatures } : {}), {
-          reason: frame.factReason
-        }));
-      }
       watch2(() => {
         var _a, _b;
         return JSON.stringify({
@@ -51649,14 +51831,8 @@ ${codeFrame}` : message);
         });
       }, () => {
         var _a, _b;
-        if (restoringUndo || historyLoading || !payload.value || busy.value || loading.value || !((_a = financialEditor.value) == null ? void 0 : _a.baseline) || ((_b = financialEditor.value) == null ? void 0 : _b.actionBusy)) return;
-        const currentFrame = captureUndoFrame();
-        if ((lastUndoFrame == null ? void 0 : lastUndoFrame.facts) && lastUndoFrame.report === activeReport.value && historyContent(lastUndoFrame) !== historyContent(currentFrame)) {
-          undoFrames.value.push(lastUndoFrame);
-          if (undoFrames.value.length > 50) undoFrames.value.shift();
-          redoFrames.value = [];
-        }
-        lastUndoFrame = currentFrame;
+        if (editHistory.state.restoring || editHistory.state.loading || !payload.value || busy.value || loading.value || !((_a = financialEditor.value) == null ? void 0 : _a.baseline) || ((_b = financialEditor.value) == null ? void 0 : _b.actionBusy)) return;
+        editHistory.record();
       }, { flush: "post" });
       async function undoLastChange() {
         var _a, _b, _c, _d;
@@ -51671,8 +51847,7 @@ ${codeFrame}` : message);
           return;
         }
         if (undoFrames.value.length) {
-          redoFrames.value.push(captureUndoFrame());
-          await restoreUndoFrame(undoFrames.value.pop());
+          await editHistory.undoOne(restoreUndoFrame);
         } else if ((_d = financialEditor.value) == null ? void 0 : _d.dirty) {
           financialEditor.value.undo();
           scheduleFactPreview();
@@ -51685,8 +51860,7 @@ ${codeFrame}` : message);
           reportSheet.value.cancel();
           return;
         }
-        undoFrames.value.push(captureUndoFrame());
-        await restoreUndoFrame(redoFrames.value.pop());
+        await editHistory.redoOne(restoreUndoFrame);
       }
       function rebaseRestoredChanges() {
         var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j;
@@ -51703,7 +51877,7 @@ ${codeFrame}` : message);
       }
       async function restoreUndoFrame(frame) {
         if (frame.report !== activeReport.value) return;
-        restoringUndo = true;
+        editHistory.state.restoring = true;
         stopGrids();
         payload.value[frame.report] = frame.payload[frame.report];
         model.value = payload.value.payment;
@@ -51738,8 +51912,8 @@ ${codeFrame}` : message);
         syncTankRowsFromBlock();
         rebaseRestoredChanges();
         await nextTick();
-        restoringUndo = false;
-        lastUndoFrame = captureUndoFrame();
+        editHistory.state.restoring = false;
+        editHistory.state.last = captureUndoFrame();
         renderBlocks();
         scheduleFactPreview();
       }
@@ -51756,7 +51930,7 @@ ${codeFrame}` : message);
         var _a, _b;
         if (hasUnsaved.value && !window.confirm("\u5C06\u64A4\u9500\u5168\u90E8\u672A\u4FDD\u5B58\u4FEE\u6539\uFF0C\u6062\u590D\u5230\u672C\u6B21\u8F7D\u5165\u7684\u5DF2\u4FDD\u5B58\u6570\u636E\u3002")) return;
         const previous = captureUndoFrame();
-        restoringUndo = true;
+        editHistory.state.restoring = true;
         (_a = reportSheet.value) == null ? void 0 : _a.cancel();
         groupedEditor == null ? void 0 : groupedEditor.cancel();
         (_b = financialEditor.value) == null ? void 0 : _b.discard();
@@ -51783,18 +51957,12 @@ ${codeFrame}` : message);
           recomputeDerived();
           await nextTick();
           renderBlocks();
-          undoFrames.value = [];
-          redoFrames.value = [previous];
-          lastUndoFrame = captureUndoFrame();
-          restoringUndo = false;
+          editHistory.resetToCheckpoint(previous);
           return;
         }
         [...changes.value].reverse().forEach((change) => restoreChange(change.key));
         await nextTick();
-        undoFrames.value = [];
-        redoFrames.value = [previous];
-        lastUndoFrame = captureUndoFrame();
-        restoringUndo = false;
+        editHistory.resetToCheckpoint(previous);
       }
       function editableValues(prefixes2) {
         const values = {};
@@ -51845,36 +52013,9 @@ ${codeFrame}` : message);
         supplementReasonDrafts.set(key, reason.trim());
         return reason.trim();
       }
-      const pendingAtomicSaves = /* @__PURE__ */ new Map();
-      const pendingSaveSequence = ref(0);
-      const hasPendingSave = computed2(() => {
-        pendingSaveSequence.value;
-        return pendingAtomicSaves.has(currentStationName() + "|" + selectedDate.value);
-      });
-      function forgetPendingSave(identity, pending) {
-        if (pendingAtomicSaves.get(identity) === pending) {
-          pendingAtomicSaves.delete(identity);
-          pendingSaveSequence.value++;
-        }
-      }
-      async function resolvePendingSave(station, day) {
-        const identity = station + "|" + day, pending = pendingAtomicSaves.get(identity);
-        if (!pending) return;
-        try {
-          const result2 = await PetrolStationAPI.request(`/api/business-days/${encodeURIComponent(day)}/report-save`, {
-            method: "POST",
-            stationName: station,
-            headers: { "Content-Type": "application/json", "X-Diagnostic-ID": pending.body.request_id },
-            body: JSON.stringify(pending.body),
-            timeout: 12e4
-          });
-          if (!result2.saved) throw new Error("\u4E0A\u6B21\u4FDD\u5B58\u7ED3\u679C\u4ECD\u5F85\u786E\u8BA4\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5\uFF1B\u8349\u7A3F\u4FDD\u7559\u3002");
-          forgetPendingSave(identity, pending);
-        } catch (caught) {
-          if (caught.status >= 400 && caught.status < 500) forgetPendingSave(identity, pending);
-          else throw caught;
-        }
-      }
+      const saveCoordinator = createReportSaveCoordinator();
+      const hasPendingSave = computed2(() => saveCoordinator.hasPending(currentStationName(), selectedDate.value));
+      const resolvePendingSave = saveCoordinator.resolve;
       async function recoverPendingSave() {
         if (busy.value || loading.value || !await commitActiveEditor()) return;
         if (!window.confirm("\u5C06\u91CD\u8BD5\u5E76\u6838\u5BF9\u539F\u6765\u7684\u4FDD\u5B58\u8BF7\u6C42\uFF0C\u7136\u540E\u8BFB\u53D6\u670D\u52A1\u5668\u6570\u636E\u3002\u4E4B\u540E\u5C1A\u672A\u4FDD\u5B58\u7684\u4FEE\u6539\u5C06\u653E\u5F03\uFF0C\u662F\u5426\u7EE7\u7EED\uFF1F")) return;
@@ -51925,7 +52066,7 @@ ${codeFrame}` : message);
           } });
         };
         try {
-          saveInFlight = saveInFlight || saveContext;
+          reportSession.startIfIdle(saveContext);
           const date2 = encodeURIComponent(selectedDate.value);
           const tankChanged = changes.value.some((item) => item.key.startsWith("tank."));
           const tanksToSave = tankChanged ? validatedTankRows() : null;
@@ -52031,39 +52172,10 @@ ${codeFrame}` : message);
             } });
           }
           if (operations.length) {
-            const content = JSON.stringify({ report_scope: activeReport.value, operations });
-            const identity = saveContext.station + "|" + saveContext.date;
-            let pendingAtomicSave = pendingAtomicSaves.get(identity);
-            if (pendingAtomicSave && pendingAtomicSave.content !== content)
-              throw new Error("\u4E0A\u6B21\u4FDD\u5B58\u7ED3\u679C\u5C1A\u672A\u786E\u8BA4\uFF0C\u8BF7\u5148\u6062\u590D\u5230\u4E0A\u6B21\u63D0\u4EA4\u5185\u5BB9\u5E76\u91CD\u8BD5\uFF0C\u6216\u91CD\u65B0\u8BFB\u53D6\u6838\u5BF9\u5DF2\u4FDD\u5B58\u6570\u636E\uFF1B\u5F53\u524D\u8349\u7A3F\u4ECD\u4FDD\u7559\u3002");
-            if (!pendingAtomicSave) {
-              pendingAtomicSave = { identity, content, body: __spreadProps(__spreadValues({}, JSON.parse(content)), { request_id: PetrolStationAPI.newSaveRequestId() }) };
-              pendingAtomicSaves.set(identity, pendingAtomicSave);
-              pendingSaveSequence.value++;
-            }
-            saveRequestId = pendingAtomicSave.body.request_id;
-            let response;
-            const send = () => PetrolStationAPI.request(`/api/business-days/${date2}/report-save`, {
-              method: "POST",
-              stationName: saveContext.station,
-              headers: { "Content-Type": "application/json", "X-Diagnostic-ID": saveRequestId },
-              body: JSON.stringify(pendingAtomicSave.body),
-              timeout: 12e4
+            const response = await saveCoordinator.save(saveContext, activeReport.value, operations, (id) => {
+              saveRequestId = id;
             });
-            try {
-              try {
-                response = await send();
-              } catch (caught) {
-                if (caught.status >= 400 && caught.status < 500) throw caught;
-                response = await send();
-              }
-            } catch (caught) {
-              if (caught.status >= 400 && caught.status < 500) forgetPendingSave(identity, pendingAtomicSave);
-              throw caught;
-            }
-            if (!response.saved) throw new Error("\u4FDD\u5B58\u7ED3\u679C\u5C1A\u672A\u786E\u8BA4\uFF0C\u8BF7\u91CD\u8BD5\u3002");
             savedConfirmed = true;
-            forgetPendingSave(identity, pendingAtomicSave);
             if (!isCurrentSaveContext(saveContext)) return;
             response.results.forEach((result2, index) => {
               var _a2;
@@ -52095,7 +52207,7 @@ ${codeFrame}` : message);
           }
         } catch (caught) {
           if (isCurrentSaveContext(saveContext)) {
-            const pending = pendingAtomicSaves.has(saveContext.station + "|" + saveContext.date);
+            const pending = saveCoordinator.hasPending(saveContext.station, saveContext.date);
             const outcome = saveOutcome({ committed: savedConfirmed, pending, requestId: saveRequestId || (caught == null ? void 0 : caught.requestId) || "", status: caught == null ? void 0 : caught.status, reasonCode: (_y = caught == null ? void 0 : caught.detail) == null ? void 0 : _y.code });
             errorStage.value = outcome.stage;
             const guidance = outcome.guidance;
@@ -52106,10 +52218,10 @@ ${codeFrame}` : message);
           }
           throw caught;
         } finally {
-          if (saveInFlight === saveContext) saveInFlight = null;
+          reportSession.finish(saveContext);
           if (isCurrentSaveContext(saveContext)) {
             busy.value = false;
-            lastUndoFrame = ((_z = financialEditor.value) == null ? void 0 : _z.baseline) ? captureUndoFrame() : null;
+            editHistory.state.last = ((_z = financialEditor.value) == null ? void 0 : _z.baseline) ? captureUndoFrame() : null;
           }
         }
       }
@@ -53116,22 +53228,18 @@ ${codeFrame}` : message);
             { fallback: "\u65E0\u6CD5\u8BFB\u53D6\u8BE5\u4E1A\u52A1\u65E5\u7684\u9884\u89C8\u6570\u636E\u3002" }
           );
           if (requestId !== previewRequestId) return;
-          if (!options.fromSave && saveInFlight && isCurrentSaveContext(saveInFlight)) return;
+          if (!options.fromSave && reportSession.inFlight && isCurrentSaveContext(reportSession.inFlight)) return;
           if (preserveDraft()) return;
           if (loadedDate !== selectedDate.value || loadedStation !== currentStationName()) {
             clearReportHistory();
-            saveGeneration += 1;
-            if (saveInFlight && !isCurrentSaveContext(saveInFlight)) busy.value = false;
+            reportSession.invalidate();
+            if (reportSession.inFlight && !isCurrentSaveContext(reportSession.inFlight)) busy.value = false;
             generationState.value = "loaded";
           }
           if (nextPayload.latest_report) generationState.value = nextPayload.latest_report.generated ? "generated" : "stale";
-          historyLoading = true;
-          lastUndoFrame = null;
-          if (options.discardDraft) {
-            undoFrames.value = [];
-            redoFrames.value = [];
-            reportHistories.delete(activeReport.value);
-          }
+          editHistory.state.loading = true;
+          editHistory.state.last = null;
+          if (options.discardDraft) editHistory.discardCurrent();
           financialEditorKey.value += 1;
           payload.value = nextPayload;
           shiftRevision.value = Number(nextPayload.shift_revision || 0);
@@ -53185,8 +53293,8 @@ ${codeFrame}` : message);
           await nextTick();
           renderBlocks();
           restoreViewport();
-          lastUndoFrame = ((_o = financialEditor.value) == null ? void 0 : _o.baseline) ? captureUndoFrame() : null;
-          historyLoading = false;
+          editHistory.state.last = ((_o = financialEditor.value) == null ? void 0 : _o.baseline) ? captureUndoFrame() : null;
+          editHistory.state.loading = false;
         } catch (caught) {
           if (requestId !== previewRequestId) return;
           if (!options.fromSave && !sameDocument) model.value = null;
@@ -53200,7 +53308,7 @@ ${codeFrame}` : message);
           }
         } finally {
           if (requestId === previewRequestId) {
-            historyLoading = false;
+            editHistory.state.loading = false;
             loading.value = false;
             refreshing.value = false;
           }
@@ -53213,8 +53321,7 @@ ${codeFrame}` : message);
         refreshing.value = false;
         previewRequestId += 1;
         reportScopeGeneration += 1;
-        saveGeneration += 1;
-        saveInFlight = null;
+        reportSession.reset();
         stopGrids();
         selectedDate.value = "";
         stationName.value = currentStationName();

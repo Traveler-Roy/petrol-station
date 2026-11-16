@@ -1,3 +1,7 @@
+import {createReportSession} from './report-session.js';
+import {createReportSaveCoordinator} from './report-save-coordinator.js';
+import {createReportEditHistory} from './report-edit-history.js';
+import {createTankClosingActions} from './tank-closing-actions.js';
 import { saveOutcome } from './save-outcome.js';
 import { dateReadOnly, effectivePermissions } from './history-protection.js';
 import { PetrolAppBridge } from "./app-context.js";
@@ -415,19 +419,8 @@ export const PreviewWorkbench = {
     let loadedDate = "";
     let loadedStation = "";
     let baselineForms = "";
-    // 保存响应只写回发起时的业务日/站点上下文。切换业务日或站点使 saveGeneration 前进，
-    // 晚到的保存响应既不能污染新上下文，也不能替新上下文解锁保存状态。
-    let saveGeneration = 0;
-    // 正在飞行中的保存上下文：同上下文刷新（业务日事件/重复 activate）不得覆盖保存中的修订基础。
-    let saveInFlight = null;
-    function captureSaveContext() {
-      return { generation: saveGeneration, date: selectedDate.value, station: currentStationName() };
-    }
-    function isCurrentSaveContext(context) {
-      return context.generation === saveGeneration
-        && context.date === selectedDate.value
-        && context.station === currentStationName();
-    }
+    const reportSession = createReportSession(() => ({date:selectedDate.value, station:currentStationName()}));
+    const captureSaveContext = reportSession.capture, isCurrentSaveContext = reportSession.isCurrent;
     function formSnapshot() { return JSON.stringify({ returnOil: returnOilRows.value, cash: shiftCashInput.value, person: handoverPerson.value, price: priceRows.value, priceReason: priceDetailReason.value, pricePerson: priceDetailRecordedBy.value, classifiedImbalanceNote: classifiedImbalanceNote.value, classifiedNote: classifiedNote.value, classifiedRevisionReason: classifiedRevisionReason.value }); }
     function hasFormDraft() { return Boolean(baselineForms && baselineForms !== formSnapshot()); }
     const nonOilChannels = [
@@ -636,24 +629,24 @@ export const PreviewWorkbench = {
     async function switchReport(reportKey) {
       const changed=reportKey!==activeReport.value;
       if (!(await guardReportBoundary(reportKey))) return false;
-      historyLoading=true;
+      editHistory.state.loading=true;
       cellInputError.value = "";
       activeReport.value = reportKey;
       activeSection.value = REPORT_SECTIONS[reportKey]?.[0]?.key || "summary";
       await nextTick();
       renderBlocks();
-      if(changed)resumeReportHistory();historyLoading=false;return true;
+      if(changed)resumeReportHistory();editHistory.state.loading=false;return true;
     }
     async function switchTodayWorkTab(tab) {
       const changed=tab.report!==activeReport.value;
       if (!(await guardReportBoundary(tab.report))) return false;
-      historyLoading=true;
+      editHistory.state.loading=true;
       cellInputError.value = "";
       activeReport.value = tab.report;
       activeSection.value = tab.section;
       await nextTick();
       renderBlocks();
-      if(changed)resumeReportHistory();historyLoading=false;return true;
+      if(changed)resumeReportHistory();editHistory.state.loading=false;return true;
     }
     const factPreviewBusy = ref(false);
     const factPreviewStructurePending = ref(false), factPreviewError = ref('');
@@ -941,12 +934,12 @@ export const PreviewWorkbench = {
       const saveContext = captureSaveContext();
       busy.value = true;
       try {
-        saveInFlight = saveContext;
+        reportSession.start(saveContext);
         await persistChanges({supplements:[{category:'return_oil',data}]});
       } catch (caught) {
         if (isCurrentSaveContext(saveContext)) showSaveError(caught, "保存失败。");
       } finally {
-        if (saveInFlight === saveContext) saveInFlight = null;
+        reportSession.finish(saveContext);
         if (isCurrentSaveContext(saveContext)) busy.value = false;
       }
     }
@@ -975,78 +968,18 @@ export const PreviewWorkbench = {
         return { ...row };
       });
     }
-    const tankReadNotice = ref('');
-    const tankConfirmNotice = ref('');
-    const tankConfirmProblem = ref(false);
-    const tankValidationShown = ref(false);
-    const tankClosingMissing = computed(() => tankRows.value.flatMap((row,index) =>
-      [['closing_total_height','交班油水总高'],['closing_liters','交班净油升数']]
-        .filter(([field]) => row[field] == null || String(row[field]).trim() === '')
-        .map(([field,label]) => ({key:`tank.${index}.${field}`,label:`${row.tank_no}号罐·${row.oil}：${label}`}))));
-    function resetTankNotices() {
-      tankReadNotice.value=''; tankConfirmNotice.value=''; tankConfirmProblem.value=false; tankValidationShown.value=false;
-    }
-    watch(() => [selectedDate.value, stationName.value], resetTankNotices);
-    watch(() => JSON.stringify(tankRows.value.map(row=>[row.closing_total_height,row.closing_liters])), () => {
-      tankConfirmNotice.value=''; tankConfirmProblem.value=false;
+    const {
+      tankReadNotice, tankConfirmNotice, tankConfirmProblem, tankValidationShown, tankClosingMissing,
+      resetTankNotices, locateTankClosing, confirmTankClosing, readPreviousTankClosing,
+    } = createTankClosingActions({
+      tankRows, selectedDate, stationName, reportSheet, busy, readOnly, hasUnsaved, shiftRevision,
+      error, errorStage, successNotice, commitActiveEditor, clearOperationError, applySheetLegacy, reportSession,
     });
-    async function locateTankClosing(key) {
-      await reportSheet.value?.focusTarget(target=>target.group==='legacy' && target.field===key);
-    }
     function jumpToTankActions(event) {
       const panel = event.currentTarget.closest('.preview-shell')?.querySelector('.preview-tank-tools');
       if (!panel) return;
       panel.scrollIntoView({ block: 'center', behavior: 'auto' });
       panel.focus({ preventScroll: true });
-    }
-    async function confirmTankClosing() {
-      if (busy.value || readOnly.value || !(await commitActiveEditor())) return;
-      if (['confirm','confirm-blocked','confirm-pending'].includes(errorStage.value)) clearOperationError();
-      tankConfirmNotice.value=''; tankConfirmProblem.value=false;
-      tankValidationShown.value=true;
-      if (tankClosingMissing.value.length || hasUnsaved.value) return;
-      if (!window.confirm('确认五个油罐的交班油水总高和净油升数无误？确认后可作为次日接班依据。')) return;
-      const context = captureSaveContext();
-      busy.value = true; saveInFlight = context;
-      try {
-        const result = await PetrolStationAPI.request(`/api/shifts/${encodeURIComponent(context.date)}/confirm-tank-closing`, {
-          method: 'POST', stationName: context.station,
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ payload: {}, expected_revision: shiftRevision.value }),
-        });
-        if (isCurrentSaveContext(context)) {
-          shiftRevision.value = result.revision;
-          clearOperationError(); tankValidationShown.value=false;
-          tankConfirmNotice.value=successNotice.value='本日交班读数已确认，可用于次日接班。修改交班读数并保存后，需要重新确认。';
-        }
-      } catch (caught) { if (isCurrentSaveContext(context)) { tankValidationShown.value=false; tankConfirmProblem.value=true;
-          const rejected=caught.status >= 400 && caught.status < 500;
-          errorStage.value=rejected ? 'confirm-blocked' : 'confirm-pending';
-          error.value=tankConfirmNotice.value=(rejected ? '尚不能确认本日交班：' : '交班确认结果待核对，请重试确认；已保存的数据不受影响。原因：') + (caught?.message || '请求异常') + (caught?.requestId ? `（诊断编号：${caught.requestId}）` : ''); } }
-      finally { if (saveInFlight === context) saveInFlight = null; if (isCurrentSaveContext(context)) busy.value = false; }
-    }
-    async function readPreviousTankClosing() {
-      if (busy.value || readOnly.value || !(await commitActiveEditor())) return;
-      const context = captureSaveContext();
-      busy.value = true;
-      let result;
-      tankReadNotice.value='';
-      try {
-        result = await PetrolStationAPI.request(`/api/shifts/${encodeURIComponent(context.date)}/previous-closing`, { stationName: context.station });
-      } catch (caught) { if (isCurrentSaveContext(context)) { errorStage.value = 'read'; error.value = tankReadNotice.value = '未读取到前日交班，当前修改不变。' + (caught?.message || '请稍后重试。'); } return; }
-      finally { if (isCurrentSaveContext(context)) busy.value = false; }
-      if (!isCurrentSaveContext(context)) return;
-      if (!result.confirmed) { tankReadNotice.value = `${result.business_date} 没有已确认的交班读数，请先打开该日油交接班表保存并确认。`; return; }
-      if (!window.confirm(`将 ${result.business_date} 已确认的交班油高和升数填入本日接班栏，替换这两列现有值；其他读数不变。可以撤销，保存后生效。是否继续？`)) return;
-      for (const [index, row] of tankRows.value.entries()) {
-        const prior = result.tank_rows.find(r => r.tank_no === row.tank_no && r.oil === row.oil);
-        if (!prior) continue;
-        for (const field of ['opening_total_height', 'opening_liters']) {
-          if (prior[field] != null) applySheetLegacy(`tank.${index}.${field}`, String(prior[field]));
-        }
-      }
-      if (['read','confirm','confirm-blocked','confirm-pending'].includes(errorStage.value)) clearOperationError();
-      tankReadNotice.value=successNotice.value='前日交班数据已填入本日接班栏；无需点击“确认本日交班读数”。';
     }
     async function saveTankReadings() {
       if (busy.value) return; // 保存期间忽略重复提交
@@ -1064,7 +997,7 @@ export const PreviewWorkbench = {
       const saveContext = captureSaveContext();
       busy.value = true;
       try {
-        saveInFlight = saveContext;
+        reportSession.start(saveContext);
         const okBody = await PetrolStationAPI.request(`/api/shifts/${encodeURIComponent(selectedDate.value)}/draft`, {
           method: "PUT",
           headers: { "Content-Type": "application/json", "X-Station": encodeURIComponent(saveContext.station) },
@@ -1078,7 +1011,7 @@ export const PreviewWorkbench = {
       } catch (caught) {
         if (isCurrentSaveContext(saveContext)) showSaveError(caught, "油罐库存保存失败。");
       } finally {
-        if (saveInFlight === saveContext) saveInFlight = null;
+        reportSession.finish(saveContext);
         if (isCurrentSaveContext(saveContext)) busy.value = false;
       }
     }
@@ -1673,24 +1606,14 @@ export const PreviewWorkbench = {
       recomputeDerived();
     }
     async function undoChange(key) { if (await commitActiveEditor()) restoreChange(key); }
-    const undoFrames = ref([]), redoFrames = ref([]);
-    let lastUndoFrame = null, restoringUndo = false, historyLoading = false;
-    const reportHistories = new Map();
-    function rememberReportHistory() {
-      reportHistories.set(activeReport.value,{undo:undoFrames.value,redo:redoFrames.value});
-    }
-    function resumeReportHistory() {
-      const history=reportHistories.get(activeReport.value);
-      undoFrames.value=history?.undo||[];redoFrames.value=history?.redo||[];
-      lastUndoFrame=financialEditor.value?.baseline?captureUndoFrame():null;
-    }
-    function clearReportHistory() {
-      reportHistories.clear();undoFrames.value=[];redoFrames.value=[];lastUndoFrame=null;
-    }
+    const editHistory = createReportEditHistory({getReport:()=>activeReport.value, capture:captureUndoFrame,
+      canCapture:()=>Boolean(financialEditor.value?.baseline)});
+    const undoFrames=editHistory.undo, redoFrames=editHistory.redo;
+    const rememberReportHistory=editHistory.remember, resumeReportHistory=editHistory.resume, clearReportHistory=editHistory.clear;
     function financialFactsLoaded() {
       // Loading a saved checkpoint is not an edit. Seed the next edit from
       // the freshly loaded document without touching either history stack.
-      lastUndoFrame=captureUndoFrame();
+      editHistory.state.last=captureUndoFrame();
       nextTick(restoreViewport);
     }
     const canUndo = computed(() => undoFrames.value.length>0 || Boolean(reportSheet.value?.draftDirty) || Boolean(financialEditor.value?.entry));
@@ -1702,22 +1625,11 @@ export const PreviewWorkbench = {
         nonOil:toRaw(nonOilAmounts.value), priceReason:priceDetailReason.value, pricePerson:priceDetailRecordedBy.value,
         signatures:toRaw(signatureValues.value),facts:toRaw(financialEditor.value?.document), factReason:financialEditor.value?.reason}));
     }
-    function historyContent(frame) {
-      const facts=Object.fromEntries((reportFields[frame.report]||[]).map(key=>[key,frame.facts?.[key]]));
-      const formKeys={sales:['price','priceReason','pricePerson'],payment:['cash'],handover:['returnOil','person','classifiedImbalanceNote','classifiedNote','classifiedRevisionReason']}[frame.report]||[];
-      return JSON.stringify({facts,changes:frame.changes,forms:Object.fromEntries(formKeys.map(key=>[key,frame.forms[key]])),
-        ...(frame.report==='payment'?{nonOil:frame.nonOil}:{}),...(frame.report==='handover'?{signatures:frame.signatures}:{}),reason:frame.factReason});
-    }
     watch(() => JSON.stringify({changes:changes.value, forms:formSnapshot(), nonOil:nonOilAmounts.value,
       priceReason:priceDetailReason.value, pricePerson:priceDetailRecordedBy.value,
       signatures:signatureValues.value,facts:financialEditor.value?.document, factReason:financialEditor.value?.reason}), () => {
-      if (restoringUndo || historyLoading || !payload.value || busy.value || loading.value || !financialEditor.value?.baseline || financialEditor.value?.actionBusy) return;
-      const currentFrame=captureUndoFrame();
-      if (lastUndoFrame?.facts && lastUndoFrame.report===activeReport.value && historyContent(lastUndoFrame)!==historyContent(currentFrame)) {
-        undoFrames.value.push(lastUndoFrame); if (undoFrames.value.length>50) undoFrames.value.shift();
-        redoFrames.value=[];
-      }
-      lastUndoFrame=currentFrame;
+      if (editHistory.state.restoring || editHistory.state.loading || !payload.value || busy.value || loading.value || !financialEditor.value?.baseline || financialEditor.value?.actionBusy) return;
+      editHistory.record();
     }, {flush:'post'});
     async function undoLastChange() {
       if (busy.value || loading.value || readOnly.value || financialEditor.value?.actionBusy || formalActionPending.value) return;
@@ -1727,16 +1639,14 @@ export const PreviewWorkbench = {
       if (!(await commitActiveEditor())) return;
       if (financialEditor.value?.entry) { financialEditor.value.entry=null; return; }
       if (undoFrames.value.length) {
-        redoFrames.value.push(captureUndoFrame());
-        await restoreUndoFrame(undoFrames.value.pop());
+        await editHistory.undoOne(restoreUndoFrame);
       } else if (financialEditor.value?.dirty) { financialEditor.value.undo(); scheduleFactPreview(); }
       else if (changes.value.length) await undoChange(changes.value[0].key);
     }
     async function redoLastChange() {
       if (busy.value || loading.value || readOnly.value || financialEditor.value?.actionBusy || formalActionPending.value || !redoFrames.value.length) return;
       if (reportSheet.value?.editing) { reportSheet.value.cancel(); return; }
-      undoFrames.value.push(captureUndoFrame());
-      await restoreUndoFrame(redoFrames.value.pop());
+      await editHistory.redoOne(restoreUndoFrame);
     }
     function rebaseRestoredChanges() {
       changes.value=[];
@@ -1752,7 +1662,7 @@ export const PreviewWorkbench = {
     }
     async function restoreUndoFrame(frame) {
         if(frame.report!==activeReport.value)return;
-        restoringUndo=true;
+        editHistory.state.restoring=true;
         // A cached frame belongs to one report. Keep the current revisions,
         // other reports and shared confirmation metadata when restoring it.
         stopGrids();payload.value[frame.report]=frame.payload[frame.report];model.value=payload.value.payment;
@@ -1773,7 +1683,7 @@ export const PreviewWorkbench = {
         }
         syncTankRowsFromBlock();
         rebaseRestoredChanges();
-        await nextTick(); restoringUndo=false; lastUndoFrame=captureUndoFrame(); renderBlocks(); scheduleFactPreview();
+        await nextTick(); editHistory.state.restoring=false; editHistory.state.last=captureUndoFrame(); renderBlocks(); scheduleFactPreview();
     }
     function historyKeydown(event) {
       if (!(event.ctrlKey||event.metaKey) || event.altKey || event.target?.closest?.('input,textarea,select,[contenteditable="true"]')) return;
@@ -1783,7 +1693,7 @@ export const PreviewWorkbench = {
     }
     async function undoAll() {
       if (hasUnsaved.value && !window.confirm("将撤销全部未保存修改，恢复到本次载入的已保存数据。")) return;
-      const previous=captureUndoFrame();restoringUndo=true;
+      const previous=captureUndoFrame();editHistory.state.restoring=true;
       reportSheet.value?.cancel();
       groupedEditor?.cancel();
       financialEditor.value?.discard();
@@ -1799,10 +1709,10 @@ export const PreviewWorkbench = {
         stopGrids(); payload.value=JSON.parse(JSON.stringify(baselinePayload));model.value=payload.value.payment;changes.value=[];
         signatureValues.value={...signatureBaseline};
         recomputeDerived();await nextTick();renderBlocks();
-        undoFrames.value=[];redoFrames.value=[previous];lastUndoFrame=captureUndoFrame();restoringUndo=false;return;
+        editHistory.resetToCheckpoint(previous);return;
       }
       [...changes.value].reverse().forEach((change) => restoreChange(change.key));
-      await nextTick();undoFrames.value=[];redoFrames.value=[previous];lastUndoFrame=captureUndoFrame();restoringUndo=false;
+      await nextTick();editHistory.resetToCheckpoint(previous);
     }
     function editableValues(prefixes) {
       const values = {};
@@ -1854,34 +1764,9 @@ export const PreviewWorkbench = {
       supplementReasonDrafts.set(key, reason.trim());
       return reason.trim();
     }
-    const pendingAtomicSaves = new Map();
-    const pendingSaveSequence = ref(0);
-    const hasPendingSave = computed(() => {
-      pendingSaveSequence.value;
-      return pendingAtomicSaves.has(currentStationName()+'|'+selectedDate.value);
-    });
-    function forgetPendingSave(identity, pending) {
-      if (pendingAtomicSaves.get(identity) === pending) {
-        pendingAtomicSaves.delete(identity); pendingSaveSequence.value++;
-      }
-    }
-    async function resolvePendingSave(station, day) {
-      const identity = station+'|'+day, pending = pendingAtomicSaves.get(identity);
-      if (!pending) return;
-      try {
-        const result = await PetrolStationAPI.request(`/api/business-days/${encodeURIComponent(day)}/report-save`, {
-          method:'POST', stationName:station, headers:{'Content-Type':'application/json','X-Diagnostic-ID':pending.body.request_id},
-          body:JSON.stringify(pending.body), timeout:120000,
-        });
-        if (!result.saved) throw new Error('上次保存结果仍待确认，请稍后重试；草稿保留。');
-        forgetPendingSave(identity, pending);
-      } catch (caught) {
-        // A rejected atomic transaction has no partial changes. A lost success
-        // always returns the receipt before revision/protection checks.
-        if (caught.status >= 400 && caught.status < 500) forgetPendingSave(identity, pending);
-        else throw caught;
-      }
-    }
+    const saveCoordinator = createReportSaveCoordinator();
+    const hasPendingSave = computed(() => saveCoordinator.hasPending(currentStationName(), selectedDate.value));
+    const resolvePendingSave = saveCoordinator.resolve;
     async function recoverPendingSave() {
       if (busy.value || loading.value || !(await commitActiveEditor())) return;
       if (!window.confirm('将重试并核对原来的保存请求，然后读取服务器数据。之后尚未保存的修改将放弃，是否继续？')) return;
@@ -1923,7 +1808,7 @@ export const PreviewWorkbench = {
           expected_revision:Number(payload.value?.supplements?.[category]?.revision ?? payload.value?.supplement_revisions?.[category] ?? 0)}});
       };
       try {
-        saveInFlight = saveInFlight || saveContext;
+        reportSession.startIfIdle(saveContext);
         const date = encodeURIComponent(selectedDate.value);
         // Validate physical tank identities before any request can persist part
         // of the draft. Unchanged tank rows must not accompany gun-only edits.
@@ -2022,35 +1907,8 @@ export const PreviewWorkbench = {
             reason:editor.reason?.trim() || '报表原格保存'}});
         }
         if (operations.length) {
-          const content=JSON.stringify({report_scope:activeReport.value,operations});
-          const identity=saveContext.station+'|'+saveContext.date;
-          let pendingAtomicSave = pendingAtomicSaves.get(identity);
-          if(pendingAtomicSave && pendingAtomicSave.content!==content)
-            throw new Error('上次保存结果尚未确认，请先恢复到上次提交内容并重试，或重新读取核对已保存数据；当前草稿仍保留。');
-          if(!pendingAtomicSave) {
-            pendingAtomicSave={identity,content,body:{...JSON.parse(content),request_id:PetrolStationAPI.newSaveRequestId()}};
-            pendingAtomicSaves.set(identity,pendingAtomicSave);pendingSaveSequence.value++;
-          }
-          saveRequestId=pendingAtomicSave.body.request_id;
-          let response;
-          const send=()=>PetrolStationAPI.request(`/api/business-days/${date}/report-save`,{
-            method:'POST',stationName:saveContext.station,headers:{'Content-Type':'application/json','X-Diagnostic-ID':saveRequestId},
-            body:JSON.stringify(pendingAtomicSave.body),timeout:120000});
-          try {
-            try {response=await send();}
-            catch(caught){
-              if(caught.status>=400 && caught.status<500)throw caught;
-              // A lost response may follow a successful commit. Reuse the same
-              // request identity so the server returns its durable receipt.
-              response=await send();
-            }
-          } catch(caught) {
-            if(caught.status>=400 && caught.status<500)forgetPendingSave(identity,pendingAtomicSave);
-            throw caught;
-          }
-          if(!response.saved)throw new Error('保存结果尚未确认，请重试。');
+          const response = await saveCoordinator.save(saveContext, activeReport.value, operations, id => { saveRequestId=id; });
           savedConfirmed = true;
-          forgetPendingSave(identity,pendingAtomicSave);
           if(!isCurrentSaveContext(saveContext))return;
           response.results.forEach((result,index)=>{
             const op=operations[index];
@@ -2085,7 +1943,7 @@ export const PreviewWorkbench = {
         }
       } catch (caught) {
         if (isCurrentSaveContext(saveContext)) {
-          const pending = pendingAtomicSaves.has(saveContext.station+'|'+saveContext.date);
+          const pending = saveCoordinator.hasPending(saveContext.station, saveContext.date);
           const outcome=saveOutcome({committed:savedConfirmed,pending,requestId:saveRequestId || caught?.requestId || '',status:caught?.status,reasonCode:caught?.detail?.code});
           errorStage.value=outcome.stage;
           const guidance=outcome.guidance;
@@ -2096,8 +1954,8 @@ export const PreviewWorkbench = {
         }
         throw caught;
       } finally {
-        if (saveInFlight === saveContext) saveInFlight = null;
-        if (isCurrentSaveContext(saveContext)) { busy.value = false; lastUndoFrame=financialEditor.value?.baseline?captureUndoFrame():null; }
+        reportSession.finish(saveContext);
+        if (isCurrentSaveContext(saveContext)) { busy.value = false; editHistory.state.last=financialEditor.value?.baseline?captureUndoFrame():null; }
       }
     }
     async function saveChanges() {
@@ -3037,20 +2895,20 @@ export const PreviewWorkbench = {
         );
         if (requestId !== previewRequestId) return;
         // 保存飞行中，同上下文的刷新会覆盖修订基础并丢弃表单，直接丢弃；保存完成后会自行重载。
-        if (!options.fromSave && saveInFlight && isCurrentSaveContext(saveInFlight)) return;
+        if (!options.fromSave && reportSession.inFlight && isCurrentSaveContext(reportSession.inFlight)) return;
         if (preserveDraft()) return;
         // 业务日/站点相对上次载入发生变化时前进保存代次，使晚到的旧保存响应失效；
         // 旧保存被遗弃后释放 busy，新上下文不应被旧保存锁住。
         if (loadedDate !== selectedDate.value || loadedStation !== currentStationName()) {
           clearReportHistory();
-          saveGeneration += 1;
-          if (saveInFlight && !isCurrentSaveContext(saveInFlight)) busy.value = false;
+          reportSession.invalidate();
+          if (reportSession.inFlight && !isCurrentSaveContext(reportSession.inFlight)) busy.value = false;
           generationState.value = "loaded";
         }
         if (nextPayload.latest_report) generationState.value = nextPayload.latest_report.generated ? "generated" : "stale";
-        historyLoading=true;
-        lastUndoFrame=null;
-        if(options.discardDraft){undoFrames.value=[];redoFrames.value=[];reportHistories.delete(activeReport.value);}
+        editHistory.state.loading=true;
+        editHistory.state.last=null;
+        if(options.discardDraft)editHistory.discardCurrent();
         // The component survives navigation and same-day workflow updates.
         // Reload its document and revision together, even when props match.
         financialEditorKey.value += 1;
@@ -3107,8 +2965,8 @@ export const PreviewWorkbench = {
         await nextTick();
         renderBlocks();
         restoreViewport();
-        lastUndoFrame=financialEditor.value?.baseline?captureUndoFrame():null;
-        historyLoading=false;
+        editHistory.state.last=financialEditor.value?.baseline?captureUndoFrame():null;
+        editHistory.state.loading=false;
       } catch (caught) {
         if (requestId !== previewRequestId) return;
         if (!options.fromSave && !sameDocument) model.value = null;
@@ -3121,7 +2979,7 @@ export const PreviewWorkbench = {
           throw caught;
         }
       } finally {
-        if (requestId === previewRequestId) {historyLoading=false;loading.value=false;refreshing.value=false;}
+        if (requestId === previewRequestId) {editHistory.state.loading=false;loading.value=false;refreshing.value=false;}
       }
     }
     // 站点切换是新的数据作用域：丢弃本页模型、表单和 Tabulator 编辑上下文，
@@ -3132,8 +2990,7 @@ export const PreviewWorkbench = {
       pendingViewport=null;refreshing.value=false;
       previewRequestId += 1;
       reportScopeGeneration += 1;
-      saveGeneration += 1;
-      saveInFlight = null;
+      reportSession.reset();
       stopGrids();
       selectedDate.value = "";
       stationName.value = currentStationName();
