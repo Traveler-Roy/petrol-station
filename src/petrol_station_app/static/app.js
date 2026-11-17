@@ -53735,7 +53735,7 @@ ${codeFrame}` : message);
   // frontend/pages/today.html
   var today_default = `<section class="view-panel dashboard-view today-work-view" data-view="today" :class="{ active: navigation.view === 'today' }" v-show="navigation.view === 'today'" aria-label="\u4ECA\u65E5\u5DE5\u4F5C">
           <header id="today-header" class="today-header" :hidden="!today.workflowVisible || today.shiftDetailOpen">
-            <img class="home-hero-image" src="/assets/home/08-station-background.png" alt="" />
+            <img class="home-hero-image" src="/assets/home/08-station-background-11382a0773f7.png" width="2172" height="724" alt="" />
             <div class="home-hero-copy"><p id="today-business-date">{{ today.dateLabel }}</p><h1 id="today-title">\u5B8C\u6210\u4ECA\u5929\u7684\u5DE5\u4F5C</h1><p class="home-hero-description">\u6309\u6D41\u7A0B\u6574\u7406\u6BCF\u65E5\u8868\u5355\uFF0C\u751F\u6210\u7ECF\u8425\u62A5\u8868\u4E0E\u53F0\u8D26\u3002</p></div>
             <p id="today-completion-status" role="status" aria-live="polite">{{ today.completionStatus }}</p>
           </header>
