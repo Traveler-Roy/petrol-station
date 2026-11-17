@@ -1,0 +1,155 @@
+{
+  "version": "3.2.0-beta.27",
+  "tag": "v3.2.0-beta.27",
+  "source_commit": "3e2702676f44be89852fc9fbcc12b35f00640442",
+  "parent_commit": "f058034900c790436b2678c3a7a9358e4d5120b7",
+  "workspace": "/home/roy/petrol-station-clean",
+  "files": [
+    "tests/test_daily_returns_browser.py",
+    "frontend/daily-returns-editor.js",
+    "frontend/workflow-overview.js",
+    "frontend/today-workflow-task.js",
+    "src/petrol_station_app/static/app.js",
+    "src/petrol_station_app/static/home-shell.css",
+    "src/petrol_station_app/static/index.html",
+    "frontend/pages/today.html",
+    "tests/test_daily_returns_editor.mjs",
+    "tests/test_today_step_navigation_browser.py",
+    "frontend/today-state.js",
+    "frontend/help-page.js",
+    "frontend/application.js",
+    "frontend/report-preview.js",
+    "frontend/workflow-state.js",
+    "frontend/pages/today.js",
+    "frontend/controllers/today.js",
+    "frontend/controllers/shell.js",
+    "frontend/today-workflow-model.js",
+    "tests/test_three_step_workbench.mjs",
+    "src/petrol_station_app/version.json",
+    "installer/PetrolStationApp.iss"
+  ],
+  "deleted": [],
+  "bundle": "/home/roy/petrol-station-clean/runtime/three-step-320beta27-20261117/frozen/3.2.0-beta.27.bundle",
+  "bundle_sha256": "648b74ed7b788450abd24244912cbb8dac0b91d7c06f568e3d50d98d01fb7233",
+  "source_restore_verified": true,
+  "installed": false,
+  "rollback_exercised": false,
+  "created_at": "2026-11-17T09:58:04.761161+00:00",
+  "status": "Win11 x64 three-step workbench candidate built; resources and isolated runtime identity verified; not installed",
+  "previous_packaged_candidate": "3.2.0-beta.26",
+  "platform": "Windows 11 x64",
+  "build_id": "win-x64-20261117-3e27026",
+  "archive": "/home/roy/petrol-station-clean/deliverable/versions/3.2.0-beta.27-3e2702676f44",
+  "source_bundle_archive": "/home/roy/petrol-station-clean/deliverable/versions/3.2.0-beta.27-3e2702676f44/3.2.0-beta.27.bundle",
+  "artifacts": {
+    "PetrolStationApp.zip": {
+      "path": "/home/roy/petrol-station-clean/deliverable/versions/3.2.0-beta.27-3e2702676f44/PetrolStationApp.zip",
+      "sha256": "9c03835d18bfe6c73e4493d201a83f2db570ac9abb86037adca65db78d2094e6",
+      "size": 52426788
+    },
+    "PetrolStationApp-Setup-3.2.0-beta.27.exe": {
+      "path": "/home/roy/petrol-station-clean/deliverable/versions/3.2.0-beta.27-3e2702676f44/PetrolStationApp-Setup-3.2.0-beta.27.exe",
+      "sha256": "41a3a9f7e1204ef4a99daa8dfab9c31cc885f5a629b990d9ad492e68b890763c",
+      "size": 40673451
+    }
+  },
+  "dependency_files": {
+    "requirements.txt": "02cda5ee4f7359ee3597130a86537a0b0867dd38c05f41222314c81150d9d2f6",
+    "package.json": "e267321b081d91f8f569e2b3530c7bde27fd11abd8de20fb04fced28d2f115d3",
+    "package-lock.json": "8a60a5b7cbbd77bb229a46b1b41abe7b6b4c85bb34a6cf3cab6901a74640ac40"
+  },
+  "build_environment": {
+    "path": "/home/roy/petrol-station-clean/deliverable/versions/3.2.0-beta.27-3e2702676f44/environment.json",
+    "sha256": "b027be4839c0e4110183dfaf72b8098415b6bdd0ad3b14654c6d29889c4b7f25",
+    "size": 1672
+  },
+  "resolved_dependencies": {
+    "path": "/home/roy/petrol-station-clean/deliverable/versions/3.2.0-beta.27-3e2702676f44/requirements-resolved.txt",
+    "sha256": "108277730cc7fa3d3e1e238bbbf097a7e2a16392525bb8697db09c97dc7704d9",
+    "size": 783
+  },
+  "runtime_identity": {
+    "checked_at": "2026-11-17T18:01:12+08:00",
+    "method": "无外部 PETROL_BUILD_ID 启动打包 EXE（PETROL_STATION_HOME 隔离、BROWSER=false），轮询 /api/health 并记录原始响应；结束后 taskkill 结束进程树",
+    "external_petrol_build_id": null,
+    "zip": {
+      "path": "C:\\Users\\Roy\\AppData\\Local\\PetrolStationBuild\\beta32027-3e2702676f44-x64\\artifacts\\PetrolStationApp.zip",
+      "sha256": "9c03835d18bfe6c73e4493d201a83f2db570ac9abb86037adca65db78d2094e6"
+    },
+    "exe_sha256": "1db930cc0d284ca364a73e11c4125aa86a0691d9724ef256b611619d0636e7bf",
+    "port": 19227,
+    "endpoint": "http://127.0.0.1:19227/api/health",
+    "response": {
+      "status": "local-running",
+      "mode": "windows-local",
+      "service": "petrol-station-app",
+      "build_id": "win-x64-20261117-3e27026",
+      "version": "3.2.0-beta.27",
+      "version_channel": "beta",
+      "data_instance_id": "5988f502ac30b8bc9e2a9db882d08b80ee7c972556008e3b30c16a2a5f3b23cb"
+    },
+    "build_id": "win-x64-20261117-3e27026",
+    "expected_build_id": "win-x64-20261117-3e27026",
+    "matches_manifest": true
+  },
+  "installer_resource": {
+    "exe": {
+      "file_version": null,
+      "icon_sizes_matched": 7,
+      "icon_frames": 7
+    },
+    "installer": {
+      "file_version": "3.2.0.27",
+      "icon_sizes_matched": 7,
+      "icon_frames": 7
+    }
+  },
+  "scope_check": {
+    "backend_files_identical_to_beta26": 144,
+    "workflow": "three preparation steps and report-preview handoff",
+    "return_quantities": "default and blank zero; preserve saved values and revision guards",
+    "browser": "not run this revision"
+  },
+  "checks": {
+    "packaging_version_tests": {
+      "passed": 97,
+      "skipped": 1
+    },
+    "ui_static_tests_passed": 3,
+    "node_gate_files_passed": 5,
+    "three_step_behavior_tests": 3,
+    "return_editor_behavior_tests": 3,
+    "frontend_architecture": "passed",
+    "packaged_resources_x64_zip": "verified",
+    "browser": "not run this revision",
+    "full_suite": false
+  },
+  "changes": [
+    "Reduce workbench to upload orders, upload or explicitly skip shift, and saved return review",
+    "Show data preparation complete and report-preview action independently of report generation",
+    "Redesign return review with oil/price/quantity table and progress card; blank/default quantity zero; retain saved values",
+    "Preserve read-only, source revision, station/date and unsaved input guards; move later edits and confirmation into report preview"
+  ],
+  "database_schema_version": 18,
+  "dataset_application_id": 1347638322,
+  "financial_rule_version": "pump-settlement-v4-linked-pumps",
+  "compatibility": "All 144 backend Python files identical to beta.26. Schema, financial rules and dependencies unchanged.",
+  "rollback_plan": "Keep complete base data home including active-dataset.json, datasets and archives plus the current program. No usable rollback baseline is asserted; test old program/database combinations in isolated copies before selecting a restore point. Never overwrite post-upgrade business data.",
+  "usable_baseline": "待定",
+  "real_installation_modified": false,
+  "pending": [
+    "Browser visual and interaction recheck not performed this revision",
+    "Customer Win11/360 visual acceptance after installation",
+    "Real installation/upgrade and program/data rollback exercise",
+    "Older seven-step-specific assertions outside selected gate not comprehensively revised; prior unrelated intermittent409/full-suite issues retained"
+  ],
+  "cloud_code_commit": "67955a14f8d65a1ab81c43a8ee946b68af046938",
+  "cloud_push_verified": true,
+  "verified_remote_code_main": "67955a14f8d65a1ab81c43a8ee946b68af046938",
+  "verified_remote_tag": "67955a14f8d65a1ab81c43a8ee946b68af046938",
+  "delivery_copy": {
+    "path": "/mnt/c/Users/Roy/Desktop/ps-win7/PetrolStationApp-Setup-3.2.0-beta.27.exe",
+    "sha256": "41a3a9f7e1204ef4a99daa8dfab9c31cc885f5a629b990d9ad492e68b890763c",
+    "verified": true
+  }
+}

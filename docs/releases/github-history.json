@@ -2338,5 +2338,14 @@
     "push_verified": true,
     "customer_data_uploaded": false,
     "installer_uploaded": false
+  },
+  "three_step_320beta27": {
+    "version": "3.2.0-beta.27",
+    "source_commit": "3e2702676f44be89852fc9fbcc12b35f00640442",
+    "cloud_code_commit": "67955a14f8d65a1ab81c43a8ee946b68af046938",
+    "tag": "v3.2.0-beta.27",
+    "push_verified": true,
+    "customer_data_uploaded": false,
+    "installer_uploaded": false
   }
 }
