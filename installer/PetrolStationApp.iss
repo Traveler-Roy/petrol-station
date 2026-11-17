@@ -1,5 +1,5 @@
 #define MyAppName "加油站经营数据系统"
-#define MyAppVersion "3.2.0-beta.23"
+#define MyAppVersion "3.2.0-beta.24"
 #define MyAppPublisher "Petrol Station App"
 #define MyAppExeName "PetrolStationApp.exe"
 #define MyAppId "{{5F445CC2-174E-4CF3-9859-92B7F92D7561}"
@@ -28,8 +28,8 @@ SetupIconFile=assets\app-icon.ico
 SetupLogging=yes
 CloseApplications=force
 RestartApplications=no
-UninstallDisplayIcon={app}\{#MyAppExeName}
-VersionInfoVersion=3.2.0.23
+UninstallDisplayIcon={app}\_internal\petrol_station_app\static\assets\home\app-icon-e72efc278590.ico
+VersionInfoVersion=3.2.0.24
 VersionInfoDescription={#MyAppName} 安装程序
 
 [Tasks]
@@ -43,8 +43,8 @@ Type: files; Name: "{app}\{#MyAppExeName}"
 Source: "..\deliverable\PetrolStationApp\*"; DestDir: "{app}"; Flags: ignoreversion recursesubdirs createallsubdirs
 
 [Icons]
-Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; IconFilename: "{app}\{#MyAppExeName}"; IconIndex: 0
-Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; IconFilename: "{app}\{#MyAppExeName}"; IconIndex: 0; Tasks: desktopicon
+Name: "{autoprograms}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; IconFilename: "{app}\_internal\petrol_station_app\static\assets\home\app-icon-e72efc278590.ico"; IconIndex: 0
+Name: "{autodesktop}\{#MyAppName}"; Filename: "{app}\{#MyAppExeName}"; WorkingDir: "{app}"; IconFilename: "{app}\_internal\petrol_station_app\static\assets\home\app-icon-e72efc278590.ico"; IconIndex: 0; Tasks: desktopicon
 
 [Run]
 Filename: "{app}\{#MyAppExeName}"; Description: "启动 {#MyAppName}"; Flags: nowait postinstall skipifsilent

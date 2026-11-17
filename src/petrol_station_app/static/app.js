@@ -22842,7 +22842,7 @@ ${codeFrame}` : message);
         },
         template: `
     <div class="logo-block">
-      <button class="rail-brand" type="button" aria-label="\u52A0\u6CB9\u7AD9\u8868\u5355\u6574\u7406\u7CFB\u7EDF \xB7 \u5DE5\u4F5C\u53F0" title="\u52A0\u6CB9\u7AD9\u8868\u5355\u6574\u7406\u7CFB\u7EDF" @click="go('today')"><img :src="assets + 'app-icon.png'" alt="" /></button>
+      <button class="rail-brand" type="button" aria-label="\u52A0\u6CB9\u7AD9\u8868\u5355\u6574\u7406\u7CFB\u7EDF \xB7 \u5DE5\u4F5C\u53F0" title="\u52A0\u6CB9\u7AD9\u8868\u5355\u6574\u7406\u7CFB\u7EDF" @click="go('today')"><img :src="assets + 'app-icon-e72efc278590.png'" alt="" /></button>
       <div class="brand-title">\u52A0\u6CB9\u7AD9\u8868\u5355<br>\u6574\u7406\u7CFB\u7EDF</div>
       <button id="global-nav-close" class="nav-drawer-close" type="button" aria-label="\u5173\u95ED\u5BFC\u822A" @click="close">\u5173\u95ED</button>
     </div>

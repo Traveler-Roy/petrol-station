@@ -63,7 +63,7 @@ export const GlobalDrawer = {
   },
   template: `
     <div class="logo-block">
-      <button class="rail-brand" type="button" aria-label="加油站表单整理系统 · 工作台" title="加油站表单整理系统" @click="go('today')"><img :src="assets + 'app-icon.png'" alt="" /></button>
+      <button class="rail-brand" type="button" aria-label="加油站表单整理系统 · 工作台" title="加油站表单整理系统" @click="go('today')"><img :src="assets + 'app-icon-e72efc278590.png'" alt="" /></button>
       <div class="brand-title">加油站表单<br>整理系统</div>
       <button id="global-nav-close" class="nav-drawer-close" type="button" aria-label="关闭导航" @click="close">关闭</button>
     </div>
