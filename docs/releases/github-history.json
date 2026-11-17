@@ -2311,5 +2311,14 @@
     "installed": false,
     "rollback_exercised": false,
     "checked_at": "2026-11-16T10:53:59.748021+00:00"
+  },
+  "icon_fix_320beta24": {
+    "version": "3.2.0-beta.24",
+    "source_commit": "c980020a8ba096801e52a7fe488a19975528b729",
+    "cloud_code_commit": "e1a51106f2f1411b4a10cd776e1443e425601da9",
+    "tag": "v3.2.0-beta.24",
+    "push_verified": true,
+    "customer_data_uploaded": false,
+    "installer_uploaded": false
   }
 }
