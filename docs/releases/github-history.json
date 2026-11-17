@@ -2329,5 +2329,14 @@
     "push_verified": true,
     "customer_data_uploaded": false,
     "installer_uploaded": false
+  },
+  "compact_home_320beta26": {
+    "version": "3.2.0-beta.26",
+    "source_commit": "f058034900c790436b2678c3a7a9358e4d5120b7",
+    "cloud_code_commit": "eb8cec441319c55c4e1dbd73d6d63aa65c29e4ad",
+    "tag": "v3.2.0-beta.26",
+    "push_verified": true,
+    "customer_data_uploaded": false,
+    "installer_uploaded": false
   }
 }
