@@ -74,10 +74,10 @@
 .app-shell.home-mode { background: #fafaf8; }
 .home-mode > .workspace { min-height: 100vh; display: flex; flex-direction: column; }
 .app-shell .today-work-view { padding: 0 32px 20px; width: 100%; max-width: 1640px; margin: 0 auto; }
-.today-work-view .today-header { position: relative; min-height: 214px; aspect-ratio: 3 / 1; margin: 0 -32px; padding: 40px 48px 42px; overflow: hidden; isolation: isolate; align-items: flex-start; }
-.home-hero-image { position: absolute; right: 0; top: 0; width: 100%; height: 100%; object-fit: contain; object-position: center; opacity: .52; z-index: -1; }
-.home-hero-copy { position: relative; max-width: 48%; padding: 0; }
-.today-header .home-hero-copy h1 { font-size: 36px; line-height: 1.35; margin: 6px 0 10px; font-weight: 750; letter-spacing: -.6px; }
+.today-work-view .today-header { position: relative; height: clamp(164px, 24vh, 192px); min-height: 164px; aspect-ratio: auto; margin: 0 -32px; padding: 24px 48px; overflow: hidden; isolation: isolate; align-items: flex-start; }
+.home-hero-image { position: absolute; right: 0; top: 0; width: 100%; height: 100%; object-fit: cover; object-position: right 28%; opacity: .52; z-index: -1; }
+.home-hero-copy { position: relative; max-width: 60%; padding: 0; }
+.today-header .home-hero-copy h1 { font-size: 32px; line-height: 1.35; margin: 6px 0 10px; font-weight: 750; letter-spacing: -.6px; }
 .today-header .home-hero-copy > p:first-child { font-size: 15px; color: #56615e; }
 .today-header .home-hero-description { font-size: 16px; color: #56615e; line-height: 1.7; }
 .today-work-view #today-completion-status { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; clip-path: inset(50%); overflow: hidden; }
@@ -123,8 +123,8 @@
 .home-mode .footer { margin-top: auto; padding: 32px 20px; font-size: 13px; }
 @media (min-width: 1600px) {
   .app-shell .today-work-view { padding-left: 48px; padding-right: 48px; }
-  .today-work-view .today-header { margin-left: -48px; margin-right: -48px; min-height: 252px; padding-top: 54px; }
-  .today-work-view .workflow-steps { margin-bottom: 40px; }
+  .today-work-view .today-header { margin-left: -48px; margin-right: -48px; padding-top: 24px; }
+  .today-work-view .workflow-steps { margin-bottom: 28px; }
   .home-task-layout { grid-template-columns: minmax(0, 1fr) 340px; gap: 28px; }
   .home-task-layout-expanded { grid-template-columns: minmax(0,1fr); }
   .today-work-view .workflow-current-task { min-height: 260px; }
@@ -177,8 +177,8 @@
   .app-shell .top-new-business-day { margin-left: auto; font-size: 12px; padding: 8px 10px; }
   .app-shell .local-status { display: none; }
   .app-shell .today-work-view { padding: 0 16px 20px; }
-  .today-work-view .today-header { margin: 0 -16px; min-height: 0; aspect-ratio: auto; padding: 28px 22px 0; display: flex; flex-direction: column; gap: 20px; }
-  .home-hero-image { position: static; order: 2; width: calc(100% + 44px); max-width: none; height: auto; margin: 0 -22px; opacity: .72; z-index: auto; }
+  .today-work-view .today-header { margin: 0 -16px; height: 168px; min-height: 168px; padding: 22px; }
+  .home-hero-image { object-position: 62% 28%; opacity: .25; }
   .home-hero-copy { max-width: 100%; }
   .today-header .home-hero-copy h1 { font-size: 29px; }
   .today-header .home-hero-description { font-size: 14px; }
