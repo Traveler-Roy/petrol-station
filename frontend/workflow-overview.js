@@ -5,11 +5,11 @@ import { panelState } from "./today-workflow-progress.js";
 export const WorkflowOverview = {
   setup() {
     const canvas = ref(null);
-    const total = computed(() => panelState.items.length || 7);
+    const total = computed(() => panelState.items.length || 3);
     const processed = computed(() => panelState.items.filter(item => item.complete || item.skipped).length);
     const skipped = computed(() => panelState.items.filter(item => item.skipped).length);
     const percent = computed(() => Math.round(processed.value / total.value * 100));
-    const current = computed(() => panelState.items.find(item => item.current)?.label || "今日流程已完成");
+    const current = computed(() => panelState.items.find(item => item.current)?.label || "数据准备完成");
     function draw() {
       const element = canvas.value;
       if (!element) return;
@@ -36,7 +36,7 @@ export const WorkflowOverview = {
       <div class="home-progress-ring" role="progressbar" aria-label="今日流程已处理进度" :aria-valuenow="processed" :aria-valuemax="total" aria-valuemin="0">
         <canvas ref="canvas" aria-hidden="true"></canvas><strong>{{ percent }}%</strong>
       </div>
-      <div class="home-progress-copy"><strong>{{ processed }} / {{ total }} 步</strong><p>{{ processed ? current : '开始处理今日业务日' }}</p><small v-if="skipped">含 {{ skipped }} 步已跳过</small></div>
+      <div class="home-progress-copy"><strong>{{ processed }} / {{ total }} 步</strong><p>{{ percent === 100 ? '数据准备完成' : processed ? '当前步骤：' + current : '开始处理今日业务日' }}</p><small v-if="skipped">含 {{ skipped }} 步已跳过</small></div>
     </div>
   </aside>`,
 };

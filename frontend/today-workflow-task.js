@@ -28,7 +28,7 @@ export const WorkflowTask = {
       </div>
     </div>
     <template v-else>
-    <div class="workflow-task-copy"><h2>{{ model.title }}</h2><p>{{ model.description }}</p></div>
+    <div v-if="!model.dailyReturns" class="workflow-task-copy"><h2>{{ model.title }}</h2><p>{{ model.description }}</p></div>
     <p v-if="model.status" class="workflow-task-status" role="status">{{ model.status }}</p>
     <DailyReturnsEditor v-if="model.dailyReturns" :business-date="model.businessDate" />
     <dl v-if="model.recap && model.recap.length"><template v-for="row in model.recap" :key="row.label"><dt>{{ row.label }}</dt><dd>{{ row.value }}</dd></template></dl>

@@ -1,13 +1,9 @@
 import { state as nav } from './global-navigation.js';
 
 const workflowSteps = [
-  { title: "上传订单", description: "选择当天导出的订单明细，系统根据表内支付时间识别日期。" },
-  { title: "上传班报", description: "单独选择综合班报，系统会先核对它与订单是否属于同一业务日。" },
-  { title: "订单价档", description: "按每笔订单实付金额÷升数得到成交价，四舍五入到两位后汇总；可在报表内核对、修改和合并。" },
-  { title: "回罐核对", description: "按油品确认回罐升数，无回罐明确填0；回罐归入原价档，只增加走字，不增加销量或收款。班报差额仅供核对。" },
-  { title: "表内补录与核对", description: "打开报表预览，补录并核对数据；保存修改在顶部操作栏。两张表的价档分别修改、分别保存。" },
-  { title: "确认班报", description: "确认业务日、订单口径和班报口径无误。" },
-  { title: "生成报表", description: "核对后点击生成报表，下载对应文件。" },
+  { title: '上传订单', description: '选择订单明细，系统根据表内支付时间识别业务日。' },
+  { title: '上传班报', description: '选择同一业务日的综合班报；当天没有班报时，可明确选择暂不上传。' },
+  { title: '回罐核对', description: '按油品填写并保存回罐量，默认0，留空按0处理。差额仅供核对，不自动认定为回罐。' },
 ];
 
 const helpSections = [
@@ -39,11 +35,12 @@ export const HelpPage = {
         <p>构建编号：<code id="help-build-id">{{ nav.buildId || '未提供构建编号' }}</code></p>
       </section>
       <section class="help-workflow" aria-labelledby="help-daily-title">
-        <h3 id="help-daily-title">每日工作流程（七步）</h3>
+        <h3 id="help-daily-title">工作台数据准备（三步）</h3>
         <ol>
           <li v-for="step in workflowSteps" :key="step.title"><strong>{{ step.title }}</strong><span>{{ step.description }}</span></li>
         </ol>
       </section>
+      <section class="help-section"><h3>数据准备完成后</h3><p>点击“进入报表预览”，在报表中修改价档、补录和核对资料、确认班报，再生成与下载报表。数据准备完成不代表报表已经核对确认。</p></section>
       <section v-for="section in helpSections" :key="section.title" class="help-section">
         <h3>{{ section.title }}</h3>
         <p><template v-for="(part, index) in section.parts" :key="index"><code v-if="part.code">{{ part.code }}</code><template v-else>{{ part.text }}</template></template></p>

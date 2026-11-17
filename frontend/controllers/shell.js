@@ -484,7 +484,7 @@ export function bindEvents() {
     if (event.currentTarget) await advanceWorkflowView(event.currentTarget);
   });
   registerAction("#workflow-open-report-preview", async (event) => {
-    if (event.currentTarget) showView("report-preview");
+    if (event.currentTarget) return showView("report-preview");
   });
   registerAction("[data-report-download]", async (event) => {
     const completedReportDownload = event.currentTarget;
@@ -506,8 +506,7 @@ if (completedReportDownload) {
   });
   registerAction("#workflow-return-to-completed", async (event) => {
     if (event.currentTarget) {
-      todayState.viewedWorkflowStep = null;
-      renderTodayWorkspace(todayState.latestBusinessDayPayload);
+      await advanceWorkflowView(event.currentTarget);
     }
   });
   registerAction("[data-history-date]", async (event) => {

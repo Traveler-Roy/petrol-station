@@ -54,7 +54,7 @@ export const PreviewWorkbench = {
     <div class="preview-shell" style="overflow-anchor:none" :class="{ 'today-handover-shell': todayMode }" @keydown="historyKeydown">
       <p v-if="readOnly" class="preview-status-message" role="status">该业务日只读；允许修改 {{ mutationPermissions?.allowed_from }} 至 {{ mutationPermissions?.allowed_to }}。可查询、下载和按已保存资料重新生成。</p>
       <template v-if="todayMode">
-        <header class="today-handover-heading"><span class="analytics-eyebrow">今日工作 · 第 5 步</span><h2>在报表中补录与核对</h2><p>切换三张报表，点击黄色格填写走字、回罐、单价和实际收款。生成前自动保存；资料未齐也可出报，缺项另行提醒。</p></header>
+        <header class="today-handover-heading"><span class="analytics-eyebrow">报表资料</span><h2>在报表中补录与核对</h2><p>切换三张报表，点击黄色格填写走字、回罐、单价和实际收款。生成前自动保存；资料未齐也可出报，缺项另行提醒。</p></header>
       </template>
       <div class="preview-sticky-header">
         <header class="preview-context-bar">
@@ -174,8 +174,8 @@ export const PreviewWorkbench = {
               </footer>
             </section>
             <section v-if="!todayMode && activeReport === 'sales' && activeSection === 'price'" class="preview-price-source" :class="{ 'is-missing': priceDetailRequirement?.status === 'missing' }" aria-label="快报明细来源说明">
-              <div><strong>{{ priceDetailRequirement?.status === 'missing' ? '快报明细尚未录入' : '快报明细来自今日工作班结录入' }}</strong><p>{{ priceDetailRequirement?.status === 'missing' ? '订单价档仅作参考，不能替代油交接班记录中的人工分档。请先在今日工作完成录入。' : '可在下表黄底格做少量修订；保存后会更新同一份班结录入并保留留痕。' }}</p></div>
-              <button type="button" @click="openTodayPriceDetail">{{ priceDetailRequirement?.status === 'missing' ? '去今日工作填写' : '回今日工作调整' }}</button>
+              <div><strong>{{ priceDetailRequirement?.status === 'missing' ? '快报明细尚未录入' : '快报明细来自已保存的人工录入' }}</strong><p>{{ priceDetailRequirement?.status === 'missing' ? '订单价档仅作参考，不能替代油交接班记录中的人工分档。请在报表中补录并核对。' : '可在下表黄底格做少量修订；保存后会更新同一份班结录入并保留留痕。' }}</p></div>
+              <button type="button" @click="openTodayPriceDetail">{{ priceDetailRequirement?.status === 'missing' ? '填写快报明细' : '调整快报明细' }}</button>
             </section>
             <section v-if="showNonOilSummaryEditor" class="preview-non-oil-editor" :class="{ 'is-missing': nonOilRequirement?.status === 'missing' }" aria-label="非油品收款补录">
               <header>
@@ -789,7 +789,7 @@ export const PreviewWorkbench = {
       (payload.value?.supplement_requirements || []).find((item) => item.key === "non_oil") || null);
     const priceDetailRequirement = computed(() =>
       (payload.value?.supplement_requirements || []).find((item) => item.key === "price_detail") || null);
-    const showTodayPriceDetailEditor = computed(() => todayMode && activeReport.value === "sales" && activeSection.value === "price");
+    const showTodayPriceDetailEditor = computed(() => activeReport.value === "sales" && activeSection.value === "price");
     function orderSummaryForOil(oil) {
       const reference = payload.value?.sales?.meta?.order_reference_by_oil;
       if (reference) return { volume: reference[oil]?.volume ?? null, traffic: reference[oil]?.traffic ?? null, tons: null };
@@ -910,8 +910,10 @@ export const PreviewWorkbench = {
       activeReport.value = "handover";
       await switchSection("classified");
     }
-    function openTodayPriceDetail() {
-      PetrolAppBridge?.openTodayPriceDetail?.();
+    async function openTodayPriceDetail() {
+      if (!(await commitActiveEditor())) return;
+      activeReport.value = 'sales';
+      await switchSection('price');
     }
     async function saveHandoverRequirement(kind) {
       if (busy.value) return; // 保存期间忽略重复提交

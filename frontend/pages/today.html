@@ -1,15 +1,14 @@
-<section class="view-panel dashboard-view today-work-view" data-view="today" :class="{ active: navigation.view === 'today' }" v-show="navigation.view === 'today'" aria-label="今日工作">
-          <header id="today-header" class="today-header" :hidden="!today.workflowVisible || today.shiftDetailOpen">
+<section class="view-panel dashboard-view today-work-view" data-view="today" :class="{ active: navigation.view === 'today', 'returns-review-view': today.workflowStep === 3 }" v-show="navigation.view === 'today'" aria-label="今日工作">
+          <header id="today-header" class="today-header" :hidden="!today.workflowVisible || today.shiftDetailOpen || today.workflowStep === 3">
             <img class="home-hero-image" src="/assets/home/08-station-background-11382a0773f7.png" width="2172" height="724" alt="" />
             <div class="home-hero-copy"><p id="today-business-date">{{ today.dateLabel }}</p><h1 id="today-title">完成今天的工作</h1><p class="home-hero-description">按流程整理每日表单，生成经营报表与台账。</p></div>
             <p id="today-completion-status" role="status" aria-live="polite">{{ today.completionStatus }}</p>
           </header>
           <p v-if="datePermissions?.can_modify === false" class="dashboard-status-text warning" role="status">该业务日只读。可修改范围：{{ datePermissions.allowed_from }} 至 {{ datePermissions.allowed_to }}；仍可查询、下载和按已保存资料重新生成。</p>
           <p v-if="today.message" id="upload-result" :class="['dashboard-status-text', today.messageType]" role="status">{{ today.message }}</p>
-          <details v-if="!today.shiftDetailOpen && today.latestBusinessDayPayload?.report_readiness?.can_generate === false" class="preview-notice"><summary>{{ today.latestBusinessDayPayload.report_readiness.message }}</summary><ul><li v-for="(item,index) in today.latestBusinessDayPayload.report_readiness.missing_items" :key="index">{{ item.message }}</li></ul><p v-if="!today.latestBusinessDayPayload.report_readiness.financial_inputs_complete">请进入第4步，在报表黄色格补齐必要资料并保存确认；缺项提示可直接定位。</p></details>
           <ol id="workflow-steps" class="workflow-steps" aria-label="今日工作进度"><WorkflowProgress /></ol>
-          <div class="home-task-layout" :hidden="!today.workflowVisible || today.shiftDetailOpen" :class="{ 'home-task-layout-expanded': today.workflowStep > 2 }">
-            <section id="workflow-current-task" class="workflow-current-task"><WorkflowTask /></section>
+          <div class="home-task-layout" :hidden="!today.workflowVisible || today.shiftDetailOpen" >
+            <section id="workflow-current-task" class="workflow-current-task" :class="{ 'preparation-ready': today.showPreparationReady }"><WorkflowTask /></section>
             <WorkflowOverview />
           </div>
           <aside id="workflow-context" class="workflow-context" aria-label="已完成步骤摘要" :hidden="!today.workflowVisible || today.workflowStep !== 2"><h2>已导入的订单文件</h2><p>{{ today.orderFilename }}</p></aside>
@@ -21,11 +20,5 @@
             <div class="workflow-shift-detail-header"><button id="workflow-hide-full-shift" class="text-button" type="button" @click="runAction($event)" :disabled="actionBusy('workflow-hide-full-shift')">返回今日工作</button></div>
             <div id="today-handover-app" class="today-handover-mount"><PreviewBoundary :today-mode="true" /></div>
             <div id="shift-report-panel"><ShiftReportPanel /></div>
-          </section>
-          <section id="completed-dashboard" class="completed-work-card" :hidden="today.workflowVisible || today.shiftDetailOpen">
-            <div id="completed-summary-app"><CompletedSummary /></div>
-            <section id="completed-report-band" class="report-download-band" aria-label="已生成报表"><div id="completed-report-list"><CompletedReportList /></div><button id="completed-regenerate" class="text-button" type="button" @click="runAction($event)" :disabled="actionBusy('completed-regenerate')">去报表预览下载或重新生成</button></section>
-            <div class="completed-next-actions"><div><strong>下一步：查看经营结果</strong><span>经营数据看板使用已确认财务事实，缺项继续标记待确认。</span></div><button class="primary-button" type="button" data-target-view="analytics" @click="runAction($event)">查看经营数据看板</button></div>
-            <button id="return-to-workflow" class="text-button" type="button" @click="runAction($event)" :disabled="actionBusy('return-to-workflow')">发现上传错误？返回今日任务进行修正</button>
           </section>
         </section>

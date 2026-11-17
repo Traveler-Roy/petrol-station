@@ -26,16 +26,8 @@ Object.assign(PetrolAppBridge, {
   selectBusinessDate: selectPreviewBusinessDate,
   showView,
   openTodayPriceDetail: async () => {
-    var currentView = navigation.view;
-    if (currentView !== "today" && (await showView("today")) === false) return false;
-    var businessDate = shellState.activeBusinessDate || el("business-day-select")?.value || "";
-    if (!businessDate) return false;
-    var shiftDetail = el("workflow-shift-detail");
-    todayState.shiftDetailOpen = true;
-    window.dispatchEvent(new CustomEvent("petrol:today-handover-activate", {
-      detail: { businessDate, section: "report" },
-    }));
-    return true;
+    if (!shellState.activeBusinessDate) return false;
+    return showView('report-preview');
   },
   closeTodayHandover: async () => {
     if (todayState.handoverClosing) return false;

@@ -1,11 +1,10 @@
+import { buildTodayWorkflowTask } from '../today-workflow-model.js';
 import { dateReadOnly, effectivePermissions } from '../history-protection.js';
 import { todayState } from "../today-state.js";
 export { todayState };
 import { shellState, beginDayRequestEpoch, money, el, updateGlobalNav, globalNavState, num, todayHandoverScopeKey, currentTodayHandoverScopeKey, beginTodayWorkflowAction, requestTodayPriceDetailResolution, selectPreviewBusinessDate, setMessage, logOperation, fetchJson } from "./shell.js";
 import { settingsState, escapeAttribute } from "./settings.js";
 import { PetrolAppBridge } from "../app-context.js";
-import { PetrolCompletedReportList } from "../completed-report-list.js";
-import { PetrolCompletedSummary } from "../completed-summary.js";
 import { PetrolReconciliationList } from "../reconciliation-list.js";
 import { PetrolShiftReportPanel } from "../shift-report-panel.js";
 import { PetrolSupplementEditor } from "../supplement-editor.js";
@@ -160,167 +159,22 @@ export function renderWorkflowOrderContext(payload) {
   todayState.orderFilename = source?.filename || "订单明细已导入";
 }
 
-export function todayWorkflowAction(id, label, className) {
-  return { id: id, label: label, className: className || "primary-button" };
-}
-
-export function workflowSourceFilename(payload, kind) {
-  var source = (payload?.source_batches || []).find(function matchWorkflowSource(item) {
-    return kind === "shift_report" ? item.kind === "shift_report" : item.kind !== "shift_report";
-  });
-  return source?.filename || (kind === "shift_report" ? "未找到班报来源文件记录" : "未找到订单来源文件记录");
-}
-
-export function buildTodayWorkflowTask(step, payload, state) {
-  if (step === 3) return {
-    title: '订单价档', description: '按每笔实付金额÷升数计算成交价，四舍五入到两位小数后按油品汇总。可在报表内修改，已保存的人工报表保持不变。',
-    businessDate: payload?.business_date,
-    actions: [todayWorkflowAction('workflow-continue-next-step','继续回罐核对')],
-  };
-  if (step === 4 && !dateReadOnly(payload?.mutation_permissions)) return {
-    title: '回罐核对与补录',
-    description: '按油品填写回罐，统一归入原价档；无回罐请明确确认，差额保留供核对。',
-    dailyReturns: true, businessDate: payload?.business_date,
-    actions: payload?.daily_return_review?.confirmed ? [todayWorkflowAction('workflow-continue-next-step', '继续表内核对')] : [],
-  };
-  if (dateReadOnly(payload?.mutation_permissions)) return {
-    title: '查看已保存的历史资料',
-    description: '该日期只读。人工快报等缺项继续标记缺失；可查询、下载或按既有事实重新生成。',
-    actions: [todayWorkflowAction('workflow-show-full-shift','查看油交接班资料','secondary-button'),
-      todayWorkflowAction('workflow-open-report-preview','查看报表预览与下载')],
-  };
-  var hasShiftReport = Boolean(payload?.shift_report);
-  var orderOnly = payload?.shift_report_mode === "skipped";
-  var completed = Boolean(state?.complete || (state && step < state.currentStep));
-
-  if (step === 1 && payload?.summary) return {
-    title: "订单明细已上传",
-    description: "服务端已载入此业务日的订单数据。可以继续后续步骤，也可以选择重新上传。",
-    status: "第 1 步已完成",
-    recap: [["上传状态", "已完成"], ["来源文件", workflowSourceFilename(payload, "order")], ["业务日", payload.business_date || "—"]]
-      .map(function toRecap(row) { return { label: row[0], value: row[1] }; }),
-    actions: [todayWorkflowAction("workflow-continue-next-step", "继续下一步"), todayWorkflowAction("workflow-order-upload", "重新上传订单", "secondary-button")],
-  };
-
-  if (orderOnly && (step === 2 || step === 6)) return {
-    title: step === 2 ? "班报步骤已跳过" : (step === 5 ? "快报明细步骤已跳过" : "班报确认步骤已跳过"),
-    description: "本业务日暂不上传原班报。订单资料可独立核对，正式出报仍须核对完整的走字、回罐、单价和实际收款。",
-    status: "待核对确认财务",
-    recap: [["班报状态", "未上传 · 已选择跳过"], ["来源订单", workflowSourceFilename(payload, "order")]]
-      .map(function toRecap(row) { return { label: row[0], value: row[1] }; }),
-    actions: [todayWorkflowAction("workflow-continue-next-step", "继续下一步"), todayWorkflowAction("workflow-upload-shift-report", "补传班报", "secondary-button")],
-  };
-
-  if (step === 2 && hasShiftReport && completed) return {
-    title: "综合班报已上传",
-    description: "服务端已载入当天综合班报。可以继续核对，也可以重新选择班报文件。",
-    status: "第 2 步已完成",
-    recap: [["上传状态", "已完成"], ["来源文件", workflowSourceFilename(payload, "shift_report")], ["业务日", payload.business_date || "—"]]
-      .map(function toRecap(row) { return { label: row[0], value: row[1] }; }),
-    actions: [todayWorkflowAction("workflow-continue-next-step", "继续下一步"), todayWorkflowAction("workflow-shift-upload", "重新选择班报", "secondary-button")],
-  };
-
-  if (step === 5 && completed) {
-    var quickDetailMissing = (payload?.supplement_requirements || []).some(function missingPriceDetail(item) {
-      return item.key === "price_detail" && item.status === "missing";
-    });
-    return {
-      title: "快报明细步骤已处理",
-      description: quickDetailMissing ? "快报明细仍待补录；这不会阻止普通页面导航，可稍后返回填写。" : "服务端记录的流程已越过快报明细步骤。",
-      status: quickDetailMissing ? "快报明细待补录" : "第 5 步已完成",
-      recap: [["快报明细", quickDetailMissing ? "尚未填写" : "已保存"]]
-        .map(function toRecap(row) { return { label: row[0], value: row[1] }; }),
-      actions: [todayWorkflowAction("workflow-continue-next-step", "继续下一步"), ...(quickDetailMissing ? [todayWorkflowAction("workflow-open-today-price-detail", "返回表内补录与核对", "secondary-button")] : [])],
-    };
-  }
-
-  if (step === 7 && state?.complete) {
-    var files = payload?.latest_report?.files || {};
-    var reportRows = Object.keys(files).map(function reportRecap(type) {
-      return { label: type, value: files[type]?.filename || "已生成" };
-    });
-    return {
-      title: "今日报表已生成",
-      description: "生成状态和文件清单均来自服务端，可打开预览查看或重新生成。",
-      status: "第 7 步已完成",
-      recap: reportRows,
-      actions: [todayWorkflowAction("workflow-open-report-preview", "查看报表"), todayWorkflowAction("workflow-return-to-completed", "返回今日完成", "secondary-button")],
-    };
-  }
-
-  if (step === 1) return {
-    title: "上传今天的订单明细",
-    description: "系统按表内支付时间识别业务日，不会按文件名或下载时间判断。",
-    actions: [todayWorkflowAction("workflow-order-upload", "选择订单明细")],
-  };
-  if (step === 2) return {
-    title: hasShiftReport ? "综合班报已上传" : "上传班报（可选）",
-    description: hasShiftReport
-      ? "已载入当天综合班报。可以查看油交接班数据，或返回上一步重新处理订单。"
-      : "有班报时可继续核对；当天没有班报，可先登记暂不上传并查看订单资料参考。",
-    actions: hasShiftReport
-      ? [todayWorkflowAction("workflow-show-full-shift", "查看油交接班数据", "secondary-button")]
-      : [todayWorkflowAction("workflow-shift-upload", "选择综合班报"), todayWorkflowAction("workflow-skip-shift-report", "暂不上传，先在表内核对", "secondary-button")],
-  };
-  if (step === 5) {
-    var shiftCheck = (payload?.reconciliation || []).find(function findShift(row) { return row.key === "shift_net_volume"; });
-    var issue = shiftCheck && shiftCheck.status === "difference";
-    var reviewText = shiftCheck && shiftCheck.system_value != null
-      ? "订单口径 " + formatNumber(shiftCheck.system_value) + " 升；班报口径 " + formatNumber(shiftCheck.reference_value) + " 升；差异 " + formatNumber(shiftCheck.difference) + " 升。"
-      : "系统已完成订单与班报核对。";
-    return {
-      title: "在报表中补录与核对",
-      description: "进入三张报表，点击黄色格填写走字、回罐、单价和实际收款；保存资料并核对班报后生成，无需重复录入。",
-      actions: [todayWorkflowAction("workflow-open-today-price-detail", "在报表中补录与核对")],
-      review: {
-        kind: issue ? "warning" : "success",
-        title: issue ? "发现 1 项需要确认" : "核对通过",
-        text: reviewText,
-        button: todayWorkflowAction("workflow-show-full-shift", "核对完整油交接班表", "secondary-button"),
-      },
-      afterActions: [todayWorkflowAction(issue ? "workflow-acknowledge-difference" : "workflow-review-complete", issue ? "我已核对差异，继续确认" : "继续确认结果", "secondary-button")],
-    };
-  }
-  if (step === 6) {
-    var summary = payload?.summary || {};
-    var report = payload?.shift_report || {};
-    var comparison = report.comparison || {};
-    return {
-      title: "确认班报与订单核对结果",
-      confirmationFields: true,
-      description: "确认前仍可重新打开油交接班表修改；确认后即可进入最终报表预览。",
-      recap: [["订单业务日", payload?.business_date || "—"], ["班报业务日", report.business_date || payload?.business_date || "—"], ["订单口径总销量", formatNumber(summary.total_volume_liters) + " 升"], ["班报口径总销量", formatNumber(comparison.meter_gross_volume) + " 升"]].map(function toRecap(row) { return { label: row[0], value: row[1] }; }),
-      actions: [todayWorkflowAction("workflow-show-full-shift", "重新打开油交接班表", "secondary-button"), todayWorkflowAction("workflow-confirm-result", "确认班报核对结果")],
-    };
-  }
-  var missingRequirements = (payload?.supplement_requirements || []).filter(function filterMissing(item) { return item.status === "missing"; });
-  var quickDetailMissing = missingRequirements.some(function isQuickDetail(item) { return item.key === "price_detail"; });
-  var actions = [];
-  if (quickDetailMissing) actions.push(todayWorkflowAction("workflow-open-today-price-detail", "先在报表中补录与核对", "secondary-button"));
-  if (missingRequirements.length && !quickDetailMissing) actions.push(todayWorkflowAction("workflow-open-supplements", "去报表预览补录", "secondary-button"));
-  if (orderOnly) actions.push(todayWorkflowAction("workflow-upload-shift-report", "补传班报", "secondary-button"));
-  actions.push(todayWorkflowAction("workflow-open-report-preview", "预览并生成报表"));
-  return {
-    title: "生成今天的经营报表",
-    description: orderOnly
-      ? "本日暂不上传原班报；正式报表使用已核对的走字、回罐、单价和实际收款。以后补传班报后须重新核对。"
-      : (missingRequirements.length ? `仍有 ${missingRequirements.length} 项补充信息未完成；可先补齐后再出报，或先生成并保留待录入提醒。` : "补充信息已完整，系统将生成销售日报、支付汇总和班报核对表。"),
-    actions: actions,
-  };
-}
+export { buildTodayWorkflowTask, todayWorkflowAction, workflowSourceFilename } from '../today-workflow-model.js';
 
 export function renderCurrentWorkflowTask(step, payload) {
-  var taskModel = buildTodayWorkflowTask(step, payload, PetrolWorkflow.derive(payload));
+  const state = PetrolWorkflow.derive(payload);
+  const taskModel = buildTodayWorkflowTask(state.complete && todayState.viewedWorkflowStep == null ? null : step, payload, state);
   PetrolTodayWorkflowTask.render(taskModel);
   if (step === 2) renderWorkflowOrderContext(payload);
 }
 
 export async function navigateWorkflowStep(value, triggerButton) {
   const target = Number(value);
-  if (!Number.isInteger(target) || target < 1 || target > 7 || todayState.handoverClosing) return false;
+  if (!Number.isInteger(target) || target < 1 || target > 3 || todayState.handoverClosing) return false;
   if (target > 1 && !todayState.latestBusinessDayPayload?.summary) return false;
-  const viewed = todayState.viewedWorkflowStep ?? PetrolWorkflow.derive(todayState.latestBusinessDayPayload).currentStep;
-  if (target === viewed && (todayState.shiftDetailOpen ? target === 5 : target !== 5)) return true;
+  const state = PetrolWorkflow.derive(todayState.latestBusinessDayPayload);
+  if (target > state.currentStep && !state.complete) return false;
+  if (target === todayState.viewedWorkflowStep && !todayState.shiftDetailOpen) return true;
   const release = beginTodayWorkflowAction(triggerButton);
   if (!release) return false;
   const scope = currentTodayHandoverScopeKey();
@@ -330,12 +184,9 @@ export async function navigateWorkflowStep(value, triggerButton) {
     if (todayState.shiftDetailOpen && !(await PetrolAppBridge.closeTodayHandover())) return false;
     if (scope !== currentTodayHandoverScopeKey()) return false;
     todayState.viewedWorkflowStep = target;
-    // Explicit step selection owns opening the report; suppress the first-arrival callback.
-    todayState.reportEntryScope = scope;
     todayState.shiftDetailOpen = false;
     renderTodayWorkspace(todayState.latestBusinessDayPayload);
-    if (target === 5 && (await PetrolAppBridge.openTodayPriceDetail()) === false) return false;
-    requestAnimationFrame(() => el(target === 5 ? 'workflow-shift-detail' : 'workflow-current-task')?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
+    requestAnimationFrame(() => el('workflow-current-task')?.scrollIntoView({ block: 'start', behavior: 'smooth' }));
     return true;
   } finally {
     todayState.workflowNavigating = false;
@@ -344,65 +195,19 @@ export async function navigateWorkflowStep(value, triggerButton) {
 }
 
 export function returnToPreviousWorkflowStep() {
-  if (!guardDailyPrices() || !guardDailyReturns()) return;
-  var derived = PetrolWorkflow.derive(todayState.latestBusinessDayPayload);
-  var currentStep = todayState.viewedWorkflowStep ?? derived.currentStep;
-  if (currentStep <= 1) return;
-  todayState.viewedWorkflowStep = currentStep - 1;
-  var shiftDetail = el("workflow-shift-detail");
-  todayState.shiftDetailOpen = false;
-  renderTodayWorkspace(todayState.latestBusinessDayPayload);
-  requestAnimationFrame(() => el("workflow-current-task")?.scrollIntoView({ block: "start", behavior: "smooth" }));
+  const step = todayState.viewedWorkflowStep ?? PetrolWorkflow.derive(todayState.latestBusinessDayPayload).currentStep;
+  if (step > 1) return navigateWorkflowStep(step - 1);
+  return false;
 }
 
 export function renderWorkflowProgress(state, viewedStep) {
-  const labels = ["上传订单", "上传班报", "订单价档", "回罐核对", "表内补录与核对", "确认班报", "生成报表"];
-  const items = labels.map(function createWorkflowProgressItem(label, index) {
-    var stepNumber = index + 1;
-    var skipped = Boolean(state.orderOnly) && (stepNumber === 2 || stepNumber === 6);
-    var complete = !skipped && (stepNumber < state.currentStep || state.complete);
-    var current = stepNumber === state.currentStep && !state.complete;
-    return {
-      step: stepNumber,
-      label: label,
-      skipped: skipped,
-      complete: complete,
-      current: current,
-      viewing: stepNumber === (viewedStep ?? state.currentStep),
-      available: stepNumber === 1 || state.currentStep > 1 || state.complete,
-      status: skipped ? "已跳过" : (complete ? "已完成" : (current ? "当前步骤" : "等待")),
-    };
-  });
-  PetrolTodayWorkflowProgress.render(items);
+  PetrolTodayWorkflowProgress.render(PetrolWorkflow.progressItems(state, viewedStep));
 }
 
 export function updateTodayNavigationStatus(state) {
-  var completion = el("today-completion-status");
-  var text = state.complete ? "今日已完成" : "进行到第 " + state.currentStep + " 步";
+  var text = state.complete ? "数据准备完成" : "进行到第 " + state.currentStep + " 步";
   updateGlobalNav({ todayStatus: text });
   todayState.completionStatus = text;
-}
-
-export function renderCompletedReportBand(report) {
-  var names = {
-    sales_daily: "销售日报",
-    payment_detail: "支付汇总",
-    shift_handover: "班报核对表",
-  };
-  if (PetrolCompletedReportList) PetrolCompletedReportList.render(Object.keys(report.files || {}).map(function completedReportModel(type) {
-    return { type: type, label: names[type] || type, filename: report.files[type].filename };
-  }));
-}
-
-export function renderCompletedDashboard(payload) {
-  var orderOnly = payload && payload.shift_report_mode === "skipped";
-  if (PetrolCompletedSummary) PetrolCompletedSummary.render({
-    date: payload.business_date || "",
-    completion: payload.latest_report?.formal_generated ? "报表已生成" : "报表已生成 · 资料待完善",
-    confirmation: orderOnly ? "班报未上传 · 可随时补传" : payload.business_day_status === "confirmed" ? "班报核对已确认" : "班报待核对",
-    orderOnly: orderOnly,
-  });
-  renderCompletedReportBand(payload.latest_report || { files: {} });
 }
 
 export function renderTodayDashboardEntry(payload, visible) {
@@ -423,63 +228,28 @@ export function todaySupplementMissingCount(payload) {
 
 export function renderTodayWorkspace(payload) {
   todayState.latestBusinessDayPayload = payload || null;
-  var state = PetrolWorkflow.derive(payload);
-  var workflowStep = todayState.viewedWorkflowStep === null ? state.currentStep : todayState.viewedWorkflowStep;
-  var workflowVisible = state.mode !== "dashboard" || todayState.viewedWorkflowStep !== null;
-  var dateLabel = el("today-business-date");
-  todayState.dateLabel = payload && payload.business_date
-    ? "业务日 " + payload.business_date
-    : "当前业务日";
+  const state = PetrolWorkflow.derive(payload);
+  if (![1, 2, 3].includes(todayState.viewedWorkflowStep)) todayState.viewedWorkflowStep = null;
+  const workflowStep = todayState.viewedWorkflowStep ?? state.currentStep;
+  todayState.dateLabel = payload?.business_date ? '业务日 ' + payload.business_date : '当前业务日';
   renderWorkflowProgress(state, todayState.viewedWorkflowStep);
   updateTodayNavigationStatus(state);
-  todayState.workflowVisible = workflowVisible;
+  todayState.workflowVisible = true;
+  todayState.preparationComplete = state.complete;
+  todayState.showPreparationReady = state.complete && todayState.viewedWorkflowStep == null;
   todayState.workflowStep = workflowStep;
-  renderTodayDashboardEntry(payload, workflowVisible);
-  if (!workflowVisible) {
-    renderCompletedDashboard(payload);
-    return;
-  }
+  renderTodayDashboardEntry(payload, true);
   renderCurrentWorkflowTask(workflowStep, payload);
-  // First arrival at step 5 opens the report itself. Returning to the task
-  // deliberately keeps the task visible until the user opens it again.
-  const reportScope = currentTodayHandoverScopeKey();
-  if (workflowStep === 5 && globalNavState.activeView === 'today' && todayState.reportEntryScope !== reportScope) {
-    todayState.reportEntryScope = reportScope;
-    requestAnimationFrame(() => {
-      if (currentTodayHandoverScopeKey() === reportScope && globalNavState.activeView === 'today') PetrolAppBridge?.openTodayPriceDetail?.();
-    });
-  }
 }
 
 export async function advanceWorkflowView(triggerButton) {
-  if (todayState.handoverClosing) return;
-  if (!guardDailyPrices() || !guardDailyReturns()) return;
-  const releaseAction = beginTodayWorkflowAction(triggerButton);
-  if (!releaseAction) return;
-  const actionScope = currentTodayHandoverScopeKey();
-  try {
-    var state = PetrolWorkflow.derive(todayState.latestBusinessDayPayload);
-    var step = todayState.viewedWorkflowStep ?? state.currentStep;
-    const readiness = todayState.latestBusinessDayPayload?.report_readiness;
-    if (step >= 7) {
-      todayState.viewedWorkflowStep = null;
-      renderTodayWorkspace(todayState.latestBusinessDayPayload);
-      return;
-    }
-    if (step === 5 && !state.orderOnly && !readiness?.generated_financial_rule_version?.startsWith('pump-settlement-')) {
-      var resolution = await requestTodayPriceDetailResolution(todayState.latestBusinessDayPayload?.business_date);
-      if (resolution === "return") {
-        await PetrolAppBridge.openTodayPriceDetail();
-        return;
-      }
-      if (resolution === "stale") return;
-    }
-    if (currentTodayHandoverScopeKey() !== actionScope) return;
-    todayState.viewedWorkflowStep = state.orderOnly && step === 5 ? 7 : step + 1;
-    renderTodayWorkspace(todayState.latestBusinessDayPayload);
-  } finally {
-    releaseAction();
-  }
+  const state = PetrolWorkflow.derive(todayState.latestBusinessDayPayload);
+  const step = todayState.viewedWorkflowStep ?? state.currentStep;
+  if (step < 3) return navigateWorkflowStep(step + 1, triggerButton);
+  if (!state.complete || todayState.handoverClosing || !guardDailyReturns()) return false;
+  todayState.viewedWorkflowStep = null;
+  renderTodayWorkspace(todayState.latestBusinessDayPayload);
+  return true;
 }
 
 export async function skipShiftReport() {

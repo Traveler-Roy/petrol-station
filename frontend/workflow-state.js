@@ -1,48 +1,29 @@
+// Workbench preparation is separate from report review, confirmation and generation.
+export const PREPARATION_STEPS = ['上传订单', '上传班报', '回罐核对'];
 
-export const PetrolWorkflow = (function attachWorkflow(root) {
-  function reconciliationIssues(payload) {
-    var rows = payload && payload.reconciliation ? payload.reconciliation : [];
-    return rows.filter(function isBlocking(row) {
-      return row && row.key === "shift_net_volume" && row.status === "difference";
-    });
-  }
+function derive(payload) {
+  const orderOnly = Boolean(!payload?.shift_report && payload?.shift_report_mode === 'skipped');
+  if (!payload?.summary) return { mode: 'workflow', currentStep: 1, complete: false, orderOnly: false, attentionCount: 0 };
+  if (!payload.shift_report && !orderOnly) return { mode: 'workflow', currentStep: 2, complete: false, orderOnly, attentionCount: 0 };
+  const complete = payload.daily_return_review?.confirmed === true;
+  return { mode: complete ? 'ready' : 'workflow', currentStep: 3, complete, orderOnly, attentionCount: 0 };
+}
 
-  function shouldShowLiveDashboard(payload) {
-    return Boolean(payload && payload.summary);
-  }
+function progressItems(state, viewedStep) {
+  return PREPARATION_STEPS.map((label, index) => {
+    const step = index + 1;
+    const skipped = step === 2 && state.orderOnly;
+    const complete = !skipped && (step < state.currentStep || state.complete);
+    const current = step === state.currentStep && !state.complete;
+    return { step, label, skipped, complete, current,
+      viewing: step === viewedStep || (viewedStep == null && current),
+      available: step <= state.currentStep || state.complete,
+      status: skipped ? '已跳过' : complete ? '已完成' : current ? '当前步骤' : '等待' };
+  });
+}
 
-  function derive(payload) {
-    if (!payload || !payload.summary) {
-      return { mode: "workflow", currentStep: 1, complete: false, attentionCount: 0 };
-    }
-    const orderOnly = !payload.shift_report && payload.shift_report_mode === "skipped";
-    if (!payload.shift_report && !orderOnly) {
-      return { mode: "workflow", currentStep: 2, complete: false, attentionCount: 0 };
-    }
-    if (!payload.daily_return_review?.confirmed) {
-      return { mode: "workflow", currentStep: 4, complete: false, attentionCount: 0, orderOnly };
-    }
-    if (orderOnly) {
-      const complete = Boolean(payload.latest_report?.formal_generated && !payload.latest_report.needs_regeneration);
-      return { mode: complete ? "dashboard" : "workflow", currentStep: complete ? 7 : 5, complete, attentionCount: 0, orderOnly: true };
-    }
-
-    var issues = reconciliationIssues(payload);
-    if (issues.length && payload.business_day_status !== "confirmed") {
-      return { mode: "workflow", currentStep: 5, complete: false, attentionCount: issues.length };
-    }
-    if (payload.business_day_status !== "confirmed") {
-      return { mode: "workflow", currentStep: 5, complete: false, attentionCount: 0 };
-    }
-    if (!payload.latest_report || !payload.latest_report.formal_generated || payload.latest_report.needs_regeneration) {
-      return { mode: "workflow", currentStep: 7, complete: false, attentionCount: issues.length };
-    }
-    return { mode: "dashboard", currentStep: 7, complete: true, attentionCount: issues.length };
-  }
-
-  return {
-    derive: derive,
-    reconciliationIssues: reconciliationIssues,
-    shouldShowLiveDashboard: shouldShowLiveDashboard,
-  };
-})(typeof globalThis !== "undefined" ? globalThis : this);
+export const PetrolWorkflow = {
+  derive, progressItems,
+  shouldShowLiveDashboard: payload => Boolean(payload?.summary),
+  reconciliationIssues: payload => (payload?.reconciliation || []).filter(row => row?.key === 'shift_net_volume' && row.status === 'difference'),
+};

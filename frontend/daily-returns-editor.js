@@ -3,6 +3,12 @@ import { PetrolAppBridge as bridge } from './app-context.js';
 import { dateReadOnly } from './history-protection.js';
 import { todayState } from './today-state.js';
 
+// Empty form input means no return; malformed/nonzero values retain backend validation.
+export function returnLitersInput(value) {
+  const text = value == null ? '' : String(value).trim();
+  return text === '' || /^(?:0+(?:\.0*)?|\.0+)$/.test(text) ? '0' : text;
+}
+
 let mountedEditor = null;
 export function guardDailyReturns() { return mountedEditor ? mountedEditor.guard() : true; }
 
@@ -11,7 +17,7 @@ export const DailyReturnsEditor = {
   data: () => ({ server: null, rows: [], baseline: '', busy: false, error: '', notice: '', sequence: 0, loadedScope: '', unregister: null }),
   computed: {
     scope() { return `${api.currentStationName()}|${this.businessDate || ''}`; },
-    value() { return { rows: this.rows.map(r => ({ oil: r.oil, liters: r.liters })), original_prices: Object.fromEntries(this.rows.filter(r=>r.listed_price).map(r=>[r.oil,r.listed_price])) };  },
+    value() { return { rows: this.rows.map(r => ({ oil: r.oil, liters: returnLitersInput(r.liters) })), original_prices: Object.fromEntries(this.rows.filter(r=>r.listed_price).map(r=>[r.oil,r.listed_price])) };  },
     dirty() { return this.baseline !== '' && JSON.stringify(this.value) !== this.baseline; },
     unavailable() { return this.busy || !this.server || dateReadOnly(this.server.mutation_permissions) || this.loadedScope !== this.scope; },
   },
@@ -35,7 +41,7 @@ export const DailyReturnsEditor = {
     },
     beforeUnload(event) { if (this.dirty || this.busy) { event.preventDefault(); event.returnValue = ''; } },
     adopt(value) {
-      this.server = value; this.rows = value.rows.map(r => ({ ...r, liters: r.liters ?? '' }));
+      this.server = value; this.rows = value.rows.map(r => ({ ...r, liters: returnLitersInput(r.liters) }));
       this.baseline = JSON.stringify(this.value);
     },
     async load() {
@@ -52,9 +58,10 @@ export const DailyReturnsEditor = {
     },
     async reload() { if (!this.busy && this.guard()) await this.load(); },
     difference(row) {
-      if (row.difference == null || row.liters === '' || !Number.isFinite(Number(row.liters))) return '待核对';
-      return (Number(row.difference) - Number(row.liters)).toFixed(3);
+      if (row.difference == null || !Number.isFinite(Number(returnLitersInput(row.liters)))) return '待核对';
+      return (Number(row.difference) - Number(returnLitersInput(row.liters))).toFixed(3);
     },
+    finishLiters(row) { if (row.liters == null || String(row.liters).trim() === '') row.liters = '0'; },
     async save() {
       if (this.unavailable) return;
       const seq = this.sequence, scope = this.scope, station = api.currentStationName(), day = this.businessDate;
@@ -68,28 +75,38 @@ export const DailyReturnsEditor = {
         });
         if (seq !== this.sequence || scope !== this.scope) return;
         this.adopt(value); this.notice = '回罐已保存，价档走字已更新；销量和收款不增加。';
-        todayState.viewedWorkflowStep = 4;
+        todayState.viewedWorkflowStep = null;
         await bridge.refreshBusinessDay?.(day);
       } catch (error) { if (seq === this.sequence && scope === this.scope) this.error = error.message; }
       finally { if (seq === this.sequence) this.busy = false; }
     },
   },
-  template: `<section class="daily-prices-editor" aria-label="回罐核对与补录">
-    <p v-if="busy" role="status">正在读取或保存…</p>
-    <p v-if="error" role="alert" class="daily-price-error">{{ error }} <button type="button" :disabled="busy" @click="reload">重新读取</button></p>
-    <p v-if="notice" role="status">{{ notice }}</p>
-    <p>班报未提供明确回罐记录。请按实际记录填写；班报与订单的差额仅供核对，不自动认定为回罐。</p>
-    <p v-if="server?.has_saved && !server.confirmed" role="alert">价格或来源资料已变化，已保留回罐输入，请重新核对并保存。</p>
-    <fieldset :disabled="unavailable">
-      <div v-for="row in rows" :key="row.oil" class="daily-price-oil">
-        <h3>{{ row.oil }}</h3><label>回罐原价（有回罐时须确认）<input v-model="row.listed_price" inputmode="decimal" :aria-label="row.oil+'回罐原价'" placeholder="班报未明确时填写" /></label>
-        <p>班报走字 {{ row.gross_liters ?? '未提供' }} 升 · 已支付订单 {{ row.order_liters ?? '待核对' }} 升 · 差额 {{ row.difference ?? '无法计算' }} 升</p>
-        <div class="daily-price-inputs"><label>回罐升数<input v-model="row.liters" inputmode="decimal" :aria-label="row.oil+'回罐升数'" placeholder="待填写" /></label>
-          <button type="button" class="secondary-button" @click="row.liters = '0'">确认 {{ row.oil }} 无回罐</button></div>
-        <p>{{ row.source }}。扣除回罐后，班报与订单剩余差额：{{ difference(row) }} 升。</p>
+  template: `<section class="daily-returns-editor" aria-label="回罐核对与补录" :aria-busy="busy">
+    <header class="returns-heading"><h2>回罐核对</h2><p>填写各油品的回罐油量（升），保存后将自动更新价档。未填写按 0 处理。</p></header>
+    <p v-if="busy" role="status" class="returns-feedback">正在读取或保存…</p>
+    <p v-if="error" role="alert" class="returns-feedback daily-price-error">{{ error }} <button type="button" class="text-button" :disabled="busy" @click="reload">重新读取</button></p>
+    <p v-if="notice" role="status" class="returns-feedback returns-success">{{ notice }}</p>
+    <p v-if="server?.has_saved && !server.confirmed" role="alert" class="returns-feedback returns-warning">价格或来源资料已变化，已保留回罐输入，请重新核对并保存。</p>
+    <fieldset :disabled="unavailable" class="returns-fields">
+      <legend class="returns-sr-only">各油品回罐油量与原价</legend>
+      <div v-if="rows.length" class="returns-table-scroll">
+        <table class="returns-table">
+          <caption class="returns-sr-only">按油品填写回罐油量，原价缺失或需修正时可补填。</caption>
+          <thead><tr><th scope="col">油品</th><th scope="col">原价（元/升）</th><th scope="col">回罐油量（升）</th></tr></thead>
+          <tbody><tr v-for="row in rows" :key="row.oil">
+            <th scope="row">{{ row.oil }}</th>
+            <td><input class="returns-price-input" v-model="row.listed_price" inputmode="decimal" :aria-label="row.oil+'回罐原价'" placeholder="填写原价" title="有回罐时需确认原价；缺失或有误时可修改" /></td>
+            <td><input class="returns-liters-input" v-model="row.liters" @blur="finishLiters(row)" inputmode="decimal" :aria-label="row.oil+'回罐升数'" placeholder="0" /></td>
+          </tr></tbody>
+        </table>
       </div>
-      <p v-if="server && !rows.length">当天无油品需要核对，可保存完成此步骤。</p>
-      <button type="button" class="primary-button" @click="save">保存回罐并更新价档</button>
+      <p v-if="server && !rows.length" class="returns-empty">当天无油品需要核对，可保存完成此步骤。</p>
+      <button type="button" class="primary-button returns-save" @click="save">{{ busy ? '正在处理…' : '保存回罐并更新价档' }}</button>
     </fieldset>
+    <details v-if="rows.length" class="returns-reference">
+      <summary>查看班报与订单核对资料</summary>
+      <p>差额仅供核对，不自动认定为回罐油量；有回罐时请按实际记录填写。</p>
+      <div v-for="row in rows" :key="row.oil"><strong>{{ row.oil }}</strong><p>班报走字 {{ row.gross_liters ?? '未提供' }} 升 · 已支付订单 {{ row.order_liters ?? '待核对' }} 升 · 差额 {{ row.difference ?? '无法计算' }} 升</p><p>{{ row.source }}。扣除回罐后，剩余差额：{{ difference(row) }} 升。</p></div>
+    </details>
   </section>`,
 };

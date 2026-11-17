@@ -81,7 +81,7 @@
 .today-header .home-hero-copy > p:first-child { font-size: 15px; color: #56615e; }
 .today-header .home-hero-description { font-size: 16px; color: #56615e; line-height: 1.7; }
 .today-work-view #today-completion-status { position: absolute; width: 1px; height: 1px; padding: 0; border: 0; clip-path: inset(50%); overflow: hidden; }
-.today-work-view .workflow-steps { position: relative; margin: -2px 0 32px; padding: 15px 14px; gap: 10px; grid-template-columns: 1.2fr 1fr 1fr 1fr 1.2fr 1fr 1fr; border: 1px solid var(--home-border); border-radius: 14px; background: #ffffffed; box-shadow: 0 4px 14px #183c3006; }
+.today-work-view .workflow-steps { position: relative; margin: -2px 0 32px; padding: 15px 14px; gap: 10px; grid-template-columns: repeat(3, minmax(0, 1fr)); border: 1px solid var(--home-border); border-radius: 14px; background: #ffffffed; box-shadow: 0 4px 14px #183c3006; }
 .today-work-view .workflow-step-button { position: relative; grid-template-columns: 30px minmax(0,1fr); grid-template-rows: auto auto; column-gap: 10px; align-content: center; min-height: 68px; padding: 10px 7px; border: 1px solid transparent; color: #4d5753; background: transparent; box-shadow: none; border-radius: 10px; }
 .today-work-view .workflow-step-button > span { grid-row: 1 / 3; align-self: center; width: 30px; height: 30px; border: 2px solid #c6ccc9; background: #fff; color: #515b57; font-size: 15px; }
 .today-work-view .workflow-steps li:not(:last-child) .workflow-step-button::after { content: ''; position: absolute; width: 10px; right: -11px; top: 50%; border-top: 1px solid #e0e5e1; }
@@ -140,7 +140,7 @@
   .home-progress-card { padding: 22px 18px; }
   .home-progress-content { gap: 12px; }
   .home-progress-ring, .home-progress-ring canvas { width: 100px; height: 100px; }
-  .today-work-view .workflow-steps { overflow-x: auto; grid-template-columns: repeat(7,minmax(132px,1fr)); }
+  .today-work-view .workflow-steps { overflow-x: auto; grid-template-columns: repeat(3,minmax(132px,1fr)); }
 }
 @media (max-width: 900px) {
   .app-shell .topbar { position: sticky; }
@@ -217,3 +217,85 @@
 .nav-expanded .rail-tooltip { display: none; }
 .nav-expanded .station-card-detail { visibility: visible; position: static; background: transparent; box-shadow: none; padding: 8px; }
 .nav-expanded .station-indicator { display: none; }
+
+/* Return review is a focused task screen beneath the existing workflow. */
+.today-work-view.returns-review-view { padding-top: 18px; }
+.returns-review-view .workflow-steps { margin: 0 0 32px; }
+.returns-review-view .workflow-steps li.current .workflow-step-button { color: #fff; background: #0f5a43; border-color: #0f5a43; }
+.returns-review-view .workflow-steps li.current .workflow-step-button > span { color: #0f5a43; background: #fff; border-color: #fff; }
+.returns-review-view .home-task-layout { grid-template-columns: minmax(0, 2.3fr) minmax(270px, 1fr); align-items: stretch; }
+.returns-review-view .workflow-current-task { display: flex; flex-direction: column; align-items: stretch; gap: 20px; min-height: 0; padding: 28px 30px; }
+.daily-returns-editor { width: 100%; min-width: 0; }
+.returns-heading h2 { margin: 0; font-size: 28px; color: #111a17; line-height: 1.4; }
+.returns-heading > p { margin-top: 8px; font-size: 15px; line-height: 1.8; color: #56615d; }
+.returns-fields { border: 0; padding: 0; margin: 26px 0 0; min-width: 0; }
+.returns-sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.returns-table-scroll { overflow-x: auto; border: 1px solid #e2e8e4; border-radius: 12px; }
+.returns-table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 18px; }
+.returns-table thead { background: #edf4f0; color: #17231d; }
+.returns-table th, .returns-table td { text-align: center; padding: 14px 18px; border-bottom: 1px solid #e2e8e4; border-right: 1px solid #e2e8e4; }
+.returns-table th:first-child { width: 25%; }
+.returns-table th:nth-child(2) { width: 32%; }
+.returns-table tr:last-child > * { border-bottom: 0; }
+.returns-table tr > :last-child { border-right: 0; }
+.returns-table tbody th { color: #111a17; font-size: 20px; }
+.returns-table input { width: 100%; min-width: 0; min-height: 44px; padding: 8px 10px; text-align: center; border: 1px solid #d5ddd8; border-radius: 8px; color: #18221d; background: #fff; font-size: 19px; }
+.returns-table .returns-price-input { border-color: transparent; background: transparent; }
+.returns-table .returns-price-input:hover:not(:disabled) { border-color: #b7d0c3; }
+.returns-table input:focus { border-color: #13834c; outline: 2px solid #13834c; outline-offset: 1px; }
+.returns-table input::placeholder { color: #79867e; font-size: 15px; }
+.returns-table input:disabled { background: #f7f9f7; color: #69736d; cursor: default; }
+.daily-returns-editor .returns-save { margin-top: 28px; width: 100%; min-height: 52px; padding: 12px 18px; border-radius: 9px; background: #087543; color: #fff; font-size: 20px; font-weight: 700; }
+.daily-returns-editor .returns-save:hover:not(:disabled) { background: #075c36; }
+.returns-fields:disabled .returns-save { opacity: .55; cursor: default; }
+.returns-feedback { margin-top: 16px; font-size: 15px; line-height: 1.7; }
+.returns-success { color: #0f5a43; }
+.returns-warning { color: #9b600c; }
+.returns-empty { color: #65706a; padding: 20px 0; }
+.returns-reference { margin-top: 22px; color: #65706a; font-size: 13px; line-height: 1.8; }
+.returns-reference summary { cursor: pointer; width: fit-content; }
+.returns-reference > p, .returns-reference > div { margin-top: 12px; }
+.returns-review-view .home-progress-card { padding: 28px; }
+.returns-review-view .home-progress-card h2 { font-size: 28px; }
+.returns-review-view .home-progress-content { flex-wrap: wrap; gap: 24px; margin-top: 32px; }
+.returns-review-view .home-progress-ring, .returns-review-view .home-progress-ring canvas { width: 164px; height: 164px; }
+.returns-review-view .home-progress-ring > strong { font-size: 34px; }
+.returns-review-view .home-progress-copy > strong { font-size: 24px; }
+.returns-review-view .home-progress-copy p { font-size: 15px; }
+.returns-review-view .today-dashboard-entry { margin-top: 24px; }
+@media (max-width: 1100px) {
+  .returns-review-view .home-progress-ring, .returns-review-view .home-progress-ring canvas { width: 120px; height: 120px; }
+  .returns-review-view .workflow-current-task { padding: 24px; }
+}
+@media (max-width: 900px) {
+  .returns-review-view .home-task-layout { grid-template-columns: minmax(0, 1fr); }
+  .returns-review-view .home-progress-card { padding: 20px 24px; }
+  .returns-review-view .home-progress-content { margin-top: 0; gap: 16px; }
+  .returns-review-view .home-progress-ring, .returns-review-view .home-progress-ring canvas { width: 84px; height: 84px; }
+  .returns-review-view .home-progress-ring > strong { font-size: 23px; }
+  .returns-review-view .home-progress-card h2 { font-size: 22px; }
+}
+@media (max-width: 600px) {
+  .returns-review-view .workflow-steps { margin-bottom: 20px; }
+  .returns-review-view .workflow-current-task { padding: 22px 16px; }
+  .returns-heading h2 { font-size: 24px; }
+  .returns-heading > p { font-size: 14px; }
+  .returns-table th, .returns-table td { padding: 12px 6px; font-size: 14px; }
+  .returns-table tbody th { font-size: 17px; }
+  .returns-table input { font-size: 17px; padding: 8px 4px; }
+  .daily-returns-editor .returns-save { font-size: 17px; }
+  .returns-review-view .home-progress-card { padding: 18px; }
+  .returns-review-view .home-progress-copy > strong { font-size: 18px; }
+  .returns-review-view .home-progress-copy p { font-size: 12px; }
+}
+
+/* Workbench preparation ends here; report edits remain in report preview. */
+.today-work-view .workflow-current-task.preparation-ready { display: flex; flex-direction: column; align-items: stretch; gap: 20px; }
+.preparation-ready .workflow-task-copy h2 { font-size: 30px; color: #0f5a43; }
+.preparation-ready .workflow-task-copy p { font-size: 16px; line-height: 1.8; }
+.preparation-ready #workflow-open-report-preview { width: 100%; min-height: 52px; background: #0f5a43; color: #fff; border-radius: 9px; font-size: 19px; }
+.today-work-view .workflow-steps li strong { font-size: 15px; }
+@media(max-width:600px) {
+  .preparation-ready .workflow-task-copy h2 { font-size: 25px; }
+  .today-work-view .workflow-steps li strong { font-size: 13px; }
+}
