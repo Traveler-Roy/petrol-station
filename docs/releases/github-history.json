@@ -2320,5 +2320,14 @@
     "push_verified": true,
     "customer_data_uploaded": false,
     "installer_uploaded": false
+  },
+  "home_banner_320beta25": {
+    "version": "3.2.0-beta.25",
+    "source_commit": "4e00ad769a285009f9d63e36a0b12cdea4a8533d",
+    "cloud_code_commit": "fa8b27388ca07774c969f3ff7fbbeb7dec55d9db",
+    "tag": "v3.2.0-beta.25",
+    "push_verified": true,
+    "customer_data_uploaded": false,
+    "installer_uploaded": false
   }
 }
