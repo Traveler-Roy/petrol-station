@@ -2356,5 +2356,14 @@
     "push_verified": true,
     "customer_data_uploaded": false,
     "installer_uploaded": false
+  },
+  "unified_320beta29": {
+    "version": "3.2.0-beta.29",
+    "source_commit": "7e770861312e5184cc2fdf498c2e39db468f07c1",
+    "cloud_code_commit": "b56817e9534e8124455289c141071ad7a4b924c4",
+    "tag": "v3.2.0-beta.29",
+    "push_verified": true,
+    "customer_data_uploaded": false,
+    "installer_uploaded": false
   }
 }
