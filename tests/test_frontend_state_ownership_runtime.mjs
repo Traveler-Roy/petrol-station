@@ -2,10 +2,10 @@ import assert from "node:assert/strict";
 import { readFileSync } from "./frontend-fixture-source.mjs";
 import test from "node:test";
 import vm from "node:vm";
+import { createReportSession } from "../frontend/report-session.js";
 
 const importSource = readFileSync(new URL("../frontend/smart-import-preview-list.js", import.meta.url), "utf8");
 const historySource = readFileSync(new URL("../frontend/history-page.js", import.meta.url), "utf8");
-const previewSource = readFileSync(new URL("../frontend/report-preview.js", import.meta.url), "utf8");
 const appSource = readFileSync(new URL("../src/petrol_station_app/static/app.js", import.meta.url), "utf8");
 const navSource = readFileSync(new URL("../frontend/global-navigation.js", import.meta.url), "utf8");
 
@@ -141,98 +141,26 @@ test("history page owns its list visibility and resets through the station event
   assert.equal(context.historyModel.visible, true);
 });
 
-test("report preview discards station-scoped editor state without treating an ordinary day change as a reset", () => {
-  const start = previewSource.indexOf("function resetPreviewForStation()");
-  const end = previewSource.indexOf("async function loadDays()", start);
-  assert.ok(start >= 0 && end > start, "preview reset must remain a component-local function");
-  const context = {};
-  vm.createContext(context);
-  vm.runInContext(`
-    function ref(value) { return { value: value }; }
-    var previewRequestId = 7;
-    var reportScopeGeneration = 0;
-    var stopped = 0;
-    function stopGrids() { stopped += 1; }
-    function currentStationName() { return "乙站"; }
-    var selectedDate = ref("2026-09-20");
-    var stationName = ref("甲站");
-    var businessDays = ref(["2026-09-20"]);
-    var payload = ref({ station: "甲站" });
-    var model = ref({ dirty: true });
-    var loading = ref(true);
-    var error = ref("旧错误");
-    var errorStage = ref("load");
-    var notice = ref("旧提示");
-    var successNotice = ref("已保存");
-    var generationState = ref("failed");
-    var cellInputError = ref("非法输入");
-    var missingCount = ref(3);
-    var busy = ref(true);
-    var changes = ref(["old change"]);
-    var returnOilRows = ref([{ oil: "旧油", liters: "1" }]);
-    var shiftCashInput = ref("100");
-    var handoverPerson = ref("甲");
-    var classifiedImbalanceNote = ref("旧差异");
-    var classifiedNote = ref("旧备注");
-    var classifiedRevisionReason = ref("旧原因");
-    var tankRows = ref([{ tank: 1 }]);
-    var priceRows = ref([{ oil: "旧油" }]);
-    var priceDetailRecordedBy = ref("甲");
-    var priceDetailReason = ref("旧原因");
-    var nonOilFormOpen = ref(true);
-    var nonOilAmounts = ref({ store: "12" });
-    var nonOilFormBaseline = ref("old");
-    var classifiedSelectedRow = ref(3);
-    var tankSelectedRow = ref(4);
-    var shiftRevision = ref(9);
-    var todayMode = false;
-    var activeReport = ref("sales");
-    var activeSection = ref("price");
-    var baselineValues = new Map([["old", "value"]]);
-    var baselinePayload = { station: "甲站" };
-    var baselineForms = "old forms";
-    var loadedDate = "2026-09-20";
-    var loadedStation = "甲站";
-    var saveGeneration = 3;
-    var saveInFlight = { generation: 3, date: "2026-09-20", station: "甲站" };
-    ${previewSource.slice(start, end)}
-    resetPreviewForStation();
-    globalThis.snapshot = {
-      previewRequestId, stopped, selectedDate: selectedDate.value, stationName: stationName.value,
-      businessDays: businessDays.value, payload: payload.value, model: model.value,
-      loading: loading.value, error: error.value, busy: busy.value, changes: changes.value,
-      returnOilRows: returnOilRows.value, nonOilAmounts: nonOilAmounts.value,
-      activeReport: activeReport.value, activeSection: activeSection.value,
-      baselineSize: baselineValues.size, baselinePayload, baselineForms, loadedDate, loadedStation,
-      saveGeneration, saveInFlight,
-    };
-  `, context, { filename: "report-preview.js" });
+// The full-page navigation test exercises the editor and the top-bar selectors.
+// Here we exercise the actual save session, including returning to the same station.
+test("a late save cannot finish the new session after switching away and back", () => {
+  let station = "甲站";
+  const session = createReportSession(() => ({ station, date: "2026-09-30" }));
+  const original = session.capture();
+  session.start(original);
+  station = "乙站";
+  session.reset();
+  assert.equal(session.inFlight, null);
+  assert.equal(session.isCurrent(original), false);
 
-  const snapshot = JSON.parse(JSON.stringify(context.snapshot));
-  assert.equal(snapshot.previewRequestId, 8);
-  assert.equal(snapshot.saveGeneration, 4, "station reset must advance the save generation so late save responses are discarded");
-  assert.equal(snapshot.saveInFlight, null, "station reset must clear the in-flight save marker");
-  assert.equal(snapshot.stopped, 1);
-  assert.equal(snapshot.stationName, "乙站");
-  assert.equal(snapshot.selectedDate, "");
-  assert.deepEqual(snapshot.businessDays, []);
-  assert.equal(snapshot.payload, null);
-  assert.equal(snapshot.model, null);
-  assert.equal(snapshot.loading, false);
-  assert.equal(snapshot.error, "");
-  assert.equal(snapshot.busy, false);
-  assert.deepEqual(snapshot.changes, []);
-  assert.deepEqual(snapshot.returnOilRows, [{ oil: "92#", liters: "" }, { oil: "95#", liters: "" }, { oil: "0#", liters: "" }]);
-  assert.deepEqual(snapshot.nonOilAmounts, {});
-  assert.equal(snapshot.activeReport, "payment");
-  assert.equal(snapshot.activeSection, "customer");
-  assert.equal(snapshot.baselineSize, 0);
-  assert.equal(snapshot.baselinePayload, null);
-  assert.equal(snapshot.baselineForms, "");
-  assert.equal(snapshot.loadedDate, "");
-  assert.equal(snapshot.loadedStation, "");
-  assert.match(previewSource, /listen\("petrol:station-changed", resetPreviewForStation\)/);
-  assert.match(previewSource, /listen\("petrol:business-day-changed", \(event\) => loadPreview/);
+  station = "甲站";
+  session.reset();
+  const next = session.capture();
+  session.start(next);
+  session.finish(original);
+  assert.equal(session.isCurrent(original), false);
+  assert.equal(session.isCurrent(next), true);
+  assert.equal(session.inFlight, next);
 });
 
 test("global navigation reports selection intent without pre-writing global station or business-day state", () => {
