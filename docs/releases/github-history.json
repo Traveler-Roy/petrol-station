@@ -2365,5 +2365,31 @@
     "push_verified": true,
     "customer_data_uploaded": false,
     "installer_uploaded": false
+  },
+  "frontend_architecture_20261118": {
+    "status": "source_only",
+    "base_release": "3.2.0-beta.29",
+    "stages": [
+      {
+        "phase": 1,
+        "source_commit": "98f0bd881c21cdec14634eab0444297fffcbbe76",
+        "cloud_code_commit": "6a4de19f290dc28bdbdff8c3a687336ac5ec381f"
+      },
+      {
+        "phase": 2,
+        "source_commit": "87d9ef66a63ff31228698cb6a334abc8ca956c55",
+        "cloud_code_commit": "24c90f98c1b9fa032828d67feba53e97e2b4b92b"
+      },
+      {
+        "phase": 3,
+        "source_commit": "0ff011888d1860d839c56164f69b11e39fb53a3e",
+        "cloud_code_commit": "8d73aa7e82166958aa13b0ef7b48f4cfc8517ed7"
+      },
+      {
+        "phase": 4,
+        "source_commit": "e60a38dcce80320f8e626d52c4d230e2505202af",
+        "cloud_code_commit": "8f11d52d284a776b482bcaa06ffd05831573dac4"
+      }
+    ]
   }
 }
