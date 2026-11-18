@@ -2391,5 +2391,14 @@
         "cloud_code_commit": "8f11d52d284a776b482bcaa06ffd05831573dac4"
       }
     ]
+  },
+  "handover_320beta30": {
+    "version": "3.2.0-beta.30",
+    "source_commit": "0c66024f314e3c21e9b0f4c119a04d2a2a6859b0",
+    "cloud_code_commit": "223a5af9c9b9e015284bb670cda184bb8ce83a25",
+    "tag": "v3.2.0-beta.30",
+    "push_verified": true,
+    "customer_data_uploaded": false,
+    "installer_uploaded": false
   }
 }
