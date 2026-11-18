@@ -19,6 +19,18 @@
     return a;
   };
   var __spreadProps = (a, b) => __defProps(a, __getOwnPropDescs(b));
+  var __objRest = (source, exclude) => {
+    var target = {};
+    for (var prop in source)
+      if (__hasOwnProp.call(source, prop) && exclude.indexOf(prop) < 0)
+        target[prop] = source[prop];
+    if (source != null && __getOwnPropSymbols)
+      for (var prop of __getOwnPropSymbols(source)) {
+        if (exclude.indexOf(prop) < 0 && __propIsEnum.call(source, prop))
+          target[prop] = source[prop];
+      }
+    return target;
+  };
   var __esm = (fn, res) => function __init() {
     return fn && (res = (0, fn[__getOwnPropNames(fn)[0]])(fn = 0)), res;
   };
@@ -26478,6 +26490,202 @@ ${codeFrame}` : message);
   // frontend/preview-boundary.js
   init_vue_esm_bundler();
 
+  // frontend/report-cell-input.js
+  function numericCell(descriptor = {}) {
+    return ["money", "price", "volume", "tons", "count"].includes(descriptor.format);
+  }
+  function cellEditValue(value, descriptor = {}) {
+    const raw = String(value != null ? value : "");
+    return descriptor.format === "count" && /^\d+\.0+$/.test(raw) ? raw.split(".")[0] : raw;
+  }
+  function validNumericDraft(value, descriptor = {}) {
+    const pattern = descriptor.format === "count" ? /^\d*$/ : descriptor.allow_negative ? /^-?\d*(?:\.\d{0,12})?$/ : /^\d*(?:\.\d{0,12})?$/;
+    return pattern.test(value) && value.replace(/^-/, "").split(".")[0].replace(/^0+/, "").length <= 13;
+  }
+  function numericValue(value, descriptor = {}) {
+    const raw = String(value != null ? value : "").trim();
+    if (!validNumericDraft(raw, descriptor) || !/\d/.test(raw) && raw !== "") return null;
+    return raw.replace(/^(-?)\./, (_, sign) => sign + "0.").replace(/\.$/, "");
+  }
+  function parseAmount(value, allowNegative = false) {
+    if (value === null || value === void 0 || value === "") return null;
+    const parsed = Number(String(value).replace(/,/g, ""));
+    return Number.isFinite(parsed) && (allowNegative || parsed >= 0) ? parsed : null;
+  }
+
+  // frontend/report-save-operations.js
+  var supplementCategories = {
+    sales: ["price_detail"],
+    payment: ["payment_review", "non_oil", "return_oil"],
+    handover: ["report_signatures", "classified_sales", "return_oil"]
+  };
+  function formChanged(draft, field) {
+    return draft.baseline && JSON.stringify(draft.form[field]) !== JSON.stringify(draft.baseline[field]);
+  }
+  function salesOperations(draft, addSupplement) {
+    var _a, _b;
+    if (formChanged(draft, "price")) {
+      const rows3 = draft.normalizedPriceDetailRows();
+      if (!rows3.length) throw new Error("\u8BF7\u81F3\u5C11\u586B\u5199\u4E00\u6761\u5FEB\u62A5\u660E\u7EC6\u3002");
+      addSupplement("price_detail", { rows: rows3 });
+    }
+    if (!draft.keys.some((key) => key.startsWith("price."))) return;
+    const rows2 = (((_b = (_a = draft.payload.sales) == null ? void 0 : _a.price_block) == null ? void 0 : _b.rows) || []).map((row) => {
+      var _a2, _b2, _c, _d, _e;
+      return {
+        oil: (_a2 = row[0]) == null ? void 0 : _a2.value,
+        unit_price: Number((_b2 = row[1]) == null ? void 0 : _b2.value),
+        today_volume: Number((_c = row[2]) == null ? void 0 : _c.value),
+        previous_volume: Number((_d = row[4]) == null ? void 0 : _d.value),
+        traffic_count: Number((_e = row[6]) == null ? void 0 : _e.value)
+      };
+    });
+    if (rows2.some((_c) => {
+      var _d = _c, { oil } = _d, numbers = __objRest(_d, ["oil"]);
+      return !oil || !Object.values(numbers).every(Number.isFinite);
+    })) {
+      throw new Error("\u5FEB\u62A5\u660E\u7EC6\u5B58\u5728\u672A\u5B8C\u6210\u7684\u5B57\u6BB5\u3002");
+    }
+    addSupplement("price_detail", { rows: rows2 });
+  }
+  function returnOilOperation(draft, addSupplement) {
+    const patch = {};
+    if (formChanged(draft, "person")) patch.handover_person = draft.form.person.trim();
+    if (formChanged(draft, "returnOil")) {
+      patch.rows = draft.form.returnOil.map((row) => ({ oil: row.oil, liters: parseAmount(row.liters) }));
+      if (patch.rows.some((row) => row.liters === null)) throw new Error("\u56DE\u7F50\u5347\u6570\u9700\u4E3A\u975E\u8D1F\u6570\u5B57\u3002");
+    }
+    if (formChanged(draft, "cash")) {
+      patch.cash_actual = parseAmount(draft.form.cash);
+      if (patch.cash_actual === null) throw new Error("\u4EA4\u73ED\u8868\u73B0\u91D1\u91D1\u989D\u65E0\u6548\u3002");
+    }
+    if (draft.keys.includes("shift_cash")) {
+      patch.cash_actual = draft.editableValues(["shift_cash"]).shift_cash;
+      if (patch.cash_actual === void 0) throw new Error("\u4EA4\u73ED\u8868\u73B0\u91D1\u91D1\u989D\u65E0\u6548\uFF0C\u8BF7\u91CD\u65B0\u8F93\u5165\u3002");
+    }
+    if (Object.keys(patch).length) addSupplement("return_oil", patch, true);
+  }
+  var reviewFields = {
+    fuel_cash: "split.\u6CB9\u54C1\u9500\u552E.\u73B0\u91D1",
+    fuel_fuyou: "split.\u6CB9\u54C1\u9500\u552E.\u5BCC\u53CB\u6536\u6B3E",
+    recharge_cash: "split.\u4F1A\u5458\u5145\u503C.\u73B0\u91D1",
+    recharge_fuyou: "split.\u4F1A\u5458\u5145\u503C.\u5BCC\u53CB\u6536\u6B3E",
+    recharge_refund: "split.\u4F1A\u5458\u5145\u503C.\u5145\u503C\u9000\u6B3E"
+  };
+  function paymentOperations(draft, addSupplement, options) {
+    returnOilOperation(draft, addSupplement);
+    const reviewChanged = Object.values(reviewFields).some((key) => draft.keys.includes(key));
+    const nonOilChanged = Boolean(options.nonOilAmounts) || draft.keys.some((key) => key.startsWith("split.\u975E\u6CB9\u54C1\u9500\u552E."));
+    if (!reviewChanged && !nonOilChanged) return;
+    const split = draft.editableValues(["split."]);
+    if (reviewChanged) {
+      const data = { confirmed_without_changes: false };
+      for (const [field, key] of Object.entries(reviewFields)) data[field] = split[key];
+      addSupplement("payment_review", data);
+    }
+    if (nonOilChanged) {
+      const amounts = options.nonOilAmounts || {};
+      if (!options.nonOilAmounts) {
+        for (const channel of draft.nonOilChannels) {
+          const value = split[channel.splitKey];
+          if (value !== void 0 && value !== "" && Number.isFinite(Number(value))) amounts[channel.key] = Number(value);
+        }
+      }
+      const values = Object.values(amounts);
+      addSupplement("non_oil", {
+        amounts,
+        cash_amount: values.reduce((sum3, value) => sum3 + value, 0),
+        payment_method: "\u5206\u9879",
+        manual_confirmed: options.confirmNonOil === true || values.some((value) => value !== 0)
+      });
+    }
+  }
+  function classifiedFormChanged(draft) {
+    return ["classifiedImbalanceNote", "classifiedNote", "classifiedRevisionReason"].some((field) => formChanged(draft, field));
+  }
+  function handoverOperations(draft, addSupplement, operations) {
+    var _a, _b;
+    const tankChanged = draft.keys.some((key) => key.startsWith("tank."));
+    const gunChanged = draft.keys.some((key) => key.startsWith("gun."));
+    const shift = {};
+    if (tankChanged) {
+      shift.tank_rows = draft.validatedTankRows();
+      shift.fixed_tank_report = true;
+    }
+    if (gunChanged) {
+      shift.gun_rows = (((_b = (_a = draft.payload.handover) == null ? void 0 : _a.gun_block) == null ? void 0 : _b.rows) || []).map((row) => {
+        var _a2, _b2, _c, _d;
+        return {
+          gun_no: (_a2 = row[1]) == null ? void 0 : _a2.value,
+          oil: (_b2 = row[0]) == null ? void 0 : _b2.value,
+          start_meter: parseAmount((_c = row[3]) == null ? void 0 : _c.value),
+          end_meter: parseAmount((_d = row[4]) == null ? void 0 : _d.value)
+        };
+      }).filter((row) => row.gun_no != null && (row.start_meter != null || row.end_meter != null || draft.keys.some((key) => key.startsWith(`gun.${row.gun_no}.`))));
+    }
+    returnOilOperation(draft, addSupplement);
+    const signaturePatch = {};
+    for (const key of draft.keys.filter((key2) => key2.startsWith("signature."))) {
+      const field = key.slice("signature.".length);
+      signaturePatch[field] = draft.signatures[field];
+    }
+    if (Object.keys(signaturePatch).length) addSupplement("report_signatures", signaturePatch, true);
+    if (tankChanged || gunChanged) {
+      operations.push({ kind: "shift", body: {
+        payload: shift,
+        expected_revision: draft.shiftRevision,
+        reason: draft.shiftReason()
+      } });
+    }
+    if (draft.keys.some((key) => key.startsWith("classified.")) || classifiedFormChanged(draft)) {
+      addSupplement("classified_sales", draft.classifiedSaveData(false));
+    }
+  }
+  function buildReportSaveOperations(report, draft, options = {}) {
+    var _a, _b, _c;
+    const operations = [];
+    const allowed = supplementCategories[report];
+    if (!Array.isArray(allowed)) throw new Error("\u62A5\u8868\u4FDD\u5B58\u8303\u56F4\u65E0\u6548\u3002");
+    const foreignSales = report !== "sales" && (draft.keys.some((key) => key.startsWith("price.")) || formChanged(draft, "price"));
+    const foreignPayments = report !== "payment" && (draft.keys.some((key) => key.startsWith("split.")) || options.nonOilAmounts);
+    const foreignHandover = report !== "handover" && (draft.keys.some((key) => /^(tank|gun|signature|classified)\./.test(key)) || classifiedFormChanged(draft));
+    const foreignReturnOil = report === "sales" && (draft.keys.includes("shift_cash") || ["cash", "person", "returnOil"].some((field) => formChanged(draft, field)));
+    if (foreignSales || foreignPayments || foreignHandover || foreignReturnOil) {
+      throw new Error("\u8349\u7A3F\u542B\u6709\u5176\u4ED6\u62A5\u8868\u7684\u4FEE\u6539\uFF0C\u8BF7\u6838\u5BF9\u5F53\u524D\u62A5\u8868\u3002\u672C\u6B21\u4FEE\u6539\u4ECD\u4FDD\u7559\u5728\u9875\u9762\u4E2D\u3002");
+    }
+    const { payload, editor } = draft;
+    const reason = ((_a = editor == null ? void 0 : editor.reason) == null ? void 0 : _a.trim()) || "\u62A5\u8868\u539F\u683C\u4FDD\u5B58";
+    function addSupplement(category, patch, keepSavedFields = false) {
+      var _a2, _b2, _c2, _d;
+      if (!allowed.includes(category)) throw new Error("\u4FDD\u5B58\u5185\u5BB9\u4E0D\u5C5E\u4E8E\u5F53\u524D\u62A5\u8868\u3002");
+      const existing = (_a2 = payload.supplements) == null ? void 0 : _a2[category];
+      const previous = operations.find((op) => op.kind === "supplement" && op.category === category);
+      if (previous) {
+        Object.assign(previous.body.data, patch);
+        return;
+      }
+      operations.push({ kind: "supplement", category, body: {
+        data: __spreadValues(__spreadValues({}, keepSavedFields ? existing == null ? void 0 : existing.data : {}), patch),
+        recorded_by: "\u62A5\u8868\u9884\u89C8",
+        reason,
+        expected_revision: Number((_d = (_c2 = existing == null ? void 0 : existing.revision) != null ? _c2 : (_b2 = payload.supplement_revisions) == null ? void 0 : _b2[category]) != null ? _d : 0)
+      } });
+    }
+    if (report === "sales") salesOperations(draft, addSupplement);
+    if (report === "payment") paymentOperations(draft, addSupplement, options);
+    if (report === "handover") handoverOperations(draft, addSupplement, operations);
+    for (const item of options.supplements || []) addSupplement(item.category, item.data, true);
+    if (editor == null ? void 0 : editor.dirty) {
+      operations.push({ kind: "financial", body: {
+        data: __spreadProps(__spreadValues({}, editor.document), { source: ((_b = editor.document.source) == null ? void 0 : _b.trim()) || "\u62A5\u8868\u624B\u5DE5\u8865\u5F55" }),
+        expected_revision: editor.revision,
+        expected_report_token: (_c = editor.reportTokens) == null ? void 0 : _c[report],
+        reason
+      } });
+    }
+    return operations;
+  }
+
   // frontend/report-session.js
   function createReportSession(getIdentity) {
     let generation = 0, inFlight = null;
@@ -49181,26 +49389,6 @@ ${codeFrame}` : message);
 
   // frontend/report-sheet.js
   init_report_number();
-
-  // frontend/report-cell-input.js
-  function numericCell(descriptor = {}) {
-    return ["money", "price", "volume", "tons", "count"].includes(descriptor.format);
-  }
-  function cellEditValue(value, descriptor = {}) {
-    const raw = String(value != null ? value : "");
-    return descriptor.format === "count" && /^\d+\.0+$/.test(raw) ? raw.split(".")[0] : raw;
-  }
-  function validNumericDraft(value, descriptor = {}) {
-    const pattern = descriptor.format === "count" ? /^\d*$/ : descriptor.allow_negative ? /^-?\d*(?:\.\d{0,12})?$/ : /^\d*(?:\.\d{0,12})?$/;
-    return pattern.test(value) && value.replace(/^-/, "").split(".")[0].replace(/^0+/, "").length <= 13;
-  }
-  function numericValue(value, descriptor = {}) {
-    const raw = String(value != null ? value : "").trim();
-    if (!validNumericDraft(raw, descriptor) || !/\d/.test(raw) && raw !== "") return null;
-    return raw.replace(/^(-?)\./, (_, sign) => sign + "0.").replace(/\.$/, "");
-  }
-
-  // frontend/report-sheet.js
   var ReportSheet = {
     components: { ReportMergeDialog },
     emits: ["locate-input", "edit-state", "structure-change", "interaction-state"],
@@ -50415,8 +50603,21 @@ ${codeFrame}` : message);
       let baselineForms = "";
       const reportSession = createReportSession(() => ({ date: selectedDate.value, station: currentStationName() }));
       const captureSaveContext = reportSession.capture, isCurrentSaveContext = reportSession.isCurrent;
+      function formValues() {
+        return {
+          returnOil: returnOilRows.value,
+          cash: shiftCashInput.value,
+          person: handoverPerson.value,
+          price: priceRows.value,
+          priceReason: priceDetailReason.value,
+          pricePerson: priceDetailRecordedBy.value,
+          classifiedImbalanceNote: classifiedImbalanceNote.value,
+          classifiedNote: classifiedNote.value,
+          classifiedRevisionReason: classifiedRevisionReason.value
+        };
+      }
       function formSnapshot() {
-        return JSON.stringify({ returnOil: returnOilRows.value, cash: shiftCashInput.value, person: handoverPerson.value, price: priceRows.value, priceReason: priceDetailReason.value, pricePerson: priceDetailRecordedBy.value, classifiedImbalanceNote: classifiedImbalanceNote.value, classifiedNote: classifiedNote.value, classifiedRevisionReason: classifiedRevisionReason.value });
+        return JSON.stringify(formValues());
       }
       function hasFormDraft() {
         return Boolean(baselineForms && baselineForms !== formSnapshot());
@@ -50984,6 +51185,13 @@ ${codeFrame}` : message);
         });
         return amounts;
       }
+      function nonOilSaleAmounts() {
+        const amounts = nonOilAmountsPayload();
+        if (!Object.values(amounts).some((value) => value > 0)) {
+          throw new Error("\u975E\u6CB9\u54C1\u6536\u6B3E\u5408\u8BA1\u4E3A 0.00 \u5143\u3002\u82E5\u786E\u8BA4\u672C\u65E5\u786E\u65E0\u975E\u6CB9\u54C1\u9500\u552E\uFF0C\u8BF7\u4F7F\u7528\u201C\u786E\u8BA4\u672C\u65E5\u65E0\u975E\u6CB9\u54C1\u9500\u552E\u201D\u3002");
+        }
+        return amounts;
+      }
       async function openNonOilEditor() {
         var _a, _b, _c, _d;
         if (!await commitActiveEditor()) return;
@@ -51009,10 +51217,7 @@ ${codeFrame}` : message);
         if (!await commitActiveEditor() || !selectedDate.value) return;
         clearOperationError();
         try {
-          const amounts = nonOilAmountsPayload();
-          const total = Object.values(amounts).reduce((sum3, value) => sum3 + value, 0);
-          if (total <= 0) throw new Error("\u975E\u6CB9\u54C1\u6536\u6B3E\u5408\u8BA1\u4E3A 0.00 \u5143\u3002\u82E5\u786E\u8BA4\u672C\u65E5\u786E\u65E0\u975E\u6CB9\u54C1\u9500\u552E\uFF0C\u8BF7\u4F7F\u7528\u201C\u786E\u8BA4\u672C\u65E5\u65E0\u975E\u6CB9\u54C1\u9500\u552E\u201D\u3002");
-          await persistChanges({ nonOilAmounts: amounts });
+          await persistChanges({ nonOilAmounts: nonOilSaleAmounts() });
           nonOilFormOpen.value = false;
         } catch (caught) {
           showSaveError(caught, "\u975E\u6CB9\u54C1\u6536\u6B3E\u4FDD\u5B58\u5931\u8D25\u3002");
@@ -52177,140 +52382,39 @@ ${codeFrame}` : message);
         }
       }
       async function persistChanges(options = {}) {
-        var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r, _s, _t, _u, _v, _w, _x, _y, _z, _A;
+        var _a, _b, _c, _d, _e, _f;
         if (!await commitActiveEditor()) throw new Error(cellInputError.value);
         if (!selectedDate.value || !hasUnsaved.value && !((_a = options.supplements) == null ? void 0 : _a.length) && !options.nonOilAmounts) return;
         const saveViewport = captureViewport(previewRequestId);
         clearOperationError();
         busy.value = true;
         const saveContext = captureSaveContext();
-        const operations = [];
+        const report = activeReport.value;
         let savedConfirmed = false;
         let saveRequestId = "";
-        const putJson2 = async (url, data) => {
-          var _a2, _b2, _c2, _d2, _e2, _f2, _g2, _h2, _i2;
-          const category = url.split("/").pop();
-          const prior = operations.findIndex((op) => op.kind === "supplement" && op.category === category);
-          if (prior >= 0) {
-            data = __spreadValues(__spreadValues({}, operations[prior].body.data), data);
-            operations.splice(prior, 1);
-          }
-          operations.push({ kind: "supplement", category, body: {
-            data,
-            recorded_by: "\u62A5\u8868\u9884\u89C8",
-            reason: ((_b2 = (_a2 = financialEditor.value) == null ? void 0 : _a2.reason) == null ? void 0 : _b2.trim()) || "\u62A5\u8868\u539F\u683C\u4FDD\u5B58",
-            expected_revision: Number((_i2 = (_h2 = (_e2 = (_d2 = (_c2 = payload.value) == null ? void 0 : _c2.supplements) == null ? void 0 : _d2[category]) == null ? void 0 : _e2.revision) != null ? _h2 : (_g2 = (_f2 = payload.value) == null ? void 0 : _f2.supplement_revisions) == null ? void 0 : _g2[category]) != null ? _i2 : 0)
-          } });
-        };
         try {
           reportSession.startIfIdle(saveContext);
-          const date2 = encodeURIComponent(selectedDate.value);
-          const tankChanged = changes.value.some((item) => item.key.startsWith("tank."));
-          const tanksToSave = tankChanged ? validatedTankRows() : null;
-          if (hasFormDraft()) {
-            const baseline = JSON.parse(baselineForms);
-            if (baseline.cash !== shiftCashInput.value || baseline.person !== handoverPerson.value || JSON.stringify(baseline.returnOil) !== JSON.stringify(returnOilRows.value)) {
-              const data = __spreadValues({}, ((_d = (_c = (_b = payload.value) == null ? void 0 : _b.supplements) == null ? void 0 : _c.return_oil) == null ? void 0 : _d.data) || {});
-              if (baseline.cash !== shiftCashInput.value) {
-                data.cash_actual = parseAmount(shiftCashInput.value);
-                if (data.cash_actual === null) throw new Error("\u4EA4\u73ED\u8868\u73B0\u91D1\u91D1\u989D\u65E0\u6548\u3002");
-              }
-              if (baseline.person !== handoverPerson.value) data.handover_person = handoverPerson.value.trim();
-              if (JSON.stringify(baseline.returnOil) !== JSON.stringify(returnOilRows.value)) {
-                data.rows = returnOilRows.value.map((row) => ({ oil: row.oil, liters: parseAmount(row.liters) }));
-                if (data.rows.some((row) => row.liters === null)) throw new Error("\u56DE\u7F50\u5347\u6570\u9700\u4E3A\u975E\u8D1F\u6570\u5B57\u3002");
-              }
-              await putJson2(`/api/business-days/${date2}/supplements/return_oil`, data);
-            }
-            if (JSON.stringify(baseline.price) !== JSON.stringify(priceRows.value)) {
-              const rows2 = normalizedPriceDetailRows();
-              if (!rows2.length) throw new Error("\u8BF7\u81F3\u5C11\u586B\u5199\u4E00\u6761\u5FEB\u62A5\u660E\u7EC6\u3002");
-              await putJson2(`/api/business-days/${date2}/supplements/price_detail`, { rows: rows2 });
-            }
+          if (hasNonOilDraft.value && !options.nonOilAmounts) {
+            options = __spreadProps(__spreadValues({}, options), { nonOilAmounts: nonOilSaleAmounts() });
           }
-          const changedKeys = new Set(changes.value.map((item) => item.key));
-          const reviewChanged = ["split.\u6CB9\u54C1\u9500\u552E.\u73B0\u91D1", "split.\u6CB9\u54C1\u9500\u552E.\u5BCC\u53CB\u6536\u6B3E", "split.\u4F1A\u5458\u5145\u503C.\u73B0\u91D1", "split.\u4F1A\u5458\u5145\u503C.\u5BCC\u53CB\u6536\u6B3E", "split.\u4F1A\u5458\u5145\u503C.\u5145\u503C\u9000\u6B3E"].some((key) => changedKeys.has(key));
-          const nonOilChanged = [...changedKeys].some((key) => key.startsWith("split.\u975E\u6CB9\u54C1\u9500\u552E.")) || Boolean(options.nonOilAmounts);
-          if (reviewChanged) {
-            const split = editableValues(["split."]);
-            await putJson2(`/api/business-days/${date2}/supplements/payment_review`, {
-              fuel_cash: split["split.\u6CB9\u54C1\u9500\u552E.\u73B0\u91D1"],
-              fuel_fuyou: split["split.\u6CB9\u54C1\u9500\u552E.\u5BCC\u53CB\u6536\u6B3E"],
-              recharge_cash: split["split.\u4F1A\u5458\u5145\u503C.\u73B0\u91D1"],
-              recharge_fuyou: split["split.\u4F1A\u5458\u5145\u503C.\u5BCC\u53CB\u6536\u6B3E"],
-              recharge_refund: split["split.\u4F1A\u5458\u5145\u503C.\u5145\u503C\u9000\u6B3E"],
-              confirmed_without_changes: false
-            });
-          }
-          if (nonOilChanged) {
-            let amounts = options.nonOilAmounts;
-            if (!amounts) {
-              const split = editableValues(["split."]);
-              amounts = {};
-              nonOilChannels.forEach((channel) => {
-                if (split[channel.splitKey] !== void 0 && split[channel.splitKey] !== "" && Number.isFinite(Number(split[channel.splitKey]))) amounts[channel.key] = Number(split[channel.splitKey]);
-              });
-            }
-            await putJson2(`/api/business-days/${date2}/supplements/non_oil`, { amounts, cash_amount: Object.values(amounts).reduce((sum3, value) => sum3 + value, 0), payment_method: "\u5206\u9879", manual_confirmed: options.confirmNonOil === true || Object.values(amounts).some((value) => value !== 0) });
-          }
-          if (changes.value.some((item) => item.key === "shift_cash")) {
-            const cash = editableValues(["shift_cash"]).shift_cash;
-            if (cash === void 0) throw new Error("\u4EA4\u73ED\u8868\u73B0\u91D1\u91D1\u989D\u65E0\u6548\uFF0C\u8BF7\u91CD\u65B0\u8F93\u5165\u3002");
-            const existing = ((_g = (_f = (_e = payload.value) == null ? void 0 : _e.supplements) == null ? void 0 : _f.return_oil) == null ? void 0 : _g.data) || {};
-            await putJson2(`/api/business-days/${date2}/supplements/return_oil`, __spreadProps(__spreadValues({}, existing), { cash_actual: cash }));
-          }
-          const signatureKeys = [...changedKeys].filter((key) => key.startsWith("signature."));
-          if (signatureKeys.length) {
-            const data = __spreadValues({}, ((_j = (_i = (_h = payload.value) == null ? void 0 : _h.supplements) == null ? void 0 : _i.report_signatures) == null ? void 0 : _j.data) || {});
-            for (const key of signatureKeys) data[key.slice("signature.".length)] = signatureValues.value[key.slice("signature.".length)];
-            await putJson2(`/api/business-days/${date2}/supplements/report_signatures`, data);
-          }
-          if (changes.value.some((item) => item.key.startsWith("tank.") || item.key.startsWith("gun."))) {
-            const gunBlock = (_l = (_k = payload.value) == null ? void 0 : _k.handover) == null ? void 0 : _l.gun_block;
-            const gunRows = ((gunBlock == null ? void 0 : gunBlock.rows) || []).map((row) => {
-              var _a2, _b2, _c2, _d2;
-              return {
-                gun_no: (_a2 = row[1]) == null ? void 0 : _a2.value,
-                oil: (_b2 = row[0]) == null ? void 0 : _b2.value,
-                start_meter: parseAmount((_c2 = row[3]) == null ? void 0 : _c2.value),
-                end_meter: parseAmount((_d2 = row[4]) == null ? void 0 : _d2.value)
-              };
-            }).filter((row) => row.gun_no != null && (row.start_meter != null || row.end_meter != null || [...changedKeys].some((key) => key.startsWith(`gun.${row.gun_no}.`))));
-            operations.push({ kind: "shift", body: { payload: __spreadValues(__spreadValues({}, changes.value.some((item) => item.key.startsWith("gun.")) ? { gun_rows: gunRows } : {}), tankChanged ? { tank_rows: tanksToSave, fixed_tank_report: true } : {}), expected_revision: shiftRevision.value, reason: shiftMutationReason(saveContext) } });
-          }
-          if (changes.value.some((item) => item.key.startsWith("price."))) {
-            const rows2 = (((_o = (_n = (_m = payload.value) == null ? void 0 : _m.sales) == null ? void 0 : _n.price_block) == null ? void 0 : _o.rows) || []).map((row) => {
-              var _a2, _b2, _c2, _d2, _e2;
-              return {
-                oil: (_a2 = row[0]) == null ? void 0 : _a2.value,
-                unit_price: Number((_b2 = row[1]) == null ? void 0 : _b2.value),
-                today_volume: Number((_c2 = row[2]) == null ? void 0 : _c2.value),
-                previous_volume: Number((_d2 = row[4]) == null ? void 0 : _d2.value),
-                traffic_count: Number((_e2 = row[6]) == null ? void 0 : _e2.value)
-              };
-            });
-            if (rows2.some((row) => !row.oil || Object.values(row).slice(1).some((value) => !Number.isFinite(value)))) throw new Error("\u5FEB\u62A5\u660E\u7EC6\u5B58\u5728\u672A\u5B8C\u6210\u7684\u5B57\u6BB5\u3002");
-            await putJson2(`/api/business-days/${date2}/supplements/price_detail`, { rows: rows2 });
-          }
-          if (changes.value.some((item) => item.key.startsWith("classified.")) || hasFormDraft() && ["classifiedImbalanceNote", "classifiedNote", "classifiedRevisionReason"].some((key) => JSON.parse(baselineForms)[key] !== JSON.parse(formSnapshot())[key])) {
-            await putJson2(`/api/business-days/${date2}/supplements/classified_sales`, classifiedSaveData(false));
-          }
-          for (const item of options.supplements || []) {
-            const prior = operations.find((op) => op.kind === "supplement" && op.category === item.category);
-            const base = (prior == null ? void 0 : prior.body.data) || ((_r = (_q = (_p = payload.value) == null ? void 0 : _p.supplements) == null ? void 0 : _q[item.category]) == null ? void 0 : _r.data) || {};
-            await putJson2("/supplements/" + item.category, __spreadValues(__spreadValues({}, base), item.data));
-          }
-          if ((_s = financialEditor.value) == null ? void 0 : _s.dirty) {
-            const editor = financialEditor.value;
-            operations.push({ kind: "financial", body: {
-              data: __spreadProps(__spreadValues({}, editor.document), { source: ((_t = editor.document.source) == null ? void 0 : _t.trim()) || "\u62A5\u8868\u624B\u5DE5\u8865\u5F55" }),
-              expected_revision: editor.revision,
-              expected_report_token: (_u = editor.reportTokens) == null ? void 0 : _u[activeReport.value],
-              reason: ((_v = editor.reason) == null ? void 0 : _v.trim()) || "\u62A5\u8868\u539F\u683C\u4FDD\u5B58"
-            } });
-          }
+          const operations = buildReportSaveOperations(report, {
+            keys: changes.value.map((item) => item.key),
+            payload: payload.value,
+            editor: financialEditor.value,
+            baseline: baselineForms ? JSON.parse(baselineForms) : null,
+            form: formValues(),
+            signatures: signatureValues.value,
+            shiftRevision: shiftRevision.value,
+            shiftReason: () => shiftMutationReason(saveContext),
+            validatedTankRows,
+            normalizedPriceDetailRows,
+            editableValues,
+            nonOilChannels,
+            classifiedSaveData
+          }, options);
+          const savedSupplement = (category) => operations.some((op) => op.kind === "supplement" && op.category === category);
           if (operations.length) {
-            const response = await saveCoordinator.save(saveContext, activeReport.value, operations, (id) => {
+            const response = await saveCoordinator.save(saveContext, report, operations, (id) => {
               saveRequestId = id;
             });
             savedConfirmed = true;
@@ -52334,20 +52438,20 @@ ${codeFrame}` : message);
           }
           if (isCurrentSaveContext(saveContext)) {
             await loadPreview(selectedDate.value, { fromSave: true, viewport: saveViewport });
-            if (nonOilChanged) {
-              const reviewStillMissing = (((_w = payload.value) == null ? void 0 : _w.supplement_requirements) || []).some((item) => item.key === "payment_review" && item.status === "missing");
+            if (savedSupplement("non_oil")) {
+              const reviewStillMissing = (((_b = payload.value) == null ? void 0 : _b.supplement_requirements) || []).some((item) => item.key === "payment_review" && item.status === "missing");
               successNotice.value = reviewStillMissing ? "\u975E\u6CB9\u54C1\u9500\u552E\u6536\u6B3E\u5DF2\u4FDD\u5B58\uFF1B\u4ECD\u5F85\u5904\u7406\u7684\u662F\u6CB9\u54C1\u9500\u552E/\u4F1A\u5458\u5145\u503C\u7684\u73B0\u91D1\xB7\u5BCC\u53CB\u5BF9\u8D26\u3002" : "\u975E\u6CB9\u54C1\u9500\u552E\u6536\u6B3E\u5DF2\u4FDD\u5B58\uFF0C\u5F85\u8865\u5F55\u72B6\u6001\u5DF2\u66F4\u65B0\u3002";
-            } else if (reviewChanged) {
+            } else if (savedSupplement("payment_review")) {
               successNotice.value = "\u6CB9\u54C1\u9500\u552E/\u4F1A\u5458\u5145\u503C\u7684\u73B0\u91D1\xB7\u5BCC\u53CB\u53CA\u5145\u503C\u9000\u6B3E\u5DF2\u4FDD\u5B58\uFF0C\u5F85\u8865\u5F55\u72B6\u6001\u5DF2\u66F4\u65B0\u3002";
             } else {
               successNotice.value = "\u4FEE\u6539\u5DF2\u4FDD\u5B58\u3002";
             }
-            await ((_y = (_x = PetrolAppBridge) == null ? void 0 : _x.refreshBusinessDay) == null ? void 0 : _y.call(_x, saveContext.date));
+            await ((_d = (_c = PetrolAppBridge) == null ? void 0 : _c.refreshBusinessDay) == null ? void 0 : _d.call(_c, saveContext.date));
           }
         } catch (caught) {
           if (isCurrentSaveContext(saveContext)) {
             const pending = saveCoordinator.hasPending(saveContext.station, saveContext.date);
-            const outcome = saveOutcome({ committed: savedConfirmed, pending, requestId: saveRequestId || (caught == null ? void 0 : caught.requestId) || "", status: caught == null ? void 0 : caught.status, reasonCode: (_z = caught == null ? void 0 : caught.detail) == null ? void 0 : _z.code });
+            const outcome = saveOutcome({ committed: savedConfirmed, pending, requestId: saveRequestId || (caught == null ? void 0 : caught.requestId) || "", status: caught == null ? void 0 : caught.status, reasonCode: (_e = caught == null ? void 0 : caught.detail) == null ? void 0 : _e.code });
             errorStage.value = outcome.stage;
             const guidance = outcome.guidance;
             PetrolStationAPI.recordDiagnostic({ request_id: outcome.requestId, status: outcome.status, outcome: outcome.code });
@@ -52360,7 +52464,7 @@ ${codeFrame}` : message);
           reportSession.finish(saveContext);
           if (isCurrentSaveContext(saveContext)) {
             busy.value = false;
-            editHistory.state.last = ((_A = financialEditor.value) == null ? void 0 : _A.baseline) ? captureUndoFrame() : null;
+            editHistory.state.last = ((_f = financialEditor.value) == null ? void 0 : _f.baseline) ? captureUndoFrame() : null;
           }
         }
       }
@@ -52493,11 +52597,6 @@ ${codeFrame}` : message);
           if (triggerButton == null ? void 0 : triggerButton.isConnected) triggerButton.disabled = triggerWasDisabled;
           releaseAction == null ? void 0 : releaseAction();
         }
-      }
-      function parseAmount(value, allowNegative = false) {
-        if (value === null || value === void 0 || value === "") return null;
-        const parsed = Number(String(value).replace(/,/g, ""));
-        return Number.isFinite(parsed) && (allowNegative || parsed >= 0) ? parsed : null;
       }
       function updateChange(descriptor, label, nextValue, wasPending = false) {
         if (!(descriptor == null ? void 0 : descriptor.key)) return;

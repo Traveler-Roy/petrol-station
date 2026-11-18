@@ -22,3 +22,10 @@ export function numericValue(value, descriptor = {}) {
   if (!validNumericDraft(raw, descriptor) || !/\d/.test(raw) && raw !== '') return null;
   return raw.replace(/^(-?)\./, (_, sign) => sign + '0.').replace(/\.$/, '');
 }
+
+export function parseAmount(value, allowNegative = false) {
+  // 预览表格可能回传带千分位的金额。
+  if (value === null || value === undefined || value === "") return null;
+  const parsed = Number(String(value).replace(/,/g, ""));
+  return Number.isFinite(parsed) && (allowNegative || parsed >= 0) ? parsed : null;
+}

@@ -1,3 +1,5 @@
+import { buildReportSaveOperations } from './report-save-operations.js';
+import { parseAmount } from './report-cell-input.js';
 import {createReportSession} from './report-session.js';
 import {createReportSaveCoordinator} from './report-save-coordinator.js';
 import {createReportEditHistory} from './report-edit-history.js';
@@ -466,7 +468,15 @@ export const PreviewWorkbench = {
     let baselineForms = "";
     const reportSession = createReportSession(() => ({date:selectedDate.value, station:currentStationName()}));
     const captureSaveContext = reportSession.capture, isCurrentSaveContext = reportSession.isCurrent;
-    function formSnapshot() { return JSON.stringify({ returnOil: returnOilRows.value, cash: shiftCashInput.value, person: handoverPerson.value, price: priceRows.value, priceReason: priceDetailReason.value, pricePerson: priceDetailRecordedBy.value, classifiedImbalanceNote: classifiedImbalanceNote.value, classifiedNote: classifiedNote.value, classifiedRevisionReason: classifiedRevisionReason.value }); }
+    function formValues() {
+      return {
+        returnOil: returnOilRows.value, cash: shiftCashInput.value, person: handoverPerson.value,
+        price: priceRows.value, priceReason: priceDetailReason.value, pricePerson: priceDetailRecordedBy.value,
+        classifiedImbalanceNote: classifiedImbalanceNote.value, classifiedNote: classifiedNote.value,
+        classifiedRevisionReason: classifiedRevisionReason.value,
+      };
+    }
+    function formSnapshot() { return JSON.stringify(formValues()); }
     function hasFormDraft() { return Boolean(baselineForms && baselineForms !== formSnapshot()); }
     const nonOilChannels = [
       { key: "现金", label: "现金", splitKey: "split.非油品销售.现金" },
@@ -922,6 +932,13 @@ export const PreviewWorkbench = {
       });
       return amounts;
     }
+    function nonOilSaleAmounts() {
+      const amounts = nonOilAmountsPayload();
+      if (!Object.values(amounts).some(value => value > 0)) {
+        throw new Error("非油品收款合计为 0.00 元。若确认本日确无非油品销售，请使用“确认本日无非油品销售”。");
+      }
+      return amounts;
+    }
     async function openNonOilEditor() {
       if (!(await commitActiveEditor())) return;
       const saved = payload.value?.supplements?.non_oil?.data?.amounts || {};
@@ -943,10 +960,7 @@ export const PreviewWorkbench = {
       if (!(await commitActiveEditor()) || !selectedDate.value) return;
       clearOperationError();
       try {
-        const amounts = nonOilAmountsPayload();
-        const total = Object.values(amounts).reduce((sum, value) => sum + value, 0);
-        if (total <= 0) throw new Error("非油品收款合计为 0.00 元。若确认本日确无非油品销售，请使用“确认本日无非油品销售”。");
-        await persistChanges({ nonOilAmounts: amounts });
+        await persistChanges({ nonOilAmounts: nonOilSaleAmounts() });
         nonOilFormOpen.value = false;
       } catch (caught) {
         showSaveError(caught, "非油品收款保存失败。");
@@ -1862,118 +1876,24 @@ export const PreviewWorkbench = {
       clearOperationError();
       busy.value = true;
       const saveContext = captureSaveContext();
-      const operations = [];
+      const report = activeReport.value;
       let savedConfirmed = false;
       let saveRequestId = '';
-      const putJson = async (url, data) => {
-        const category = url.split('/').pop();
-        const prior=operations.findIndex(op=>op.kind==='supplement'&&op.category===category);
-        if(prior>=0){data={...operations[prior].body.data,...data};operations.splice(prior,1);}
-        operations.push({kind:'supplement',category,body:{data,recorded_by:'报表预览',
-          reason:financialEditor.value?.reason?.trim() || '报表原格保存',
-          expected_revision:Number(payload.value?.supplements?.[category]?.revision ?? payload.value?.supplement_revisions?.[category] ?? 0)}});
-      };
       try {
         reportSession.startIfIdle(saveContext);
-        const date = encodeURIComponent(selectedDate.value);
-        // Validate physical tank identities before any request can persist part
-        // of the draft. Unchanged tank rows must not accompany gun-only edits.
-        const tankChanged = changes.value.some((item) => item.key.startsWith("tank."));
-        const tanksToSave = tankChanged ? validatedTankRows() : null;
-        if (hasFormDraft()) {
-          const baseline = JSON.parse(baselineForms);
-          if (baseline.cash !== shiftCashInput.value || baseline.person !== handoverPerson.value || JSON.stringify(baseline.returnOil) !== JSON.stringify(returnOilRows.value)) {
-            const data = { ...(payload.value?.supplements?.return_oil?.data || {}) };
-            if (baseline.cash !== shiftCashInput.value) {
-              data.cash_actual = parseAmount(shiftCashInput.value);
-              if (data.cash_actual === null) throw new Error("交班表现金金额无效。");
-            }
-            if (baseline.person !== handoverPerson.value) data.handover_person = handoverPerson.value.trim();
-            if (JSON.stringify(baseline.returnOil) !== JSON.stringify(returnOilRows.value)) {
-              data.rows = returnOilRows.value.map((row) => ({ oil: row.oil, liters: parseAmount(row.liters) }));
-              if (data.rows.some((row) => row.liters === null)) throw new Error("回罐升数需为非负数字。");
-            }
-            await putJson(`/api/business-days/${date}/supplements/return_oil`, data);
-          }
-          if (JSON.stringify(baseline.price) !== JSON.stringify(priceRows.value)) {
-            const rows = normalizedPriceDetailRows();
-            if (!rows.length) throw new Error("请至少填写一条快报明细。");
-            await putJson(`/api/business-days/${date}/supplements/price_detail`, { rows });
-          }
+        if (hasNonOilDraft.value && !options.nonOilAmounts) {
+          options = { ...options, nonOilAmounts: nonOilSaleAmounts() };
         }
-        const changedKeys = new Set(changes.value.map((item) => item.key));
-        const reviewChanged = ["split.油品销售.现金", "split.油品销售.富友收款", "split.会员充值.现金", "split.会员充值.富友收款", "split.会员充值.充值退款"].some((key) => changedKeys.has(key));
-        const nonOilChanged = [...changedKeys].some((key) => key.startsWith("split.非油品销售.")) || Boolean(options.nonOilAmounts);
-        if (reviewChanged) {
-          const split = editableValues(["split."]);
-          await putJson(`/api/business-days/${date}/supplements/payment_review`, {
-            fuel_cash: split["split.油品销售.现金"],
-            fuel_fuyou: split["split.油品销售.富友收款"],
-            recharge_cash: split["split.会员充值.现金"],
-            recharge_fuyou: split["split.会员充值.富友收款"],
-            recharge_refund: split["split.会员充值.充值退款"],
-            confirmed_without_changes: false,
-          });
-        }
-        if (nonOilChanged) {
-          let amounts = options.nonOilAmounts;
-          if (!amounts) {
-            const split = editableValues(["split."]);
-            amounts = {};
-            nonOilChannels.forEach((channel) => {
-              if (split[channel.splitKey] !== undefined && split[channel.splitKey] !== "" && Number.isFinite(Number(split[channel.splitKey]))) amounts[channel.key] = Number(split[channel.splitKey]);
-            });
-          }
-          await putJson(`/api/business-days/${date}/supplements/non_oil`, { amounts, cash_amount: Object.values(amounts).reduce((sum, value) => sum + value, 0), payment_method: "分项", manual_confirmed: options.confirmNonOil === true || Object.values(amounts).some((value) => value !== 0) });
-        }
-        if (changes.value.some((item) => item.key === "shift_cash")) {
-          const cash = editableValues(["shift_cash"]).shift_cash;
-          if (cash === undefined) throw new Error("交班表现金金额无效，请重新输入。");
-          const existing = payload.value?.supplements?.return_oil?.data || {};
-          await putJson(`/api/business-days/${date}/supplements/return_oil`, { ...existing, cash_actual: cash });
-        }
-        const signatureKeys=[...changedKeys].filter(key=>key.startsWith('signature.'));
-        if(signatureKeys.length){
-          const data={...(payload.value?.supplements?.report_signatures?.data||{})};
-          for(const key of signatureKeys)data[key.slice('signature.'.length)]=signatureValues.value[key.slice('signature.'.length)];
-          await putJson(`/api/business-days/${date}/supplements/report_signatures`,data);
-        }
-        if (changes.value.some((item) => item.key.startsWith("tank.") || item.key.startsWith("gun."))) {
-          const gunBlock = payload.value?.handover?.gun_block;
-          const gunRows = (gunBlock?.rows || []).map((row) => ({
-            gun_no: row[1]?.value,
-            oil: row[0]?.value,
-            start_meter: parseAmount(row[3]?.value),
-            end_meter: parseAmount(row[4]?.value),
-          })).filter((row) => row.gun_no != null && (row.start_meter != null || row.end_meter != null || [...changedKeys].some(key=>key.startsWith(`gun.${row.gun_no}.`))));
-          operations.push({kind:'shift',body:{payload:{
-              ...(changes.value.some((item) => item.key.startsWith("gun.")) ? {gun_rows:gunRows} : {}),
-              ...(tankChanged ? {tank_rows:tanksToSave,fixed_tank_report:true} : {}),
-          },expected_revision:shiftRevision.value,reason:shiftMutationReason(saveContext)}});
-        }
-        if (changes.value.some((item) => item.key.startsWith("price."))) {
-          const rows = (payload.value?.sales?.price_block?.rows || []).map((row) => ({
-            oil: row[0]?.value, unit_price: Number(row[1]?.value), today_volume: Number(row[2]?.value),
-            previous_volume: Number(row[4]?.value), traffic_count: Number(row[6]?.value),
-          }));
-          if (rows.some((row) => !row.oil || Object.values(row).slice(1).some((value) => !Number.isFinite(value)))) throw new Error("快报明细存在未完成的字段。");
-          await putJson(`/api/business-days/${date}/supplements/price_detail`, { rows });
-        }
-        if (changes.value.some((item) => item.key.startsWith("classified.")) || (hasFormDraft() && ["classifiedImbalanceNote", "classifiedNote", "classifiedRevisionReason"].some((key) => JSON.parse(baselineForms)[key] !== JSON.parse(formSnapshot())[key]))) {
-          await putJson(`/api/business-days/${date}/supplements/classified_sales`, classifiedSaveData(false));
-        }
-        for(const item of options.supplements||[]){
-          const prior=operations.find(op=>op.kind==='supplement'&&op.category===item.category);
-          const base=prior?.body.data || payload.value?.supplements?.[item.category]?.data || {};
-          await putJson('/supplements/'+item.category,{...base,...item.data});
-        }
-        if (financialEditor.value?.dirty) {
-          const editor=financialEditor.value;
-          operations.push({kind:'financial',body:{data:{...editor.document,source:editor.document.source?.trim() || '报表手工补录'},expected_revision:editor.revision,expected_report_token:editor.reportTokens?.[activeReport.value],
-            reason:editor.reason?.trim() || '报表原格保存'}});
-        }
+        const operations = buildReportSaveOperations(report, {
+          keys: changes.value.map(item => item.key), payload: payload.value, editor: financialEditor.value,
+          baseline: baselineForms ? JSON.parse(baselineForms) : null, form: formValues(),
+          signatures: signatureValues.value, shiftRevision: shiftRevision.value,
+          shiftReason: () => shiftMutationReason(saveContext), validatedTankRows, normalizedPriceDetailRows,
+          editableValues, nonOilChannels, classifiedSaveData,
+        }, options);
+        const savedSupplement = category => operations.some(op => op.kind === 'supplement' && op.category === category);
         if (operations.length) {
-          const response = await saveCoordinator.save(saveContext, activeReport.value, operations, id => { saveRequestId=id; });
+          const response = await saveCoordinator.save(saveContext, report, operations, id => { saveRequestId=id; });
           savedConfirmed = true;
           if(!isCurrentSaveContext(saveContext))return;
           response.results.forEach((result,index)=>{
@@ -1995,13 +1915,13 @@ export const PreviewWorkbench = {
         // 上下文已切换时不重载、不提示，避免把旧上下文的结果写进新上下文。
         if (isCurrentSaveContext(saveContext)) {
           await loadPreview(selectedDate.value, { fromSave: true, viewport:saveViewport });
-          if (nonOilChanged) {
+          if (savedSupplement("non_oil")) {
             const reviewStillMissing = (payload.value?.supplement_requirements || [])
               .some((item) => item.key === "payment_review" && item.status === "missing");
             successNotice.value = reviewStillMissing
               ? "非油品销售收款已保存；仍待处理的是油品销售/会员充值的现金·富友对账。"
               : "非油品销售收款已保存，待补录状态已更新。";
-          } else if (reviewChanged) {
+          } else if (savedSupplement("payment_review")) {
             successNotice.value = "油品销售/会员充值的现金·富友及充值退款已保存，待补录状态已更新。";
           } else {
             successNotice.value = "修改已保存。";
@@ -2162,12 +2082,6 @@ export const PreviewWorkbench = {
         if (triggerButton?.isConnected) triggerButton.disabled = triggerWasDisabled;
         releaseAction?.();
       }
-    }
-    function parseAmount(value, allowNegative = false) {
-      // HOT numericFormat 回传的可能是千分位字符串（"1,090.87"）；统一剥逗号再解析
-      if (value === null || value === undefined || value === "") return null;
-      const parsed = Number(String(value).replace(/,/g, ""));
-      return Number.isFinite(parsed) && (allowNegative || parsed >= 0) ? parsed : null;
     }
     function updateChange(descriptor, label, nextValue, wasPending = false) {
       if (!descriptor?.key) return;

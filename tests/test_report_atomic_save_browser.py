@@ -26,6 +26,7 @@ def test_lost_success_response_retries_same_receipt(workbench):
 
 def test_signature_and_tank_share_one_request(workbench):
     page,site,requests,tmp=workbench;switch(page,'油交接班表')
+    page.get_by_role('button', name='油罐与签字', exact=True).click();ready(page)
     def field_edit(field,value):
         ready(page)
         target=page.locator('td[data-cell-target]').evaluate_all('(els)=>els.map(e=>({a:e.dataset.address,t:JSON.parse(e.dataset.cellTarget)}))')
@@ -39,6 +40,7 @@ def test_signature_and_tank_share_one_request(workbench):
     assert len(batches)==1
     assert [op['kind'] for op in batches[0]['operations']]==['supplement','shift']
     page.reload();ready(page);switch(page,'油交接班表')
+    page.get_by_role('button', name='油罐与签字', exact=True).click();ready(page)
     assert '事务签字' in page.locator('.report-paper').inner_text()
 
 def test_refresh_failure_is_reported_as_saved_and_draft_history_survives(workbench):
@@ -55,7 +57,8 @@ def test_refresh_failure_is_reported_as_saved_and_draft_history_survives(workben
 
 def test_independent_cash_button_saves_draft_and_cash_in_one_batch(workbench):
     page,site,requests,tmp=workbench
-    switch(page,'油交接班表');edit(page,'油交接班表','I19','11')
+    switch(page,'油交接班表');page.get_by_role('button', name='价档明细', exact=True).click()
+    edit(page,'油交接班表','I19','11')
     page.evaluate("window.workbench.shiftCashInput='12'")
     batches=[];legacy=[]
     def record(route):
@@ -68,3 +71,26 @@ def test_independent_cash_button_saves_draft_and_cash_in_one_batch(workbench):
     assert len(batches)==1
     assert any(op.get('category')=='return_oil' for op in batches[0]['operations'])
     assert FinancialFactService().view(site,'2026-09-30')['data']['price_tiers'][0]['unit_price']=='11'
+
+
+def test_toolbar_includes_open_non_oil_form_with_payment_draft(workbench):
+    page, site, requests, tmp = workbench
+    switch(page, '班结收款明细')
+    edit(page, '班结收款明细', 'J5', '8')
+    page.evaluate("window.workbench.openNonOilEditor()")
+    page.evaluate("window.workbench.nonOilAmounts['富友'] = '12.50'")
+    batches = []
+
+    def record(route):
+        batches.append(route.request.post_data_json)
+        route.fallback()
+
+    page.route('**/report-save', record)
+    save(page)
+    assert len(batches) == 1 and batches[0]['report_scope'] == 'payment'
+    supplement, financial = batches[0]['operations']
+    assert supplement['category'] == 'non_oil'
+    assert supplement['body']['data']['amounts']['富友'] == 12.5
+    assert financial['kind'] == 'financial'
+    assert page.evaluate("window.workbench.payload.supplements.non_oil.data.amounts['富友']") == 12.5
+    assert FinancialFactService().view(site, '2026-09-30')['data']['payment_recharge_refund'] == '8'
