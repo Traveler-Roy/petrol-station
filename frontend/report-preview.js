@@ -47,6 +47,8 @@ function formatValue(value, format) {
   return new Intl.NumberFormat("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
 }
 
+const historyArrow = `<svg class="report-history-arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3.5 3.5 8 8 12.5M4 8h10.5a6 6 0 0 1 0 12H7"/></svg>`;
+
 export const PreviewWorkbench = {
   components: { FinancialFactEditor, ReportSheet },
   props: { todayMode: { type: Boolean, default: false } },
@@ -61,8 +63,8 @@ export const PreviewWorkbench = {
           <h1>报表预览</h1>
           <span class="preview-data-status" :class="{ warning: error }">● {{ reportStateLabel }}</span>
           <div class="preview-top-actions" role="group" aria-label="报表操作">
-            <button type="button" :disabled="!canUndo || readOnly || loading || busy || formalActionPending || financialEditor?.actionBusy" title="Ctrl+Z" @click="undoLastChange">撤销上一步修改</button>
-            <button type="button" :disabled="!canRedo || readOnly || loading || busy || formalActionPending || financialEditor?.actionBusy" title="Ctrl+Y / Ctrl+Shift+Z" @click="redoLastChange">恢复上一步修改</button>
+            <button class="report-history-button report-history-undo" type="button" :disabled="!canUndo || readOnly || loading || busy || formalActionPending || financialEditor?.actionBusy" title="Ctrl+Z" @click="undoLastChange">${historyArrow}撤销上一步修改</button>
+            <button class="report-history-button report-history-redo" type="button" :disabled="!canRedo || readOnly || loading || busy || formalActionPending || financialEditor?.actionBusy" title="Ctrl+Y / Ctrl+Shift+Z" @click="redoLastChange">${historyArrow}恢复上一步修改</button>
             <button type="button" :disabled="!hasUnsaved || busy || formalActionPending || financialEditor?.actionBusy" @click="undoAll">撤销全部修改</button>
             <button type="button" class="preview-save-button" :disabled="!canSaveChanges" @click="saveChanges">保存修改</button>
             <button type="button" class="primary" :disabled="!selectedDate || busy || formalActionPending || financialEditor?.actionBusy" @click="generateFormal($event)">{{ formalActionPending ? '正在生成…' : '生成报表' }}</button>
@@ -97,25 +99,25 @@ export const PreviewWorkbench = {
         <main class="preview-workspace">
           <header v-if="reviewWorkspace" class="payment-heading">
             <h2>{{ reportTabs.find(tab => tab.key === activeReport)?.title }}</h2>
-            <span v-if="activeReport === 'payment'" class="payment-badge" :class="{ pending: reviewPending }">{{ paymentConfirmationLabel }}</span>
-            <span class="payment-save-status" role="status">{{ reportStateLabel }}</span>
+            <span class="payment-badge" title="班报核对状态" :class="{ pending: reviewPending, confirmed: paymentConfirmationLabel === '已确认' }">{{ paymentConfirmationLabel }}</span>
+            <span class="payment-save-status" :class="{ changed: hasUnsaved, failed: error }" role="status">{{ reportStateLabel }}</span>
             <button type="button" class="payment-link" @click="reportSheet?.openReview(null)">变更记录</button>
           </header>
           <div v-if="reviewWorkspace && !printPreview" class="payment-toolbar">
-            <div v-if="activeReport === 'payment'" class="payment-legend" aria-label="单元格标记">
+            <div class="payment-legend" role="group" aria-label="单元格标记">
               <span><i class="payment-edit-key" aria-hidden="true"></i>可编辑</span>
               <span><i class="sheet-marker-example sheet-marker-manual" aria-hidden="true"></i>手动修改</span>
               <span><i class="sheet-marker-example sheet-marker-auto" aria-hidden="true"></i>联动计算</span>
             </div>
             <div class="payment-tools preview-top-actions" role="group" aria-label="编辑和报表操作">
-              <button type="button" title="Ctrl+Z" aria-label="撤销上一步修改" :disabled="reviewLocked || readOnly || !canUndo" @click="undoLastChange">撤销</button>
-              <button type="button" title="Ctrl+Y / Ctrl+Shift+Z" aria-label="恢复上一步修改" :disabled="reviewLocked || readOnly || !canRedo" @click="redoLastChange">重做</button>
+              <button class="report-history-button report-history-undo" type="button" title="Ctrl+Z" aria-label="撤销上一步修改" :disabled="reviewLocked || readOnly || !canUndo" @click="undoLastChange">${historyArrow}撤销</button>
+              <button class="report-history-button report-history-redo" type="button" title="Ctrl+Y / Ctrl+Shift+Z" aria-label="恢复上一步修改" :disabled="reviewLocked || readOnly || !canRedo" @click="redoLastChange">${historyArrow}重做</button>
               <div class="payment-draft-actions" :class="{ visible: hasUnsaved }">
                 <button type="button" class="preview-save-button" :disabled="!canSaveChanges" @click="saveChanges">保存修改</button>
                 <button type="button" :disabled="reviewLocked" @click="generateFormal($event)">生成报表</button>
               </div>
               <details class="payment-more">
-                <summary>更多</summary>
+                <summary><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="currentColor"><circle cx="4" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="20" cy="12" r="1.8"/></svg>更多</summary>
                 <div @click="$event.currentTarget.parentElement.open=false">
                   <button v-if="!hasUnsaved" type="button" :disabled="reviewLocked" @click="generateFormal($event)">生成报表</button>
                   <button type="button" :disabled="reviewLocked || !hasUnsaved" @click="undoAll">撤销全部修改</button>
@@ -372,7 +374,7 @@ export const PreviewWorkbench = {
         <span v-if="reviewPending">{{ activeReport === 'handover' ? '请核对油枪读数与价档明细' : '请逐项核对班报与订单差异' }}</span>
         <span v-else>{{ paymentConfirmationLabel }}</span>
         <div>
-          <button v-if="printPreview || (activeReport === 'handover' && reportSheet?.handoverTab === 'tanks')" type="button" :disabled="reviewLocked" @click="downloadPreview">下载预览版</button>
+          <button v-if="printPreview" type="button" :disabled="reviewLocked" @click="downloadPreview">下载预览版</button>
           <button v-if="!printPreview" type="button" :disabled="!canSaveChanges" @click="saveChanges">保存草稿</button>
           <button v-if="reviewPending && !printPreview" type="button" class="primary" :disabled="reviewLocked || readOnly" @click="confirmReportReview">保存并确认核对</button>
           <button type="button" :disabled="reviewLocked" @click="generateFormal($event)">{{ formalActionPending ? '正在生成…' : '生成报表' }}</button>

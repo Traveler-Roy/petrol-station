@@ -49901,6 +49901,7 @@ ${codeFrame}` : message);
 
       <nav v-if="worksheetReview && sheet.screen_sections?.some(part=>part.key==='tanks')" class="handover-section-nav" aria-label="\u4EA4\u63A5\u73ED\u6838\u5BF9\u5206\u533A">
         <button v-for="part in sheet.screen_sections" :key="part.key" type="button" :aria-pressed="handoverTab===part.key" @click="selectHandover(part.key)">{{part.label}}</button>
+        <slot v-if="handoverTab==='tanks'" name="worksheet-tools"></slot>
       </nav>
       <details v-if="worksheetReview && sheet.checks?.some(check=>check.status==='mismatch')" class="worksheet-differences">
         <summary>{{sheet.checks.filter(check=>check.status==='mismatch').length}} \u9879\u5DEE\u989D\u5F85\u6838\u5BF9</summary>
@@ -49917,7 +49918,7 @@ ${codeFrame}` : message);
           </div>
         </div>
         <slot name="section-actions" :section="section" :sheet="sheet"></slot>
-        <div class="report-paper-scroll" @pointerdown.capture="beginScrollPointer" @scroll.passive="reportScroll" @wheel.passive="reportWheel"><table class="report-paper-table" :aria-label="section.label||sheet.name" :style="paymentReview ? {width: 'calc(var(--payment-column-width) * ' + section.columns + ')'} : section.rows ? null : tableStyle(sheet,section)">
+        <div class="report-paper-scroll" @pointerdown.capture="beginScrollPointer" @scroll.passive="reportScroll" @wheel.passive="reportWheel"><table class="report-paper-table" :class="{ 'review-grid': paymentReview || (worksheetReview && section.rows) }" :aria-label="section.label||sheet.name" :style="paymentReview ? {width: 'calc(var(--payment-column-width) * ' + section.columns + ')'} : section.rows ? null : tableStyle(sheet,section)">
         <colgroup><col v-if="!paymentReview && !printPreview && (!section.rows || section.controls)" class="sheet-row-controls"/><col v-for="(width,index) in sheet.widths.slice(0,section.columns)" :key="index" :style="paymentReview || section.rows ? null : 'width:'+(width*7+5)+'px;min-width:'+(width*7+5)+'px'"/></colgroup>
         <thead v-if="section.headers">
           <tr v-for="(band,i) in section.headers" :key="i">
@@ -49934,7 +49935,7 @@ ${codeFrame}` : message);
           </td>
           <th v-else-if="!paymentReview && !printPreview && (!section.rows || section.controls)" class="sheet-row-controls"><input v-if="mergeable(row)" type="checkbox" :aria-label="'\u9009\u62E9\u7B2C'+(row.action.index+1)+'\u884C\u5408\u5E76'" :disabled="readOnly||busy||calculating" :checked="mergeScope===mergeKey(sheet,row.action.group)&&mergeSelection.includes(row.action.index)" @change="toggleMerge(sheet,row,$event)" /><template v-if="row.action && !section.controls"><button :disabled="readOnly||busy||calculating" type="button" :aria-label="'\u65B0\u589E'+row.action.label" @click="changeRow(row.action)">\uFF0B</button><button v-if="row.action.index>=0" :disabled="readOnly||busy||calculating||row.action.remove_disabled" :title="row.action.remove_disabled?'\u542B\u56DE\u7F50\u7684\u539F\u4EF7\u6863\uFF1B\u8BF7\u5148\u5728\u4ECA\u65E5\u5DE5\u4F5C\u8C03\u6574\u56DE\u7F50':''" type="button" :aria-label="'\u5220\u9664\u7B2C'+(row.action.index+1)+'\u884C'+row.action.label" @click="changeRow(row.action,true)">\u2212</button></template></th>
           <td v-for="cell in sectionCells(row,section)" :key="cell.address" :rowspan="section.rows ? 1 : cell.rowspan" :colspan="row.groupHeader ? section.columns-1 : section.rows ? 1 : cell.colspan" :style="paymentReview || section.rows ? null : cellStyle(cell.style)"
-            :class="{'sheet-required-missing':missingLegacyKeys?.includes(cell.descriptor.fact_target?.group==='legacy'?cell.descriptor.fact_target.field:null),'sheet-editable':cell.descriptor.fact_target&&!readOnly,'sheet-note':cell.descriptor.multiline,'sheet-modified':marked(cell,sheet.name),'sheet-derived':derived(cell),'sheet-calculation-flash':flashed.includes(sheet.name+':'+cell.address),'sheet-unbalanced':row.balance?.status==='mismatch'&&cell.address==='D'+row.number,'sheet-editing':editing?.sheet===sheet.name&&editing?.cell.address===cell.address}"
+            :class="{'review-number':worksheetReview && numericCell(cell.descriptor),'sheet-required-missing':missingLegacyKeys?.includes(cell.descriptor.fact_target?.group==='legacy'?cell.descriptor.fact_target.field:null),'sheet-editable':cell.descriptor.fact_target&&!readOnly,'sheet-note':cell.descriptor.multiline,'sheet-modified':marked(cell,sheet.name),'sheet-derived':derived(cell),'sheet-calculation-flash':flashed.includes(sheet.name+':'+cell.address),'sheet-unbalanced':row.balance?.status==='mismatch'&&cell.address==='D'+row.number,'sheet-editing':editing?.sheet===sheet.name&&editing?.cell.address===cell.address}"
             :role="paymentReview && row.number <= 3 ? 'columnheader' : null" :data-address="cell.address" :data-cell-target="cell.descriptor.fact_target?JSON.stringify(cell.descriptor.fact_target):null"
             :tabindex="cell.descriptor.fact_target||derived(cell)||cell.descriptor.partial?0:null" :title="(derived(cell)?'\u8BA1\u7B97\u8054\u52A8\uFF1B\u521D\u59CB '+reviewValue(cell.descriptor.calculated_origin)+' \u2192 \u5F53\u524D '+reviewValue(cell.descriptor.value)+'\uFF1B\u70B9\u51FB\u67E5\u770B\u53D8\u5316\uFF1B':markerDescription(cell,sheet.name))+(cell.descriptor.source||'')+(cell.descriptor.placeholder?'\uFF1B'+cell.descriptor.placeholder:'')+(cell.descriptor.display_note?'\uFF1B'+cell.descriptor.display_note:'')+(cell.descriptor.fact_target?'\uFF1B\u70B9\u51FB\u539F\u683C\u4FEE\u6539':'\uFF1B\u53EA\u8BFB')"
             @click="start(cell,sheet.name)" @keydown="editKey($event,cell,sheet.name)">
@@ -50009,6 +50010,7 @@ ${codeFrame}` : message);
     if (format === "count") return new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 0 }).format(value);
     return new Intl.NumberFormat("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }).format(value);
   }
+  var historyArrow = `<svg class="report-history-arrow" viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 3.5 3.5 8 8 12.5M4 8h10.5a6 6 0 0 1 0 12H7"/></svg>`;
   var PreviewWorkbench = {
     components: { FinancialFactEditor, ReportSheet },
     props: { todayMode: { type: Boolean, default: false } },
@@ -50023,8 +50025,8 @@ ${codeFrame}` : message);
           <h1>\u62A5\u8868\u9884\u89C8</h1>
           <span class="preview-data-status" :class="{ warning: error }">\u25CF {{ reportStateLabel }}</span>
           <div class="preview-top-actions" role="group" aria-label="\u62A5\u8868\u64CD\u4F5C">
-            <button type="button" :disabled="!canUndo || readOnly || loading || busy || formalActionPending || financialEditor?.actionBusy" title="Ctrl+Z" @click="undoLastChange">\u64A4\u9500\u4E0A\u4E00\u6B65\u4FEE\u6539</button>
-            <button type="button" :disabled="!canRedo || readOnly || loading || busy || formalActionPending || financialEditor?.actionBusy" title="Ctrl+Y / Ctrl+Shift+Z" @click="redoLastChange">\u6062\u590D\u4E0A\u4E00\u6B65\u4FEE\u6539</button>
+            <button class="report-history-button report-history-undo" type="button" :disabled="!canUndo || readOnly || loading || busy || formalActionPending || financialEditor?.actionBusy" title="Ctrl+Z" @click="undoLastChange">${historyArrow}\u64A4\u9500\u4E0A\u4E00\u6B65\u4FEE\u6539</button>
+            <button class="report-history-button report-history-redo" type="button" :disabled="!canRedo || readOnly || loading || busy || formalActionPending || financialEditor?.actionBusy" title="Ctrl+Y / Ctrl+Shift+Z" @click="redoLastChange">${historyArrow}\u6062\u590D\u4E0A\u4E00\u6B65\u4FEE\u6539</button>
             <button type="button" :disabled="!hasUnsaved || busy || formalActionPending || financialEditor?.actionBusy" @click="undoAll">\u64A4\u9500\u5168\u90E8\u4FEE\u6539</button>
             <button type="button" class="preview-save-button" :disabled="!canSaveChanges" @click="saveChanges">\u4FDD\u5B58\u4FEE\u6539</button>
             <button type="button" class="primary" :disabled="!selectedDate || busy || formalActionPending || financialEditor?.actionBusy" @click="generateFormal($event)">{{ formalActionPending ? '\u6B63\u5728\u751F\u6210\u2026' : '\u751F\u6210\u62A5\u8868' }}</button>
@@ -50059,25 +50061,25 @@ ${codeFrame}` : message);
         <main class="preview-workspace">
           <header v-if="reviewWorkspace" class="payment-heading">
             <h2>{{ reportTabs.find(tab => tab.key === activeReport)?.title }}</h2>
-            <span v-if="activeReport === 'payment'" class="payment-badge" :class="{ pending: reviewPending }">{{ paymentConfirmationLabel }}</span>
-            <span class="payment-save-status" role="status">{{ reportStateLabel }}</span>
+            <span class="payment-badge" title="\u73ED\u62A5\u6838\u5BF9\u72B6\u6001" :class="{ pending: reviewPending, confirmed: paymentConfirmationLabel === '\u5DF2\u786E\u8BA4' }">{{ paymentConfirmationLabel }}</span>
+            <span class="payment-save-status" :class="{ changed: hasUnsaved, failed: error }" role="status">{{ reportStateLabel }}</span>
             <button type="button" class="payment-link" @click="reportSheet?.openReview(null)">\u53D8\u66F4\u8BB0\u5F55</button>
           </header>
           <div v-if="reviewWorkspace && !printPreview" class="payment-toolbar">
-            <div v-if="activeReport === 'payment'" class="payment-legend" aria-label="\u5355\u5143\u683C\u6807\u8BB0">
+            <div class="payment-legend" role="group" aria-label="\u5355\u5143\u683C\u6807\u8BB0">
               <span><i class="payment-edit-key" aria-hidden="true"></i>\u53EF\u7F16\u8F91</span>
               <span><i class="sheet-marker-example sheet-marker-manual" aria-hidden="true"></i>\u624B\u52A8\u4FEE\u6539</span>
               <span><i class="sheet-marker-example sheet-marker-auto" aria-hidden="true"></i>\u8054\u52A8\u8BA1\u7B97</span>
             </div>
             <div class="payment-tools preview-top-actions" role="group" aria-label="\u7F16\u8F91\u548C\u62A5\u8868\u64CD\u4F5C">
-              <button type="button" title="Ctrl+Z" aria-label="\u64A4\u9500\u4E0A\u4E00\u6B65\u4FEE\u6539" :disabled="reviewLocked || readOnly || !canUndo" @click="undoLastChange">\u64A4\u9500</button>
-              <button type="button" title="Ctrl+Y / Ctrl+Shift+Z" aria-label="\u6062\u590D\u4E0A\u4E00\u6B65\u4FEE\u6539" :disabled="reviewLocked || readOnly || !canRedo" @click="redoLastChange">\u91CD\u505A</button>
+              <button class="report-history-button report-history-undo" type="button" title="Ctrl+Z" aria-label="\u64A4\u9500\u4E0A\u4E00\u6B65\u4FEE\u6539" :disabled="reviewLocked || readOnly || !canUndo" @click="undoLastChange">${historyArrow}\u64A4\u9500</button>
+              <button class="report-history-button report-history-redo" type="button" title="Ctrl+Y / Ctrl+Shift+Z" aria-label="\u6062\u590D\u4E0A\u4E00\u6B65\u4FEE\u6539" :disabled="reviewLocked || readOnly || !canRedo" @click="redoLastChange">${historyArrow}\u91CD\u505A</button>
               <div class="payment-draft-actions" :class="{ visible: hasUnsaved }">
                 <button type="button" class="preview-save-button" :disabled="!canSaveChanges" @click="saveChanges">\u4FDD\u5B58\u4FEE\u6539</button>
                 <button type="button" :disabled="reviewLocked" @click="generateFormal($event)">\u751F\u6210\u62A5\u8868</button>
               </div>
               <details class="payment-more">
-                <summary>\u66F4\u591A</summary>
+                <summary><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="currentColor"><circle cx="4" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="20" cy="12" r="1.8"/></svg>\u66F4\u591A</summary>
                 <div @click="$event.currentTarget.parentElement.open=false">
                   <button v-if="!hasUnsaved" type="button" :disabled="reviewLocked" @click="generateFormal($event)">\u751F\u6210\u62A5\u8868</button>
                   <button type="button" :disabled="reviewLocked || !hasUnsaved" @click="undoAll">\u64A4\u9500\u5168\u90E8\u4FEE\u6539</button>
@@ -50334,7 +50336,7 @@ ${codeFrame}` : message);
         <span v-if="reviewPending">{{ activeReport === 'handover' ? '\u8BF7\u6838\u5BF9\u6CB9\u67AA\u8BFB\u6570\u4E0E\u4EF7\u6863\u660E\u7EC6' : '\u8BF7\u9010\u9879\u6838\u5BF9\u73ED\u62A5\u4E0E\u8BA2\u5355\u5DEE\u5F02' }}</span>
         <span v-else>{{ paymentConfirmationLabel }}</span>
         <div>
-          <button v-if="printPreview || (activeReport === 'handover' && reportSheet?.handoverTab === 'tanks')" type="button" :disabled="reviewLocked" @click="downloadPreview">\u4E0B\u8F7D\u9884\u89C8\u7248</button>
+          <button v-if="printPreview" type="button" :disabled="reviewLocked" @click="downloadPreview">\u4E0B\u8F7D\u9884\u89C8\u7248</button>
           <button v-if="!printPreview" type="button" :disabled="!canSaveChanges" @click="saveChanges">\u4FDD\u5B58\u8349\u7A3F</button>
           <button v-if="reviewPending && !printPreview" type="button" class="primary" :disabled="reviewLocked || readOnly" @click="confirmReportReview">\u4FDD\u5B58\u5E76\u786E\u8BA4\u6838\u5BF9</button>
           <button type="button" :disabled="reviewLocked" @click="generateFormal($event)">{{ formalActionPending ? '\u6B63\u5728\u751F\u6210\u2026' : '\u751F\u6210\u62A5\u8868' }}</button>
