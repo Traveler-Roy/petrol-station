@@ -38,7 +38,8 @@ startApplication();
     subprocess.run([str(root/'node_modules/.bin/esbuild'),str(entry),'--bundle','--format=iife','--loader:.html=text',
         '--alias:vue=vue/dist/vue.esm-bundler.js','--define:__VUE_OPTIONS_API__=true','--define:__VUE_PROD_DEVTOOLS__=false',
         '--define:__VUE_PROD_HYDRATION_MISMATCH_DETAILS__=false',f'--outfile={bundle}'],cwd=root,check=True,capture_output=True)
-    html='<html><head><link rel="stylesheet" href="/styles.css"></head><body><div id="app"></div><script src="/bundle.js"></script></body></html>'
+    static = root / 'src/petrol_station_app/static'
+    html = (static / 'index.html').read_text(encoding='utf-8')
     client=TestClient(app)
     with playwright.sync_playwright() as pw:
         browser=pw.chromium.launch(executable_path=chromium_executable(pw),headless=True,args=['--no-sandbox'])
@@ -48,7 +49,7 @@ startApplication();
         def route_request(route):
             request=route.request;path=request.url.split('http://127.0.0.1:18987',1)[-1]
             if path=='/':return route.fulfill(body=html,content_type='text/html')
-            if path=='/bundle.js':return route.fulfill(body=bundle.read_text(),content_type='text/javascript')
+            if path.split('?', 1)[0]=='/app.js':return route.fulfill(body=bundle.read_text(),content_type='text/javascript')
             if path.startswith('/api/analytics/overview'):requests.append(path)
             response=client.request(request.method,path,headers=request.headers,content=request.post_data_buffer)
             route.fulfill(status=response.status_code,body=response.content,headers=dict(response.headers))

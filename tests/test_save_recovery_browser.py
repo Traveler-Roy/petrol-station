@@ -92,6 +92,7 @@ def test_confirmation_response_loss_retries_same_receipt_then_allows_save(workbe
             assert response.status_code==200
             route.abort('failed')
         else:route.fallback()
+    page.get_by_role('button', name='油罐与签字', exact=True).click();ready(page)
     page.route('**/confirm-tank-closing',lost)
     page.get_by_role('button',name='确认本日交班读数',exact=True).click();ready(page)
     assert len(keys)==2 and keys[0] and keys[0]==keys[1]
@@ -113,6 +114,7 @@ def test_rejected_save_is_not_saved_and_preserves_draft(workbench):
 def test_previous_closing_read_failure_is_not_save_failure(workbench):
     page,site,requests,tmp=workbench
     switch(page,'油交接班表')
+    page.get_by_role('button', name='油罐与签字', exact=True).click();ready(page)
     page.route('**/previous-closing',lambda route:route.abort('failed'))
     page.get_by_role('button',name='读取前日交班',exact=True).click();ready(page)
     assert page.evaluate('window.workbench.reportStateLabel')=='前日交班读取失败'

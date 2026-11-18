@@ -101,10 +101,11 @@ def test_payment_multiple_saved_steps_keyboard_and_active_input(workbench):
 def test_saved_structural_edit_can_undo_redo_and_save(workbench):
     page,site,requests,tmp=workbench;service=FinancialFactService()
     show_quick(page)
-    page.get_by_role('button',name='新增快报单价行',exact=True).first.click();ready(page)
+    page.get_by_role('button',name='新增行',exact=True).click();ready(page)
     edit(page,'快报明细','B4','8.38');edit(page,'快报明细','C4','59.55');save(page)
     show_quick(page)
-    page.get_by_role('button',name='删除第1行快报单价行',exact=True).click();ready(page);save(page)
+    page.get_by_role('checkbox',name='选择第1行合并',exact=True).check()
+    page.get_by_role('button',name='删除所选',exact=True).click();ready(page);save(page)
     toolbar(page,'撤销上一步修改').click();ready(page);save(page)
     assert len(service.view(site,'2026-09-30')['data']['sales_price_rows'])==2
     toolbar(page,'恢复上一步修改').click();ready(page);save(page)
