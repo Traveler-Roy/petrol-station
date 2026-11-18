@@ -1,3 +1,5 @@
+from pathlib import Path
+
 from test_financial_fact_service import station
 from test_report_isolation_browser import workbench, ready, switch, edit, save
 from test_saved_report_undo_browser import toolbar
@@ -41,7 +43,8 @@ def test_handover_merge_channels_and_saved_isolation(workbench):
     for address,value in [('B20','20'),('C20','0'),('I20','7.75'),('E20','0'),('F20','0'),('G20','20'),('H20','0')]:edit(page,'油交接班表',address,value)
     before=page.evaluate('JSON.stringify(window.workbench.financialEditor.document.settlements)')
     for n in (1,2):page.get_by_role('checkbox',name=f'选择第{n}行合并',exact=True).check()
-    dock=page.get_by_role('group',name='价档合并操作栏',exact=True)
+    page.add_style_tag(path=Path(__file__).resolve().parents[1]/'src/petrol_station_app/static/payment-review.css')
+    dock=page.locator('.payment-footer').get_by_role('group',name='价档合并操作栏',exact=True)
     for width,height in [(1440,1000),(600,850)]:
         page.set_viewport_size({'width':width,'height':height})
         page.evaluate('window.scrollTo(0,0)')
@@ -77,3 +80,45 @@ def test_handover_merge_channels_and_saved_isolation(workbench):
     assert page.evaluate('JSON.stringify(window.workbench.financialEditor.document.settlements)')==before
     toolbar(page,'撤销上一步修改').click();ready(page);save(page)
     assert len(FinancialFactService().view(site,'2026-09-30')['data']['price_tiers'])==2
+
+
+def test_handover_tabs_and_merge_footer_on_long_price_table(workbench):
+    page, site, _, _ = workbench
+    service = FinancialFactService()
+    view = service.view(site, '2026-09-30')
+    facts = view['data']
+    facts['price_tiers'].extend(
+        {'oil': '92#', 'unit_price': f'8.{i:02}', 'net_liters': '1', 'report_tier_id': f'tier-{i}'}
+        for i in range(40)
+    )
+    service.save(site, '2026-09-30', facts, view['revision'], '长价档表', system_update=True)
+    page.reload()
+    ready(page)
+    page.add_style_tag(path=Path(__file__).resolve().parents[1]/'src/petrol_station_app/static/payment-review.css')
+    switch(page, '油交接班表')
+    nav = page.get_by_role('navigation', name='交接班核对分区')
+    sections = page.locator('[data-sheet="油交接班表"] [data-section]:visible')
+    def visible_sections():
+        return sections.evaluate_all('(nodes) => nodes.map(node => node.dataset.section)')
+    assert visible_sections() == ['guns']
+    nav.get_by_role('button', name='价档明细').click()
+    assert visible_sections() == ['prices']
+    for i in (30, 31):
+        page.get_by_role('checkbox', name=f'选择第{i}行合并', exact=True).check()
+    footer = page.locator('.payment-footer')
+    merge = footer.get_by_role('button', name='合并所选行', exact=True)
+    for width in (1440, 600):
+        page.set_viewport_size({'width': width, 'height': 720})
+        page.evaluate('window.scrollTo(0, document.documentElement.scrollHeight)')
+        assert page.evaluate('window.scrollY') > 500
+        for button in (merge, footer.get_by_role('button', name='保存草稿')):
+            assert button.evaluate('el => {const r = el.getBoundingClientRect(); return el.contains(document.elementFromPoint(r.x+r.width/2, r.y+r.height/2))}')
+    merge.click()
+    page.get_by_role('dialog').get_by_role('button', name='取消', exact=True).click()
+    nav.get_by_role('button', name='油罐与签字').click()
+    assert visible_sections() == ['tanks', 'signatures']
+    assert not merge.is_visible()
+    nav.get_by_role('button', name='价档明细').click()
+    assert not page.get_by_role('checkbox', name='选择第30行合并', exact=True).is_checked()
+    page.get_by_role('button', name='打印预览', exact=True).click()
+    assert visible_sections() == ['whole']

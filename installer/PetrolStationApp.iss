@@ -1,5 +1,5 @@
 #define MyAppName "加油站经营数据系统"
-#define MyAppVersion "3.2.0-beta.29"
+#define MyAppVersion "3.2.0-beta.30"
 #define MyAppPublisher "Petrol Station App"
 #define MyAppExeName "PetrolStationApp.exe"
 #define MyAppId "{{5F445CC2-174E-4CF3-9859-92B7F92D7561}"
@@ -29,7 +29,7 @@ SetupLogging=yes
 CloseApplications=force
 RestartApplications=no
 UninstallDisplayIcon={app}\_internal\petrol_station_app\static\assets\home\app-icon-e72efc278590.ico
-VersionInfoVersion=3.2.0.29
+VersionInfoVersion=3.2.0.30
 VersionInfoDescription={#MyAppName} 安装程序
 
 [Tasks]

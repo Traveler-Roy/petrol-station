@@ -157,7 +157,7 @@ export const reportEntryFields = {
 export const reportFactTemplate = `<section v-if="reportInline" class="report-fact-entry" aria-label="表内补录与确认">
   <p class="preview-cell-legend">黄色格点击修订；油品应收、合计、差额由系统计算；充值应收可修订，非油品应收按收款分项自动汇总。空白保留未填状态，0表示实际为零；参考资料须人工核对。撤销与恢复保留本次打开期间的操作；撤销已保存内容后需再次保存。</p>
   <p v-if="error" role="alert">{{ error }}</p><p v-if="notice" role="status">{{ notice }}</p>
-  <details v-if="activeReport==='handover' && unlinkedPumps.length" class="legacy-pump-review">
+  <details v-if="activeReport==='handover' && showPumpHistory && unlinkedPumps.length" class="legacy-pump-review">
     <summary>独立／历史泵码记录（{{ unlinkedPumps.length }} 条）</summary>
     <p>用途按当前价档关联区分：历史参考不计销量，独立泵码继续计入。原记录保留。</p>
     <div class="legacy-pump-review-scroll"><table><thead><tr><th>用途</th><th>油品</th><th>原走字/L</th><th>原回罐/L</th></tr></thead><tbody>

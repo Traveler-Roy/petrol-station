@@ -19,7 +19,7 @@ const reportDocument = (response, inline) => {
 
 export const FinancialFactEditor = {
   components: {FinancialMaintenance},
-  props: { initialView: Object, reportInline: Boolean, activeReport: String, businessDate: String, stationName: String, staged: Boolean, stagedChannels: Array, stagedDraft: Object, stagedBusy: Boolean, managed: Boolean, managedPermissions: Object, externalBusy: Boolean },
+  props: { initialView: Object, reportInline: Boolean, showPumpHistory: {type: Boolean, default: true}, activeReport: String, businessDate: String, stationName: String, staged: Boolean, stagedChannels: Array, stagedDraft: Object, stagedBusy: Boolean, managed: Boolean, managedPermissions: Object, externalBusy: Boolean },
   emits: ['saved', 'loaded', 'staged-change', 'draft-change', 'entry-applied'],
   data: () => ({ entry: null, open: false, busy: false, savingAll: false, maintenance: null, error: '', notice: '', document: empty(), baseline: '', revision: 0, reportTokens: {}, channels: [], permissions: null, settlement: null, reason: '', history: [], restoring: false, epoch: 0, unregister: null, permissionTimer: null }),
   computed: {

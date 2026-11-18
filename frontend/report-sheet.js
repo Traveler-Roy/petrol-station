@@ -16,7 +16,7 @@ export const ReportSheet = {
 
   components:{ReportMergeDialog},
   emits:['locate-input','edit-state','structure-change','interaction-state'],
-  props: { worksheetReview:Boolean, printPreview:Boolean, paymentReview:Boolean, sheets:Array, sheetTabs:Boolean, editor:Object, applyLegacy:Function, resolveLegacyKey:Function, legacyRowAction:Function, legacyChanges:Array, missingLegacyKeys:Array, readOnly:Boolean, busy:Boolean, calculating:Boolean },
+  props: { mergeToolbarHost:Object, worksheetReview:Boolean, printPreview:Boolean, paymentReview:Boolean, sheets:Array, sheetTabs:Boolean, editor:Object, applyLegacy:Function, resolveLegacyKey:Function, legacyRowAction:Function, legacyChanges:Array, missingLegacyKeys:Array, readOnly:Boolean, busy:Boolean, calculating:Boolean },
   data:()=>({handoverTab:'guns', allGuns:false, oilGroups:{}, fullGroups:{}, mergeLoading:false,mergeSelection:[],mergeScope:'',mergePlan:null,mergeError:'',mergePrevious:[],mergeFocus:null,mergedId:'',activeSheet:'',pendingRow:null,editing:null,error:'',reviewOpen:false,selectedAddress:null,flashed:[],previousValues:null,previousScope:null,flashTimer:null,scrolling:false,pointerActive:false,scrollTimer:null}),
   computed:{
     reviewLayouts(){
@@ -51,7 +51,7 @@ export const ReportSheet = {
     incompleteCount(){return this.balanceRows.filter(item=>item.row.balance.status==='incomplete').length+this.checkRows.filter(item=>item.check.status==='incomplete').length;},
     shownChanges(){return this.selectedAddress?this.reviewChanges.filter(c=>c.key===this.selectedAddress):this.reviewChanges;},
   },
-  watch:{'editor.document':{flush:'sync',handler(){this.mergeSelection=[];}},sheets:{flush:'post',handler(){this.revealAddedRow();this.flashUpdated();}},
+  watch:{handoverTab(){this.mergeSelection=[];},'editor.document':{flush:'sync',handler(){this.mergeSelection=[];}},sheets:{flush:'post',handler(){this.revealAddedRow();this.flashUpdated();}},
     editing:{flush:'sync',handler(value){this.$emit('edit-state',Boolean(value));}}},
   mounted(){this.flashUpdated();window.addEventListener('pointerup',this.endScrollPointer,true);window.addEventListener('pointercancel',this.endScrollPointer,true);window.addEventListener('blur',this.endScrollPointer);},
   beforeUnmount(){clearTimeout(this.flashTimer);clearTimeout(this.scrollTimer);window.removeEventListener('pointerup',this.endScrollPointer,true);window.removeEventListener('pointercancel',this.endScrollPointer,true);window.removeEventListener('blur',this.endScrollPointer);},
@@ -71,7 +71,8 @@ export const ReportSheet = {
       const group=sheet.rows.find(r=>this.mergeable(r))?.action.group;
       try{
         this.mergeLoading=true;this.error='';
-        let indices=[...this.mergeSelection];
+        const selection = this.mergeSelection;
+        let indices=[...selection];
         const all=mergeRows(this.editor.document,group);
         if(sourceMode){
           const oils=new Set(indices.map(i=>all[i]?.oil));
@@ -87,6 +88,7 @@ export const ReportSheet = {
           plan=attachOrderSources(this.editor.document,plan,evidence);
         }catch(error){if(sourceMode)throw error;plan.sourceError='来源暂不可用：'+error.message;}
         if(scope!==this.editor.scope()||fingerprint!==JSON.stringify(this.editor.document))throw Error('表格或站点已变化，请重新选择。');
+        if (this.mergeSelection !== selection || this.printPreview) return;
         this.mergePrevious=indices.map(index=>sheet.rows.find(r=>r.action?.group===group&&r.action.index===index)?.cells.find(c=>c.descriptor?.fact_target?.field==='report_previous_volume')?.descriptor.value);
         this.mergePlan={...plan,sourceMode};
       }catch(error){this.error=error.message;}
@@ -226,9 +228,8 @@ export const ReportSheet = {
     },
     sectionVisible(sheet,section){
       if (!this.worksheetReview || !sheet.screen_sections) return true;
-      if (section.key === 'tanks' || section.key === 'signatures') return this.handoverTab === 'tanks';
-      if (section.key === 'guns') return this.handoverTab === 'guns';
-      return this.handoverTab !== 'tanks';
+      const tab = section.key === 'signatures' ? 'tanks' : section.key;
+      return tab === this.handoverTab;
     },
     groupOpen(row){return this.oilGroups[row.oil || row.more || row.groupHeader] ?? row.first;},
     reviewRowVisible(section,row){
@@ -240,12 +241,10 @@ export const ReportSheet = {
     toggleOil(row){
       if (this.commit()) this.oilGroups[row.groupHeader] = !this.groupOpen(row);
     },
-    async selectHandover(key){
-      if (!this.commit()) return;
+    selectHandover(key){
+      if (!this.commit()) return false;
       this.handoverTab = key;
-      if (key === 'tanks') this.mergeSelection = [];
-      await nextTick();
-      this.$el.querySelector('[data-section="'+key+'"]')?.scrollIntoView({block:'nearest'});
+      return true;
     },
     async revealScreenCell(node){
       if (!this.worksheetReview) return;
@@ -406,13 +405,15 @@ export const ReportSheet = {
       return cell.display ?? String(cell.value);
     },
   },
-  template:`<section class="report-paper-workspace" :class="{'has-merge-toolbar':mergeSheet && selectedMergeCount}" aria-label="可直接填写的报表主表">
-    <div v-if="!printPreview && mergeSheet && selectedMergeCount" class="report-merge-toolbar" role="group" aria-label="价档合并操作栏">
-      <span class="merge-toolbar-hint">勾选同一油品的多行</span><strong aria-live="polite">已选 {{selectedMergeCount}} 行</strong>
-      <button type="button" :disabled="readOnly||busy||calculating||mergeLoading||selectedMergeCount<2" @click="openMerge(mergeSheet)">合并所选行</button>
-      <button type="button" :disabled="readOnly||busy||calculating||mergeLoading||!selectedMergeCount" @click="openMerge(mergeSheet,true)">{{mergeLoading?'正在读取来源…':'查看来源并合并'}}</button>
-      <button type="button" :disabled="!selectedMergeCount" @click="mergeSelection=[]">清空选择</button>
-    </div>
+  template:`<section class="report-paper-workspace" :class="{'has-merge-toolbar':!mergeToolbarHost && selectedMergeCount}" aria-label="可直接填写的报表主表">
+    <Teleport :to="mergeToolbarHost || 'body'" :disabled="!mergeToolbarHost">
+      <div v-if="!printPreview && mergeSheet && selectedMergeCount" class="report-merge-toolbar" role="group" aria-label="价档合并操作栏">
+        <span class="merge-toolbar-hint">勾选同一油品的多行</span><strong aria-live="polite">已选 {{selectedMergeCount}} 行</strong>
+        <button type="button" :disabled="readOnly||busy||calculating||mergeLoading||selectedMergeCount<2" @click="openMerge(mergeSheet)">合并所选行</button>
+        <button type="button" :disabled="readOnly||busy||calculating||mergeLoading||!selectedMergeCount" @click="openMerge(mergeSheet,true)">{{mergeLoading?'正在读取来源…':'查看来源并合并'}}</button>
+        <button type="button" :disabled="!selectedMergeCount" @click="mergeSelection=[]">清空选择</button>
+      </div>
+    </Teleport>
     <ReportMergeDialog v-if="mergePlan" :plan="mergePlan" :error="mergeError" :busy="busy||calculating||readOnly" @cancel="closeMerge" @confirm="confirmMerge" />
     <p v-if="error" role="alert">{{error}} <button type="button" @click="cancel">取消本格输入</button></p>
     <nav v-if="sheetTabs&&sheets.length>1" class="report-worksheet-switcher" aria-label="销售日报工作表"><button v-for="sheet in sheets" :key="sheet.name" type="button" :disabled="busy" :aria-pressed="(sheets.some(s=>s.name===activeSheet)?activeSheet:sheets[0]?.name)===sheet.name" @click="selectSheet(sheet.name)">{{sheet.name}}</button><slot v-if="worksheetReview && reviewSheets[0]?.review_layout?.kind==='sales_detail'" name="worksheet-tools"></slot></nav>
@@ -437,10 +438,6 @@ export const ReportSheet = {
     </aside>
     <article v-for="sheet in sheets" v-show="!sheetTabs||(sheets.some(s=>s.name===activeSheet)?activeSheet:sheets[0]?.name)===sheet.name" :key="sheet.name" class="report-paper" :class="{'report-paper--sales':sheet.review_layout?.kind==='sales_summary'}" :data-sheet="sheet.name">
 
-      <nav v-if="worksheetReview && sheet.screen_sections?.some(part=>part.key==='tanks')" class="handover-section-nav" aria-label="交接班核对分区">
-        <button v-for="part in sheet.screen_sections" :key="part.key" type="button" :aria-pressed="handoverTab===part.key" @click="selectHandover(part.key)">{{part.label}}</button>
-        <slot v-if="handoverTab==='tanks'" name="worksheet-tools"></slot>
-      </nav>
       <details v-if="worksheetReview && sheet.checks?.some(check=>check.status==='mismatch')" class="worksheet-differences">
         <summary>{{sheet.checks.filter(check=>check.status==='mismatch').length}} 项差额待核对</summary>
         <button v-for="check in sheet.checks.filter(check=>check.status==='mismatch')" :key="check.address" type="button" @click="locateReview(sheet.name,check.address)">{{check.label}} · {{check.delta}} {{check.unit}}</button>

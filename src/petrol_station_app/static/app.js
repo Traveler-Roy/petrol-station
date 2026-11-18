@@ -20840,7 +20840,7 @@ ${codeFrame}` : message);
       reportFactTemplate = `<section v-if="reportInline" class="report-fact-entry" aria-label="\u8868\u5185\u8865\u5F55\u4E0E\u786E\u8BA4">
   <p class="preview-cell-legend">\u9EC4\u8272\u683C\u70B9\u51FB\u4FEE\u8BA2\uFF1B\u6CB9\u54C1\u5E94\u6536\u3001\u5408\u8BA1\u3001\u5DEE\u989D\u7531\u7CFB\u7EDF\u8BA1\u7B97\uFF1B\u5145\u503C\u5E94\u6536\u53EF\u4FEE\u8BA2\uFF0C\u975E\u6CB9\u54C1\u5E94\u6536\u6309\u6536\u6B3E\u5206\u9879\u81EA\u52A8\u6C47\u603B\u3002\u7A7A\u767D\u4FDD\u7559\u672A\u586B\u72B6\u6001\uFF0C0\u8868\u793A\u5B9E\u9645\u4E3A\u96F6\uFF1B\u53C2\u8003\u8D44\u6599\u987B\u4EBA\u5DE5\u6838\u5BF9\u3002\u64A4\u9500\u4E0E\u6062\u590D\u4FDD\u7559\u672C\u6B21\u6253\u5F00\u671F\u95F4\u7684\u64CD\u4F5C\uFF1B\u64A4\u9500\u5DF2\u4FDD\u5B58\u5185\u5BB9\u540E\u9700\u518D\u6B21\u4FDD\u5B58\u3002</p>
   <p v-if="error" role="alert">{{ error }}</p><p v-if="notice" role="status">{{ notice }}</p>
-  <details v-if="activeReport==='handover' && unlinkedPumps.length" class="legacy-pump-review">
+  <details v-if="activeReport==='handover' && showPumpHistory && unlinkedPumps.length" class="legacy-pump-review">
     <summary>\u72EC\u7ACB\uFF0F\u5386\u53F2\u6CF5\u7801\u8BB0\u5F55\uFF08{{ unlinkedPumps.length }} \u6761\uFF09</summary>
     <p>\u7528\u9014\u6309\u5F53\u524D\u4EF7\u6863\u5173\u8054\u533A\u5206\uFF1A\u5386\u53F2\u53C2\u8003\u4E0D\u8BA1\u9500\u91CF\uFF0C\u72EC\u7ACB\u6CF5\u7801\u7EE7\u7EED\u8BA1\u5165\u3002\u539F\u8BB0\u5F55\u4FDD\u7559\u3002</p>
     <div class="legacy-pump-review-scroll"><table><thead><tr><th>\u7528\u9014</th><th>\u6CB9\u54C1</th><th>\u539F\u8D70\u5B57/L</th><th>\u539F\u56DE\u7F50/L</th></tr></thead><tbody>
@@ -21210,7 +21210,7 @@ ${codeFrame}` : message);
       };
       FinancialFactEditor = {
         components: { FinancialMaintenance },
-        props: { initialView: Object, reportInline: Boolean, activeReport: String, businessDate: String, stationName: String, staged: Boolean, stagedChannels: Array, stagedDraft: Object, stagedBusy: Boolean, managed: Boolean, managedPermissions: Object, externalBusy: Boolean },
+        props: { initialView: Object, reportInline: Boolean, showPumpHistory: { type: Boolean, default: true }, activeReport: String, businessDate: String, stationName: String, staged: Boolean, stagedChannels: Array, stagedDraft: Object, stagedBusy: Boolean, managed: Boolean, managedPermissions: Object, externalBusy: Boolean },
         emits: ["saved", "loaded", "staged-change", "draft-change", "entry-applied"],
         data: () => ({ entry: null, open: false, busy: false, savingAll: false, maintenance: null, error: "", notice: "", document: empty(), baseline: "", revision: 0, reportTokens: {}, channels: [], permissions: null, settlement: null, reason: "", history: [], restoring: false, epoch: 0, unregister: null, permissionTimer: null }),
         computed: {
@@ -49418,7 +49418,7 @@ ${codeFrame}` : message);
   var ReportSheet = {
     components: { ReportMergeDialog },
     emits: ["locate-input", "edit-state", "structure-change", "interaction-state"],
-    props: { worksheetReview: Boolean, printPreview: Boolean, paymentReview: Boolean, sheets: Array, sheetTabs: Boolean, editor: Object, applyLegacy: Function, resolveLegacyKey: Function, legacyRowAction: Function, legacyChanges: Array, missingLegacyKeys: Array, readOnly: Boolean, busy: Boolean, calculating: Boolean },
+    props: { mergeToolbarHost: Object, worksheetReview: Boolean, printPreview: Boolean, paymentReview: Boolean, sheets: Array, sheetTabs: Boolean, editor: Object, applyLegacy: Function, resolveLegacyKey: Function, legacyRowAction: Function, legacyChanges: Array, missingLegacyKeys: Array, readOnly: Boolean, busy: Boolean, calculating: Boolean },
     data: () => ({ handoverTab: "guns", allGuns: false, oilGroups: {}, fullGroups: {}, mergeLoading: false, mergeSelection: [], mergeScope: "", mergePlan: null, mergeError: "", mergePrevious: [], mergeFocus: null, mergedId: "", activeSheet: "", pendingRow: null, editing: null, error: "", reviewOpen: false, selectedAddress: null, flashed: [], previousValues: null, previousScope: null, flashTimer: null, scrolling: false, pointerActive: false, scrollTimer: null }),
     computed: {
       reviewLayouts() {
@@ -49493,6 +49493,9 @@ ${codeFrame}` : message);
       }
     },
     watch: {
+      handoverTab() {
+        this.mergeSelection = [];
+      },
       "editor.document": { flush: "sync", handler() {
         this.mergeSelection = [];
       } },
@@ -49546,7 +49549,8 @@ ${codeFrame}` : message);
         try {
           this.mergeLoading = true;
           this.error = "";
-          let indices = [...this.mergeSelection];
+          const selection = this.mergeSelection;
+          let indices = [...selection];
           const all = mergeRows(this.editor.document, group);
           if (sourceMode) {
             const oils = new Set(indices.map((i) => {
@@ -49569,6 +49573,7 @@ ${codeFrame}` : message);
             plan.sourceError = "\u6765\u6E90\u6682\u4E0D\u53EF\u7528\uFF1A" + error.message;
           }
           if (scope !== this.editor.scope() || fingerprint !== JSON.stringify(this.editor.document)) throw Error("\u8868\u683C\u6216\u7AD9\u70B9\u5DF2\u53D8\u5316\uFF0C\u8BF7\u91CD\u65B0\u9009\u62E9\u3002");
+          if (this.mergeSelection !== selection || this.printPreview) return;
           this.mergePrevious = indices.map((index) => {
             var _a2, _b;
             return (_b = (_a2 = sheet.rows.find((r) => {
@@ -49792,9 +49797,8 @@ ${codeFrame}` : message);
       },
       sectionVisible(sheet, section) {
         if (!this.worksheetReview || !sheet.screen_sections) return true;
-        if (section.key === "tanks" || section.key === "signatures") return this.handoverTab === "tanks";
-        if (section.key === "guns") return this.handoverTab === "guns";
-        return this.handoverTab !== "tanks";
+        const tab = section.key === "signatures" ? "tanks" : section.key;
+        return tab === this.handoverTab;
       },
       groupOpen(row) {
         var _a;
@@ -49809,13 +49813,10 @@ ${codeFrame}` : message);
       toggleOil(row) {
         if (this.commit()) this.oilGroups[row.groupHeader] = !this.groupOpen(row);
       },
-      async selectHandover(key) {
-        var _a;
-        if (!this.commit()) return;
+      selectHandover(key) {
+        if (!this.commit()) return false;
         this.handoverTab = key;
-        if (key === "tanks") this.mergeSelection = [];
-        await nextTick();
-        (_a = this.$el.querySelector('[data-section="' + key + '"]')) == null ? void 0 : _a.scrollIntoView({ block: "nearest" });
+        return true;
       },
       async revealScreenCell(node) {
         var _a, _b, _c;
@@ -50050,13 +50051,15 @@ ${codeFrame}` : message);
         return (_a = cell.display) != null ? _a : String(cell.value);
       }
     },
-    template: `<section class="report-paper-workspace" :class="{'has-merge-toolbar':mergeSheet && selectedMergeCount}" aria-label="\u53EF\u76F4\u63A5\u586B\u5199\u7684\u62A5\u8868\u4E3B\u8868">
-    <div v-if="!printPreview && mergeSheet && selectedMergeCount" class="report-merge-toolbar" role="group" aria-label="\u4EF7\u6863\u5408\u5E76\u64CD\u4F5C\u680F">
-      <span class="merge-toolbar-hint">\u52FE\u9009\u540C\u4E00\u6CB9\u54C1\u7684\u591A\u884C</span><strong aria-live="polite">\u5DF2\u9009 {{selectedMergeCount}} \u884C</strong>
-      <button type="button" :disabled="readOnly||busy||calculating||mergeLoading||selectedMergeCount<2" @click="openMerge(mergeSheet)">\u5408\u5E76\u6240\u9009\u884C</button>
-      <button type="button" :disabled="readOnly||busy||calculating||mergeLoading||!selectedMergeCount" @click="openMerge(mergeSheet,true)">{{mergeLoading?'\u6B63\u5728\u8BFB\u53D6\u6765\u6E90\u2026':'\u67E5\u770B\u6765\u6E90\u5E76\u5408\u5E76'}}</button>
-      <button type="button" :disabled="!selectedMergeCount" @click="mergeSelection=[]">\u6E05\u7A7A\u9009\u62E9</button>
-    </div>
+    template: `<section class="report-paper-workspace" :class="{'has-merge-toolbar':!mergeToolbarHost && selectedMergeCount}" aria-label="\u53EF\u76F4\u63A5\u586B\u5199\u7684\u62A5\u8868\u4E3B\u8868">
+    <Teleport :to="mergeToolbarHost || 'body'" :disabled="!mergeToolbarHost">
+      <div v-if="!printPreview && mergeSheet && selectedMergeCount" class="report-merge-toolbar" role="group" aria-label="\u4EF7\u6863\u5408\u5E76\u64CD\u4F5C\u680F">
+        <span class="merge-toolbar-hint">\u52FE\u9009\u540C\u4E00\u6CB9\u54C1\u7684\u591A\u884C</span><strong aria-live="polite">\u5DF2\u9009 {{selectedMergeCount}} \u884C</strong>
+        <button type="button" :disabled="readOnly||busy||calculating||mergeLoading||selectedMergeCount<2" @click="openMerge(mergeSheet)">\u5408\u5E76\u6240\u9009\u884C</button>
+        <button type="button" :disabled="readOnly||busy||calculating||mergeLoading||!selectedMergeCount" @click="openMerge(mergeSheet,true)">{{mergeLoading?'\u6B63\u5728\u8BFB\u53D6\u6765\u6E90\u2026':'\u67E5\u770B\u6765\u6E90\u5E76\u5408\u5E76'}}</button>
+        <button type="button" :disabled="!selectedMergeCount" @click="mergeSelection=[]">\u6E05\u7A7A\u9009\u62E9</button>
+      </div>
+    </Teleport>
     <ReportMergeDialog v-if="mergePlan" :plan="mergePlan" :error="mergeError" :busy="busy||calculating||readOnly" @cancel="closeMerge" @confirm="confirmMerge" />
     <p v-if="error" role="alert">{{error}} <button type="button" @click="cancel">\u53D6\u6D88\u672C\u683C\u8F93\u5165</button></p>
     <nav v-if="sheetTabs&&sheets.length>1" class="report-worksheet-switcher" aria-label="\u9500\u552E\u65E5\u62A5\u5DE5\u4F5C\u8868"><button v-for="sheet in sheets" :key="sheet.name" type="button" :disabled="busy" :aria-pressed="(sheets.some(s=>s.name===activeSheet)?activeSheet:sheets[0]?.name)===sheet.name" @click="selectSheet(sheet.name)">{{sheet.name}}</button><slot v-if="worksheetReview && reviewSheets[0]?.review_layout?.kind==='sales_detail'" name="worksheet-tools"></slot></nav>
@@ -50081,10 +50084,6 @@ ${codeFrame}` : message);
     </aside>
     <article v-for="sheet in sheets" v-show="!sheetTabs||(sheets.some(s=>s.name===activeSheet)?activeSheet:sheets[0]?.name)===sheet.name" :key="sheet.name" class="report-paper" :class="{'report-paper--sales':sheet.review_layout?.kind==='sales_summary'}" :data-sheet="sheet.name">
 
-      <nav v-if="worksheetReview && sheet.screen_sections?.some(part=>part.key==='tanks')" class="handover-section-nav" aria-label="\u4EA4\u63A5\u73ED\u6838\u5BF9\u5206\u533A">
-        <button v-for="part in sheet.screen_sections" :key="part.key" type="button" :aria-pressed="handoverTab===part.key" @click="selectHandover(part.key)">{{part.label}}</button>
-        <slot v-if="handoverTab==='tanks'" name="worksheet-tools"></slot>
-      </nav>
       <details v-if="worksheetReview && sheet.checks?.some(check=>check.status==='mismatch')" class="worksheet-differences">
         <summary>{{sheet.checks.filter(check=>check.status==='mismatch').length}} \u9879\u5DEE\u989D\u5F85\u6838\u5BF9</summary>
         <button v-for="check in sheet.checks.filter(check=>check.status==='mismatch')" :key="check.address" type="button" @click="locateReview(sheet.name,check.address)">{{check.label}} \xB7 {{check.delta}} {{check.unit}}</button>
@@ -50270,7 +50269,13 @@ ${codeFrame}` : message);
               </details>
             </div>
           </div>
-      <FinancialFactEditor ref="financialEditor" :key="financialEditorKey" managed report-inline :initial-view="payload.financial_view" :active-report="activeReport" @loaded="financialFactsLoaded" @draft-change="scheduleFactPreview" @entry-applied="revealFactGroup" :external-busy="busy || formalActionPending || printPreview" v-if="payload && selectedDate" :business-date="payload.business_date || selectedDate" :station-name="payload.station_name" :managed-permissions="payload.mutation_permissions" @saved="financialFactsSaved" />
+          <nav v-if="activeReport === 'handover' && reportSheet?.worksheetReview && reportSheet.sheets[0]?.screen_sections?.length"
+            class="handover-section-nav" aria-label="\u4EA4\u63A5\u73ED\u6838\u5BF9\u5206\u533A">
+            <button v-for="part in reportSheet.sheets[0].screen_sections" :key="part.key" type="button"
+              :aria-pressed="reportSheet.handoverTab === part.key" @click="reportSheet.selectHandover(part.key)">{{ part.label }}</button>
+            <button v-if="reportSheet.handoverTab === 'tanks'" type="button" class="worksheet-download" :disabled="reviewLocked" @click="downloadPreview">\u4E0B\u8F7D\u9884\u89C8\u7248</button>
+          </nav>
+      <FinancialFactEditor ref="financialEditor" :key="financialEditorKey" managed report-inline :initial-view="payload.financial_view" :active-report="activeReport" :show-pump-history="!reviewWorkspace || (!printPreview && reportSheet?.handoverTab === 'guns')" @loaded="financialFactsLoaded" @draft-change="scheduleFactPreview" @entry-applied="revealFactGroup" :external-busy="busy || formalActionPending || printPreview" v-if="payload && selectedDate" :business-date="payload.business_date || selectedDate" :station-name="payload.station_name" :managed-permissions="payload.mutation_permissions" @saved="financialFactsSaved" />
           <nav v-if="false" class="today-work-tabs" role="tablist" aria-label="\u73ED\u7ED3\u5F55\u5165\u9879\u76EE">
             <button v-for="tab in todayWorkflowTabs" :key="tab.key" type="button" role="tab"
               :class="{ active: activeReport === tab.report && activeSection === tab.section }"
@@ -50290,7 +50295,7 @@ ${codeFrame}` : message);
           <div v-if="loading && !refreshing" class="report-preview-loading"><strong>\u6B63\u5728\u751F\u6210\u6240\u89C1\u5373\u6240\u5F97\u9884\u89C8\u2026</strong><span>\u6570\u636E\u4E0D\u4F1A\u79BB\u5F00\u672C\u673A</span></div>
           <div v-else-if="error && !activeReportModel" class="preview-error"><strong>\u6682\u65F6\u65E0\u6CD5\u663E\u793A\u9884\u89C8</strong><span>{{ error }}</span><button type="button" @click="loadPreview()">\u91CD\u65B0\u8BFB\u53D6</button></div>
           <div v-else-if="!activeReportModel" class="preview-error"><strong>\u8BF7\u9009\u62E9\u5DF2\u6709\u8BA2\u5355\u7684\u4E1A\u52A1\u65E5</strong><span>\u5BFC\u5165\u8BA2\u5355\u540E\u5373\u53EF\u9884\u89C8\u3002</span></div>
-          <ReportSheet @locate-input="locateSheetInput" @edit-state="settleFactPreview" @interaction-state="settleFactPreview" @structure-change="refreshSheetStructure" v-else-if="payload?.printable_sheets" ref="reportSheet" :key="JSON.stringify([stationName,selectedDate,activeReport])" :payment-review="reviewWorkspace && activeReport === 'payment' && !printPreview" :worksheet-review="reviewWorkspace && activeReport !== 'payment' && !printPreview" :print-preview="reviewWorkspace && printPreview" :sheets="payload.printable_sheets[activeReport]" :sheet-tabs="activeReport==='sales'" :editor="financialEditor" :apply-legacy="applySheetLegacy" :resolve-legacy-key="sheetLegacyKey" :legacy-row-action="changeSheetTankRow" :legacy-changes="changes" :missing-legacy-keys="tankValidationShown ? tankClosingMissing.map(item=>item.key) : []" :read-only="readOnly || (reviewWorkspace && printPreview)" :calculating="factPreviewBusy"  :busy="busy || loading || factPreviewStructurePending || formalActionPending || financialEditor?.actionBusy">
+          <ReportSheet @locate-input="locateSheetInput" @edit-state="settleFactPreview" @interaction-state="settleFactPreview" @structure-change="refreshSheetStructure" v-else-if="payload?.printable_sheets" ref="reportSheet" :merge-toolbar-host="mergeToolbarHost" :key="JSON.stringify([stationName,selectedDate,activeReport])" :payment-review="reviewWorkspace && activeReport === 'payment' && !printPreview" :worksheet-review="reviewWorkspace && activeReport !== 'payment' && !printPreview" :print-preview="reviewWorkspace && printPreview" :sheets="payload.printable_sheets[activeReport]" :sheet-tabs="activeReport==='sales'" :editor="financialEditor" :apply-legacy="applySheetLegacy" :resolve-legacy-key="sheetLegacyKey" :legacy-row-action="changeSheetTankRow" :legacy-changes="changes" :missing-legacy-keys="tankValidationShown ? tankClosingMissing.map(item=>item.key) : []" :read-only="readOnly || (reviewWorkspace && printPreview)" :calculating="factPreviewBusy"  :busy="busy || loading || factPreviewStructurePending || formalActionPending || financialEditor?.actionBusy">
             <template #worksheet-tools><button type="button" class="worksheet-download" :disabled="reviewLocked" @click="downloadPreview">\u4E0B\u8F7D\u9884\u89C8\u7248</button></template>
             <template #section-actions="{ section }">
               <div v-if="activeReport === 'handover' && section.key === 'tanks' && !printPreview" class="preview-tank-tools" role="group" aria-label="\u6CB9\u7F50\u63A5\u73ED\u4E0E\u4EA4\u73ED\u64CD\u4F5C" tabindex="-1">
@@ -50515,9 +50520,12 @@ ${codeFrame}` : message);
         </main>
       </div>
       <footer v-if="reviewWorkspace" class="payment-footer">
-        <span v-if="reviewPending">{{ activeReport === 'handover' ? '\u8BF7\u6838\u5BF9\u6CB9\u67AA\u8BFB\u6570\u4E0E\u4EF7\u6863\u660E\u7EC6' : '\u8BF7\u9010\u9879\u6838\u5BF9\u73ED\u62A5\u4E0E\u8BA2\u5355\u5DEE\u5F02' }}</span>
-        <span v-else>{{ paymentConfirmationLabel }}</span>
-        <div>
+        <div ref="mergeToolbarHost" v-show="!printPreview && reportSheet?.selectedMergeCount"></div>
+        <template v-if="printPreview || !reportSheet?.selectedMergeCount">
+          <span v-if="reviewPending">{{ activeReport === 'handover' ? '\u8BF7\u6838\u5BF9\u6CB9\u67AA\u8BFB\u6570\u4E0E\u4EF7\u6863\u660E\u7EC6' : '\u8BF7\u9010\u9879\u6838\u5BF9\u73ED\u62A5\u4E0E\u8BA2\u5355\u5DEE\u5F02' }}</span>
+          <span v-else>{{ paymentConfirmationLabel }}</span>
+        </template>
+        <div class="payment-footer-actions">
           <button v-if="printPreview" type="button" :disabled="reviewLocked" @click="downloadPreview">\u4E0B\u8F7D\u9884\u89C8\u7248</button>
           <button v-if="!printPreview" type="button" :disabled="!canSaveChanges" @click="saveChanges">\u4FDD\u5B58\u8349\u7A3F</button>
           <button v-if="reviewPending && !printPreview" type="button" class="primary" :disabled="reviewLocked || readOnly" @click="confirmReportReview">\u4FDD\u5B58\u5E76\u786E\u8BA4\u6838\u5BF9</button>
@@ -50539,6 +50547,7 @@ ${codeFrame}` : message);
         gridInstances.forEach((table) => table.destroy());
       });
       const reportSheet = ref(null);
+      const mergeToolbarHost = ref(null);
       const todayMode = props.todayMode;
       const loading = ref(false);
       const refreshing = ref(false);
@@ -51009,14 +51018,16 @@ ${codeFrame}` : message);
         }
       }
       async function locateSheetInput({ sheet, address }) {
-        var _a, _b, _c, _d;
+        var _a, _b, _c, _d, _e;
         const report = Object.keys(((_a = payload.value) == null ? void 0 : _a.printable_sheets) || {}).find((key) => payload.value.printable_sheets[key].some((item) => item.name === sheet));
         if (!report) return;
         if (await switchReport(report) === false) return;
         await nextTick();
         if (address.startsWith("@pump:")) {
+          if (reviewWorkspace.value && !((_b = reportSheet.value) == null ? void 0 : _b.selectHandover("guns"))) return;
+          await nextTick();
           const [, index, field] = address.split(":");
-          const panel = (_c = (_b = financialEditor.value) == null ? void 0 : _b.$el) == null ? void 0 : _c.querySelector(".legacy-pump-review");
+          const panel = (_d = (_c = financialEditor.value) == null ? void 0 : _c.$el) == null ? void 0 : _d.querySelector(".legacy-pump-review");
           const input2 = panel == null ? void 0 : panel.querySelector(`[data-pump-index="${index}"][data-pump-field="${field}"]`);
           if (input2) {
             panel.open = true;
@@ -51027,14 +51038,14 @@ ${codeFrame}` : message);
           return;
         }
         const target = payload.value.printable_sheets[report].find((item) => item.name === sheet);
-        if (target == null ? void 0 : target.rows.some((row) => row.cells.some((cell) => cell.address === address))) await ((_d = reportSheet.value) == null ? void 0 : _d.locateReview(sheet, address));
+        if (target == null ? void 0 : target.rows.some((row) => row.cells.some((cell) => cell.address === address))) await ((_e = reportSheet.value) == null ? void 0 : _e.locateReview(sheet, address));
       }
       async function revealFactGroup(group) {
         if (group === "price_tiers") await switchSection(activeReport.value === "sales" ? "price_reference" : "tiers");
         if (group === "pumps") await switchSection(activeReport.value === "sales" ? "comparison" : "classified");
       }
       async function locateMissing(item = {}) {
-        var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m;
+        var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o;
         const code = item.code || "";
         if (code.includes("shift_confirmation")) {
           (_a = document.querySelector(".report-review-confirm")) == null ? void 0 : _a.scrollIntoView({ block: "center" });
@@ -51065,8 +51076,10 @@ ${codeFrame}` : message);
           }));
           if (!focused) focused = await ((_e = reportSheet.value) == null ? void 0 : _e.focusTarget(matches2));
           if (!focused && group === "pumps") {
-            const panel = (_g = (_f = financialEditor.value) == null ? void 0 : _f.$el) == null ? void 0 : _g.querySelector(".legacy-pump-review");
-            const index = (_k = item.row) != null ? _k : (_j = (_i = (_h = financialEditor.value) == null ? void 0 : _h.unlinkedPumps) == null ? void 0 : _i.find((entry) => !item.oil || entry.row.oil === item.oil)) == null ? void 0 : _j.index;
+            if (reviewWorkspace.value && !((_f = reportSheet.value) == null ? void 0 : _f.selectHandover("guns"))) return;
+            await nextTick();
+            const panel = (_h = (_g = financialEditor.value) == null ? void 0 : _g.$el) == null ? void 0 : _h.querySelector(".legacy-pump-review");
+            const index = (_l = item.row) != null ? _l : (_k = (_j = (_i = financialEditor.value) == null ? void 0 : _i.unlinkedPumps) == null ? void 0 : _j.find((entry) => !item.oil || entry.row.oil === item.oil)) == null ? void 0 : _k.index;
             const input2 = (panel == null ? void 0 : panel.querySelector(`[data-pump-index="${index}"]`)) || (panel == null ? void 0 : panel.querySelector('[data-pump-field="gross_liters"]'));
             if (input2) {
               panel.open = true;
@@ -51077,12 +51090,16 @@ ${codeFrame}` : message);
             }
           }
           if (!focused) {
-            const button = (_l = reportSheet.value) == null ? void 0 : _l.$el.querySelector(".worksheet-row-actions button, .sheet-row-controls button");
+            if (reviewWorkspace.value && group === "price_tiers") {
+              if (!((_m = reportSheet.value) == null ? void 0 : _m.selectHandover("prices"))) return;
+              await nextTick();
+            }
+            const button = Array.from(((_n = reportSheet.value) == null ? void 0 : _n.$el.querySelectorAll(".worksheet-row-actions button, .sheet-row-controls button")) || []).find((node) => node.getClientRects().length);
             button == null ? void 0 : button.scrollIntoView({ block: "center" });
             button == null ? void 0 : button.focus();
           }
         } else {
-          await ((_m = reportSheet.value) == null ? void 0 : _m.focusTarget(() => true));
+          await ((_o = reportSheet.value) == null ? void 0 : _o.focusTarget(() => true));
         }
       }
       async function confirmReportReview() {
@@ -53704,6 +53721,7 @@ ${codeFrame}` : message);
         event.returnValue = "";
       });
       return {
+        mergeToolbarHost,
         reviewWorkspace,
         printPreview,
         setPrintPreview,

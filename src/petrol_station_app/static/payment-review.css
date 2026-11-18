@@ -128,7 +128,7 @@
   .payment-preview-shell .preview-tabs button { padding: 9px 7px; font-size: 14px; }
   .payment-mode-switch button, .payment-footer button { padding: 6px 10px; }
   .payment-save-status { margin-left: 0; }
-  .payment-footer { position: static; }
+  .payment-footer { padding: 6px 10px; gap: 6px; }
 }
 .payment-preview-shell:not(.worksheet-review-shell):not(.payment-print-mode) tr:not([data-review-role="channels"]) > td:first-child {
   position: sticky; left: 0; z-index: 1; background-color: white;
@@ -198,8 +198,11 @@
 .worksheet-sign-label { font-weight: 600; margin-right: 4px; }
 .worksheet-sign-label ~ .sheet-cell-value { display: inline-block; vertical-align: middle; min-width: 45%; min-height: 30px; border: 1px solid #bac9bf; border-radius: 5px; padding: 2px 6px; }
 .worksheet-review-shell [data-section=tanks] .preview-tank-tools { background: #edf6f0; margin-bottom: 12px; }
-.worksheet-review-shell .report-merge-toolbar { position: static; max-width: 100%; margin: 8px 0; padding: 6px 10px; box-shadow: none; }
-.worksheet-review-shell .report-paper-workspace.has-merge-toolbar { padding-bottom: 0; }
+.payment-footer-actions { margin-left: auto; }
+.payment-footer .report-merge-toolbar { position: static; max-width: 100%; gap: 8px; padding: 0; background: transparent; border: 0; box-shadow: none; }
+.payment-footer .merge-toolbar-hint { display: none; }
+.payment-footer .report-merge-toolbar button { min-height: 0; }
+.payment-footer .report-merge-toolbar button:first-of-type { background: var(--payment-green); }
 .payment-print-mode .legacy-pump-review, .payment-print-mode .sheet-net-align { display: none; }
 @media (max-width: 800px) {
   .worksheet-review-shell .payment-tools { width: auto; }

@@ -18,6 +18,7 @@ def test_partial_source_edit_save_undo_reopen_and_isolation(workbench):
     service.save(site,'2026-09-30',facts,view['revision'],'测试来源',system_update=True)
     original=service.view(site,'2026-09-30')['data']
     page.reload();ready(page);switch(page,'油交接班表')
+    page.get_by_role('navigation', name='交接班核对分区').get_by_role('button', name='价档明细').click()
     page.get_by_role('checkbox',name='选择第1行合并',exact=True).check()
     page.get_by_role('button',name='查看来源并合并',exact=True).click()
     dialog=page.get_by_role('dialog');dialog.wait_for(state='visible')
@@ -45,6 +46,7 @@ def test_partial_source_edit_save_undo_reopen_and_isolation(workbench):
     assert len(service.view(site,'2026-09-30')['data']['price_tiers'])==1
     toolbar(page,'恢复上一步修改').click();ready(page);save(page)
     page.reload();ready(page);switch(page,'油交接班表')
+    page.get_by_role('navigation', name='交接班核对分区').get_by_role('button', name='价档明细').click()
     page.get_by_role('checkbox',name='选择第1行合并',exact=True).check()
     page.get_by_role('button',name='查看来源并合并',exact=True).click();dialog.wait_for(state='visible')
     assert dialog.locator('input[aria-label^="移入升数 "]').count()==2
@@ -60,7 +62,7 @@ def test_source_read_race_does_not_open_a_stale_whole_row_dialog(workbench):
     from playwright.sync_api import expect
     page,site,requests,tmp=workbench
     switch(page,'销售日报');page.get_by_role('button',name='快报明细',exact=True).click();ready(page)
-    page.get_by_role('button',name='新增快报单价行',exact=True).click();ready(page)
+    page.get_by_role('button',name='新增行',exact=True).click();ready(page)
     edit(page,'快报明细','B4','7.75');edit(page,'快报明细','C4','20')
     for n in (1,2):page.get_by_role('checkbox',name=f'选择第{n}行合并',exact=True).check()
     def source_response(route):

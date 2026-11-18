@@ -15,7 +15,12 @@ def ready(page):
 
 
 def edit(page,sheet,address,value):
-    ready(page);edit_cell(page,sheet,address,value);ready(page)
+    ready(page)
+    if sheet == '油交接班表' and address == 'I19':
+        prices = page.get_by_role('navigation', name='交接班核对分区').get_by_role('button', name='价档明细')
+        if prices.is_visible():
+            prices.click()
+    edit_cell(page,sheet,address,value);ready(page)
 
 
 def switch(page,name):

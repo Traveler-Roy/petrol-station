@@ -128,7 +128,13 @@ export const PreviewWorkbench = {
               </details>
             </div>
           </div>
-      <FinancialFactEditor ref="financialEditor" :key="financialEditorKey" managed report-inline :initial-view="payload.financial_view" :active-report="activeReport" @loaded="financialFactsLoaded" @draft-change="scheduleFactPreview" @entry-applied="revealFactGroup" :external-busy="busy || formalActionPending || printPreview" v-if="payload && selectedDate" :business-date="payload.business_date || selectedDate" :station-name="payload.station_name" :managed-permissions="payload.mutation_permissions" @saved="financialFactsSaved" />
+          <nav v-if="activeReport === 'handover' && reportSheet?.worksheetReview && reportSheet.sheets[0]?.screen_sections?.length"
+            class="handover-section-nav" aria-label="交接班核对分区">
+            <button v-for="part in reportSheet.sheets[0].screen_sections" :key="part.key" type="button"
+              :aria-pressed="reportSheet.handoverTab === part.key" @click="reportSheet.selectHandover(part.key)">{{ part.label }}</button>
+            <button v-if="reportSheet.handoverTab === 'tanks'" type="button" class="worksheet-download" :disabled="reviewLocked" @click="downloadPreview">下载预览版</button>
+          </nav>
+      <FinancialFactEditor ref="financialEditor" :key="financialEditorKey" managed report-inline :initial-view="payload.financial_view" :active-report="activeReport" :show-pump-history="!reviewWorkspace || (!printPreview && reportSheet?.handoverTab === 'guns')" @loaded="financialFactsLoaded" @draft-change="scheduleFactPreview" @entry-applied="revealFactGroup" :external-busy="busy || formalActionPending || printPreview" v-if="payload && selectedDate" :business-date="payload.business_date || selectedDate" :station-name="payload.station_name" :managed-permissions="payload.mutation_permissions" @saved="financialFactsSaved" />
           <nav v-if="false" class="today-work-tabs" role="tablist" aria-label="班结录入项目">
             <button v-for="tab in todayWorkflowTabs" :key="tab.key" type="button" role="tab"
               :class="{ active: activeReport === tab.report && activeSection === tab.section }"
@@ -148,7 +154,7 @@ export const PreviewWorkbench = {
           <div v-if="loading && !refreshing" class="report-preview-loading"><strong>正在生成所见即所得预览…</strong><span>数据不会离开本机</span></div>
           <div v-else-if="error && !activeReportModel" class="preview-error"><strong>暂时无法显示预览</strong><span>{{ error }}</span><button type="button" @click="loadPreview()">重新读取</button></div>
           <div v-else-if="!activeReportModel" class="preview-error"><strong>请选择已有订单的业务日</strong><span>导入订单后即可预览。</span></div>
-          <ReportSheet @locate-input="locateSheetInput" @edit-state="settleFactPreview" @interaction-state="settleFactPreview" @structure-change="refreshSheetStructure" v-else-if="payload?.printable_sheets" ref="reportSheet" :key="JSON.stringify([stationName,selectedDate,activeReport])" :payment-review="reviewWorkspace && activeReport === 'payment' && !printPreview" :worksheet-review="reviewWorkspace && activeReport !== 'payment' && !printPreview" :print-preview="reviewWorkspace && printPreview" :sheets="payload.printable_sheets[activeReport]" :sheet-tabs="activeReport==='sales'" :editor="financialEditor" :apply-legacy="applySheetLegacy" :resolve-legacy-key="sheetLegacyKey" :legacy-row-action="changeSheetTankRow" :legacy-changes="changes" :missing-legacy-keys="tankValidationShown ? tankClosingMissing.map(item=>item.key) : []" :read-only="readOnly || (reviewWorkspace && printPreview)" :calculating="factPreviewBusy"  :busy="busy || loading || factPreviewStructurePending || formalActionPending || financialEditor?.actionBusy">
+          <ReportSheet @locate-input="locateSheetInput" @edit-state="settleFactPreview" @interaction-state="settleFactPreview" @structure-change="refreshSheetStructure" v-else-if="payload?.printable_sheets" ref="reportSheet" :merge-toolbar-host="mergeToolbarHost" :key="JSON.stringify([stationName,selectedDate,activeReport])" :payment-review="reviewWorkspace && activeReport === 'payment' && !printPreview" :worksheet-review="reviewWorkspace && activeReport !== 'payment' && !printPreview" :print-preview="reviewWorkspace && printPreview" :sheets="payload.printable_sheets[activeReport]" :sheet-tabs="activeReport==='sales'" :editor="financialEditor" :apply-legacy="applySheetLegacy" :resolve-legacy-key="sheetLegacyKey" :legacy-row-action="changeSheetTankRow" :legacy-changes="changes" :missing-legacy-keys="tankValidationShown ? tankClosingMissing.map(item=>item.key) : []" :read-only="readOnly || (reviewWorkspace && printPreview)" :calculating="factPreviewBusy"  :busy="busy || loading || factPreviewStructurePending || formalActionPending || financialEditor?.actionBusy">
             <template #worksheet-tools><button type="button" class="worksheet-download" :disabled="reviewLocked" @click="downloadPreview">下载预览版</button></template>
             <template #section-actions="{ section }">
               <div v-if="activeReport === 'handover' && section.key === 'tanks' && !printPreview" class="preview-tank-tools" role="group" aria-label="油罐接班与交班操作" tabindex="-1">
@@ -373,9 +379,12 @@ export const PreviewWorkbench = {
         </main>
       </div>
       <footer v-if="reviewWorkspace" class="payment-footer">
-        <span v-if="reviewPending">{{ activeReport === 'handover' ? '请核对油枪读数与价档明细' : '请逐项核对班报与订单差异' }}</span>
-        <span v-else>{{ paymentConfirmationLabel }}</span>
-        <div>
+        <div ref="mergeToolbarHost" v-show="!printPreview && reportSheet?.selectedMergeCount"></div>
+        <template v-if="printPreview || !reportSheet?.selectedMergeCount">
+          <span v-if="reviewPending">{{ activeReport === 'handover' ? '请核对油枪读数与价档明细' : '请逐项核对班报与订单差异' }}</span>
+          <span v-else>{{ paymentConfirmationLabel }}</span>
+        </template>
+        <div class="payment-footer-actions">
           <button v-if="printPreview" type="button" :disabled="reviewLocked" @click="downloadPreview">下载预览版</button>
           <button v-if="!printPreview" type="button" :disabled="!canSaveChanges" @click="saveChanges">保存草稿</button>
           <button v-if="reviewPending && !printPreview" type="button" class="primary" :disabled="reviewLocked || readOnly" @click="confirmReportReview">保存并确认核对</button>
@@ -398,6 +407,7 @@ export const PreviewWorkbench = {
     });
 
     const reportSheet = ref(null);
+    const mergeToolbarHost = ref(null);
     const todayMode = props.todayMode;
     const loading = ref(false);
     const refreshing = ref(false);
@@ -785,6 +795,8 @@ export const PreviewWorkbench = {
       if(!report)return;
       if(await switchReport(report)===false)return;await nextTick();
       if(address.startsWith('@pump:')){
+        if (reviewWorkspace.value && !reportSheet.value?.selectHandover('guns')) return;
+        await nextTick();
         const [,index,field]=address.split(':');
         const panel=financialEditor.value?.$el?.querySelector('.legacy-pump-review');
         const input=panel?.querySelector(`[data-pump-index="${index}"][data-pump-field="${field}"]`);
@@ -817,12 +829,21 @@ export const PreviewWorkbench = {
         if(!focused && group==='price_tiers')focused=await reportSheet.value?.focusTarget((t,c)=>t.group==='pumps' && ['gross_liters','returned_liters'].includes(t.field) && (!item.oil || financialEditor.value?.document?.pumps?.[t.index]?.oil===item.oil) && (c?.value==null || c.value===''));
         if(!focused)focused=await reportSheet.value?.focusTarget(matches);
         if(!focused && group==='pumps') {
+          if (reviewWorkspace.value && !reportSheet.value?.selectHandover('guns')) return;
+          await nextTick();
           const panel=financialEditor.value?.$el?.querySelector('.legacy-pump-review');
           const index=item.row ?? financialEditor.value?.unlinkedPumps?.find(entry=>!item.oil||entry.row.oil===item.oil)?.index;
           const input=panel?.querySelector(`[data-pump-index="${index}"]`) || panel?.querySelector('[data-pump-field="gross_liters"]');
           if(input){panel.open=true;await nextTick();input.scrollIntoView({block:'center'});input.focus({preventScroll:true});focused=true;}
         }
-        if(!focused) {const button=reportSheet.value?.$el.querySelector('.worksheet-row-actions button, .sheet-row-controls button');button?.scrollIntoView({block:'center'});button?.focus();}
+        if(!focused) {
+          if (reviewWorkspace.value && group==='price_tiers') {
+            if (!reportSheet.value?.selectHandover('prices')) return;
+            await nextTick();
+          }
+          const button=Array.from(reportSheet.value?.$el.querySelectorAll('.worksheet-row-actions button, .sheet-row-controls button') || []).find(node=>node.getClientRects().length);
+          button?.scrollIntoView({block:'center'});button?.focus();
+        }
       } else { await reportSheet.value?.focusTarget(() => true); }
     }
     async function confirmReportReview() {
@@ -3083,7 +3104,7 @@ export const PreviewWorkbench = {
       event.returnValue = "";
     });
     return {
-      reviewWorkspace, printPreview, setPrintPreview, reviewLocked, reviewPending, paymentConfirmationLabel,
+      mergeToolbarHost, reviewWorkspace, printPreview, setPrintPreview, reviewLocked, reviewPending, paymentConfirmationLabel,
       exportSaveDiagnostics: PetrolStationAPI.exportDiagnostics, tankReadNotice, tankConfirmNotice, tankConfirmProblem, tankValidationShown, tankClosingMissing, locateTankClosing, hasPendingSave, recoverPendingSave, jumpToTankActions, confirmTankClosing, readPreviousTankClosing, canUndo, canRedo, redoLastChange, historyKeydown,
       errorStage, retrySavedRefresh, locateSheetInput, reportSheet, changeSheetTankRow, sheetLegacyKey, applySheetLegacy, revealFactGroup, factPreviewBusy, factPreviewStructurePending, factPreviewError, refreshSheetStructure, scheduleFactPreview, settleFactPreview, locateMissing, confirmReportReview, financialEditor, financialEditorKey, undoLastChange, financialFactsSaved, financialFactsLoaded, readOnly, mutationPermissions, reportStateLabel, reportWarnings, reportNotes, classifiedImbalanceNote, classifiedNote, classifiedRevisionReason, saveClassifiedDraft, cancelNonOilEditor, confirmNoNonOil, hasNonOilDraft, hasUnsaved, canSaveChanges, todayMode, activeBlock, activeReport, activeReportModel, activeSection, addClassifiedRow, addPriceDetailRow, adoptPriceReference, blocks, busy, formalActionPending, canGenerateFormal, cellInputError, changes,
       classifiedCaliber, classifiedSelectedRow, clearClassifiedCaliber, confirmPaymentReview, display, downloadPreview, error, formalBlockedText, generateFormal, goTo, handoverPerson, jumpToClassified, jumpToSplit, loadPreview, loading, refreshing, missingCount, payload,
