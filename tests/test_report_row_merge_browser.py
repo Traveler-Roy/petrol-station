@@ -7,7 +7,7 @@ from petrol_station_app.financial_fact_service import FinancialFactService
 def test_sales_merge_cancel_save_undo_redo_reopen(workbench):
     page,site,requests,tmp=workbench
     switch(page,'销售日报');page.get_by_role('button',name='快报明细',exact=True).click();ready(page)
-    page.get_by_role('button',name='新增快报单价行',exact=True).click();ready(page)
+    page.locator('[data-section="details"]').get_by_role('button',name='新增行',exact=True).click();ready(page)
     edit(page,'快报明细','B4','7.75');edit(page,'快报明细','C4','20')
     before=page.evaluate('JSON.stringify(window.workbench.financialEditor.document)')
     for n in (1,2):page.get_by_role('checkbox',name=f'选择第{n}行合并',exact=True).check()
@@ -35,7 +35,8 @@ def test_sales_merge_cancel_save_undo_redo_reopen(workbench):
 def test_handover_merge_channels_and_saved_isolation(workbench):
     page,site,requests,tmp=workbench
     switch(page,'油交接班表')
-    page.get_by_role('button',name='新增油品单价行',exact=True).click();ready(page)
+    page.get_by_role('navigation', name='交接班核对分区').get_by_role('button', name='价档明细').click()
+    page.locator('[data-section="prices"]').get_by_role('button',name='新增行',exact=True).click();ready(page)
     # Existing UI creates a linked row. Fill its gross and return quantities.
     for address,value in [('B20','20'),('C20','0'),('I20','7.75'),('E20','0'),('F20','0'),('G20','20'),('H20','0')]:edit(page,'油交接班表',address,value)
     before=page.evaluate('JSON.stringify(window.workbench.financialEditor.document.settlements)')

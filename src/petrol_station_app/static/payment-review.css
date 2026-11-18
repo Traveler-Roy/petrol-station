@@ -99,11 +99,11 @@
 .payment-preview-shell .review-grid td:focus { outline: 2px solid #08734b; outline-offset: -2px; }
 .payment-preview-shell .review-grid .sheet-cell-input { border-color: #08734b!important; background: #fffbe9!important; }
 .payment-preview-shell:not(.worksheet-review-shell):not(.payment-print-mode) .report-paper-table tr > td:first-child { text-align: left; }
-.payment-preview-shell:not(.worksheet-review-shell):not(.payment-print-mode) .report-paper-table tr:is([data-row="2"],[data-row="3"],[data-row="8"]) td {
+.payment-preview-shell:not(.worksheet-review-shell):not(.payment-print-mode) .report-paper-table tr:is([data-review-role="heading"],[data-review-role="channels"],[data-review-role="total"]) td {
   background: var(--review-heading); color: #162920; font-weight: 700;
 }
-.payment-preview-shell:not(.worksheet-review-shell):not(.payment-print-mode) .report-paper-table tr:is([data-row="2"],[data-row="3"]) td { text-align: center; }
-.payment-preview-shell:not(.worksheet-review-shell):not(.payment-print-mode) td[data-address="D2"] .sheet-cell-value { display: block; max-width: calc(6 * var(--payment-column-width)); }
+.payment-preview-shell:not(.worksheet-review-shell):not(.payment-print-mode) .report-paper-table tr:is([data-review-role="heading"],[data-review-role="channels"]) td { text-align: center; }
+.payment-preview-shell:not(.worksheet-review-shell):not(.payment-print-mode) td[data-channel-heading] .sheet-cell-value { display: block; max-width: calc(6 * var(--payment-column-width)); }
 .payment-scroll-tools { display: flex; justify-content: flex-end; gap: 8px; padding: 6px 0; }
 .payment-scroll-tools button { font-size: 13px; }
 .payment-note-row { padding-top: 8px; position: relative; }
@@ -130,10 +130,10 @@
   .payment-save-status { margin-left: 0; }
   .payment-footer { position: static; }
 }
-.payment-preview-shell:not(.worksheet-review-shell):not(.payment-print-mode) tr:not([data-row="3"]) > td:first-child {
+.payment-preview-shell:not(.worksheet-review-shell):not(.payment-print-mode) tr:not([data-review-role="channels"]) > td:first-child {
   position: sticky; left: 0; z-index: 1; background-color: white;
 }
-.payment-preview-shell:not(.worksheet-review-shell):not(.payment-print-mode) tr:is([data-row="2"],[data-row="8"]) > td:first-child { background-color: var(--review-heading); }
+.payment-preview-shell:not(.worksheet-review-shell):not(.payment-print-mode) tr:is([data-review-role="heading"],[data-review-role="total"]) > td:first-child { background-color: var(--review-heading); }
 .payment-print-mode .report-paper-table td.sheet-derived::before,
 .payment-print-mode .report-paper-table td.sheet-modified::before,
 .payment-print-mode .sheet-note-placeholder { display: none; }

@@ -24,7 +24,14 @@ def write_quick_sheet(document, model, shift_input, data):
     ws.unmerge_cells('A1:H1')
     ws._report_reference=shift_input['confirmed_financial'].get('preview_reference',False)
     ws._report_comparison_rows={}
-    for col,label in enumerate(('项目',None,'今日销量/L','吨数/T','前日销量/L','较前日增减','车流量','累计吨数'),1):ws.cell(2,col,label)
+    columns = [('oil', '项目'), ('unit_price', None), ('net_liters', '今日销量/L'),
+               ('tons', '吨数/T'), ('previous_liters', '前日销量/L'), ('change', '较前日增减'),
+               ('traffic', '车流量'), ('cumulative_tons', '累计吨数')]
+    ws._report_review_layout = {'kind': 'sales_detail', 'columns': {key: i for i, (key, _) in enumerate(columns, 1)}}
+    ws._report_row_roles = {row: 'tier' for row in range(3, end)}
+    ws._report_row_roles[end] = 'total'
+    for col, (_, label) in enumerate(columns, 1):
+        ws.cell(2, col, label)
     for col,width in enumerate((14.75,10.75,14.25,12,14.125,15.375,11.875,11.75),1):ws.column_dimensions[get_column_letter(col)].width=width
     density=shift_input.get('financial_density',shift_input.get('density')) or {}
     summary={row[0]['value']:row for row in model['summary_block']['rows']}

@@ -6,6 +6,7 @@ from petrol_station_app.fixed_tank_report import TANK_SLOTS
 def test_fixed_tanks_readonly_columns_edit_save_undo_and_reopen(workbench):
     page,site,requests,tmp=workbench
     switch(page,'油交接班表');ready(page)
+    page.get_by_role('navigation', name='交接班核对分区').get_by_role('button', name='油罐与签字').click()
     section=page.locator('.report-paper-section[data-section="tanks"]')
     assert section.get_by_role('button',name='新增实体罐',exact=True).count()==0
     assert section.get_by_role('button',name='删除实体罐',exact=True).count()==0

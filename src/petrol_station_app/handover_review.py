@@ -60,10 +60,11 @@ def annotate_handover_review(sheets):
             if (row.get('action') or {}).get('group') != 'price_tiers' or row['action']['index'] < 0:
                 continue
             number = row['number']
-            net = numeric(cells.get(f'D{number}', {}).get('value'))
+            net_address = f'D{number}'
+            net = numeric(cells.get(net_address, {}).get('value'))
             channels = [numeric(cells.get(f'{col}{number}', {}).get('value')) for col in 'EFGH']
             known=[value for value in channels if value is not None]
-            balance = {'status': 'incomplete', 'net': text(net), 'channel_total': None, 'delta': None,
+            balance = {'net_address': net_address, 'status': 'incomplete', 'net': text(net), 'channel_total': None, 'delta': None,
                        'message': '请先填写渠道升数；四项全空时不生成净销量。'}
             if known:
                 with localcontext() as context:

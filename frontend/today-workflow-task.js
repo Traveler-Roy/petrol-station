@@ -1,4 +1,4 @@
-import { uiActionMixin } from "./ui-actions.js";
+import { actionBusy } from "./ui-actions.js";
 
 import { reactive } from "vue";
 import { todayState } from './today-state.js';
@@ -8,15 +8,16 @@ export const panelState = reactive({ model: { title: "", description: "", action
 export const WorkflowTask = {
   components: { DailyReturnsEditor },
   data: () => ({ dragging: false }),
-  mixins: [uiActionMixin],
+  emits: ['action', 'drop-orders'],
   computed: {
     today() { return todayState; },
     model() { return panelState.model; },
     uploadEntry() { return this.model.actions?.length === 1 && this.model.actions[0].id === 'workflow-order-upload' && !this.model.recap; },
   },
   methods: {
+    actionBusy,
     dragLeave(event) { if (!event.currentTarget.contains(event.relatedTarget)) this.dragging = false; },
-    dropOrders(event) { this.dragging = false; return this.runAction(event); },
+    dropOrders(event) { this.dragging = false; this.$emit('drop-orders', event.dataTransfer?.files, this.$refs.orderButton); },
   },
 
   template: `
@@ -24,7 +25,7 @@ export const WorkflowTask = {
       <img class="home-upload-image" src="/assets/home/02-forms.png" alt="" />
       <div class="home-upload-content">
         <div class="workflow-task-copy"><h2>{{ model.title }}</h2><p>{{ model.description }}</p></div>
-        <div class="home-upload-actions"><button id="workflow-order-upload" type="button" class="primary-button" @click="runAction($event)" :disabled="today.handoverClosing || actionBusy('workflow-order-upload') || actionBusy('workflow-order-drop')">选择订单明细</button><span>{{ dragging ? '松开文件，开始识别' : '或将文件拖拽到此处' }}</span></div>
+        <div class="home-upload-actions"><button id="workflow-order-upload" ref="orderButton" type="button" class="primary-button" @click="$emit('action', model.actions[0].id, $event.currentTarget)" :disabled="today.handoverClosing || actionBusy('workflow-order-upload') || actionBusy('workflow-order-drop')">选择订单明细</button><span>{{ dragging ? '松开文件，开始识别' : '或将文件拖拽到此处' }}</span></div>
       </div>
     </div>
     <template v-else>
@@ -36,10 +37,10 @@ export const WorkflowTask = {
       <label>确认人<input v-model="today.confirmedByDraft" placeholder="姓名或工号（选填）"></label>
       <label>班报确认原因（选填）<input v-model="today.confirmedReasonDraft" maxlength="500" placeholder="确认依据或修订原因（选填）"></label>
     </div>
-    <button v-for="action in model.actions" :key="action.id" :id="action.id" type="button" :class="action.className" @click="runAction($event)" :disabled="today.handoverClosing || actionBusy(action.id)">{{ action.label }}</button>
-    <div v-if="model.review" :class="['workflow-review', model.review.kind]"><strong>{{ model.review.title }}</strong><p>{{ model.review.text }}</p><button :id="model.review.button.id" type="button" :class="model.review.button.className" @click="runAction($event)" :disabled="today.handoverClosing || actionBusy(model.review.button.id)">{{ model.review.button.label }}</button></div>
-    <template v-for="action in model.afterActions || []" :key="action.id"><button type="button" :id="action.id" :class="action.className" @click="runAction($event)" :disabled="today.handoverClosing || actionBusy(action.id)">{{ action.label }}</button></template>
-    <button v-if="model.backAction" type="button" :id="model.backAction.id" :class="model.backAction.className" @click="runAction($event)" :disabled="today.handoverClosing || actionBusy(model.backAction.id)">{{ model.backAction.label }}</button>
+    <button v-for="action in model.actions" :key="action.id" :id="action.id" type="button" :class="action.className" @click="$emit('action', action.id, $event.currentTarget)" :disabled="today.handoverClosing || actionBusy(action.id)">{{ action.label }}</button>
+    <div v-if="model.review" :class="['workflow-review', model.review.kind]"><strong>{{ model.review.title }}</strong><p>{{ model.review.text }}</p><button :id="model.review.button.id" type="button" :class="model.review.button.className" @click="$emit('action', model.review.button.id, $event.currentTarget)" :disabled="today.handoverClosing || actionBusy(model.review.button.id)">{{ model.review.button.label }}</button></div>
+    <template v-for="action in model.afterActions || []" :key="action.id"><button type="button" :id="action.id" :class="action.className" @click="$emit('action', action.id, $event.currentTarget)" :disabled="today.handoverClosing || actionBusy(action.id)">{{ action.label }}</button></template>
+    <button v-if="model.backAction" type="button" :id="model.backAction.id" :class="model.backAction.className" @click="$emit('action', model.backAction.id, $event.currentTarget)" :disabled="today.handoverClosing || actionBusy(model.backAction.id)">{{ model.backAction.label }}</button>
     </template>
   `,
 };

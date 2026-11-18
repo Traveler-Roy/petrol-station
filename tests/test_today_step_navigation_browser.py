@@ -1,4 +1,6 @@
 """Three-step preparation, guarded return input and report-preview handoff."""
+import re
+
 from fastapi.testclient import TestClient
 import pytest
 playwright = pytest.importorskip('playwright.sync_api')
@@ -40,8 +42,14 @@ def test_three_steps_save_returns_and_enter_preview(station, tmp_path, app_page)
     page.goto('http://127.0.0.1:18987/#today')
     bar = page.locator('#workflow-steps')
     playwright.expect(bar.locator('button')).to_have_count(3)
-    third = bar.locator('[data-workflow-jump="3"]')
+    third = bar.get_by_role('button', name=re.compile(r'^第3步'))
     playwright.expect(third).to_be_disabled()
+    for step, label, picker in [(1, '重新上传订单', 'smart-import-order-files'),
+                                (2, '选择综合班报', 'smart-import-shift-files')]:
+        bar.get_by_role('button', name=re.compile(f'^第{step}步')).click()
+        with page.expect_file_chooser() as chosen:
+            page.get_by_role('button', name=label, exact=True).click()
+        assert chosen.value.element.get_attribute('id') == picker
     page.once('dialog', lambda dialog: dialog.accept())
     page.get_by_role('button', name='暂不上传班报', exact=True).click()
     field = page.get_by_label('92#回罐升数', exact=True)
@@ -59,6 +67,8 @@ def test_three_steps_save_returns_and_enter_preview(station, tmp_path, app_page)
     playwright.expect(page.get_by_role('heading', name='数据准备完成', exact=True)).to_be_visible()
     playwright.expect(page.locator('.home-progress-ring')).to_have_attribute('aria-valuenow', '3')
     assert any(path.endswith('/daily-returns') and status == 200 for path, status in writes)
+    # The step belongs to the Vue progress item even if the DOM attributes change.
+    third.evaluate("button => button.removeAttribute('data-workflow-jump')")
     third.click()
     playwright.expect(field).to_have_value('0')
     page.get_by_role('button', name='返回数据准备完成', exact=True).click()

@@ -105,8 +105,6 @@ def test_today_workflow_has_separate_order_and_shift_smart_import_entries():
 
     for text in [
         "function uploadShiftReportFiles",
-        'openSmartImportPicker(el("workflow-order-upload"), "order")',
-        'openSmartImportPicker(el("workflow-shift-upload"), "shift_report")',
         "/api/smart-import/preview",
         'form.append("station", station)',
     ]:
@@ -120,21 +118,23 @@ def test_today_workflow_has_independent_import_and_optional_shift_actions():
 
     assert 'id="top-new-business-day"' not in html
     assert 'id="top-new-business-day"' in nav
-    assert "上传班报（可选）" in js
-    assert "workflow-skip-shift-report" in js
+    model = (STATIC.parents[2] / "frontend" / "today-workflow-model.js").read_text(encoding="utf-8")
+    assert "暂不上传班报" in model
+    assert "workflow-skip-shift-report" in model
     assert "function skipShiftReport" in js
     assert "completed-upload-shift-report" in js
 
 
 def test_smart_import_uses_separate_safe_order_and_shift_entry_points():
     html = shell_source()
-    js = controller_source()
     assert 'id="smart-import-order-files"' in html
     assert 'id="smart-import-shift-files"' in html
     assert 'id="smart-import-files"' not in html
     assert 'id="smart-import-dialog"' in html
-    assert 'todayWorkflowAction("workflow-order-upload"' in js
-    assert 'todayWorkflowAction("workflow-shift-upload"' in js
+    controls = parse_elements(html)
+    for element_id in ('smart-import-order-files', 'smart-import-shift-files'):
+        attrs = controls[element_id]['attrs']
+        assert attrs['type'] == 'file' and set(attrs['accept'].split(',')) == {'.xlsx', '.xls'}
 
 def test_smart_import_commit_only_loads_dashboard_when_an_imported_day_exists():
     js = controller_source()

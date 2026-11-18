@@ -2,7 +2,7 @@ import { registerAction, pendingActions } from "../ui-actions.js";
 import { requestDecision } from "../decision-dialog.js";
 import { nextTick, reactive } from "vue";
 import { navigation, commitView, views } from "../navigation.js";
-import { todayState, loadDashboardDay, renderDashboardPayload, returnToPreviousWorkflowStep, navigateWorkflowStep, triggerDownload, renderTodayWorkspace, advanceWorkflowView, skipShiftReport, setShiftFeedback, confirmShiftReport } from "./today.js";
+import { todayState, loadDashboardDay, renderDashboardPayload, returnToPreviousWorkflowStep, triggerDownload, renderTodayWorkspace, advanceWorkflowView, setShiftFeedback, confirmShiftReport } from "./today.js";
 import { historyState, loadBusinessDayHistory, renderHistorySection, openHistoricalBusinessDay, deleteHistoricalSourceBatch } from "./history.js";
 import { settingsState, switchActiveStation, settingsMapRows, markStationSettingsDirty, loadStationSettings, setStationManageStatus, addStation, deleteStation, openDataDir, createFullBackup, saveStationSettings, discardStationSettings, rebuildBusinessDaysIsOpen, trapRebuildBusinessDaysFocus, openRebuildBusinessDaysDialog, closeRebuildBusinessDaysDialog, rebuildOrderBusinessDays } from "./settings.js";
 import { analysisState, analyticsV2, renderAnalyticsTrend, renderAnalyticsTrendSelection, renderAnalyticsMonthlyTrend, renderCustomerActionTabs, loadAnalyticsCustomers, closeCustomerLookup, closeCustomerPlatformAccounts, loadAnalyticsDashboard, loadCustomerAnalysisView, closeCustomerOperationDialog, openCustomerOperationDialog, selectAnalyticsCustomer, resetAnalyticsForStationSwitch } from "./analysis.js";
@@ -399,39 +399,14 @@ export function bindEvents() {
     return selectPreviewBusinessDate(value);
   });
   shell.onStationChange((name) => switchActiveStation(name));
-  registerAction("#workflow-order-upload", async (event) => {
-    if (event.currentTarget) {
-      openSmartImportPicker(el("workflow-order-upload"), "order");
-    }
-  });
-  registerAction("#workflow-order-drop", async (event) => {
-    const files = event.dataTransfer?.files;
-    if (!files?.length || smartImportIsOpen()) return;
-    const owner = smartImportOwner();
-    if (!owner?.preparePicker(el('workflow-order-upload'), 'order')) return;
-    try { await previewSmartImportFiles(files, 'order'); }
-    catch (error) { toastError('文件识别失败：', error); }
-  });
   registerAction("#top-new-business-day", async (event) => {
     if (event.currentTarget) {
       openSmartImportPicker(el("top-new-business-day"), "order");
     }
   });
-  registerAction("#workflow-shift-upload", async (event) => {
-    if (event.currentTarget) {
-      openSmartImportPicker(el("workflow-shift-upload"), "shift_report");
-    }
-  });
   registerAction("#completed-upload-shift-report", async (event) => {
     if (event.currentTarget) {
       openSmartImportPicker(el("completed-upload-shift-report"), "shift_report");
-    }
-  });
-  registerAction("#workflow-skip-shift-report", async (event) => {
-    if (event.currentTarget) {
-      withButtonLoading(el("workflow-skip-shift-report"), skipShiftReport).catch(function handle(error) {
-        toastError("登记暂不上传班报失败：", error);
-      });
     }
   });
   registerAction("#workflow-open-supplements", async (event) => {
@@ -476,16 +451,6 @@ export function bindEvents() {
   registerAction("#workflow-return-previous-step", async (event) => {
     if (event.currentTarget) returnToPreviousWorkflowStep();
   });
-  registerAction("[data-workflow-jump]", async (event) => {
-    try { await navigateWorkflowStep(event.currentTarget.dataset.workflowJump, event.currentTarget); }
-    catch (error) { toastError("步骤切换失败：", error); }
-  });
-  registerAction("#workflow-continue-next-step", async (event) => {
-    if (event.currentTarget) await advanceWorkflowView(event.currentTarget);
-  });
-  registerAction("#workflow-open-report-preview", async (event) => {
-    if (event.currentTarget) return showView("report-preview");
-  });
   registerAction("[data-report-download]", async (event) => {
     const completedReportDownload = event.currentTarget;
 if (completedReportDownload) {
@@ -502,11 +467,6 @@ if (completedReportDownload) {
     if (event.currentTarget) {
       todayState.viewedWorkflowStep = 1;
       renderTodayWorkspace(todayState.latestBusinessDayPayload);
-    }
-  });
-  registerAction("#workflow-return-to-completed", async (event) => {
-    if (event.currentTarget) {
-      await advanceWorkflowView(event.currentTarget);
     }
   });
   registerAction("[data-history-date]", async (event) => {

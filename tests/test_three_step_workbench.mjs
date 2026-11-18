@@ -9,7 +9,7 @@ import { panelState as task } from '../frontend/today-workflow-task.js';
 import { DailyReturnsEditor } from '../frontend/daily-returns-editor.js';
 import { PetrolStationAPI as api } from '../frontend/api.js';
 import { registerDraftGuard, bindEvents } from '../frontend/controllers/shell.js';
-import { runAction } from '../frontend/ui-actions.js';
+import { runWorkflowAction } from '../frontend/controllers/workflow-actions.js';
 import { navigation } from '../frontend/navigation.js';
 
 const day = overrides => ({ business_date: '2026-11-17', summary: {}, shift_report: {},
@@ -80,10 +80,9 @@ test('real controller switches three steps, preserves guard rejection, shows rea
     assert.equal(todayState.showPreparationReady, false);
     await advanceWorkflowView(); assert.equal(todayState.showPreparationReady, true);
     bindEvents(); navigation.view = 'today';
-    const event = { currentTarget: { matches: selector => selector === '#workflow-open-report-preview' } };
     unguard = registerDraftGuard(() => false, { owner: 'test-draft', scope: 'today' });
-    assert.equal(await runAction(event), false); assert.equal(navigation.view, 'today'); unguard(); unguard = null;
-    await runAction(event); assert.equal(navigation.view, 'report-preview');
+    assert.equal(await runWorkflowAction('workflow-open-report-preview'), false); assert.equal(navigation.view, 'today'); unguard(); unguard = null;
+    await runWorkflowAction('workflow-open-report-preview'); assert.equal(navigation.view, 'report-preview');
     assert.ok(events.includes('petrol:report-preview-activate')); assert.equal(writes, 0);
   } finally {
     unguard?.(); api.request = originals.request;

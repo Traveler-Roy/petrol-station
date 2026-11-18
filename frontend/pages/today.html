@@ -6,9 +6,9 @@
           </header>
           <p v-if="datePermissions?.can_modify === false" class="dashboard-status-text warning" role="status">该业务日只读。可修改范围：{{ datePermissions.allowed_from }} 至 {{ datePermissions.allowed_to }}；仍可查询、下载和按已保存资料重新生成。</p>
           <p v-if="today.message" id="upload-result" :class="['dashboard-status-text', today.messageType]" role="status">{{ today.message }}</p>
-          <ol id="workflow-steps" class="workflow-steps" aria-label="今日工作进度"><WorkflowProgress /></ol>
+          <ol id="workflow-steps" class="workflow-steps" aria-label="今日工作进度"><WorkflowProgress @jump="jumpToStep" /></ol>
           <div class="home-task-layout" :hidden="!today.workflowVisible || today.shiftDetailOpen" >
-            <section id="workflow-current-task" class="workflow-current-task" :class="{ 'preparation-ready': today.showPreparationReady }"><WorkflowTask /></section>
+            <section id="workflow-current-task" class="workflow-current-task" :class="{ 'preparation-ready': today.showPreparationReady }"><WorkflowTask @action="runWorkflowAction" @drop-orders="dropOrders" /></section>
             <WorkflowOverview />
           </div>
           <aside id="workflow-context" class="workflow-context" aria-label="已完成步骤摘要" :hidden="!today.workflowVisible || today.workflowStep !== 2"><h2>已导入的订单文件</h2><p>{{ today.orderFilename }}</p></aside>

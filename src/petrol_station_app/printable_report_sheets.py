@@ -90,11 +90,18 @@ def write_main_sheets(document, identifier, model, workbook, shift_input):
         ws=document.create_sheet('销售快报',0)
         rows=model['summary_block']['rows'];end=4+len(rows)
         base(ws,heading+' 销售日报',7,end+len(rows)+2)
+        ws._report_review_layout = dict(
+            kind='sales_summary', recharge_columns=dict(label=1, current=2, previous=4, change=5),
+            base_columns=[1, 2, 3, 4],
+        )
+        ws._report_row_roles = {}
         ws._report_reference = view.get('preview_reference', False)
         for col,label in enumerate(('品名','销量（升数）','销量（吨）','前日销量','增减情况','车流量（辆）','累计数量'),1):ws.cell(2,col,label)
         for row,values in enumerate(rows+[model['summary_block']['total_row']],3):
+            ws._report_row_roles[row] = 'total' if row == end - 1 else 'summary'
             for col,descriptor in enumerate(values[:7],1):put(ws,f'{get_column_letter(col)}{row}',descriptor)
         ws.cell(end,1,'油充值金额');put(ws,f'B{end}',metric(view,'recharge_principal'))
+        ws._report_row_roles[end] = 'recharge'
         previous_recharge=(shift_input.get('confirmed_sales_history') or {}).get('previous_recharge_principal')
         put(ws,f'D{end}',cell(previous_recharge,format='money',source='同站前一自然业务日已填充值本金参考；不含赠金，不授予财务确认'))
         put(ws,f'E{end}',cell(None,format='money',allow_negative=True,source='本日充值本金减前日充值本金',
@@ -110,6 +117,7 @@ def write_main_sheets(document, identifier, model, workbook, shift_input):
         ws.cell(end+2,3,'今日吨数/T')
         ws.cell(end+2,4,'截至今日累计吨数/T')
         for offset,values in enumerate(rows,end+3):
+            ws._report_row_roles[offset] = 'base'
             oil=values[0]['value'];ws.cell(offset,1,oil)
             field={'92#':'cumulative_before_92','95#':'cumulative_before_95','0#':'cumulative_before_0'}.get(oil)
             if field:
@@ -127,12 +135,17 @@ def write_main_sheets(document, identifier, model, workbook, shift_input):
         day=date.fromisoformat(shift_input['business_date'])
         cash_col=get_column_letter(max(21,width+1))
         prepare_payment_sheet(ws,f'{day.year}年{day.month}月{day.day}日{shift_input["station_name"]}班结收款明细',max(21,width+1))
+        from .report_models import CUSTOMER_PAYMENT_BINDINGS
+        channels = [i for i, (section, _) in enumerate(CUSTOMER_PAYMENT_BINDINGS, 1) if section == 'split']
+        ws._report_review_layout = dict(kind='payment', channel_start=channels[0], channel_end=channels[-1])
+        ws._report_row_roles = {2: 'heading', 3: 'channels', 8: 'total'}
         ws._report_reference = view.get('preview_reference', False)
         for col,label in enumerate(block['headers'],1):
             ws.cell(2 if col<=3 else 3,col,label).data_type='s'
             if col<=3:ws.merge_cells(start_row=2,start_column=col,end_row=3,end_column=col)
         ws.merge_cells('D2:R2')
         for row,values in enumerate(block['rows'],4):
+            ws._report_row_roles[row] = 'receipts'
             for col,descriptor in enumerate(values,1):put(ws,f'{get_column_letter(col)}{row}',descriptor)
         bonus=bound(data,'report','recharge_bonus_total')
         if 'recharge_bonus_total' not in data:
@@ -167,6 +180,7 @@ def write_main_sheets(document, identifier, model, workbook, shift_input):
         put(ws,'R8',{k:v for k,v in returned.items() if k!='fact_target'})
         from .confirmed_report_models import numeric
         if any(numeric(r.get('recharge_bonus')) not in (None,0) for r in data.get('settlements',[])):
+            ws._report_row_roles[7] = 'bonus'
             ws['A7']='返利分项（已有）'
             for col,identifier in enumerate(block.get('channel_ids',[]),1):
                 if identifier:put(ws,f'{get_column_letter(col)}7',bound(data,'settlements','recharge_bonus',channel_id=identifier))
@@ -200,12 +214,15 @@ def write_main_sheets(document, identifier, model, workbook, shift_input):
     for page,ws in enumerate(sheets):
         ws._report_cells={};ws._report_rows={}
         ws._report_reference = view.get('preview_reference', False)
+        ws._report_review_layout = dict(kind='handover', gun_rows=[])
         # Screen sections follow today's row counts. The exported workbook is
         # still the single, uninterrupted customer worksheet.
         ws._report_screen_sections=[
             dict(key='guns',label='油枪走字',start=1,end=layout['price_header_row']-1,columns=10),
-            dict(key='prices',label='价档明细',start=layout['price_header_row'],end=layout['total_row'],columns=13),
-            dict(key='tanks',label='油罐与签字',start=layout['tank_header_row'],end=None,columns=10),
+            dict(key='prices',label='价档明细',start=layout['price_header_row'],end=layout['total_row'],columns=13,
+                 data_start=start, display_columns=[1,9,2,3,4,5,6,7,8,10,11,12,13]),
+            dict(key='tanks',label='油罐与签字',start=layout['tank_header_row'],end=None,columns=10,
+                 data_start=layout['tank_header_row']+1, signature_row=layout['signature_row'], water_column=4),
         ]
         ws.cell(layout['price_header_row'],4,'净销量及渠道分配（升）')
         ws.cell(layout['price_header_row']+1,4,'净销量（升）')
@@ -228,6 +245,8 @@ def write_main_sheets(document, identifier, model, workbook, shift_input):
             row=4+gi%layout['gun_height'];col=1+(gi//layout['gun_height'])*5
             for offset,index in enumerate((0,1,3,4,5)):
                 put(ws,f'{get_column_letter(col+offset)}{row}',values[index])
+            if ws.cell(row, col+1).value is not None:
+                ws._report_review_layout['gun_rows'].append(dict(row=row, columns=[col+1,col,col+2,col+3,col+4]))
         for row in range(layout['tank_header_row']+1,layout['signature_row']):
             for col in range(1,11):ws.cell(row,col).value=None
         for ti,values in enumerate(tank_rows,layout['tank_header_row']+1):
@@ -377,4 +396,7 @@ def serialize(ws):
                 style['border'+side.title()]=f'{weight} {line} {color}' if border.style else 'none'
             cells.append(dict(address=c.coordinate,column=x,value=value,display=display,rowspan=span[0],colspan=span[1],descriptor=descriptor,style=style))
         rows.append(dict(number=y,height=getattr(ws,'_report_screen_heights',{}).get(y,ws.row_dimensions[y].height or 22),cells=cells,action=getattr(ws,'_report_rows',{}).get(y)))
-    return dict(calculation_inputs={k:v for k,v in ws._report_cells.items() if k.startswith('@')},review_outputs=getattr(ws,'_report_outputs',[]),checks=getattr(ws,'_report_checks',[]),name=ws.title,editing_only=getattr(ws,'_report_editing_only',False),rows=rows,widths=[ws.column_dimensions[get_column_letter(i)].width or 13 for i in range(1,width+1)],print_area=str(ws.print_area),orientation=ws.page_setup.orientation,fit_height=ws.page_setup.fitToHeight,screen_sections=getattr(ws,'_report_screen_sections',None))
+        role = getattr(ws, '_report_row_roles', {}).get(y)
+        if role:
+            rows[-1]['review_role'] = role
+    return dict(review_layout=getattr(ws, '_report_review_layout', None), calculation_inputs={k:v for k,v in ws._report_cells.items() if k.startswith('@')},review_outputs=getattr(ws,'_report_outputs',[]),checks=getattr(ws,'_report_checks',[]),name=ws.title,editing_only=getattr(ws,'_report_editing_only',False),rows=rows,widths=[ws.column_dimensions[get_column_letter(i)].width or 13 for i in range(1,width+1)],print_area=str(ws.print_area),orientation=ws.page_setup.orientation,fit_height=ws.page_setup.fitToHeight,screen_sections=getattr(ws,'_report_screen_sections',None))
