@@ -1,4 +1,4 @@
-import { dateReadOnly, effectivePermissions } from './history-protection.js';
+import { effectivePermissions } from './history-protection.js';
 import { PetrolStationAPI as api } from './api.js';
 import { PetrolAppBridge } from './app-context.js';
 import { reportFactMethods, reportEntryFields, reportFactTemplate } from './report-fact-entry.js';
@@ -19,7 +19,7 @@ const reportDocument = (response, inline) => {
 
 export const FinancialFactEditor = {
   components: {FinancialMaintenance},
-  props: { initialView: Object, reportInline: Boolean, activeReport: String, businessDate: String, stationName: String, staged: Boolean, stagedChannels: Array, stagedDraft: Object, stagedBusy: Boolean, managed: Boolean, externalBusy: Boolean },
+  props: { initialView: Object, reportInline: Boolean, activeReport: String, businessDate: String, stationName: String, staged: Boolean, stagedChannels: Array, stagedDraft: Object, stagedBusy: Boolean, managed: Boolean, managedPermissions: Object, externalBusy: Boolean },
   emits: ['saved', 'loaded', 'staged-change', 'draft-change', 'entry-applied'],
   data: () => ({ entry: null, open: false, busy: false, savingAll: false, maintenance: null, error: '', notice: '', document: empty(), baseline: '', revision: 0, reportTokens: {}, channels: [], permissions: null, settlement: null, reason: '', history: [], restoring: false, epoch: 0, unregister: null, permissionTimer: null }),
   computed: {
@@ -29,8 +29,8 @@ export const FinancialFactEditor = {
     actionBusy() { return this.busy || this.savingAll || Boolean(this.maintenance?.busy); },
     factDirty() { return Boolean(this.baseline && (JSON.stringify(this.document) !== this.baseline || this.reason.trim())); },
     reportDirty() { return Boolean(this.baseline && reportFactDirty(this.document,JSON.parse(this.baseline),this.activeReport)); },
-    datePermissions() { return effectivePermissions(this.permissions); },
-    readOnly() { return dateReadOnly(this.permissions); },
+    datePermissions() { return effectivePermissions(this.managedPermissions || this.permissions); },
+    readOnly() { return this.datePermissions?.can_modify === false; },
     availableChannels() { return this.channels.filter(row => row.active || this.document.settlements.some(item => item.channel_id === row.channel_id)); },
     unlinkedPumps() {
       const active=activePumpIndices(this.document);
@@ -51,8 +51,10 @@ export const FinancialFactEditor = {
       owner: `confirmed-financial-facts-${this.$.uid}`, scope: 'global',
       isActive: () => Boolean(this.$el?.closest('.view-panel')?.classList.contains('active') && !this.$el?.closest('[hidden]')),
     });
-    this.permissionTimer = window.setInterval(() => this.refreshPermissions(), 30000);
-    window.addEventListener('focus', this.refreshPermissions);
+    if (!this.managed) {
+      this.permissionTimer = window.setInterval(() => this.refreshPermissions(), 30000);
+      window.addEventListener('focus', this.refreshPermissions);
+    }
     window.addEventListener('beforeunload', this.beforeUnload);
   },
   beforeUnmount() { this.epoch++; this.unregister?.(); window.clearInterval(this.permissionTimer); window.removeEventListener('focus', this.refreshPermissions); window.removeEventListener('beforeunload', this.beforeUnload); },

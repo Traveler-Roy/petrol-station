@@ -27,10 +27,19 @@ export async function refreshProtection() {
 export function monitorProtection() {
   if (monitoring) return;
   monitoring = true;
-  refreshProtection();
-  window.addEventListener('focus', refreshProtection);
-  window.addEventListener('storage', event => { if (event.key === 'petrol-history-protection-change') refreshProtection(); });
-  window.setInterval(refreshProtection, 5000);
+  let inFlight = false;
+  async function refreshVisible() {
+    if (document.hidden || inFlight) return;
+    inFlight = true;
+    try { await refreshProtection(); } finally { inFlight = false; }
+  }
+  refreshVisible();
+  document.addEventListener('visibilitychange', refreshVisible);
+  window.addEventListener('focus', refreshVisible);
+  window.addEventListener('storage', event => {
+    if (!document.hidden && event.key === 'petrol-history-protection-change') refreshProtection();
+  });
+  window.setInterval(refreshVisible, 5000);
 }
 export async function changeProtection(enabled) {
   if (historyProtection.busy || historyProtection.revision === null) return;

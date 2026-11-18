@@ -419,7 +419,7 @@ def test_sidebar_navigation_matches_customer_goal_architecture():
 
 def test_desktop_navigation_is_a_persistent_compact_rail():
     html = shell_source()
-    css = (STATIC / "home-shell.css").read_text(encoding="utf-8")
+    css = (STATIC / "navigation.css").read_text(encoding="utf-8")
     assert 'class="nav-drawer" aria-label="主导航"' in html
     assert 'aria-label="主导航" :hidden=' not in html
     assert 'id="global-nav-backdrop"' in html
@@ -598,12 +598,12 @@ def test_completed_dashboard_shows_shift_confirmation_status():
 
 
 def test_mobile_navigation_expands_the_same_rail():
-    css = (STATIC / "home-shell.css").read_text(encoding="utf-8")
+    css = (STATIC / "navigation.css").read_text(encoding="utf-8")
     responsive = css.split("@media (max-width: 600px)", 1)[1]
     assert '.app-shell > .nav-drawer { display: none; }' in responsive
-    assert '.app-shell.nav-expanded > .nav-drawer { display: flex;' in responsive
+    assert '.app-shell.nav-expanded > .nav-drawer { display: flex;' in css
     assert '.nav-drawer .nav-link > .nav-label { display: none; }' in css
-    assert '.nav-expanded .nav-drawer .nav-link > .nav-label { display: grid; }' in responsive
+    assert '.nav-expanded .nav-drawer .nav-link > .nav-label { display: grid; }' in css
 
 
 def test_completed_chart_cards_are_retired_with_the_legacy_renderer():
@@ -1524,7 +1524,7 @@ def test_static_assets_bump_cache_buster_for_report_preview():
 
     html = shell_source()
     references = re.findall(r'(?:src|href)="(/[\w./-]+\.(?:js|css))\?v=([a-f0-9]{12})"', html)
-    assert {path for path, _ in references} == {"/app.css", "/styles.css", "/home-shell.css", "/payment-review.css", "/app.js"}
+    assert {path for path, _ in references} == {"/app.css", "/styles.css", "/navigation.css", "/home-shell.css", "/payment-review.css", "/app.js"}
     for asset_path, version in references:
         assert version == sha256((STATIC / asset_path.lstrip("/")).read_bytes()).hexdigest()[:12]
 
@@ -1754,7 +1754,7 @@ def test_report_preview_wide_tables_stay_readable_and_scroll_sanely():
     assert ".app-shell.report-preview-mode .preview-sticky-header" in css
     assert "top: var(--global-topbar-height)" in css
     assert "min-height: calc(100vh - var(--global-topbar-height))" in css
-    assert re.search(
+    assert not re.search(
         r"@media \(max-width: 900px\)[\s\S]*?\.app-shell\.report-preview-mode \.preview-sticky-header\s*\{\s*top: 0(?: !important)?;",
         css,
     )

@@ -123,35 +123,12 @@ textarea:focus-visible,
   outline-offset: 2px;
 }
 
-.app-shell {
-  min-height: 100vh;
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-}
-
 /* ===== 全局导航：☰ 浮层抽屉（与报表预览同一交互语言） ===== */
 .nav-backdrop {
   position: fixed;
   inset: 0;
   z-index: 200;
   background: rgba(16, 22, 20, 0.32);
-}
-
-.nav-drawer {
-  position: fixed;
-  top: 0;
-  bottom: 0;
-  left: 0;
-  z-index: 201;
-  width: 260px;
-  display: flex;
-  flex-direction: column;
-  background:
-    radial-gradient(circle at 20% 92%, rgba(18, 148, 87, 0.22), transparent 32%),
-    linear-gradient(180deg, #007b38 0%, #004730 42%, #003527 100%);
-  color: #ffffff;
-  overflow-y: auto;
-  box-shadow: 8px 0 24px rgba(16, 22, 20, 0.18);
 }
 
 .nav-drawer[hidden],
@@ -266,22 +243,6 @@ textarea:focus-visible,
 .workspace {
   min-width: 0;
   display: block;
-}
-
-.topbar {
-  position: sticky;
-  top: 0;
-  z-index: 10;
-  min-height: 64px;
-  display: flex;
-  align-items: center;
-  justify-content: flex-start;
-  gap: 12px 20px;
-  flex-wrap: wrap;
-  min-width: 0;
-  border-bottom: 1px solid var(--border);
-  background: rgba(255, 255, 255, 0.9);
-  padding: 0 20px;
 }
 
 .menu-btn {
@@ -519,11 +480,6 @@ h2 {
   flex: 0 0 auto;
   font-weight: 700;
   white-space: nowrap;
-}
-
-/* 顶栏左侧是 ☰ 与站名，其余控件靠右 */
-.topbar > .top-day-switcher:first-of-type {
-  margin-left: auto;
 }
 
 .top-day-switcher select {
@@ -2176,10 +2132,6 @@ input {
     padding-inline: 18px;
   }
 
-  .topbar {
-    padding-inline: 18px;
-  }
-
   .top-upload-button {
     min-width: 160px;
   }
@@ -2289,24 +2241,12 @@ input {
 }
 
 @media (max-width: 900px) {
-  .app-shell {
-    grid-template-columns: 1fr;
-  }
-
   .station-card {
     display: none;
   }
 
   .workspace {
     grid-template-rows: auto 1fr auto;
-  }
-
-  .topbar {
-    height: auto;
-    align-items: flex-start;
-    flex-direction: column;
-    flex-wrap: nowrap;
-    padding: 16px;
   }
 
   .top-upload-button,
@@ -3166,10 +3106,6 @@ button[disabled] {
   padding: 7px 9px;
 }
 
-.app-shell {
-  grid-template-columns: minmax(0, 1fr);
-}
-
 .nav-link-secondary {
   margin-top: 10px;
   border-top: 1px solid rgba(255, 255, 255, 0.14);
@@ -3255,25 +3191,6 @@ button[disabled] {
 .station-card {
   margin-top: 0;
   padding-top: 14px;
-}
-
-.topbar {
-  position: sticky;
-  top: 0;
-  z-index: 40;
-  align-self: start;
-  width: 100%;
-  min-height: 68px;
-  gap: 12px 20px;
-  padding: 10px 28px;
-  background: rgba(255, 255, 255, 0.96);
-  box-shadow: 0 1px 0 rgba(31, 48, 40, 0.06);
-}
-
-.topbar > strong {
-  margin-right: auto;
-  color: var(--ink);
-  font-size: 17px;
 }
 
 .top-day-switcher {
@@ -3905,10 +3822,6 @@ button[disabled] {
 }
 
 @media (max-width: 900px) {
-  .app-shell {
-    display: block;
-  }
-
   /* 经营分析 V2 窄屏：对比行与详情行卡片化纵向堆叠 */
   .analytics-comparison-row {
     grid-template-columns: minmax(0, 1fr);
@@ -3925,21 +3838,6 @@ button[disabled] {
     grid-template-columns: minmax(0, 1fr);
   }
 
-  .nav-drawer {
-    width: min(320px, 88vw);
-  }
-
-  .topbar {
-    position: static;
-    padding: 10px 16px;
-  }
-
-  .app-shell.report-preview-mode .preview-sticky-header,
-  .today-work-view .preview-sticky-header {
-    top: 0 !important;
-  }
-
-  .topbar > strong,
   .system-time {
     display: none;
   }
@@ -7566,9 +7464,6 @@ button.customer-lookup-result:hover:not([disabled]) { border-color: #285f45; box
   .topbar,
   .footer {
     display: none !important;
-  }
-  .app-shell {
-    display: block;
   }
   .preview-workspace {
     padding: 0;

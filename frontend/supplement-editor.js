@@ -67,7 +67,7 @@ function syncInitialStation(station) {
   state.loadedDate = "";
   state.loadError = "";
   clearData();
-  if (date) loadSupplements(date);
+  if (date && editorActive()) loadSupplements(date);
 }
 
 function canSave() {
@@ -294,6 +294,12 @@ function registerDraftGuard() {
 }
 
 export const SupplementEditor = {
+  props: { active: { type: Boolean, default: true } },
+  watch: {
+    active(visible) {
+      if (visible && state.selectedDate && !state.dirty && !state.saving && !state.loading) loadSupplements(state.selectedDate);
+    },
+  },
   mounted() { mountedApp = this; registerDraftGuard(); window.addEventListener("petrol:app-bridge-ready", registerDraftGuard); window.addEventListener("beforeunload", beforeUnload); },
   beforeUnmount() { mountedApp = null; unregisterDraftGuard?.(); window.removeEventListener("petrol:app-bridge-ready", registerDraftGuard); window.removeEventListener("beforeunload", beforeUnload); },
   data: () => ({ state }),
@@ -374,6 +380,7 @@ export const SupplementEditor = {
 };
 
 let mountedApp = null;
+function editorActive() { return mountedApp?.active !== false; }
 
 function apiSelectDate(date, input) {
   const intent = ++dateIntent;
@@ -389,7 +396,7 @@ function apiSelectDate(date, input) {
     state.loadedDate = "";
     state.loadError = "";
     clearData();
-    if (date) return loadSupplements(date);
+    if (date) return editorActive() && loadSupplements(date);
     invalidate(true);
     return false;
   };
@@ -413,9 +420,9 @@ export const PetrolSupplementEditor = {
       state.loadedDate = "";
       state.loadError = "";
       clearData();
-      return date ? loadSupplements(date) : Promise.resolve(false);
+      return date && editorActive() ? loadSupplements(date) : Promise.resolve(false);
     }
-    if (state.selectedDate === date && !state.saving && !state.dirty) return loadSupplements(date);
+    if (editorActive() && state.selectedDate === date && !state.saving && !state.dirty) return loadSupplements(date);
     return Promise.resolve(false);
   },
   resetForStation(stationKey) {
@@ -428,7 +435,7 @@ export const PetrolSupplementEditor = {
     clearData();
   },
   refreshCurrent() {
-    if (state.selectedDate && !state.saving) return loadSupplements(state.selectedDate);
+    if (editorActive() && state.selectedDate && !state.saving) return loadSupplements(state.selectedDate);
     return Promise.resolve(false);
   },
   setOnSaved(handler) { onSavedHook = handler; },

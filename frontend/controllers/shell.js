@@ -340,6 +340,9 @@ export async function showView(view, updateUrl) {
   // 两个分析页分别按需加载，避免今日工作链路请求分析接口。
   if (targetView === "analytics") loadAnalyticsDashboard();
   if (targetView === "customer-analysis") loadCustomerAnalysisView();
+  if (targetView === "today" && todayState.shiftDetailOpen) {
+    window.dispatchEvent(new CustomEvent("petrol:today-handover-activate"));
+  }
   if (targetView === "report-preview") {
     window.dispatchEvent(new CustomEvent("petrol:report-preview-activate", {
       detail: { businessDate: shellState.activeBusinessDate },

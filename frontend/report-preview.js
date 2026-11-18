@@ -128,7 +128,7 @@ export const PreviewWorkbench = {
               </details>
             </div>
           </div>
-      <FinancialFactEditor ref="financialEditor" :key="financialEditorKey" managed report-inline :initial-view="payload.financial_view" :active-report="activeReport" @loaded="financialFactsLoaded" @draft-change="scheduleFactPreview" @entry-applied="revealFactGroup" :external-busy="busy || formalActionPending || printPreview" v-if="payload && selectedDate" :business-date="selectedDate" :station-name="payload.station_name" @saved="financialFactsSaved" />
+      <FinancialFactEditor ref="financialEditor" :key="financialEditorKey" managed report-inline :initial-view="payload.financial_view" :active-report="activeReport" @loaded="financialFactsLoaded" @draft-change="scheduleFactPreview" @entry-applied="revealFactGroup" :external-busy="busy || formalActionPending || printPreview" v-if="payload && selectedDate" :business-date="payload.business_date || selectedDate" :station-name="payload.station_name" :managed-permissions="payload.mutation_permissions" @saved="financialFactsSaved" />
           <nav v-if="false" class="today-work-tabs" role="tablist" aria-label="班结录入项目">
             <button v-for="tab in todayWorkflowTabs" :key="tab.key" type="button" role="tab"
               :class="{ active: activeReport === tab.report && activeSection === tab.section }"
@@ -422,7 +422,6 @@ export const PreviewWorkbench = {
     const formalActionPending = ref(false);
     const selectedDate = ref("");
     const stationName = ref("");
-    const businessDays = ref([]);
     const payload = ref(null);
     const supplementReasonDrafts = new Map();
     const mutationPermissions = computed(() => effectivePermissions(payload.value?.mutation_permissions));
@@ -2966,6 +2965,7 @@ export const PreviewWorkbench = {
     // 站点切换是新的数据作用域：丢弃本页模型、表单和 Tabulator 编辑上下文，
     // 但不从 app.js 接收或写入任何内部 ref。新站点就绪事件再走本组件自身加载入口。
     function resetPreviewForStation() {
+      invalidateFactPreview();
       clearReportHistory();
       resetTankNotices();
       pendingViewport=null;refreshing.value=false;
@@ -2975,7 +2975,6 @@ export const PreviewWorkbench = {
       stopGrids();
       selectedDate.value = "";
       stationName.value = currentStationName();
-      businessDays.value = [];
       payload.value = null;
       model.value = null;
       loading.value = false;
@@ -3014,14 +3013,8 @@ export const PreviewWorkbench = {
       loadedDate = "";
       loadedStation = "";
     }
-    async function loadDays() {
-      try {
-        const body = await PetrolStationAPI.request("/api/business-days");
-        businessDays.value = body.days || [];
-      } catch {
-        businessDays.value = [];
-      }
-    }
+    const mountId = todayMode ? "today-handover-app" : "report-preview-app";
+    function visibleEditor() { return isEditorMountActive(mountId); }
     async function activate(event) {
       ensureDraftGuardRegistered();
       const requestedSection = event?.detail?.section;
@@ -3036,7 +3029,6 @@ export const PreviewWorkbench = {
           }
         }
       }
-      await loadDays();
       if (loadedDate === currentBusinessDate() && loadedStation === currentStationName() && hasUnsaved.value) return;
       await loadPreview();
     }
@@ -3045,16 +3037,28 @@ export const PreviewWorkbench = {
     } else {
       listen("petrol:report-preview-activate", activate);
     }
-    listen("petrol:business-day-changed", (event) => loadPreview(event.detail?.businessDate));
+    listen("petrol:business-day-changed", event => {
+      const date = event.detail?.businessDate;
+      if (visibleEditor()) return loadPreview(date);
+      // A hidden editor can outlive several day changes, including A → B → A.
+      if (selectedDate.value && date !== selectedDate.value) resetPreviewForStation();
+    });
     listen("petrol:station-changed", resetPreviewForStation);
-    listen("petrol:station-context-ready", activate);
+    listen("petrol:station-context-ready", event => {
+      if (visibleEditor()) return activate(event);
+    });
+    let permissionRequest = null;
     async function refreshMutationPermissions() {
-      if (!payload.value || !selectedDate.value || loadedDate !== selectedDate.value || loadedStation !== currentStationName()) return;
-      const date = selectedDate.value, station = currentStationName();
+      if (document.hidden || !visibleEditor() || !payload.value || !selectedDate.value || loadedDate !== selectedDate.value || loadedStation !== currentStationName()) return;
+      const context = captureSaveContext();
+      const { date, station } = context;
+      if (permissionRequest && isCurrentSaveContext(permissionRequest)) return;
+      permissionRequest = context;
       try {
         const info = await PetrolStationAPI.request(`/api/business-days/${encodeURIComponent(date)}/mutation-permissions`, { stationName: station });
-        if (selectedDate.value === date && currentStationName() === station && payload.value) payload.value.mutation_permissions = info;
+        if (isCurrentSaveContext(context) && payload.value) payload.value.mutation_permissions = info;
       } catch { /* The server still rechecks every write when refresh is unavailable. */ }
+      finally { if (permissionRequest === context) permissionRequest = null; }
     }
     watch(readOnly, () => {
       if (readOnly.value) groupedEditor?.cancel();
@@ -3063,6 +3067,8 @@ export const PreviewWorkbench = {
     const permissionTimer = window.setInterval(refreshMutationPermissions, 30000);
     onBeforeUnmount(() => window.clearInterval(permissionTimer));
     listen("focus", refreshMutationPermissions);
+    document.addEventListener("visibilitychange", refreshMutationPermissions);
+    onBeforeUnmount(() => document.removeEventListener("visibilitychange", refreshMutationPermissions));
     listen("resize", resizeGridInstances);
         listen("keydown", (event) => {
           if (event.key !== "Escape") return;
@@ -3079,7 +3085,7 @@ export const PreviewWorkbench = {
     return {
       reviewWorkspace, printPreview, setPrintPreview, reviewLocked, reviewPending, paymentConfirmationLabel,
       exportSaveDiagnostics: PetrolStationAPI.exportDiagnostics, tankReadNotice, tankConfirmNotice, tankConfirmProblem, tankValidationShown, tankClosingMissing, locateTankClosing, hasPendingSave, recoverPendingSave, jumpToTankActions, confirmTankClosing, readPreviousTankClosing, canUndo, canRedo, redoLastChange, historyKeydown,
-      errorStage, retrySavedRefresh, locateSheetInput, reportSheet, changeSheetTankRow, sheetLegacyKey, applySheetLegacy, revealFactGroup, factPreviewBusy, factPreviewStructurePending, factPreviewError, refreshSheetStructure, scheduleFactPreview, settleFactPreview, locateMissing, confirmReportReview, financialEditor, financialEditorKey, undoLastChange, financialFactsSaved, financialFactsLoaded, readOnly, mutationPermissions, reportStateLabel, reportWarnings, reportNotes, classifiedImbalanceNote, classifiedNote, classifiedRevisionReason, saveClassifiedDraft, cancelNonOilEditor, confirmNoNonOil, hasNonOilDraft, hasUnsaved, canSaveChanges, todayMode, activeBlock, activeReport, activeReportModel, activeSection, addClassifiedRow, addPriceDetailRow, adoptPriceReference, blocks, businessDays, busy, formalActionPending, canGenerateFormal, cellInputError, changes,
+      errorStage, retrySavedRefresh, locateSheetInput, reportSheet, changeSheetTankRow, sheetLegacyKey, applySheetLegacy, revealFactGroup, factPreviewBusy, factPreviewStructurePending, factPreviewError, refreshSheetStructure, scheduleFactPreview, settleFactPreview, locateMissing, confirmReportReview, financialEditor, financialEditorKey, undoLastChange, financialFactsSaved, financialFactsLoaded, readOnly, mutationPermissions, reportStateLabel, reportWarnings, reportNotes, classifiedImbalanceNote, classifiedNote, classifiedRevisionReason, saveClassifiedDraft, cancelNonOilEditor, confirmNoNonOil, hasNonOilDraft, hasUnsaved, canSaveChanges, todayMode, activeBlock, activeReport, activeReportModel, activeSection, addClassifiedRow, addPriceDetailRow, adoptPriceReference, blocks, busy, formalActionPending, canGenerateFormal, cellInputError, changes,
       classifiedCaliber, classifiedSelectedRow, clearClassifiedCaliber, confirmPaymentReview, display, downloadPreview, error, formalBlockedText, generateFormal, goTo, handoverPerson, jumpToClassified, jumpToSplit, loadPreview, loading, refreshing, missingCount, payload,
       missingRequirements, inlineRequirements, model, nonOilAmounts, nonOilChannels, nonOilFormOpen, nonOilRequirement, nonOilTotal, notice, openNonOilEditor, openTodayPriceDetail, orderTrafficForOil, priceDetailChecks, priceDetailRecordedBy, priceDetailReason, priceDetailRequirement, priceRowTons, priceRows, removePriceDetailRow, returnOilRows, saveChanges, saveNonOilFromSummary, saveTodayPriceDetail, saveHandoverRequirement, savePriceDetail,
       removeClassifiedRow, requirementImpact, requirementLabel, saveClassifiedCaliber, saveTankReadings, sectionChangeCount, sections, selectedDate, setActiveGridContainer, shiftCashInput, shiftRevision, showTodayPriceDetailEditor, stationName, successNotice,

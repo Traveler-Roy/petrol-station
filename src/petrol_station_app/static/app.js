@@ -19160,12 +19160,23 @@ ${codeFrame}` : message);
   function monitorProtection() {
     if (monitoring) return;
     monitoring = true;
-    refreshProtection();
-    window.addEventListener("focus", refreshProtection);
+    let inFlight = false;
+    async function refreshVisible() {
+      if (document.hidden || inFlight) return;
+      inFlight = true;
+      try {
+        await refreshProtection();
+      } finally {
+        inFlight = false;
+      }
+    }
+    refreshVisible();
+    document.addEventListener("visibilitychange", refreshVisible);
+    window.addEventListener("focus", refreshVisible);
     window.addEventListener("storage", (event) => {
-      if (event.key === "petrol-history-protection-change") refreshProtection();
+      if (!document.hidden && event.key === "petrol-history-protection-change") refreshProtection();
     });
-    window.setInterval(refreshProtection, 5e3);
+    window.setInterval(refreshVisible, 5e3);
   }
   async function changeProtection(enabled) {
     if (historyProtection.busy || historyProtection.revision === null) return;
@@ -19639,7 +19650,7 @@ ${codeFrame}` : message);
     state.loadedDate = "";
     state.loadError = "";
     clearData();
-    if (date2) loadSupplements(date2);
+    if (date2 && editorActive()) loadSupplements(date2);
   }
   function canSave() {
     return Boolean(state.selectedDate && state.stationKey) && currentStation() === state.stationKey && state.selectedDate === state.loadedDate && !state.loading && !state.loadError && !state.saving && !dateReadOnly(state.mutationPermissions);
@@ -19849,6 +19860,9 @@ ${codeFrame}` : message);
       registeredBridge = bridge;
     }
   }
+  function editorActive() {
+    return (mountedApp == null ? void 0 : mountedApp.active) !== false;
+  }
   function apiSelectDate(date2, input2) {
     const intent = ++dateIntent;
     const restore = () => {
@@ -19863,7 +19877,7 @@ ${codeFrame}` : message);
       state.loadedDate = "";
       state.loadError = "";
       clearData();
-      if (date2) return loadSupplements(date2);
+      if (date2) return editorActive() && loadSupplements(date2);
       invalidate(true);
       return false;
     };
@@ -19919,6 +19933,12 @@ ${codeFrame}` : message);
       dateIntent = 0;
       dirtyKinds = /* @__PURE__ */ new Set();
       SupplementEditor = {
+        props: { active: { type: Boolean, default: true } },
+        watch: {
+          active(visible) {
+            if (visible && state.selectedDate && !state.dirty && !state.saving && !state.loading) loadSupplements(state.selectedDate);
+          }
+        },
         mounted() {
           mountedApp = this;
           registerDraftGuard();
@@ -20039,9 +20059,9 @@ ${codeFrame}` : message);
             state.loadedDate = "";
             state.loadError = "";
             clearData();
-            return date2 ? loadSupplements(date2) : Promise.resolve(false);
+            return date2 && editorActive() ? loadSupplements(date2) : Promise.resolve(false);
           }
-          if (state.selectedDate === date2 && !state.saving && !state.dirty) return loadSupplements(date2);
+          if (editorActive() && state.selectedDate === date2 && !state.saving && !state.dirty) return loadSupplements(date2);
           return Promise.resolve(false);
         },
         resetForStation(stationKey) {
@@ -20054,7 +20074,7 @@ ${codeFrame}` : message);
           clearData();
         },
         refreshCurrent() {
-          if (state.selectedDate && !state.saving) return loadSupplements(state.selectedDate);
+          if (editorActive() && state.selectedDate && !state.saving) return loadSupplements(state.selectedDate);
           return Promise.resolve(false);
         },
         setOnSaved(handler) {
@@ -21190,7 +21210,7 @@ ${codeFrame}` : message);
       };
       FinancialFactEditor = {
         components: { FinancialMaintenance },
-        props: { initialView: Object, reportInline: Boolean, activeReport: String, businessDate: String, stationName: String, staged: Boolean, stagedChannels: Array, stagedDraft: Object, stagedBusy: Boolean, managed: Boolean, externalBusy: Boolean },
+        props: { initialView: Object, reportInline: Boolean, activeReport: String, businessDate: String, stationName: String, staged: Boolean, stagedChannels: Array, stagedDraft: Object, stagedBusy: Boolean, managed: Boolean, managedPermissions: Object, externalBusy: Boolean },
         emits: ["saved", "loaded", "staged-change", "draft-change", "entry-applied"],
         data: () => ({ entry: null, open: false, busy: false, savingAll: false, maintenance: null, error: "", notice: "", document: empty(), baseline: "", revision: 0, reportTokens: {}, channels: [], permissions: null, settlement: null, reason: "", history: [], restoring: false, epoch: 0, unregister: null, permissionTimer: null }),
         computed: {
@@ -21217,10 +21237,11 @@ ${codeFrame}` : message);
             return Boolean(this.baseline && reportFactDirty(this.document, JSON.parse(this.baseline), this.activeReport));
           },
           datePermissions() {
-            return effectivePermissions(this.permissions);
+            return effectivePermissions(this.managedPermissions || this.permissions);
           },
           readOnly() {
-            return dateReadOnly(this.permissions);
+            var _a;
+            return ((_a = this.datePermissions) == null ? void 0 : _a.can_modify) === false;
           },
           availableChannels() {
             return this.channels.filter((row) => row.active || this.document.settlements.some((item) => item.channel_id === row.channel_id));
@@ -21265,8 +21286,10 @@ ${codeFrame}` : message);
               return Boolean(((_b2 = (_a2 = this.$el) == null ? void 0 : _a2.closest(".view-panel")) == null ? void 0 : _b2.classList.contains("active")) && !((_c = this.$el) == null ? void 0 : _c.closest("[hidden]")));
             }
           });
-          this.permissionTimer = window.setInterval(() => this.refreshPermissions(), 3e4);
-          window.addEventListener("focus", this.refreshPermissions);
+          if (!this.managed) {
+            this.permissionTimer = window.setInterval(() => this.refreshPermissions(), 3e4);
+            window.addEventListener("focus", this.refreshPermissions);
+          }
           window.addEventListener("beforeunload", this.beforeUnload);
         },
         beforeUnmount() {
@@ -25102,6 +25125,9 @@ ${codeFrame}` : message);
     if (targetView === "settings") loadStationSettings();
     if (targetView === "analytics") loadAnalyticsDashboard();
     if (targetView === "customer-analysis") loadCustomerAnalysisView();
+    if (targetView === "today" && todayState.shiftDetailOpen) {
+      window.dispatchEvent(new CustomEvent("petrol:today-handover-activate"));
+    }
     if (targetView === "report-preview") {
       window.dispatchEvent(new CustomEvent("petrol:report-preview-activate", {
         detail: { businessDate: shellState.activeBusinessDate }
@@ -50244,7 +50270,7 @@ ${codeFrame}` : message);
               </details>
             </div>
           </div>
-      <FinancialFactEditor ref="financialEditor" :key="financialEditorKey" managed report-inline :initial-view="payload.financial_view" :active-report="activeReport" @loaded="financialFactsLoaded" @draft-change="scheduleFactPreview" @entry-applied="revealFactGroup" :external-busy="busy || formalActionPending || printPreview" v-if="payload && selectedDate" :business-date="selectedDate" :station-name="payload.station_name" @saved="financialFactsSaved" />
+      <FinancialFactEditor ref="financialEditor" :key="financialEditorKey" managed report-inline :initial-view="payload.financial_view" :active-report="activeReport" @loaded="financialFactsLoaded" @draft-change="scheduleFactPreview" @entry-applied="revealFactGroup" :external-busy="busy || formalActionPending || printPreview" v-if="payload && selectedDate" :business-date="payload.business_date || selectedDate" :station-name="payload.station_name" :managed-permissions="payload.mutation_permissions" @saved="financialFactsSaved" />
           <nav v-if="false" class="today-work-tabs" role="tablist" aria-label="\u73ED\u7ED3\u5F55\u5165\u9879\u76EE">
             <button v-for="tab in todayWorkflowTabs" :key="tab.key" type="button" role="tab"
               :class="{ active: activeReport === tab.report && activeSection === tab.section }"
@@ -50551,7 +50577,6 @@ ${codeFrame}` : message);
       const formalActionPending = ref(false);
       const selectedDate = ref("");
       const stationName = ref("");
-      const businessDays = ref([]);
       const payload = ref(null);
       const supplementReasonDrafts = /* @__PURE__ */ new Map();
       const mutationPermissions = computed2(() => {
@@ -53553,6 +53578,7 @@ ${codeFrame}` : message);
         }
       }
       function resetPreviewForStation() {
+        invalidateFactPreview();
         clearReportHistory();
         resetTankNotices();
         pendingViewport = null;
@@ -53563,7 +53589,6 @@ ${codeFrame}` : message);
         stopGrids();
         selectedDate.value = "";
         stationName.value = currentStationName();
-        businessDays.value = [];
         payload.value = null;
         model.value = null;
         loading.value = false;
@@ -53602,13 +53627,9 @@ ${codeFrame}` : message);
         loadedDate = "";
         loadedStation = "";
       }
-      async function loadDays() {
-        try {
-          const body = await PetrolStationAPI.request("/api/business-days");
-          businessDays.value = body.days || [];
-        } catch (e) {
-          businessDays.value = [];
-        }
+      const mountId = todayMode ? "today-handover-app" : "report-preview-app";
+      function visibleEditor() {
+        return isEditorMountActive(mountId);
       }
       async function activate(event) {
         var _a;
@@ -53625,7 +53646,6 @@ ${codeFrame}` : message);
             }
           }
         }
-        await loadDays();
         if (loadedDate === currentBusinessDate() && loadedStation === currentStationName() && hasUnsaved.value) return;
         await loadPreview();
       }
@@ -53636,17 +53656,27 @@ ${codeFrame}` : message);
       }
       listen("petrol:business-day-changed", (event) => {
         var _a;
-        return loadPreview((_a = event.detail) == null ? void 0 : _a.businessDate);
+        const date2 = (_a = event.detail) == null ? void 0 : _a.businessDate;
+        if (visibleEditor()) return loadPreview(date2);
+        if (selectedDate.value && date2 !== selectedDate.value) resetPreviewForStation();
       });
       listen("petrol:station-changed", resetPreviewForStation);
-      listen("petrol:station-context-ready", activate);
+      listen("petrol:station-context-ready", (event) => {
+        if (visibleEditor()) return activate(event);
+      });
+      let permissionRequest = null;
       async function refreshMutationPermissions() {
-        if (!payload.value || !selectedDate.value || loadedDate !== selectedDate.value || loadedStation !== currentStationName()) return;
-        const date2 = selectedDate.value, station = currentStationName();
+        if (document.hidden || !visibleEditor() || !payload.value || !selectedDate.value || loadedDate !== selectedDate.value || loadedStation !== currentStationName()) return;
+        const context = captureSaveContext();
+        const { date: date2, station } = context;
+        if (permissionRequest && isCurrentSaveContext(permissionRequest)) return;
+        permissionRequest = context;
         try {
           const info = await PetrolStationAPI.request(`/api/business-days/${encodeURIComponent(date2)}/mutation-permissions`, { stationName: station });
-          if (selectedDate.value === date2 && currentStationName() === station && payload.value) payload.value.mutation_permissions = info;
+          if (isCurrentSaveContext(context) && payload.value) payload.value.mutation_permissions = info;
         } catch (e) {
+        } finally {
+          if (permissionRequest === context) permissionRequest = null;
         }
       }
       watch2(readOnly, () => {
@@ -53656,6 +53686,8 @@ ${codeFrame}` : message);
       const permissionTimer = window.setInterval(refreshMutationPermissions, 3e4);
       onBeforeUnmount(() => window.clearInterval(permissionTimer));
       listen("focus", refreshMutationPermissions);
+      document.addEventListener("visibilitychange", refreshMutationPermissions);
+      onBeforeUnmount(() => document.removeEventListener("visibilitychange", refreshMutationPermissions));
       listen("resize", resizeGridInstances);
       listen("keydown", (event) => {
         if (event.key !== "Escape") return;
@@ -53738,7 +53770,6 @@ ${codeFrame}` : message);
         addPriceDetailRow,
         adoptPriceReference,
         blocks,
-        businessDays,
         busy,
         formalActionPending,
         canGenerateFormal,
@@ -54478,7 +54509,7 @@ ${codeFrame}` : message);
             <div id="history-attention-app" :hidden="history.section !== 'attention'" aria-live="polite"><HistoryAttention /></div>
             <div id="history-detail-content" :hidden="!!history.section"><div class="empty-state"><strong>\u6B63\u5728\u52A0\u8F7D\u4E1A\u52A1\u65E5\u8BE6\u60C5</strong><span>\u8BF7\u7A0D\u5019\uFF0C\u6B63\u5728\u8BFB\u53D6\u7ECF\u8425\u7ED3\u679C\u4E0E\u6570\u636E\u6765\u6E90\u3002</span></div></div>
             <section id="history-correction-tools" class="module-card reference-import" aria-label="\u4FEE\u6B63\u4E0E\u8865\u5145\u6570\u636E" :hidden="history.section !== 'corrections'">
-              <div id="supplement-editor-app"><SupplementEditor /></div>
+              <div id="supplement-editor-app"><SupplementEditor :active="navigation.view === 'history' && history.detailOpen && history.section === 'corrections'" /></div>
             </section>
           </section>
         </section>

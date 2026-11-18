@@ -1,77 +1,11 @@
-/* Home and persistent compact navigation; report/table styling stays in styles.css. */
-.app-shell {
+/* Today's workflow, preparation and dashboard. */
+.app-shell.home-mode {
   --home-primary: #0f5a43;
-  --home-sidebar: #173e3b;
   --home-soft: #e8f4ee;
   --home-border: #e3e7e5;
   --home-muted: #626c69;
-  display: block;
-  padding-left: 76px;
+  background: #fafaf8;
 }
-.app-shell > .nav-drawer {
-  width: 76px;
-  background: var(--home-sidebar);
-  box-shadow: none;
-  overflow: visible;
-  z-index: 80;
-}
-.nav-drawer .logo-block {
-  min-height: 84px;
-  padding: 16px 12px;
-  background: transparent;
-  border: 0;
-  justify-content: center;
-}
-.rail-brand { padding: 0; background: transparent; cursor: pointer; flex: none; }
-.rail-brand img { display: block; width: 44px; height: 44px; border-radius: 12px; }
-.nav-drawer .brand-title, .nav-drawer-close { display: none; }
-.nav-drawer .side-nav {
-  display: flex;
-  flex-direction: column;
-  padding: 12px 10px;
-  gap: 9px;
-  overflow-y: auto;
-  min-height: 0;
-}
-.nav-drawer .nav-link {
-  flex: none;
-  position: relative;
-  min-height: 52px;
-  width: 56px;
-  padding: 9px;
-  justify-content: center;
-  align-items: center;
-  border-radius: 10px;
-  border: 1px solid transparent;
-  background: transparent;
-}
-.nav-drawer .nav-link.active { background: #3e7569; border-color: #5a8c7e; }
-.nav-drawer .nav-link:hover { background: #315e56; }
-.nav-drawer .nav-link:focus-visible { outline: 2px solid #ffa24a; outline-offset: 1px; }
-.rail-icon { display: block; width: 34px; height: 34px; border-radius: 8px; object-fit: contain; }
-.nav-drawer .nav-link > .nav-label { display: none; }
-.nav-drawer .nav-link-secondary { margin-top: 22px; }
-.nav-drawer .nav-link-secondary::before { content: ''; position: absolute; top: -17px; left: 7px; right: 7px; border-top: 1px solid #4a6a65; }
-.rail-tooltip { position: fixed; left: 86px; z-index: 210; padding: 12px 16px; border-radius: 8px; background: #173e3b; color: white; box-shadow: 0 4px 12px #142b2824; pointer-events: none; white-space: nowrap; }
-.nav-drawer .sidebar-utilities { margin-top: auto; border: 0; padding: 16px 10px 0; }
-.nav-drawer .sidebar-utilities button { padding: 10px 0; text-align: center; font-size: 13px; }
-.nav-drawer .station-card { position: relative; min-height: 52px; padding: 16px; display: flex; justify-content: center; align-items: center; }
-.station-indicator { width: 9px; height: 9px; border-radius: 50%; background: #92c9b6; }
-.station-card-detail { position: absolute; left: 86px; bottom: 10px; display: grid; gap: 6px; min-width: 210px; padding: 16px; border-radius: 10px; background: #173e3b; box-shadow: 0 5px 18px #173e3b26; visibility: hidden; }
-.station-card:hover .station-card-detail, .station-card:focus .station-card-detail, .station-card:focus-within .station-card-detail { visibility: visible; }
-.app-shell .topbar { min-height: 72px; padding: 14px 32px; gap: 12px 22px; background: #fff; border-bottom: 1px solid var(--home-border); box-shadow: none; }
-.app-shell .topbar .menu-btn { display: none; }
-.app-shell .topbar > strong { font-size: 21px; color: #111a17; white-space: nowrap; }
-.app-shell .top-day-switcher { color: #56615d; gap: 10px; }
-.app-shell .top-day-switcher select { min-height: 38px; font-weight: 600; border-color: var(--home-border); max-width: 220px; }
-.app-shell .top-new-business-day { min-height: 38px; padding: 8px 19px; background: var(--home-primary); border: 1px solid var(--home-primary); color: #fff; border-radius: 8px; }
-.app-shell .top-new-business-day:hover { background: #174c3d; }
-.app-shell .local-status { width: 28px; height: 28px; justify-content: center; background: #f0f5f2; border-radius: 50%; }
-.app-shell .local-status > span:first-child { background: #17805c; }
-.app-shell .local-status.disconnected > span:first-child { background: #bc6419; }
-#health-text { position: absolute; width: 1px; height: 1px; padding: 0; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
-.top-station-status:empty { display: none; }
-.app-shell.home-mode { background: #fafaf8; }
 .home-mode > .workspace { min-height: 100vh; display: flex; flex-direction: column; }
 .app-shell .today-work-view { padding: 0 32px 20px; width: 100%; max-width: 1640px; margin: 0 auto; }
 .today-work-view .today-header { position: relative; height: clamp(164px, 24vh, 192px); min-height: 164px; aspect-ratio: auto; margin: 0 -32px; padding: 24px 48px; overflow: hidden; isolation: isolate; align-items: flex-start; }
@@ -130,7 +64,6 @@
   .today-work-view .workflow-current-task { min-height: 260px; }
 }
 @media (max-width: 1150px) {
-  .app-shell .topbar { padding: 12px 22px; gap: 12px; }
   .app-shell .today-work-view { padding: 0 22px 20px; }
   .today-work-view .today-header { margin: 0 -22px; padding-left: 28px; }
   .home-task-layout { grid-template-columns: minmax(0,1fr) 260px; gap: 18px; }
@@ -143,9 +76,6 @@
   .today-work-view .workflow-steps { overflow-x: auto; grid-template-columns: repeat(3,minmax(132px,1fr)); }
 }
 @media (max-width: 900px) {
-  .app-shell .topbar { position: sticky; }
-  .app-shell .topbar > strong { display: block; font-size: 19px; }
-  .app-shell .top-station-switcher { margin-left: 0; }
   .home-task-layout { grid-template-columns: minmax(0,1fr); }
   .home-progress-card { display: flex; align-items: center; justify-content: space-between; gap: 20px; padding: 20px 28px; }
   .home-progress-content { margin: 0; gap: 24px; }
@@ -155,27 +85,6 @@
   .home-mode .footer { padding-top: 24px; }
 }
 @media (max-width: 600px) {
-  .app-shell { padding-left: 0; }
-  .app-shell > .nav-drawer { display: none; }
-  .app-shell.nav-expanded > .nav-drawer { display: flex; width: 250px; z-index: 201; overflow-y: auto; }
-  .nav-expanded .brand-title { display: block; font-size: 15px; }
-  .nav-expanded .logo-block { justify-content: flex-start; gap: 12px; }
-  .nav-expanded .rail-brand img { width: 36px; height: 36px; }
-  .nav-expanded .nav-drawer-close { display: block; font-size: 12px; }
-  .nav-expanded .side-nav { overflow: visible; }
-  .nav-expanded .nav-link { width: 100%; justify-content: flex-start; gap: 14px; }
-  .nav-expanded .nav-drawer .nav-link > .nav-label { display: grid; }
-  .nav-expanded .rail-tooltip { display: none; }
-  .nav-expanded .station-card-detail { visibility: visible; position: static; background: transparent; box-shadow: none; padding: 8px; }
-  .nav-expanded .station-indicator { display: none; }
-  .nav-expanded .sidebar-utilities { padding-top: 12px; }
-  .app-shell .topbar .menu-btn { display: grid; width: 44px; font-size: 13px; }
-  .app-shell .topbar { padding: 10px 16px; gap: 10px; }
-  .app-shell .top-day-switcher { order: 2; font-size: 12px; }
-  .app-shell .top-day-switcher select { max-width: 148px; min-height: 34px; font-size: 12px; padding-right: 16px; }
-  .app-shell .topbar > .top-day-switcher:first-of-type { margin-left: 0; }
-  .app-shell .top-new-business-day { margin-left: auto; font-size: 12px; padding: 8px 10px; }
-  .app-shell .local-status { display: none; }
   .app-shell .today-work-view { padding: 0 16px 20px; }
   .today-work-view .today-header { margin: 0 -16px; height: 168px; min-height: 168px; padding: 22px; }
   .home-hero-image { object-position: 62% 28%; opacity: .25; }
@@ -196,27 +105,10 @@
   .home-mode .footer { font-size: 11px; padding: 20px 12px; }
 }
 @media print {
-  .app-shell { padding-left: 0; }
-  .app-shell > .nav-drawer, .home-hero-image, .rail-tooltip { display: none !important; }
-}
-/* The global header stays visible above report controls at compact widths too. */
-@media (max-width: 900px) {
-  .app-shell.report-preview-mode .preview-sticky-header,
-  .app-shell .today-work-view .preview-sticky-header { top: var(--global-topbar-height) !important; }
+  .home-hero-image { display: none !important; }
 }
 .today-work-view.dashboard-view.active { gap: 0; }
 .today-work-view > .dashboard-status-text, .today-work-view > .preview-notice { margin: 16px 0; }
-.app-shell.nav-expanded > .nav-drawer { display: flex; width: 250px; z-index: 201; overflow-y: auto; }
-.nav-expanded .brand-title { display: block; font-size: 15px; }
-.nav-expanded .logo-block { justify-content: flex-start; gap: 12px; }
-.nav-expanded .rail-brand img { width: 36px; height: 36px; }
-.nav-expanded .nav-drawer-close { display: block; font-size: 12px; }
-.nav-expanded .side-nav { overflow: visible; }
-.nav-expanded .nav-link { width: 100%; justify-content: flex-start; gap: 14px; }
-.nav-expanded .nav-drawer .nav-link > .nav-label { display: grid; }
-.nav-expanded .rail-tooltip { display: none; }
-.nav-expanded .station-card-detail { visibility: visible; position: static; background: transparent; box-shadow: none; padding: 8px; }
-.nav-expanded .station-indicator { display: none; }
 
 /* Return review is a focused task screen beneath the existing workflow. */
 .today-work-view.returns-review-view { padding-top: 18px; }

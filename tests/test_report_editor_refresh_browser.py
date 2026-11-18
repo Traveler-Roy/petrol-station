@@ -44,7 +44,9 @@ window.workbench.loadPreview('2026-09-30');
             if path=='/':return route.fulfill(body=html,content_type='text/html')
             if path=='/bundle.js':return route.fulfill(body=bundle.read_text(),content_type='text/javascript')
             response=client.request(request.method,path,headers=request.headers,content=request.post_data_buffer)
-            if request.method=='PUT':writes.append((path,response.status_code,request.post_data_json))
+            if request.method == 'POST' and path.endswith('/report-save'):
+                financial_op = next(op for op in request.post_data_json['operations'] if op['kind'] == 'financial')
+                writes.append((path, response.status_code, financial_op['body']))
             route.fulfill(status=response.status_code,body=response.content,headers=dict(response.headers))
         page.route('**/*',route_request);page.goto('http://127.0.0.1:18987/')
         def ready():
@@ -78,7 +80,7 @@ window.workbench.loadPreview('2026-09-30');
         assert page.evaluate('window.workbench.financialEditor.document.payment_note')=='保留我的草稿'
         assert page.evaluate('window.workbench.financialEditor.revision')==draft_revision
         page.locator('.preview-top-actions').get_by_role('button',name='保存修改',exact=True).click()
-        page.wait_for_function("window.workbench.financialEditor.error.includes('事实已被其他窗口修改')")
+        page.wait_for_function("window.workbench.errorStage === 'save' && window.workbench.error.includes('本报表或共同依据已变化')")
         assert writes[-1][1]==409
         assert financial.view(station,'2026-09-30')['data']['payment_note']=='另一窗口已保存'
         assert page.evaluate('window.workbench.financialEditor.document.payment_note')=='保留我的草稿'
