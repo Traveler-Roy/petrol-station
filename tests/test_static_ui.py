@@ -302,7 +302,7 @@ def test_analytics_uses_compact_scoped_dashboard():
     js = controller_source()
     for element_id in ["analytics-today-summary-app", "analytics-trend-chart", "analytics-monthly-chart", "analytics-oil-breakdown", "analytics-payment-chart"]:
         assert f'id="{element_id}"' in html
-    assert 'class="analytics-donut-stack"' in html
+    assert 'class="day-breakdowns"' in html
     assert "renderAnalyticsDonut" in js
     assert "renderAnalyticsRankChart" not in js
 
@@ -844,7 +844,7 @@ def test_analytics_dashboard_separates_today_and_long_term_trends():
     navigation = dashboard.split('<nav class="analytics-dashboard-tabs"', 1)[1].split("</nav>", 1)[0]
     assert "经营数据看板" not in navigation
     assert "前往客户分析" not in dashboard
-    assert '经营金额和销量采用确认财务事实' in dashboard
+    assert '未核对的金额与销量按已有资料汇总' in dashboard
     assert '资金净流入单列' in dashboard
     today = dashboard.split('id="analytics-today-panel"', 1)[1].split('id="analytics-trends-panel"', 1)[0]
     trends = dashboard.split('id="analytics-trends-panel"', 1)[1]
@@ -869,7 +869,7 @@ def test_analytics_current_day_summary_uses_vue_without_duplicating_overview_req
     js = controller_source()
     source = (STATIC.parents[2] / "frontend" / "analytics-today-summary.js").read_text(encoding="utf-8")
     assert 'import { reactive }' in source
-    assert 'export const AnalyticsTodaySummary' in source and '<AnalyticsTodaySummary />' in html
+    assert 'export const AnalyticsTodaySummary' in source and '<AnalyticsTodaySummary @retry=' in html
     assert 'PetrolAnalyticsToday' in source
     assert "fetch(" not in source
     assert 'PetrolAnalyticsToday.render(payload)' in js
@@ -1118,7 +1118,7 @@ def test_chart_detail_drawer_uses_overlay_without_reflowing_the_dashboard():
 def test_chart_detail_drawer_closes_with_escape_backdrop_and_restores_trigger_focus():
     html = shell_source()
     assert 'id="chart-detail-drawer"' not in html
-    assert 'class="analytics-large-donut"' in html and '<AnalyticsDonut ' in html
+    assert '<AnalyticsDonut target-id="analytics-oil-breakdown"' in html
 
 def test_chart_detail_keyboard_activation_and_escape_use_top_layer_priority():
     js = controller_source()
@@ -1524,7 +1524,7 @@ def test_static_assets_bump_cache_buster_for_report_preview():
 
     html = shell_source()
     references = re.findall(r'(?:src|href)="(/[\w./-]+\.(?:js|css))\?v=([a-f0-9]{12})"', html)
-    assert {path for path, _ in references} == {"/app.css", "/styles.css", "/home-shell.css", "/app.js"}
+    assert {path for path, _ in references} == {"/app.css", "/styles.css", "/home-shell.css", "/payment-review.css", "/app.js"}
     for asset_path, version in references:
         assert version == sha256((STATIC / asset_path.lstrip("/")).read_bytes()).hexdigest()[:12]
 
@@ -1814,7 +1814,7 @@ def test_live_and_completed_chart_cards_are_whole_card_controls():
     html = shell_source()
     assert 'id="live-order-oil-chart"' not in html
     assert 'id="completed-oil-chart"' not in html
-    assert 'class="analytics-donut-card"' in html
+    assert 'aria-labelledby="analytics-payment-title"' in html
 
 def test_dashboard_hero_card_uses_real_previous_day_deltas():
     html = shell_source()
@@ -1828,13 +1828,13 @@ def test_dashboard_trend_chart_switches_series_via_legend_chips():
     assert analytics.count('data-analytics-metric=') == 3
     assert 'id="analytics-trend-chart"' in analytics
 
-def test_donut_legends_render_as_ranked_lists_with_medals():
+def test_day_breakdowns_render_as_tables_with_share_bars():
     html = shell_source()
     donut = (STATIC.parents[2] / "frontend" / "analytics-donut.js").read_text(encoding="utf-8")
     css = (STATIC / "styles.css").read_text(encoding="utf-8")
-    assert 'class="analytics-donut-stack"' in html
-    assert "analytics-donut-legend-row" in donut
-    assert ".analytics-donut-legend-row" in css
+    assert 'class="day-breakdowns"' in html
+    assert '<th scope="row">' in donut and 'class="day-share"' in donut
+    assert ".day-breakdown-table" in css
 
 def test_dashboard_alerts_show_top_three_with_link_to_full_view():
     html = shell_source()

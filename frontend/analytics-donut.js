@@ -1,27 +1,32 @@
-
 import { reactive } from "vue";
-const models = reactive({});
 
+const models = reactive({});
 export const AnalyticsDonut = {
   props: ["targetId"],
-  computed: { current() { return models[this.targetId] || { empty: true }; } },
-
-
-  methods: {  },
+  computed: {
+    current() { return models[this.targetId] || {}; },
+    oil() { return this.targetId === "analytics-oil-breakdown"; },
+  },
   template: `
-    <div v-if="current.empty" class="empty-state"><strong>{{ current.title || '暂无数据' }}</strong><span>{{ current.emptyNote }}</span></div>
-    <template v-else>
-      <div class="analytics-donut-figure">
-        <svg viewBox="0 0 200 200" role="img" :aria-label="current.ariaLabel">
-          <circle v-for="slice in current.slices" :key="slice.key" cx="100" cy="100" r="78" fill="none" :stroke="slice.color" stroke-width="34" :stroke-dasharray="slice.dasharray" :stroke-dashoffset="slice.dashoffset" transform="rotate(-90 100 100)"></circle>
-        </svg>
-        <div class="analytics-donut-center"><strong>{{ current.total }}</strong><span>{{ current.unit }}</span></div>
-      </div>
-      <div class="analytics-donut-legend">
-        <div v-for="item in current.items" :key="item.key" class="analytics-donut-legend-row"><i class="analytics-donut-dot" :style="{ backgroundColor: item.color }"></i><strong>{{ item.name }}</strong><span>{{ item.detail }}</span><b>{{ item.percent }}</b></div>
-      </div>
-      <p v-if="current.note" class="analytics-quality-note">{{ current.note }}</p>
-    </template>
-  `,
+    <div v-if="current.items?.length" class="day-table-wrap">
+      <table class="day-breakdown-table" :class="{ 'day-payment-table': !oil }" :aria-label="oil ? '油品销量构成' : '支付方式构成'">
+        <thead :class="{ 'day-sr-head': !oil }"><tr>
+          <th scope="col">{{ oil ? '油品' : '渠道' }}</th><th scope="col">{{ oil ? '销量（升）' : '金额（元）' }}</th>
+          <th v-if="oil" scope="col">订单（笔）</th><th scope="col">{{ oil ? '销量占比' : '金额占比' }}</th>
+        </tr></thead>
+        <tbody><tr v-for="item in current.items" :key="item.key" :title="item.detail">
+          <th scope="row"><i class="day-dot" :style="{ backgroundColor: item.color }"></i>{{ item.name }}</th>
+          <td>{{ item.amount }}</td><td v-if="oil">{{ item.orders }}</td>
+          <td><div class="day-share"><span aria-hidden="true"><i v-if="item.percent !== '—'" :style="{width:item.percent, backgroundColor:item.color}"></i></span><b>{{ item.percent }}</b></div></td>
+        </tr></tbody>
+      </table>
+    </div>
+    <p v-if="!current.items?.length || current.empty" class="day-feedback">{{ current.title }} {{ current.emptyNote || (!current.title ? '正在读取…' : '') }}</p>
+    <p v-if="current.note" class="day-partial">{{ current.note }}</p>`,
 };
-export const PetrolAnalyticsDonut = { render(targetId, model) { models[targetId] = model; return true; }, clear(targetId) { delete models[targetId]; return true; }, dispose(targetId) { delete models[targetId]; return true; }, setState(targetId, title, note) { models[targetId] = { empty: true, title, emptyNote: note }; return true; } };
+export const PetrolAnalyticsDonut = {
+  render(targetId, model) { models[targetId] = model; return true; },
+  clear(targetId) { delete models[targetId]; return true; },
+  dispose(targetId) { delete models[targetId]; return true; },
+  setState(targetId, title, note) { models[targetId] = { empty: true, title, emptyNote: note }; return true; },
+};

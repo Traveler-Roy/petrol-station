@@ -47,3 +47,23 @@ test('empty selected business day shows its own date instead of a prior-day resu
     data_quality:{confirmed_day_count:0},current_day_summary:{paid_amount:'12',metrics:{paid_amount:{value:'12'}}}});
   html=await renderToString(createSSRApp(AnalyticsTodaySummary));assert.match(html,/已有资料/);assert.match(html,/12 元/);
 });
+
+test('today compares settlement with recharge principal and keeps missing separate from zero', async () => {
+  async function render(paid, recharge) {
+    PetrolAnalyticsToday.render({
+      selected_business_date: '2026-11-04', current_day_has_orders: true,
+      current_day_summary: { paid_amount: paid, recharge_amount: recharge, completeness: { complete: false } },
+    });
+    return renderToString(createSSRApp(AnalyticsTodaySummary));
+  }
+  const sample = await render('141031.57', '94600.00');
+  for (const value of ['235,631.57 元', '59.9%', '40.1%', '资料待核对']) assert.ok(sample.includes(value));
+  const partial = await render(null, '0.00');
+  assert.match(partial, /已填小计/);
+  assert.match(partial, /0\.00 元/);
+  assert.doesNotMatch(partial, /day-mix-track/);
+  const zero = await render(0, 0);
+  assert.match(zero, /两项合计/);
+  assert.doesNotMatch(zero, /NaN|day-mix-track/);
+  assert.match(await render(0, 100), /100\.0%/);
+});

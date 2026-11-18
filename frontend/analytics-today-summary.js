@@ -2,7 +2,7 @@
 import { reactive } from "vue";
 const panelState = reactive({ mode: "loading", payload: null, message: "" });
 
-const palette = ["#1677e8", "#1f9d73", "#d99a25"];
+const currency = new Intl.NumberFormat("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const formatter = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 2 });
 
 function factText(value, unit, compactMoney) {
@@ -21,120 +21,79 @@ function factText(value, unit, compactMoney) {
 }
 
 export const AnalyticsTodaySummary = {
+  emits: ["retry"],
   data: () => panelState,
   computed: {
-    quality() {
-      return (this.payload && this.payload.data_quality) || {};
-    },
-    summary() {
-      return (this.payload && this.payload.current_day_summary) || {};
+    summary() { return this.payload?.current_day_summary || {}; },
+    currentDate() {
+      return this.payload?.selected_business_date || this.payload?.current_business_date || this.payload?.data_quality?.cutoff || "—";
     },
     hasBusinessDay() {
-      if(this.payload?.selected_business_date)return this.payload.current_day_has_orders||Object.values(this.summary.metrics||{}).some(metric=>metric.value!=null);
-      return Number(this.quality.confirmed_day_count || 0) > 0;
-    },
-    currentDate() {
-      return (this.payload && this.payload.current_business_date) || this.quality.cutoff || "—";
+      if (!this.payload?.selected_business_date) return this.payload?.data_quality?.confirmed_day_count > 0;
+      return this.payload.current_day_has_orders || Object.values(this.summary.metrics || {}).some(metric => metric.value != null);
     },
     kpis() {
       return [
-        ["销售结算", factText(this.summary.paid_amount, "元", true)],
-        ["油品销量", factText(this.summary.volume_liters, "升", false)],
-        ["油品订单", factText(this.summary.fuel_order_count, "笔", false)],
-        ["充值本金", factText(this.summary.recharge_amount, "元", true)],
-        ["资金净流入", factText(this.summary.net_cash_inflow, "元", true)],
+        ["销售结算", factText(this.summary.paid_amount, "元", true), factText(this.summary.paid_amount, "元")],
+        ["油品销量", factText(this.summary.volume_liters, "升")],
+        ["油品订单", factText(this.summary.fuel_order_count, "笔")],
+        ["充值本金", factText(this.summary.recharge_amount, "元", true), factText(this.summary.recharge_amount, "元")],
       ];
     },
-    efficiencyMetrics() {
-      if (!this.hasBusinessDay || !(this.payload && this.payload.current_business_date)) return [];
-      return [
-        ["平均客单", factText(this.summary.average_ticket, "元", false)],
-        ["平均每单升数", factText(this.summary.average_volume_per_order, "升", false)],
-        ["日均销售结算", factText(this.summary.paid_amount, "元", true)],
-        ["日均销量", factText(this.summary.volume_liters, "升", false)],
-      ];
-    },
-    revenueRows() {
-      if (!this.revenueComplete) return [];
-      const rows = [
-        ["油品销售结算", Number(this.summary.fuel_paid_amount || 0)],
-        ["非油品销售结算", Number(this.summary.store_amount || 0)],
-        ["充值本金", Number(this.summary.recharge_amount || 0)],
-      ].filter((row) => row[1] > 0);
-      const total = rows.reduce((sum, row) => sum + row[1], 0);
-      return rows.map((row, index) => ({
-        label: row[0],
-        value: row[1],
-        share: total ? row[1] / total * 100 : 0,
-        color: palette[index % palette.length],
+    mix() {
+      const rows = [["销售结算", this.summary.paid_amount], ["充值本金", this.summary.recharge_amount]].map(([label, raw]) => ({
+        label, value: raw == null || String(raw).trim() === "" || !Number.isFinite(Number(raw)) ? null : Number(raw),
       }));
-    },
-    revenueTotal() {
-      return this.revenueRows.reduce((total, row) => total + row.value, 0);
-    },
-    revenueComplete() {
-      return ['fuel_paid_amount', 'store_amount', 'recharge_amount'].every(key => this.summary[key] !== null && this.summary[key] !== undefined);
+      const filled = rows.filter(row => row.value !== null);
+      const total = filled.length ? filled.reduce((sum, row) => sum + row.value, 0) : null;
+      const complete = filled.length === rows.length;
+      const showShares = complete && total > 0 && filled.every(row => row.value >= 0);
+      return { rows: rows.map(row => ({ ...row, share: showShares ? row.value / total * 100 : null })), total, complete, showShares };
     },
   },
   methods: {
-    applyPayload(payload) {
-      this.payload = payload || {};
-      this.message = "";
-      this.mode = "ready";
-    },
-    setLoading() {
-      this.mode = "loading";
-      this.message = "";
-    },
-    setError(message) {
-      this.mode = "error";
-      this.message = message || "请稍后重试";
-    },
     factText,
+    amount(value) { return value === null ? "—" : currency.format(value) + " 元"; },
   },
   template: `
-    <section class="analytics-core-panel" aria-labelledby="analytics-current-day-title">
-      <div class="analytics-section-heading">
-        <div><span class="analytics-eyebrow">{{ payload?.selected_business_date ? '所选业务日' : '最新有订单业务日' }}</span><h2 id="analytics-current-day-title"><span>{{ mode === 'ready' ? currentDate : '—' }}</span> 经营结果</h2></div>
-        <span>{{ mode === 'loading' ? '正在加载…' : (mode === 'error' ? '加载失败' : (hasBusinessDay ? (summary.completeness?.complete ? '已核对资料' : '已有资料 · 待核对') : '暂无订单业务日')) }}</span>
-      </div>
-      <div v-if="mode === 'ready' && hasBusinessDay" class="analytics-kpi-strip analytics-today-kpi-strip">
-        <div v-for="metric in kpis" :key="metric[0]" class="analytics-kpi"><span>{{ metric[0] }}</span><strong>{{ metric[1] }}</strong></div>
-      </div>
-      <div v-else class="analytics-kpi-strip analytics-today-kpi-strip analytics-kpi-strip-placeholder" aria-hidden="true">
-        <div v-for="index in 4" :key="index" class="analytics-kpi"><span>—</span><strong>—</strong></div>
-      </div>
-      <p v-if="mode === 'ready' && summary.completeness?.complete === false" class="analytics-quality-missing">资料尚未完整：以下为已有数据小计／参考值，空白未计入；可继续查看并随时补录。</p>
-      <div v-if="mode === 'ready' && efficiencyMetrics.length" class="analytics-efficiency-grid">
-        <div v-for="metric in efficiencyMetrics" :key="metric[0]" class="analytics-efficiency-item"><span>{{ metric[0] }}</span><strong>{{ metric[1] }}</strong></div>
-      </div>
-      <div v-else class="analytics-efficiency-grid empty-state"><strong>{{ mode === 'loading' ? '正在加载' : (mode === 'error' ? '加载失败' : '暂无效率指标') }}</strong><span>{{ mode === 'error' ? message : (mode === 'loading' ? '' : '当前范围没有有订单业务日') }}</span></div>
-    </section>
-    <section class="analytics-revenue-card" aria-labelledby="analytics-revenue-title">
-      <div class="analytics-section-heading"><div><span class="analytics-eyebrow">当日结算及充值本金</span><h2 id="analytics-revenue-title">结算构成（含会员消费）</h2></div><strong>{{ mode === 'ready' && revenueComplete ? factText(revenueTotal, '元', false) : '—' }}</strong></div>
-      <div v-if="mode === 'ready' && revenueRows.length" class="analytics-revenue-mix">
-        <div class="analytics-revenue-track" role="img" :aria-label="'当日收入构成，总计 ' + factText(revenueTotal, '元', false)">
-          <span v-for="row in revenueRows" :key="row.label" class="analytics-revenue-segment" :style="{ width: row.share + '%', backgroundColor: row.color }" :title="row.label + ' ' + factText(row.value, '元', false)"></span>
+    <section class="day-card day-overview" aria-labelledby="analytics-current-day-title">
+      <header class="day-card-heading">
+        <h2 id="analytics-current-day-title">业务日经营概况 <time v-if="mode === 'ready'" :aria-label="'所选业务日 ' + currentDate">{{ currentDate }}</time></h2>
+        <div v-if="mode === 'ready' && hasBusinessDay" class="day-status">
+          <span>覆盖 1 个业务日</span>
+          <strong :class="{ verified: summary.completeness?.complete }" title="已有资料的核对状态">{{ summary.completeness?.complete ? '资料已核对' : '资料待核对' }}</strong>
         </div>
-        <div class="analytics-revenue-legend">
-          <div v-for="row in revenueRows" :key="row.label" class="analytics-revenue-legend-item"><i class="analytics-donut-dot" :style="{ backgroundColor: row.color }"></i><span>{{ row.label }}</span><strong>{{ factText(row.value, '元', false) }}</strong><b>{{ row.share.toFixed(1) }}%</b></div>
-        </div>
-      </div>
-      <div v-else class="analytics-revenue-mix empty-state"><strong>{{ mode === 'loading' ? '正在加载' : (mode === 'error' ? '加载失败' : '暂无收入构成') }}</strong><span>{{ mode === 'error' ? message : (mode === 'loading' ? '' : '当前业务日没有可展示的金额') }}</span></div>
+      </header>
+      <template v-if="mode === 'ready' && hasBusinessDay">
+        <dl class="day-kpis"><div v-for="metric in kpis" :key="metric[0]">
+          <dt>{{ metric[0] }}</dt><dd :title="metric[2]">{{ metric[1] }}</dd><small v-if="metric[0] === '销售结算'">含会员消费</small>
+        </div></dl>
+        <dl class="day-secondary">
+          <div><dt>平均客单</dt><dd>{{ factText(summary.average_ticket, '元') }}</dd></div>
+          <div><dt>平均每单</dt><dd>{{ factText(summary.average_volume_per_order, '升') }}</dd></div>
+          <div><dt>资金净流入</dt><dd>{{ factText(summary.net_cash_inflow, '元', true) }}</dd><small v-if="summary.net_cash_inflow == null">资料不全</small></div>
+        </dl>
+      </template>
+      <p v-else class="day-feedback" role="status">{{ mode === 'loading' ? '正在读取当日数据…' : mode === 'error' ? message : '暂无订单业务日或已填经营资料' }}
+        <button v-if="mode === 'error'" type="button" @click="$emit('retry')">重试</button>
+      </p>
     </section>
-  `,
+    <section v-if="mode === 'ready' && hasBusinessDay" class="day-card day-mix" aria-labelledby="analytics-revenue-title">
+      <header class="day-card-heading"><h2 id="analytics-revenue-title">销售结算与充值本金</h2>
+        <div class="day-mix-total">{{ mix.complete ? '两项合计' : '已填小计' }} <strong>{{ amount(mix.total) }}</strong></div>
+      </header>
+      <div v-if="mix.showShares" class="day-mix-track" aria-hidden="true">
+        <span v-for="row in mix.rows" :key="row.label" :style="{width: row.share + '%'}">{{ row.share >= 7 ? row.share.toFixed(1) + '%' : '' }}</span>
+      </div>
+      <div class="day-mix-legend"><div v-for="row in mix.rows" :key="row.label">
+        <i aria-hidden="true"></i><span>{{ row.label }}</span><b>{{ amount(row.value) }}<template v-if="row.share !== null"> · {{ row.share.toFixed(1) }}%</template></b>
+      </div></div>
+    </section>`,
 };
-export const PetrolAnalyticsToday = { render: function(payload) {
-      panelState.payload = payload || {};
-      panelState.message = "";
-      panelState.mode = "ready";
-    },
-setLoading: function() {
-      panelState.mode = "loading";
-      panelState.message = "";
-    },
-setError: function(message) {
-      panelState.mode = "error";
-      panelState.message = message || "请稍后重试";
-    },
-factText };
+
+export const PetrolAnalyticsToday = {
+  render(payload) { Object.assign(panelState, { mode: "ready", payload, message: "" }); },
+  setLoading() { Object.assign(panelState, { mode: "loading", payload: null, message: "" }); },
+  setError(message) { Object.assign(panelState, { mode: "error", payload: null, message: message || "加载失败，请稍后重试。" }); },
+  factText,
+};

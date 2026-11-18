@@ -2,7 +2,7 @@ import { nextTick } from "vue";
 import { navigation } from "../navigation.js";
 import { analysisState, analyticsV2, analysisActions } from "../analysis-state.js";
 export { analysisState, analyticsV2 };
-import { money, palette, el, friendlyErrorMessage, toastError, withButtonLoading, fetchJson } from "./shell.js";
+import { money, el, friendlyErrorMessage, toastError, withButtonLoading, fetchJson } from "./shell.js";
 import { PetrolAnalyticsDonut } from "../analytics-donut.js";
 import { PetrolAnalyticsMonthlyChart } from "../analytics-monthly-chart.js";
 import { PetrolAnalyticsQualityPanel } from "../analytics-quality-panel.js";
@@ -136,41 +136,28 @@ export function analyticsCollapsedRankRows(rows, valueKey, expanded, limit) {
 export function renderAnalyticsDonut(target, rows, valueKey, unit, secondaryKey, secondaryUnit) {
   if (!target) return;
   const rowsAvailable = Array.isArray(rows) ? rows : [];
-  const source = rowsAvailable.filter(row => row[valueKey] !== null && row[valueKey] !== undefined && String(row[valueKey]).trim() !== '' && Number.isFinite(Number(row[valueKey])) && Number(row[valueKey]) >= 0);
+  const source = rowsAvailable.filter(row => row[valueKey] !== null && row[valueKey] !== undefined && String(row[valueKey]).trim() !== '' && Number.isFinite(Number(row[valueKey])));
   const partial = source.length !== rowsAvailable.length || source.some(row => row.partial);
   const total = source.reduce((sum, row) => sum + Number(row[valueKey]), 0);
-  const radius = 78;
-  const circumference = 2 * Math.PI * radius;
-  let offset = 0;
-  const slices = source.map((row, index) => {
-    const value = Number(row[valueKey] || 0);
-    const length = total ? value / total * circumference : 0;
-    const slice = {
-      key: row.channel_id || `${index}-${row.name || "未标记"}`,
-      color: palette[index % palette.length],
-      dasharray: `${Math.max(0, length - 1)} ${circumference}`,
-      dashoffset: String(-offset),
-    };
-    offset += length;
-    return slice;
-  });
+  const colors = unit === "升" ? ["#009f70", "#16ab83", "#0878ed"] : ["#009f70", "#0878ed", "#f08118", "#dc4846", "#079c9c", "#d69b00", "#825ad7"];
+  const signed = source.some(row => Number(row[valueKey]) < 0);
+  const measure = unit === "升" ? "销量" : "金额";
   const model = {
-    empty: !source.length || total <= 0,
-    emptyNote: source.length ? "已有金额均为零，暂无占比可显示" : "当前业务日尚无可展示的金额",
-    note: partial ? "按已有金额计算占比，未填金额未计入；补录保存后自动更新。" : "",
-    unit,
+    empty: !source.length || (!signed && total === 0),
+    emptyNote: source.length ? `已填${measure}均为零，暂无占比可显示` : `当前业务日尚无可展示的${measure}`,
+    note: [partial ? `未填${measure}未计入。` : "", signed ? "含负值，暂不显示占比。" : ""].join(""),
     total: money.format(total),
-    ariaLabel: `总计 ${money.format(total)} ${unit} 的构成环形图`,
-    slices,
-    items: source.map((row, index) => {
-      const value = Number(row[valueKey] || 0);
-      const secondaryText = secondaryKey ? ` · ${secondaryKey === "receivable_amount" ? "优惠前应收 " : ""}${analyticsFactText(row[secondaryKey], secondaryUnit, false)}` : "";
+    items: source.sort((left, right) => Number(right[valueKey]) - Number(left[valueKey])).map((row, index) => {
+      const value = Number(row[valueKey]);
+      const secondaryText = secondaryKey ? ` · 优惠前应收 ${analyticsFactText(row[secondaryKey], secondaryUnit, false)}` : "";
       return {
         key: row.channel_id || `${index}-${row.name || "未标记"}`,
-        color: palette[index % palette.length],
+        color: colors[index % colors.length],
         name: row.name || "未标记",
-        detail: `${money.format(value)} ${unit}${secondaryText}${row.orders === undefined || row.orders === null ? '' : ` · ${Number(row.orders)} 单`}`,
-        percent: `${(value / total * 100).toFixed(1)}%`,
+        amount: value.toLocaleString("zh-CN", {minimumFractionDigits: 2, maximumFractionDigits: 2}),
+        orders: row.orders ?? "—",
+        detail: `${money.format(value)} ${unit}${secondaryText}${row.orders == null ? "" : ` · ${row.orders} 单`}`,
+        percent: !signed && total > 0 ? `${(value / total * 100).toFixed(1)}%` : "—",
       };
     }),
   };
@@ -190,10 +177,6 @@ export function renderAnalyticsToday(payload) {
   // overview request, business rules, and all chart interactions below.
   if (PetrolAnalyticsToday) PetrolAnalyticsToday.render(payload);
   const breakdowns = payload.fact_breakdowns || {};
-  const oilTotal = (breakdowns.oil || []).reduce((sum, row) => sum + Number(row.volume_liters || 0), 0);
-  const paymentTotal = (breakdowns.payment || []).reduce((sum, row) => sum + Number(row.paid_amount || 0), 0);
-  analysisState.oilTotal = breakdowns.oil?.length && breakdowns.oil.every(row => row.volume_liters !== null && row.volume_liters !== undefined) ? `${money.format(oilTotal)} 升` : '—';
-  analysisState.paymentTotal = breakdowns.payment?.length && breakdowns.payment.some(row => row.paid_amount !== null && row.paid_amount !== undefined) ? `${money.format(paymentTotal)} 元` : '—';
   renderAnalyticsDonut(el("analytics-oil-breakdown"), breakdowns.oil, "volume_liters", "升", "receivable_amount", "元");
   renderAnalyticsDonut(el("analytics-payment-chart"), breakdowns.payment, "paid_amount", "元");
 }
@@ -310,14 +293,12 @@ export function analyticsSetState(target, baseClass, stateClass, title, note) {
 
 export function renderAnalyticsLoading() {
   analysisState.analyticsOverviewPayload = null;
-  analysisState.structureDate = '—';
   if (PetrolAnalyticsToday) PetrolAnalyticsToday.setLoading();
   if (PetrolAnalyticsRolling) PetrolAnalyticsRolling.setLoading();
   if (PetrolAnalyticsTrendDetails) PetrolAnalyticsTrendDetails.setLoading();
   if (PetrolAnalyticsQualityPanel) PetrolAnalyticsQualityPanel.setLoading();
   analysisState.scopeText = "分析范围：正在读取";
   analysisState.scopeStatus = "正在加载";
-  analysisState.oilTotal = analysisState.paymentTotal = "—";
   analyticsSetState(el("analytics-trend-chart"), "analytics-trend-chart", "empty-state", "正在加载", "");
   analyticsSetState(el("analytics-monthly-chart"), "analytics-monthly-chart", "empty-state", "正在加载", "");
   analyticsSetState(el("analytics-oil-breakdown"), "analytics-large-donut", "empty-state", "正在加载", "");
@@ -383,34 +364,19 @@ export function renderAnalyticsQuality(payload) {
 
 export function renderAnalyticsSummary(payload) {
   const quality = payload.data_quality || {};
-  const currentDate = payload.current_business_date || quality.cutoff || "—";
-  analysisState.structureDate = `${currentDate} 数据`;
   renderAnalyticsToday(payload);
   renderAnalyticsRollingOverview(payload);
   if (!quality.confirmed_day_count) {
     renderAnalyticsTrendDetails(payload);
     analyticsSetState(el("analytics-trend-chart"), "analytics-trend-chart", "empty-state", "暂无数据", "请先导入订单明细");
-    analyticsSetState(el("analytics-oil-breakdown"), "analytics-large-donut", "empty-state", "暂无数据", "请先导入订单明细");
-    analyticsSetState(el("analytics-payment-chart"), "analytics-large-donut", "empty-state", "暂无数据", "请先导入订单明细");
     analyticsSetState(el("analytics-monthly-chart"), "analytics-monthly-chart", "empty-state", "暂无数据", "请先导入订单明细");
     return;
   }
   renderAnalyticsMonthlyTrend(payload);
-  const summary = payload.recent_summary || {};
-
   renderAnalyticsTrend(el("analytics-trend-chart"), payload.daily_series, analysisState.analyticsActiveMetric);
   renderAnalyticsTrendSelection(analysisState.analyticsSelectedTrendDate);
 
   renderAnalyticsTrendDetails(payload);
-
-  const breakdowns = payload.fact_breakdowns || {};
-  const oilTotal = (breakdowns.oil || []).reduce((sum, row) => sum + Number(row.volume_liters || 0), 0);
-  const paymentTotal = (breakdowns.payment || []).reduce((sum, row) => sum + Number(row.paid_amount || 0), 0);
-  analysisState.oilTotal = breakdowns.oil?.length && breakdowns.oil.every(row => row.volume_liters !== null && row.volume_liters !== undefined) ? `${money.format(oilTotal)} 升` : "—";
-  analysisState.paymentTotal = breakdowns.payment?.length && breakdowns.payment.some(row => row.paid_amount !== null && row.paid_amount !== undefined) ? `${money.format(paymentTotal)} 元` : "—";
-  renderAnalyticsDonut(el("analytics-oil-breakdown"), breakdowns.oil, "volume_liters", "升", "receivable_amount", "元");
-  renderAnalyticsDonut(el("analytics-payment-chart"), breakdowns.payment, "paid_amount", "元");
-
 }
 
 export function renderAnalyticsComparison(payload) {

@@ -51,13 +51,13 @@ export const PreviewWorkbench = {
   components: { FinancialFactEditor, ReportSheet },
   props: { todayMode: { type: Boolean, default: false } },
   template: `
-    <div class="preview-shell" style="overflow-anchor:none" :class="{ 'today-handover-shell': todayMode }" @keydown="historyKeydown">
+    <div class="preview-shell" style="overflow-anchor:none" :class="{ 'today-handover-shell': todayMode, 'payment-preview-shell': reviewWorkspace, 'payment-print-mode': reviewWorkspace && printPreview, 'worksheet-review-shell': reviewWorkspace && activeReport !== 'payment' }" @keydown="historyKeydown">
       <p v-if="readOnly" class="preview-status-message" role="status">该业务日只读；允许修改 {{ mutationPermissions?.allowed_from }} 至 {{ mutationPermissions?.allowed_to }}。可查询、下载和按已保存资料重新生成。</p>
       <template v-if="todayMode">
         <header class="today-handover-heading"><span class="analytics-eyebrow">报表资料</span><h2>在报表中补录与核对</h2><p>切换三张报表，点击黄色格填写走字、回罐、单价和实际收款。生成前自动保存；资料未齐也可出报，缺项另行提醒。</p></header>
       </template>
       <div class="preview-sticky-header">
-        <header class="preview-context-bar">
+        <header v-if="!reviewWorkspace" class="preview-context-bar">
           <h1>报表预览</h1>
           <span class="preview-data-status" :class="{ warning: error }">● {{ reportStateLabel }}</span>
           <div class="preview-top-actions" role="group" aria-label="报表操作">
@@ -75,6 +75,10 @@ export const PreviewWorkbench = {
               @click="switchReport(report.key)">{{ report.title }}</button>
           </nav>
 
+          <div v-if="reviewWorkspace" class="payment-mode-switch" role="group" aria-label="报表视图">
+            <button type="button" :aria-pressed="!printPreview" :disabled="reviewLocked" @click="setPrintPreview(false)">数据核对</button>
+            <button type="button" :aria-pressed="printPreview" :disabled="reviewLocked" @click="setPrintPreview(true)">打印预览</button>
+          </div>
           <nav v-if="activeReportModel && !payload?.printable_sheets" class="preview-section-tabs" role="tablist" aria-label="当前报表区块">
             <button v-for="section in sections" :key="section.key" type="button" role="tab"
               :class="{ active: activeSection === section.key }" :aria-selected="activeSection === section.key"
@@ -85,13 +89,42 @@ export const PreviewWorkbench = {
         </div>
       </div>
 
-      <div v-if="activeReport === 'handover' && payload" class="preview-tank-shortcut">
+      <div v-if="activeReport === 'handover' && payload && !reviewWorkspace" class="preview-tank-shortcut">
         <button type="button" @click="jumpToTankActions">油罐接班 / 交班操作 <span aria-hidden="true">↓</span></button>
       </div>
 
       <div class="preview-body">
         <main class="preview-workspace">
-      <FinancialFactEditor ref="financialEditor" :key="financialEditorKey" managed report-inline :initial-view="payload.financial_view" :active-report="activeReport" @loaded="financialFactsLoaded" @draft-change="scheduleFactPreview" @entry-applied="revealFactGroup" :external-busy="busy || formalActionPending" v-if="payload && selectedDate" :business-date="selectedDate" :station-name="payload.station_name" @saved="financialFactsSaved" />
+          <header v-if="reviewWorkspace" class="payment-heading">
+            <h2>{{ reportTabs.find(tab => tab.key === activeReport)?.title }}</h2>
+            <span v-if="activeReport === 'payment'" class="payment-badge" :class="{ pending: reviewPending }">{{ paymentConfirmationLabel }}</span>
+            <span class="payment-save-status" role="status">{{ reportStateLabel }}</span>
+            <button type="button" class="payment-link" @click="reportSheet?.openReview(null)">变更记录</button>
+          </header>
+          <div v-if="reviewWorkspace && !printPreview" class="payment-toolbar">
+            <div v-if="activeReport === 'payment'" class="payment-legend" aria-label="单元格标记">
+              <span><i class="payment-edit-key" aria-hidden="true"></i>可编辑</span>
+              <span><i class="sheet-marker-example sheet-marker-manual" aria-hidden="true"></i>手动修改</span>
+              <span><i class="sheet-marker-example sheet-marker-auto" aria-hidden="true"></i>联动计算</span>
+            </div>
+            <div class="payment-tools preview-top-actions" role="group" aria-label="编辑和报表操作">
+              <button type="button" title="Ctrl+Z" aria-label="撤销上一步修改" :disabled="reviewLocked || readOnly || !canUndo" @click="undoLastChange">撤销</button>
+              <button type="button" title="Ctrl+Y / Ctrl+Shift+Z" aria-label="恢复上一步修改" :disabled="reviewLocked || readOnly || !canRedo" @click="redoLastChange">重做</button>
+              <div class="payment-draft-actions" :class="{ visible: hasUnsaved }">
+                <button type="button" class="preview-save-button" :disabled="!canSaveChanges" @click="saveChanges">保存修改</button>
+                <button type="button" :disabled="reviewLocked" @click="generateFormal($event)">生成报表</button>
+              </div>
+              <details class="payment-more">
+                <summary>更多</summary>
+                <div @click="$event.currentTarget.parentElement.open=false">
+                  <button v-if="!hasUnsaved" type="button" :disabled="reviewLocked" @click="generateFormal($event)">生成报表</button>
+                  <button type="button" :disabled="reviewLocked || !hasUnsaved" @click="undoAll">撤销全部修改</button>
+                  <button type="button" :disabled="reviewLocked" @click="downloadPreview">下载预览版</button>
+                </div>
+              </details>
+            </div>
+          </div>
+      <FinancialFactEditor ref="financialEditor" :key="financialEditorKey" managed report-inline :initial-view="payload.financial_view" :active-report="activeReport" @loaded="financialFactsLoaded" @draft-change="scheduleFactPreview" @entry-applied="revealFactGroup" :external-busy="busy || formalActionPending || printPreview" v-if="payload && selectedDate" :business-date="selectedDate" :station-name="payload.station_name" @saved="financialFactsSaved" />
           <nav v-if="false" class="today-work-tabs" role="tablist" aria-label="班结录入项目">
             <button v-for="tab in todayWorkflowTabs" :key="tab.key" type="button" role="tab"
               :class="{ active: activeReport === tab.report && activeSection === tab.section }"
@@ -101,7 +134,7 @@ export const PreviewWorkbench = {
             </button>
           </nav>
 
-          <section v-if="payload?.report_confirmation?.has_report && payload?.report_readiness?.missing_items?.some(item => item.code === 'shift_confirmation_missing')" class="report-review-confirm">
+          <section v-if="!reviewWorkspace && payload?.report_confirmation?.has_report && payload?.report_readiness?.missing_items?.some(item => item.code === 'shift_confirmation_missing')" class="report-review-confirm">
             <p>确认原综合班报与订单差异已逐项核对。</p>
             <button type="button" :disabled="busy || readOnly" @click="confirmReportReview">保存草稿并确认班报核对结果</button>
           </section>
@@ -111,9 +144,10 @@ export const PreviewWorkbench = {
           <div v-if="loading && !refreshing" class="report-preview-loading"><strong>正在生成所见即所得预览…</strong><span>数据不会离开本机</span></div>
           <div v-else-if="error && !activeReportModel" class="preview-error"><strong>暂时无法显示预览</strong><span>{{ error }}</span><button type="button" @click="loadPreview()">重新读取</button></div>
           <div v-else-if="!activeReportModel" class="preview-error"><strong>请选择已有订单的业务日</strong><span>导入订单后即可预览。</span></div>
-          <ReportSheet @locate-input="locateSheetInput" @edit-state="settleFactPreview" @interaction-state="settleFactPreview" @structure-change="refreshSheetStructure" v-else-if="payload?.printable_sheets" ref="reportSheet" :sheets="payload.printable_sheets[activeReport]" :sheet-tabs="activeReport==='sales'" :editor="financialEditor" :apply-legacy="applySheetLegacy" :resolve-legacy-key="sheetLegacyKey" :legacy-row-action="changeSheetTankRow" :legacy-changes="changes" :missing-legacy-keys="tankValidationShown ? tankClosingMissing.map(item=>item.key) : []" :read-only="readOnly" :calculating="factPreviewBusy"  :busy="busy || loading || factPreviewStructurePending || formalActionPending || financialEditor?.actionBusy">
+          <ReportSheet @locate-input="locateSheetInput" @edit-state="settleFactPreview" @interaction-state="settleFactPreview" @structure-change="refreshSheetStructure" v-else-if="payload?.printable_sheets" ref="reportSheet" :key="JSON.stringify([stationName,selectedDate,activeReport])" :payment-review="reviewWorkspace && activeReport === 'payment' && !printPreview" :worksheet-review="reviewWorkspace && activeReport !== 'payment' && !printPreview" :print-preview="reviewWorkspace && printPreview" :sheets="payload.printable_sheets[activeReport]" :sheet-tabs="activeReport==='sales'" :editor="financialEditor" :apply-legacy="applySheetLegacy" :resolve-legacy-key="sheetLegacyKey" :legacy-row-action="changeSheetTankRow" :legacy-changes="changes" :missing-legacy-keys="tankValidationShown ? tankClosingMissing.map(item=>item.key) : []" :read-only="readOnly || (reviewWorkspace && printPreview)" :calculating="factPreviewBusy"  :busy="busy || loading || factPreviewStructurePending || formalActionPending || financialEditor?.actionBusy">
+            <template #worksheet-tools><button type="button" class="worksheet-download" :disabled="reviewLocked" @click="downloadPreview">下载预览版</button></template>
             <template #section-actions="{ section }">
-              <div v-if="activeReport === 'handover' && section.key === 'tanks'" class="preview-tank-tools" role="group" aria-label="油罐接班与交班操作" tabindex="-1">
+              <div v-if="activeReport === 'handover' && section.key === 'tanks' && !printPreview" class="preview-tank-tools" role="group" aria-label="油罐接班与交班操作" tabindex="-1">
                 <div class="tank-action-item">
                   <div><strong>接班时</strong><span>只填本日接班栏，不需要确认本日交班</span></div>
                   <button type="button" class="tank-action-read" :disabled="busy || loading || readOnly || factPreviewBusy || factPreviewStructurePending || formalActionPending || financialEditor?.actionBusy" @click="readPreviousTankClosing"><span aria-hidden="true">↓</span> 读取前日交班</button>
@@ -276,7 +310,7 @@ export const PreviewWorkbench = {
             </section>
           </template>
           <p v-if="cellInputError && payload?.printable_sheets" role="alert">{{cellInputError}}</p>
-          <button v-if="payload?.printable_sheets" type="button" :disabled="!canSaveChanges" @click="saveChanges">保存修改</button>
+          <button v-if="payload?.printable_sheets && !reviewWorkspace" type="button" :disabled="!canSaveChanges" @click="saveChanges">保存修改</button>
           <details v-if="!payload?.printable_sheets && !todayMode && inlineRequirements.length" class="preview-pending-details">
             <summary>待补录与待确认（{{ inlineRequirements.length }} 项）</summary>
             <div v-for="req in inlineRequirements" :key="req.key" class="preview-req-card">
@@ -331,10 +365,19 @@ export const PreviewWorkbench = {
             </div>
           </details>
           <p v-if="!todayMode && successNotice" class="preview-success" role="status">✓ {{ successNotice }}</p>
-          <div v-if="!todayMode && selectedDate" class="preview-secondary-actions"><button type="button" :disabled="busy || formalActionPending" @click="downloadPreview">下载预览版</button><span v-if="missingCount">{{ formalBlockedText }}</span></div>
+          <div v-if="!todayMode && selectedDate && !reviewWorkspace" class="preview-secondary-actions"><button type="button" :disabled="busy || formalActionPending" @click="downloadPreview">下载预览版</button><span v-if="missingCount">{{ formalBlockedText }}</span></div>
         </main>
-
       </div>
+      <footer v-if="reviewWorkspace" class="payment-footer">
+        <span v-if="reviewPending">{{ activeReport === 'handover' ? '请核对油枪读数与价档明细' : '请逐项核对班报与订单差异' }}</span>
+        <span v-else>{{ paymentConfirmationLabel }}</span>
+        <div>
+          <button v-if="printPreview || (activeReport === 'handover' && reportSheet?.handoverTab === 'tanks')" type="button" :disabled="reviewLocked" @click="downloadPreview">下载预览版</button>
+          <button v-if="!printPreview" type="button" :disabled="!canSaveChanges" @click="saveChanges">保存草稿</button>
+          <button v-if="reviewPending && !printPreview" type="button" class="primary" :disabled="reviewLocked || readOnly" @click="confirmReportReview">保存并确认核对</button>
+          <button type="button" :disabled="reviewLocked" @click="generateFormal($event)">{{ formalActionPending ? '正在生成…' : '生成报表' }}</button>
+        </div>
+      </footer>
     </div>
   `,
   setup(props) {
@@ -437,6 +480,21 @@ export const PreviewWorkbench = {
     const financialEditorKey = ref(0);
     const hasUnsaved = computed(() => changes.value.length > 0 || hasFormDraft() || hasNonOilDraft.value || Boolean(financialEditor.value?.dirty) || Boolean(reportSheet.value?.draftDirty));
     const canSaveChanges = computed(() => Boolean(selectedDate.value && hasUnsaved.value && !readOnly.value && !loading.value && !busy.value && !formalActionPending.value && !financialEditor.value?.actionBusy));
+    const reviewWorkspace = computed(() => !todayMode && Boolean(payload.value?.printable_sheets?.[activeReport.value]?.length));
+    const printPreview = ref(false);
+    const reviewLocked = computed(() => loading.value || busy.value || formalActionPending.value || financialEditor.value?.actionBusy);
+    const reviewPending = computed(() => payload.value?.report_readiness?.missing_items?.some(item => item.code === 'shift_confirmation_missing'));
+    const paymentConfirmationLabel = computed(() => {
+      if (reviewPending.value) return '待确认';
+      const confirmation = payload.value?.financial_view?.report_confirmation;
+      if (confirmation?.has_report && (confirmation.status === 'confirmed' || confirmation.saved_confirmed)) return '已确认';
+      return confirmation && !confirmation.has_report ? '未上传班报' : '核对状态待更新';
+    });
+    async function setPrintPreview(print) {
+      if (print === printPreview.value || reviewLocked.value || !(await commitActiveEditor())) return;
+      printPreview.value = print;
+    }
+    watch([activeReport, selectedDate, stationName], () => { printPreview.value = false; });
     const reportStateLabel = computed(() => error.value
       ? ({ load: "数据读取失败", save: "本次修改未保存", pending: "保存结果待确认", reload: "修改已保存，但页面刷新失败", read: "前日交班读取失败", confirm: "交班读数确认失败", "confirm-blocked": "尚不能确认本日交班", "confirm-pending": "交班确认结果待核对" }[errorStage.value] || "操作失败")
       : loading.value ? "正在读取" : hasUnsaved.value ? "有未保存修改" : generationState.value === "generated" ? "已生成最新报表" : generationState.value === "stale" ? "已保存，需重新生成" : "已载入保存数据");
@@ -753,7 +811,7 @@ export const PreviewWorkbench = {
           const input=panel?.querySelector(`[data-pump-index="${index}"]`) || panel?.querySelector('[data-pump-field="gross_liters"]');
           if(input){panel.open=true;await nextTick();input.scrollIntoView({block:'center'});input.focus({preventScroll:true});focused=true;}
         }
-        if(!focused) {const button=reportSheet.value?.$el.querySelector('.sheet-row-controls button');button?.scrollIntoView({block:'center'});button?.focus();}
+        if(!focused) {const button=reportSheet.value?.$el.querySelector('.worksheet-row-actions button, .sheet-row-controls button');button?.scrollIntoView({block:'center'});button?.focus();}
       } else { await reportSheet.value?.focusTarget(() => true); }
     }
     async function confirmReportReview() {
@@ -1691,6 +1749,7 @@ export const PreviewWorkbench = {
         await nextTick(); editHistory.state.restoring=false; editHistory.state.last=captureUndoFrame(); renderBlocks(); scheduleFactPreview();
     }
     function historyKeydown(event) {
+      if (reviewWorkspace.value && printPreview.value) return;
       if (!(event.ctrlKey||event.metaKey) || event.altKey || event.target?.closest?.('input,textarea,select,[contenteditable="true"]')) return;
       const key=event.key.toLowerCase(),redo=key==='y'||(key==='z'&&event.shiftKey),undo=key==='z'&&!event.shiftKey;
       if ((!redo&&!undo) || busy.value || readOnly.value || formalActionPending.value || financialEditor.value?.actionBusy) return;
@@ -3102,6 +3161,7 @@ export const PreviewWorkbench = {
       event.returnValue = "";
     });
     return {
+      reviewWorkspace, printPreview, setPrintPreview, reviewLocked, reviewPending, paymentConfirmationLabel,
       exportSaveDiagnostics: PetrolStationAPI.exportDiagnostics, tankReadNotice, tankConfirmNotice, tankConfirmProblem, tankValidationShown, tankClosingMissing, locateTankClosing, hasPendingSave, recoverPendingSave, jumpToTankActions, confirmTankClosing, readPreviousTankClosing, canUndo, canRedo, redoLastChange, historyKeydown,
       errorStage, retrySavedRefresh, locateSheetInput, reportSheet, changeSheetTankRow, sheetLegacyKey, applySheetLegacy, revealFactGroup, factPreviewBusy, factPreviewStructurePending, factPreviewError, refreshSheetStructure, scheduleFactPreview, settleFactPreview, locateMissing, confirmReportReview, financialEditor, financialEditorKey, undoLastChange, financialFactsSaved, financialFactsLoaded, readOnly, mutationPermissions, reportStateLabel, reportWarnings, reportNotes, classifiedImbalanceNote, classifiedNote, classifiedRevisionReason, saveClassifiedDraft, cancelNonOilEditor, confirmNoNonOil, hasNonOilDraft, hasUnsaved, canSaveChanges, todayMode, activeBlock, activeReport, activeReportModel, activeSection, addClassifiedRow, addPriceDetailRow, adoptPriceReference, blocks, businessDays, busy, formalActionPending, canGenerateFormal, cellInputError, changes,
       classifiedCaliber, classifiedSelectedRow, clearClassifiedCaliber, confirmPaymentReview, display, downloadPreview, error, formalBlockedText, generateFormal, goTo, handoverPerson, jumpToClassified, jumpToSplit, loadPreview, loading, refreshing, missingCount, payload,

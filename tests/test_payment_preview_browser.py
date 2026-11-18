@@ -41,7 +41,7 @@ window.workbench.loadPreview('2026-09-30');
                     '--alias:vue=vue/dist/vue.esm-bundler.js','--loader:.css=empty',
                     '--define:__VUE_OPTIONS_API__=true','--define:__VUE_PROD_DEVTOOLS__=false',
                     '--define:__VUE_PROD_HYDRATION_MISMATCH_DETAILS__=false',f'--outfile={bundle}'],cwd=root,check=True,capture_output=True)
-    html='<html><head><link rel="stylesheet" href="/styles.css"></head><body><div id="report-preview-app"></div><script src="/browser.js"></script></body></html>'
+    html='<html><head><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/payment-review.css"></head><body><div id="report-preview-app"></div><script src="/browser.js"></script></body></html>'
     with TestClient(app) as client, sync_playwright() as pw:
         browser=pw.chromium.launch(executable_path=chromium_executable(pw),headless=True,args=['--no-sandbox'])
         page=browser.new_page(viewport={'width':1440,'height':1000})
@@ -76,14 +76,14 @@ window.workbench.loadPreview('2026-09-30');
         # Record every animation frame: an equal final scroll offset alone can
         # hide a down/up jump during focus or a status-bar transition.
         for address in ('H5','A9'):
-            target=page.locator(f'td[data-address="{address}"]')
+            target=page.locator(f'[data-address="{address}"]')
             target.evaluate("el=>el.scrollIntoView({block:'center',inline:'center'})")
             ready()
             page.wait_for_timeout(100)
             box=target.bounding_box()
             page.evaluate("""address=>{
-                const cell=document.querySelector(`td[data-address="${address}"]`);
-                const scroller=cell.closest('.report-paper-scroll');
+                const cell=document.querySelector(`[data-address="${address}"]`);
+                const scroller=cell.closest('.report-paper').querySelector('.report-paper-scroll');
                 window.scrollFrames=[];window.trackingScroll=true;
                 const sample=()=>{if(!window.trackingScroll)return;
                     const r=cell.getBoundingClientRect();
@@ -106,18 +106,17 @@ window.workbench.loadPreview('2026-09-30');
             for frame in frames:
                 assert all(abs(a-b)<=1 for a,b in zip(frame,frames[0])),(address,frames)
             assert not page.evaluate('window.workbench.hasUnsaved')
-        note=page.locator('td[data-address="A9"]')
-        expect(note).to_contain_text('备注（选填）')
+        note=page.get_by_role('button',name='编辑整表备注')
+        expect(note).to_contain_text('请输入备注内容')
         assert note.evaluate('(el)=>getComputedStyle(el).backgroundColor')=='rgb(255, 255, 255)'
         assert note.bounding_box()['height']<140
         note.click()
-        editor=page.locator('textarea.sheet-note-input')
+        editor=page.get_by_role('textbox',name='整表备注')
         editor.fill('第一行备注');editor.press('Enter');editor.type('第二行说明')
         expect(editor).to_have_value('第一行备注\n第二行说明')
         editor.press('Control+Enter');ready()
         expect(note).to_have_text('第一行备注\n第二行说明')
-        assert note.evaluate('(el)=>getComputedStyle(el).verticalAlign')=='top'
-        page.locator('.preview-top-actions').get_by_role('button',name='保存修改',exact=True).click()
+        page.get_by_role('button',name='保存草稿',exact=True).click()
         page.wait_for_function('!window.workbench.hasUnsaved && !window.workbench.busy')
         page.reload();page.wait_for_function('window.workbench?.financialEditor?.baseline')
         page.get_by_role('tab',name='班结收款明细').click();ready()
@@ -138,14 +137,17 @@ window.workbench.loadPreview('2026-09-30');
         page.locator(f'td[data-address="{address}"]').click()
         page.locator('.sheet-cell-input').fill('891.70');page.locator('.sheet-cell-input').press('Enter');ready()
         expect(page.locator('td[data-address="C6"]')).to_have_text('891.70')
-        expect(page.locator('td[data-address="C8"]')).to_have_text('1111.70')
-        page.locator('.preview-top-actions').get_by_role('button',name='保存修改',exact=True).click()
+        expect(page.locator('td[data-address="C8"]')).to_have_text('1,111.70')
+        page.get_by_role('button',name='保存草稿',exact=True).click()
         page.wait_for_function('!window.workbench.hasUnsaved && !window.workbench.busy')
         page.reload();page.wait_for_function('window.workbench?.financialEditor?.baseline')
         page.get_by_role('tab',name='班结收款明细').click();ready()
         expect(page.locator('td[data-address="C6"]')).to_have_text('891.70')
         assert service.view(station,'2026-09-30')['data']['payment_non_oil_receivable']=='999'
 
+        page.get_by_role('button',name='打印预览',exact=True).click()
+        expect(page.locator('td[data-address="A9"]')).to_have_text('第一行备注\n第二行说明')
+        expect(page.locator('td.sheet-editable')).to_have_count(0)
         with page.expect_download() as download:
             page.get_by_role('button',name='下载预览版',exact=True).click()
         exported=tmp_path/'payment.xlsx';download.value.save_as(exported)

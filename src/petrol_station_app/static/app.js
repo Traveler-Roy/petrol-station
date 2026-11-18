@@ -81,12 +81,12 @@
           }
         }
         function stationHeaders(extra, stationNameOverride) {
-          var headers = new root.Headers(extra || {});
+          var headers2 = new root.Headers(extra || {});
           var station = stationNameOverride === void 0 ? currentStationName2() : stationNameOverride;
-          if (station && !headers.has("X-Station")) {
-            headers.set("X-Station", encodeURIComponent(station));
+          if (station && !headers2.has("X-Station")) {
+            headers2.set("X-Station", encodeURIComponent(station));
           }
-          return headers;
+          return headers2;
         }
         function buildLink(callerSignal, timeoutMs) {
           var hasAbortController = typeof root.AbortController === "function";
@@ -155,14 +155,14 @@
             url
           });
         }
-        function fetchInit(opts, headers, signal) {
+        function fetchInit(opts, headers2, signal) {
           var init = Object.assign({}, opts);
           delete init.timeout;
           delete init.fallback;
           delete init.filename;
           delete init.stationName;
           delete init.shouldDownload;
-          init.headers = headers;
+          init.headers = headers2;
           init.signal = signal;
           return init;
         }
@@ -185,15 +185,15 @@
           var _a;
           const opts = options || {}, method = String(opts.method || "GET").toUpperCase();
           if (!receiptSave(url, method)) return requestOnce(url, opts);
-          const headers = stationHeaders(opts.headers, opts.stationName);
-          const identity = JSON.stringify([headers.get("X-Station"), method, url, opts.body]);
+          const headers2 = stationHeaders(opts.headers, opts.stationName);
+          const identity = JSON.stringify([headers2.get("X-Station"), method, url, opts.body]);
           let key = uncertainSaves.get(identity);
           if (!key) {
             key = newSaveRequestId();
             uncertainSaves.set(identity, key);
           }
-          headers.set("X-Save-Request", key);
-          const send = () => requestOnce(url, __spreadProps(__spreadValues({}, opts), { headers }));
+          headers2.set("X-Save-Request", key);
+          const send = () => requestOnce(url, __spreadProps(__spreadValues({}, opts), { headers: headers2 }));
           try {
             let result2;
             try {
@@ -244,11 +244,11 @@
           var opts = options || {};
           var timeoutMs = opts.timeout === void 0 ? /\/api\/(?:.*\/(?:import|validate|commit|preview|generate)|settings\/rebuild-order-business-days|system\/create-full-backup|reports\/(?:file|download))/.test(url) ? 3e5 : 3e4 : Number(opts.timeout) || 0;
           var link2 = buildLink(opts.signal, timeoutMs);
-          var headers = stationHeaders(opts.headers, opts.stationName);
-          var traceId = headers.get("X-Diagnostic-ID") || headers.get("X-Save-Request") || newSaveRequestId();
-          headers.set("X-Diagnostic-ID", traceId);
+          var headers2 = stationHeaders(opts.headers, opts.stationName);
+          var traceId = headers2.get("X-Diagnostic-ID") || headers2.get("X-Save-Request") || newSaveRequestId();
+          headers2.set("X-Diagnostic-ID", traceId);
           try {
-            var response = await root.fetch(url, fetchInit(opts, headers, link2.signal));
+            var response = await root.fetch(url, fetchInit(opts, headers2, link2.signal));
             if (!response.ok) {
               var fallback = typeof opts.fallback === "string" && opts.fallback ? opts.fallback : `${response.status} ${response.statusText}`.trim();
               throw await errorFromResponse(url, response, fallback);
@@ -278,9 +278,9 @@
             link2.cancel();
           }
         }
-        function filenameFromDisposition(headers) {
-          if (!headers || typeof headers.get !== "function") return "";
-          var disposition = headers.get("content-disposition") || "";
+        function filenameFromDisposition(headers2) {
+          if (!headers2 || typeof headers2.get !== "function") return "";
+          var disposition = headers2.get("content-disposition") || "";
           if (!disposition) return "";
           var star2 = disposition.match(/filename\*\s*=\s*(?:UTF-8|utf-8)''([^;]+)/);
           if (star2) {
@@ -20964,39 +20964,49 @@ ${codeFrame}` : message);
       models2 = reactive({});
       AnalyticsDonut = {
         props: ["targetId"],
-        computed: { current() {
-          return models2[this.targetId] || { empty: true };
-        } },
-        methods: {},
+        computed: {
+          current() {
+            return models2[this.targetId] || {};
+          },
+          oil() {
+            return this.targetId === "analytics-oil-breakdown";
+          }
+        },
         template: `
-    <div v-if="current.empty" class="empty-state"><strong>{{ current.title || '\u6682\u65E0\u6570\u636E' }}</strong><span>{{ current.emptyNote }}</span></div>
-    <template v-else>
-      <div class="analytics-donut-figure">
-        <svg viewBox="0 0 200 200" role="img" :aria-label="current.ariaLabel">
-          <circle v-for="slice in current.slices" :key="slice.key" cx="100" cy="100" r="78" fill="none" :stroke="slice.color" stroke-width="34" :stroke-dasharray="slice.dasharray" :stroke-dashoffset="slice.dashoffset" transform="rotate(-90 100 100)"></circle>
-        </svg>
-        <div class="analytics-donut-center"><strong>{{ current.total }}</strong><span>{{ current.unit }}</span></div>
-      </div>
-      <div class="analytics-donut-legend">
-        <div v-for="item in current.items" :key="item.key" class="analytics-donut-legend-row"><i class="analytics-donut-dot" :style="{ backgroundColor: item.color }"></i><strong>{{ item.name }}</strong><span>{{ item.detail }}</span><b>{{ item.percent }}</b></div>
-      </div>
-      <p v-if="current.note" class="analytics-quality-note">{{ current.note }}</p>
-    </template>
-  `
+    <div v-if="current.items?.length" class="day-table-wrap">
+      <table class="day-breakdown-table" :class="{ 'day-payment-table': !oil }" :aria-label="oil ? '\u6CB9\u54C1\u9500\u91CF\u6784\u6210' : '\u652F\u4ED8\u65B9\u5F0F\u6784\u6210'">
+        <thead :class="{ 'day-sr-head': !oil }"><tr>
+          <th scope="col">{{ oil ? '\u6CB9\u54C1' : '\u6E20\u9053' }}</th><th scope="col">{{ oil ? '\u9500\u91CF\uFF08\u5347\uFF09' : '\u91D1\u989D\uFF08\u5143\uFF09' }}</th>
+          <th v-if="oil" scope="col">\u8BA2\u5355\uFF08\u7B14\uFF09</th><th scope="col">{{ oil ? '\u9500\u91CF\u5360\u6BD4' : '\u91D1\u989D\u5360\u6BD4' }}</th>
+        </tr></thead>
+        <tbody><tr v-for="item in current.items" :key="item.key" :title="item.detail">
+          <th scope="row"><i class="day-dot" :style="{ backgroundColor: item.color }"></i>{{ item.name }}</th>
+          <td>{{ item.amount }}</td><td v-if="oil">{{ item.orders }}</td>
+          <td><div class="day-share"><span aria-hidden="true"><i v-if="item.percent !== '\u2014'" :style="{width:item.percent, backgroundColor:item.color}"></i></span><b>{{ item.percent }}</b></div></td>
+        </tr></tbody>
+      </table>
+    </div>
+    <p v-if="!current.items?.length || current.empty" class="day-feedback">{{ current.title }} {{ current.emptyNote || (!current.title ? '\u6B63\u5728\u8BFB\u53D6\u2026' : '') }}</p>
+    <p v-if="current.note" class="day-partial">{{ current.note }}</p>`
       };
-      PetrolAnalyticsDonut = { render(targetId, model) {
-        models2[targetId] = model;
-        return true;
-      }, clear(targetId) {
-        delete models2[targetId];
-        return true;
-      }, dispose(targetId) {
-        delete models2[targetId];
-        return true;
-      }, setState(targetId, title, note) {
-        models2[targetId] = { empty: true, title, emptyNote: note };
-        return true;
-      } };
+      PetrolAnalyticsDonut = {
+        render(targetId, model) {
+          models2[targetId] = model;
+          return true;
+        },
+        clear(targetId) {
+          delete models2[targetId];
+          return true;
+        },
+        dispose(targetId) {
+          delete models2[targetId];
+          return true;
+        },
+        setState(targetId, title, note) {
+          models2[targetId] = { empty: true, title, emptyNote: note };
+          return true;
+        }
+      };
     }
   });
 
@@ -21257,131 +21267,100 @@ ${codeFrame}` : message);
     }
     return `${formatter2.format(number3)}${unit ? ` ${unit}` : ""}`;
   }
-  var panelState8, palette, formatter2, AnalyticsTodaySummary, PetrolAnalyticsToday;
+  var panelState8, currency, formatter2, AnalyticsTodaySummary, PetrolAnalyticsToday;
   var init_analytics_today_summary = __esm({
     "frontend/analytics-today-summary.js"() {
       init_vue_esm_bundler();
       panelState8 = reactive({ mode: "loading", payload: null, message: "" });
-      palette = ["#1677e8", "#1f9d73", "#d99a25"];
+      currency = new Intl.NumberFormat("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
       formatter2 = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 2 });
       AnalyticsTodaySummary = {
+        emits: ["retry"],
         data: () => panelState8,
         computed: {
-          quality() {
-            return this.payload && this.payload.data_quality || {};
-          },
           summary() {
-            return this.payload && this.payload.current_day_summary || {};
-          },
-          hasBusinessDay() {
             var _a;
-            if ((_a = this.payload) == null ? void 0 : _a.selected_business_date) return this.payload.current_day_has_orders || Object.values(this.summary.metrics || {}).some((metric) => metric.value != null);
-            return Number(this.quality.confirmed_day_count || 0) > 0;
+            return ((_a = this.payload) == null ? void 0 : _a.current_day_summary) || {};
           },
           currentDate() {
-            return this.payload && this.payload.current_business_date || this.quality.cutoff || "\u2014";
+            var _a, _b, _c, _d;
+            return ((_a = this.payload) == null ? void 0 : _a.selected_business_date) || ((_b = this.payload) == null ? void 0 : _b.current_business_date) || ((_d = (_c = this.payload) == null ? void 0 : _c.data_quality) == null ? void 0 : _d.cutoff) || "\u2014";
+          },
+          hasBusinessDay() {
+            var _a, _b, _c;
+            if (!((_a = this.payload) == null ? void 0 : _a.selected_business_date)) return ((_c = (_b = this.payload) == null ? void 0 : _b.data_quality) == null ? void 0 : _c.confirmed_day_count) > 0;
+            return this.payload.current_day_has_orders || Object.values(this.summary.metrics || {}).some((metric) => metric.value != null);
           },
           kpis() {
             return [
-              ["\u9500\u552E\u7ED3\u7B97", factText2(this.summary.paid_amount, "\u5143", true)],
-              ["\u6CB9\u54C1\u9500\u91CF", factText2(this.summary.volume_liters, "\u5347", false)],
-              ["\u6CB9\u54C1\u8BA2\u5355", factText2(this.summary.fuel_order_count, "\u7B14", false)],
-              ["\u5145\u503C\u672C\u91D1", factText2(this.summary.recharge_amount, "\u5143", true)],
-              ["\u8D44\u91D1\u51C0\u6D41\u5165", factText2(this.summary.net_cash_inflow, "\u5143", true)]
+              ["\u9500\u552E\u7ED3\u7B97", factText2(this.summary.paid_amount, "\u5143", true), factText2(this.summary.paid_amount, "\u5143")],
+              ["\u6CB9\u54C1\u9500\u91CF", factText2(this.summary.volume_liters, "\u5347")],
+              ["\u6CB9\u54C1\u8BA2\u5355", factText2(this.summary.fuel_order_count, "\u7B14")],
+              ["\u5145\u503C\u672C\u91D1", factText2(this.summary.recharge_amount, "\u5143", true), factText2(this.summary.recharge_amount, "\u5143")]
             ];
           },
-          efficiencyMetrics() {
-            if (!this.hasBusinessDay || !(this.payload && this.payload.current_business_date)) return [];
-            return [
-              ["\u5E73\u5747\u5BA2\u5355", factText2(this.summary.average_ticket, "\u5143", false)],
-              ["\u5E73\u5747\u6BCF\u5355\u5347\u6570", factText2(this.summary.average_volume_per_order, "\u5347", false)],
-              ["\u65E5\u5747\u9500\u552E\u7ED3\u7B97", factText2(this.summary.paid_amount, "\u5143", true)],
-              ["\u65E5\u5747\u9500\u91CF", factText2(this.summary.volume_liters, "\u5347", false)]
-            ];
-          },
-          revenueRows() {
-            if (!this.revenueComplete) return [];
-            const rows2 = [
-              ["\u6CB9\u54C1\u9500\u552E\u7ED3\u7B97", Number(this.summary.fuel_paid_amount || 0)],
-              ["\u975E\u6CB9\u54C1\u9500\u552E\u7ED3\u7B97", Number(this.summary.store_amount || 0)],
-              ["\u5145\u503C\u672C\u91D1", Number(this.summary.recharge_amount || 0)]
-            ].filter((row) => row[1] > 0);
-            const total = rows2.reduce((sum3, row) => sum3 + row[1], 0);
-            return rows2.map((row, index) => ({
-              label: row[0],
-              value: row[1],
-              share: total ? row[1] / total * 100 : 0,
-              color: palette[index % palette.length]
+          mix() {
+            const rows2 = [["\u9500\u552E\u7ED3\u7B97", this.summary.paid_amount], ["\u5145\u503C\u672C\u91D1", this.summary.recharge_amount]].map(([label, raw]) => ({
+              label,
+              value: raw == null || String(raw).trim() === "" || !Number.isFinite(Number(raw)) ? null : Number(raw)
             }));
-          },
-          revenueTotal() {
-            return this.revenueRows.reduce((total, row) => total + row.value, 0);
-          },
-          revenueComplete() {
-            return ["fuel_paid_amount", "store_amount", "recharge_amount"].every((key) => this.summary[key] !== null && this.summary[key] !== void 0);
+            const filled = rows2.filter((row) => row.value !== null);
+            const total = filled.length ? filled.reduce((sum3, row) => sum3 + row.value, 0) : null;
+            const complete = filled.length === rows2.length;
+            const showShares = complete && total > 0 && filled.every((row) => row.value >= 0);
+            return { rows: rows2.map((row) => __spreadProps(__spreadValues({}, row), { share: showShares ? row.value / total * 100 : null })), total, complete, showShares };
           }
         },
         methods: {
-          applyPayload(payload) {
-            this.payload = payload || {};
-            this.message = "";
-            this.mode = "ready";
-          },
-          setLoading() {
-            this.mode = "loading";
-            this.message = "";
-          },
-          setError(message) {
-            this.mode = "error";
-            this.message = message || "\u8BF7\u7A0D\u540E\u91CD\u8BD5";
-          },
-          factText: factText2
+          factText: factText2,
+          amount(value) {
+            return value === null ? "\u2014" : currency.format(value) + " \u5143";
+          }
         },
         template: `
-    <section class="analytics-core-panel" aria-labelledby="analytics-current-day-title">
-      <div class="analytics-section-heading">
-        <div><span class="analytics-eyebrow">{{ payload?.selected_business_date ? '\u6240\u9009\u4E1A\u52A1\u65E5' : '\u6700\u65B0\u6709\u8BA2\u5355\u4E1A\u52A1\u65E5' }}</span><h2 id="analytics-current-day-title"><span>{{ mode === 'ready' ? currentDate : '\u2014' }}</span> \u7ECF\u8425\u7ED3\u679C</h2></div>
-        <span>{{ mode === 'loading' ? '\u6B63\u5728\u52A0\u8F7D\u2026' : (mode === 'error' ? '\u52A0\u8F7D\u5931\u8D25' : (hasBusinessDay ? (summary.completeness?.complete ? '\u5DF2\u6838\u5BF9\u8D44\u6599' : '\u5DF2\u6709\u8D44\u6599 \xB7 \u5F85\u6838\u5BF9') : '\u6682\u65E0\u8BA2\u5355\u4E1A\u52A1\u65E5')) }}</span>
-      </div>
-      <div v-if="mode === 'ready' && hasBusinessDay" class="analytics-kpi-strip analytics-today-kpi-strip">
-        <div v-for="metric in kpis" :key="metric[0]" class="analytics-kpi"><span>{{ metric[0] }}</span><strong>{{ metric[1] }}</strong></div>
-      </div>
-      <div v-else class="analytics-kpi-strip analytics-today-kpi-strip analytics-kpi-strip-placeholder" aria-hidden="true">
-        <div v-for="index in 4" :key="index" class="analytics-kpi"><span>\u2014</span><strong>\u2014</strong></div>
-      </div>
-      <p v-if="mode === 'ready' && summary.completeness?.complete === false" class="analytics-quality-missing">\u8D44\u6599\u5C1A\u672A\u5B8C\u6574\uFF1A\u4EE5\u4E0B\u4E3A\u5DF2\u6709\u6570\u636E\u5C0F\u8BA1\uFF0F\u53C2\u8003\u503C\uFF0C\u7A7A\u767D\u672A\u8BA1\u5165\uFF1B\u53EF\u7EE7\u7EED\u67E5\u770B\u5E76\u968F\u65F6\u8865\u5F55\u3002</p>
-      <div v-if="mode === 'ready' && efficiencyMetrics.length" class="analytics-efficiency-grid">
-        <div v-for="metric in efficiencyMetrics" :key="metric[0]" class="analytics-efficiency-item"><span>{{ metric[0] }}</span><strong>{{ metric[1] }}</strong></div>
-      </div>
-      <div v-else class="analytics-efficiency-grid empty-state"><strong>{{ mode === 'loading' ? '\u6B63\u5728\u52A0\u8F7D' : (mode === 'error' ? '\u52A0\u8F7D\u5931\u8D25' : '\u6682\u65E0\u6548\u7387\u6307\u6807') }}</strong><span>{{ mode === 'error' ? message : (mode === 'loading' ? '' : '\u5F53\u524D\u8303\u56F4\u6CA1\u6709\u6709\u8BA2\u5355\u4E1A\u52A1\u65E5') }}</span></div>
-    </section>
-    <section class="analytics-revenue-card" aria-labelledby="analytics-revenue-title">
-      <div class="analytics-section-heading"><div><span class="analytics-eyebrow">\u5F53\u65E5\u7ED3\u7B97\u53CA\u5145\u503C\u672C\u91D1</span><h2 id="analytics-revenue-title">\u7ED3\u7B97\u6784\u6210\uFF08\u542B\u4F1A\u5458\u6D88\u8D39\uFF09</h2></div><strong>{{ mode === 'ready' && revenueComplete ? factText(revenueTotal, '\u5143', false) : '\u2014' }}</strong></div>
-      <div v-if="mode === 'ready' && revenueRows.length" class="analytics-revenue-mix">
-        <div class="analytics-revenue-track" role="img" :aria-label="'\u5F53\u65E5\u6536\u5165\u6784\u6210\uFF0C\u603B\u8BA1 ' + factText(revenueTotal, '\u5143', false)">
-          <span v-for="row in revenueRows" :key="row.label" class="analytics-revenue-segment" :style="{ width: row.share + '%', backgroundColor: row.color }" :title="row.label + ' ' + factText(row.value, '\u5143', false)"></span>
+    <section class="day-card day-overview" aria-labelledby="analytics-current-day-title">
+      <header class="day-card-heading">
+        <h2 id="analytics-current-day-title">\u4E1A\u52A1\u65E5\u7ECF\u8425\u6982\u51B5 <time v-if="mode === 'ready'" :aria-label="'\u6240\u9009\u4E1A\u52A1\u65E5 ' + currentDate">{{ currentDate }}</time></h2>
+        <div v-if="mode === 'ready' && hasBusinessDay" class="day-status">
+          <span>\u8986\u76D6 1 \u4E2A\u4E1A\u52A1\u65E5</span>
+          <strong :class="{ verified: summary.completeness?.complete }" title="\u5DF2\u6709\u8D44\u6599\u7684\u6838\u5BF9\u72B6\u6001">{{ summary.completeness?.complete ? '\u8D44\u6599\u5DF2\u6838\u5BF9' : '\u8D44\u6599\u5F85\u6838\u5BF9' }}</strong>
         </div>
-        <div class="analytics-revenue-legend">
-          <div v-for="row in revenueRows" :key="row.label" class="analytics-revenue-legend-item"><i class="analytics-donut-dot" :style="{ backgroundColor: row.color }"></i><span>{{ row.label }}</span><strong>{{ factText(row.value, '\u5143', false) }}</strong><b>{{ row.share.toFixed(1) }}%</b></div>
-        </div>
-      </div>
-      <div v-else class="analytics-revenue-mix empty-state"><strong>{{ mode === 'loading' ? '\u6B63\u5728\u52A0\u8F7D' : (mode === 'error' ? '\u52A0\u8F7D\u5931\u8D25' : '\u6682\u65E0\u6536\u5165\u6784\u6210') }}</strong><span>{{ mode === 'error' ? message : (mode === 'loading' ? '' : '\u5F53\u524D\u4E1A\u52A1\u65E5\u6CA1\u6709\u53EF\u5C55\u793A\u7684\u91D1\u989D') }}</span></div>
+      </header>
+      <template v-if="mode === 'ready' && hasBusinessDay">
+        <dl class="day-kpis"><div v-for="metric in kpis" :key="metric[0]">
+          <dt>{{ metric[0] }}</dt><dd :title="metric[2]">{{ metric[1] }}</dd><small v-if="metric[0] === '\u9500\u552E\u7ED3\u7B97'">\u542B\u4F1A\u5458\u6D88\u8D39</small>
+        </div></dl>
+        <dl class="day-secondary">
+          <div><dt>\u5E73\u5747\u5BA2\u5355</dt><dd>{{ factText(summary.average_ticket, '\u5143') }}</dd></div>
+          <div><dt>\u5E73\u5747\u6BCF\u5355</dt><dd>{{ factText(summary.average_volume_per_order, '\u5347') }}</dd></div>
+          <div><dt>\u8D44\u91D1\u51C0\u6D41\u5165</dt><dd>{{ factText(summary.net_cash_inflow, '\u5143', true) }}</dd><small v-if="summary.net_cash_inflow == null">\u8D44\u6599\u4E0D\u5168</small></div>
+        </dl>
+      </template>
+      <p v-else class="day-feedback" role="status">{{ mode === 'loading' ? '\u6B63\u5728\u8BFB\u53D6\u5F53\u65E5\u6570\u636E\u2026' : mode === 'error' ? message : '\u6682\u65E0\u8BA2\u5355\u4E1A\u52A1\u65E5\u6216\u5DF2\u586B\u7ECF\u8425\u8D44\u6599' }}
+        <button v-if="mode === 'error'" type="button" @click="$emit('retry')">\u91CD\u8BD5</button>
+      </p>
     </section>
-  `
+    <section v-if="mode === 'ready' && hasBusinessDay" class="day-card day-mix" aria-labelledby="analytics-revenue-title">
+      <header class="day-card-heading"><h2 id="analytics-revenue-title">\u9500\u552E\u7ED3\u7B97\u4E0E\u5145\u503C\u672C\u91D1</h2>
+        <div class="day-mix-total">{{ mix.complete ? '\u4E24\u9879\u5408\u8BA1' : '\u5DF2\u586B\u5C0F\u8BA1' }} <strong>{{ amount(mix.total) }}</strong></div>
+      </header>
+      <div v-if="mix.showShares" class="day-mix-track" aria-hidden="true">
+        <span v-for="row in mix.rows" :key="row.label" :style="{width: row.share + '%'}">{{ row.share >= 7 ? row.share.toFixed(1) + '%' : '' }}</span>
+      </div>
+      <div class="day-mix-legend"><div v-for="row in mix.rows" :key="row.label">
+        <i aria-hidden="true"></i><span>{{ row.label }}</span><b>{{ amount(row.value) }}<template v-if="row.share !== null"> \xB7 {{ row.share.toFixed(1) }}%</template></b>
+      </div></div>
+    </section>`
       };
       PetrolAnalyticsToday = {
-        render: function(payload) {
-          panelState8.payload = payload || {};
-          panelState8.message = "";
-          panelState8.mode = "ready";
+        render(payload) {
+          Object.assign(panelState8, { mode: "ready", payload, message: "" });
         },
-        setLoading: function() {
-          panelState8.mode = "loading";
-          panelState8.message = "";
+        setLoading() {
+          Object.assign(panelState8, { mode: "loading", payload: null, message: "" });
         },
-        setError: function(message) {
-          panelState8.mode = "error";
-          panelState8.message = message || "\u8BF7\u7A0D\u540E\u91CD\u8BD5";
+        setError(message) {
+          Object.assign(panelState8, { mode: "error", payload: null, message: message || "\u52A0\u8F7D\u5931\u8D25\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5\u3002" });
         },
         factText: factText2
       };
@@ -21676,9 +21655,6 @@ ${codeFrame}` : message);
         analyticsSelectedTrendDate: "",
         analyticsSelectedMonth: "",
         trendExpanded: false,
-        oilTotal: "\u2014",
-        paymentTotal: "\u2014",
-        structureDate: "\u2014",
         scopeText: "\u5206\u6790\u8303\u56F4\uFF1A\u6B63\u5728\u8BFB\u53D6",
         scopeStatus: "\u6B63\u5728\u52A0\u8F7D",
         scopeWarning: false,
@@ -23725,54 +23701,37 @@ ${codeFrame}` : message);
   function renderAnalyticsDonut(target, rows2, valueKey, unit, secondaryKey, secondaryUnit) {
     if (!target) return;
     const rowsAvailable = Array.isArray(rows2) ? rows2 : [];
-    const source = rowsAvailable.filter((row) => row[valueKey] !== null && row[valueKey] !== void 0 && String(row[valueKey]).trim() !== "" && Number.isFinite(Number(row[valueKey])) && Number(row[valueKey]) >= 0);
+    const source = rowsAvailable.filter((row) => row[valueKey] !== null && row[valueKey] !== void 0 && String(row[valueKey]).trim() !== "" && Number.isFinite(Number(row[valueKey])));
     const partial = source.length !== rowsAvailable.length || source.some((row) => row.partial);
     const total = source.reduce((sum3, row) => sum3 + Number(row[valueKey]), 0);
-    const radius = 78;
-    const circumference = 2 * Math.PI * radius;
-    let offset = 0;
-    const slices = source.map((row, index) => {
-      const value = Number(row[valueKey] || 0);
-      const length = total ? value / total * circumference : 0;
-      const slice = {
-        key: row.channel_id || `${index}-${row.name || "\u672A\u6807\u8BB0"}`,
-        color: palette2[index % palette2.length],
-        dasharray: `${Math.max(0, length - 1)} ${circumference}`,
-        dashoffset: String(-offset)
-      };
-      offset += length;
-      return slice;
-    });
+    const colors = unit === "\u5347" ? ["#009f70", "#16ab83", "#0878ed"] : ["#009f70", "#0878ed", "#f08118", "#dc4846", "#079c9c", "#d69b00", "#825ad7"];
+    const signed = source.some((row) => Number(row[valueKey]) < 0);
+    const measure = unit === "\u5347" ? "\u9500\u91CF" : "\u91D1\u989D";
     const model = {
-      empty: !source.length || total <= 0,
-      emptyNote: source.length ? "\u5DF2\u6709\u91D1\u989D\u5747\u4E3A\u96F6\uFF0C\u6682\u65E0\u5360\u6BD4\u53EF\u663E\u793A" : "\u5F53\u524D\u4E1A\u52A1\u65E5\u5C1A\u65E0\u53EF\u5C55\u793A\u7684\u91D1\u989D",
-      note: partial ? "\u6309\u5DF2\u6709\u91D1\u989D\u8BA1\u7B97\u5360\u6BD4\uFF0C\u672A\u586B\u91D1\u989D\u672A\u8BA1\u5165\uFF1B\u8865\u5F55\u4FDD\u5B58\u540E\u81EA\u52A8\u66F4\u65B0\u3002" : "",
-      unit,
+      empty: !source.length || !signed && total === 0,
+      emptyNote: source.length ? `\u5DF2\u586B${measure}\u5747\u4E3A\u96F6\uFF0C\u6682\u65E0\u5360\u6BD4\u53EF\u663E\u793A` : `\u5F53\u524D\u4E1A\u52A1\u65E5\u5C1A\u65E0\u53EF\u5C55\u793A\u7684${measure}`,
+      note: [partial ? `\u672A\u586B${measure}\u672A\u8BA1\u5165\u3002` : "", signed ? "\u542B\u8D1F\u503C\uFF0C\u6682\u4E0D\u663E\u793A\u5360\u6BD4\u3002" : ""].join(""),
       total: money3.format(total),
-      ariaLabel: `\u603B\u8BA1 ${money3.format(total)} ${unit} \u7684\u6784\u6210\u73AF\u5F62\u56FE`,
-      slices,
-      items: source.map((row, index) => {
-        const value = Number(row[valueKey] || 0);
-        const secondaryText = secondaryKey ? ` \xB7 ${secondaryKey === "receivable_amount" ? "\u4F18\u60E0\u524D\u5E94\u6536 " : ""}${analyticsFactText(row[secondaryKey], secondaryUnit, false)}` : "";
+      items: source.sort((left, right) => Number(right[valueKey]) - Number(left[valueKey])).map((row, index) => {
+        var _a;
+        const value = Number(row[valueKey]);
+        const secondaryText = secondaryKey ? ` \xB7 \u4F18\u60E0\u524D\u5E94\u6536 ${analyticsFactText(row[secondaryKey], secondaryUnit, false)}` : "";
         return {
           key: row.channel_id || `${index}-${row.name || "\u672A\u6807\u8BB0"}`,
-          color: palette2[index % palette2.length],
+          color: colors[index % colors.length],
           name: row.name || "\u672A\u6807\u8BB0",
-          detail: `${money3.format(value)} ${unit}${secondaryText}${row.orders === void 0 || row.orders === null ? "" : ` \xB7 ${Number(row.orders)} \u5355`}`,
-          percent: `${(value / total * 100).toFixed(1)}%`
+          amount: value.toLocaleString("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 }),
+          orders: (_a = row.orders) != null ? _a : "\u2014",
+          detail: `${money3.format(value)} ${unit}${secondaryText}${row.orders == null ? "" : ` \xB7 ${row.orders} \u5355`}`,
+          percent: !signed && total > 0 ? `${(value / total * 100).toFixed(1)}%` : "\u2014"
         };
       })
     };
     PetrolAnalyticsDonut.render(target.id, model);
   }
   function renderAnalyticsToday(payload) {
-    var _a, _b;
     if (PetrolAnalyticsToday) PetrolAnalyticsToday.render(payload);
     const breakdowns = payload.fact_breakdowns || {};
-    const oilTotal = (breakdowns.oil || []).reduce((sum3, row) => sum3 + Number(row.volume_liters || 0), 0);
-    const paymentTotal = (breakdowns.payment || []).reduce((sum3, row) => sum3 + Number(row.paid_amount || 0), 0);
-    analysisState.oilTotal = ((_a = breakdowns.oil) == null ? void 0 : _a.length) && breakdowns.oil.every((row) => row.volume_liters !== null && row.volume_liters !== void 0) ? `${money3.format(oilTotal)} \u5347` : "\u2014";
-    analysisState.paymentTotal = ((_b = breakdowns.payment) == null ? void 0 : _b.length) && breakdowns.payment.some((row) => row.paid_amount !== null && row.paid_amount !== void 0) ? `${money3.format(paymentTotal)} \u5143` : "\u2014";
     renderAnalyticsDonut(el("analytics-oil-breakdown"), breakdowns.oil, "volume_liters", "\u5347", "receivable_amount", "\u5143");
     renderAnalyticsDonut(el("analytics-payment-chart"), breakdowns.payment, "paid_amount", "\u5143");
   }
@@ -23886,14 +23845,12 @@ ${codeFrame}` : message);
   }
   function renderAnalyticsLoading() {
     analysisState.analyticsOverviewPayload = null;
-    analysisState.structureDate = "\u2014";
     if (PetrolAnalyticsToday) PetrolAnalyticsToday.setLoading();
     if (PetrolAnalyticsRolling) PetrolAnalyticsRolling.setLoading();
     if (PetrolAnalyticsTrendDetails) PetrolAnalyticsTrendDetails.setLoading();
     if (PetrolAnalyticsQualityPanel) PetrolAnalyticsQualityPanel.setLoading();
     analysisState.scopeText = "\u5206\u6790\u8303\u56F4\uFF1A\u6B63\u5728\u8BFB\u53D6";
     analysisState.scopeStatus = "\u6B63\u5728\u52A0\u8F7D";
-    analysisState.oilTotal = analysisState.paymentTotal = "\u2014";
     analyticsSetState(el("analytics-trend-chart"), "analytics-trend-chart", "empty-state", "\u6B63\u5728\u52A0\u8F7D", "");
     analyticsSetState(el("analytics-monthly-chart"), "analytics-monthly-chart", "empty-state", "\u6B63\u5728\u52A0\u8F7D", "");
     analyticsSetState(el("analytics-oil-breakdown"), "analytics-large-donut", "empty-state", "\u6B63\u5728\u52A0\u8F7D", "");
@@ -23953,32 +23910,19 @@ ${codeFrame}` : message);
     });
   }
   function renderAnalyticsSummary(payload) {
-    var _a, _b;
     const quality = payload.data_quality || {};
-    const currentDate = payload.current_business_date || quality.cutoff || "\u2014";
-    analysisState.structureDate = `${currentDate} \u6570\u636E`;
     renderAnalyticsToday(payload);
     renderAnalyticsRollingOverview(payload);
     if (!quality.confirmed_day_count) {
       renderAnalyticsTrendDetails(payload);
       analyticsSetState(el("analytics-trend-chart"), "analytics-trend-chart", "empty-state", "\u6682\u65E0\u6570\u636E", "\u8BF7\u5148\u5BFC\u5165\u8BA2\u5355\u660E\u7EC6");
-      analyticsSetState(el("analytics-oil-breakdown"), "analytics-large-donut", "empty-state", "\u6682\u65E0\u6570\u636E", "\u8BF7\u5148\u5BFC\u5165\u8BA2\u5355\u660E\u7EC6");
-      analyticsSetState(el("analytics-payment-chart"), "analytics-large-donut", "empty-state", "\u6682\u65E0\u6570\u636E", "\u8BF7\u5148\u5BFC\u5165\u8BA2\u5355\u660E\u7EC6");
       analyticsSetState(el("analytics-monthly-chart"), "analytics-monthly-chart", "empty-state", "\u6682\u65E0\u6570\u636E", "\u8BF7\u5148\u5BFC\u5165\u8BA2\u5355\u660E\u7EC6");
       return;
     }
     renderAnalyticsMonthlyTrend(payload);
-    const summary = payload.recent_summary || {};
     renderAnalyticsTrend(el("analytics-trend-chart"), payload.daily_series, analysisState.analyticsActiveMetric);
     renderAnalyticsTrendSelection(analysisState.analyticsSelectedTrendDate);
     renderAnalyticsTrendDetails(payload);
-    const breakdowns = payload.fact_breakdowns || {};
-    const oilTotal = (breakdowns.oil || []).reduce((sum3, row) => sum3 + Number(row.volume_liters || 0), 0);
-    const paymentTotal = (breakdowns.payment || []).reduce((sum3, row) => sum3 + Number(row.paid_amount || 0), 0);
-    analysisState.oilTotal = ((_a = breakdowns.oil) == null ? void 0 : _a.length) && breakdowns.oil.every((row) => row.volume_liters !== null && row.volume_liters !== void 0) ? `${money3.format(oilTotal)} \u5347` : "\u2014";
-    analysisState.paymentTotal = ((_b = breakdowns.payment) == null ? void 0 : _b.length) && breakdowns.payment.some((row) => row.paid_amount !== null && row.paid_amount !== void 0) ? `${money3.format(paymentTotal)} \u5143` : "\u2014";
-    renderAnalyticsDonut(el("analytics-oil-breakdown"), breakdowns.oil, "volume_liters", "\u5347", "receivable_amount", "\u5143");
-    renderAnalyticsDonut(el("analytics-payment-chart"), breakdowns.payment, "paid_amount", "\u5143");
   }
   function renderAnalyticsComparison(payload) {
     renderAnalyticsTrendDetails(payload);
@@ -26372,7 +26316,7 @@ ${codeFrame}` : message);
     });
     event.currentTarget.value = "";
   }
-  var shellState, money3, palette2, validViews, previewDraftGuards, todayPriceDetailLaterChoices, QUICK_PROBE_TIMEOUT_MS;
+  var shellState, money3, validViews, previewDraftGuards, todayPriceDetailLaterChoices, QUICK_PROBE_TIMEOUT_MS;
   var init_shell = __esm({
     "frontend/controllers/shell.js"() {
       init_ui_actions();
@@ -26401,7 +26345,6 @@ ${codeFrame}` : message);
       shellState.stationSwitchInFlight = false;
       shellState.stationSwitchTarget = "";
       money3 = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 2 });
-      palette2 = ["#1677e8", "#10a7a0", "#23c782", "#f5bd18", "#ff8a18", "#e43d2f", "#7b61ff", "#6f7d78"];
       validViews = views;
       previewDraftGuards = /* @__PURE__ */ new Set();
       shellState.draftNavigationPending = false;
@@ -30548,7 +30491,7 @@ ${codeFrame}` : message);
   };
   __publicField(DataTree, "moduleName", "dataTree");
   function csv$1(list2, options = {}, setFileContents) {
-    var delimiter = options.delimiter ? options.delimiter : ",", fileContents = [], headers = [];
+    var delimiter = options.delimiter ? options.delimiter : ",", fileContents = [], headers2 = [];
     list2.forEach((row) => {
       var item = [];
       switch (row.type) {
@@ -30561,7 +30504,7 @@ ${codeFrame}` : message);
         case "header":
           row.columns.forEach((col, i) => {
             if (col && col.depth === 1) {
-              headers[i] = typeof col.value == "undefined" || col.value === null ? "" : '"' + String(col.value).split('"').join('""') + '"';
+              headers2[i] = typeof col.value == "undefined" || col.value === null ? "" : '"' + String(col.value).split('"').join('""') + '"';
             }
           });
           break;
@@ -30583,8 +30526,8 @@ ${codeFrame}` : message);
           break;
       }
     });
-    if (headers.length) {
-      fileContents.unshift(headers.join(delimiter));
+    if (headers2.length) {
+      fileContents.unshift(headers2.join(delimiter));
     }
     fileContents = fileContents.join("\n");
     if (options.bom) {
@@ -33325,7 +33268,7 @@ ${codeFrame}` : message);
     ///////// Internal Logic //////////
     ///////////////////////////////////
     generateExportList(config, style, range3, colVisProp) {
-      var headers, body, columns, colLookup;
+      var headers2, body, columns, colLookup;
       this.cloneTableStyle = style;
       this.config = config || {};
       this.colVisProp = colVisProp;
@@ -33335,12 +33278,12 @@ ${codeFrame}` : message);
         columns = colLookup.call(this.table);
         columns = columns.filter((col) => this.columnVisCheck(col));
       }
-      headers = this.config.columnHeaders !== false ? this.headersToExportRows(this.generateColumnGroupHeaders(columns)) : [];
+      headers2 = this.config.columnHeaders !== false ? this.headersToExportRows(this.generateColumnGroupHeaders(columns)) : [];
       if (columns) {
         columns = columns.map((col) => col.getComponent());
       }
       body = this.bodyToExportRows(this.rowLookup(range3), columns);
-      return headers.concat(body);
+      return headers2.concat(body);
     }
     generateTable(config, style, range3, colVisProp) {
       var list2 = this.generateExportList(config, style, range3, colVisProp);
@@ -33421,25 +33364,25 @@ ${codeFrame}` : message);
       return column.visible && column.field;
     }
     headersToExportRows(columns) {
-      var headers = [], headerDepth = 0, exportRows = [];
+      var headers2 = [], headerDepth = 0, exportRows = [];
       function parseColumnGroup(column, level) {
         var depth = headerDepth - level;
-        if (typeof headers[level] === "undefined") {
-          headers[level] = [];
+        if (typeof headers2[level] === "undefined") {
+          headers2[level] = [];
         }
         column.height = column.subGroups ? 1 : depth - column.depth + 1;
-        headers[level].push(column);
+        headers2[level].push(column);
         if (column.height > 1) {
           for (let i = 1; i < column.height; i++) {
-            if (typeof headers[level + i] === "undefined") {
-              headers[level + i] = [];
+            if (typeof headers2[level + i] === "undefined") {
+              headers2[level + i] = [];
             }
-            headers[level + i].push(false);
+            headers2[level + i].push(false);
           }
         }
         if (column.width > 1) {
           for (let i = 1; i < column.width; i++) {
-            headers[level].push(false);
+            headers2[level].push(false);
           }
         }
         if (column.subGroups) {
@@ -33456,7 +33399,7 @@ ${codeFrame}` : message);
       columns.forEach(function(column) {
         parseColumnGroup(column, 0);
       });
-      headers.forEach((header) => {
+      headers2.forEach((header) => {
         var columns2 = [];
         header.forEach((col) => {
           if (col) {
@@ -36789,15 +36732,15 @@ ${codeFrame}` : message);
       }
     }
     parseTable() {
-      var element = this.table.originalElement, options = this.table.options, headers = element.getElementsByTagName("th"), rows2 = element.getElementsByTagName("tbody")[0], data = [];
+      var element = this.table.originalElement, options = this.table.options, headers2 = element.getElementsByTagName("th"), rows2 = element.getElementsByTagName("tbody")[0], data = [];
       this.hasIndex = false;
       this.dispatchExternal("htmlImporting");
       rows2 = rows2 ? rows2.getElementsByTagName("tr") : [];
       this._extractOptions(element, options);
-      if (headers.length) {
-        this._extractHeaders(headers, rows2);
+      if (headers2.length) {
+        this._extractHeaders(headers2, rows2);
       } else {
-        this._generateBlankHeaders(headers, rows2);
+        this._generateBlankHeaders(headers2, rows2);
       }
       for (var index = 0; index < rows2.length; index++) {
         var row = rows2[index], cells = row.getElementsByTagName("td"), item = {};
@@ -36852,9 +36795,9 @@ ${codeFrame}` : message);
       return match || false;
     }
     //extract column from headers
-    _extractHeaders(headers, rows2) {
-      for (var index = 0; index < headers.length; index++) {
-        var header = headers[index], exists2 = false, col = this._findCol(header.textContent), width;
+    _extractHeaders(headers2, rows2) {
+      for (var index = 0; index < headers2.length; index++) {
+        var header = headers2[index], exists2 = false, col = this._findCol(header.textContent), width;
         if (col) {
           exists2 = true;
         } else {
@@ -36878,9 +36821,9 @@ ${codeFrame}` : message);
       }
     }
     //generate blank headers
-    _generateBlankHeaders(headers, rows2) {
-      for (var index = 0; index < headers.length; index++) {
-        var header = headers[index], col = { title: "", field: "col" + index };
+    _generateBlankHeaders(headers2, rows2) {
+      for (var index = 0; index < headers2.length; index++) {
+        var header = headers2[index], col = { title: "", field: "col" + index };
         this.fieldIndex[index] = col.field;
         var width = header.getAttribute("width");
         if (width) {
@@ -37084,14 +37027,14 @@ ${codeFrame}` : message);
       }
       return output;
     }
-    transformHeader(headers) {
+    transformHeader(headers2) {
       var output = [];
       if (this.table.options.importHeaderTransform) {
-        headers.forEach((item) => {
-          output.push(this.table.options.importHeaderTransform.call(this.table, item, headers));
+        headers2.forEach((item) => {
+          output.push(this.table.options.importHeaderTransform.call(this.table, item, headers2));
         });
       } else {
-        return headers;
+        return headers2;
       }
       return output;
     }
@@ -48976,6 +48919,147 @@ ${codeFrame}` : message);
   };
   var TabulatorFull$1 = TabulatorFull;
 
+  // frontend/report-review-layout.js
+  var heading = (label, colspan = 1, rowspan = 1) => ({ label, colspan, rowspan });
+  var headers = (labels2) => [labels2.map((label) => heading(label))];
+  var at = (row, column) => row.cells.find((cell) => cell.column === column);
+  var ordered = (row, columns) => columns.map((column) => at(row, column)).filter(Boolean);
+  function salesSummary(sheet) {
+    const recharge = sheet.rows.find((row) => {
+      var _a;
+      return ((_a = at(row, 1)) == null ? void 0 : _a.value) === "\u6CB9\u5145\u503C\u91D1\u989D";
+    });
+    const base = sheet.rows.find((row) => {
+      var _a;
+      return ((_a = at(row, 1)) == null ? void 0 : _a.value) === "\u7D2F\u8BA1\u57FA\u6570\u8865\u5F55";
+    });
+    if (!recharge || !base) return null;
+    const summary = sheet.rows.filter((row) => row.number > 2 && row.number < recharge.number);
+    return [
+      {
+        key: "summary",
+        columns: 7,
+        headers: headers(["\u54C1\u540D", "\u9500\u91CF\uFF08\u5347\uFF09", "\u9500\u91CF\uFF08\u5428\uFF09", "\u524D\u65E5\u9500\u91CF", "\u589E\u51CF\u60C5\u51B5", "\u8F66\u6D41\u91CF\uFF08\u8F86\uFF09", "\u7D2F\u8BA1\u6570\u91CF"]),
+        rows: summary.map((row) => {
+          var _a;
+          return __spreadProps(__spreadValues({}, row), { total: ((_a = at(row, 1)) == null ? void 0 : _a.value) === "\u5408\u8BA1" });
+        })
+      },
+      { key: "recharge", columns: 4, rows: [__spreadProps(__spreadValues({}, recharge), { cells: ordered(recharge, [1, 2, 4, 5]) })] },
+      {
+        key: "bases",
+        label: "\u7D2F\u8BA1\u57FA\u6570\u8865\u5F55",
+        columns: 4,
+        headers: headers(["\u54C1\u540D", "\u622A\u81F3\u524D\u65E5\u7D2F\u8BA1\u5428\u6570", "\u4ECA\u65E5\u5428\u6570", "\u622A\u81F3\u4ECA\u65E5\u7D2F\u8BA1\u5428\u6570"]),
+        rows: sheet.rows.filter((row) => row.number > base.number).map((row) => __spreadProps(__spreadValues({}, row), { cells: ordered(row, [1, 2, 3, 4]) }))
+      }
+    ];
+  }
+  function salesDetail(sheet) {
+    var _a;
+    const groups = /* @__PURE__ */ new Map();
+    const total = sheet.rows[sheet.rows.length - 1];
+    for (const row of sheet.rows.filter((row2) => row2.number > 2 && row2 !== total)) {
+      const oil = ((_a = at(row, 1)) == null ? void 0 : _a.value) || "\u5F85\u586B\u6CB9\u54C1";
+      if (!groups.has(oil)) groups.set(oil, []);
+      groups.get(oil).push(row);
+    }
+    const rows2 = [];
+    for (const [oil, tiers] of groups) {
+      const first = rows2.length === 0;
+      const traffic2 = at(tiers[0], 7);
+      rows2.push({ key: "group-" + oil, groupHeader: oil, first, cells: traffic2 ? [traffic2] : [] });
+      tiers.forEach((row, index) => rows2.push(__spreadProps(__spreadValues({}, row), { oil, index, first, cells: ordered(row, [1, 2, 3, 4, 5, 6, 8]) })));
+      if (tiers.length > 5) rows2.push({ key: "more-" + oil, more: oil, first, cells: [] });
+    }
+    rows2.push(__spreadProps(__spreadValues({}, total), { total: true, cells: ordered(total, [1, 7, 3, 4, 5, 6, 8]) }));
+    return [{ key: "details", columns: 7, controls: true, headers: headers(["\u6CB9\u54C1", "\u5355\u4EF7\uFF08\u5143/\u5347\uFF09", "\u4ECA\u65E5\u9500\u91CF\uFF08\u5347\uFF09", "\u5428\u6570\uFF08\u5428\uFF09", "\u524D\u65E5\u9500\u91CF\uFF08\u5347\uFF09", "\u8F83\u524D\u65E5\u589E\u51CF", "\u7D2F\u8BA1\u5428\u6570"]), rows: rows2 }];
+  }
+  function handover(sheet) {
+    var _a;
+    const sections = [];
+    for (const part of sheet.screen_sections || []) {
+      const source = sheet.rows.filter((row) => row.number >= part.start && (part.end == null || row.number <= part.end));
+      if (part.key === "guns") {
+        const guns = [];
+        for (const start of [1, 6]) {
+          for (const row of source.slice(3)) {
+            if (((_a = at(row, start + 1)) == null ? void 0 : _a.value) == null) continue;
+            guns.push(__spreadProps(__spreadValues({}, row), {
+              key: "gun-" + at(row, start + 1).address,
+              index: guns.length,
+              cells: ordered(row, [start + 1, start, start + 2, start + 3, start + 4])
+            }));
+          }
+        }
+        sections.push(__spreadProps(__spreadValues({}, part), { columns: 5, headers: headers(["\u67AA\u53F7", "\u54C1\u79CD", "\u63A5\u73ED\u5B57\u7801", "\u4EA4\u73ED\u5B57\u7801", "\u8D70\u5B57\u6570\uFF08\u5347\uFF09"]), rows: guns }));
+      } else if (part.key === "prices") {
+        const fixed = ["\u54C1\u79CD", "\u5355\u4EF7\uFF08\u5143/\u5347\uFF09", "\u8D70\u5B57\u6570\uFF08\u5347\uFF09", "\u56DE\u7F50\uFF08\u5347\uFF09", "\u51C0\u9500\u91CF\uFF08\u5347\uFF09"];
+        sections.push(__spreadProps(__spreadValues({}, part), { controls: true, headers: [
+          [...fixed.map((label) => heading(label, 1, 2)), heading("\u6E20\u9053\u5206\u914D\uFF08\u5347\uFF09", 4), heading("\u6536\u6B3E\u91D1\u989D\uFF08\u5143\uFF09", 4)],
+          ["\u73B0\u91D1", "IC\u5361", "\u94F6\u884C\u5361", "\u7B2C\u4E09\u65B9", "\u73B0\u91D1", "\u94F6\u884C\u5361", "\u7B2C\u4E09\u65B9", "IC\u5361"].map((label) => heading(label))
+        ], rows: source.slice(2).map((row) => {
+          var _a2;
+          return __spreadProps(__spreadValues({}, row), { total: ((_a2 = at(row, 1)) == null ? void 0 : _a2.value) === "\u5408\u8BA1", cells: ordered(row, [1, 9, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13]) });
+        }) }));
+      } else if (part.key === "tanks") {
+        const signature = source.find((row) => row.cells.some((cell) => {
+          var _a2, _b;
+          return (_b = (_a2 = cell.descriptor.fact_target) == null ? void 0 : _a2.field) == null ? void 0 : _b.startsWith("signature.");
+        }));
+        sections.push(__spreadProps(__spreadValues({}, part), { label: "", headers: [
+          [heading("\u7F50\u53F7", 1, 2), heading("\u54C1\u79CD", 1, 2), heading("\u63A5\u73ED\u8BFB\u6570", 3), heading("\u73ED\u5185\u53D8\u52A8", 2), heading("\u4EA4\u73ED\u8BFB\u6570", 2), heading("\u672C\u73ED\u51FA\u6CB9\u5347\u6570", 1, 2)],
+          ["\u6CB9\u6C34\u603B\u9AD8", "\u6C34\u9AD8", "\u51C0\u6CB9\u5347\u6570", "\u539F\u53D1\u8FDB\u6CB9\u5347\u6570", "\u7AD9\u5185\u79FB\u5E93", "\u6CB9\u6C34\u603B\u9AD8", "\u51C0\u6CB9\u5347\u6570"].map((label) => heading(label))
+        ], rows: source.slice(1).filter((row) => row !== signature).map((row) => __spreadProps(__spreadValues({}, row), { cells: row.cells.filter((cell) => cell.column <= part.columns) })) }));
+        if (signature) sections.push({ key: "signatures", label: "\u4EA4\u63A5\u7B7E\u5B57", columns: 4, rows: [__spreadProps(__spreadValues({}, signature), { cells: signature.cells.filter((cell) => {
+          var _a2, _b;
+          return (_b = (_a2 = cell.descriptor.fact_target) == null ? void 0 : _a2.field) == null ? void 0 : _b.startsWith("signature.");
+        }) })] });
+      } else return null;
+    }
+    return sections.length ? sections : null;
+  }
+  function reportReviewSections(sheet) {
+    if (sheet.name === "\u9500\u552E\u5FEB\u62A5") return salesSummary(sheet);
+    if (sheet.name === "\u5FEB\u62A5\u660E\u7EC6") return salesDetail(sheet);
+    return handover(sheet);
+  }
+
+  // frontend/payment-review-layout.js
+  function paymentReviewRows(sheet) {
+    var _a;
+    const rowByNumber = new Map(sheet.rows.map((row) => [row.number, row]));
+    const top = rowByNumber.get(2);
+    const labels2 = rowByNumber.get(3);
+    if (!top || !labels2) return sheet.rows;
+    const channelsEnd = (_a = labels2.cells.find((cell) => cell.value === "\u5B9E\u6536\u91D1\u989D")) == null ? void 0 : _a.column;
+    let headers2 = [top, labels2];
+    if (channelsEnd > 4) {
+      const group = {
+        address: "D2",
+        column: 4,
+        value: "\u6536\u6B3E\u6E20\u9053",
+        display: "\u6536\u6B3E\u6E20\u9053",
+        descriptor: {},
+        rowspan: 1,
+        colspan: channelsEnd - 4
+      };
+      const trailing = [...labels2.cells, ...top.cells.filter((cell) => cell.rowspan === 2)].filter((cell) => cell.column >= channelsEnd && cell.value != null).sort((a, b) => a.column - b.column);
+      headers2 = [
+        __spreadProps(__spreadValues({}, top), { cells: [...top.cells.filter((cell) => cell.column <= 3), group, ...trailing.map((cell) => __spreadProps(__spreadValues({}, cell), { rowspan: 2 }))] }),
+        __spreadProps(__spreadValues({}, labels2), { cells: labels2.cells.filter((cell) => cell.column >= 4 && cell.column < channelsEnd) })
+      ];
+    }
+    return [...headers2, ...sheet.rows.filter((row) => row.number >= 4 && row.number <= 8 && (row.number !== 7 || row.cells.some((cell) => cell.value != null || cell.descriptor.fact_target)))];
+  }
+  function paymentDisplay(text, format) {
+    if (!/^-?\d+(?:\.\d+)?$/.test(text)) return text;
+    const [integer, fraction] = String(text).split(".");
+    const grouped = integer.replace(/\B(?=(\d{3})+(?!\d))/g, ",");
+    if (format === "money" || format === "volume") return grouped + "." + (fraction || "").padEnd(2, "0");
+    return fraction === void 0 ? grouped : grouped + "." + fraction;
+  }
+
   // frontend/report-merge-dialog.js
   init_report_row_merge();
   init_report_order_merge();
@@ -49154,9 +49238,20 @@ ${codeFrame}` : message);
   var ReportSheet = {
     components: { ReportMergeDialog },
     emits: ["locate-input", "edit-state", "structure-change", "interaction-state"],
-    props: { sheets: Array, sheetTabs: Boolean, editor: Object, applyLegacy: Function, resolveLegacyKey: Function, legacyRowAction: Function, legacyChanges: Array, missingLegacyKeys: Array, readOnly: Boolean, busy: Boolean, calculating: Boolean },
-    data: () => ({ mergeLoading: false, mergeSelection: [], mergeScope: "", mergePlan: null, mergeError: "", mergePrevious: [], mergeFocus: null, mergedId: "", activeSheet: "", pendingRow: null, editing: null, error: "", reviewOpen: false, selectedAddress: null, flashed: [], previousValues: null, previousScope: null, flashTimer: null, scrolling: false, pointerActive: false, scrollTimer: null }),
+    props: { worksheetReview: Boolean, printPreview: Boolean, paymentReview: Boolean, sheets: Array, sheetTabs: Boolean, editor: Object, applyLegacy: Function, resolveLegacyKey: Function, legacyRowAction: Function, legacyChanges: Array, missingLegacyKeys: Array, readOnly: Boolean, busy: Boolean, calculating: Boolean },
+    data: () => ({ handoverTab: "guns", allGuns: false, oilGroups: {}, fullGroups: {}, mergeLoading: false, mergeSelection: [], mergeScope: "", mergePlan: null, mergeError: "", mergePrevious: [], mergeFocus: null, mergedId: "", activeSheet: "", pendingRow: null, editing: null, error: "", reviewOpen: false, selectedAddress: null, flashed: [], previousValues: null, previousScope: null, flashTimer: null, scrolling: false, pointerActive: false, scrollTimer: null }),
     computed: {
+      reviewLayouts() {
+        return this.worksheetReview ? Object.fromEntries(this.sheets.map((sheet) => [sheet.name, reportReviewSections(sheet)])) : {};
+      },
+      paymentNote() {
+        var _a;
+        if (!this.paymentReview) return null;
+        return (_a = this.sheets[0]) == null ? void 0 : _a.rows.flatMap((row) => row.cells).find((cell) => {
+          var _a2;
+          return ((_a2 = cell.descriptor.fact_target) == null ? void 0 : _a2.field) === "payment_note";
+        });
+      },
       mergeSheet() {
         var _a, _b, _c;
         const name = ((_a = this.sheets) == null ? void 0 : _a.some((s) => s.name === this.activeSheet)) ? this.activeSheet : (_c = (_b = this.sheets) == null ? void 0 : _b[0]) == null ? void 0 : _c.name;
@@ -49243,6 +49338,7 @@ ${codeFrame}` : message);
       window.removeEventListener("blur", this.endScrollPointer);
     },
     methods: {
+      paymentDisplay,
       cellStyle: reportCellStyle,
       mergeable(row) {
         var _a;
@@ -49415,9 +49511,11 @@ ${codeFrame}` : message);
             const [name, addr] = ref2.includes("!") ? ref2.split("!") : [sheetName, ref2];
             return this.locateReview(name, addr);
           }
+          if (this.worksheetReview && (sheet == null ? void 0 : sheet.rows.some((row) => row.cells.some((cell) => cell.address === address)))) return;
           this.$emit("locate-input", { sheet: sheetName, address });
           return;
         }
+        await this.revealScreenCell(node);
         node == null ? void 0 : node.scrollIntoView({ block: "center", inline: "center" });
         node == null ? void 0 : node.focus({ preventScroll: true });
       },
@@ -49440,12 +49538,16 @@ ${codeFrame}` : message);
       },
       screenSections(sheet) {
         var _a;
-        return ((_a = sheet.screen_sections) == null ? void 0 : _a.length) ? sheet.screen_sections : [{ key: "whole", label: "", start: 1, end: null, columns: sheet.widths.length }];
+        if (this.worksheetReview && this.reviewLayouts[sheet.name]) return this.reviewLayouts[sheet.name];
+        return !this.printPreview && ((_a = sheet.screen_sections) == null ? void 0 : _a.length) ? sheet.screen_sections : [{ key: "whole", label: "", start: 1, end: null, columns: sheet.widths.length }];
       },
       sectionRows(sheet, section) {
+        if (section.rows) return section.rows;
+        if (this.paymentReview) return paymentReviewRows(sheet);
         return sheet.rows.filter((row) => row.number >= section.start && (section.end == null || row.number <= section.end));
       },
       sectionCells(row, section) {
+        if (section.rows) return row.cells;
         const column = (cell) => cell.column || [...cell.address.match(/^[A-Z]+/)[0]].reduce((value, letter) => value * 26 + letter.charCodeAt(0) - 64, 0);
         return row.cells.filter((cell) => column(cell) <= section.columns).map((cell) => column(cell) + cell.colspan > section.columns + 1 ? __spreadProps(__spreadValues({}, cell), { colspan: section.columns - column(cell) + 1 }) : cell);
       },
@@ -49505,6 +49607,79 @@ ${codeFrame}` : message);
         if (!this.savedDocument) return "\u5DF2\u4FDD\u5B58\u7F16\u8F91\uFF0C\u4E0E\u7CFB\u7EDF\u521D\u59CB\u503C\u4E0D\u540C\uFF1B";
         const current = this.factRow((_c = this.editor) == null ? void 0 : _c.document, target);
         return !this.sameValue(cell, this.factValue((_d = this.editor) == null ? void 0 : _d.document, target), this.factValue(this.savedDocument, target, current)) ? "\u672C\u6B21\u672A\u4FDD\u5B58\u4FEE\u6539\uFF1B" : "\u5DF2\u4FDD\u5B58\u7F16\u8F91\uFF0C\u4E0E\u7CFB\u7EDF\u521D\u59CB\u503C\u4E0D\u540C\uFF1B";
+      },
+      sectionVisible(sheet, section) {
+        if (!this.worksheetReview || !sheet.screen_sections) return true;
+        if (section.key === "tanks" || section.key === "signatures") return this.handoverTab === "tanks";
+        if (section.key === "guns") return this.handoverTab === "guns";
+        return this.handoverTab !== "tanks";
+      },
+      groupOpen(row) {
+        var _a;
+        return (_a = this.oilGroups[row.oil || row.more || row.groupHeader]) != null ? _a : row.first;
+      },
+      reviewRowVisible(section, row) {
+        if (section.key === "guns") return this.allGuns || row.index < 4;
+        if (row.more) return this.groupOpen(row);
+        if (row.oil) return this.groupOpen(row) && (row.index < 5 || this.fullGroups[row.oil]);
+        return true;
+      },
+      toggleOil(row) {
+        if (this.commit()) this.oilGroups[row.groupHeader] = !this.groupOpen(row);
+      },
+      async selectHandover(key) {
+        var _a;
+        if (!this.commit()) return;
+        this.handoverTab = key;
+        if (key === "tanks") this.mergeSelection = [];
+        await nextTick();
+        (_a = this.$el.querySelector('[data-section="' + key + '"]')) == null ? void 0 : _a.scrollIntoView({ block: "nearest" });
+      },
+      async revealScreenCell(node) {
+        var _a, _b, _c;
+        if (!this.worksheetReview) return;
+        const section = (_a = node.closest("[data-section]")) == null ? void 0 : _a.dataset.section;
+        if (section === "guns") {
+          this.handoverTab = "guns";
+          if (Number((_b = node.closest("tr")) == null ? void 0 : _b.dataset.index) >= 4) this.allGuns = true;
+        }
+        if (section === "prices") this.handoverTab = "prices";
+        if (section === "tanks" || section === "signatures") this.handoverTab = "tanks";
+        const oil = (_c = node.closest("tr")) == null ? void 0 : _c.dataset.oil;
+        if (oil) {
+          this.oilGroups[oil] = true;
+          this.fullGroups[oil] = true;
+        }
+        await nextTick();
+      },
+      selectedActions(sheet) {
+        return sheet.rows.filter((row) => this.mergeable(row) && this.mergeScope === this.mergeKey(sheet, row.action.group) && this.mergeSelection.includes(row.action.index)).map((row) => row.action);
+      },
+      selectAllRows(sheet, event) {
+        if (!this.commit()) {
+          event.target.checked = false;
+          return;
+        }
+        const rows2 = sheet.rows.filter(this.mergeable);
+        if (!rows2.length) return;
+        this.mergeScope = this.mergeKey(sheet, rows2[0].action.group);
+        this.mergeSelection = event.target.checked ? rows2.map((row) => row.action.index) : [];
+      },
+      addReviewRow(sheet) {
+        var _a;
+        const rows2 = sheet.rows.filter((row) => row.action);
+        const selected = this.selectedActions(sheet);
+        const action = selected[selected.length - 1] || ((_a = rows2[rows2.length - 1]) == null ? void 0 : _a.action);
+        if (action) this.changeRow(action);
+      },
+      deleteSelected(sheet) {
+        if (this.readOnly || this.busy || this.calculating || !this.commit()) return;
+        const actions3 = this.selectedActions(sheet).sort((a, b) => b.index - a.index);
+        if (!actions3.length || actions3.some((action) => action.remove_disabled)) return;
+        if (!window.confirm("\u5220\u9664\u6240\u9009\u7684 " + actions3.length + " \u884C\uFF1F\u53EF\u7528\u64A4\u9500\u6062\u590D\u3002")) return;
+        this.mergeSelection = [];
+        this.$emit("structure-change");
+        for (const action of actions3) this.editor.changeReportRow(action, true);
       },
       selectSheet(name) {
         if (this.commit()) {
@@ -49667,12 +49842,22 @@ ${codeFrame}` : message);
           if (test(target, cell)) {
             this.activeSheet = sheet.name;
             await nextTick();
+            await this.revealScreenCell(node);
             node.scrollIntoView({ block: "center", inline: "center" });
             node.focus({ preventScroll: true });
             return true;
           }
         }
         return false;
+      },
+      screenText(cell, section) {
+        if (section.key === "signatures") return cell.descriptor.value;
+        const value = this.text(cell);
+        if (section.key === "tanks" && cell.column === 4) return value;
+        if ((this.paymentReview || this.worksheetReview) && numericCell(cell.descriptor)) {
+          return paymentDisplay(value, cell.descriptor.format);
+        }
+        return value;
       },
       text(cell) {
         var _a;
@@ -49684,7 +49869,7 @@ ${codeFrame}` : message);
       }
     },
     template: `<section class="report-paper-workspace" :class="{'has-merge-toolbar':mergeSheet && selectedMergeCount}" aria-label="\u53EF\u76F4\u63A5\u586B\u5199\u7684\u62A5\u8868\u4E3B\u8868">
-    <div v-if="mergeSheet && selectedMergeCount" class="report-merge-toolbar" role="group" aria-label="\u4EF7\u6863\u5408\u5E76\u64CD\u4F5C\u680F">
+    <div v-if="!printPreview && mergeSheet && selectedMergeCount" class="report-merge-toolbar" role="group" aria-label="\u4EF7\u6863\u5408\u5E76\u64CD\u4F5C\u680F">
       <span class="merge-toolbar-hint">\u52FE\u9009\u540C\u4E00\u6CB9\u54C1\u7684\u591A\u884C</span><strong aria-live="polite">\u5DF2\u9009 {{selectedMergeCount}} \u884C</strong>
       <button type="button" :disabled="readOnly||busy||calculating||mergeLoading||selectedMergeCount<2" @click="openMerge(mergeSheet)">\u5408\u5E76\u6240\u9009\u884C</button>
       <button type="button" :disabled="readOnly||busy||calculating||mergeLoading||!selectedMergeCount" @click="openMerge(mergeSheet,true)">{{mergeLoading?'\u6B63\u5728\u8BFB\u53D6\u6765\u6E90\u2026':'\u67E5\u770B\u6765\u6E90\u5E76\u5408\u5E76'}}</button>
@@ -49692,16 +49877,16 @@ ${codeFrame}` : message);
     </div>
     <ReportMergeDialog v-if="mergePlan" :plan="mergePlan" :error="mergeError" :busy="busy||calculating||readOnly" @cancel="closeMerge" @confirm="confirmMerge" />
     <p v-if="error" role="alert">{{error}} <button type="button" @click="cancel">\u53D6\u6D88\u672C\u683C\u8F93\u5165</button></p>
-    <nav v-if="sheetTabs&&sheets.length>1" class="report-worksheet-switcher" aria-label="\u9500\u552E\u65E5\u62A5\u5DE5\u4F5C\u8868"><button v-for="sheet in sheets" :key="sheet.name" type="button" :disabled="busy" :aria-pressed="(sheets.some(s=>s.name===activeSheet)?activeSheet:sheets[0]?.name)===sheet.name" @click="selectSheet(sheet.name)">{{sheet.name}}</button></nav>
+    <nav v-if="sheetTabs&&sheets.length>1" class="report-worksheet-switcher" aria-label="\u9500\u552E\u65E5\u62A5\u5DE5\u4F5C\u8868"><button v-for="sheet in sheets" :key="sheet.name" type="button" :disabled="busy" :aria-pressed="(sheets.some(s=>s.name===activeSheet)?activeSheet:sheets[0]?.name)===sheet.name" @click="selectSheet(sheet.name)">{{sheet.name}}</button><slot v-if="worksheetReview && activeSheet==='\u5FEB\u62A5\u660E\u7EC6'" name="worksheet-tools"></slot></nav>
 
-    <div class="report-sheet-marker-hint" role="note" aria-label="\u89D2\u6807\u8BF4\u660E">
+    <div v-if="!paymentReview && !worksheetReview && !printPreview" class="report-sheet-marker-hint" role="note" aria-label="\u89D2\u6807\u8BF4\u660E">
       <div class="sheet-marker-keys">
         <p><span class="sheet-marker-example sheet-marker-manual" aria-hidden="true"></span><span><strong>\u7EA2\u8272\u89D2\u6807\uFF1A\u624B\u52A8\u4FEE\u6539</strong>\u4F60\u4FEE\u6539\u7684\u6570\u503C\uFF0C\u4E0E\u7CFB\u7EDF\u521D\u59CB\u503C\u4E0D\u540C\u3002</span></p>
         <p><span class="sheet-marker-example sheet-marker-auto" aria-hidden="true"></span><span><strong>\u84DD\u8272\u89D2\u6807\uFF1A\u81EA\u52A8\u8BA1\u7B97\u53D8\u5316</strong>\u5176\u4ED6\u683C\u4FEE\u6539\u540E\uFF0C\u7CFB\u7EDF\u8054\u52A8\u7B97\u51FA\u7684\u53D8\u5316\uFF1B\u70B9\u51FB\u53EF\u67E5\u770B\u524D\u540E\u503C\u3002</span></p>
       </div>
       <p class="sheet-marker-retention">\u4FDD\u5B58\u3001\u91CD\u65B0\u6253\u5F00\u540E\u89D2\u6807\u4ECD\u4FDD\u7559\uFF1B\u6062\u590D\u7CFB\u7EDF\u521D\u59CB\u503C\u540E\u89D2\u6807\u6D88\u5931\u3002</p>
     </div>
-    <div class="report-review-summary" role="status"><span>\u624B\u52A8\u4FEE\u6539 {{manualCount}} \u683C \xB7 \u8054\u52A8\u53D8\u5316 {{derivedCount}} \u683C</span><span v-if="mismatchCount" class="sheet-balance-summary">\u26A0 {{mismatchCount}} \u9879\u5DEE\u989D\u5F85\u6838\u5BF9</span><span v-if="incompleteCount">{{incompleteCount}} \u9879\u672A\u586B\u9F50</span><button type="button" @click="openReview(null)">\u67E5\u770B\u6570\u636E\u53D8\u5316</button></div>
+    <div v-if="!worksheetReview && !printPreview && (!paymentReview || mismatchCount || incompleteCount)" class="report-review-summary" role="status"><span>\u624B\u52A8\u4FEE\u6539 {{manualCount}} \u683C \xB7 \u8054\u52A8\u53D8\u5316 {{derivedCount}} \u683C</span><span v-if="mismatchCount" class="sheet-balance-summary">\u26A0 {{mismatchCount}} \u9879\u5DEE\u989D\u5F85\u6838\u5BF9</span><span v-if="incompleteCount">{{incompleteCount}} \u9879\u672A\u586B\u9F50</span><button type="button" @click="openReview(null)">\u67E5\u770B\u6570\u636E\u53D8\u5316</button></div>
     <aside v-if="reviewOpen" class="sheet-review-panel" role="region" aria-label="\u4FEE\u6539\u4E0E\u8054\u52A8\u8BE6\u60C5" @keydown.esc.stop="reviewOpen=false">
       <div class="sheet-review-actions">
         <button v-if="selectedAddress" class="sheet-review-all" type="button" @click="selectedAddress=null">\u67E5\u770B\u5168\u90E8\u53D8\u5316</button>
@@ -49714,30 +49899,78 @@ ${codeFrame}` : message);
     </aside>
     <article v-for="sheet in sheets" v-show="!sheetTabs||(sheets.some(s=>s.name===activeSheet)?activeSheet:sheets[0]?.name)===sheet.name" :key="sheet.name" class="report-paper" :class="{'report-paper--sales':sheet.name==='\u9500\u552E\u5FEB\u62A5'}" :data-sheet="sheet.name">
 
-      <div v-for="section in screenSections(sheet)" :key="section.key" class="report-paper-section" :data-section="section.key">
-        <h3 v-if="section.label" class="report-section-heading">{{section.label}}</h3>
+      <nav v-if="worksheetReview && sheet.screen_sections?.some(part=>part.key==='tanks')" class="handover-section-nav" aria-label="\u4EA4\u63A5\u73ED\u6838\u5BF9\u5206\u533A">
+        <button v-for="part in sheet.screen_sections" :key="part.key" type="button" :aria-pressed="handoverTab===part.key" @click="selectHandover(part.key)">{{part.label}}</button>
+      </nav>
+      <details v-if="worksheetReview && sheet.checks?.some(check=>check.status==='mismatch')" class="worksheet-differences">
+        <summary>{{sheet.checks.filter(check=>check.status==='mismatch').length}} \u9879\u5DEE\u989D\u5F85\u6838\u5BF9</summary>
+        <button v-for="check in sheet.checks.filter(check=>check.status==='mismatch')" :key="check.address" type="button" @click="locateReview(sheet.name,check.address)">{{check.label}} \xB7 {{check.delta}} {{check.unit}}</button>
+      </details>
+      <div v-for="section in screenSections(sheet)" v-show="sectionVisible(sheet,section)" :key="section.key" class="report-paper-section" :data-section="section.key">
+        <div v-if="section.label || section.controls" class="worksheet-section-heading">
+          <h3 v-if="section.label" class="report-section-heading">{{section.label}}</h3>
+          <button v-if="worksheetReview && section.key==='guns' && section.rows?.length>4" type="button" class="worksheet-expand-guns" :aria-expanded="allGuns" @click="commit() && (allGuns=!allGuns)">{{allGuns ? '\u6536\u8D77\u6CB9\u67AA' : '\u67E5\u770B\u5168\u90E8 '+section.rows.length+' \u628A\u6CB9\u67AA'}}</button>
+          <div v-if="section.controls" class="worksheet-row-actions">
+            <button type="button" :disabled="readOnly||busy||calculating" @click="addReviewRow(sheet)">\u65B0\u589E\u884C</button>
+            <button type="button" :disabled="readOnly||busy||calculating||!selectedActions(sheet).length||selectedActions(sheet).some(action=>action.remove_disabled)" @click="deleteSelected(sheet)">\u5220\u9664\u6240\u9009</button>
+            <details class="worksheet-rules"><summary>\u586B\u5199\u89C4\u5219</summary><p>\u9EC4\u5E95\u683C\u53EF\u7F16\u8F91\uFF0C\u7A7A\u767D\u8868\u793A\u672A\u586B\u3002\u7EA2\u89D2\u6807\u4E3A\u624B\u52A8\u4FEE\u6539\uFF0C\u84DD\u89D2\u6807\u4E3A\u8054\u52A8\u8BA1\u7B97\u3002\u4FDD\u5B58\u540E\u89D2\u6807\u4FDD\u7559\uFF0C\u6062\u590D\u521D\u59CB\u503C\u540E\u6D88\u5931\u3002</p></details>
+          </div>
+        </div>
         <slot name="section-actions" :section="section" :sheet="sheet"></slot>
-        <div class="report-paper-scroll" @pointerdown.capture="beginScrollPointer" @scroll.passive="reportScroll" @wheel.passive="reportWheel"><table class="report-paper-table" :aria-label="section.label||sheet.name" :style="tableStyle(sheet,section)">
-        <colgroup><col class="sheet-row-controls"/><col v-for="(width,index) in sheet.widths.slice(0,section.columns)" :key="index" :style="'width:'+(width*7+5)+'px;min-width:'+(width*7+5)+'px'"/></colgroup>
-        <tbody><tr v-for="row in sectionRows(sheet,section)" :key="row.number" :class="{'sheet-merged-row':row.action?.report_tier_id===mergedId,'sheet-selected-row':mergeScope===mergeKey(sheet,row.action?.group)&&mergeSelection.includes(row.action?.index)}" :style="'height:'+rowHeight(sheet,row)">
-          <th class="sheet-row-controls"><input v-if="mergeable(row)" type="checkbox" :aria-label="'\u9009\u62E9\u7B2C'+(row.action.index+1)+'\u884C\u5408\u5E76'" :disabled="readOnly||busy||calculating" :checked="mergeScope===mergeKey(sheet,row.action.group)&&mergeSelection.includes(row.action.index)" @change="toggleMerge(sheet,row,$event)" /><template v-if="row.action"><button :disabled="readOnly||busy||calculating" type="button" :aria-label="'\u65B0\u589E'+row.action.label" @click="changeRow(row.action)">\uFF0B</button><button v-if="row.action.index>=0" :disabled="readOnly||busy||calculating||row.action.remove_disabled" :title="row.action.remove_disabled?'\u542B\u56DE\u7F50\u7684\u539F\u4EF7\u6863\uFF1B\u8BF7\u5148\u5728\u4ECA\u65E5\u5DE5\u4F5C\u8C03\u6574\u56DE\u7F50':''" type="button" :aria-label="'\u5220\u9664\u7B2C'+(row.action.index+1)+'\u884C'+row.action.label" @click="changeRow(row.action,true)">\u2212</button></template></th>
-          <td v-for="cell in sectionCells(row,section)" :key="cell.address" :rowspan="cell.rowspan" :colspan="cell.colspan" :style="cellStyle(cell.style)"
+        <div class="report-paper-scroll" @pointerdown.capture="beginScrollPointer" @scroll.passive="reportScroll" @wheel.passive="reportWheel"><table class="report-paper-table" :aria-label="section.label||sheet.name" :style="paymentReview ? {width: 'calc(var(--payment-column-width) * ' + section.columns + ')'} : section.rows ? null : tableStyle(sheet,section)">
+        <colgroup><col v-if="!paymentReview && !printPreview && (!section.rows || section.controls)" class="sheet-row-controls"/><col v-for="(width,index) in sheet.widths.slice(0,section.columns)" :key="index" :style="paymentReview || section.rows ? null : 'width:'+(width*7+5)+'px;min-width:'+(width*7+5)+'px'"/></colgroup>
+        <thead v-if="section.headers">
+          <tr v-for="(band,i) in section.headers" :key="i">
+            <th v-if="section.controls && i===0" :rowspan="section.headers.length" class="worksheet-select">
+              <input type="checkbox" aria-label="\u5168\u9009\u4EF7\u6863\u660E\u7EC6\u884C" :disabled="readOnly||busy||calculating||!sheet.rows.some(mergeable)" :checked="sheet.rows.some(mergeable) && selectedActions(sheet).length===sheet.rows.filter(mergeable).length" @change="selectAllRows(sheet,$event)" />
+            </th>
+            <th v-for="(head,col) in band" :key="col" :colspan="head.colspan" :rowspan="head.rowspan">{{head.label}}</th>
+          </tr>
+        </thead>
+        <tbody><tr v-for="row in sectionRows(sheet,section)" :key="row.key || row.number" v-show="!section.rows || reviewRowVisible(section,row)" :data-oil="row.oil" :data-index="row.index" :class="{'worksheet-total':row.total,'worksheet-group':row.groupHeader,'sheet-merged-row':row.action?.report_tier_id===mergedId,'sheet-selected-row':mergeScope===mergeKey(sheet,row.action?.group)&&mergeSelection.includes(row.action?.index)}" :data-row="row.number" :style="paymentReview || section.rows ? null : 'height:'+rowHeight(sheet,row)">
+          <td v-if="row.groupHeader || row.more" :colspan="row.groupHeader && row.cells.length ? 2 : section.columns+1">
+            <button v-if="row.groupHeader" type="button" :aria-expanded="Boolean(groupOpen(row))" @click="toggleOil(row)">{{row.groupHeader}}</button>
+            <button v-else type="button" :aria-expanded="Boolean(fullGroups[row.more])" @click="commit() && (fullGroups[row.more]=!fullGroups[row.more])">{{fullGroups[row.more] ? '\u6536\u8D77\u660E\u7EC6' : '\u67E5\u770B\u66F4\u591A\u660E\u7EC6'}}</button>
+          </td>
+          <th v-else-if="!paymentReview && !printPreview && (!section.rows || section.controls)" class="sheet-row-controls"><input v-if="mergeable(row)" type="checkbox" :aria-label="'\u9009\u62E9\u7B2C'+(row.action.index+1)+'\u884C\u5408\u5E76'" :disabled="readOnly||busy||calculating" :checked="mergeScope===mergeKey(sheet,row.action.group)&&mergeSelection.includes(row.action.index)" @change="toggleMerge(sheet,row,$event)" /><template v-if="row.action && !section.controls"><button :disabled="readOnly||busy||calculating" type="button" :aria-label="'\u65B0\u589E'+row.action.label" @click="changeRow(row.action)">\uFF0B</button><button v-if="row.action.index>=0" :disabled="readOnly||busy||calculating||row.action.remove_disabled" :title="row.action.remove_disabled?'\u542B\u56DE\u7F50\u7684\u539F\u4EF7\u6863\uFF1B\u8BF7\u5148\u5728\u4ECA\u65E5\u5DE5\u4F5C\u8C03\u6574\u56DE\u7F50':''" type="button" :aria-label="'\u5220\u9664\u7B2C'+(row.action.index+1)+'\u884C'+row.action.label" @click="changeRow(row.action,true)">\u2212</button></template></th>
+          <td v-for="cell in sectionCells(row,section)" :key="cell.address" :rowspan="section.rows ? 1 : cell.rowspan" :colspan="row.groupHeader ? section.columns-1 : section.rows ? 1 : cell.colspan" :style="paymentReview || section.rows ? null : cellStyle(cell.style)"
             :class="{'sheet-required-missing':missingLegacyKeys?.includes(cell.descriptor.fact_target?.group==='legacy'?cell.descriptor.fact_target.field:null),'sheet-editable':cell.descriptor.fact_target&&!readOnly,'sheet-note':cell.descriptor.multiline,'sheet-modified':marked(cell,sheet.name),'sheet-derived':derived(cell),'sheet-calculation-flash':flashed.includes(sheet.name+':'+cell.address),'sheet-unbalanced':row.balance?.status==='mismatch'&&cell.address==='D'+row.number,'sheet-editing':editing?.sheet===sheet.name&&editing?.cell.address===cell.address}"
-            :data-address="cell.address" :data-cell-target="cell.descriptor.fact_target?JSON.stringify(cell.descriptor.fact_target):null"
+            :role="paymentReview && row.number <= 3 ? 'columnheader' : null" :data-address="cell.address" :data-cell-target="cell.descriptor.fact_target?JSON.stringify(cell.descriptor.fact_target):null"
             :tabindex="cell.descriptor.fact_target||derived(cell)||cell.descriptor.partial?0:null" :title="(derived(cell)?'\u8BA1\u7B97\u8054\u52A8\uFF1B\u521D\u59CB '+reviewValue(cell.descriptor.calculated_origin)+' \u2192 \u5F53\u524D '+reviewValue(cell.descriptor.value)+'\uFF1B\u70B9\u51FB\u67E5\u770B\u53D8\u5316\uFF1B':markerDescription(cell,sheet.name))+(cell.descriptor.source||'')+(cell.descriptor.placeholder?'\uFF1B'+cell.descriptor.placeholder:'')+(cell.descriptor.display_note?'\uFF1B'+cell.descriptor.display_note:'')+(cell.descriptor.fact_target?'\uFF1B\u70B9\u51FB\u539F\u683C\u4FEE\u6539':'\uFF1B\u53EA\u8BFB')"
             @click="start(cell,sheet.name)" @keydown="editKey($event,cell,sheet.name)">
+            <span v-if="section.key==='details' && cell.column===7" class="worksheet-count-label">\u8F66\u6D41\u91CF\uFF08\u8F86\uFF09</span>
+            <span v-if="section.key==='signatures'" class="worksheet-sign-label">{{cell.descriptor.display_prefix}}</span>
+            <small v-if="section.key==='recharge' && cell.column>2">{{cell.column===4?'\u524D\u65E5\u91D1\u989D':'\u8F83\u524D\u65E5\u589E\u51CF'}}</small>
             <select v-if="editing?.sheet===sheet.name&&editing?.cell.address===cell.address&&options(cell)" class="sheet-cell-input" v-model="editing.value" :aria-label="sheet.name+' '+cell.address" @click.stop @change="commit" @keydown.stop @keydown.esc.prevent="cancel" @blur="commit"><option v-for="option in options(cell)" :value="option[0]" :key="option[0]">{{option[1]}}</option></select>
             <textarea v-else-if="editing?.sheet===sheet.name&&editing?.cell.address===cell.address&&cell.descriptor.multiline" class="sheet-cell-input sheet-note-input" v-model="editing.value" :aria-label="sheet.name+' '+cell.address" :placeholder="cell.descriptor.placeholder" @click.stop @keydown.stop @keydown.ctrl.enter.prevent="commit" @keydown.esc.prevent="cancel" @blur="commit"></textarea>
             <input v-else-if="editing?.sheet===sheet.name&&editing?.cell.address===cell.address" class="sheet-cell-input" :value="editing.value" :inputmode="numericCell(cell.descriptor)?(cell.descriptor.format==='count'?'numeric':'decimal'):null" :aria-label="sheet.name+' '+cell.address" :maxlength="cell.descriptor.max_length||null" @beforeinput="beforeCellInput($event,cell)" @input="cellInput($event,cell,sheet.name)" @compositionstart="editing.composing=true" @compositionend="endCellComposition($event,cell,sheet.name)" @click.stop @keydown.stop @keydown.enter.prevent="commitCellKey($event)" @keydown.esc.prevent="cancel" @blur="commit" />
             <span v-else-if="cell.descriptor.multiline&&!text(cell)" class="sheet-note-placeholder">{{cell.descriptor.placeholder}}</span>
-            <span v-else class="sheet-cell-value">{{text(cell)}}</span>
+            <span v-else class="sheet-cell-value">{{screenText(cell,section)}}</span>
             <button v-if="cell.descriptor.subtotal&&cell.descriptor.partial" type="button" class="sheet-subtotal-note" :aria-label="cell.descriptor.change_label+'\uFF1A'+cell.descriptor.display_note+'\uFF0C\u5B9A\u4F4D\u672A\u586B\u9879'" @click.stop="locateMissing(cell,sheet.name)">{{cell.descriptor.display_note}}</button>
             <button v-if="row.balance?.status==='mismatch'&&cell.address==='D'+row.number" type="button" class="sheet-balance-indicator" :aria-label="row.balance.message" :title="row.balance.message" @click.stop="locateReview(sheet.name,'D'+row.number)">!</button>
             <button v-if="cell.address==='D'+row.number&&alignment(row).changed" type="button" class="sheet-net-align" :disabled="readOnly||busy||!!alignment(row).error" :aria-label="'\u5BF9\u9F50\u7B2C'+(row.action.index+1)+'\u4E2A\u4EF7\u6863\u51C0\u9500\u91CF'" :title="alignment(row).error||'\u6309\u5DF2\u586B\u6E20\u9053\u5408\u8BA1\u5BF9\u9F50\u4E3A '+alignment(row).net+' \u5347\uFF1B\u672C\u884C\u8D70\u5B57\u6309\u51C0\u9500\u91CF\u52A0\u56DE\u7F50\u540C\u6B65\u8BA1\u7B97'" @click.stop="alignRow(row)">\u5BF9\u9F50\u51C0\u9500\u91CF</button>
           </td>
         </tr></tbody>
       </table></div></div>
-      <p class="sheet-print-note">{{sheet.editing_only ? sheet.name+' \xB7 \u4EC5\u4F9B\u8865\u5F55\u6838\u5BF9\uFF0C\u4E0D\u8FDB\u5165\u4E0B\u8F7D\u6587\u4EF6' : sheet.name+' \xB7 \u4E0E\u4E0B\u8F7D\u4E3B\u8868\u5171\u7528\u5E03\u5C40 \xB7 \u6253\u5370\u8303\u56F4 '+sheet.print_area}}</p>
+      <template v-if="paymentReview">
+        <div class="payment-scroll-tools">
+          <button type="button" @click="$el.querySelector('.report-paper-scroll').scrollBy({left:-360})">\u5411\u5DE6\u67E5\u770B</button>
+          <button type="button" @click="$el.querySelector('.report-paper-scroll').scrollBy({left:360})">\u5411\u53F3\u67E5\u770B\u66F4\u591A\u6E20\u9053</button>
+        </div>
+        <div class="payment-note-row">
+          <strong>\u5907\u6CE8\uFF08\u9009\u586B\uFF09</strong>
+          <div v-if="paymentNote" class="payment-note-field" :data-address="paymentNote.address" :data-cell-target="JSON.stringify(paymentNote.descriptor.fact_target)">
+            <textarea v-if="editing?.cell.address===paymentNote.address" class="sheet-cell-input" v-model="editing.value" aria-label="\u6574\u8868\u5907\u6CE8" :maxlength="paymentNote.descriptor.max_length" @blur="commit" @keydown.esc.stop.prevent="cancel" @keydown.ctrl.enter.prevent="commit"></textarea>
+            <button v-else type="button" aria-label="\u7F16\u8F91\u6574\u8868\u5907\u6CE8" :class="{'has-value':text(paymentNote),'note-modified':marked(paymentNote,sheet.name)}" :disabled="busy || readOnly" @click="start(paymentNote,sheet.name)">{{text(paymentNote) || '\u8BF7\u8F93\u5165\u5907\u6CE8\u5185\u5BB9'}}</button>
+          </div>
+          <details class="payment-rules">
+            <summary>\u586B\u5199\u89C4\u5219</summary>
+            <div><p>\u9EC4\u5E95\u683C\u53EF\u7F16\u8F91\uFF0C\u7A7A\u767D\u8868\u793A\u672A\u586B\uFF0C\u5B9E\u9645\u4E3A\u96F6\u8BF7\u586B 0\u3002\u975E\u6CB9\u54C1\u9500\u552E\u5E94\u6536\u91D1\u989D\u6309\u672C\u884C\u6536\u6B3E\u5206\u9879\u6C47\u603B\u3002</p>
+            <p>\u7EA2\u8272\u89D2\u6807\u8868\u793A\u624B\u52A8\u4FEE\u6539\uFF0C\u84DD\u8272\u89D2\u6807\u8868\u793A\u8054\u52A8\u8BA1\u7B97\u3002\u4FDD\u5B58\u540E\u89D2\u6807\u4FDD\u7559\uFF0C\u6062\u590D\u521D\u59CB\u503C\u540E\u6D88\u5931\u3002</p></div>
+          </details>
+        </div>
+      </template>
+      <p v-else-if="!worksheetReview" class="sheet-print-note">{{sheet.editing_only ? sheet.name+' \xB7 \u4EC5\u4F9B\u8865\u5F55\u6838\u5BF9\uFF0C\u4E0D\u8FDB\u5165\u4E0B\u8F7D\u6587\u4EF6' : sheet.name+' \xB7 \u4E0E\u4E0B\u8F7D\u4E3B\u8868\u5171\u7528\u5E03\u5C40 \xB7 \u6253\u5370\u8303\u56F4 '+sheet.print_area}}</p>
     </article>
 
   </section>`
@@ -49780,13 +50013,13 @@ ${codeFrame}` : message);
     components: { FinancialFactEditor, ReportSheet },
     props: { todayMode: { type: Boolean, default: false } },
     template: `
-    <div class="preview-shell" style="overflow-anchor:none" :class="{ 'today-handover-shell': todayMode }" @keydown="historyKeydown">
+    <div class="preview-shell" style="overflow-anchor:none" :class="{ 'today-handover-shell': todayMode, 'payment-preview-shell': reviewWorkspace, 'payment-print-mode': reviewWorkspace && printPreview, 'worksheet-review-shell': reviewWorkspace && activeReport !== 'payment' }" @keydown="historyKeydown">
       <p v-if="readOnly" class="preview-status-message" role="status">\u8BE5\u4E1A\u52A1\u65E5\u53EA\u8BFB\uFF1B\u5141\u8BB8\u4FEE\u6539 {{ mutationPermissions?.allowed_from }} \u81F3 {{ mutationPermissions?.allowed_to }}\u3002\u53EF\u67E5\u8BE2\u3001\u4E0B\u8F7D\u548C\u6309\u5DF2\u4FDD\u5B58\u8D44\u6599\u91CD\u65B0\u751F\u6210\u3002</p>
       <template v-if="todayMode">
         <header class="today-handover-heading"><span class="analytics-eyebrow">\u62A5\u8868\u8D44\u6599</span><h2>\u5728\u62A5\u8868\u4E2D\u8865\u5F55\u4E0E\u6838\u5BF9</h2><p>\u5207\u6362\u4E09\u5F20\u62A5\u8868\uFF0C\u70B9\u51FB\u9EC4\u8272\u683C\u586B\u5199\u8D70\u5B57\u3001\u56DE\u7F50\u3001\u5355\u4EF7\u548C\u5B9E\u9645\u6536\u6B3E\u3002\u751F\u6210\u524D\u81EA\u52A8\u4FDD\u5B58\uFF1B\u8D44\u6599\u672A\u9F50\u4E5F\u53EF\u51FA\u62A5\uFF0C\u7F3A\u9879\u53E6\u884C\u63D0\u9192\u3002</p></header>
       </template>
       <div class="preview-sticky-header">
-        <header class="preview-context-bar">
+        <header v-if="!reviewWorkspace" class="preview-context-bar">
           <h1>\u62A5\u8868\u9884\u89C8</h1>
           <span class="preview-data-status" :class="{ warning: error }">\u25CF {{ reportStateLabel }}</span>
           <div class="preview-top-actions" role="group" aria-label="\u62A5\u8868\u64CD\u4F5C">
@@ -49804,6 +50037,10 @@ ${codeFrame}` : message);
               @click="switchReport(report.key)">{{ report.title }}</button>
           </nav>
 
+          <div v-if="reviewWorkspace" class="payment-mode-switch" role="group" aria-label="\u62A5\u8868\u89C6\u56FE">
+            <button type="button" :aria-pressed="!printPreview" :disabled="reviewLocked" @click="setPrintPreview(false)">\u6570\u636E\u6838\u5BF9</button>
+            <button type="button" :aria-pressed="printPreview" :disabled="reviewLocked" @click="setPrintPreview(true)">\u6253\u5370\u9884\u89C8</button>
+          </div>
           <nav v-if="activeReportModel && !payload?.printable_sheets" class="preview-section-tabs" role="tablist" aria-label="\u5F53\u524D\u62A5\u8868\u533A\u5757">
             <button v-for="section in sections" :key="section.key" type="button" role="tab"
               :class="{ active: activeSection === section.key }" :aria-selected="activeSection === section.key"
@@ -49814,13 +50051,42 @@ ${codeFrame}` : message);
         </div>
       </div>
 
-      <div v-if="activeReport === 'handover' && payload" class="preview-tank-shortcut">
+      <div v-if="activeReport === 'handover' && payload && !reviewWorkspace" class="preview-tank-shortcut">
         <button type="button" @click="jumpToTankActions">\u6CB9\u7F50\u63A5\u73ED / \u4EA4\u73ED\u64CD\u4F5C <span aria-hidden="true">\u2193</span></button>
       </div>
 
       <div class="preview-body">
         <main class="preview-workspace">
-      <FinancialFactEditor ref="financialEditor" :key="financialEditorKey" managed report-inline :initial-view="payload.financial_view" :active-report="activeReport" @loaded="financialFactsLoaded" @draft-change="scheduleFactPreview" @entry-applied="revealFactGroup" :external-busy="busy || formalActionPending" v-if="payload && selectedDate" :business-date="selectedDate" :station-name="payload.station_name" @saved="financialFactsSaved" />
+          <header v-if="reviewWorkspace" class="payment-heading">
+            <h2>{{ reportTabs.find(tab => tab.key === activeReport)?.title }}</h2>
+            <span v-if="activeReport === 'payment'" class="payment-badge" :class="{ pending: reviewPending }">{{ paymentConfirmationLabel }}</span>
+            <span class="payment-save-status" role="status">{{ reportStateLabel }}</span>
+            <button type="button" class="payment-link" @click="reportSheet?.openReview(null)">\u53D8\u66F4\u8BB0\u5F55</button>
+          </header>
+          <div v-if="reviewWorkspace && !printPreview" class="payment-toolbar">
+            <div v-if="activeReport === 'payment'" class="payment-legend" aria-label="\u5355\u5143\u683C\u6807\u8BB0">
+              <span><i class="payment-edit-key" aria-hidden="true"></i>\u53EF\u7F16\u8F91</span>
+              <span><i class="sheet-marker-example sheet-marker-manual" aria-hidden="true"></i>\u624B\u52A8\u4FEE\u6539</span>
+              <span><i class="sheet-marker-example sheet-marker-auto" aria-hidden="true"></i>\u8054\u52A8\u8BA1\u7B97</span>
+            </div>
+            <div class="payment-tools preview-top-actions" role="group" aria-label="\u7F16\u8F91\u548C\u62A5\u8868\u64CD\u4F5C">
+              <button type="button" title="Ctrl+Z" aria-label="\u64A4\u9500\u4E0A\u4E00\u6B65\u4FEE\u6539" :disabled="reviewLocked || readOnly || !canUndo" @click="undoLastChange">\u64A4\u9500</button>
+              <button type="button" title="Ctrl+Y / Ctrl+Shift+Z" aria-label="\u6062\u590D\u4E0A\u4E00\u6B65\u4FEE\u6539" :disabled="reviewLocked || readOnly || !canRedo" @click="redoLastChange">\u91CD\u505A</button>
+              <div class="payment-draft-actions" :class="{ visible: hasUnsaved }">
+                <button type="button" class="preview-save-button" :disabled="!canSaveChanges" @click="saveChanges">\u4FDD\u5B58\u4FEE\u6539</button>
+                <button type="button" :disabled="reviewLocked" @click="generateFormal($event)">\u751F\u6210\u62A5\u8868</button>
+              </div>
+              <details class="payment-more">
+                <summary>\u66F4\u591A</summary>
+                <div @click="$event.currentTarget.parentElement.open=false">
+                  <button v-if="!hasUnsaved" type="button" :disabled="reviewLocked" @click="generateFormal($event)">\u751F\u6210\u62A5\u8868</button>
+                  <button type="button" :disabled="reviewLocked || !hasUnsaved" @click="undoAll">\u64A4\u9500\u5168\u90E8\u4FEE\u6539</button>
+                  <button type="button" :disabled="reviewLocked" @click="downloadPreview">\u4E0B\u8F7D\u9884\u89C8\u7248</button>
+                </div>
+              </details>
+            </div>
+          </div>
+      <FinancialFactEditor ref="financialEditor" :key="financialEditorKey" managed report-inline :initial-view="payload.financial_view" :active-report="activeReport" @loaded="financialFactsLoaded" @draft-change="scheduleFactPreview" @entry-applied="revealFactGroup" :external-busy="busy || formalActionPending || printPreview" v-if="payload && selectedDate" :business-date="selectedDate" :station-name="payload.station_name" @saved="financialFactsSaved" />
           <nav v-if="false" class="today-work-tabs" role="tablist" aria-label="\u73ED\u7ED3\u5F55\u5165\u9879\u76EE">
             <button v-for="tab in todayWorkflowTabs" :key="tab.key" type="button" role="tab"
               :class="{ active: activeReport === tab.report && activeSection === tab.section }"
@@ -49830,7 +50096,7 @@ ${codeFrame}` : message);
             </button>
           </nav>
 
-          <section v-if="payload?.report_confirmation?.has_report && payload?.report_readiness?.missing_items?.some(item => item.code === 'shift_confirmation_missing')" class="report-review-confirm">
+          <section v-if="!reviewWorkspace && payload?.report_confirmation?.has_report && payload?.report_readiness?.missing_items?.some(item => item.code === 'shift_confirmation_missing')" class="report-review-confirm">
             <p>\u786E\u8BA4\u539F\u7EFC\u5408\u73ED\u62A5\u4E0E\u8BA2\u5355\u5DEE\u5F02\u5DF2\u9010\u9879\u6838\u5BF9\u3002</p>
             <button type="button" :disabled="busy || readOnly" @click="confirmReportReview">\u4FDD\u5B58\u8349\u7A3F\u5E76\u786E\u8BA4\u73ED\u62A5\u6838\u5BF9\u7ED3\u679C</button>
           </section>
@@ -49840,9 +50106,10 @@ ${codeFrame}` : message);
           <div v-if="loading && !refreshing" class="report-preview-loading"><strong>\u6B63\u5728\u751F\u6210\u6240\u89C1\u5373\u6240\u5F97\u9884\u89C8\u2026</strong><span>\u6570\u636E\u4E0D\u4F1A\u79BB\u5F00\u672C\u673A</span></div>
           <div v-else-if="error && !activeReportModel" class="preview-error"><strong>\u6682\u65F6\u65E0\u6CD5\u663E\u793A\u9884\u89C8</strong><span>{{ error }}</span><button type="button" @click="loadPreview()">\u91CD\u65B0\u8BFB\u53D6</button></div>
           <div v-else-if="!activeReportModel" class="preview-error"><strong>\u8BF7\u9009\u62E9\u5DF2\u6709\u8BA2\u5355\u7684\u4E1A\u52A1\u65E5</strong><span>\u5BFC\u5165\u8BA2\u5355\u540E\u5373\u53EF\u9884\u89C8\u3002</span></div>
-          <ReportSheet @locate-input="locateSheetInput" @edit-state="settleFactPreview" @interaction-state="settleFactPreview" @structure-change="refreshSheetStructure" v-else-if="payload?.printable_sheets" ref="reportSheet" :sheets="payload.printable_sheets[activeReport]" :sheet-tabs="activeReport==='sales'" :editor="financialEditor" :apply-legacy="applySheetLegacy" :resolve-legacy-key="sheetLegacyKey" :legacy-row-action="changeSheetTankRow" :legacy-changes="changes" :missing-legacy-keys="tankValidationShown ? tankClosingMissing.map(item=>item.key) : []" :read-only="readOnly" :calculating="factPreviewBusy"  :busy="busy || loading || factPreviewStructurePending || formalActionPending || financialEditor?.actionBusy">
+          <ReportSheet @locate-input="locateSheetInput" @edit-state="settleFactPreview" @interaction-state="settleFactPreview" @structure-change="refreshSheetStructure" v-else-if="payload?.printable_sheets" ref="reportSheet" :key="JSON.stringify([stationName,selectedDate,activeReport])" :payment-review="reviewWorkspace && activeReport === 'payment' && !printPreview" :worksheet-review="reviewWorkspace && activeReport !== 'payment' && !printPreview" :print-preview="reviewWorkspace && printPreview" :sheets="payload.printable_sheets[activeReport]" :sheet-tabs="activeReport==='sales'" :editor="financialEditor" :apply-legacy="applySheetLegacy" :resolve-legacy-key="sheetLegacyKey" :legacy-row-action="changeSheetTankRow" :legacy-changes="changes" :missing-legacy-keys="tankValidationShown ? tankClosingMissing.map(item=>item.key) : []" :read-only="readOnly || (reviewWorkspace && printPreview)" :calculating="factPreviewBusy"  :busy="busy || loading || factPreviewStructurePending || formalActionPending || financialEditor?.actionBusy">
+            <template #worksheet-tools><button type="button" class="worksheet-download" :disabled="reviewLocked" @click="downloadPreview">\u4E0B\u8F7D\u9884\u89C8\u7248</button></template>
             <template #section-actions="{ section }">
-              <div v-if="activeReport === 'handover' && section.key === 'tanks'" class="preview-tank-tools" role="group" aria-label="\u6CB9\u7F50\u63A5\u73ED\u4E0E\u4EA4\u73ED\u64CD\u4F5C" tabindex="-1">
+              <div v-if="activeReport === 'handover' && section.key === 'tanks' && !printPreview" class="preview-tank-tools" role="group" aria-label="\u6CB9\u7F50\u63A5\u73ED\u4E0E\u4EA4\u73ED\u64CD\u4F5C" tabindex="-1">
                 <div class="tank-action-item">
                   <div><strong>\u63A5\u73ED\u65F6</strong><span>\u53EA\u586B\u672C\u65E5\u63A5\u73ED\u680F\uFF0C\u4E0D\u9700\u8981\u786E\u8BA4\u672C\u65E5\u4EA4\u73ED</span></div>
                   <button type="button" class="tank-action-read" :disabled="busy || loading || readOnly || factPreviewBusy || factPreviewStructurePending || formalActionPending || financialEditor?.actionBusy" @click="readPreviousTankClosing"><span aria-hidden="true">\u2193</span> \u8BFB\u53D6\u524D\u65E5\u4EA4\u73ED</button>
@@ -50005,7 +50272,7 @@ ${codeFrame}` : message);
             </section>
           </template>
           <p v-if="cellInputError && payload?.printable_sheets" role="alert">{{cellInputError}}</p>
-          <button v-if="payload?.printable_sheets" type="button" :disabled="!canSaveChanges" @click="saveChanges">\u4FDD\u5B58\u4FEE\u6539</button>
+          <button v-if="payload?.printable_sheets && !reviewWorkspace" type="button" :disabled="!canSaveChanges" @click="saveChanges">\u4FDD\u5B58\u4FEE\u6539</button>
           <details v-if="!payload?.printable_sheets && !todayMode && inlineRequirements.length" class="preview-pending-details">
             <summary>\u5F85\u8865\u5F55\u4E0E\u5F85\u786E\u8BA4\uFF08{{ inlineRequirements.length }} \u9879\uFF09</summary>
             <div v-for="req in inlineRequirements" :key="req.key" class="preview-req-card">
@@ -50060,10 +50327,19 @@ ${codeFrame}` : message);
             </div>
           </details>
           <p v-if="!todayMode && successNotice" class="preview-success" role="status">\u2713 {{ successNotice }}</p>
-          <div v-if="!todayMode && selectedDate" class="preview-secondary-actions"><button type="button" :disabled="busy || formalActionPending" @click="downloadPreview">\u4E0B\u8F7D\u9884\u89C8\u7248</button><span v-if="missingCount">{{ formalBlockedText }}</span></div>
+          <div v-if="!todayMode && selectedDate && !reviewWorkspace" class="preview-secondary-actions"><button type="button" :disabled="busy || formalActionPending" @click="downloadPreview">\u4E0B\u8F7D\u9884\u89C8\u7248</button><span v-if="missingCount">{{ formalBlockedText }}</span></div>
         </main>
-
       </div>
+      <footer v-if="reviewWorkspace" class="payment-footer">
+        <span v-if="reviewPending">{{ activeReport === 'handover' ? '\u8BF7\u6838\u5BF9\u6CB9\u67AA\u8BFB\u6570\u4E0E\u4EF7\u6863\u660E\u7EC6' : '\u8BF7\u9010\u9879\u6838\u5BF9\u73ED\u62A5\u4E0E\u8BA2\u5355\u5DEE\u5F02' }}</span>
+        <span v-else>{{ paymentConfirmationLabel }}</span>
+        <div>
+          <button v-if="printPreview || (activeReport === 'handover' && reportSheet?.handoverTab === 'tanks')" type="button" :disabled="reviewLocked" @click="downloadPreview">\u4E0B\u8F7D\u9884\u89C8\u7248</button>
+          <button v-if="!printPreview" type="button" :disabled="!canSaveChanges" @click="saveChanges">\u4FDD\u5B58\u8349\u7A3F</button>
+          <button v-if="reviewPending && !printPreview" type="button" class="primary" :disabled="reviewLocked || readOnly" @click="confirmReportReview">\u4FDD\u5B58\u5E76\u786E\u8BA4\u6838\u5BF9</button>
+          <button type="button" :disabled="reviewLocked" @click="generateFormal($event)">{{ formalActionPending ? '\u6B63\u5728\u751F\u6210\u2026' : '\u751F\u6210\u62A5\u8868' }}</button>
+        </div>
+      </footer>
     </div>
   `,
     setup(props) {
@@ -50199,6 +50475,33 @@ ${codeFrame}` : message);
       const canSaveChanges = computed2(() => {
         var _a;
         return Boolean(selectedDate.value && hasUnsaved.value && !readOnly.value && !loading.value && !busy.value && !formalActionPending.value && !((_a = financialEditor.value) == null ? void 0 : _a.actionBusy));
+      });
+      const reviewWorkspace = computed2(() => {
+        var _a, _b, _c;
+        return !todayMode && Boolean((_c = (_b = (_a = payload.value) == null ? void 0 : _a.printable_sheets) == null ? void 0 : _b[activeReport.value]) == null ? void 0 : _c.length);
+      });
+      const printPreview = ref(false);
+      const reviewLocked = computed2(() => {
+        var _a;
+        return loading.value || busy.value || formalActionPending.value || ((_a = financialEditor.value) == null ? void 0 : _a.actionBusy);
+      });
+      const reviewPending = computed2(() => {
+        var _a, _b, _c;
+        return (_c = (_b = (_a = payload.value) == null ? void 0 : _a.report_readiness) == null ? void 0 : _b.missing_items) == null ? void 0 : _c.some((item) => item.code === "shift_confirmation_missing");
+      });
+      const paymentConfirmationLabel = computed2(() => {
+        var _a, _b;
+        if (reviewPending.value) return "\u5F85\u786E\u8BA4";
+        const confirmation = (_b = (_a = payload.value) == null ? void 0 : _a.financial_view) == null ? void 0 : _b.report_confirmation;
+        if ((confirmation == null ? void 0 : confirmation.has_report) && (confirmation.status === "confirmed" || confirmation.saved_confirmed)) return "\u5DF2\u786E\u8BA4";
+        return confirmation && !confirmation.has_report ? "\u672A\u4E0A\u4F20\u73ED\u62A5" : "\u6838\u5BF9\u72B6\u6001\u5F85\u66F4\u65B0";
+      });
+      async function setPrintPreview(print) {
+        if (print === printPreview.value || reviewLocked.value || !await commitActiveEditor()) return;
+        printPreview.value = print;
+      }
+      watch2([activeReport, selectedDate, stationName], () => {
+        printPreview.value = false;
       });
       const reportStateLabel = computed2(() => error.value ? { load: "\u6570\u636E\u8BFB\u53D6\u5931\u8D25", save: "\u672C\u6B21\u4FEE\u6539\u672A\u4FDD\u5B58", pending: "\u4FDD\u5B58\u7ED3\u679C\u5F85\u786E\u8BA4", reload: "\u4FEE\u6539\u5DF2\u4FDD\u5B58\uFF0C\u4F46\u9875\u9762\u5237\u65B0\u5931\u8D25", read: "\u524D\u65E5\u4EA4\u73ED\u8BFB\u53D6\u5931\u8D25", confirm: "\u4EA4\u73ED\u8BFB\u6570\u786E\u8BA4\u5931\u8D25", "confirm-blocked": "\u5C1A\u4E0D\u80FD\u786E\u8BA4\u672C\u65E5\u4EA4\u73ED", "confirm-pending": "\u4EA4\u73ED\u786E\u8BA4\u7ED3\u679C\u5F85\u6838\u5BF9" }[errorStage.value] || "\u64CD\u4F5C\u5931\u8D25" : loading.value ? "\u6B63\u5728\u8BFB\u53D6" : hasUnsaved.value ? "\u6709\u672A\u4FDD\u5B58\u4FEE\u6539" : generationState.value === "generated" ? "\u5DF2\u751F\u6210\u6700\u65B0\u62A5\u8868" : generationState.value === "stale" ? "\u5DF2\u4FDD\u5B58\uFF0C\u9700\u91CD\u65B0\u751F\u6210" : "\u5DF2\u8F7D\u5165\u4FDD\u5B58\u6570\u636E");
       function clearOperationError() {
@@ -50578,7 +50881,7 @@ ${codeFrame}` : message);
             }
           }
           if (!focused) {
-            const button = (_l = reportSheet.value) == null ? void 0 : _l.$el.querySelector(".sheet-row-controls button");
+            const button = (_l = reportSheet.value) == null ? void 0 : _l.$el.querySelector(".worksheet-row-actions button, .sheet-row-controls button");
             button == null ? void 0 : button.scrollIntoView({ block: "center" });
             button == null ? void 0 : button.focus();
           }
@@ -51782,6 +52085,7 @@ ${codeFrame}` : message);
       }
       function historyKeydown(event) {
         var _a, _b, _c;
+        if (reviewWorkspace.value && printPreview.value) return;
         if (!(event.ctrlKey || event.metaKey) || event.altKey || ((_b = (_a = event.target) == null ? void 0 : _a.closest) == null ? void 0 : _b.call(_a, 'input,textarea,select,[contenteditable="true"]'))) return;
         const key = event.key.toLowerCase(), redo = key === "y" || key === "z" && event.shiftKey, undo = key === "z" && !event.shiftKey;
         if (!redo && !undo || busy.value || readOnly.value || formalActionPending.value || ((_c = financialEditor.value) == null ? void 0 : _c.actionBusy)) return;
@@ -52350,8 +52654,8 @@ ${codeFrame}` : message);
       }
       function recomputeClassifiedModel() {
         var _a, _b, _c, _d, _e, _f, _g;
-        const handover = (_a = payload.value) == null ? void 0 : _a.handover;
-        const block = handover == null ? void 0 : handover.classified_block;
+        const handover2 = (_a = payload.value) == null ? void 0 : _a.handover;
+        const block = handover2 == null ? void 0 : handover2.classified_block;
         if (!block) return;
         const numeric = (cell) => {
           var _a2;
@@ -52373,7 +52677,7 @@ ${codeFrame}` : message);
             block.total_row[col].value = Math.round(block.rows.reduce((sum3, row) => sum3 + numeric(row[col]), 0) * 100) / 100;
           }
         }
-        const caliber = handover.classified_caliber;
+        const caliber = handover2.classified_caliber;
         if (caliber) {
           caliber.amount_source = "\u8349\u7A3F\u8BD5\u7B97\uFF1A\u6E20\u9053\u5347\u6570\xD7\u5355\u4EF7\uFF08\u4FDD\u5B58\u4E0D\u7B49\u4E8E\u786E\u8BA4\uFF09";
           caliber.row_channel_deltas = block.rows.map((row) => Math.round((row.slice(5, 10).reduce((sum3, cell) => sum3 + numeric(cell), 0) - numeric(row[4])) * 100) / 100);
@@ -53299,6 +53603,12 @@ ${codeFrame}` : message);
         event.returnValue = "";
       });
       return {
+        reviewWorkspace,
+        printPreview,
+        setPrintPreview,
+        reviewLocked,
+        reviewPending,
+        paymentConfirmationLabel,
         exportSaveDiagnostics: PetrolStationAPI.exportDiagnostics,
         tankReadNotice,
         tankConfirmNotice,
@@ -53851,23 +54161,33 @@ ${codeFrame}` : message);
   init_settings_state();
 
   // frontend/pages/analytics.html
-  var analytics_default = `<section class="view-panel analytics-view" data-view="analytics" :class="{ active: navigation.view === 'analytics' }" v-show="navigation.view === 'analytics'" aria-label="\u7ECF\u8425\u6570\u636E\u770B\u677F">
+  var analytics_default = `<section class="view-panel analytics-view" data-view="analytics" :class="{ active: navigation.view === 'analytics', 'day-dashboard': analysis.analyticsDashboardTab === 'today' }" v-show="navigation.view === 'analytics'" aria-label="\u7ECF\u8425\u6570\u636E\u770B\u677F">
+          <div class="day-tab-row">
           <nav class="analytics-dashboard-tabs" role="tablist" aria-label="\u7ECF\u8425\u6570\u636E\u8303\u56F4">
             <button type="button" role="tab" id="analytics-tab-today" data-analytics-dashboard-tab="today" aria-controls="analytics-today-panel" :aria-selected="analysis.analyticsDashboardTab === 'today'" :tabindex="analysis.analyticsDashboardTab === 'today' ? 0 : -1" @click="analysisActions.showAnalyticsDashboardTab('today', false)" @keydown="analysisActions.tabKey($event)">\u4ECA\u65E5\u6570\u636E</button>
             <button type="button" role="tab" id="analytics-tab-trends" data-analytics-dashboard-tab="trends" aria-controls="analytics-trends-panel" :aria-selected="analysis.analyticsDashboardTab === 'trends'" :tabindex="analysis.analyticsDashboardTab === 'trends' ? 0 : -1" @click="analysisActions.showAnalyticsDashboardTab('trends', false)" @keydown="analysisActions.tabKey($event)">\u8D8B\u52BF\u603B\u89C8</button>
           </nav>
-          <p class="analytics-dashboard-note">\u7ECF\u8425\u91D1\u989D\u548C\u9500\u91CF\u968F\u5DF2\u6709\u8D44\u6599\u66F4\u65B0\uFF1B\u672A\u6838\u5BF9\u6216\u7F3A\u65E5\u65F6\u663E\u793A\u53C2\u8003\u503C\uFF0F\u5DF2\u586B\u5C0F\u8BA1\uFF0C\u4E0D\u8865\u96F6\u3002\u9500\u552E\u7ED3\u7B97\u542B\u4F1A\u5458\u6D88\u8D39\uFF0C\u8D44\u91D1\u51C0\u6D41\u5165\u5355\u5217\u3002</p>
-          <div class="analytics-scope-strip" aria-live="polite"><span id="analytics-scope-text">{{ analysis.scopeText }}</span><strong id="analytics-scope-status" :class="{ warning: analysis.scopeWarning }">{{ analysis.scopeStatus }}</strong></div>
+          <details v-if="analysis.analyticsDashboardTab === 'today'" class="day-scope">
+            <summary>\u7EDF\u8BA1\u53E3\u5F84 <span aria-hidden="true">\u24D8</span></summary>
+            <div>\u9500\u552E\u7ED3\u7B97\u542B\u6CB9\u54C1\u3001\u975E\u6CB9\u54C1\u53CA\u4F1A\u5458\u6D88\u8D39\u3002\u5145\u503C\u672C\u91D1\u5355\u5217\u3002\u672A\u6838\u5BF9\u7684\u91D1\u989D\u4E0E\u9500\u91CF\u6309\u5DF2\u6709\u8D44\u6599\u6C47\u603B\uFF0C\u7F3A\u9879\u663E\u793A\u4E3A\u300C\u2014\u300D\u3002</div>
+          </details>
+          </div>
+          <p v-show="analysis.analyticsDashboardTab === 'trends'" class="analytics-dashboard-note">\u7ECF\u8425\u91D1\u989D\u548C\u9500\u91CF\u968F\u5DF2\u6709\u8D44\u6599\u66F4\u65B0\uFF1B\u672A\u6838\u5BF9\u6216\u7F3A\u65E5\u65F6\u663E\u793A\u53C2\u8003\u503C\uFF0F\u5DF2\u586B\u5C0F\u8BA1\uFF0C\u4E0D\u8865\u96F6\u3002\u9500\u552E\u7ED3\u7B97\u542B\u4F1A\u5458\u6D88\u8D39\uFF0C\u8D44\u91D1\u51C0\u6D41\u5165\u5355\u5217\u3002</p>
+          <div v-show="analysis.analyticsDashboardTab === 'trends'" class="analytics-scope-strip" aria-live="polite"><span id="analytics-scope-text">{{ analysis.scopeText }}</span><strong id="analytics-scope-status" :class="{ warning: analysis.scopeWarning }">{{ analysis.scopeStatus }}</strong></div>
           <div class="analytics-workspace">
             <section id="analytics-today-panel" :hidden="analysis.analyticsDashboardTab !== 'today'" class="analytics-dashboard-panel" role="tabpanel" aria-labelledby="analytics-tab-today">
-              <div id="analytics-today-summary-app" aria-live="polite"><AnalyticsTodaySummary /></div>
-              <section class="analytics-structure-section analytics-dashboard-structure" aria-labelledby="analytics-structure-title">
-                <div class="analytics-section-heading"><div><span class="analytics-eyebrow">\u5F53\u65E5\u7ED3\u6784</span><h2 id="analytics-structure-title">\u7ECF\u8425\u7ED3\u6784</h2></div><span id="analytics-structure-date">{{ analysis.structureDate }}</span></div>
-                <div class="analytics-donut-stack">
-                  <article class="analytics-donut-card" aria-labelledby="analytics-oil-title"><div class="analytics-donut-heading"><div><span>\u9500\u91CF\u6784\u6210</span><h3 id="analytics-oil-title">\u6CB9\u54C1\u9500\u91CF</h3></div><strong id="analytics-oil-total">{{ analysis.oilTotal }}</strong></div><div id="analytics-oil-breakdown" class="analytics-large-donut"><AnalyticsDonut target-id="analytics-oil-breakdown" /></div></article>
-                  <article class="analytics-donut-card" aria-labelledby="analytics-payment-title"><div class="analytics-donut-heading"><div><span>\u91D1\u989D\u6784\u6210</span><h3 id="analytics-payment-title">\u652F\u4ED8\u65B9\u5F0F</h3></div><strong id="analytics-payment-total">{{ analysis.paymentTotal }}</strong></div><div id="analytics-payment-chart" class="analytics-large-donut"><AnalyticsDonut target-id="analytics-payment-chart" /></div></article>
-                </div>
-              </section>
+              <div id="analytics-today-summary-app" aria-live="polite"><AnalyticsTodaySummary @retry="analysisActions.reloadOverview()" /></div>
+              <div class="day-breakdowns">
+                <article class="day-card" aria-labelledby="analytics-oil-title">
+                  <h2 id="analytics-oil-title">\u6CB9\u54C1\u9500\u91CF\u6784\u6210</h2><p class="day-caption">\u6309\u6CB9\u54C1\u9500\u91CF\u8BA1\u7B97\u5360\u6BD4</p>
+                  <div id="analytics-oil-breakdown"><AnalyticsDonut target-id="analytics-oil-breakdown" /></div>
+                </article>
+                <article class="day-card" aria-labelledby="analytics-payment-title">
+                  <h2 id="analytics-payment-title">\u652F\u4ED8\u65B9\u5F0F\u6784\u6210</h2><p class="day-caption">\u6309\u9500\u552E\u7ED3\u7B97\u91D1\u989D <span>\u91D1\u989D\uFF08\u5143\uFF09</span></p>
+                  <div id="analytics-payment-chart"><AnalyticsDonut target-id="analytics-payment-chart" /></div>
+                </article>
+              </div>
+              <p class="day-footnote">\u6309\u5DF2\u586B\u6570\u636E\u6C47\u603B\uFF0C\u672A\u586B\u9879\u4E0D\u8BA1\u5165\u3002</p>
             </section>
             <section id="analytics-trends-panel" :hidden="analysis.analyticsDashboardTab !== 'trends'" class="analytics-dashboard-panel" role="tabpanel" aria-labelledby="analytics-tab-trends">
               <OperationalAnalysis :payload="analysis.analyticsOverviewPayload" :station-name="settings.stationSettings?.active_station || ''" @updated="analysisActions.reloadOverview()" />

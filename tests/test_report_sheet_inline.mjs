@@ -32,7 +32,7 @@ test('unchanged partial subtotals stay out of value changes while their missing 
  assert.equal(state.text({value:'待补齐，缺 2 项',descriptor:{subtotal:true,partial:true,value:null}}),'—');
  assert.equal(state.text({value:0,display:'0.00',descriptor:{subtotal:true,partial:true,value:'0'}}),'0.00');
 });
-const scope={planNetAlignment,crypto:{randomUUID:()=> 'unique-row'},JSON};
+const scope={planNetAlignment,PetrolStationAPI:{newSaveRequestId:()=> 'unique-row'},JSON};
 vm.createContext(scope);
 vm.runInContext(fs.readFileSync('frontend/report-fact-entry.js','utf8').replace(/^import .*$/gm,'').replaceAll('export const ','const ')+'\nglobalThis.methods=reportFactMethods;',scope);
 const editor=()=>({...scope.methods,baseline:'loaded',document:{pumps:[],price_tiers:[],settlements:[{channel_id:'one',fuel_sales:'10'},{channel_id:'two',fuel_sales:'20'}]}});
