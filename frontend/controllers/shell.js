@@ -5,7 +5,7 @@ import { navigation, commitView, views } from "../navigation.js";
 import { todayState, loadDashboardDay, renderDashboardPayload, returnToPreviousWorkflowStep, triggerDownload, renderTodayWorkspace, advanceWorkflowView, setShiftFeedback, confirmShiftReport } from "./today.js";
 import { historyState, loadBusinessDayHistory, renderHistorySection, openHistoricalBusinessDay, deleteHistoricalSourceBatch } from "./history.js";
 import { settingsState, switchActiveStation, settingsMapRows, markStationSettingsDirty, loadStationSettings, setStationManageStatus, addStation, deleteStation, openDataDir, createFullBackup, saveStationSettings, discardStationSettings, rebuildBusinessDaysIsOpen, trapRebuildBusinessDaysFocus, openRebuildBusinessDaysDialog, closeRebuildBusinessDaysDialog, rebuildOrderBusinessDays } from "./settings.js";
-import { analysisState, analyticsV2, renderAnalyticsTrend, renderAnalyticsTrendSelection, renderAnalyticsMonthlyTrend, renderCustomerActionTabs, loadAnalyticsCustomers, closeCustomerLookup, closeCustomerPlatformAccounts, loadAnalyticsDashboard, loadCustomerAnalysisView, closeCustomerOperationDialog, openCustomerOperationDialog, selectAnalyticsCustomer, resetAnalyticsForStationSwitch } from "./analysis.js";
+import { analysisState, analyticsV2, renderCustomerActionTabs, loadAnalyticsCustomers, closeCustomerLookup, closeCustomerPlatformAccounts, loadAnalyticsDashboard, loadCustomerAnalysisView, closeCustomerOperationDialog, openCustomerOperationDialog, selectAnalyticsCustomer, resetAnalyticsForStationSwitch } from "./analysis.js";
 import { importsState, smartImportIsOpen, trapSmartImportFocus, openSmartImportPicker, cancelSmartImportPreview, updateSmartImportConfirmState, previewSmartImportFiles, commitSmartImportPreview } from "./imports.js";
 import { PetrolAppBridge } from "../app-context.js";
 import { PetrolGlobalNavigation } from "../global-navigation.js";
@@ -602,21 +602,6 @@ if (analyticsBusinessDay) {
       selectPreviewBusinessDate(businessDate)
         .then((changed) => { if (changed) showView("today"); })
         .catch((error) => toastError("业务日打开失败：", error));
-    }
-  });
-  registerAction("[data-analytics-trend-date]", async (event) => {
-    const analyticsTrendDay = event.currentTarget;
-if (analyticsTrendDay) {
-      analysisState.analyticsSelectedTrendDate = analyticsTrendDay.dataset.analyticsTrendDate || "";
-      if (analysisState.analyticsOverviewPayload) renderAnalyticsTrend(el("analytics-trend-chart"), analysisState.analyticsOverviewPayload.daily_series, analysisState.analyticsActiveMetric);
-      renderAnalyticsTrendSelection(analysisState.analyticsSelectedTrendDate);
-    }
-  });
-  registerAction("[data-analytics-month]", async (event) => {
-    const analyticsMonth = event.currentTarget;
-if (analyticsMonth && !analyticsMonth.disabled) {
-      analysisState.analyticsSelectedMonth = analyticsMonth.dataset.analyticsMonth || "";
-      if (analysisState.analyticsOverviewPayload) renderAnalyticsMonthlyTrend(analysisState.analyticsOverviewPayload);
     }
   });
   registerAction("[data-customer-action]", async (event) => {

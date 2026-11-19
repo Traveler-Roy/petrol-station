@@ -63,7 +63,6 @@ startApplication();
         page.evaluate("window.testApp.bridge.showView('analytics')")
         heading=page.locator('#analytics-current-day-title')
         expect(heading).to_contain_text('2026-06-25')
-        expect(page.locator('#analytics-scope-text')).to_contain_text('2026-06-25')
         assert requests[-1].endswith('business_date=2026-06-25')
         assert page.evaluate('window.testApp.analysisState.analyticsOverviewPayload.current_day_summary.fuel_paid_amount')=='100.00'
         # The same dropdown must refresh an already visible dashboard.
@@ -72,8 +71,31 @@ startApplication();
         selector.select_option('2026-06-25');expect(heading).to_contain_text('2026-06-25')
         assert page.evaluate('window.testApp.analysisState.analyticsOverviewPayload.data_quality.cutoff')=='2026-06-25'
         page.get_by_role('tab',name='趋势总览',exact=True).click()
-        expect(page.get_by_role('region',name='最近 30 日总览',exact=True).locator('.analytics-eyebrow')).to_have_text('截至所选业务日')
+        trends = page.get_by_role('region', name='经营趋势')
+        compare = page.get_by_role('region', name='区间对比')
+        expect(page.locator('#analytics-trends-panel h2')).to_have_text(['经营趋势', '区间对比'])
+        expect(trends).to_contain_text('2026-05-27 至 2026-06-25')
+        expect(trends).to_contain_text('其余 29 天无记录')
+        expect(compare).to_contain_text('上期无可比数据')
         page.screenshot(path=str(tmp_path/'selected-june-dashboard.png'),full_page=True)
+        trends.get_by_role('button', name='订单', exact=True).click()
+        expect(trends.get_by_role('list')).to_contain_text('1 笔')
+        trends.get_by_role('button', name='近12个月').click()
+        expect(trends.get_by_role('heading', name='按月查看')).to_be_visible()
+        trends.get_by_role('button', name='近7个业务日').click()
+        expect(trends.get_by_role('heading', name='按日查看')).to_be_visible()
+        selector.select_option('2026-10-18')
+        expect(trends.get_by_role('list')).to_contain_text('2026-10-18')
+        compare.get_by_role('button', name='对比设置').click()
+        for label, day in [('本期开始', '2026-10-18'), ('本期结束', '2026-10-18'),
+                           ('对比期开始', '2026-06-25'), ('对比期结束', '2026-06-25')]:
+            compare.get_by_label(label, exact=True).fill(day)
+        compare.get_by_role('button', name='应用对比').click()
+        expect(compare.get_by_role('row', name='油品订单（笔） 1 1 0 0.0%')).to_be_visible()
+        compare.get_by_label('对比方式').select_option('year')
+        expect(compare).to_contain_text('上期无可比数据')
+        selector.select_option('2026-06-25')
+        expect(trends.locator('header p')).to_contain_text('2026-06-25 至 2026-06-25')
         # Return from another view without changing date; selection stays authoritative.
         page.evaluate("window.testApp.bridge.showView('history')")
         page.evaluate("window.testApp.bridge.showView('analytics')")

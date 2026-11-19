@@ -4,14 +4,7 @@ import { analysisState, analyticsV2, analysisActions } from "../analysis-state.j
 export { analysisState, analyticsV2 };
 import { money, el, friendlyErrorMessage, toastError, withButtonLoading, fetchJson } from "./shell.js";
 import { PetrolAnalyticsDonut } from "../analytics-donut.js";
-import { PetrolAnalyticsMonthlyChart } from "../analytics-monthly-chart.js";
-import { PetrolAnalyticsQualityPanel } from "../analytics-quality-panel.js";
-import { PetrolAnalyticsRolling } from "../analytics-rolling-summary.js";
-import { PetrolAnalyticsSelectionSummary } from "../analytics-selection-summary.js";
-import { PetrolAnalyticsTemporaryObservation } from "../analytics-temporary-observation.js";
 import { PetrolAnalyticsToday } from "../analytics-today-summary.js";
-import { PetrolAnalyticsTrendChart } from "../analytics-trend-chart.js";
-import { PetrolAnalyticsTrendDetails } from "../analytics-trend-details.js";
 import { customerDetail } from "../customer-detail.js";
 import { PetrolCustomerLookupResults } from "../customer-lookup-results.js";
 import { PetrolCustomerWorkbench } from "../customer-workbench.js";
@@ -21,35 +14,6 @@ import { PetrolAppBridge } from "../app-context.js";
 
 export const analyticsControllers = { overview: null, customers: null, detail: null };
 
-export const ANALYTICS_METRIC_LABELS = {
-  paid_amount: { label: "销售结算", unit: "元" },
-  fuel_paid_amount: { label: "油品销售结算", unit: "元" },
-  fuel_order_count: { label: "油品订单数", unit: "单" },
-  orders: { label: "订单数", unit: "单" },
-  volume_liters: { label: "加油量", unit: "升" },
-  average_ticket: { label: "平均客单", unit: "元" },
-  average_volume_per_order: { label: "平均每单升数", unit: "升" },
-  fuel_gross_amount: { label: "挂牌金额", unit: "元" },
-  discount_amount: { label: "优惠金额", unit: "元" },
-  discount_rate: { label: "优惠率", unit: "" },
-  recharge_amount: { label: "充值本金", unit: "元" },
-  store_amount: { label: "非油品销售结算", unit: "元" },
-  repeat_customer_count: { label: "复购客户数", unit: "人" },
-};
-
-export const ANALYTICS_TREND_METRICS = {
-  paid_amount: { label: "销售结算", unit: "元" },
-  volume_liters: { label: "销量", unit: "升" },
-  fuel_order_count: { label: "订单", unit: "笔" },
-};
-
-export function analyticsMetricText(key, value) {
-  const meta = ANALYTICS_METRIC_LABELS[key] || { unit: "" };
-  if (value === null || value === undefined || !Number.isFinite(Number(value))) return "—";
-  if (key === "discount_rate") return `${(Number(value) * 100).toFixed(2)}%`;
-  return `${money.format(Number(value))}${meta.unit ? ` ${meta.unit}` : ""}`;
-}
-
 export function analyticsFactText(value, unit, compactMoney) {
   if (value === null || value === undefined || value === "") return "—";
   const number = Number(value);
@@ -58,79 +22,6 @@ export function analyticsFactText(value, unit, compactMoney) {
     return `${(number / 10000).toFixed(number >= 100000 ? 1 : 2).replace(/\.0+$/, "")} 万元`;
   }
   return `${money.format(number)}${unit ? ` ${unit}` : ""}`;
-}
-
-export function analyticsShortDate(value) {
-  const parts = String(value || "").split("-");
-  return parts.length === 3 ? `${Number(parts[1])}/${Number(parts[2])}` : String(value || "");
-}
-
-export function renderAnalyticsTrend(target, series, key) {
-  if (!target) return;
-  const rows = (Array.isArray(series) ? series : []).filter(row => row[key] !== null && row[key] !== undefined && row[key] !== '' && Number.isFinite(Number(row[key])));
-  const meta = ANALYTICS_TREND_METRICS[key] || ANALYTICS_TREND_METRICS.paid_amount;
-  const values = rows.map((row) => Number(row[key] || 0));
-  const maximum = Math.max(...values, 1);
-  const minimum = Math.min(...values);
-  const average = values.reduce((total, value) => total + value, 0) / Math.max(values.length, 1);
-  const trendModel = {
-    empty: !rows.length,
-    unit: meta.unit,
-    average: money.format(average),
-    averageBottom: Math.max(4, Math.min(96, (average / maximum) * 100)),
-    ticks: [maximum, maximum * 0.75, maximum * 0.5, maximum * 0.25, 0].map((value) => money.format(value)),
-    ariaLabel: rows.length ? `${meta.label}最近业务日柱状图，单位${meta.unit}` : "暂无趋势",
-    items: rows.map((row) => {
-      const value = Number(row[key] || 0);
-      const marker = value === maximum ? "最高" : (value === minimum ? "最低" : "");
-      const shortDate = analyticsShortDate(row.business_date);
-      return {
-        businessDate: row.business_date,
-        selected: row.business_date === analysisState.analyticsSelectedTrendDate,
-        height: Math.max(value > 0 ? 10 : 2, Math.round((value / maximum) * 100)),
-        value: money.format(value),
-        shortDate,
-        marker,
-        markerClass: value === maximum ? "high" : "low",
-        title: `${shortDate}：${money.format(value)} ${meta.unit}，点击查看当日统计`,
-      };
-    }),
-  };
-  PetrolAnalyticsTrendChart.render(trendModel);
-}
-
-export function renderAnalyticsTrendSelection(businessDate) {
-  const target = el("analytics-trend-selection");
-  if (!target) return;
-  const rows = analysisState.analyticsOverviewPayload && Array.isArray(analysisState.analyticsOverviewPayload.daily_series)
-    ? analysisState.analyticsOverviewPayload.daily_series
-    : [];
-  const row = rows.find((item) => item.business_date === businessDate);
-  const model = row ? {
-    empty: false,
-    title: row.business_date,
-    items: [
-      `实收 ${analyticsFactText(row.paid_amount, "元", false)}`,
-      `销量 ${analyticsFactText(row.volume_liters, "升", false)}`,
-      `订单 ${analyticsFactText(row.fuel_order_count, "笔", false)}`,
-    ],
-  } : { empty: true, emptyText: "点击柱状图查看该业务日统计", title: "", items: [] };
-  PetrolAnalyticsSelectionSummary.render("analytics-trend-selection", model);
-}
-
-export function analyticsCollapsedRankRows(rows, valueKey, expanded, limit) {
-  const items = Array.isArray(rows) ? rows.slice() : [];
-  if (expanded || items.length <= limit) return items;
-  const visible = items.slice(0, limit);
-  const remaining = items.slice(limit);
-  const other = { name: "其他", orders: 0 };
-  other[valueKey] = 0;
-  remaining.forEach((row) => {
-    other[valueKey] += Number(row[valueKey] || 0);
-    other.orders += Number(row.orders || 0);
-  });
-  visible.push(other);
-  return visible;
 }
 
 export function renderAnalyticsDonut(target, rows, valueKey, unit, secondaryKey, secondaryUnit) {
@@ -164,88 +55,11 @@ export function renderAnalyticsDonut(target, rows, valueKey, unit, secondaryKey,
   PetrolAnalyticsDonut.render(target.id, model);
 }
 
-export function analyticsChangeText(entry) {
-  if (!entry || entry.absolute_change === null || entry.absolute_change === undefined) return "无上期数据";
-  const relative = entry.relative_change;
-  if (relative === null || relative === undefined) return "较前 30 日 —";
-  const percent = Number(relative) * 100;
-  return `较前 30 日 ${percent > 0 ? "+" : ""}${percent.toFixed(1)}%`;
-}
-
 export function renderAnalyticsToday(payload) {
-  // Vue owns the read-only current-day summary. The native page still owns the
-  // overview request, business rules, and all chart interactions below.
   if (PetrolAnalyticsToday) PetrolAnalyticsToday.render(payload);
   const breakdowns = payload.fact_breakdowns || {};
   renderAnalyticsDonut(el("analytics-oil-breakdown"), breakdowns.oil, "volume_liters", "升", "receivable_amount", "元");
   renderAnalyticsDonut(el("analytics-payment-chart"), breakdowns.payment, "paid_amount", "元");
-}
-
-export function renderAnalyticsRollingOverview(payload) {
-  // Vue owns this read-only rollup; the native page still owns the overview
-  // request and the selectable 7-day / monthly charts that follow it.
-  if (PetrolAnalyticsRolling) PetrolAnalyticsRolling.render(payload);
-}
-
-export function analyticsMonthLabel(value) {
-  const parts = String(value || "").split("-");
-  return parts.length === 2 ? `${Number(parts[1])}月` : String(value || "");
-}
-
-export function renderAnalyticsMonthlySelection(month) {
-  const target = el("analytics-monthly-selection");
-  const rows = analysisState.analyticsOverviewPayload && Array.isArray(analysisState.analyticsOverviewPayload.monthly_series) ? analysisState.analyticsOverviewPayload.monthly_series : [];
-  const row = rows.find((item) => item.month === month && item.has_data);
-  if (!target) return;
-  const model = row ? {
-    empty: false,
-    title: row.month,
-    items: [
-      `实收 ${analyticsFactText(row.paid_amount, "元", true)}`,
-      `销量 ${analyticsFactText(row.volume_liters, "升", false)}`,
-      `订单 ${analyticsFactText(row.fuel_order_count, "笔", false)}`,
-      `${Number(row.business_day_count || 0)} 个业务日`,
-    ],
-  } : { empty: true, emptyText: "点击月份查看该月统计；断点表示该月没有业务数据", title: "", items: [] };
-  PetrolAnalyticsSelectionSummary.render("analytics-monthly-selection", model);
-}
-
-export function renderAnalyticsMonthlyTrend(payload) {
-  const target = el("analytics-monthly-chart");
-  if (!target) return;
-  const rows = Array.isArray(payload.monthly_series) ? payload.monthly_series : [];
-  const hasValue = row => row.has_data && row[analysisState.analyticsMonthlyMetric] !== null && row[analysisState.analyticsMonthlyMetric] !== undefined && Number.isFinite(Number(row[analysisState.analyticsMonthlyMetric]));
-  const valid = rows.filter(hasValue);
-  const meta = ANALYTICS_TREND_METRICS[analysisState.analyticsMonthlyMetric] || ANALYTICS_TREND_METRICS.paid_amount;
-  const maximum = Math.max(...valid.map((row) => Number(row[analysisState.analyticsMonthlyMetric])), 1);
-  const points = rows.map((row, index) => ({
-    row,
-    x: 35 + index * (1030 / Math.max(rows.length - 1, 1)),
-    y: hasValue(row) ? 235 - Number(row[analysisState.analyticsMonthlyMetric]) / maximum * 190 : null,
-  }));
-  let path = "";
-  let drawing = false;
-  points.forEach((point) => {
-    if (point.y === null) { drawing = false; return; }
-    path += `${drawing ? " L" : " M"} ${point.x.toFixed(1)} ${point.y.toFixed(1)}`;
-    drawing = true;
-  });
-  const monthlyModel = {
-    empty: !valid.length,
-    unit: meta.unit,
-    ariaLabel: `最近 12 个月${meta.label}趋势，单位${meta.unit}`,
-    path: path.trim(),
-    points: points.map((point) => ({ month: point.row.month, x: point.x.toFixed(1), y: point.y === null ? "" : point.y.toFixed(1), hasData: point.y !== null, selected: point.row.month === analysisState.analyticsSelectedMonth })),
-    labels: points.map((point) => ({
-      month: point.row.month,
-      label: analyticsMonthLabel(point.row.month),
-      hasData: point.y !== null,
-      selected: point.row.month === analysisState.analyticsSelectedMonth,
-      title: point.y !== null ? `${point.row.month}：${money.format(Number(point.row[analysisState.analyticsMonthlyMetric]))} ${meta.unit}` : "缺少完整确认资料",
-    })),
-  };
-  PetrolAnalyticsMonthlyChart.render(monthlyModel);
-  renderAnalyticsMonthlySelection(analysisState.analyticsSelectedMonth);
 }
 
 export function showAnalyticsDashboardTab(value, focus) {
@@ -284,151 +98,24 @@ export function analyticsIsAbort(error) {
   return Boolean(error && error.name === "AbortError");
 }
 
-export function analyticsSetState(target, baseClass, stateClass, title, note) {
-  if (!target) return;
-  if (target.id === "analytics-trend-chart") PetrolAnalyticsTrendChart.setState(title, note);
-  if (target.id === "analytics-monthly-chart") PetrolAnalyticsMonthlyChart.setState(title, note);
-  if (["analytics-oil-breakdown", "analytics-payment-chart"].includes(target.id)) PetrolAnalyticsDonut.setState(target.id, title, note);
+function setBreakdownStatus(title, note) {
+  for (const id of ["analytics-oil-breakdown", "analytics-payment-chart"]) {
+    PetrolAnalyticsDonut.setState(id, title, note);
+  }
 }
 
 export function renderAnalyticsLoading() {
+  analysisState.overviewError = "";
   analysisState.analyticsOverviewPayload = null;
-  if (PetrolAnalyticsToday) PetrolAnalyticsToday.setLoading();
-  if (PetrolAnalyticsRolling) PetrolAnalyticsRolling.setLoading();
-  if (PetrolAnalyticsTrendDetails) PetrolAnalyticsTrendDetails.setLoading();
-  if (PetrolAnalyticsQualityPanel) PetrolAnalyticsQualityPanel.setLoading();
-  analysisState.scopeText = "分析范围：正在读取";
-  analysisState.scopeStatus = "正在加载";
-  analyticsSetState(el("analytics-trend-chart"), "analytics-trend-chart", "empty-state", "正在加载", "");
-  analyticsSetState(el("analytics-monthly-chart"), "analytics-monthly-chart", "empty-state", "正在加载", "");
-  analyticsSetState(el("analytics-oil-breakdown"), "analytics-large-donut", "empty-state", "正在加载", "");
-  analyticsSetState(el("analytics-payment-chart"), "analytics-large-donut", "empty-state", "正在加载", "");
-  renderAnalyticsTrendSelection("");
-  renderAnalyticsMonthlySelection("");
+  PetrolAnalyticsToday.setLoading();
+  setBreakdownStatus("正在加载", "");
   renderCustomerActionTabs(null);
 }
 
 export function renderAnalyticsOverviewError(error) {
-  if (PetrolAnalyticsToday) PetrolAnalyticsToday.setError(friendlyErrorMessage(error));
-  if (PetrolAnalyticsRolling) PetrolAnalyticsRolling.setError(friendlyErrorMessage(error));
-  if (PetrolAnalyticsTrendDetails) PetrolAnalyticsTrendDetails.setError(friendlyErrorMessage(error));
-  if (PetrolAnalyticsQualityPanel) PetrolAnalyticsQualityPanel.setError(friendlyErrorMessage(error));
-  analysisState.scopeStatus = "加载失败";
-  analyticsSetState(el("analytics-trend-chart"), "analytics-trend-chart", "empty-state", "加载失败", "请点击重试");
-  analyticsSetState(el("analytics-monthly-chart"), "analytics-monthly-chart", "empty-state", "加载失败", "请点击重试");
-  analyticsSetState(el("analytics-rolling-kpis"), "analytics-rolling-kpi-grid", "empty-state", "加载失败", "请点击重试");
-  analyticsSetState(el("analytics-oil-breakdown"), "analytics-large-donut", "empty-state", "加载失败", "请点击重试");
-  analyticsSetState(el("analytics-payment-chart"), "analytics-large-donut", "empty-state", "加载失败", "请点击重试");
-}
-
-export function renderAnalyticsQuality(payload) {
-  const quality = payload.data_quality || {};
-  const recentDates = Array.isArray(quality.recent_dates) ? quality.recent_dates : [];
-  if (el("analytics-scope-text")) {
-    analysisState.scopeText = `分析范围：最近 ${recentDates.length} 个有订单业务日 · 截至 ${quality.cutoff || "—"}`;
-  }
-  if (el("analytics-scope-status")) {
-    const recentMissing = Number(quality.recent_missing_count || 0);
-    analysisState.scopeStatus = recentMissing
-      ? `${recentDates.length} 个业务日 · 缺失 ${recentMissing} 天`
-      : `${recentDates.length} 个业务日 · 无缺失`;
-    analysisState.scopeWarning = recentMissing > 0;
-  }
-  if (!quality.confirmed_day_count) {
-    if (PetrolAnalyticsToday) PetrolAnalyticsToday.render(payload);
-    if (PetrolAnalyticsRolling) PetrolAnalyticsRolling.render(payload);
-    if (PetrolAnalyticsQualityPanel) PetrolAnalyticsQualityPanel.render({ hasData: false, attentionItems: [] });
-    return;
-  }
-  const qualityItems = [
-    ["截止业务日", quality.cutoff || "—"],
-    ["纳入统计业务日", `${quality.confirmed_day_count} 天`],
-    ["统计口径", "有订单即纳入"],
-    ["近期自然日跨度", `${Number(quality.recent_natural_span_days || 0)} 天`],
-    ["近期缺失业务日", `${Number(quality.recent_missing_count || 0)} 天`],
-    ["客户识别覆盖率", quality.identified_coverage_rate == null ? "—" : `${(Number(quality.identified_coverage_rate) * 100).toFixed(2)}%`],
-  ];
-  const attentionItems = [
-      ["统计范围", "有订单即纳入", ""],
-      ["近期缺失业务日", Number(quality.recent_missing_count || 0), "天"],
-      ["区间对比", quality.sample_sufficient ? "可用" : "数据不足", ""],
-    ].map(([label, value, unit]) => ({ label, value: `${value}${unit}`, warning: (typeof value === "number" && value > 0) || value === "数据不足" }));
-  if (PetrolAnalyticsQualityPanel) PetrolAnalyticsQualityPanel.render({
-    hasData: true,
-    qualityItems: qualityItems.map(([label, value]) => ({ label, value })),
-    attentionItems,
-    missingDates: (quality.recent_missing_dates || []).join("、"),
-    sampleWarning: !quality.sample_sufficient,
-  });
-}
-
-export function renderAnalyticsSummary(payload) {
-  const quality = payload.data_quality || {};
-  renderAnalyticsToday(payload);
-  renderAnalyticsRollingOverview(payload);
-  if (!quality.confirmed_day_count) {
-    renderAnalyticsTrendDetails(payload);
-    analyticsSetState(el("analytics-trend-chart"), "analytics-trend-chart", "empty-state", "暂无数据", "请先导入订单明细");
-    analyticsSetState(el("analytics-monthly-chart"), "analytics-monthly-chart", "empty-state", "暂无数据", "请先导入订单明细");
-    return;
-  }
-  renderAnalyticsMonthlyTrend(payload);
-  renderAnalyticsTrend(el("analytics-trend-chart"), payload.daily_series, analysisState.analyticsActiveMetric);
-  renderAnalyticsTrendSelection(analysisState.analyticsSelectedTrendDate);
-
-  renderAnalyticsTrendDetails(payload);
-}
-
-export function renderAnalyticsComparison(payload) {
-  renderAnalyticsTrendDetails(payload);
-}
-
-export function analyticsTrendSummaryItems(summary) {
-  return ["paid_amount", "fuel_paid_amount", "recharge_amount", "store_amount", "discount_amount", "average_ticket"].map((key) => ({
-    label: ANALYTICS_METRIC_LABELS[key].label,
-    value: analyticsMetricText(key, summary[key]),
-  }));
-}
-
-export function renderAnalyticsTrendDetails(payload) {
-  if (!PetrolAnalyticsTrendDetails) return;
-  const quality = payload.data_quality || {};
-  const comparison = payload.comparison || {};
-  const summaryItems = quality.confirmed_day_count ? analyticsTrendSummaryItems(payload.recent_summary || {}) : [];
-  const comparisonNote = `最近 ${(quality.recent_dates || []).length} 个 vs 此前 ${(quality.previous_dates || []).length} 个有订单业务日`;
-  if (!quality.sample_sufficient) {
-    PetrolAnalyticsTrendDetails.render({
-      summaryItems,
-      summaryNote: quality.confirmed_day_count ? "当前数据不足以判断区间变化" : "请先导入订单明细",
-      comparisonTitle: "暂不计算区间对比",
-      comparisonNote: "至少需要 14 个有订单业务日。",
-      comparisonItems: [],
-    });
-    return;
-  }
-  const keys = Object.keys(ANALYTICS_METRIC_LABELS).filter((key) => comparison[key]);
-  if (!keys.length) {
-    PetrolAnalyticsTrendDetails.render({ summaryItems, comparisonTitle: "暂无可对比数据", comparisonNote: "需要至少一个有订单业务日。", comparisonItems: [] });
-    return;
-  }
-  const comparisonItems = keys.map((key) => {
-    const meta = ANALYTICS_METRIC_LABELS[key];
-    const change = comparison[key] || {};
-    let changeText = "—";
-    if (change.absolute_change !== null && change.absolute_change !== undefined) {
-      const absolute = key === "discount_rate" ? `${(Number(change.absolute_change) * 100).toFixed(2)} 个百分点` : `${money.format(Number(change.absolute_change))} ${meta.unit}`.trim();
-      const relative = change.relative_change === null || change.relative_change === undefined ? "" : `（${(Number(change.relative_change) * 100).toFixed(2)}%）`;
-      changeText = `${change.status === "new" ? "新增 " : ""}${Number(change.absolute_change) > 0 ? "+" : ""}${absolute}${relative}`;
-    }
-    return {
-      label: meta.label,
-      recent: analyticsMetricText(key, change.recent),
-      previous: analyticsMetricText(key, change.previous),
-      change: changeText,
-      changeClass: Number(change.absolute_change) > 0 ? "up" : (Number(change.absolute_change) < 0 ? "down" : ""),
-    };
-  });
-  PetrolAnalyticsTrendDetails.render({ summaryItems, comparisonNote, comparisonItems });
+  analysisState.overviewError = friendlyErrorMessage(error);
+  PetrolAnalyticsToday.setError(analysisState.overviewError);
+  setBreakdownStatus("加载失败", "请点击重试");
 }
 
 export function renderCustomerActionTabs(summary) {
@@ -442,55 +129,27 @@ export function renderCustomerActionTabs(summary) {
       label: definition.label,
       active,
       unavailable: info.available === false,
-      count: info.available === false ? "暂不可判断" : `${Number(info.recommended_count || 0)} 位`,
+      loading: !summary,
+      count: !summary ? "—" : info.available === false ? "暂不可判断" : `${Number(info.recommended_count || 0)} 位`,
     };
   });
   PetrolCustomerWorkbench.renderTabs(tabItems);
   const selected = (summary || {})[analyticsV2.actionType] || {};
-  analysisState.actionGoal = selected.goal || "当前分组暂无行动说明";
-  analysisState.actionNote = selected.available === false ? selected.message : `候选 ${Number(selected.candidate_count || 0)} 位，当前推荐 ${Number(selected.recommended_count || 0)} 位。`;
+  analysisState.actionGoal = selected.goal || "";
   analysisState.actionRule = selected.rule || "当前数据不足，暂不能判断该分组。";
-}
-
-export function renderAnalyticsTemporary(payload) {
-  if (!PetrolAnalyticsTemporaryObservation) return;
-  const observation = payload.temporary_observations || {};
-  const dates = Array.isArray(observation.dates) ? observation.dates : [];
-  if (!dates.length) {
-    PetrolAnalyticsTemporaryObservation.render(null);
-    return;
-  }
-  const items = [
-    ["业务日", dates.join("、")],
-    ["油品销售结算", analyticsMetricText("fuel_paid_amount", observation.fuel_paid_amount)],
-    ["油品订单数", analyticsMetricText("fuel_order_count", observation.fuel_order_count)],
-    ["加油量", analyticsMetricText("volume_liters", observation.volume_liters)],
-    ["充值本金", analyticsMetricText("recharge_amount", observation.recharge_amount)],
-  ].map(([label, value]) => ({ label, value }));
-  PetrolAnalyticsTemporaryObservation.render({ message: observation.message || "", items });
 }
 
 export function renderAnalyticsOverview(payload) {
   analysisState.analyticsOverviewPayload = payload;
   analyticsV2.cutoff = (payload.data_quality && payload.data_quality.cutoff) || "";
-  if (analysisState.analyticsSelectedTrendDate && !(payload.daily_series || []).some((row) => row.business_date === analysisState.analyticsSelectedTrendDate)) {
-    analysisState.analyticsSelectedTrendDate = "";
-  }
-  if (analysisState.analyticsSelectedMonth && !(payload.monthly_series || []).some((row) => row.month === analysisState.analyticsSelectedMonth && row.has_data)) {
-    analysisState.analyticsSelectedMonth = "";
-  }
   if (document.querySelector('[data-view="analytics"].active')) {
-    renderAnalyticsQuality(payload);
-    renderAnalyticsSummary(payload);
-    renderAnalyticsComparison(payload);
-    renderAnalyticsTemporary(payload);
+    renderAnalyticsToday(payload);
   }
   const intelligence = payload.customer_intelligence || {};
   const model = intelligence.model || {};
   const summary = { ...(intelligence.action_summary || {}), __total: Number(model.personal_customer_count || 0) };
   renderCustomerActionTabs(summary);
   analysisState.sampleNote = `最近 ${Number(model.action_window_business_days || 0)} 个有订单业务日：${model.action_window_from || "—"} 至 ${model.action_window_to || "—"}。${model.sample_message || ""}`;
-  analysisState.platformCount = Number(intelligence.platform_account_count || 0);
 }
 
 export function renderAnalyticsCustomerListMessage(title, note) {
@@ -498,14 +157,12 @@ export function renderAnalyticsCustomerListMessage(title, note) {
 }
 
 export function renderAnalyticsCustomersLoading() {
-  analysisState.customersStatus = "正在加载客户名单…";
+  analysisState.analyticsCustomersPayload = null;
   renderAnalyticsCustomerListMessage("正在加载", "客户名单读取中。");
-  const detail = el("customer-detail-content");
   if (!analyticsV2.selectedCustomerId) renderAnalyticsDetailLoading();
 }
 
 export function renderAnalyticsCustomersError(error) {
-  analysisState.customersStatus = "客户名单加载失败";
   PetrolCustomerWorkbench.renderList({ items: [], emptyTitle: "客户名单加载失败", emptyNote: friendlyErrorMessage(error), retryAction: "customers" });
 }
 
@@ -520,8 +177,7 @@ export function renderAnalyticsCustomers(payload) {
   const summary = payload.summary || {};
   const total = Number(summary.candidate_count == null ? items.length : summary.candidate_count || 0);
   analysisState.analyticsCustomersPayload = payload;
-  const viewLabel = PetrolAnalyticsUI.actionLabel(analyticsV2.actionType) || "推荐名单";
-  analysisState.customersStatus = summary.available === false ? `${viewLabel} · 暂不可判断` : `${viewLabel} · 推荐 ${items.length} 位${total > items.length ? `（候选 ${total} 位）` : ""}`;
+  const emptyTitles = { repurchase: "当前没有复购跟进人选", maintain: "当前没有重点维护人选", churn: "当前没有流失预警人选" };
   const listModel = {
     items: items.map((item) => ({
       customerId: item.customer_key || item.customer_id,
@@ -532,8 +188,9 @@ export function renderAnalyticsCustomers(payload) {
       lastVisit: `最近到站 ${item.last_business_date || "—"}`,
       total: `累计 ${Number(item.orders || 0)} 次 · ${money.format(Number(item.fuel_paid_amount || 0))} 元`,
     })),
-    emptyTitle: summary.available === false ? "当前暂不可判断" : "当前分组暂无推荐",
-    emptyNote: summary.message || "可切换其他推荐分组查看。查询指定客户请使用手机号查询。",
+    settled: true,
+    emptyTitle: summary.available === false ? "流失预警暂不可判断" : emptyTitles[analyticsV2.actionType],
+    emptyNote: summary.message || `本组候选 ${total} 位，当前推荐 ${items.length} 位。`,
   };
   PetrolCustomerWorkbench.renderList(listModel);
   updateCustomerDetailNavigation(items);
@@ -685,7 +342,6 @@ export function loadAnalyticsOverview(onLoaded) {
   const view=analyticsActiveView();
   const businessDate=view==='analytics'?(PetrolAppBridge.getBusinessDate?.()||''):'';
   analyticsV2.cutoff = businessDate;
-  analysisState.analyticsSelectedTrendDate = "";
   renderAnalyticsLoading();
   const scope = analyticsBeginScope("overview");
   const current=()=>PetrolAnalyticsUI.isCurrentRequest(analyticsV2,"overview",scope.token)
@@ -715,6 +371,9 @@ export function loadAnalyticsDashboard() {
 
 export function loadCustomerAnalysisView() {
   if (!document.querySelector('[data-view="customer-analysis"]')) return;
+  PetrolAnalyticsUI.setAction(analyticsV2, "");
+  PetrolAnalyticsUI.beginRequest(analyticsV2, "customers");
+  renderAnalyticsCustomersLoading();
   loadAnalyticsOverview((payload) => {
     const summary = { ...(payload.customer_intelligence?.action_summary || {}), __total: Number(payload.customer_intelligence?.model?.personal_customer_count || 0) };
     analyticsV2.actionType = PetrolAnalyticsUI.selectDefaultAction(summary);
@@ -808,10 +467,6 @@ export function resetAnalyticsForStationSwitch() {
   PetrolAnalyticsUI.applyStationSwitch(analyticsV2);
   analysisState.analyticsCustomersPayload = null;
   analysisState.analyticsOverviewPayload = null;
-  analysisState.analyticsSelectedTrendDate = "";
-  analysisState.analyticsSelectedMonth = "";
-  analysisState.analyticsActiveMetric = "paid_amount";
-  analysisState.analyticsMonthlyMetric = "paid_amount";
   analysisState.analyticsDashboardTab = "today";
   if (analysisState.analyticsSearchTimer) {
     clearTimeout(analysisState.analyticsSearchTimer);
@@ -827,7 +482,6 @@ export function resetAnalyticsForStationSwitch() {
   PetrolCustomerLookupResults.clear("customer-platform-list");
   closeCustomerOperationDialog();
   renderAnalyticsLoading();
-  analysisState.customersStatus = "站点已切换";
   renderAnalyticsCustomerListMessage("站点已切换", "客户名单已清空，正在读取新站点数据。");
 }
 
@@ -845,9 +499,5 @@ Object.assign(analysisActions, {
   tabKey(event) {
     if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return;
     event.preventDefault(); showAnalyticsDashboardTab(PetrolAnalyticsUI.nextDashboardTab(analysisState.analyticsDashboardTab, event.key), true);
-  },
-  selectMetric(key, monthly = false) {
-    if (monthly) { analysisState.analyticsMonthlyMetric = key; if (analysisState.analyticsOverviewPayload) renderAnalyticsMonthlyTrend(analysisState.analyticsOverviewPayload); }
-    else { analysisState.analyticsActiveMetric = key; if (analysisState.analyticsOverviewPayload) renderAnalyticsTrend(el("analytics-trend-chart"), analysisState.analyticsOverviewPayload.daily_series, key); }
   },
 });

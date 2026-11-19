@@ -300,7 +300,7 @@ def test_full_shift_detail_does_not_duplicate_supplement_forms():
 def test_analytics_uses_compact_scoped_dashboard():
     html = shell_source()
     js = controller_source()
-    for element_id in ["analytics-today-summary-app", "analytics-trend-chart", "analytics-monthly-chart", "analytics-oil-breakdown", "analytics-payment-chart"]:
+    for element_id in ["analytics-today-summary-app", "analytics-trends-panel", "analytics-oil-breakdown", "analytics-payment-chart"]:
         assert f'id="{element_id}"' in html
     assert 'class="day-breakdowns"' in html
     assert "renderAnalyticsDonut" in js
@@ -819,7 +819,7 @@ def test_customer_action_center_has_compact_worklist_and_targeted_lookup():
     html = shell_source()
     dashboard = html.split('data-view="analytics"')[1].split('<section class="view-panel', 1)[0]
     customer = html.split('data-view="customer-analysis"')[1].split('<section class="view-panel', 1)[0]
-    for element_id in ["analytics-scope-text", "analytics-today-summary-app", "analytics-trend-chart", "analytics-monthly-chart", "analytics-oil-breakdown", "analytics-payment-chart"]:
+    for element_id in ["analytics-today-summary-app", "analytics-trends-panel", "analytics-oil-breakdown", "analytics-payment-chart"]:
         assert f'id="{element_id}"' in dashboard
     for element_id in ["customer-action-tabs", "customer-action-rule", "analytics-customer-list", "customer-phone-lookup-open", "customer-lookup-panel", "customer-lookup-error", "customer-platform-entry", "customer-operation-dialog"]:
         assert f'id="{element_id}"' in customer
@@ -845,23 +845,15 @@ def test_analytics_dashboard_separates_today_and_long_term_trends():
     assert "经营数据看板" not in navigation
     assert "前往客户分析" not in dashboard
     assert '未核对的金额与销量按已有资料汇总' in dashboard
-    assert '资金净流入单列' in dashboard
     today = dashboard.split('id="analytics-today-panel"', 1)[1].split('id="analytics-trends-panel"', 1)[0]
     trends = dashboard.split('id="analytics-trends-panel"', 1)[1]
     assert 'id="analytics-today-summary-app"' in today
     for element_id in ["analytics-oil-breakdown", "analytics-payment-chart"]:
         assert f'id="{element_id}"' in today
-    for element_id in ["analytics-rolling-summary-app", "analytics-trend-chart", "analytics-monthly-chart"]:
-        assert f'id="{element_id}"' in trends
-    assert "function showAnalyticsDashboardTab" in js
-    assert "PetrolAnalyticsUI.nextDashboardTab" in js
-    assert "function renderAnalyticsMonthlyTrend" in js
-    assert ".analytics-dashboard-tabs {\n  position: sticky;" in css
+    assert '<AnalyticsTrends v-if=' in trends
+    assert 'function showAnalyticsDashboardTab' in js
+    assert 'PetrolAnalyticsUI.nextDashboardTab' in js
     assert '.analytics-dashboard-panel[hidden] { display: none !important; }' in css
-    scope_strip = css.split(".analytics-scope-strip {", 1)[1].split("}", 1)[0]
-    assert "max-width: 1240px;" in scope_strip
-    assert "margin: 0 auto 12px;" in scope_strip
-    assert "box-sizing: border-box;" in scope_strip
 
 
 def test_analytics_current_day_summary_uses_vue_without_duplicating_overview_requests():
@@ -875,26 +867,13 @@ def test_analytics_current_day_summary_uses_vue_without_duplicating_overview_req
     assert 'PetrolAnalyticsToday.render(payload)' in js
 
 
-def test_analytics_rolling_summary_uses_vue_without_duplicating_overview_requests():
-    html = shell_source()
-    js = controller_source()
-    source = (STATIC.parents[2] / "frontend" / "analytics-rolling-summary.js").read_text(encoding="utf-8")
-    assert 'import { reactive }' in source
-    assert 'export const AnalyticsRollingSummary' in source and '<AnalyticsRollingSummary />' in html
-    assert 'PetrolAnalyticsRolling' in source
-    assert "fetch(" not in source
-    assert 'PetrolAnalyticsRolling.render(payload)' in js
-
-
-def test_analytics_trend_details_use_vue_with_a_native_presentation_model():
-    html = shell_source()
-    js = controller_source()
-    source = (STATIC.parents[2] / "frontend" / "analytics-trend-details.js").read_text(encoding="utf-8")
-    assert 'id="analytics-trend-details-app"' in html
-    assert 'export const AnalyticsTrendDetails' in source and '<AnalyticsTrendDetails />' in html
-    assert "fetch(" not in source
-    assert "function analyticsTrendSummaryItems" in js
-    assert 'PetrolAnalyticsTrendDetails.render' in js
+def test_trend_summary_reuses_overview_and_scopes_requests_to_comparison():
+    source = (STATIC.parents[2] / "frontend/analytics-trends.js").read_text()
+    compare = (STATIC.parents[2] / "frontend/analytics-period-comparison.js").read_text()
+    assert 'trendPeriod(this.payload, this.range)' in source
+    assert 'PetrolStationAPI.request' not in source
+    assert 'period-comparison' in compare and 'year-over-year' in compare
+    assert 'signal: this.controller.signal' in compare
 
 
 def test_analytics_v2_loads_on_demand_with_stale_response_guards():
@@ -978,18 +957,10 @@ def test_analytics_v2_local_mode_shows_raw_customer_data_without_pin_gate():
         assert text in detail
 
 def test_analytics_trend_selection_does_not_switch_global_business_day():
-    html = shell_source()
-    js = controller_source()
-
-    assert 'id="analytics-trend-selection"' in html
-    assert "dataset.analyticsTrendDate" in js
-    assert "renderAnalyticsTrendSelection" in js
-    trend_renderer = js.split("function renderAnalyticsTrend(target, series, key)", 1)[1].split(
-        "function analyticsCollapsedRankRows", 1
-    )[0]
-    assert "dataset.analyticsBusinessDate" not in trend_renderer
-    trend_component = (STATIC.parents[2] / "frontend" / "analytics-trend-chart.js").read_text(encoding="utf-8")
-    assert "data-analytics-trend-date" in trend_component
+    source = (STATIC.parents[2] / "frontend/analytics-trends.js").read_text()
+    assert '@click="selected = metric"' in source
+    assert 'data-analytics-business-date' not in source
+    assert 'selectBusinessDate' not in source
 
 
 def test_today_work_charts_do_not_overflow_and_context_only_shows_for_step_two():
@@ -1823,10 +1794,9 @@ def test_dashboard_hero_card_uses_real_previous_day_deltas():
     assert 'id="today-dashboard-entry"' in today
 
 def test_dashboard_trend_chart_switches_series_via_legend_chips():
-    html = shell_source()
-    analytics = html.split('data-view="analytics"')[1].split('<section class="view-panel', 1)[0]
-    assert analytics.count('data-analytics-metric=') == 3
-    assert 'id="analytics-trend-chart"' in analytics
+    source = (STATIC.parents[2] / "frontend/analytics-trends.js").read_text()
+    assert 'aria-label="趋势指标"' in source and ':aria-pressed="selected.key === metric.key"' in source
+
 
 def test_day_breakdowns_render_as_tables_with_share_bars():
     html = shell_source()
@@ -1836,12 +1806,13 @@ def test_day_breakdowns_render_as_tables_with_share_bars():
     assert '<th scope="row">' in donut and 'class="day-share"' in donut
     assert ".day-breakdown-table" in css
 
-def test_dashboard_alerts_show_top_three_with_link_to_full_view():
-    html = shell_source()
-    source = (STATIC.parents[2] / "frontend" / "analytics-quality-panel.js").read_text(encoding="utf-8")
-    analytics = html.split('data-view="analytics"')[1].split('<section class="view-panel', 1)[0]
-    assert 'id="analytics-quality-panel-app"' in analytics
-    assert "需要关注" in source
+def test_trends_panel_only_mounts_trends_and_comparison():
+    analytics = (STATIC.parents[2] / "frontend/pages/analytics.html").read_text()
+    trends = (STATIC.parents[2] / "frontend/analytics-trends.js").read_text()
+    assert '<AnalyticsTrends' in analytics and '<AnalyticsPeriodComparison' in trends
+    for component in ['OperationalAnalysis', 'AnalyticsQualityPanel', 'AnalyticsTemporaryObservation']:
+        assert component not in analytics
+
 
 def test_analytics_v2_view_has_no_tabs_and_loads_module_before_app():
     html = shell_source()

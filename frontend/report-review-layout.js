@@ -48,10 +48,10 @@ function handover(sheet) {
     const source = sheet.rows.filter(row => row.number >= part.start && (part.end == null || row.number <= part.end));
     if (part.key === 'guns') {
       const byNumber = new Map(source.map(row => [row.number, row]));
-      const guns = sheet.review_layout.gun_rows.map(({row: number, columns}, index) => {
+      const guns = sheet.review_layout.gun_rows.map(({row: number, columns}) => {
         const row = byNumber.get(number);
         const cells = ordered(row, columns);
-        return { ...row, key: 'gun-' + cells[0].address, index, cells };
+        return { ...row, key: 'gun-' + cells[0].address, cells };
       });
       sections.push({ ...part, columns: 5, headers: headers(['枪号','品种','接班字码','交班字码','走字数（升）']), rows: guns });
     } else if (part.key === 'prices') {

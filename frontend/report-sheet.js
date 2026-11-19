@@ -17,7 +17,7 @@ export const ReportSheet = {
   components:{ReportMergeDialog},
   emits:['locate-input','edit-state','structure-change','interaction-state'],
   props: { mergeToolbarHost:Object, worksheetReview:Boolean, printPreview:Boolean, paymentReview:Boolean, sheets:Array, sheetTabs:Boolean, editor:Object, applyLegacy:Function, resolveLegacyKey:Function, legacyRowAction:Function, legacyChanges:Array, missingLegacyKeys:Array, readOnly:Boolean, busy:Boolean, calculating:Boolean },
-  data:()=>({handoverTab:'guns', allGuns:false, oilGroups:{}, fullGroups:{}, mergeLoading:false,mergeSelection:[],mergeScope:'',mergePlan:null,mergeError:'',mergePrevious:[],mergeFocus:null,mergedId:'',activeSheet:'',pendingRow:null,editing:null,error:'',reviewOpen:false,selectedAddress:null,flashed:[],previousValues:null,previousScope:null,flashTimer:null,scrolling:false,pointerActive:false,scrollTimer:null}),
+  data:()=>({handoverTab:'guns', oilGroups:{}, fullGroups:{}, mergeLoading:false,mergeSelection:[],mergeScope:'',mergePlan:null,mergeError:'',mergePrevious:[],mergeFocus:null,mergedId:'',activeSheet:'',pendingRow:null,editing:null,error:'',reviewOpen:false,selectedAddress:null,flashed:[],previousValues:null,previousScope:null,flashTimer:null,scrolling:false,pointerActive:false,scrollTimer:null}),
   computed:{
     reviewLayouts(){
       return this.worksheetReview ? Object.fromEntries(this.sheets.map(sheet => [sheet.name, reportReviewSections(sheet)])) : {};
@@ -233,7 +233,7 @@ export const ReportSheet = {
     },
     groupOpen(row){return this.oilGroups[row.oil || row.more || row.groupHeader] ?? row.first;},
     reviewRowVisible(section,row){
-      if (section.key === 'guns') return this.allGuns || row.index < 4;
+      if (section.key !== 'details') return true;
       if (row.more) return this.groupOpen(row);
       if (row.oil) return this.groupOpen(row) && (row.index < 5 || this.fullGroups[row.oil]);
       return true;
@@ -249,11 +249,7 @@ export const ReportSheet = {
     async revealScreenCell(node){
       if (!this.worksheetReview) return;
       const section = node.closest('[data-section]')?.dataset.section;
-      if (section === 'guns') {
-        this.handoverTab = 'guns';
-        if (Number(node.closest('tr')?.dataset.index) >= 4) this.allGuns = true;
-      }
-      if (section === 'prices') this.handoverTab = 'prices';
+      if (section === 'guns' || section === 'prices') this.handoverTab = section;
       if (section === 'tanks' || section === 'signatures') this.handoverTab = 'tanks';
       const oil = node.closest('tr')?.dataset.oil;
       if (oil) { this.oilGroups[oil] = true; this.fullGroups[oil] = true; }
@@ -438,14 +434,9 @@ export const ReportSheet = {
     </aside>
     <article v-for="sheet in sheets" v-show="!sheetTabs||(sheets.some(s=>s.name===activeSheet)?activeSheet:sheets[0]?.name)===sheet.name" :key="sheet.name" class="report-paper" :class="{'report-paper--sales':sheet.review_layout?.kind==='sales_summary'}" :data-sheet="sheet.name">
 
-      <details v-if="worksheetReview && sheet.checks?.some(check=>check.status==='mismatch')" class="worksheet-differences">
-        <summary>{{sheet.checks.filter(check=>check.status==='mismatch').length}} 项差额待核对</summary>
-        <button v-for="check in sheet.checks.filter(check=>check.status==='mismatch')" :key="check.address" type="button" @click="locateReview(sheet.name,check.address)">{{check.label}} · {{check.delta}} {{check.unit}}</button>
-      </details>
       <div v-for="section in screenSections(sheet)" v-show="sectionVisible(sheet,section)" :key="section.key" class="report-paper-section" :data-section="section.key">
         <div v-if="section.label || section.controls" class="worksheet-section-heading">
           <h3 v-if="section.label" class="report-section-heading">{{section.label}}</h3>
-          <button v-if="worksheetReview && section.key==='guns' && section.rows?.length>4" type="button" class="worksheet-expand-guns" :aria-expanded="allGuns" @click="commit() && (allGuns=!allGuns)">{{allGuns ? '收起油枪' : '查看全部 '+section.rows.length+' 把油枪'}}</button>
           <div v-if="section.controls" class="worksheet-row-actions">
             <button type="button" :disabled="readOnly||busy||calculating" @click="addReviewRow(sheet)">新增行</button>
             <button type="button" :disabled="readOnly||busy||calculating||!selectedActions(sheet).length||selectedActions(sheet).some(action=>action.remove_disabled)" @click="deleteSelected(sheet)">删除所选</button>
@@ -463,7 +454,7 @@ export const ReportSheet = {
             <th v-for="(head,col) in band" :key="col" :colspan="head.colspan" :rowspan="head.rowspan">{{head.label}}</th>
           </tr>
         </thead>
-        <tbody><tr v-for="row in sectionRows(sheet,section)" :key="row.key || row.number" v-show="!section.rows || reviewRowVisible(section,row)" :data-oil="row.oil" :data-index="row.index" :class="{'worksheet-total':row.total,'worksheet-group':row.groupHeader,'sheet-merged-row':row.action?.report_tier_id===mergedId,'sheet-selected-row':mergeScope===mergeKey(sheet,row.action?.group)&&mergeSelection.includes(row.action?.index)}" :data-row="row.number" :data-review-role="row.review_role" :style="paymentReview || section.rows ? null : 'height:'+rowHeight(sheet,row)">
+        <tbody><tr v-for="row in sectionRows(sheet,section)" :key="row.key || row.number" v-show="!section.rows || reviewRowVisible(section,row)" :data-oil="row.oil" :class="{'worksheet-total':row.total,'worksheet-group':row.groupHeader,'sheet-merged-row':row.action?.report_tier_id===mergedId,'sheet-selected-row':mergeScope===mergeKey(sheet,row.action?.group)&&mergeSelection.includes(row.action?.index)}" :data-row="row.number" :data-review-role="row.review_role" :style="paymentReview || section.rows ? null : 'height:'+rowHeight(sheet,row)">
           <td v-if="row.groupHeader || row.more" :colspan="row.groupHeader && row.cells.length ? 2 : section.columns+1">
             <button v-if="row.groupHeader" type="button" :aria-expanded="Boolean(groupOpen(row))" @click="toggleOil(row)">{{row.groupHeader}}</button>
             <button v-else type="button" :aria-expanded="Boolean(fullGroups[row.more])" @click="commit() && (fullGroups[row.more]=!fullGroups[row.more])">{{fullGroups[row.more] ? '收起明细' : '查看更多明细'}}</button>

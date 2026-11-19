@@ -1,44 +1,39 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { createSSRApp } from 'vue';
-import { renderToString } from 'vue/server-renderer';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { AnalyticsRollingSummary, PetrolAnalyticsRolling } from '../frontend/analytics-rolling-summary.js';
+import { AnalyticsPeriodComparison } from '../frontend/analytics-period-comparison.js';
+import { trendPeriod, formatValue, previousRange } from '../frontend/analytics-trend-model.js';
 
-for (const complete of [true, false]) test(`rolling summary renders data without empty state (complete=${complete})`, async () => {
-  PetrolAnalyticsRolling.render({ rolling_30_business_dates: ['2026-10-09'], rolling_30_summary: { paid_amount: 90, volume_liters: 10, fuel_order_count: 1,
-    completeness: { complete, missing_days: [], unconfirmed_days: [] } } });
-  const html = await renderToString(createSSRApp(AnalyticsRollingSummary));
-  assert.match(html, /90 元/);
-  assert.doesNotMatch(html, /最近 30 日暂无数据/);
-  assert.equal(html.includes('区间不完整'), !complete);
+test('calendar window keeps a recorded zero and excludes missing days from totals', () => {
+  const day = '2024-03-01';
+  const summary = { paid_amount: '0.00', volume_liters: null, fuel_order_count: 0,
+    completeness: { sources: { [day]: {} }, unconfirmed_days: [day] } };
+  const payload = { data_quality: { cutoff: day }, rolling_30_summary: summary,
+    daily_series_30: [{ business_date: day, ...summary }] };
+  const period = trendPeriod(payload, 'month');
+  assert.equal(period.start, '2024-02-01');
+  assert.equal(period.missing, 29);
+  assert.equal(period.unconfirmed, 1);
+  assert.equal(formatValue(period.totals.paid_amount, '元'), '0.00');
+  assert.equal(formatValue(period.totals.volume_liters, '升'), '—');
+  assert.equal(previousRange(period.start, day).previous_start, '2024-01-02');
 });
-test('rolling summary renders genuinely empty, loading and error states', async () => {
-  PetrolAnalyticsRolling.render({ rolling_30_business_dates: [] });
-  assert.match(await renderToString(createSSRApp(AnalyticsRollingSummary)), /最近 30 日暂无数据/);
-  PetrolAnalyticsRolling.setLoading();
-  assert.match(await renderToString(createSSRApp(AnalyticsRollingSummary)), /正在加载/);
-  PetrolAnalyticsRolling.setError('测试失败');
-  assert.match(await renderToString(createSSRApp(AnalyticsRollingSummary)), /测试失败/);
+
+test('comparison distinguishes new growth, zero base and unchanged values', () => {
+  const rate = AnalyticsPeriodComparison.methods.rate;
+  assert.equal(rate({ status: 'new', relative_change: null }), '新增');
+  assert.equal(rate({ status: 'zero_base', relative_change: null }), '—');
+  assert.equal(rate({ status: 'unavailable', relative_change: null }), '—');
+  assert.equal(rate({ status: 'comparable', relative_change: '0' }), '0.0%');
 });
+
 const source = readFileSync(new URL('../frontend/controllers/analysis.js', import.meta.url), 'utf8');
 const section = (start, end) => source.slice(source.indexOf(`export function ${start}`), source.indexOf(`export function ${end}`)).replaceAll('export function', 'function');
-test('period comparison labels new growth without inventing a percentage', () => {
-  let model;
-  const context = vm.createContext({ PetrolAnalyticsTrendDetails: { render: value => model = value }, analyticsTrendSummaryItems: () => [],
-    ANALYTICS_METRIC_LABELS: { paid_amount: {label:'销售结算', unit:'元'} }, money: new Intl.NumberFormat('zh-CN'), analyticsMetricText: (_, value) => String(value) });
-  vm.runInContext(section('renderAnalyticsTrendDetails', 'renderCustomerActionTabs'), context);
-  for (const [status, previous, recent, expected] of [['new','0','90','新增 +90 元'], ['zero_base','0','0','0 元'], ['unavailable',null,'90','—']]) {
-    context.payload = { data_quality: { sample_sufficient:true, recent_dates:[], previous_dates:[] }, comparison: { paid_amount: {status, previous, recent, absolute_change:previous === null ? null : recent, relative_change:null} } };
-    vm.runInContext('renderAnalyticsTrendDetails(payload)', context);
-    assert.equal(model.comparisonItems[0].change, expected);
-  }
-});
 test('oil composition exposes receivable and order count with share', () => {
   let model;
   const context = vm.createContext({ PetrolAnalyticsDonut:{render:(_, value)=>model=value}, palette:['blue'], money:new Intl.NumberFormat('zh-CN'), analyticsFactText:(value, unit)=>`${value} ${unit}` });
-  vm.runInContext(section('renderAnalyticsDonut','analyticsChangeText'),context);
+  vm.runInContext(section('renderAnalyticsDonut','renderAnalyticsToday'),context);
   vm.runInContext(`renderAnalyticsDonut({id:'oil'},[{name:'92#',volume_liters:10,receivable_amount:'100.00',orders:2}], 'volume_liters','升','receivable_amount','元')`,context);
   assert.match(model.items[0].detail,/优惠前应收 100.00 元.*2 单/);
   assert.equal(model.items[0].percent,'100.0%');
@@ -46,7 +41,7 @@ test('oil composition exposes receivable and order count with share', () => {
 test('payment chart keeps available amounts and updates shares with stable channel identity', () => {
   let model;
   const context = vm.createContext({ PetrolAnalyticsDonut:{render:(_, value)=>model=value}, palette:['blue','red'], money:new Intl.NumberFormat('zh-CN'), analyticsFactText:String });
-  vm.runInContext(section('renderAnalyticsDonut','analyticsChangeText'),context);
+  vm.runInContext(section('renderAnalyticsDonut','renderAnalyticsToday'),context);
   context.rows=[{channel_id:'cash',name:'同名渠道',paid_amount:'90',partial:true},{channel_id:'other',name:'同名渠道',paid_amount:'10'},{channel_id:'missing',paid_amount:null}];
   const render=()=>vm.runInContext("renderAnalyticsDonut({id:'payment'},rows,'paid_amount','元')",context);
   render();assert.equal(model.empty,false);assert.equal(model.total,'100');assert.equal(model.items.length,2);assert.equal(model.items[0].percent,'90.0%');assert.equal(model.items[0].key,'cash');assert.match(model.note,/未填金额未计入/);

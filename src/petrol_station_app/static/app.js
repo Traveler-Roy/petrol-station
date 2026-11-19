@@ -9488,7 +9488,7 @@ Component that was made reactive: `,
     const numberStyle = { style: "color:#1677ff" };
     const stringStyle = { style: "color:#f5222d" };
     const keywordStyle = { style: "color:#eb2f96" };
-    const formatter3 = {
+    const formatter2 = {
       __vue_custom_formatter: true,
       header(obj) {
         if (!isObject(obj)) {
@@ -9505,7 +9505,7 @@ Component that was made reactive: `,
             {},
             ["span", vueStyle, genRefFlag(obj)],
             "<",
-            formatValue2(value),
+            formatValue3(value),
             `>`
           ];
         } else if (isReactive(obj)) {
@@ -9514,7 +9514,7 @@ Component that was made reactive: `,
             {},
             ["span", vueStyle, isShallow(obj) ? "ShallowReactive" : "Reactive"],
             "<",
-            formatValue2(obj),
+            formatValue3(obj),
             `>${isReadonly(obj) ? ` (readonly)` : ``}`
           ];
         } else if (isReadonly(obj)) {
@@ -9523,7 +9523,7 @@ Component that was made reactive: `,
             {},
             ["span", vueStyle, isShallow(obj) ? "ShallowReadonly" : "Readonly"],
             "<",
-            formatValue2(obj),
+            formatValue3(obj),
             ">"
           ];
         }
@@ -9600,13 +9600,13 @@ Component that was made reactive: `,
               "div",
               {},
               ["span", keywordStyle, key + ": "],
-              formatValue2(target[key], false)
+              formatValue3(target[key], false)
             ];
           })
         ]
       ];
     }
-    function formatValue2(v, asRaw = true) {
+    function formatValue3(v, asRaw = true) {
       if (typeof v === "number") {
         return ["span", numberStyle, v];
       } else if (typeof v === "string") {
@@ -9654,9 +9654,9 @@ Component that was made reactive: `,
       return `Ref`;
     }
     if (window.devtoolsFormatters) {
-      window.devtoolsFormatters.push(formatter3);
+      window.devtoolsFormatters.push(formatter2);
     } else {
-      window.devtoolsFormatters = [formatter3];
+      window.devtoolsFormatters = [formatter2];
     }
   }
   function withMemo(memo, render2, cache2, index) {
@@ -20805,8 +20805,8 @@ ${codeFrame}` : message);
           var _a;
           if (!this.entry || this.actionBusy || this.externalBusy || this.readOnly) return;
           const { group, index, value } = this.entry;
-          const fields = this.entryFields;
-          for (const field of fields) {
+          const fields2 = this.entryFields;
+          for (const field of fields2) {
             const raw = String((_a = value[field.key]) != null ? _a : "").trim();
             if (field.numeric && raw && (!/^\d+(\.\d{1,12})?$/.test(raw) || raw.split(".")[0].replace(/^0+/, "").length > 13)) {
               this.error = `${field.label}\u8BF7\u8F93\u5165\u975E\u8D1F\u6570\u5B57\uFF08\u6700\u591A12\u4F4D\u5C0F\u6570\uFF09\uFF1B\u672A\u4FEE\u6539\u62A5\u8868\u3002`;
@@ -21847,10 +21847,10 @@ ${codeFrame}` : message);
         },
         getManualSupplements() {
           return this.getHistoricalDetails().reduce((all, entry) => {
-            const fields = { business_date: entry.business_date, reason: entry.reason, expected_revision: 0 };
+            const fields2 = { business_date: entry.business_date, reason: entry.reason, expected_revision: 0 };
             return all.concat(
-              entry.quick ? [__spreadProps(__spreadValues({}, fields), { category: "price_detail", data: { rows: entry.rows } })] : [],
-              entry.cash_actual.trim() ? [__spreadProps(__spreadValues({}, fields), { category: "return_oil", data: { rows: [], cash_actual: entry.cash_actual } })] : []
+              entry.quick ? [__spreadProps(__spreadValues({}, fields2), { category: "price_detail", data: { rows: entry.rows } })] : [],
+              entry.cash_actual.trim() ? [__spreadProps(__spreadValues({}, fields2), { category: "return_oil", data: { rows: [], cash_actual: entry.cash_actual } })] : []
             );
           }, []);
         },
@@ -22423,22 +22423,12 @@ ${codeFrame}` : message);
       analysisState = reactive({
         analyticsCustomersPayload: null,
         analyticsSearchTimer: null,
-        analyticsActiveMetric: "paid_amount",
-        analyticsMonthlyMetric: "paid_amount",
+        overviewError: "",
         analyticsDashboardTab: "today",
         analyticsOverviewPayload: null,
-        analyticsSelectedTrendDate: "",
-        analyticsSelectedMonth: "",
-        trendExpanded: false,
-        scopeText: "\u5206\u6790\u8303\u56F4\uFF1A\u6B63\u5728\u8BFB\u53D6",
-        scopeStatus: "\u6B63\u5728\u52A0\u8F7D",
-        scopeWarning: false,
         sampleNote: "",
-        customersStatus: "\u6B63\u5728\u52A0\u8F7D\u2026",
         actionGoal: "",
-        actionNote: "",
         actionRule: "",
-        platformCount: 0,
         lookupOpen: false,
         lookupQuery: "",
         lookupError: "",
@@ -22509,273 +22499,31 @@ ${codeFrame}` : message);
     }
   });
 
-  // frontend/analytics-monthly-chart.js
-  var panelState6, AnalyticsMonthlyChart, PetrolAnalyticsMonthlyChart;
-  var init_analytics_monthly_chart = __esm({
-    "frontend/analytics-monthly-chart.js"() {
-      init_ui_actions();
-      init_vue_esm_bundler();
-      panelState6 = reactive({ current: { empty: true } });
-      AnalyticsMonthlyChart = {
-        data: () => panelState6,
-        mixins: [uiActionMixin],
-        template: `
-    <div v-if="current.empty" class="empty-state"><strong>{{ current.title || '\u6682\u65E0\u6708\u5EA6\u8D8B\u52BF' }}</strong><span>{{ current.note || '\u6709\u8BA2\u5355\u6708\u4EFD\u4F1A\u663E\u793A\u5728\u8FD9\u91CC' }}</span></div>
-    <template v-else>
-      <span class="analytics-chart-unit">\u5355\u4F4D\uFF1A{{ current.unit }}</span>
-      <div class="analytics-monthly-plot"><svg viewBox="0 0 1100 270" preserveAspectRatio="none" role="img" :aria-label="current.ariaLabel"><path :d="current.path" class="analytics-monthly-line"></path><template v-for="point in current.points" :key="point.month"><circle v-if="point.hasData" :cx="point.x" :cy="point.y" :r="point.selected ? 7 : 5" :class="point.selected ? 'analytics-monthly-dot selected' : 'analytics-monthly-dot'"></circle></template></svg></div>
-      <div class="analytics-monthly-labels"><button v-for="item in current.labels" :key="item.month" type="button" :class="{ missing: !item.hasData }" :data-analytics-month="item.month" :disabled="!item.hasData" :aria-pressed="item.selected ? 'true' : 'false'" :title="item.title" @click="runAction($event)">{{ item.label }}</button></div>
-    </template>
-  `
-      };
-      PetrolAnalyticsMonthlyChart = { render(value) {
-        panelState6.current = value;
-        return true;
-      }, setState(title, note) {
-        panelState6.current = { empty: true, title, note, ariaLabel: title };
-        return true;
-      }, dispose() {
-        panelState6.current = { empty: true };
-      } };
-    }
-  });
-
-  // frontend/analytics-quality-panel.js
-  var panelState7, AnalyticsQualityPanel, PetrolAnalyticsQualityPanel;
-  var init_analytics_quality_panel = __esm({
-    "frontend/analytics-quality-panel.js"() {
-      init_ui_actions();
-      init_vue_esm_bundler();
-      panelState7 = reactive({ mode: "loading", model: null, message: "" });
-      AnalyticsQualityPanel = {
-        mixins: [uiActionMixin],
-        data: () => panelState7,
-        methods: {
-          render(model) {
-            this.model = model || {};
-            this.mode = "ready";
-            this.message = "";
-          },
-          setLoading() {
-            this.mode = "loading";
-            this.message = "";
-          },
-          setError(message) {
-            this.mode = "error";
-            this.message = message || "\u8BF7\u7A0D\u540E\u91CD\u8BD5";
-          }
-        },
-        template: `
-    <aside class="analytics-attention-panel" aria-labelledby="analytics-attention-title"><div class="analytics-section-heading"><div><span class="analytics-eyebrow">\u6570\u636E\u72B6\u6001</span><h2 id="analytics-attention-title">\u9700\u8981\u5173\u6CE8</h2></div></div><div v-if="mode === 'ready'" class="analytics-attention-facts"><div v-for="item in model.attentionItems" :key="item.label" class="analytics-attention-row" :class="{ warning: item.warning }"><span>{{ item.label }}</span><strong>{{ item.value }}</strong></div></div><div v-else class="analytics-attention-facts empty-state"><strong>{{ mode === 'loading' ? '\u6B63\u5728\u52A0\u8F7D' : '\u7ECF\u8425\u5206\u6790\u52A0\u8F7D\u5931\u8D25' }}</strong><span>{{ mode === 'loading' ? '' : message }}</span><button v-if="mode === 'error'" type="button" class="secondary-button" data-analytics-retry="overview" @click="runAction($event)">\u91CD\u8BD5</button></div></aside>
-    <section class="analytics-data-scope-card"><div class="analytics-section-heading"><div><span class="analytics-eyebrow">\u7EDF\u8BA1\u8BF4\u660E</span><h2>\u6570\u636E\u8303\u56F4</h2></div></div><p class="analytics-scope-note">\u91D1\u989D\u548C\u9500\u91CF\u5C55\u793A\u5DF2\u4FDD\u5B58\u8D44\u6599\u53CA\u5BFC\u5165\u53C2\u8003\uFF1B\u4E0D\u5B8C\u6574\u65F6\u663E\u793A\u5DF2\u6709\u5C0F\u8BA1\u5E76\u4FDD\u7559\u7F3A\u9879\u63D0\u793A\uFF0C\u4E0D\u5F53\u4F5C\u5DF2\u786E\u8BA4\u7ED3\u679C\u3002\u5BA2\u6237\u5206\u6790\u4F7F\u7528\u539F\u6D88\u8D39\u8BA2\u5355\u3002</p><div v-if="mode === 'ready' && model.hasData" class="analytics-quality-bar"><div v-for="item in model.qualityItems" :key="item.label" class="analytics-quality-item"><span class="analytics-quality-label">{{ item.label }}</span><strong>{{ item.value }}</strong></div><p v-if="model.missingDates" class="analytics-quality-missing">\u8FD1\u671F\u7F3A\u5931\u65E5\u671F\uFF1A{{ model.missingDates }}</p><p v-if="model.sampleWarning" class="analytics-sample-warning">\u5C11\u4E8E 14 \u4E2A\u6709\u8BA2\u5355\u4E1A\u52A1\u65E5\uFF0C\u6682\u4E0D\u8BA1\u7B97\u533A\u95F4\u73AF\u6BD4\u548C\u6D41\u5931\u5BA2\u6237\u3002</p></div><div v-else class="analytics-quality-bar empty-state"><strong>{{ mode === 'loading' ? '\u6B63\u5728\u52A0\u8F7D' : (mode === 'error' ? '\u7ECF\u8425\u5206\u6790\u52A0\u8F7D\u5931\u8D25' : '\u6682\u65E0\u8BA2\u5355\u4E1A\u52A1\u65E5') }}</strong><span>{{ mode === 'error' ? message : (mode === 'loading' ? '' : '\u5BFC\u5165\u8BA2\u5355\u660E\u7EC6\u540E\u751F\u6210\u7ECF\u8425\u5206\u6790\u3002') }}</span></div></section>
-  `
-      };
-      PetrolAnalyticsQualityPanel = {
-        render: function(model) {
-          panelState7.model = model || {};
-          panelState7.mode = "ready";
-          panelState7.message = "";
-        },
-        setLoading: function() {
-          panelState7.mode = "loading";
-          panelState7.message = "";
-        },
-        setError: function(message) {
-          panelState7.mode = "error";
-          panelState7.message = message || "\u8BF7\u7A0D\u540E\u91CD\u8BD5";
-        }
-      };
-    }
-  });
-
-  // frontend/analytics-rolling-summary.js
-  function factText(value, unit, compactMoney) {
-    if (value === null || value === void 0 || value === "") return "\u2014";
-    const number3 = Number(value);
-    if (!Number.isFinite(number3)) return "\u2014";
-    if (compactMoney && Math.abs(number3) >= 1e4) {
-      return `${(number3 / 1e4).toFixed(number3 >= 1e5 ? 1 : 2).replace(/\.0+$/, "")} \u4E07\u5143`;
-    }
-    return `${formatter.format(number3)}${unit ? ` ${unit}` : ""}`;
-  }
-  function changeText(entry) {
-    if ((entry == null ? void 0 : entry.status) === "new") return "\u8F83\u524D 30 \u65E5 \u65B0\u589E";
-    if (!entry || entry.absolute_change === null || entry.absolute_change === void 0) return "\u65E0\u4E0A\u671F\u6570\u636E";
-    if (entry.relative_change === null || entry.relative_change === void 0) return "\u8F83\u524D 30 \u65E5 \u2014";
-    const percent = Number(entry.relative_change) * 100;
-    return `\u8F83\u524D 30 \u65E5 ${percent > 0 ? "+" : ""}${percent.toFixed(1)}%`;
-  }
-  var panelState8, formatter, AnalyticsRollingSummary, PetrolAnalyticsRolling;
-  var init_analytics_rolling_summary = __esm({
-    "frontend/analytics-rolling-summary.js"() {
-      init_vue_esm_bundler();
-      panelState8 = reactive({ mode: "loading", payload: null, message: "" });
-      formatter = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 2 });
-      AnalyticsRollingSummary = {
-        data: () => panelState8,
-        computed: {
-          summary() {
-            return this.payload && this.payload.rolling_30_summary || {};
-          },
-          comparison() {
-            return this.payload && this.payload.rolling_30_comparison || {};
-          },
-          dates() {
-            return this.payload && Array.isArray(this.payload.rolling_30_business_dates) ? this.payload.rolling_30_business_dates : [];
-          },
-          hasData() {
-            return this.dates.length > 0;
-          },
-          metrics() {
-            return [
-              ["\u9500\u552E\u7ED3\u7B97", "paid_amount", "\u5143", true],
-              ["\u6CB9\u54C1\u9500\u91CF", "volume_liters", "\u5347", false],
-              ["\u6CB9\u54C1\u8BA2\u5355", "fuel_order_count", "\u7B14", false]
-            ].map(([label, key, unit, compact]) => {
-              const comparison = this.comparison[key] || {};
-              const relative = Number(comparison.relative_change);
-              return {
-                label,
-                value: factText(this.summary[key], unit, compact),
-                change: changeText(comparison),
-                changeClass: Number.isFinite(relative) && relative !== 0 ? relative > 0 ? "up" : "down" : ""
-              };
-            });
-          },
-          efficiencyMetrics() {
-            if (!this.hasData) return [];
-            return [
-              ["\u5E73\u5747\u5BA2\u5355", factText(this.summary.average_ticket, "\u5143", false)],
-              ["\u5E73\u5747\u6BCF\u5355\u5347\u6570", factText(this.summary.average_volume_per_order, "\u5347", false)],
-              ["\u65E5\u5747\u9500\u552E\u7ED3\u7B97", factText(this.summary.average_paid_per_business_day, "\u5143", true)],
-              ["\u65E5\u5747\u9500\u91CF", factText(this.summary.average_volume_per_business_day, "\u5347", false)]
-            ];
-          }
-        },
-        methods: {
-          applyPayload(payload) {
-            this.payload = payload || {};
-            this.message = "";
-            this.mode = "ready";
-          },
-          setLoading() {
-            this.mode = "loading";
-            this.message = "";
-          },
-          setError(message) {
-            this.mode = "error";
-            this.message = message || "\u8BF7\u7A0D\u540E\u91CD\u8BD5";
-          }
-        },
-        template: `
-    <section class="analytics-core-panel" aria-labelledby="analytics-rolling-title">
-      <div class="analytics-section-heading"><div><span class="analytics-eyebrow">{{ payload?.selected_business_date ? '\u622A\u81F3\u6240\u9009\u4E1A\u52A1\u65E5' : '\u622A\u81F3\u6700\u65B0\u4E1A\u52A1\u65E5' }}</span><h2 id="analytics-rolling-title">\u6700\u8FD1 30 \u65E5\u603B\u89C8</h2></div><span>{{ mode === 'ready' && hasData ? dates.length + ' \u4E2A\u6709\u8BA2\u5355\u4E1A\u52A1\u65E5' : '\u2014' }}</span></div>
-      <div v-if="mode === 'ready' && hasData" class="analytics-rolling-kpi-grid">
-        <article v-for="metric in metrics" :key="metric.label" class="analytics-rolling-kpi"><span>{{ metric.label }}</span><strong>{{ metric.value }}</strong><small class="analytics-rolling-change" :class="metric.changeClass">{{ metric.change }}</small></article>
-      </div>
-      <div v-else class="analytics-rolling-kpi-grid empty-state"><strong>{{ mode === 'loading' ? '\u6B63\u5728\u52A0\u8F7D' : (mode === 'error' ? '\u52A0\u8F7D\u5931\u8D25' : '\u6700\u8FD1 30 \u65E5\u6682\u65E0\u6570\u636E') }}</strong><span>{{ mode === 'error' ? message : (mode === 'loading' ? '' : '\u6709\u8BA2\u5355\u7684\u4E1A\u52A1\u65E5\u4F1A\u663E\u793A\u5728\u8FD9\u91CC') }}</span></div>
-      <p v-if="mode === 'ready' && summary.completeness?.complete === false" class="analytics-quality-missing">\u533A\u95F4\u4E0D\u5B8C\u6574\uFF1A\u7F3A {{ summary.completeness.missing_days.length }} \u65E5\uFF0C{{ summary.completeness.unconfirmed_days.length }} \u65E5\u786E\u8BA4\u8D44\u6599\u5F85\u8865\uFF1B\u533A\u95F4\u91D1\u989D\u548C\u9500\u91CF\u4E0D\u8865\u96F6\u3002</p>
-      <div v-if="mode === 'ready' && efficiencyMetrics.length" class="analytics-efficiency-grid">
-        <div v-for="metric in efficiencyMetrics" :key="metric[0]" class="analytics-efficiency-item"><span>{{ metric[0] }}</span><strong>{{ metric[1] }}</strong></div>
-      </div>
-      <div v-else class="analytics-efficiency-grid empty-state"><strong>{{ mode === 'loading' ? '\u6B63\u5728\u52A0\u8F7D' : (mode === 'error' ? '\u52A0\u8F7D\u5931\u8D25' : '\u6682\u65E0\u6548\u7387\u6307\u6807') }}</strong><span>{{ mode === 'error' ? message : (mode === 'loading' ? '' : '\u5F53\u524D\u8303\u56F4\u6CA1\u6709\u6709\u8BA2\u5355\u4E1A\u52A1\u65E5') }}</span></div>
-    </section>
-  `
-      };
-      PetrolAnalyticsRolling = {
-        render: function(payload) {
-          panelState8.payload = payload || {};
-          panelState8.message = "";
-          panelState8.mode = "ready";
-        },
-        setLoading: function() {
-          panelState8.mode = "loading";
-          panelState8.message = "";
-        },
-        setError: function(message) {
-          panelState8.mode = "error";
-          panelState8.message = message || "\u8BF7\u7A0D\u540E\u91CD\u8BD5";
-        }
-      };
-    }
-  });
-
-  // frontend/analytics-selection-summary.js
-  var models2, AnalyticsSelectionSummary, PetrolAnalyticsSelectionSummary;
-  var init_analytics_selection_summary = __esm({
-    "frontend/analytics-selection-summary.js"() {
-      init_vue_esm_bundler();
-      models2 = reactive({});
-      AnalyticsSelectionSummary = {
-        props: ["targetId"],
-        computed: { current() {
-          return models2[this.targetId] || { empty: true, emptyText: "" };
-        } },
-        methods: {},
-        template: `
-    <span v-if="current.empty">{{ current.emptyText }}</span>
-    <template v-else><strong>{{ current.title }}</strong><span v-for="item in current.items" :key="item">{{ item }}</span></template>
-  `
-      };
-      PetrolAnalyticsSelectionSummary = { render(targetId, model) {
-        models2[targetId] = model;
-        return true;
-      }, clear(targetId) {
-        delete models2[targetId];
-        return true;
-      }, dispose(targetId) {
-        delete models2[targetId];
-        return true;
-      } };
-    }
-  });
-
-  // frontend/analytics-temporary-observation.js
-  var panelState9, AnalyticsTemporaryObservation, PetrolAnalyticsTemporaryObservation;
-  var init_analytics_temporary_observation = __esm({
-    "frontend/analytics-temporary-observation.js"() {
-      init_vue_esm_bundler();
-      panelState9 = reactive({ model: null });
-      AnalyticsTemporaryObservation = {
-        data: () => panelState9,
-        methods: { render(model) {
-          this.model = model || null;
-        } },
-        template: `
-    <section v-if="model" class="analytics-temporary-card" aria-label="\u672A\u786E\u8BA4\u4E1A\u52A1\u65E5"><div class="analytics-temporary"><p class="analytics-temporary-message">{{ model.message }}</p><div class="analytics-temporary-metrics"><div v-for="item in model.items" :key="item.label" class="analytics-temporary-item"><span>{{ item.label }}</span><strong>{{ item.value }}</strong></div></div></div></section>
-  `
-      };
-      PetrolAnalyticsTemporaryObservation = { render: function(model) {
-        panelState9.model = model || null;
-      } };
-    }
-  });
-
   // frontend/analytics-today-summary.js
-  function factText2(value, unit, compactMoney) {
+  function factText(value, unit, compactMoney) {
     if (value === null || value === void 0 || value === "") return "\u2014";
     const number3 = Number(value);
     if (!Number.isFinite(number3)) return "\u2014";
     if (unit === "\u5347" && /^-?\d+(?:\.\d+)?$/.test(String(value))) {
       const [integer, fraction] = String(value).split(".");
-      const decimals = (fraction || "").replace(/0+$/, "");
-      return `${integer.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}${decimals ? "." + decimals : ""} \u5347`;
+      const decimals2 = (fraction || "").replace(/0+$/, "");
+      return `${integer.replace(/\B(?=(\d{3})+(?!\d))/g, ",")}${decimals2 ? "." + decimals2 : ""} \u5347`;
     }
     if (compactMoney && Math.abs(number3) >= 1e4) {
       return `${(number3 / 1e4).toFixed(number3 >= 1e5 ? 1 : 2).replace(/\.0+$/, "")} \u4E07\u5143`;
     }
-    return `${formatter2.format(number3)}${unit ? ` ${unit}` : ""}`;
+    return `${formatter.format(number3)}${unit ? ` ${unit}` : ""}`;
   }
-  var panelState10, currency, formatter2, AnalyticsTodaySummary, PetrolAnalyticsToday;
+  var panelState6, currency, formatter, AnalyticsTodaySummary, PetrolAnalyticsToday;
   var init_analytics_today_summary = __esm({
     "frontend/analytics-today-summary.js"() {
       init_vue_esm_bundler();
-      panelState10 = reactive({ mode: "loading", payload: null, message: "" });
+      panelState6 = reactive({ mode: "loading", payload: null, message: "" });
       currency = new Intl.NumberFormat("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
-      formatter2 = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 2 });
+      formatter = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 2 });
       AnalyticsTodaySummary = {
         emits: ["retry"],
-        data: () => panelState10,
+        data: () => panelState6,
         computed: {
           summary() {
             var _a;
@@ -22792,10 +22540,10 @@ ${codeFrame}` : message);
           },
           kpis() {
             return [
-              ["\u9500\u552E\u7ED3\u7B97", factText2(this.summary.paid_amount, "\u5143", true), factText2(this.summary.paid_amount, "\u5143")],
-              ["\u6CB9\u54C1\u9500\u91CF", factText2(this.summary.volume_liters, "\u5347")],
-              ["\u6CB9\u54C1\u8BA2\u5355", factText2(this.summary.fuel_order_count, "\u7B14")],
-              ["\u5145\u503C\u672C\u91D1", factText2(this.summary.recharge_amount, "\u5143", true), factText2(this.summary.recharge_amount, "\u5143")]
+              ["\u9500\u552E\u7ED3\u7B97", factText(this.summary.paid_amount, "\u5143", true), factText(this.summary.paid_amount, "\u5143")],
+              ["\u6CB9\u54C1\u9500\u91CF", factText(this.summary.volume_liters, "\u5347")],
+              ["\u6CB9\u54C1\u8BA2\u5355", factText(this.summary.fuel_order_count, "\u7B14")],
+              ["\u5145\u503C\u672C\u91D1", factText(this.summary.recharge_amount, "\u5143", true), factText(this.summary.recharge_amount, "\u5143")]
             ];
           },
           mix() {
@@ -22811,7 +22559,7 @@ ${codeFrame}` : message);
           }
         },
         methods: {
-          factText: factText2,
+          factText,
           amount(value) {
             return value === null ? "\u2014" : currency.format(value) + " \u5143";
           }
@@ -22853,114 +22601,15 @@ ${codeFrame}` : message);
       };
       PetrolAnalyticsToday = {
         render(payload) {
-          Object.assign(panelState10, { mode: "ready", payload, message: "" });
+          Object.assign(panelState6, { mode: "ready", payload, message: "" });
         },
         setLoading() {
-          Object.assign(panelState10, { mode: "loading", payload: null, message: "" });
+          Object.assign(panelState6, { mode: "loading", payload: null, message: "" });
         },
         setError(message) {
-          Object.assign(panelState10, { mode: "error", payload: null, message: message || "\u52A0\u8F7D\u5931\u8D25\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5\u3002" });
+          Object.assign(panelState6, { mode: "error", payload: null, message: message || "\u52A0\u8F7D\u5931\u8D25\uFF0C\u8BF7\u7A0D\u540E\u91CD\u8BD5\u3002" });
         },
-        factText: factText2
-      };
-    }
-  });
-
-  // frontend/analytics-trend-chart.js
-  var panelState11, AnalyticsTrendChart, PetrolAnalyticsTrendChart;
-  var init_analytics_trend_chart = __esm({
-    "frontend/analytics-trend-chart.js"() {
-      init_ui_actions();
-      init_vue_esm_bundler();
-      panelState11 = reactive({ current: { empty: true } });
-      AnalyticsTrendChart = {
-        data: () => panelState11,
-        mixins: [uiActionMixin],
-        template: `
-    <div v-if="current.empty" class="empty-state">
-      <strong>{{ current.title || '\u6682\u65E0\u8D8B\u52BF' }}</strong>
-      <span>{{ current.note || '\u5BFC\u5165\u8BA2\u5355\u660E\u7EC6\u540E\u663E\u793A' }}</span>
-    </div>
-    <template v-else>
-      <span class="analytics-chart-unit">\u5355\u4F4D\uFF1A{{ current.unit }}</span>
-      <span class="analytics-chart-average-label">\u65E5\u5747 {{ current.average }} {{ current.unit }}</span>
-      <div class="analytics-trend-plot">
-        <div class="analytics-y-axis"><span v-for="tick in current.ticks" :key="tick">{{ tick }}</span></div>
-        <div class="analytics-average-line" :style="{ bottom: current.averageBottom + '%' }"></div>
-        <div class="analytics-bar-series">
-          <div v-for="item in current.items" :key="item.businessDate" class="analytics-bar-item">
-            <button class="analytics-bar" :class="{ selected: item.selected }" type="button" :data-analytics-trend-date="item.businessDate" :aria-pressed="item.selected ? 'true' : 'false'" :aria-label="item.title" :title="item.title" :style="{ height: item.height + '%' }" @click="runAction($event)">
-              <span class="analytics-extreme-marker" :class="item.markerClass" :hidden="!item.marker">{{ item.marker }}</span>
-              <span class="analytics-chart-tooltip">{{ item.value }} {{ current.unit }}</span>
-            </button>
-            <small>{{ item.shortDate }}</small>
-          </div>
-        </div>
-      </div>
-    </template>
-  `
-      };
-      PetrolAnalyticsTrendChart = { render(value) {
-        panelState11.current = value;
-        return true;
-      }, setState(title, note) {
-        panelState11.current = { empty: true, title, note, ariaLabel: title };
-        return true;
-      }, dispose() {
-        panelState11.current = { empty: true };
-      } };
-    }
-  });
-
-  // frontend/analytics-trend-details.js
-  var panelState12, AnalyticsTrendDetails, PetrolAnalyticsTrendDetails;
-  var init_analytics_trend_details = __esm({
-    "frontend/analytics-trend-details.js"() {
-      init_vue_esm_bundler();
-      panelState12 = reactive({ mode: "loading", model: null, message: "" });
-      AnalyticsTrendDetails = {
-        data: () => panelState12,
-        methods: {
-          render(model) {
-            this.model = model || null;
-            this.message = "";
-            this.mode = "ready";
-          },
-          setLoading() {
-            this.mode = "loading";
-            this.message = "";
-          },
-          setError(message) {
-            this.mode = "error";
-            this.message = message || "\u8BF7\u7A0D\u540E\u91CD\u8BD5";
-          }
-        },
-        template: `
-    <div v-if="mode === 'ready' && model && model.summaryItems && model.summaryItems.length" class="analytics-summary-grid">
-      <div v-for="item in model.summaryItems" :key="item.label" class="analytics-summary-item"><span class="analytics-summary-label">{{ item.label }}</span><strong>{{ item.value }}</strong></div>
-    </div>
-    <div v-else class="analytics-summary-grid empty-state"><strong>{{ mode === 'loading' ? '\u6B63\u5728\u52A0\u8F7D' : (mode === 'error' ? '\u52A0\u8F7D\u5931\u8D25' : '\u6682\u65E0\u6570\u636E') }}</strong><span>{{ mode === 'error' ? message : (model && model.summaryNote ? model.summaryNote : '\u8BF7\u5148\u5BFC\u5165\u8BA2\u5355\u660E\u7EC6') }}</span></div>
-    <div class="analytics-comparison-heading"><strong>\u533A\u95F4\u5BF9\u6BD4</strong><span>{{ mode === 'ready' && model ? model.comparisonNote : '\u4F7F\u7528\u6240\u6709\u6709\u8BA2\u5355\u4E1A\u52A1\u65E5' }}</span></div>
-    <div v-if="mode === 'ready' && model && model.comparisonItems && model.comparisonItems.length" class="analytics-comparison-grid">
-      <div v-for="item in model.comparisonItems" :key="item.label" class="analytics-comparison-row"><strong class="analytics-comparison-label">{{ item.label }}</strong><span>\u672C\u671F {{ item.recent }}</span><span>\u524D\u671F {{ item.previous }}</span><span class="analytics-comparison-change" :class="item.changeClass">{{ item.change }}</span></div>
-    </div>
-    <div v-else class="analytics-comparison-grid empty-state"><strong>{{ mode === 'loading' ? '\u6B63\u5728\u52A0\u8F7D' : (mode === 'error' ? '\u52A0\u8F7D\u5931\u8D25' : ((model && model.comparisonTitle) || '\u6682\u4E0D\u8BA1\u7B97\u533A\u95F4\u5BF9\u6BD4')) }}</strong><span>{{ mode === 'error' ? message : ((model && model.comparisonNote) || '\u81F3\u5C11\u9700\u8981 14 \u4E2A\u6709\u8BA2\u5355\u4E1A\u52A1\u65E5\u3002') }}</span></div>
-  `
-      };
-      PetrolAnalyticsTrendDetails = {
-        render: function(model) {
-          panelState12.model = model || null;
-          panelState12.message = "";
-          panelState12.mode = "ready";
-        },
-        setLoading: function() {
-          panelState12.mode = "loading";
-          panelState12.message = "";
-        },
-        setError: function(message) {
-          panelState12.mode = "error";
-          panelState12.message = message || "\u8BF7\u7A0D\u540E\u91CD\u8BD5";
-        }
+        factText
       };
     }
   });
@@ -23163,15 +22812,15 @@ ${codeFrame}` : message);
   });
 
   // frontend/customer-lookup-results.js
-  var models3, CustomerLookupResults, PetrolCustomerLookupResults;
+  var models2, CustomerLookupResults, PetrolCustomerLookupResults;
   var init_customer_lookup_results = __esm({
     "frontend/customer-lookup-results.js"() {
       init_vue_esm_bundler();
-      models3 = reactive({});
+      models2 = reactive({});
       CustomerLookupResults = {
         props: ["targetId"],
         computed: { current() {
-          return models3[this.targetId] || { hidden: true, items: [] };
+          return models2[this.targetId] || { hidden: true, items: [] };
         } },
         methods: {
           activate(item) {
@@ -23192,31 +22841,43 @@ ${codeFrame}` : message);
   `
       };
       PetrolCustomerLookupResults = { render(targetId, model) {
-        models3[targetId] = model;
+        models2[targetId] = model;
         return true;
       }, clear(targetId) {
-        delete models3[targetId];
+        delete models2[targetId];
         return true;
       }, dispose(targetId) {
-        delete models3[targetId];
+        delete models2[targetId];
         return true;
       } };
     }
   });
 
   // frontend/customer-workbench.js
-  var workbench, CustomerActionTabs, CustomerList, PetrolCustomerWorkbench;
+  var workbench, customerListHasItems, CustomerActionTabs, CustomerList, PetrolCustomerWorkbench;
   var init_customer_workbench = __esm({
     "frontend/customer-workbench.js"() {
       init_ui_actions();
       init_vue_esm_bundler();
       workbench = reactive({ tabs: [], list: { items: [], emptyTitle: "\u6B63\u5728\u52A0\u8F7D", emptyNote: "" } });
+      customerListHasItems = computed2(() => workbench.list.items.length > 0);
       CustomerActionTabs = {
         mixins: [uiActionMixin],
         computed: { current() {
           return workbench.tabs;
         } },
-        template: `<button v-for="item in current" :key="item.key" type="button" :class="['customer-action-tab', { active: item.active, unavailable: item.unavailable }]" :data-customer-action="item.key" role="tab" :aria-selected="item.active ? 'true' : 'false'" @click="runAction($event)"><strong>{{ item.label }}</strong><span>{{ item.count }}</span></button>`
+        methods: {
+          move(event, index) {
+            const buttons = Array.from(event.currentTarget.parentElement.querySelectorAll('[role="tab"]'));
+            const last = buttons.length - 1;
+            const next = { ArrowRight: (index + 1) % buttons.length, ArrowLeft: (index + last) % buttons.length, Home: 0, End: last }[event.key];
+            if (next === void 0) return;
+            event.preventDefault();
+            buttons[next].focus();
+            buttons[next].click();
+          }
+        },
+        template: `<button v-for="(item,index) in current" :key="item.key" type="button" :class="['customer-action-tab', { active: item.active, unavailable: item.unavailable }]" :data-customer-action="item.key" role="tab" :disabled="item.loading" :tabindex="item.active ? 0 : -1" @keydown="move($event, index)" :aria-selected="item.active ? 'true' : 'false'" @click="runAction($event)"><strong>{{ item.label }}</strong><span>{{ item.count }}</span></button>`
       };
       CustomerList = {
         mixins: [uiActionMixin],
@@ -23224,7 +22885,13 @@ ${codeFrame}` : message);
           return workbench.list;
         } },
         template: `
-    <div v-if="!current.items.length" class="analytics-customer-empty empty-state"><strong>{{ current.emptyTitle }}</strong><span>{{ current.emptyNote }}</span><button v-if="current.retryAction" type="button" class="secondary-button" :data-analytics-retry="current.retryAction" @click="runAction($event)">\u91CD\u8BD5</button></div>
+    <div v-if="!current.items.length" class="followup-empty" role="status">
+      <svg v-if="current.settled" class="followup-clipboard" viewBox="0 0 64 78" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2">
+        <path d="M21 9H11a6 6 0 0 0-6 6v52a6 6 0 0 0 6 6h42a6 6 0 0 0 6-6V15a6 6 0 0 0-6-6H43"/>
+        <path d="M27 8a5 5 0 1 1 10 0h4a2 2 0 0 1 2 2v4H21v-4a2 2 0 0 1 2-2z"/>
+        <circle cx="18" cy="28" r="3.2"/><circle cx="18" cy="42" r="3.2"/><circle cx="18" cy="56" r="3.2"/>
+        <path d="M28 28h22m-22 14h22m-22 14h22"/>
+      </svg><strong>{{ current.emptyTitle }}</strong><span>{{ current.emptyNote }}</span><button v-if="current.retryAction" type="button" class="secondary-button" :data-analytics-retry="current.retryAction" @click="runAction($event)">\u91CD\u8BD5</button></div>
     <template v-else><button v-for="item in current.items" :key="item.customerId" type="button" :class="['customer-nav-item', { selected: item.selected }]" :data-analytics-customer-id="item.customerId" role="option" :aria-selected="item.selected ? 'true' : 'false'" @click="runAction($event)">
       <span class="customer-nav-top"><b>{{ item.identity }}</b></span>
       <span class="customer-nav-meta"><span>{{ item.phone }}</span><span>{{ item.tags }}</span></span>
@@ -23250,12 +22917,6 @@ ${codeFrame}` : message);
   });
 
   // frontend/controllers/analysis.js
-  function analyticsMetricText(key, value) {
-    const meta = ANALYTICS_METRIC_LABELS[key] || { unit: "" };
-    if (value === null || value === void 0 || !Number.isFinite(Number(value))) return "\u2014";
-    if (key === "discount_rate") return `${(Number(value) * 100).toFixed(2)}%`;
-    return `${money.format(Number(value))}${meta.unit ? ` ${meta.unit}` : ""}`;
-  }
   function analyticsFactText(value, unit, compactMoney) {
     if (value === null || value === void 0 || value === "") return "\u2014";
     const number3 = Number(value);
@@ -23264,59 +22925,6 @@ ${codeFrame}` : message);
       return `${(number3 / 1e4).toFixed(number3 >= 1e5 ? 1 : 2).replace(/\.0+$/, "")} \u4E07\u5143`;
     }
     return `${money.format(number3)}${unit ? ` ${unit}` : ""}`;
-  }
-  function analyticsShortDate(value) {
-    const parts = String(value || "").split("-");
-    return parts.length === 3 ? `${Number(parts[1])}/${Number(parts[2])}` : String(value || "");
-  }
-  function renderAnalyticsTrend(target, series, key) {
-    if (!target) return;
-    const rows2 = (Array.isArray(series) ? series : []).filter((row) => row[key] !== null && row[key] !== void 0 && row[key] !== "" && Number.isFinite(Number(row[key])));
-    const meta = ANALYTICS_TREND_METRICS[key] || ANALYTICS_TREND_METRICS.paid_amount;
-    const values = rows2.map((row) => Number(row[key] || 0));
-    const maximum = Math.max(...values, 1);
-    const minimum = Math.min(...values);
-    const average = values.reduce((total, value) => total + value, 0) / Math.max(values.length, 1);
-    const trendModel = {
-      empty: !rows2.length,
-      unit: meta.unit,
-      average: money.format(average),
-      averageBottom: Math.max(4, Math.min(96, average / maximum * 100)),
-      ticks: [maximum, maximum * 0.75, maximum * 0.5, maximum * 0.25, 0].map((value) => money.format(value)),
-      ariaLabel: rows2.length ? `${meta.label}\u6700\u8FD1\u4E1A\u52A1\u65E5\u67F1\u72B6\u56FE\uFF0C\u5355\u4F4D${meta.unit}` : "\u6682\u65E0\u8D8B\u52BF",
-      items: rows2.map((row) => {
-        const value = Number(row[key] || 0);
-        const marker = value === maximum ? "\u6700\u9AD8" : value === minimum ? "\u6700\u4F4E" : "";
-        const shortDate = analyticsShortDate(row.business_date);
-        return {
-          businessDate: row.business_date,
-          selected: row.business_date === analysisState.analyticsSelectedTrendDate,
-          height: Math.max(value > 0 ? 10 : 2, Math.round(value / maximum * 100)),
-          value: money.format(value),
-          shortDate,
-          marker,
-          markerClass: value === maximum ? "high" : "low",
-          title: `${shortDate}\uFF1A${money.format(value)} ${meta.unit}\uFF0C\u70B9\u51FB\u67E5\u770B\u5F53\u65E5\u7EDF\u8BA1`
-        };
-      })
-    };
-    PetrolAnalyticsTrendChart.render(trendModel);
-  }
-  function renderAnalyticsTrendSelection(businessDate) {
-    const target = el("analytics-trend-selection");
-    if (!target) return;
-    const rows2 = analysisState.analyticsOverviewPayload && Array.isArray(analysisState.analyticsOverviewPayload.daily_series) ? analysisState.analyticsOverviewPayload.daily_series : [];
-    const row = rows2.find((item) => item.business_date === businessDate);
-    const model = row ? {
-      empty: false,
-      title: row.business_date,
-      items: [
-        `\u5B9E\u6536 ${analyticsFactText(row.paid_amount, "\u5143", false)}`,
-        `\u9500\u91CF ${analyticsFactText(row.volume_liters, "\u5347", false)}`,
-        `\u8BA2\u5355 ${analyticsFactText(row.fuel_order_count, "\u7B14", false)}`
-      ]
-    } : { empty: true, emptyText: "\u70B9\u51FB\u67F1\u72B6\u56FE\u67E5\u770B\u8BE5\u4E1A\u52A1\u65E5\u7EDF\u8BA1", title: "", items: [] };
-    PetrolAnalyticsSelectionSummary.render("analytics-trend-selection", model);
   }
   function renderAnalyticsDonut(target, rows2, valueKey, unit, secondaryKey, secondaryUnit) {
     if (!target) return;
@@ -23354,70 +22962,6 @@ ${codeFrame}` : message);
     const breakdowns = payload.fact_breakdowns || {};
     renderAnalyticsDonut(el("analytics-oil-breakdown"), breakdowns.oil, "volume_liters", "\u5347", "receivable_amount", "\u5143");
     renderAnalyticsDonut(el("analytics-payment-chart"), breakdowns.payment, "paid_amount", "\u5143");
-  }
-  function renderAnalyticsRollingOverview(payload) {
-    if (PetrolAnalyticsRolling) PetrolAnalyticsRolling.render(payload);
-  }
-  function analyticsMonthLabel(value) {
-    const parts = String(value || "").split("-");
-    return parts.length === 2 ? `${Number(parts[1])}\u6708` : String(value || "");
-  }
-  function renderAnalyticsMonthlySelection(month) {
-    const target = el("analytics-monthly-selection");
-    const rows2 = analysisState.analyticsOverviewPayload && Array.isArray(analysisState.analyticsOverviewPayload.monthly_series) ? analysisState.analyticsOverviewPayload.monthly_series : [];
-    const row = rows2.find((item) => item.month === month && item.has_data);
-    if (!target) return;
-    const model = row ? {
-      empty: false,
-      title: row.month,
-      items: [
-        `\u5B9E\u6536 ${analyticsFactText(row.paid_amount, "\u5143", true)}`,
-        `\u9500\u91CF ${analyticsFactText(row.volume_liters, "\u5347", false)}`,
-        `\u8BA2\u5355 ${analyticsFactText(row.fuel_order_count, "\u7B14", false)}`,
-        `${Number(row.business_day_count || 0)} \u4E2A\u4E1A\u52A1\u65E5`
-      ]
-    } : { empty: true, emptyText: "\u70B9\u51FB\u6708\u4EFD\u67E5\u770B\u8BE5\u6708\u7EDF\u8BA1\uFF1B\u65AD\u70B9\u8868\u793A\u8BE5\u6708\u6CA1\u6709\u4E1A\u52A1\u6570\u636E", title: "", items: [] };
-    PetrolAnalyticsSelectionSummary.render("analytics-monthly-selection", model);
-  }
-  function renderAnalyticsMonthlyTrend(payload) {
-    const target = el("analytics-monthly-chart");
-    if (!target) return;
-    const rows2 = Array.isArray(payload.monthly_series) ? payload.monthly_series : [];
-    const hasValue = (row) => row.has_data && row[analysisState.analyticsMonthlyMetric] !== null && row[analysisState.analyticsMonthlyMetric] !== void 0 && Number.isFinite(Number(row[analysisState.analyticsMonthlyMetric]));
-    const valid4 = rows2.filter(hasValue);
-    const meta = ANALYTICS_TREND_METRICS[analysisState.analyticsMonthlyMetric] || ANALYTICS_TREND_METRICS.paid_amount;
-    const maximum = Math.max(...valid4.map((row) => Number(row[analysisState.analyticsMonthlyMetric])), 1);
-    const points = rows2.map((row, index) => ({
-      row,
-      x: 35 + index * (1030 / Math.max(rows2.length - 1, 1)),
-      y: hasValue(row) ? 235 - Number(row[analysisState.analyticsMonthlyMetric]) / maximum * 190 : null
-    }));
-    let path = "";
-    let drawing = false;
-    points.forEach((point) => {
-      if (point.y === null) {
-        drawing = false;
-        return;
-      }
-      path += `${drawing ? " L" : " M"} ${point.x.toFixed(1)} ${point.y.toFixed(1)}`;
-      drawing = true;
-    });
-    const monthlyModel = {
-      empty: !valid4.length,
-      unit: meta.unit,
-      ariaLabel: `\u6700\u8FD1 12 \u4E2A\u6708${meta.label}\u8D8B\u52BF\uFF0C\u5355\u4F4D${meta.unit}`,
-      path: path.trim(),
-      points: points.map((point) => ({ month: point.row.month, x: point.x.toFixed(1), y: point.y === null ? "" : point.y.toFixed(1), hasData: point.y !== null, selected: point.row.month === analysisState.analyticsSelectedMonth })),
-      labels: points.map((point) => ({
-        month: point.row.month,
-        label: analyticsMonthLabel(point.row.month),
-        hasData: point.y !== null,
-        selected: point.row.month === analysisState.analyticsSelectedMonth,
-        title: point.y !== null ? `${point.row.month}\uFF1A${money.format(Number(point.row[analysisState.analyticsMonthlyMetric]))} ${meta.unit}` : "\u7F3A\u5C11\u5B8C\u6574\u786E\u8BA4\u8D44\u6599"
-      }))
-    };
-    PetrolAnalyticsMonthlyChart.render(monthlyModel);
-    renderAnalyticsMonthlySelection(analysisState.analyticsSelectedMonth);
   }
   function showAnalyticsDashboardTab(value, focus) {
     analysisState.analyticsDashboardTab = PetrolAnalyticsUI.normalizeDashboardTab(value);
@@ -23457,141 +23001,22 @@ ${codeFrame}` : message);
   function analyticsIsAbort(error) {
     return Boolean(error && error.name === "AbortError");
   }
-  function analyticsSetState(target, baseClass, stateClass, title, note) {
-    if (!target) return;
-    if (target.id === "analytics-trend-chart") PetrolAnalyticsTrendChart.setState(title, note);
-    if (target.id === "analytics-monthly-chart") PetrolAnalyticsMonthlyChart.setState(title, note);
-    if (["analytics-oil-breakdown", "analytics-payment-chart"].includes(target.id)) PetrolAnalyticsDonut.setState(target.id, title, note);
+  function setBreakdownStatus(title, note) {
+    for (const id of ["analytics-oil-breakdown", "analytics-payment-chart"]) {
+      PetrolAnalyticsDonut.setState(id, title, note);
+    }
   }
   function renderAnalyticsLoading() {
+    analysisState.overviewError = "";
     analysisState.analyticsOverviewPayload = null;
-    if (PetrolAnalyticsToday) PetrolAnalyticsToday.setLoading();
-    if (PetrolAnalyticsRolling) PetrolAnalyticsRolling.setLoading();
-    if (PetrolAnalyticsTrendDetails) PetrolAnalyticsTrendDetails.setLoading();
-    if (PetrolAnalyticsQualityPanel) PetrolAnalyticsQualityPanel.setLoading();
-    analysisState.scopeText = "\u5206\u6790\u8303\u56F4\uFF1A\u6B63\u5728\u8BFB\u53D6";
-    analysisState.scopeStatus = "\u6B63\u5728\u52A0\u8F7D";
-    analyticsSetState(el("analytics-trend-chart"), "analytics-trend-chart", "empty-state", "\u6B63\u5728\u52A0\u8F7D", "");
-    analyticsSetState(el("analytics-monthly-chart"), "analytics-monthly-chart", "empty-state", "\u6B63\u5728\u52A0\u8F7D", "");
-    analyticsSetState(el("analytics-oil-breakdown"), "analytics-large-donut", "empty-state", "\u6B63\u5728\u52A0\u8F7D", "");
-    analyticsSetState(el("analytics-payment-chart"), "analytics-large-donut", "empty-state", "\u6B63\u5728\u52A0\u8F7D", "");
-    renderAnalyticsTrendSelection("");
-    renderAnalyticsMonthlySelection("");
+    PetrolAnalyticsToday.setLoading();
+    setBreakdownStatus("\u6B63\u5728\u52A0\u8F7D", "");
     renderCustomerActionTabs(null);
   }
   function renderAnalyticsOverviewError(error) {
-    if (PetrolAnalyticsToday) PetrolAnalyticsToday.setError(friendlyErrorMessage(error));
-    if (PetrolAnalyticsRolling) PetrolAnalyticsRolling.setError(friendlyErrorMessage(error));
-    if (PetrolAnalyticsTrendDetails) PetrolAnalyticsTrendDetails.setError(friendlyErrorMessage(error));
-    if (PetrolAnalyticsQualityPanel) PetrolAnalyticsQualityPanel.setError(friendlyErrorMessage(error));
-    analysisState.scopeStatus = "\u52A0\u8F7D\u5931\u8D25";
-    analyticsSetState(el("analytics-trend-chart"), "analytics-trend-chart", "empty-state", "\u52A0\u8F7D\u5931\u8D25", "\u8BF7\u70B9\u51FB\u91CD\u8BD5");
-    analyticsSetState(el("analytics-monthly-chart"), "analytics-monthly-chart", "empty-state", "\u52A0\u8F7D\u5931\u8D25", "\u8BF7\u70B9\u51FB\u91CD\u8BD5");
-    analyticsSetState(el("analytics-rolling-kpis"), "analytics-rolling-kpi-grid", "empty-state", "\u52A0\u8F7D\u5931\u8D25", "\u8BF7\u70B9\u51FB\u91CD\u8BD5");
-    analyticsSetState(el("analytics-oil-breakdown"), "analytics-large-donut", "empty-state", "\u52A0\u8F7D\u5931\u8D25", "\u8BF7\u70B9\u51FB\u91CD\u8BD5");
-    analyticsSetState(el("analytics-payment-chart"), "analytics-large-donut", "empty-state", "\u52A0\u8F7D\u5931\u8D25", "\u8BF7\u70B9\u51FB\u91CD\u8BD5");
-  }
-  function renderAnalyticsQuality(payload) {
-    const quality = payload.data_quality || {};
-    const recentDates = Array.isArray(quality.recent_dates) ? quality.recent_dates : [];
-    if (el("analytics-scope-text")) {
-      analysisState.scopeText = `\u5206\u6790\u8303\u56F4\uFF1A\u6700\u8FD1 ${recentDates.length} \u4E2A\u6709\u8BA2\u5355\u4E1A\u52A1\u65E5 \xB7 \u622A\u81F3 ${quality.cutoff || "\u2014"}`;
-    }
-    if (el("analytics-scope-status")) {
-      const recentMissing = Number(quality.recent_missing_count || 0);
-      analysisState.scopeStatus = recentMissing ? `${recentDates.length} \u4E2A\u4E1A\u52A1\u65E5 \xB7 \u7F3A\u5931 ${recentMissing} \u5929` : `${recentDates.length} \u4E2A\u4E1A\u52A1\u65E5 \xB7 \u65E0\u7F3A\u5931`;
-      analysisState.scopeWarning = recentMissing > 0;
-    }
-    if (!quality.confirmed_day_count) {
-      if (PetrolAnalyticsToday) PetrolAnalyticsToday.render(payload);
-      if (PetrolAnalyticsRolling) PetrolAnalyticsRolling.render(payload);
-      if (PetrolAnalyticsQualityPanel) PetrolAnalyticsQualityPanel.render({ hasData: false, attentionItems: [] });
-      return;
-    }
-    const qualityItems = [
-      ["\u622A\u6B62\u4E1A\u52A1\u65E5", quality.cutoff || "\u2014"],
-      ["\u7EB3\u5165\u7EDF\u8BA1\u4E1A\u52A1\u65E5", `${quality.confirmed_day_count} \u5929`],
-      ["\u7EDF\u8BA1\u53E3\u5F84", "\u6709\u8BA2\u5355\u5373\u7EB3\u5165"],
-      ["\u8FD1\u671F\u81EA\u7136\u65E5\u8DE8\u5EA6", `${Number(quality.recent_natural_span_days || 0)} \u5929`],
-      ["\u8FD1\u671F\u7F3A\u5931\u4E1A\u52A1\u65E5", `${Number(quality.recent_missing_count || 0)} \u5929`],
-      ["\u5BA2\u6237\u8BC6\u522B\u8986\u76D6\u7387", quality.identified_coverage_rate == null ? "\u2014" : `${(Number(quality.identified_coverage_rate) * 100).toFixed(2)}%`]
-    ];
-    const attentionItems = [
-      ["\u7EDF\u8BA1\u8303\u56F4", "\u6709\u8BA2\u5355\u5373\u7EB3\u5165", ""],
-      ["\u8FD1\u671F\u7F3A\u5931\u4E1A\u52A1\u65E5", Number(quality.recent_missing_count || 0), "\u5929"],
-      ["\u533A\u95F4\u5BF9\u6BD4", quality.sample_sufficient ? "\u53EF\u7528" : "\u6570\u636E\u4E0D\u8DB3", ""]
-    ].map(([label, value, unit]) => ({ label, value: `${value}${unit}`, warning: typeof value === "number" && value > 0 || value === "\u6570\u636E\u4E0D\u8DB3" }));
-    if (PetrolAnalyticsQualityPanel) PetrolAnalyticsQualityPanel.render({
-      hasData: true,
-      qualityItems: qualityItems.map(([label, value]) => ({ label, value })),
-      attentionItems,
-      missingDates: (quality.recent_missing_dates || []).join("\u3001"),
-      sampleWarning: !quality.sample_sufficient
-    });
-  }
-  function renderAnalyticsSummary(payload) {
-    const quality = payload.data_quality || {};
-    renderAnalyticsToday(payload);
-    renderAnalyticsRollingOverview(payload);
-    if (!quality.confirmed_day_count) {
-      renderAnalyticsTrendDetails(payload);
-      analyticsSetState(el("analytics-trend-chart"), "analytics-trend-chart", "empty-state", "\u6682\u65E0\u6570\u636E", "\u8BF7\u5148\u5BFC\u5165\u8BA2\u5355\u660E\u7EC6");
-      analyticsSetState(el("analytics-monthly-chart"), "analytics-monthly-chart", "empty-state", "\u6682\u65E0\u6570\u636E", "\u8BF7\u5148\u5BFC\u5165\u8BA2\u5355\u660E\u7EC6");
-      return;
-    }
-    renderAnalyticsMonthlyTrend(payload);
-    renderAnalyticsTrend(el("analytics-trend-chart"), payload.daily_series, analysisState.analyticsActiveMetric);
-    renderAnalyticsTrendSelection(analysisState.analyticsSelectedTrendDate);
-    renderAnalyticsTrendDetails(payload);
-  }
-  function renderAnalyticsComparison(payload) {
-    renderAnalyticsTrendDetails(payload);
-  }
-  function analyticsTrendSummaryItems(summary) {
-    return ["paid_amount", "fuel_paid_amount", "recharge_amount", "store_amount", "discount_amount", "average_ticket"].map((key) => ({
-      label: ANALYTICS_METRIC_LABELS[key].label,
-      value: analyticsMetricText(key, summary[key])
-    }));
-  }
-  function renderAnalyticsTrendDetails(payload) {
-    if (!PetrolAnalyticsTrendDetails) return;
-    const quality = payload.data_quality || {};
-    const comparison = payload.comparison || {};
-    const summaryItems = quality.confirmed_day_count ? analyticsTrendSummaryItems(payload.recent_summary || {}) : [];
-    const comparisonNote = `\u6700\u8FD1 ${(quality.recent_dates || []).length} \u4E2A vs \u6B64\u524D ${(quality.previous_dates || []).length} \u4E2A\u6709\u8BA2\u5355\u4E1A\u52A1\u65E5`;
-    if (!quality.sample_sufficient) {
-      PetrolAnalyticsTrendDetails.render({
-        summaryItems,
-        summaryNote: quality.confirmed_day_count ? "\u5F53\u524D\u6570\u636E\u4E0D\u8DB3\u4EE5\u5224\u65AD\u533A\u95F4\u53D8\u5316" : "\u8BF7\u5148\u5BFC\u5165\u8BA2\u5355\u660E\u7EC6",
-        comparisonTitle: "\u6682\u4E0D\u8BA1\u7B97\u533A\u95F4\u5BF9\u6BD4",
-        comparisonNote: "\u81F3\u5C11\u9700\u8981 14 \u4E2A\u6709\u8BA2\u5355\u4E1A\u52A1\u65E5\u3002",
-        comparisonItems: []
-      });
-      return;
-    }
-    const keys = Object.keys(ANALYTICS_METRIC_LABELS).filter((key) => comparison[key]);
-    if (!keys.length) {
-      PetrolAnalyticsTrendDetails.render({ summaryItems, comparisonTitle: "\u6682\u65E0\u53EF\u5BF9\u6BD4\u6570\u636E", comparisonNote: "\u9700\u8981\u81F3\u5C11\u4E00\u4E2A\u6709\u8BA2\u5355\u4E1A\u52A1\u65E5\u3002", comparisonItems: [] });
-      return;
-    }
-    const comparisonItems = keys.map((key) => {
-      const meta = ANALYTICS_METRIC_LABELS[key];
-      const change = comparison[key] || {};
-      let changeText2 = "\u2014";
-      if (change.absolute_change !== null && change.absolute_change !== void 0) {
-        const absolute = key === "discount_rate" ? `${(Number(change.absolute_change) * 100).toFixed(2)} \u4E2A\u767E\u5206\u70B9` : `${money.format(Number(change.absolute_change))} ${meta.unit}`.trim();
-        const relative = change.relative_change === null || change.relative_change === void 0 ? "" : `\uFF08${(Number(change.relative_change) * 100).toFixed(2)}%\uFF09`;
-        changeText2 = `${change.status === "new" ? "\u65B0\u589E " : ""}${Number(change.absolute_change) > 0 ? "+" : ""}${absolute}${relative}`;
-      }
-      return {
-        label: meta.label,
-        recent: analyticsMetricText(key, change.recent),
-        previous: analyticsMetricText(key, change.previous),
-        change: changeText2,
-        changeClass: Number(change.absolute_change) > 0 ? "up" : Number(change.absolute_change) < 0 ? "down" : ""
-      };
-    });
-    PetrolAnalyticsTrendDetails.render({ summaryItems, comparisonNote, comparisonItems });
+    analysisState.overviewError = friendlyErrorMessage(error);
+    PetrolAnalyticsToday.setError(analysisState.overviewError);
+    setBreakdownStatus("\u52A0\u8F7D\u5931\u8D25", "\u8BF7\u70B9\u51FB\u91CD\u8BD5");
   }
   function renderCustomerActionTabs(summary) {
     const target = el("customer-action-tabs");
@@ -23604,65 +23029,36 @@ ${codeFrame}` : message);
         label: definition.label,
         active,
         unavailable: info.available === false,
-        count: info.available === false ? "\u6682\u4E0D\u53EF\u5224\u65AD" : `${Number(info.recommended_count || 0)} \u4F4D`
+        loading: !summary,
+        count: !summary ? "\u2014" : info.available === false ? "\u6682\u4E0D\u53EF\u5224\u65AD" : `${Number(info.recommended_count || 0)} \u4F4D`
       };
     });
     PetrolCustomerWorkbench.renderTabs(tabItems);
     const selected = (summary || {})[analyticsV2.actionType] || {};
-    analysisState.actionGoal = selected.goal || "\u5F53\u524D\u5206\u7EC4\u6682\u65E0\u884C\u52A8\u8BF4\u660E";
-    analysisState.actionNote = selected.available === false ? selected.message : `\u5019\u9009 ${Number(selected.candidate_count || 0)} \u4F4D\uFF0C\u5F53\u524D\u63A8\u8350 ${Number(selected.recommended_count || 0)} \u4F4D\u3002`;
+    analysisState.actionGoal = selected.goal || "";
     analysisState.actionRule = selected.rule || "\u5F53\u524D\u6570\u636E\u4E0D\u8DB3\uFF0C\u6682\u4E0D\u80FD\u5224\u65AD\u8BE5\u5206\u7EC4\u3002";
-  }
-  function renderAnalyticsTemporary(payload) {
-    if (!PetrolAnalyticsTemporaryObservation) return;
-    const observation = payload.temporary_observations || {};
-    const dates = Array.isArray(observation.dates) ? observation.dates : [];
-    if (!dates.length) {
-      PetrolAnalyticsTemporaryObservation.render(null);
-      return;
-    }
-    const items = [
-      ["\u4E1A\u52A1\u65E5", dates.join("\u3001")],
-      ["\u6CB9\u54C1\u9500\u552E\u7ED3\u7B97", analyticsMetricText("fuel_paid_amount", observation.fuel_paid_amount)],
-      ["\u6CB9\u54C1\u8BA2\u5355\u6570", analyticsMetricText("fuel_order_count", observation.fuel_order_count)],
-      ["\u52A0\u6CB9\u91CF", analyticsMetricText("volume_liters", observation.volume_liters)],
-      ["\u5145\u503C\u672C\u91D1", analyticsMetricText("recharge_amount", observation.recharge_amount)]
-    ].map(([label, value]) => ({ label, value }));
-    PetrolAnalyticsTemporaryObservation.render({ message: observation.message || "", items });
   }
   function renderAnalyticsOverview(payload) {
     analysisState.analyticsOverviewPayload = payload;
     analyticsV2.cutoff = payload.data_quality && payload.data_quality.cutoff || "";
-    if (analysisState.analyticsSelectedTrendDate && !(payload.daily_series || []).some((row) => row.business_date === analysisState.analyticsSelectedTrendDate)) {
-      analysisState.analyticsSelectedTrendDate = "";
-    }
-    if (analysisState.analyticsSelectedMonth && !(payload.monthly_series || []).some((row) => row.month === analysisState.analyticsSelectedMonth && row.has_data)) {
-      analysisState.analyticsSelectedMonth = "";
-    }
     if (document.querySelector('[data-view="analytics"].active')) {
-      renderAnalyticsQuality(payload);
-      renderAnalyticsSummary(payload);
-      renderAnalyticsComparison(payload);
-      renderAnalyticsTemporary(payload);
+      renderAnalyticsToday(payload);
     }
     const intelligence = payload.customer_intelligence || {};
     const model = intelligence.model || {};
     const summary = __spreadProps(__spreadValues({}, intelligence.action_summary || {}), { __total: Number(model.personal_customer_count || 0) });
     renderCustomerActionTabs(summary);
     analysisState.sampleNote = `\u6700\u8FD1 ${Number(model.action_window_business_days || 0)} \u4E2A\u6709\u8BA2\u5355\u4E1A\u52A1\u65E5\uFF1A${model.action_window_from || "\u2014"} \u81F3 ${model.action_window_to || "\u2014"}\u3002${model.sample_message || ""}`;
-    analysisState.platformCount = Number(intelligence.platform_account_count || 0);
   }
   function renderAnalyticsCustomerListMessage(title, note) {
     return PetrolCustomerWorkbench.renderList({ items: [], emptyTitle: title, emptyNote: note || "" });
   }
   function renderAnalyticsCustomersLoading() {
-    analysisState.customersStatus = "\u6B63\u5728\u52A0\u8F7D\u5BA2\u6237\u540D\u5355\u2026";
+    analysisState.analyticsCustomersPayload = null;
     renderAnalyticsCustomerListMessage("\u6B63\u5728\u52A0\u8F7D", "\u5BA2\u6237\u540D\u5355\u8BFB\u53D6\u4E2D\u3002");
-    const detail = el("customer-detail-content");
     if (!analyticsV2.selectedCustomerId) renderAnalyticsDetailLoading();
   }
   function renderAnalyticsCustomersError(error) {
-    analysisState.customersStatus = "\u5BA2\u6237\u540D\u5355\u52A0\u8F7D\u5931\u8D25";
     PetrolCustomerWorkbench.renderList({ items: [], emptyTitle: "\u5BA2\u6237\u540D\u5355\u52A0\u8F7D\u5931\u8D25", emptyNote: friendlyErrorMessage(error), retryAction: "customers" });
   }
   function updateCustomerDetailNavigation() {
@@ -23674,8 +23070,7 @@ ${codeFrame}` : message);
     const summary = payload.summary || {};
     const total = Number(summary.candidate_count == null ? items.length : summary.candidate_count || 0);
     analysisState.analyticsCustomersPayload = payload;
-    const viewLabel = PetrolAnalyticsUI.actionLabel(analyticsV2.actionType) || "\u63A8\u8350\u540D\u5355";
-    analysisState.customersStatus = summary.available === false ? `${viewLabel} \xB7 \u6682\u4E0D\u53EF\u5224\u65AD` : `${viewLabel} \xB7 \u63A8\u8350 ${items.length} \u4F4D${total > items.length ? `\uFF08\u5019\u9009 ${total} \u4F4D\uFF09` : ""}`;
+    const emptyTitles = { repurchase: "\u5F53\u524D\u6CA1\u6709\u590D\u8D2D\u8DDF\u8FDB\u4EBA\u9009", maintain: "\u5F53\u524D\u6CA1\u6709\u91CD\u70B9\u7EF4\u62A4\u4EBA\u9009", churn: "\u5F53\u524D\u6CA1\u6709\u6D41\u5931\u9884\u8B66\u4EBA\u9009" };
     const listModel = {
       items: items.map((item) => ({
         customerId: item.customer_key || item.customer_id,
@@ -23686,8 +23081,9 @@ ${codeFrame}` : message);
         lastVisit: `\u6700\u8FD1\u5230\u7AD9 ${item.last_business_date || "\u2014"}`,
         total: `\u7D2F\u8BA1 ${Number(item.orders || 0)} \u6B21 \xB7 ${money.format(Number(item.fuel_paid_amount || 0))} \u5143`
       })),
-      emptyTitle: summary.available === false ? "\u5F53\u524D\u6682\u4E0D\u53EF\u5224\u65AD" : "\u5F53\u524D\u5206\u7EC4\u6682\u65E0\u63A8\u8350",
-      emptyNote: summary.message || "\u53EF\u5207\u6362\u5176\u4ED6\u63A8\u8350\u5206\u7EC4\u67E5\u770B\u3002\u67E5\u8BE2\u6307\u5B9A\u5BA2\u6237\u8BF7\u4F7F\u7528\u624B\u673A\u53F7\u67E5\u8BE2\u3002"
+      settled: true,
+      emptyTitle: summary.available === false ? "\u6D41\u5931\u9884\u8B66\u6682\u4E0D\u53EF\u5224\u65AD" : emptyTitles[analyticsV2.actionType],
+      emptyNote: summary.message || `\u672C\u7EC4\u5019\u9009 ${total} \u4F4D\uFF0C\u5F53\u524D\u63A8\u8350 ${items.length} \u4F4D\u3002`
     };
     PetrolCustomerWorkbench.renderList(listModel);
     updateCustomerDetailNavigation(items);
@@ -23834,7 +23230,6 @@ ${codeFrame}` : message);
     const view = analyticsActiveView();
     const businessDate = view === "analytics" ? ((_b = (_a = PetrolAppBridge).getBusinessDate) == null ? void 0 : _b.call(_a)) || "" : "";
     analyticsV2.cutoff = businessDate;
-    analysisState.analyticsSelectedTrendDate = "";
     renderAnalyticsLoading();
     const scope = analyticsBeginScope("overview");
     const current = () => {
@@ -23864,6 +23259,9 @@ ${codeFrame}` : message);
   }
   function loadCustomerAnalysisView() {
     if (!document.querySelector('[data-view="customer-analysis"]')) return;
+    PetrolAnalyticsUI.setAction(analyticsV2, "");
+    PetrolAnalyticsUI.beginRequest(analyticsV2, "customers");
+    renderAnalyticsCustomersLoading();
     loadAnalyticsOverview((payload) => {
       var _a, _b, _c;
       const summary = __spreadProps(__spreadValues({}, ((_a = payload.customer_intelligence) == null ? void 0 : _a.action_summary) || {}), { __total: Number(((_c = (_b = payload.customer_intelligence) == null ? void 0 : _b.model) == null ? void 0 : _c.personal_customer_count) || 0) });
@@ -23960,10 +23358,6 @@ ${codeFrame}` : message);
     PetrolAnalyticsUI.applyStationSwitch(analyticsV2);
     analysisState.analyticsCustomersPayload = null;
     analysisState.analyticsOverviewPayload = null;
-    analysisState.analyticsSelectedTrendDate = "";
-    analysisState.analyticsSelectedMonth = "";
-    analysisState.analyticsActiveMetric = "paid_amount";
-    analysisState.analyticsMonthlyMetric = "paid_amount";
     analysisState.analyticsDashboardTab = "today";
     if (analysisState.analyticsSearchTimer) {
       clearTimeout(analysisState.analyticsSearchTimer);
@@ -23979,10 +23373,9 @@ ${codeFrame}` : message);
     PetrolCustomerLookupResults.clear("customer-platform-list");
     closeCustomerOperationDialog();
     renderAnalyticsLoading();
-    analysisState.customersStatus = "\u7AD9\u70B9\u5DF2\u5207\u6362";
     renderAnalyticsCustomerListMessage("\u7AD9\u70B9\u5DF2\u5207\u6362", "\u5BA2\u6237\u540D\u5355\u5DF2\u6E05\u7A7A\uFF0C\u6B63\u5728\u8BFB\u53D6\u65B0\u7AD9\u70B9\u6570\u636E\u3002");
   }
-  var analyticsControllers, ANALYTICS_METRIC_LABELS, ANALYTICS_TREND_METRICS;
+  var analyticsControllers;
   var init_analysis = __esm({
     "frontend/controllers/analysis.js"() {
       init_vue_esm_bundler();
@@ -23990,14 +23383,7 @@ ${codeFrame}` : message);
       init_analysis_state();
       init_shell();
       init_analytics_donut();
-      init_analytics_monthly_chart();
-      init_analytics_quality_panel();
-      init_analytics_rolling_summary();
-      init_analytics_selection_summary();
-      init_analytics_temporary_observation();
       init_analytics_today_summary();
-      init_analytics_trend_chart();
-      init_analytics_trend_details();
       init_customer_detail();
       init_customer_lookup_results();
       init_customer_workbench();
@@ -24005,26 +23391,6 @@ ${codeFrame}` : message);
       init_notifications();
       init_app_context();
       analyticsControllers = { overview: null, customers: null, detail: null };
-      ANALYTICS_METRIC_LABELS = {
-        paid_amount: { label: "\u9500\u552E\u7ED3\u7B97", unit: "\u5143" },
-        fuel_paid_amount: { label: "\u6CB9\u54C1\u9500\u552E\u7ED3\u7B97", unit: "\u5143" },
-        fuel_order_count: { label: "\u6CB9\u54C1\u8BA2\u5355\u6570", unit: "\u5355" },
-        orders: { label: "\u8BA2\u5355\u6570", unit: "\u5355" },
-        volume_liters: { label: "\u52A0\u6CB9\u91CF", unit: "\u5347" },
-        average_ticket: { label: "\u5E73\u5747\u5BA2\u5355", unit: "\u5143" },
-        average_volume_per_order: { label: "\u5E73\u5747\u6BCF\u5355\u5347\u6570", unit: "\u5347" },
-        fuel_gross_amount: { label: "\u6302\u724C\u91D1\u989D", unit: "\u5143" },
-        discount_amount: { label: "\u4F18\u60E0\u91D1\u989D", unit: "\u5143" },
-        discount_rate: { label: "\u4F18\u60E0\u7387", unit: "" },
-        recharge_amount: { label: "\u5145\u503C\u672C\u91D1", unit: "\u5143" },
-        store_amount: { label: "\u975E\u6CB9\u54C1\u9500\u552E\u7ED3\u7B97", unit: "\u5143" },
-        repeat_customer_count: { label: "\u590D\u8D2D\u5BA2\u6237\u6570", unit: "\u4EBA" }
-      };
-      ANALYTICS_TREND_METRICS = {
-        paid_amount: { label: "\u9500\u552E\u7ED3\u7B97", unit: "\u5143" },
-        volume_liters: { label: "\u9500\u91CF", unit: "\u5347" },
-        fuel_order_count: { label: "\u8BA2\u5355", unit: "\u7B14" }
-      };
       Object.assign(analysisActions, {
         reloadOverview: loadAnalyticsOverview,
         reloadCustomers: loadCustomerAnalysisView,
@@ -24047,28 +23413,19 @@ ${codeFrame}` : message);
           if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", "Home", "End"].includes(event.key)) return;
           event.preventDefault();
           showAnalyticsDashboardTab(PetrolAnalyticsUI.nextDashboardTab(analysisState.analyticsDashboardTab, event.key), true);
-        },
-        selectMetric(key, monthly = false) {
-          if (monthly) {
-            analysisState.analyticsMonthlyMetric = key;
-            if (analysisState.analyticsOverviewPayload) renderAnalyticsMonthlyTrend(analysisState.analyticsOverviewPayload);
-          } else {
-            analysisState.analyticsActiveMetric = key;
-            if (analysisState.analyticsOverviewPayload) renderAnalyticsTrend(el("analytics-trend-chart"), analysisState.analyticsOverviewPayload.daily_series, key);
-          }
         }
       });
     }
   });
 
   // frontend/operation-log.js
-  var panelState13, OperationLog, PetrolOperationLog;
+  var panelState7, OperationLog, PetrolOperationLog;
   var init_operation_log = __esm({
     "frontend/operation-log.js"() {
       init_vue_esm_bundler();
-      panelState13 = reactive({ items: [] });
+      panelState7 = reactive({ items: [] });
       OperationLog = {
-        data: () => panelState13,
+        data: () => panelState7,
         methods: {
           render(items) {
             this.items = Array.isArray(items) ? items : [];
@@ -24084,24 +23441,24 @@ ${codeFrame}` : message);
       };
       PetrolOperationLog = {
         render: function(items) {
-          panelState13.items = Array.isArray(items) ? items : [];
+          panelState7.items = Array.isArray(items) ? items : [];
         },
         prepend: function(item) {
-          panelState13.items.unshift(item);
+          panelState7.items.unshift(item);
         }
       };
     }
   });
 
   // frontend/station-management-list.js
-  var panelState14, StationManagementList, PetrolStationManagementList;
+  var panelState8, StationManagementList, PetrolStationManagementList;
   var init_station_management_list = __esm({
     "frontend/station-management-list.js"() {
       init_ui_actions();
       init_vue_esm_bundler();
-      panelState14 = reactive({ items: [] });
+      panelState8 = reactive({ items: [] });
       StationManagementList = {
-        data: () => panelState14,
+        data: () => panelState8,
         mixins: [uiActionMixin],
         template: `
     <article v-for="item in items" :key="item.name" class="station-manage-row">
@@ -24111,10 +23468,10 @@ ${codeFrame}` : message);
   `
       };
       PetrolStationManagementList = { render(value) {
-        panelState14.items = value;
+        panelState8.items = value;
         return true;
       }, dispose() {
-        panelState14.items = [];
+        panelState8.items = [];
       } };
     }
   });
@@ -25379,21 +24736,6 @@ ${codeFrame}` : message);
         }).catch((error) => toastError("\u4E1A\u52A1\u65E5\u6253\u5F00\u5931\u8D25\uFF1A", error));
       }
     });
-    registerAction("[data-analytics-trend-date]", async (event) => {
-      const analyticsTrendDay = event.currentTarget;
-      if (analyticsTrendDay) {
-        analysisState.analyticsSelectedTrendDate = analyticsTrendDay.dataset.analyticsTrendDate || "";
-        if (analysisState.analyticsOverviewPayload) renderAnalyticsTrend(el("analytics-trend-chart"), analysisState.analyticsOverviewPayload.daily_series, analysisState.analyticsActiveMetric);
-        renderAnalyticsTrendSelection(analysisState.analyticsSelectedTrendDate);
-      }
-    });
-    registerAction("[data-analytics-month]", async (event) => {
-      const analyticsMonth = event.currentTarget;
-      if (analyticsMonth && !analyticsMonth.disabled) {
-        analysisState.analyticsSelectedMonth = analyticsMonth.dataset.analyticsMonth || "";
-        if (analysisState.analyticsOverviewPayload) renderAnalyticsMonthlyTrend(analysisState.analyticsOverviewPayload);
-      }
-    });
     registerAction("[data-customer-action]", async (event) => {
       var _a, _b;
       const customerActionTab = event.currentTarget;
@@ -25547,15 +24889,15 @@ ${codeFrame}` : message);
   });
 
   // frontend/reconciliation-list.js
-  var models4, ReconciliationList, PetrolReconciliationList;
+  var models3, ReconciliationList, PetrolReconciliationList;
   var init_reconciliation_list = __esm({
     "frontend/reconciliation-list.js"() {
       init_vue_esm_bundler();
-      models4 = reactive({});
+      models3 = reactive({});
       ReconciliationList = {
         props: ["targetId"],
         computed: { current() {
-          return models4[this.targetId] || { items: [] };
+          return models3[this.targetId] || { items: [] };
         } },
         methods: {},
         template: `
@@ -25572,20 +24914,20 @@ ${codeFrame}` : message);
   `
       };
       PetrolReconciliationList = { render(targetId, model) {
-        models4[targetId] = { items: model || [] };
+        models3[targetId] = { items: model || [] };
         return true;
       }, clear(targetId) {
-        delete models4[targetId];
+        delete models3[targetId];
         return true;
       }, dispose(targetId) {
-        delete models4[targetId];
+        delete models3[targetId];
         return true;
       } };
     }
   });
 
   // frontend/shift-report-panel.js
-  var panelState15, ShiftReportPanel, PetrolShiftReportPanel;
+  var panelState9, ShiftReportPanel, PetrolShiftReportPanel;
   var init_shift_report_panel = __esm({
     "frontend/shift-report-panel.js"() {
       init_vue_esm_bundler();
@@ -25594,9 +24936,9 @@ ${codeFrame}` : message);
       init_ui_actions();
       init_reconciliation_list();
       init_vue_esm_bundler();
-      panelState15 = reactive({ model: { empty: true } });
+      panelState9 = reactive({ model: { empty: true } });
       ShiftReportPanel = {
-        data: () => panelState15,
+        data: () => panelState9,
         components: { ReconciliationList },
         setup: () => ({ today: todayState, readOnly: computed2(() => {
           var _a;
@@ -25617,23 +24959,23 @@ ${codeFrame}` : message);
   `
       };
       PetrolShiftReportPanel = { render(value) {
-        panelState15.model = value;
+        panelState9.model = value;
         return true;
       }, dispose() {
-        panelState15.model = { empty: true };
+        panelState9.model = { empty: true };
       } };
     }
   });
 
   // frontend/today-workflow-progress.js
-  var panelState16, WorkflowProgress, PetrolTodayWorkflowProgress;
+  var panelState10, WorkflowProgress, PetrolTodayWorkflowProgress;
   var init_today_workflow_progress = __esm({
     "frontend/today-workflow-progress.js"() {
       init_vue_esm_bundler();
       init_today_state();
-      panelState16 = reactive({ items: [] });
+      panelState10 = reactive({ items: [] });
       WorkflowProgress = {
-        data: () => panelState16,
+        data: () => panelState10,
         emits: ["jump"],
         computed: { today() {
           return todayState;
@@ -25641,10 +24983,10 @@ ${codeFrame}` : message);
         template: `<li v-for="item in items" :key="item.step" :data-workflow-step="item.step" :class="{ complete: item.complete, skipped: item.skipped, current: item.current, viewing: item.viewing }"><button type="button" class="workflow-step-button" :id="'workflow-step-'+item.step" :data-workflow-jump="item.step" :aria-current="item.viewing ? 'step' : null" :aria-label="'\u7B2C'+item.step+'\u6B65 '+item.label+'\uFF0C'+item.status" :disabled="!item.available || today.handoverClosing || today.workflowNavigating" :title="item.available ? '\u70B9\u51FB\u8FDB\u5165'+item.label : '\u8BF7\u5148\u4E0A\u4F20\u5F53\u5929\u8BA2\u5355'" @click="$emit('jump', item.step, $event.currentTarget)"><span>{{ item.step }}</span><strong>{{ item.label }}</strong><small>{{ item.status }}<span v-if="item.viewing" class="workflow-viewing-label"> \xB7 \u6B63\u5728\u67E5\u770B</span></small></button></li>`
       };
       PetrolTodayWorkflowProgress = { render(value) {
-        panelState16.items = value;
+        panelState10.items = value;
         return true;
       }, dispose() {
-        panelState16.items = [];
+        panelState10.items = [];
       } };
     }
   });
@@ -25813,14 +25155,14 @@ ${codeFrame}` : message);
   });
 
   // frontend/today-workflow-task.js
-  var panelState17, WorkflowTask, PetrolTodayWorkflowTask;
+  var panelState11, WorkflowTask, PetrolTodayWorkflowTask;
   var init_today_workflow_task = __esm({
     "frontend/today-workflow-task.js"() {
       init_ui_actions();
       init_vue_esm_bundler();
       init_today_state();
       init_daily_returns_editor();
-      panelState17 = reactive({ model: { title: "", description: "", actions: [] } });
+      panelState11 = reactive({ model: { title: "", description: "", actions: [] } });
       WorkflowTask = {
         components: { DailyReturnsEditor },
         data: () => ({ dragging: false }),
@@ -25830,7 +25172,7 @@ ${codeFrame}` : message);
             return todayState;
           },
           model() {
-            return panelState17.model;
+            return panelState11.model;
           },
           uploadEntry() {
             var _a;
@@ -25873,10 +25215,10 @@ ${codeFrame}` : message);
   `
       };
       PetrolTodayWorkflowTask = { render(value) {
-        panelState17.model = value;
+        panelState11.model = value;
         return true;
       }, dispose() {
-        panelState17.model = { title: "", description: "", actions: [] };
+        panelState11.model = { title: "", description: "", actions: [] };
       } };
     }
   });
@@ -35147,18 +34489,18 @@ ${codeFrame}` : message);
   function adaptable(cell, params, onRendered) {
     var lookup2, formatterFunc, formatterParams;
     function defaultLookup(cell2) {
-      var value = cell2.getValue(), formatter3 = "plaintext";
+      var value = cell2.getValue(), formatter2 = "plaintext";
       switch (typeof value) {
         case "boolean":
-          formatter3 = "tickCross";
+          formatter2 = "tickCross";
           break;
         case "string":
           if (value.includes("\n")) {
-            formatter3 = "textarea";
+            formatter2 = "textarea";
           }
           break;
       }
-      return formatter3;
+      return formatter2;
     }
     lookup2 = params.formatterLookup ? params.formatterLookup(cell) : defaultLookup(cell);
     if (params.paramsLookup) {
@@ -35254,23 +34596,23 @@ ${codeFrame}` : message);
       }
     }
     lookupTypeFormatter(column, type) {
-      var config = { params: column.definition["formatter" + type + "Params"] || {} }, formatter3 = column.definition["formatter" + type];
-      config.formatter = this.lookupFormatter(formatter3);
+      var config = { params: column.definition["formatter" + type + "Params"] || {} }, formatter2 = column.definition["formatter" + type];
+      config.formatter = this.lookupFormatter(formatter2);
       return config;
     }
-    lookupFormatter(formatter3) {
+    lookupFormatter(formatter2) {
       var formatterFunc;
-      switch (typeof formatter3) {
+      switch (typeof formatter2) {
         case "string":
-          if (_Format.formatters[formatter3]) {
-            formatterFunc = _Format.formatters[formatter3];
+          if (_Format.formatters[formatter2]) {
+            formatterFunc = _Format.formatters[formatter2];
           } else {
-            console.warn("Formatter Error - No such formatter found: ", formatter3);
+            console.warn("Formatter Error - No such formatter found: ", formatter2);
             formatterFunc = _Format.formatters.plaintext;
           }
           break;
         case "function":
-          formatterFunc = formatter3;
+          formatterFunc = formatter2;
           break;
         default:
           formatterFunc = _Format.formatters.plaintext;
@@ -35286,9 +34628,9 @@ ${codeFrame}` : message);
     }
     //return a formatted value for a column header
     formatHeader(column, title, el2) {
-      var formatter3, params, onRendered, mockCell;
+      var formatter2, params, onRendered, mockCell;
       if (column.definition.titleFormatter) {
-        formatter3 = this.lookupFormatter(column.definition.titleFormatter);
+        formatter2 = this.lookupFormatter(column.definition.titleFormatter);
         onRendered = (callback) => {
           column.titleFormatterRendered = callback;
         };
@@ -35311,7 +34653,7 @@ ${codeFrame}` : message);
         };
         params = column.definition.titleFormatterParams || {};
         params = typeof params === "function" ? params() : params;
-        return formatter3.call(this, mockCell, params, onRendered);
+        return formatter2.call(this, mockCell, params, onRendered);
       } else {
         return title;
       }
@@ -35329,8 +34671,8 @@ ${codeFrame}` : message);
       return cell.column.modules.format.formatter.call(this, component, params, onRendered);
     }
     formatExportValue(cell, type) {
-      var formatter3 = cell.column.modules.format[type], params;
-      if (formatter3) {
+      var formatter2 = cell.column.modules.format[type], params;
+      if (formatter2) {
         let onRendered = function(callback) {
           if (!cell.modules.format) {
             cell.modules.format = {};
@@ -35338,8 +34680,8 @@ ${codeFrame}` : message);
           cell.modules.format.renderedCallback = callback;
           cell.modules.format.rendered = false;
         };
-        params = typeof formatter3.params === "function" ? formatter3.params(cell.getComponent()) : formatter3.params;
-        return formatter3.formatter.call(this, cell.getComponent(), params, onRendered);
+        params = typeof formatter2.params === "function" ? formatter2.params(cell.getComponent()) : formatter2.params;
+        return formatter2.formatter.call(this, cell.getComponent(), params, onRendered);
       } else {
         return this.formatValue(cell);
       }
@@ -49196,10 +48538,10 @@ ${codeFrame}` : message);
       const source = sheet.rows.filter((row) => row.number >= part.start && (part.end == null || row.number <= part.end));
       if (part.key === "guns") {
         const byNumber = new Map(source.map((row) => [row.number, row]));
-        const guns = sheet.review_layout.gun_rows.map(({ row: number3, columns }, index) => {
+        const guns = sheet.review_layout.gun_rows.map(({ row: number3, columns }) => {
           const row = byNumber.get(number3);
           const cells = ordered(row, columns);
-          return __spreadProps(__spreadValues({}, row), { key: "gun-" + cells[0].address, index, cells });
+          return __spreadProps(__spreadValues({}, row), { key: "gun-" + cells[0].address, cells });
         });
         sections.push(__spreadProps(__spreadValues({}, part), { columns: 5, headers: headers(["\u67AA\u53F7", "\u54C1\u79CD", "\u63A5\u73ED\u5B57\u7801", "\u4EA4\u73ED\u5B57\u7801", "\u8D70\u5B57\u6570\uFF08\u5347\uFF09"]), rows: guns }));
       } else if (part.key === "prices") {
@@ -49479,7 +48821,7 @@ ${codeFrame}` : message);
     components: { ReportMergeDialog },
     emits: ["locate-input", "edit-state", "structure-change", "interaction-state"],
     props: { mergeToolbarHost: Object, worksheetReview: Boolean, printPreview: Boolean, paymentReview: Boolean, sheets: Array, sheetTabs: Boolean, editor: Object, applyLegacy: Function, resolveLegacyKey: Function, legacyRowAction: Function, legacyChanges: Array, missingLegacyKeys: Array, readOnly: Boolean, busy: Boolean, calculating: Boolean },
-    data: () => ({ handoverTab: "guns", allGuns: false, oilGroups: {}, fullGroups: {}, mergeLoading: false, mergeSelection: [], mergeScope: "", mergePlan: null, mergeError: "", mergePrevious: [], mergeFocus: null, mergedId: "", activeSheet: "", pendingRow: null, editing: null, error: "", reviewOpen: false, selectedAddress: null, flashed: [], previousValues: null, previousScope: null, flashTimer: null, scrolling: false, pointerActive: false, scrollTimer: null }),
+    data: () => ({ handoverTab: "guns", oilGroups: {}, fullGroups: {}, mergeLoading: false, mergeSelection: [], mergeScope: "", mergePlan: null, mergeError: "", mergePrevious: [], mergeFocus: null, mergedId: "", activeSheet: "", pendingRow: null, editing: null, error: "", reviewOpen: false, selectedAddress: null, flashed: [], previousValues: null, previousScope: null, flashTimer: null, scrolling: false, pointerActive: false, scrollTimer: null }),
     computed: {
       reviewLayouts() {
         return this.worksheetReview ? Object.fromEntries(this.sheets.map((sheet) => [sheet.name, reportReviewSections(sheet)])) : {};
@@ -49776,8 +49118,8 @@ ${codeFrame}` : message);
           const number3 = value.replace(/,/g, "");
           if (!/^-?\d+(?:\.\d+)?$/.test(number3)) return null;
           const [whole, fraction = ""] = number3.split(".");
-          const decimals = fraction.replace(/0+$/, "");
-          return whole.replace(/^0+(?=\d)/, "") + (decimals ? "." + decimals : "");
+          const decimals2 = fraction.replace(/0+$/, "");
+          return whole.replace(/^0+(?=\d)/, "") + (decimals2 ? "." + decimals2 : "");
         };
         return a !== "" && b !== "" && normalize(a) !== null && normalize(a) === normalize(b);
       },
@@ -49865,7 +49207,7 @@ ${codeFrame}` : message);
         return (_a = this.oilGroups[row.oil || row.more || row.groupHeader]) != null ? _a : row.first;
       },
       reviewRowVisible(section, row) {
-        if (section.key === "guns") return this.allGuns || row.index < 4;
+        if (section.key !== "details") return true;
         if (row.more) return this.groupOpen(row);
         if (row.oil) return this.groupOpen(row) && (row.index < 5 || this.fullGroups[row.oil]);
         return true;
@@ -49879,16 +49221,12 @@ ${codeFrame}` : message);
         return true;
       },
       async revealScreenCell(node) {
-        var _a, _b, _c;
+        var _a, _b;
         if (!this.worksheetReview) return;
         const section = (_a = node.closest("[data-section]")) == null ? void 0 : _a.dataset.section;
-        if (section === "guns") {
-          this.handoverTab = "guns";
-          if (Number((_b = node.closest("tr")) == null ? void 0 : _b.dataset.index) >= 4) this.allGuns = true;
-        }
-        if (section === "prices") this.handoverTab = "prices";
+        if (section === "guns" || section === "prices") this.handoverTab = section;
         if (section === "tanks" || section === "signatures") this.handoverTab = "tanks";
-        const oil = (_c = node.closest("tr")) == null ? void 0 : _c.dataset.oil;
+        const oil = (_b = node.closest("tr")) == null ? void 0 : _b.dataset.oil;
         if (oil) {
           this.oilGroups[oil] = true;
           this.fullGroups[oil] = true;
@@ -50144,14 +49482,9 @@ ${codeFrame}` : message);
     </aside>
     <article v-for="sheet in sheets" v-show="!sheetTabs||(sheets.some(s=>s.name===activeSheet)?activeSheet:sheets[0]?.name)===sheet.name" :key="sheet.name" class="report-paper" :class="{'report-paper--sales':sheet.review_layout?.kind==='sales_summary'}" :data-sheet="sheet.name">
 
-      <details v-if="worksheetReview && sheet.checks?.some(check=>check.status==='mismatch')" class="worksheet-differences">
-        <summary>{{sheet.checks.filter(check=>check.status==='mismatch').length}} \u9879\u5DEE\u989D\u5F85\u6838\u5BF9</summary>
-        <button v-for="check in sheet.checks.filter(check=>check.status==='mismatch')" :key="check.address" type="button" @click="locateReview(sheet.name,check.address)">{{check.label}} \xB7 {{check.delta}} {{check.unit}}</button>
-      </details>
       <div v-for="section in screenSections(sheet)" v-show="sectionVisible(sheet,section)" :key="section.key" class="report-paper-section" :data-section="section.key">
         <div v-if="section.label || section.controls" class="worksheet-section-heading">
           <h3 v-if="section.label" class="report-section-heading">{{section.label}}</h3>
-          <button v-if="worksheetReview && section.key==='guns' && section.rows?.length>4" type="button" class="worksheet-expand-guns" :aria-expanded="allGuns" @click="commit() && (allGuns=!allGuns)">{{allGuns ? '\u6536\u8D77\u6CB9\u67AA' : '\u67E5\u770B\u5168\u90E8 '+section.rows.length+' \u628A\u6CB9\u67AA'}}</button>
           <div v-if="section.controls" class="worksheet-row-actions">
             <button type="button" :disabled="readOnly||busy||calculating" @click="addReviewRow(sheet)">\u65B0\u589E\u884C</button>
             <button type="button" :disabled="readOnly||busy||calculating||!selectedActions(sheet).length||selectedActions(sheet).some(action=>action.remove_disabled)" @click="deleteSelected(sheet)">\u5220\u9664\u6240\u9009</button>
@@ -50169,7 +49502,7 @@ ${codeFrame}` : message);
             <th v-for="(head,col) in band" :key="col" :colspan="head.colspan" :rowspan="head.rowspan">{{head.label}}</th>
           </tr>
         </thead>
-        <tbody><tr v-for="row in sectionRows(sheet,section)" :key="row.key || row.number" v-show="!section.rows || reviewRowVisible(section,row)" :data-oil="row.oil" :data-index="row.index" :class="{'worksheet-total':row.total,'worksheet-group':row.groupHeader,'sheet-merged-row':row.action?.report_tier_id===mergedId,'sheet-selected-row':mergeScope===mergeKey(sheet,row.action?.group)&&mergeSelection.includes(row.action?.index)}" :data-row="row.number" :data-review-role="row.review_role" :style="paymentReview || section.rows ? null : 'height:'+rowHeight(sheet,row)">
+        <tbody><tr v-for="row in sectionRows(sheet,section)" :key="row.key || row.number" v-show="!section.rows || reviewRowVisible(section,row)" :data-oil="row.oil" :class="{'worksheet-total':row.total,'worksheet-group':row.groupHeader,'sheet-merged-row':row.action?.report_tier_id===mergedId,'sheet-selected-row':mergeScope===mergeKey(sheet,row.action?.group)&&mergeSelection.includes(row.action?.index)}" :data-row="row.number" :data-review-role="row.review_role" :style="paymentReview || section.rows ? null : 'height:'+rowHeight(sheet,row)">
           <td v-if="row.groupHeader || row.more" :colspan="row.groupHeader && row.cells.length ? 2 : section.columns+1">
             <button v-if="row.groupHeader" type="button" :aria-expanded="Boolean(groupOpen(row))" @click="toggleOil(row)">{{row.groupHeader}}</button>
             <button v-else type="button" :aria-expanded="Boolean(fullGroups[row.more])" @click="commit() && (fullGroups[row.more]=!fullGroups[row.more])">{{fullGroups[row.more] ? '\u6536\u8D77\u660E\u7EC6' : '\u67E5\u770B\u66F4\u591A\u660E\u7EC6'}}</button>
@@ -51471,8 +50804,8 @@ ${codeFrame}` : message);
         }
         const rows2 = tankRows.value;
         const invalid = rows2.some((row) => {
-          const fields = [row.opening_liters, row.closing_liters];
-          return fields.some((value) => value !== "" && value != null && !Number.isFinite(Number(value)));
+          const fields2 = [row.opening_liters, row.closing_liters];
+          return fields2.some((value) => value !== "" && value != null && !Number.isFinite(Number(value)));
         });
         if (invalid) {
           error.value = "\u6CB9\u7F50\u8BFB\u6570\u5B58\u5728\u975E\u6CD5\u6570\u503C\u3002";
@@ -53046,7 +52379,7 @@ ${codeFrame}` : message);
         const clearCellStateClasses = (element) => {
           ["preview-number-cell", "preview-wrap-cell", "preview-editable-cell", "preview-dirty-cell", "preview-pending-cell", "preview-total-cell", "preview-align-right", "preview-group-first", "preview-group-continuation"].forEach((name) => element.classList.remove(name));
         };
-        const formatter3 = (cell) => {
+        const formatter2 = (cell) => {
           var _a2, _b2;
           const { descriptor, row, col, record } = descriptorFor(cell);
           const element = cell.getElement();
@@ -53382,7 +52715,7 @@ ${codeFrame}` : message);
             }) ? "right" : "left",
             resizable: true,
             variableHeight: hasTextCells && !hasGroupedRows,
-            formatter: formatter3,
+            formatter: formatter2,
             editable: (cell) => {
               var _a2;
               const { descriptor, record } = descriptorFor(cell);
@@ -53950,13 +53283,13 @@ ${codeFrame}` : message);
   var WorkflowOverview = {
     setup() {
       const canvas = ref(null);
-      const total = computed2(() => panelState16.items.length || 3);
-      const processed = computed2(() => panelState16.items.filter((item) => item.complete || item.skipped).length);
-      const skipped = computed2(() => panelState16.items.filter((item) => item.skipped).length);
+      const total = computed2(() => panelState10.items.length || 3);
+      const processed = computed2(() => panelState10.items.filter((item) => item.complete || item.skipped).length);
+      const skipped = computed2(() => panelState10.items.filter((item) => item.skipped).length);
       const percent = computed2(() => Math.round(processed.value / total.value * 100));
       const current = computed2(() => {
         var _a;
-        return ((_a = panelState16.items.find((item) => item.current)) == null ? void 0 : _a.label) || "\u6570\u636E\u51C6\u5907\u5B8C\u6210";
+        return ((_a = panelState10.items.find((item) => item.current)) == null ? void 0 : _a.label) || "\u6570\u636E\u51C6\u5907\u5B8C\u6210";
       });
       function draw() {
         const element = canvas.value;
@@ -54050,296 +53383,262 @@ ${codeFrame}` : message);
 
   // frontend/pages/analytics.js
   init_analytics_donut();
-  init_analytics_monthly_chart();
-  init_analytics_quality_panel();
-  init_analytics_rolling_summary();
-  init_analytics_selection_summary();
-  init_analytics_temporary_observation();
   init_analytics_today_summary();
-  init_analytics_trend_chart();
-  init_analytics_trend_details();
-  init_navigation();
-  init_analysis_state();
-  init_analysis_state();
 
-  // frontend/operational-analysis.js
+  // frontend/analytics-period-comparison.js
   init_api();
-  init_app_context();
-  var emptyMapping = () => ({ attendant: "", crew: "", start_date: "", end_date: "" });
-  var OperationalAnalysis = {
-    props: ["payload", "stationName"],
-    emits: ["updated"],
-    data: () => ({
-      epoch: 0,
-      busy: false,
-      error: "",
-      notice: "",
-      currentStart: "",
-      currentEnd: "",
-      previousStart: "",
-      previousEnd: "",
-      period: null,
-      targetOpen: false,
-      targetMonth: "",
-      target: { sales_settlement: "", volume_liters: "" },
-      targetBaseline: "",
-      targetRevision: 0,
-      targetReason: "",
-      mappingOpen: false,
-      mappings: [],
-      mappingId: "",
-      mapping: emptyMapping(),
-      mappingBaseline: "",
-      mappingRevision: 0,
-      mappingReason: ""
-    }),
+
+  // frontend/analytics-trend-model.js
+  var trendMetrics = [
+    { key: "paid_amount", label: "\u9500\u552E\u7ED3\u7B97", short: "\u9500\u552E\u7ED3\u7B97", unit: "\u5143" },
+    { key: "volume_liters", label: "\u6CB9\u54C1\u9500\u91CF", short: "\u9500\u91CF", unit: "\u5347" },
+    { key: "fuel_order_count", label: "\u6CB9\u54C1\u8BA2\u5355", short: "\u8BA2\u5355", unit: "\u7B14" }
+  ];
+  var decimals = new Intl.NumberFormat("zh-CN", { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  var integers = new Intl.NumberFormat("zh-CN", { maximumFractionDigits: 0 });
+  function formatValue2(value, unit) {
+    if (value == null || value === "" || !Number.isFinite(Number(value))) return "\u2014";
+    return (unit === "\u7B14" ? integers : decimals).format(value);
+  }
+  function offsetDate(iso, days) {
+    const date2 = /* @__PURE__ */ new Date(iso + "T00:00:00Z");
+    date2.setUTCDate(date2.getUTCDate() + days);
+    return date2.toISOString().slice(0, 10);
+  }
+  function previousRange(start, end) {
+    const days = Math.round((Date.parse(end) - Date.parse(start)) / 864e5) + 1;
+    return { current_start: start, current_end: end, previous_start: offsetDate(start, -days), previous_end: offsetDate(start, -1) };
+  }
+  function trendPeriod(payload, range3) {
+    var _a;
+    const end = payload.data_quality.cutoff;
+    const monthly = range3 === "year";
+    const week = range3 === "week";
+    const series = monthly ? payload.monthly_series : week ? payload.daily_series : payload.daily_series_30;
+    const summary = week ? payload.recent_summary : payload.rolling_30_summary;
+    const start = monthly ? series[0].month + "-01" : week ? ((_a = series[0]) == null ? void 0 : _a.business_date) || end : offsetDate(end, -29);
+    const sourceDays = (item) => {
+      var _a2;
+      return Object.keys(((_a2 = item == null ? void 0 : item.completeness) == null ? void 0 : _a2.sources) || {});
+    };
+    const periods = monthly ? series : [summary];
+    const recorded = new Set(periods.flatMap(sourceDays));
+    const pending = new Set(periods.flatMap((item) => {
+      var _a2;
+      return ((_a2 = item == null ? void 0 : item.completeness) == null ? void 0 : _a2.unconfirmed_days) || [];
+    }));
+    const rows2 = [];
+    if (monthly) {
+      for (const item of series) {
+        if (item.has_data || sourceDays(item).length) rows2.push(__spreadProps(__spreadValues({}, item), { date: item.month }));
+      }
+    } else {
+      const byDate = new Map(series.map((row) => [row.business_date, row]));
+      const current = payload.current_day_summary;
+      for (const day of byDate.keys()) recorded.add(day);
+      for (const day of Array.from(week ? byDate.keys() : recorded).sort()) {
+        const item = byDate.get(day) || (day === payload.current_business_date ? current : null);
+        rows2.push(__spreadProps(__spreadValues({}, item), { date: day }));
+      }
+    }
+    const totals = {};
+    for (const { key } of trendMetrics) {
+      const known = rows2.map((row) => row[key]).filter((value) => value != null && value !== "");
+      totals[key] = monthly || week ? known.length ? known.reduce((sum3, value) => sum3 + Number(value), 0) : null : rows2.length ? summary[key] : null;
+    }
+    const count = week ? rows2.length : recorded.size;
+    const missing = monthly ? 12 - rows2.length : week ? 7 - count : 30 - count;
+    const unconfirmed = week ? rows2.filter((row) => pending.has(row.date)).length : pending.size;
+    return { start, end, monthly, count, unconfirmed, rows: rows2, totals, missing };
+  }
+
+  // frontend/analytics-period-comparison.js
+  var metrics = [
+    trendMetrics[0],
+    __spreadProps(__spreadValues({}, trendMetrics[1]), { label: "\u6CF5\u7801\u51C0\u9500\u91CF" }),
+    { key: "net_cash_inflow", label: "\u8D44\u91D1\u51C0\u6D41\u5165", unit: "\u5143" },
+    trendMetrics[2]
+  ];
+  var fields = [["current_start", "\u672C\u671F\u5F00\u59CB"], ["current_end", "\u672C\u671F\u7ED3\u675F"], ["previous_start", "\u5BF9\u6BD4\u671F\u5F00\u59CB"], ["previous_end", "\u5BF9\u6BD4\u671F\u7ED3\u675F"]];
+  var AnalyticsPeriodComparison = {
+    props: ["start", "end"],
+    data() {
+      const dates = previousRange(this.start, this.end);
+      return { mode: "previous", dates, draft: __spreadValues({}, dates), editing: false, result: null, error: "", requestId: 0, fields, metrics };
+    },
     computed: {
-      cutoff() {
-        var _a, _b;
-        return ((_b = (_a = this.payload) == null ? void 0 : _a.data_quality) == null ? void 0 : _b.cutoff) || "";
+      previousEmpty() {
+        return this.result && !Object.keys(this.result.previous.sources).length;
       },
-      operations() {
+      previousDates() {
         var _a;
-        return ((_a = this.payload) == null ? void 0 : _a.operations) || {};
-      },
-      targetDirty() {
-        return Boolean(this.targetBaseline && (JSON.stringify(this.target) !== this.targetBaseline || this.targetReason));
-      },
-      mappingDirty() {
-        return Boolean(this.mappingBaseline && (JSON.stringify(this.mapping) !== this.mappingBaseline || this.mappingReason));
-      },
-      comparisonRows() {
-        var _a, _b;
-        const source = ((_a = this.period) == null ? void 0 : _a.comparison) || ((_b = this.operations.year_over_year) == null ? void 0 : _b.comparison) || {};
-        return [
-          ["paid_amount", "\u9500\u552E\u7ED3\u7B97 / \u5143"],
-          ["volume_liters", "\u6CF5\u7801\u51C0\u9500\u91CF / L"],
-          ["net_cash_inflow", "\u8D44\u91D1\u51C0\u6D41\u5165 / \u5143"],
-          ["fuel_order_count", "\u6CB9\u54C1\u8BA2\u5355 / \u5355"]
-        ].map(([key, label]) => __spreadValues({ key, label }, source[key] || {}));
-      },
-      priceRows() {
-        var _a, _b;
-        return ((_b = ((_a = this.period) == null ? void 0 : _a.price_analysis) || this.operations.price_analysis) == null ? void 0 : _b.oils) || [];
+        if (this.mode !== "year") return [this.dates.previous_start, this.dates.previous_end];
+        const days = (_a = this.result) == null ? void 0 : _a.previous.business_dates;
+        return (days == null ? void 0 : days.length) ? [days[0], days[days.length - 1]] : [];
       }
     },
-    watch: { cutoff: { immediate: true, handler() {
-      this.reset();
-    } }, stationName() {
-      this.reset();
-    } },
     mounted() {
-      var _a, _b;
-      this.unregister = (_b = (_a = PetrolAppBridge).registerDraftGuard) == null ? void 0 : _b.call(_a, () => this.guard(), {
-        owner: `operational-analysis-${this.$.uid}`,
-        scope: "global",
-        isActive: () => {
-          var _a2, _b2, _c;
-          return Boolean(((_b2 = (_a2 = this.$el) == null ? void 0 : _a2.closest(".view-panel")) == null ? void 0 : _b2.classList.contains("active")) && !((_c = this.$el) == null ? void 0 : _c.closest("[hidden]")));
-        }
-      });
-      window.addEventListener("beforeunload", this.beforeUnload);
+      this.load();
     },
     beforeUnmount() {
       var _a;
-      this.epoch++;
-      (_a = this.unregister) == null ? void 0 : _a.call(this);
-      window.removeEventListener("beforeunload", this.beforeUnload);
+      this.requestId++;
+      (_a = this.controller) == null ? void 0 : _a.abort();
     },
     methods: {
-      text(value) {
-        return value === null || value === void 0 || value === "" ? "\u2014" : String(value);
-      },
-      ratio(item) {
-        if (item.status === "new") return "\u65B0\u589E";
-        if (item.relative_change === null || item.relative_change === void 0) return "\u2014";
-        return `${(Number(item.relative_change) * 100).toFixed(2)}%`;
-      },
-      completion(value) {
-        return value === null || value === void 0 ? "\u2014" : `${(Number(value) * 100).toFixed(2)}%`;
-      },
-      beforeUnload(event) {
-        if (this.busy || this.targetDirty || this.mappingDirty) {
-          event.preventDefault();
-          event.returnValue = "";
-        }
-      },
-      reset() {
-        this.epoch++;
-        this.busy = false;
-        this.period = null;
+      formatValue: formatValue2,
+      async load() {
+        var _a;
+        const id = ++this.requestId;
+        (_a = this.controller) == null ? void 0 : _a.abort();
+        this.controller = new AbortController();
         this.error = "";
-        this.notice = "";
-        this.targetOpen = false;
-        this.mappingOpen = false;
-        this.targetBaseline = "";
-        this.mappingBaseline = "";
-        this.targetReason = "";
-        this.mappingReason = "";
-        this.currentEnd = this.cutoff;
-        this.currentStart = this.cutoff;
-        this.previousStart = this.cutoff;
-        this.previousEnd = this.cutoff;
-        this.targetMonth = this.cutoff.slice(0, 7);
-      },
-      async run(operation) {
-        if (this.busy || !this.stationName) return false;
-        const epoch = this.epoch;
-        this.busy = true;
-        this.error = "";
-        this.notice = "";
+        this.result = null;
+        const year = this.mode === "year";
+        const query = new URLSearchParams(year ? { start: this.dates.current_start, end: this.dates.current_end } : this.dates);
+        query.set("cutoff", this.end);
         try {
-          const value = await operation();
-          if (epoch !== this.epoch) return false;
-          return value;
+          const response = await PetrolStationAPI.request(`/api/analytics/${year ? "year-over-year" : "period-comparison"}?${query}`, {
+            signal: this.controller.signal
+          });
+          if (id === this.requestId) this.result = response;
         } catch (error) {
-          if (epoch === this.epoch) this.error = error.message;
-          return false;
-        } finally {
-          if (epoch === this.epoch) this.busy = false;
+          if (id === this.requestId) this.error = error.message;
         }
       },
-      async compare(year = false) {
-        const query = new URLSearchParams(year ? { start: this.currentStart, end: this.currentEnd, cutoff: this.cutoff } : {
-          current_start: this.currentStart,
-          current_end: this.currentEnd,
-          previous_start: this.previousStart,
-          previous_end: this.previousEnd,
-          cutoff: this.cutoff
-        });
-        const result2 = await this.run(() => PetrolStationAPI.request(`/api/analytics/${year ? "year-over-year" : "period-comparison"}?${query}`, { stationName: this.stationName }));
-        if (result2) this.period = result2;
+      edit() {
+        this.draft = __spreadValues({}, this.dates);
+        if (this.previousDates.length) [this.draft.previous_start, this.draft.previous_end] = this.previousDates;
+        this.editing = true;
       },
-      async loadTarget() {
-        var _a, _b, _c, _d;
-        if (this.targetDirty) {
-          this.error = "\u8BF7\u5148\u4FDD\u5B58\u6216\u64A4\u9500\u5F53\u524D\u76EE\u6807\u8349\u7A3F\u3002";
+      select(event) {
+        const mode = event.target.value;
+        if (mode === "custom") {
+          event.target.value = this.mode;
+          this.edit();
           return;
         }
-        const result2 = await this.run(() => PetrolStationAPI.request(`/api/analytics/monthly-targets/${encodeURIComponent(this.targetMonth)}`, { stationName: this.stationName }));
-        if (result2) {
-          this.target = { sales_settlement: (_b = (_a = result2.data) == null ? void 0 : _a.sales_settlement) != null ? _b : "", volume_liters: (_d = (_c = result2.data) == null ? void 0 : _c.volume_liters) != null ? _d : "" };
-          this.targetRevision = result2.revision;
-          this.targetBaseline = JSON.stringify(this.target);
-          this.targetReason = "";
-        }
+        this.editing = false;
+        this.mode = mode;
+        this.dates = previousRange(this.start, this.end);
+        this.load();
       },
-      async saveTarget() {
-        if (!this.targetReason.trim()) {
-          this.error = "\u8BF7\u586B\u5199\u76EE\u6807\u4FEE\u8BA2\u539F\u56E0\u3002";
-          return false;
-        }
-        const result2 = await this.run(() => PetrolStationAPI.request(`/api/analytics/monthly-targets/${encodeURIComponent(this.targetMonth)}`, {
-          method: "PUT",
-          stationName: this.stationName,
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ data: this.target, expected_revision: this.targetRevision, reason: this.targetReason })
-        }));
-        if (result2) {
-          this.targetRevision = result2.revision;
-          this.targetBaseline = JSON.stringify(this.target);
-          this.targetReason = "";
-          this.notice = "\u6708\u5EA6\u76EE\u6807\u5DF2\u4FDD\u5B58\uFF0C\u6574\u6708\u76EE\u6807\u4E0D\u6309\u5929\u644A\u6D3E\u3002";
-          this.$emit("updated");
-          return true;
-        }
-        return false;
+      apply() {
+        this.dates = __spreadValues({}, this.draft);
+        this.mode = "custom";
+        this.editing = false;
+        this.load();
       },
-      async loadMappings() {
-        const result2 = await this.run(() => PetrolStationAPI.request("/api/analytics/crew-mappings", { stationName: this.stationName }));
-        if (result2) this.mappings = result2.mappings;
-      },
-      selectMapping(row) {
-        if (this.mappingDirty) {
-          this.error = "\u8BF7\u5148\u4FDD\u5B58\u6216\u64A4\u9500\u73ED\u7EC4\u8349\u7A3F\u3002";
-          return;
-        }
-        this.mappingId = (row == null ? void 0 : row.mapping_id) || `crew-${Date.now().toString(36)}-${Math.random().toString(36).slice(2, 8)}`;
-        this.mapping = { attendant: (row == null ? void 0 : row.attendant) || "", crew: (row == null ? void 0 : row.crew) || "", start_date: (row == null ? void 0 : row.start_date) || this.cutoff, end_date: (row == null ? void 0 : row.end_date) || "" };
-        this.mappingRevision = (row == null ? void 0 : row.revision) || 0;
-        this.mappingBaseline = JSON.stringify(this.mapping);
-        this.mappingReason = "";
-      },
-      async saveMapping() {
-        if (!this.mappingReason.trim()) {
-          this.error = "\u8BF7\u586B\u5199\u73ED\u7EC4\u4FEE\u8BA2\u539F\u56E0\u3002";
-          return false;
-        }
-        const result2 = await this.run(() => PetrolStationAPI.request(`/api/analytics/crew-mappings/${encodeURIComponent(this.mappingId)}`, {
-          method: "PUT",
-          stationName: this.stationName,
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({ data: this.mapping, expected_revision: this.mappingRevision, reason: this.mappingReason })
-        }));
-        if (result2) {
-          this.mappings = result2.mappings;
-          this.mappingBaseline = "";
-          this.mappingReason = "";
-          this.selectMapping(result2.mappings.find((row) => row.mapping_id === this.mappingId));
-          this.notice = "\u73ED\u7EC4\u751F\u6548\u6620\u5C04\u5DF2\u4FDD\u5B58\u3002";
-          this.$emit("updated");
-          return true;
-        }
-        return false;
-      },
-      discardTarget() {
-        if (this.targetBaseline) this.target = JSON.parse(this.targetBaseline);
-        this.targetReason = "";
-      },
-      discardMapping() {
-        if (this.mappingBaseline) this.mapping = JSON.parse(this.mappingBaseline);
-        this.mappingReason = "";
-      },
-      async guard() {
-        var _a, _b;
-        if (this.busy) return false;
-        if (!this.targetDirty && !this.mappingDirty) return true;
-        const choice = await ((_b = (_a = PetrolAppBridge).askUnsaved) == null ? void 0 : _b.call(_a));
-        if (choice === "discard") {
-          this.discardTarget();
-          this.discardMapping();
-          return true;
-        }
-        if (choice === "save") {
-          if (this.targetDirty && !await this.saveTarget()) return false;
-          if (this.mappingDirty && !await this.saveMapping()) return false;
-          return true;
-        }
-        return false;
+      rate(row) {
+        if (row.status === "new") return "\u65B0\u589E";
+        if (row.relative_change == null) return "\u2014";
+        const percent = Number(row.relative_change) * 100;
+        return (percent > 0 ? "+" : "") + percent.toFixed(1) + "%";
       }
     },
-    template: `<section class="analytics-trend-panel analytics-full-panel operational-analysis" aria-label="\u7ECF\u8425\u533A\u95F4\u4E0E\u76EE\u6807">
-    <h2>\u533A\u95F4\u5BF9\u6BD4\u4E0E\u7ECF\u8425\u76EE\u6807</h2><p>\u4E8B\u5B9E\u622A\u6B62\u65E5\uFF1A{{ cutoff || '\u5C1A\u65E0\u4E1A\u52A1\u65E5' }}\u3002\u7F3A\u65E5\u548C\u7F3A\u786E\u8BA4\u8D44\u6599\u4FDD\u7559\u7F3A\u9879\u3002</p>
-    <p v-if="error" role="alert">{{ error }}</p><p v-if="notice" role="status">{{ notice }}</p>
-    <fieldset :disabled="busy || !cutoff"><legend>\u9009\u62E9\u4E24\u4E2A\u4E1A\u52A1\u65E5\u671F\u533A\u95F4</legend>
-      <div class="operational-date-fields"><label>\u672C\u671F\u5F00\u59CB<input type="date" v-model="currentStart" :max="cutoff"></label><label>\u672C\u671F\u7ED3\u675F<input type="date" v-model="currentEnd" :max="cutoff"></label>
-      <label>\u4E0A\u671F\u5F00\u59CB<input type="date" v-model="previousStart" :max="cutoff"></label><label>\u4E0A\u671F\u7ED3\u675F<input type="date" v-model="previousEnd" :max="cutoff"></label></div>
-      <button type="button" @click="compare(false)">\u5BF9\u6BD4\u4E24\u4E2A\u533A\u95F4</button> <button type="button" @click="compare(true)">\u672C\u671F\u540C\u65E5\u5386\u540C\u6BD4</button>
-    </fieldset>
-    <h3>{{ period ? (period.year_over_year ? '\u6240\u9009\u533A\u95F4\u540C\u6BD4' : '\u6240\u9009\u533A\u95F4\u5BF9\u6BD4') : '\u6700\u8FD130\u4E2A\u81EA\u7136\u4E1A\u52A1\u65E5\u540C\u6BD4' }}</h3>
-    <p v-if="period && !period.completeness.complete">\u533A\u95F4\u8D44\u6599\u4E0D\u5B8C\u6574\u3002\u672C\u671F\u7F3A\u65E5\uFF1A{{ period.current.completeness.missing_days.join('\u3001') || '\u65E0' }}\uFF1B\u4E0A\u671F\u7F3A\u65E5\uFF1A{{ period.previous.completeness.missing_days.join('\u3001') || '\u65E0' }}\uFF1B\u672A\u786E\u8BA4\u65E5\u671F\uFF1A{{ [...period.current.completeness.unconfirmed_days,...period.previous.completeness.unconfirmed_days].join('\u3001') || '\u65E0' }}\u3002</p>
-    <div class="operational-table-wrap"><table><thead><tr><th>\u6307\u6807</th><th>\u672C\u671F</th><th>\u4E0A\u671F</th><th>\u589E\u51CF</th><th>\u53D8\u5316</th></tr></thead><tbody><tr v-for="row in comparisonRows" :key="row.key"><th>{{ row.label }}</th><td>{{ text(row.recent) }}</td><td>{{ text(row.previous) }}</td><td>{{ text(row.absolute_change) }}</td><td>{{ ratio(row) }}</td></tr></tbody></table></div>
-    <h3>{{ period ? '\u6240\u9009\u533A\u95F4\u4EF7\u683C\u4E0E\u9500\u91CF\u5F71\u54CD / \u5143' : '\u6700\u8FD130\u65E5\u5BF9\u524D30\u65E5\u4EF7\u683C\u4E0E\u9500\u91CF\u5F71\u54CD / \u5143' }}</h3><p>\u672C\u671F\u91CF\xD7\u4EF7\u5DEE\uFF0C\u4E0A\u671F\u4EF7\xD7\u91CF\u5DEE\u3002\u786E\u8BA4\u4EF7\u6863\u52A0\u6743\u4EF7\u4EC5\u7528\u4E8E\u56E0\u7D20\u5206\u89E3\uFF1B\u4F18\u60E0\u53D8\u5316\u5355\u5217\uFF0C\u4E0D\u4EE3\u66FF\u5E94\u6536\u3002</p>
-    <div class="operational-table-wrap"><table><thead><tr><th>\u6CB9\u54C1</th><th>\u4EF7\u683C\u5F71\u54CD</th><th>\u9500\u91CF\u5F71\u54CD</th><th>\u9010\u6863\u820D\u5165\u5DEE\u989D</th><th>\u4E0D\u53EF\u8BA1\u7B97\u539F\u56E0</th></tr></thead><tbody><tr v-for="row in priceRows" :key="row.oil"><th>{{ row.oil }}</th><td>{{ text(row.price_effect) }}</td><td>{{ text(row.volume_effect) }}</td><td>{{ text(row.rounding_difference) }}</td><td>{{ row.reason || '\u2014' }}</td></tr></tbody></table></div>
-    <p>\u4F18\u60E0\u53D8\u5316\uFF1A{{ text((period?.price_analysis || operations.price_analysis)?.discount_change) }} \u5143\u3002</p>
-    <h3>\u6708\u5EA6\u76EE\u6807</h3><p>{{ operations.month_target?.month }}\uFF1A\u622A\u81F3 {{ cutoff }} \u7684\u5F53\u6708\u7D2F\u8BA1 / \u6574\u6708\u76EE\u6807\u3002</p>
-    <div class="operational-table-wrap"><table><thead><tr><th>\u6307\u6807</th><th>\u7D2F\u8BA1</th><th>\u6574\u6708\u76EE\u6807</th><th>\u5B8C\u6210\u7387</th><th>\u7F3A\u9879\u8BF4\u660E</th></tr></thead><tbody><tr v-for="(row,key) in operations.month_target?.metrics" :key="key"><th>{{ key==='sales_settlement' ? '\u9500\u552E\u7ED3\u7B97 / \u5143' : '\u6CF5\u7801\u51C0\u9500\u91CF / L' }}</th><td>{{ text(row.actual) }}</td><td>{{ text(row.target) }}</td><td>{{ completion(row.completion_ratio) }}</td><td>{{ row.reason || '\u2014' }}</td></tr></tbody></table></div>
-    <details @toggle="targetOpen=$event.target.open"><summary>\u7EF4\u62A4\u6708\u5EA6\u76EE\u6807</summary><fieldset :disabled="busy"><label>\u76EE\u6807\u6708\u4EFD<input type="month" v-model="targetMonth" :disabled="targetDirty"></label> <button type="button" @click="loadTarget">\u8BFB\u53D6\u76EE\u6807</button>
-      <template v-if="targetBaseline"><label>\u6574\u6708\u9500\u552E\u7ED3\u7B97\u76EE\u6807 / \u5143<input inputmode="decimal" v-model="target.sales_settlement"></label><label>\u6574\u6708\u9500\u91CF\u76EE\u6807 / L<input inputmode="decimal" v-model="target.volume_liters"></label><label>\u76EE\u6807\u4FEE\u8BA2\u539F\u56E0<input v-model="targetReason"></label><button type="button" @click="saveTarget">\u4FDD\u5B58\u6708\u5EA6\u76EE\u6807</button> <button type="button" @click="discardTarget">\u64A4\u9500\u76EE\u6807\u8349\u7A3F</button></template></fieldset></details>
-    <h3>\u73ED\u7EC4\u8BA2\u5355\u7ED3\u679C</h3><p>\u6700\u8FD130\u4E2A\u81EA\u7136\u4E1A\u52A1\u65E5\uFF0C\u6309\u8BA2\u5355\u52A0\u6CB9\u5458\u5339\u914D\u751F\u6548\u73ED\u7EC4\uFF1B\u4E0D\u5206\u644A\u6CF5\u7801\u91CF\u3002\u672A\u5339\u914D\u5355\u5217\u3002</p>
-    <p v-if="operations.crew_results && !operations.crew_results.completeness.complete">\u73ED\u7EC4\u533A\u95F4\u8D44\u6599\u4E0D\u5B8C\u6574\uFF0C\u5F53\u524D\u7ED3\u679C\u4EC5\u8986\u76D6\u5DF2\u6709\u8BA2\u5355\u3002\u7F3A\u65E5\uFF1A{{ operations.crew_results.completeness.missing_days.join('\u3001') || '\u65E0' }}\u3002</p>
-    <div class="operational-table-wrap"><table><thead><tr><th>\u73ED\u7EC4</th><th>\u8BA2\u5355 / \u5355</th><th>\u539F\u6D88\u8D39\u8BA2\u5355\u91CF / L</th><th>\u539F\u6D88\u8D39\u7ED3\u7B97 / \u5143</th></tr></thead><tbody><tr v-for="row in operations.crew_results?.groups" :key="String(row.matched)+':'+row.crew"><th>{{ row.label }}</th><td>{{ row.order_count }}</td><td>{{ text(row.order_volume_liters) }}</td><td>{{ text(row.order_sales_settlement) }}</td></tr></tbody></table></div>
-    <details @toggle="mappingOpen=$event.target.open"><summary>\u7EF4\u62A4\u73ED\u7EC4\u751F\u6548\u6620\u5C04</summary><fieldset :disabled="busy"><button type="button" @click="loadMappings">\u8BFB\u53D6\u73ED\u7EC4\u6620\u5C04</button> <button type="button" @click="selectMapping(null)">\u65B0\u589E\u73ED\u7EC4\u6620\u5C04</button>
-      <div v-for="row in mappings" :key="row.mapping_id">{{ row.attendant }} \u2192 {{ row.crew }}\uFF08{{ row.start_date }} \u81F3 {{ row.end_date || '\u957F\u671F' }}\uFF09 <button type="button" @click="selectMapping(row)">\u4FEE\u8BA2\u6620\u5C04</button></div>
-      <template v-if="mappingBaseline"><label>\u52A0\u6CB9\u5458<input v-model="mapping.attendant"></label><label>\u73ED\u7EC4<input v-model="mapping.crew"></label><label>\u751F\u6548\u5F00\u59CB\u65E5<input type="date" v-model="mapping.start_date"></label><label>\u751F\u6548\u7ED3\u675F\u65E5<input type="date" v-model="mapping.end_date"></label><label>\u73ED\u7EC4\u4FEE\u8BA2\u539F\u56E0<input v-model="mappingReason"></label><button type="button" @click="saveMapping">\u4FDD\u5B58\u73ED\u7EC4\u6620\u5C04</button> <button type="button" @click="discardMapping">\u64A4\u9500\u73ED\u7EC4\u8349\u7A3F</button></template></fieldset></details>
-  </section>`
+    template: `
+    <section class="day-card trends-card" aria-labelledby="trends-compare-heading">
+      <header class="day-card-heading">
+        <div><h2 id="trends-compare-heading">\u533A\u95F4\u5BF9\u6BD4</h2>
+          <p class="trends-caption">\u672C\u671F {{ dates.current_start }} \u81F3 {{ dates.current_end }}
+            <span v-if="previousDates.length">\u5BF9\u6BD4\u671F {{ previousDates.join(' \u81F3 ') }}</span></p></div>
+        <div class="trends-controls">
+          <select aria-label="\u5BF9\u6BD4\u65B9\u5F0F" :value="mode" @change="select">
+            <option value="previous">\u5BF9\u6BD4\u524D\u4E00\u7B49\u957F\u533A\u95F4</option><option value="year">\u5BF9\u6BD4\u53BB\u5E74\u540C\u671F</option><option value="custom">\u81EA\u5B9A\u4E49\u533A\u95F4</option>
+          </select>
+          <button type="button" class="trends-link" :aria-expanded="editing" @click="editing ? editing = false : edit()">\u5BF9\u6BD4\u8BBE\u7F6E</button>
+        </div>
+      </header>
+      <form v-if="editing" @submit.prevent="apply" class="trends-settings">
+        <label v-for="[key,label] in fields" :key="key">{{ label }}
+          <input type="date" required v-model="draft[key]" :max="end" :min="key === 'current_end' ? draft.current_start : key === 'previous_end' ? draft.previous_start : undefined">
+        </label>
+        <button type="submit" class="trends-apply">\u5E94\u7528\u5BF9\u6BD4</button>
+      </form>
+      <p v-if="error" class="day-feedback" role="alert">{{ error }} <button @click="load">\u91CD\u8BD5</button></p>
+      <p v-else-if="!result" class="day-feedback" role="status">\u6B63\u5728\u8BFB\u53D6\u533A\u95F4\u6570\u636E\u2026</p>
+      <div v-else-if="previousEmpty" class="trends-empty"><span aria-hidden="true">\u24D8</span><div><strong>\u4E0A\u671F\u65E0\u53EF\u6BD4\u6570\u636E</strong><p>\u53EF\u66F4\u6362\u5BF9\u6BD4\u533A\u95F4\uFF0C\u6216\u8865\u5145\u5386\u53F2\u4E1A\u52A1\u65E5\u540E\u67E5\u770B\u5404\u9879\u589E\u51CF\u3002</p></div></div>
+      <template v-else>
+        <div class="day-table-wrap"><table class="day-breakdown-table trends-comparison-table">
+          <thead><tr><th scope="col">\u6307\u6807</th><th scope="col">\u672C\u671F</th><th scope="col">\u5BF9\u6BD4\u671F</th><th scope="col">\u589E\u51CF</th><th scope="col">\u53D8\u5316\u7387</th></tr></thead>
+          <tbody><tr v-for="m in metrics" :key="m.key"><th scope="row">{{ m.label }}\uFF08{{ m.unit }}\uFF09</th>
+            <td>{{ formatValue(result.comparison[m.key].recent, m.unit) }}</td><td>{{ formatValue(result.comparison[m.key].previous, m.unit) }}</td>
+            <td>{{ formatValue(result.comparison[m.key].absolute_change, m.unit) }}</td><td>{{ rate(result.comparison[m.key]) }}</td></tr></tbody>
+        </table></div>
+        <p v-if="!result.completeness.complete" class="trends-caption">\u533A\u95F4\u5185\u6709\u7F3A\u65E5\u6216\u8D44\u6599\u5F85\u6838\u5BF9\uFF0C\u7F3A\u5C11\u8BA1\u7B97\u4F9D\u636E\u7684\u6307\u6807\u663E\u793A\u4E3A\u300C\u2014\u300D\u3002</p>
+      </template>
+    </section>`
+  };
+
+  // frontend/analytics-trends.js
+  var AnalyticsTrends = {
+    components: { AnalyticsPeriodComparison },
+    props: ["payload", "error"],
+    emits: ["retry"],
+    data: () => ({
+      range: "month",
+      selected: trendMetrics[0],
+      metrics: trendMetrics,
+      ranges: [["week", "\u8FD17\u4E2A\u4E1A\u52A1\u65E5"], ["month", "\u8FD130\u4E2A\u81EA\u7136\u65E5"], ["year", "\u8FD112\u4E2A\u6708"]]
+    }),
+    computed: {
+      period() {
+        return this.payload ? trendPeriod(this.payload, this.range) : null;
+      },
+      availableRows() {
+        return this.period.rows.filter((row) => row[this.selected.key] != null);
+      },
+      maxValue() {
+        return Math.max(0, ...this.availableRows.map((row) => Math.abs(Number(row[this.selected.key]))));
+      },
+      note() {
+        if (!this.period.rows.length) return "\u6240\u9009\u533A\u95F4\u6682\u65E0\u8BB0\u5F55";
+        const missing = this.period.missing;
+        const coverage = this.range === "week" ? "\u5DF2\u5217\u51FA\u5168\u90E8\u6709\u8BA2\u5355\u7684\u4E1A\u52A1\u65E5" : "\u5176\u4F59 " + missing + (this.period.monthly ? " \u4E2A\u6708" : " \u5929") + "\u65E0\u8BB0\u5F55";
+        return [missing > 0 ? coverage : "", this.availableRows.length < 2 ? "\u5F53\u524D\u6307\u6807\u8D44\u6599\u4E0D\u8DB3\uFF0C\u6682\u4E0D\u80FD\u5224\u65AD\u8D70\u52BF" : ""].filter(Boolean).join("\uFF0C");
+      }
+    },
+    methods: { formatValue: formatValue2 },
+    template: `
+    <section class="day-card trends-card" aria-labelledby="trends-heading">
+      <header class="day-card-heading">
+        <div><h2 id="trends-heading">\u7ECF\u8425\u8D8B\u52BF</h2>
+          <p v-if="period" class="trends-caption">{{ period.start }} \u81F3 {{ period.end }} \xB7 {{ period.count }} \u5929\u6709\u8BB0\u5F55 \xB7 {{ period.unconfirmed }} \u5929\u5F85\u6838\u5BF9</p>
+        </div>
+        <div v-if="period" class="trends-controls">
+          <div class="trends-segment" role="group" aria-label="\u8D8B\u52BF\u8303\u56F4">
+            <button v-for="[key, label] in ranges" :key="key" type="button" :aria-pressed="range === key" @click="range = key">{{ label }}</button>
+          </div>
+          <details class="day-scope"><summary>\u7EDF\u8BA1\u8BF4\u660E \u24D8</summary><div>\u8FD17\u4E2A\u4E1A\u52A1\u65E5\u6309\u6709\u8BA2\u5355\u7684\u65E5\u671F\u9009\u53D6\uFF0C\u8FD130\u4E2A\u81EA\u7136\u65E5\u548C\u8FD112\u4E2A\u6708\u622A\u81F3\u6240\u9009\u4E1A\u52A1\u65E5\u3002\u9500\u552E\u7ED3\u7B97\u542B\u4F1A\u5458\u6D88\u8D39\uFF0C\u8D44\u91D1\u51C0\u6D41\u5165\u5355\u5217\u3002\u5C0F\u8BA1\u53EA\u6C47\u603B\u5DF2\u6709\u8D44\u6599\uFF0C\u7F3A\u9879\u663E\u793A\u4E3A\u300C\u2014\u300D\u3002</div></details>
+        </div>
+      </header>
+      <template v-if="period">
+        <h3>\u5DF2\u8BB0\u5F55\u5C0F\u8BA1</h3>
+        <dl class="day-kpis trends-kpis"><div v-for="metric in metrics" :key="metric.key"><dt>{{ metric.label }}</dt>
+          <dd>{{ formatValue(period.totals[metric.key], metric.unit) }} <small v-if="period.totals[metric.key] != null">{{ metric.unit }}</small></dd></div></dl>
+        <div class="day-card-heading trends-series-heading"><h3>{{ period.monthly ? '\u6309\u6708\u67E5\u770B' : '\u6309\u65E5\u67E5\u770B' }}</h3>
+          <div class="trends-segment" role="group" aria-label="\u8D8B\u52BF\u6307\u6807"><button type="button" v-for="metric in metrics" :key="metric.key" :aria-pressed="selected.key === metric.key" @click="selected = metric">{{ metric.short }}</button></div>
+        </div>
+        <ul v-if="period.rows.length" class="trends-series" :aria-label="selected.label">
+          <li v-for="row in period.rows" :key="row.date"><time :datetime="row.date">{{ row.date }}</time>
+            <span class="trends-track" v-if="period.rows.length > 1 && maxValue && row[selected.key] != null" aria-hidden="true"><i :style="{width: Math.abs(row[selected.key]) / maxValue * 100 + '%'}"></i></span>
+            <strong>{{ formatValue(row[selected.key], selected.unit) }} <small v-if="row[selected.key] != null">{{ selected.unit }}</small></strong>
+          </li>
+        </ul>
+        <p v-if="note" class="trends-caption">{{ note }}\u3002</p>
+      </template>
+      <p v-else class="day-feedback" role="status">{{ error || '\u6B63\u5728\u8BFB\u53D6\u7ECF\u8425\u8D8B\u52BF\u2026' }} <button v-if="error" @click="$emit('retry')">\u91CD\u8BD5</button></p>
+    </section>
+    <AnalyticsPeriodComparison v-if="period" :key="range + period.end" :start="period.start" :end="period.end" />
+  `
   };
 
   // frontend/pages/analytics.js
-  init_settings_state();
+  init_navigation();
+  init_analysis_state();
 
   // frontend/pages/analytics.html
-  var analytics_default = `<section class="view-panel analytics-view" data-view="analytics" :class="{ active: navigation.view === 'analytics', 'day-dashboard': analysis.analyticsDashboardTab === 'today' }" v-show="navigation.view === 'analytics'" aria-label="\u7ECF\u8425\u6570\u636E\u770B\u677F">
+  var analytics_default = `<section class="view-panel analytics-view day-dashboard" data-view="analytics" :class="{ active: navigation.view === 'analytics' }" v-show="navigation.view === 'analytics'" aria-label="\u7ECF\u8425\u6570\u636E\u770B\u677F">
           <div class="day-tab-row">
           <nav class="analytics-dashboard-tabs" role="tablist" aria-label="\u7ECF\u8425\u6570\u636E\u8303\u56F4">
             <button type="button" role="tab" id="analytics-tab-today" data-analytics-dashboard-tab="today" aria-controls="analytics-today-panel" :aria-selected="analysis.analyticsDashboardTab === 'today'" :tabindex="analysis.analyticsDashboardTab === 'today' ? 0 : -1" @click="analysisActions.showAnalyticsDashboardTab('today', false)" @keydown="analysisActions.tabKey($event)">\u4ECA\u65E5\u6570\u636E</button>
@@ -54350,8 +53649,6 @@ ${codeFrame}` : message);
             <div>\u9500\u552E\u7ED3\u7B97\u542B\u6CB9\u54C1\u3001\u975E\u6CB9\u54C1\u53CA\u4F1A\u5458\u6D88\u8D39\u3002\u5145\u503C\u672C\u91D1\u5355\u5217\u3002\u672A\u6838\u5BF9\u7684\u91D1\u989D\u4E0E\u9500\u91CF\u6309\u5DF2\u6709\u8D44\u6599\u6C47\u603B\uFF0C\u7F3A\u9879\u663E\u793A\u4E3A\u300C\u2014\u300D\u3002</div>
           </details>
           </div>
-          <p v-show="analysis.analyticsDashboardTab === 'trends'" class="analytics-dashboard-note">\u7ECF\u8425\u91D1\u989D\u548C\u9500\u91CF\u968F\u5DF2\u6709\u8D44\u6599\u66F4\u65B0\uFF1B\u672A\u6838\u5BF9\u6216\u7F3A\u65E5\u65F6\u663E\u793A\u53C2\u8003\u503C\uFF0F\u5DF2\u586B\u5C0F\u8BA1\uFF0C\u4E0D\u8865\u96F6\u3002\u9500\u552E\u7ED3\u7B97\u542B\u4F1A\u5458\u6D88\u8D39\uFF0C\u8D44\u91D1\u51C0\u6D41\u5165\u5355\u5217\u3002</p>
-          <div v-show="analysis.analyticsDashboardTab === 'trends'" class="analytics-scope-strip" aria-live="polite"><span id="analytics-scope-text">{{ analysis.scopeText }}</span><strong id="analytics-scope-status" :class="{ warning: analysis.scopeWarning }">{{ analysis.scopeStatus }}</strong></div>
           <div class="analytics-workspace">
             <section id="analytics-today-panel" :hidden="analysis.analyticsDashboardTab !== 'today'" class="analytics-dashboard-panel" role="tabpanel" aria-labelledby="analytics-tab-today">
               <div id="analytics-today-summary-app" aria-live="polite"><AnalyticsTodaySummary @retry="analysisActions.reloadOverview()" /></div>
@@ -54368,29 +53665,19 @@ ${codeFrame}` : message);
               <p class="day-footnote">\u6309\u5DF2\u586B\u6570\u636E\u6C47\u603B\uFF0C\u672A\u586B\u9879\u4E0D\u8BA1\u5165\u3002</p>
             </section>
             <section id="analytics-trends-panel" :hidden="analysis.analyticsDashboardTab !== 'trends'" class="analytics-dashboard-panel" role="tabpanel" aria-labelledby="analytics-tab-trends">
-              <OperationalAnalysis :payload="analysis.analyticsOverviewPayload" :station-name="settings.stationSettings?.active_station || ''" @updated="analysisActions.reloadOverview()" />
-              <div id="analytics-rolling-summary-app" aria-live="polite"><AnalyticsRollingSummary /></div>
-              <section class="analytics-trend-panel analytics-full-panel">
-                <div class="analytics-section-heading analytics-trend-heading"><div><span class="analytics-eyebrow">\u8FD1\u671F\u53D8\u5316</span><h2>\u6700\u8FD1 7 \u4E2A\u4E1A\u52A1\u65E5</h2></div><div class="analytics-metric-tabs" role="tablist" aria-label="\u5207\u6362 7 \u65E5\u8D8B\u52BF\u6307\u6807"><button type="button" role="tab" data-analytics-metric="paid_amount" :aria-selected="analysis.analyticsActiveMetric === 'paid_amount'" @click="analysisActions.selectMetric('paid_amount', false)">\u9500\u552E\u7ED3\u7B97</button><button type="button" role="tab" data-analytics-metric="volume_liters" :aria-selected="analysis.analyticsActiveMetric === 'volume_liters'" @click="analysisActions.selectMetric('volume_liters', false)">\u9500\u91CF</button><button type="button" role="tab" data-analytics-metric="fuel_order_count" :aria-selected="analysis.analyticsActiveMetric === 'fuel_order_count'" @click="analysisActions.selectMetric('fuel_order_count', false)">\u8BA2\u5355</button></div></div>
-                <div id="analytics-trend-chart" class="analytics-trend-chart"><AnalyticsTrendChart /></div><div id="analytics-trend-selection" class="analytics-trend-selection" aria-live="polite"><AnalyticsSelectionSummary target-id="analytics-trend-selection" /></div>
-                <button class="analytics-inline-more" id="analytics-trend-more" type="button" :aria-expanded="analysis.trendExpanded" @click="analysis.trendExpanded = !analysis.trendExpanded" aria-controls="analytics-trend-details">{{ analysis.trendExpanded ? '\u6536\u8D77\u533A\u95F4\u5BF9\u6BD4' : '\u67E5\u770B\u533A\u95F4\u5BF9\u6BD4' }} <span aria-hidden="true">{{ analysis.trendExpanded ? '\u2191' : '\u2192' }}</span></button>
-                <div id="analytics-trend-details" class="analytics-trend-details" :hidden="!analysis.trendExpanded"><div id="analytics-trend-details-app" aria-live="polite"><AnalyticsTrendDetails /></div></div>
-              </section>
-              <section class="analytics-trend-panel analytics-full-panel analytics-monthly-panel">
-                <div class="analytics-section-heading analytics-trend-heading"><div><span class="analytics-eyebrow">\u957F\u671F\u53D8\u5316</span><h2>\u6700\u8FD1 12 \u4E2A\u6708</h2></div><div class="analytics-metric-tabs" role="tablist" aria-label="\u5207\u6362\u6708\u5EA6\u8D8B\u52BF\u6307\u6807"><button type="button" role="tab" data-analytics-monthly-metric="paid_amount" :aria-selected="analysis.analyticsMonthlyMetric === 'paid_amount'" @click="analysisActions.selectMetric('paid_amount', true)">\u9500\u552E\u7ED3\u7B97</button><button type="button" role="tab" data-analytics-monthly-metric="volume_liters" :aria-selected="analysis.analyticsMonthlyMetric === 'volume_liters'" @click="analysisActions.selectMetric('volume_liters', true)">\u9500\u91CF</button><button type="button" role="tab" data-analytics-monthly-metric="fuel_order_count" :aria-selected="analysis.analyticsMonthlyMetric === 'fuel_order_count'" @click="analysisActions.selectMetric('fuel_order_count', true)">\u8BA2\u5355</button></div></div>
-                <div id="analytics-monthly-chart" class="analytics-monthly-chart"><AnalyticsMonthlyChart /></div>
-                <div id="analytics-monthly-selection" class="analytics-trend-selection" aria-live="polite"><AnalyticsSelectionSummary target-id="analytics-monthly-selection" /></div>
-              </section>
-              <div id="analytics-quality-panel-app" class="analytics-support-grid" aria-live="polite"><AnalyticsQualityPanel /></div>
-              <div id="analytics-temporary-app" aria-live="polite"><AnalyticsTemporaryObservation /></div>
+              <AnalyticsTrends v-if="analysis.analyticsDashboardTab === 'trends' && navigation.view === 'analytics'"
+                :payload="analysis.analyticsOverviewPayload" :error="analysis.overviewError" @retry="analysisActions.reloadOverview()" />
             </section>
-
           </div>
         </section>
 `;
 
   // frontend/pages/analytics.js
-  var AnalyticsView = { components: { OperationalAnalysis, AnalyticsDonut, AnalyticsMonthlyChart, AnalyticsQualityPanel, AnalyticsRollingSummary, AnalyticsSelectionSummary, AnalyticsTemporaryObservation, AnalyticsTodaySummary, AnalyticsTrendChart, AnalyticsTrendDetails }, setup: () => ({ navigation, analysis: analysisState, analysisActions, settings: settingsState }), template: analytics_default };
+  var AnalyticsView = {
+    components: { AnalyticsDonut, AnalyticsTodaySummary, AnalyticsTrends },
+    setup: () => ({ navigation, analysis: analysisState, analysisActions }),
+    template: analytics_default
+  };
 
   // frontend/pages/customer-analysis.js
   init_customer_workbench();
@@ -54400,34 +53687,25 @@ ${codeFrame}` : message);
 
   // frontend/customer-operations-header.js
   init_analysis_state();
-  var CustomerOperationsHeader = {
-    setup: () => ({ analysis: analysisState, analysisActions }),
-    template: `<header class="customer-analysis-header"><div><h1>\u5BA2\u6237\u8FD0\u8425</h1><p>\u8BC6\u522B\u91CD\u70B9\u5BA2\u6237\uFF0C\u5B89\u6392\u8DDF\u8FDB\u5E76\u67E5\u770B\u6D88\u8D39\u4F9D\u636E</p></div><div class="customer-header-tools"><button id="customer-phone-lookup-open" @click="analysisActions.openCustomerLookup($event)" class="secondary-button" type="button">\u5BA2\u6237\u67E5\u8BE2</button><button id="customer-platform-entry" @click="analysisActions.loadCustomerPlatformAccounts($event)" class="customer-platform-entry" type="button">\u7591\u4F3C\u5E73\u53F0\u8D26\u6237 <strong>{{ analysis.platformCount }}</strong></button></div></header>`
-  };
-
-  // frontend/pages/customer-analysis.js
-  init_navigation();
-  init_ui_actions();
-  init_ui_actions();
-  init_analysis_state();
-  init_analysis_state();
-  init_analysis_state();
 
   // frontend/customer-identity-review.js
   init_api();
   init_analysis_state();
   init_settings_state();
   var CustomerIdentityReview = {
-    data: () => ({ open: false, busy: false, error: "", message: "", station: "", query: "", identities: [], followups: [], anomalies: [] }),
+    data: () => ({ busy: false, error: "", message: "", station: "", query: "", identities: [], followups: [], anomalies: [] }),
     computed: { currentStation() {
       var _a;
       return ((_a = settingsState.stationSettings) == null ? void 0 : _a.active_station) || "";
     } },
     watch: { currentStation() {
+      var _a;
       this.identities = [];
       this.followups = [];
       this.anomalies = [];
       this.station = "";
+      this.query = "";
+      (_a = this.$refs.dialog) == null ? void 0 : _a.close();
       this.error = "";
       this.message = "";
     } },
@@ -54485,12 +53763,13 @@ ${codeFrame}` : message);
           this.busy = false;
         }
       },
-      toggle(event) {
-        this.open = event.target.open;
-        if (this.open && !this.station) this.load();
+      show() {
+        this.$refs.dialog.showModal();
+        if (!this.station) this.load();
       }
     },
-    template: `<details class="customer-identity-review" @toggle="toggle"><summary>\u8EAB\u4EFD\u6838\u5BF9\u4E0E\u5F85\u786E\u8BA4\u8DDF\u8FDB</summary>
+    template: `<dialog ref="dialog" class="customer-identity-review" aria-labelledby="customer-identity-title">
+    <div class="identity-review-heading"><h2 id="customer-identity-title">\u8EAB\u4EFD\u6838\u5BF9\u4E0E\u5F85\u786E\u8BA4\u8DDF\u8FDB</h2><button type="button" autofocus @click="$refs.dialog.close()">\u5173\u95ED</button></div>
     <p>\u624B\u673A\u53F7\u4E0E\u5B50\u7F16\u53F7\u5171\u540C\u8BC6\u522B\u5BA2\u6237\u3002\u540C\u53F7\u6216\u540C\u7F16\u53F7\u51B2\u7A81\u9700\u9010\u4E00\u6838\u5B9E\u540E\u8FDB\u5165\u4E2A\u4EBA\u5206\u6790\uFF1B\u6392\u9664\u4E2A\u4EBA\u5206\u6790\u4E0D\u4F1A\u5220\u9664\u7ECF\u8425\u4EA4\u6613\u3002</p>
     <form @submit.prevent="load"><label>\u624B\u673A\u53F7\u6216\u5B50\u7F16\u53F7 <input v-model="query" placeholder="\u7B5B\u9009\u5BA2\u6237\u8EAB\u4EFD" /></label> <button type="submit" :disabled="busy">\u5237\u65B0\u8EAB\u4EFD\u8D44\u6599</button></form>
     <p v-if="station">\u5F53\u524D\u8D44\u6599\uFF1A{{ station }} \xB7 \u6BCF\u6B21\u6700\u591A\u663E\u793A200\u6761\uFF0C\u53EF\u8F93\u5165\u624B\u673A\u53F7\u6216\u5B50\u7F16\u53F7\u7F29\u5C0F\u8303\u56F4\u3002</p>
@@ -54507,28 +53786,64 @@ ${codeFrame}` : message);
       <label>\u5173\u8054\u539F\u56E0 <input v-model="row.reason" maxlength="500" /></label> <button type="button" :disabled="busy" @click="save(row, true)">\u5173\u8054\u539F\u8DDF\u8FDB</button>
     </div><p v-if="!followups.length">\u6CA1\u6709\u5F85\u786E\u8BA4\u65E7\u8DDF\u8FDB\u3002</p>
     <h3>\u7F3A\u5C11\u8EAB\u4EFD\u5B57\u6BB5\u7684\u8BA2\u5355</h3><ul><li v-for="row in anomalies" :key="row.order_record_id">\u8BA2\u5355\u8BB0\u5F55 {{ row.order_record_id }}\uFF1A\u624B\u673A\u53F7 {{ row.phone || '\u7F3A\u5931' }} \xB7 \u5B50\u7F16\u53F7 {{ row.customer_id || '\u7F3A\u5931' }}</li></ul>
-  </details>`
+  </dialog>`
   };
+
+  // frontend/customer-operations-header.js
+  var CustomerOperationsHeader = {
+    components: { CustomerIdentityReview },
+    setup: () => ({ analysis: analysisState, analysisActions }),
+    template: `<header class="customer-analysis-header">
+    <div><h1 id="customer-action-title">\u8DDF\u8FDB\u540D\u5355</h1><p>\u6309\u8DDF\u8FDB\u76EE\u7684\u67E5\u770B\u5BA2\u6237\u4E0E\u6D88\u8D39\u4F9D\u636E</p></div>
+    <div class="customer-header-tools">
+      <button id="customer-phone-lookup-open" type="button" class="followup-tool" @click="analysisActions.openCustomerLookup()">
+        <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="10.5" cy="10.5" r="7.5"/><path d="m16 16 5 5"/></svg>\u5BA2\u6237\u67E5\u8BE2
+      </button>
+      <div class="followup-review-tools">
+        <button type="button" class="followup-tool" aria-haspopup="dialog" @click="$refs.identity.show()">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="16" rx="3"/><circle cx="9" cy="10" r="2"/><path d="M5 16c.8-3.4 7.2-3.4 8 0m2-7h4m-4 4h4"/></svg>\u8EAB\u4EFD\u6838\u5BF9
+        </button>
+        <button id="customer-platform-entry" type="button" class="customer-platform-entry" aria-haspopup="dialog" @click="analysisActions.loadCustomerPlatformAccounts()">\u7591\u4F3C\u5E73\u53F0\u8D26\u6237 {{ analysis.analyticsOverviewPayload?.customer_intelligence?.platform_account_count ?? '\u2014' }}</button>
+      </div>
+    </div>
+    <CustomerIdentityReview ref="identity" />
+  </header>`
+  };
+
+  // frontend/pages/customer-analysis.js
+  init_navigation();
+  init_ui_actions();
+  init_ui_actions();
+  init_analysis_state();
+  init_analysis_state();
+  init_analysis_state();
 
   // frontend/pages/customer-analysis.html
   var customer_analysis_default = `<section class="view-panel customer-analysis-view" data-view="customer-analysis" :class="{ active: navigation.view === 'customer-analysis' }" v-show="navigation.view === 'customer-analysis'" aria-label="\u5BA2\u6237\u8FD0\u8425">
           <div class="customer-analysis-shell">
             <div id="customer-operations-header-app"><CustomerOperationsHeader /></div>
-            <CustomerIdentityReview />
-            <p id="customer-sample-note" class="customer-sample-note" aria-live="polite">{{ analysis.sampleNote }}</p>
             <section class="customer-action-workspace" aria-labelledby="customer-action-title">
-              <div class="customer-section-heading customer-workspace-heading"><div><h2 id="customer-action-title">\u63A8\u8350\u540D\u5355</h2><span id="analytics-customers-status" class="analytics-customers-status">{{ analysis.customersStatus }}</span></div></div>
               <div id="customer-action-tabs" class="customer-action-tabs" role="tablist" aria-label="\u5207\u6362\u5BA2\u6237\u5206\u7FA4"><CustomerActionTabs /></div>
-              <div class="customer-action-context"><div id="customer-action-intro" class="customer-action-intro"><strong>{{ analysis.actionGoal }}</strong><span>{{ analysis.actionNote }}</span></div><details class="customer-action-rules"><summary>\u67E5\u770B\u5206\u7FA4\u4F9D\u636E</summary><p id="customer-action-rule">{{ analysis.actionRule }}</p></details></div>
-              <div id="customer-master-detail" :class="{ 'mobile-detail-open': analyticsV2.mobileDetailOpen }" class="customer-master-detail">
-                <aside class="customer-list-pane" aria-label="\u5BA2\u6237\u540D\u5355">
+              <div v-if="analysis.actionGoal" class="customer-action-context">
+                <p id="customer-action-intro">{{ analysis.actionGoal }}</p>
+                <details class="customer-action-rules" :key="analyticsV2.actionType"><summary>\u67E5\u770B\u5206\u7FA4\u4F9D\u636E</summary>
+                  <p id="customer-action-rule">{{ analysis.actionRule }}</p>
+                  <p v-if="analysis.sampleNote">{{ analysis.sampleNote }}</p>
+                </details>
+              </div>
+              <div v-if="analysis.overviewError" class="followup-feedback" role="alert">{{ analysis.overviewError }}
+                <button type="button" class="secondary-button" @click="analysisActions.reloadCustomers()">\u91CD\u8BD5</button>
+              </div>
+              <div v-show="!analysis.overviewError || analyticsV2.selectedCustomerId" id="customer-master-detail" :class="{ 'mobile-detail-open': analyticsV2.mobileDetailOpen, 'single-pane': !customerListHasItems || !analyticsV2.selectedCustomerId }" class="customer-master-detail">
+                <aside v-show="customerListHasItems || !analyticsV2.selectedCustomerId" class="customer-list-pane" aria-label="\u5BA2\u6237\u540D\u5355">
                   <div id="analytics-customer-list" @keydown="analysisActions.moveCustomer($event)" class="analytics-customer-list" role="listbox" aria-label="\u9009\u62E9\u5BA2\u6237" aria-live="polite"><CustomerList /></div>
                 </aside>
-                <section id="customer-detail-pane" tabindex="-1" class="customer-detail-pane" aria-label="\u5BA2\u6237\u8BE6\u60C5">
-                  <header class="customer-detail-toolbar"><button id="customer-mobile-back" @click="analyticsV2.mobileDetailOpen = false" class="text-button customer-mobile-back" type="button">\u8FD4\u56DE\u63A8\u8350\u540D\u5355</button></header>
+                <section id="customer-detail-pane" v-show="analyticsV2.selectedCustomerId" tabindex="-1" class="customer-detail-pane" aria-label="\u5BA2\u6237\u8BE6\u60C5">
+                  <header class="customer-detail-toolbar"><button id="customer-mobile-back" @click="analyticsV2.mobileDetailOpen = false; if (!customerListHasItems) analyticsV2.selectedCustomerId = ''" class="text-button customer-mobile-back" type="button">\u8FD4\u56DE\u8DDF\u8FDB\u540D\u5355</button></header>
                   <div id="customer-detail-content" class="customer-detail-content"><CustomerDetail /></div>
                 </section>
               </div>
+              <p v-if="analysis.analyticsOverviewPayload?.customer_intelligence?.action_summary?.churn?.available === false && analyticsV2.actionType !== 'churn'" class="followup-coverage"><span aria-hidden="true">\u24D8</span>\u6D41\u5931\u9884\u8B66\uFF1A\u5386\u53F2\u4E1A\u52A1\u65E5\u8986\u76D6\u4E0D\u8DB3\uFF0C\u6682\u4E0D\u80FD\u5224\u65AD\u3002</p>
             </section>
             <div id="customer-lookup-backdrop" @click="analysisActions.closeCustomerLookup($event)" class="customer-lookup-backdrop" :hidden="!analysis.lookupOpen"></div>
             <section id="customer-lookup-panel" class="customer-lookup-panel" role="dialog" aria-modal="true" aria-labelledby="customer-lookup-title" :hidden="!analysis.lookupOpen">
@@ -54537,7 +53852,7 @@ ${codeFrame}` : message);
               <div class="customer-lookup-result-region"><span id="customer-lookup-status" class="analytics-customers-status" role="status" aria-live="polite">{{ analysis.lookupStatus }}</span><div id="customer-lookup-results" class="customer-lookup-results" aria-live="polite"><CustomerLookupResults target-id="customer-lookup-results" /></div></div>
             </section>
             <div id="customer-platform-backdrop" @click="analysisActions.closeCustomerPlatformAccounts($event)" class="customer-platform-backdrop" :hidden="!analysis.platformOpen"></div>
-            <section id="customer-platform-panel" class="customer-platform-panel" role="dialog" aria-modal="true" aria-labelledby="customer-platform-title" :hidden="!analysis.platformOpen"><div class="customer-section-heading"><div><span class="analytics-eyebrow">\u72EC\u7ACB\u6838\u5BF9</span><h2 id="customer-platform-title">\u7591\u4F3C\u5E73\u53F0\u8D26\u6237</h2></div><button id="customer-platform-close" @click="analysisActions.closeCustomerPlatformAccounts($event)" class="text-button" type="button">\u5173\u95ED</button></div><p>\u8FD9\u4E9B\u8D26\u6237\u4E0D\u53C2\u4E0E\u4E2A\u4EBA\u5BA2\u6237 RFM \u548C\u884C\u52A8\u540D\u5355\u3002\u70B9\u51FB\u8D26\u6237\u53EF\u5C55\u5F00\u5B8C\u6574\u8BC6\u522B\u4F9D\u636E\u4E0E\u8D44\u6599\u3002</p><div id="customer-platform-list" class="analytics-customer-list"><CustomerLookupResults target-id="customer-platform-list" /></div></section>
+            <section id="customer-platform-panel" class="customer-platform-panel" role="dialog" aria-modal="true" aria-labelledby="customer-platform-title" :hidden="!analysis.platformOpen"><div class="customer-section-heading"><div><span class="analytics-eyebrow">\u72EC\u7ACB\u6838\u5BF9</span><h2 id="customer-platform-title">\u7591\u4F3C\u5E73\u53F0\u8D26\u6237</h2></div><button id="customer-platform-close" @click="analysisActions.closeCustomerPlatformAccounts($event)" class="text-button" type="button">\u5173\u95ED</button></div><p>\u7591\u4F3C\u5E73\u53F0\u8D26\u6237\u5355\u72EC\u5217\u51FA\uFF0C\u4E0D\u8BA1\u5165\u4E2A\u4EBA\u5BA2\u6237\u5206\u7FA4\u548C\u8DDF\u8FDB\u540D\u5355\u3002</p><div id="customer-platform-list" class="analytics-customer-list"><CustomerLookupResults target-id="customer-platform-list" /></div></section>
             <div id="customer-operation-backdrop" @click="analysisActions.closeCustomerOperationDialog($event)" class="customer-operation-backdrop" :hidden="!analysis.operationOpen"></div>
             <section id="customer-operation-dialog" class="customer-operation-dialog" role="dialog" aria-modal="true" aria-labelledby="customer-operation-title" :hidden="!analysis.operationOpen">
               <header><div><span class="analytics-eyebrow">\u5BA2\u6237\u8FD0\u8425</span><h2 id="customer-operation-title">{{ analysis.operationTitle }}</h2></div><button id="customer-operation-close" @click="analysisActions.closeCustomerOperationDialog($event)" class="text-button" type="button">\u5173\u95ED</button></header>
@@ -54554,7 +53869,7 @@ ${codeFrame}` : message);
 `;
 
   // frontend/pages/customer-analysis.js
-  var CustomerAnalysisView = { components: { CustomerIdentityReview, CustomerActionTabs, CustomerDetail, CustomerList, CustomerLookupResults, CustomerOperationsHeader }, setup: () => ({ navigation, runAction, actionBusy, analysis: analysisState, analyticsV2, analysisActions }), template: customer_analysis_default };
+  var CustomerAnalysisView = { components: { CustomerActionTabs, CustomerDetail, CustomerList, CustomerLookupResults, CustomerOperationsHeader }, setup: () => ({ navigation, customerListHasItems, runAction, actionBusy, analysis: analysisState, analyticsV2, analysisActions }), template: customer_analysis_default };
 
   // frontend/pages/history.js
   init_history_attention();

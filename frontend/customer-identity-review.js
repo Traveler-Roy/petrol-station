@@ -3,9 +3,9 @@ import { analysisActions } from './analysis-state.js';
 import { settingsState } from './settings-state.js';
 
 export const CustomerIdentityReview = {
-  data: () => ({ open: false, busy: false, error: '', message: '', station: '', query: '', identities: [], followups: [], anomalies: [] }),
+  data: () => ({ busy: false, error: '', message: '', station: '', query: '', identities: [], followups: [], anomalies: [] }),
   computed: { currentStation() { return settingsState.stationSettings?.active_station || ""; } },
-  watch: { currentStation() { this.identities = []; this.followups = []; this.anomalies = []; this.station = ''; this.error = ''; this.message = ''; } },
+  watch: { currentStation() { this.identities = []; this.followups = []; this.anomalies = []; this.station = ''; this.query = ''; this.$refs.dialog?.close(); this.error = ''; this.message = ''; } },
   methods: {
     async load() {
       if (this.busy) return;
@@ -39,9 +39,13 @@ export const CustomerIdentityReview = {
         if (analysisActions.reloadCustomers) analysisActions.reloadCustomers();
       } catch (error) { this.error = error.message; } finally { this.busy = false; }
     },
-    toggle(event) { this.open = event.target.open; if (this.open && !this.station) this.load(); },
+    show() {
+      this.$refs.dialog.showModal();
+      if (!this.station) this.load();
+    },
   },
-  template: `<details class="customer-identity-review" @toggle="toggle"><summary>身份核对与待确认跟进</summary>
+  template: `<dialog ref="dialog" class="customer-identity-review" aria-labelledby="customer-identity-title">
+    <div class="identity-review-heading"><h2 id="customer-identity-title">身份核对与待确认跟进</h2><button type="button" autofocus @click="$refs.dialog.close()">关闭</button></div>
     <p>手机号与子编号共同识别客户。同号或同编号冲突需逐一核实后进入个人分析；排除个人分析不会删除经营交易。</p>
     <form @submit.prevent="load"><label>手机号或子编号 <input v-model="query" placeholder="筛选客户身份" /></label> <button type="submit" :disabled="busy">刷新身份资料</button></form>
     <p v-if="station">当前资料：{{ station }} · 每次最多显示200条，可输入手机号或子编号缩小范围。</p>
@@ -58,5 +62,5 @@ export const CustomerIdentityReview = {
       <label>关联原因 <input v-model="row.reason" maxlength="500" /></label> <button type="button" :disabled="busy" @click="save(row, true)">关联原跟进</button>
     </div><p v-if="!followups.length">没有待确认旧跟进。</p>
     <h3>缺少身份字段的订单</h3><ul><li v-for="row in anomalies" :key="row.order_record_id">订单记录 {{ row.order_record_id }}：手机号 {{ row.phone || '缺失' }} · 子编号 {{ row.customer_id || '缺失' }}</li></ul>
-  </details>`,
+  </dialog>`,
 };

@@ -65,7 +65,7 @@ test('gun list unfolds both halves of the worksheet in gun order, with original 
   ]},screen_sections:[{key:'guns',start:1,end:6,columns:10}]});
   assert.deepEqual(section.rows.map(r=>r.cells[0].value), [1,2,3,4,5]);
   assert.equal(section.rows[4].cells[2],rows[4].cells[7]);
-  assert.equal(section.rows.filter(r=>ReportSheet.methods.reviewRowVisible.call({allGuns:false},section,r)).length,4);
+  assert.ok(section.rows.every(r=>ReportSheet.methods.reviewRowVisible(section,r)));
 });
 
 test('delete selected uses original indices and respects protected return rows', t => {

@@ -157,7 +157,7 @@
   border-bottom-color: var(--payment-green); color: var(--payment-green);
 }
 .worksheet-review-shell .worksheet-download { margin-left: auto; }
-.worksheet-row-actions button, .worksheet-expand-guns, .worksheet-differences summary {
+.worksheet-row-actions button {
   min-height: 34px; border: 1px solid #b4c9bf; border-radius: 6px; background: white; color: var(--payment-green);
   padding: 5px 14px; font-weight: 650; cursor: pointer;
 }
@@ -166,13 +166,9 @@
 .worksheet-row-actions { flex: 1; }
 .worksheet-section-heading h3 + .worksheet-row-actions { justify-content: flex-end; }
 .worksheet-rules { position: relative; color: #215c44; }
-.worksheet-rules summary, .worksheet-differences summary { cursor: pointer; }
+.worksheet-rules summary { cursor: pointer; }
 .worksheet-rules p { position: absolute; right: 0; top: 100%; z-index: 6; margin: 3px 0; width: min(280px,70vw); background: white; border: 1px solid #cedbd3; border-radius: 8px; padding: 12px; }
 .worksheet-row-actions .worksheet-rules { margin-left: auto; }
-.worksheet-expand-guns, .worksheet-differences summary { background: #fff0cf; color: #865216; border-color: #f3d59b; }
-.worksheet-differences { margin: 7px 0; }
-.worksheet-differences summary { width: fit-content; }
-.worksheet-differences button { padding: 5px 12px; margin: 4px; border: 1px solid #ddd; background: white; }
 .worksheet-review-shell:not(.payment-print-mode) .report-paper-section { scroll-margin-top: calc(var(--global-topbar-height) + 78px); }
 .worksheet-review-shell:not(.payment-print-mode) .report-paper-section + .report-paper-section { margin-top: 14px; padding-top: 0; border: 0; }
 .worksheet-review-shell .review-grid { width: 100%; min-width: 580px; table-layout: fixed; }
