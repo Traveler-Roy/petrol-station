@@ -2400,5 +2400,14 @@
     "push_verified": true,
     "customer_data_uploaded": false,
     "installer_uploaded": false
+  },
+  "merge_320beta31": {
+    "version": "3.2.0-beta.31",
+    "source_commit": "9d6cd5a7ec2ef329b21e76c257e32555b9ce782c",
+    "cloud_code_commit": "9eec0ad208931392bb2920e70e9413ad9b2d6364",
+    "tag": "v3.2.0-beta.31",
+    "push_verified": true,
+    "customer_data_uploaded": false,
+    "installer_uploaded": false
   }
 }
