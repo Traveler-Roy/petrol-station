@@ -49314,6 +49314,12 @@ ${codeFrame}` : message);
       channelTotal() {
         return decimalSum(Object.values(this.channels));
       },
+      channelsComplete() {
+        return mergeChannels.every(([key]) => {
+          var _a;
+          return /^\d+(?:\.\d+)?$/.test(String((_a = this.channels[key]) != null ? _a : ""));
+        });
+      },
       remainder() {
         return decimalDifference(this.net, this.channelTotal || "0");
       }
@@ -49369,22 +49375,76 @@ ${codeFrame}` : message);
       }
     },
     template: `<dialog ref="dialog" class="report-merge-dialog" aria-labelledby="merge-title" @cancel.prevent="$emit('cancel')" @keydown.stop="trap">
- <header><div><h2 id="merge-title">\u5408\u5E76 {{plan.oil}} \u4EF7\u6863</h2><p>\u9009\u6765\u6E90\u3001\u6539\u91C7\u7528\u503C\uFF0C\u786E\u8BA4\u540E\u53EA\u66F4\u65B0\u5F53\u524D\u62A5\u8868\u3002</p></div><button aria-label="\u5173\u95ED\u5408\u5E76\u7A97\u53E3" @click="$emit('cancel')">\xD7</button></header>
- <nav class="merge-mode"><button :aria-pressed="mode==='rows'" :disabled="plan.rows.length<2||plan.net===null" @click="mode='rows'">\u6574\u884C\u5408\u5E76</button><button :aria-pressed="mode==='orders'" :disabled="!items.length" @click="mode='orders'">\u6309\u6765\u6E90\u8BA2\u5355\u9009\u62E9</button></nav>
- <p v-if="plan.sourceError" role="status">{{plan.sourceError}}</p>
- <section v-if="mode==='rows'" class="merge-before"><h3>\u6240\u9009\u4EF7\u6863</h3><div class="merge-table-scroll"><table><thead><tr><th>\u539F\u5355\u4EF7</th><th>\u539F\u9500\u91CF\uFF08\u5347\uFF09</th><th>\u672C\u6B21\u91C7\u7528\u5347\u6570</th></tr></thead><tbody><tr v-for="(row,index) in plan.rows" :key="index"><td>{{row.unit_price??'\u672A\u586B'}}</td><td>{{row.net_liters}}</td><td><input v-model="values[index]" inputmode="decimal" :aria-label="'\u7B2C'+(index+1)+'\u884C\u91C7\u7528\u5347\u6570'"></td></tr></tbody></table></div><p>\u6574\u884C\u79FB\u5165\uFF1B\u4FEE\u6539\u91C7\u7528\u5347\u6570\u4F1A\u8BB0\u5F55\u4E3A\u4EBA\u5DE5\u8C03\u6574\u3002\u9700\u8981\u4FDD\u7559\u90E8\u5206\u9500\u91CF\u65F6\uFF0C\u8BF7\u5207\u6362\u201C\u6309\u6765\u6E90\u8BA2\u5355\u9009\u62E9\u201D\u3002</p></section>
- <section v-else class="merge-before">
+  <header class="merge-heading">
+    <div>
+      <p>\u62A5\u8868\u9884\u89C8\u3000/\u3000{{ plan.group==='price_tiers' ? '\u4EF7\u6863\u660E\u7EC6' : '\u5FEB\u62A5\u660E\u7EC6' }}</p>
+      <h2 id="merge-title">\u5408\u5E76 {{ plan.oil }} \u4EF7\u6863</h2>
+    </div>
+    <button type="button" class="merge-close" aria-label="\u5173\u95ED\u5408\u5E76\u7A97\u53E3" @click="$emit('cancel')">\xD7</button>
+  </header>
+  <div class="merge-body">
+    <section class="merge-before" aria-labelledby="merge-source-heading">
+      <h3 id="merge-source-heading">\u6765\u6E90\u4EF7\u6863 <small>{{ mode==='rows' ? '\u5DF2\u9009 '+plan.rows.length+' \u884C' : '\u5DF2\u9009 '+items.filter(e=>e.selected).length+' \u7B14' }}</small></h3>
+      <nav class="merge-mode" aria-label="\u5408\u5E76\u65B9\u5F0F">
+        <button :aria-pressed="mode==='rows'" :disabled="plan.rows.length<2||plan.net===null" @click="mode='rows'">\u6574\u884C\u5408\u5E76</button>
+        <button :aria-pressed="mode==='orders'" :disabled="!items.length" @click="mode='orders'">\u6309\u6765\u6E90\u8BA2\u5355\u9009\u62E9</button>
+      </nav>
+      <p v-if="plan.sourceError" role="status">{{plan.sourceError}}</p>
+      <template v-if="mode==='rows'">
+        <p class="merge-instructions">\u6574\u884C\u79FB\u5165\uFF0C\u4FEE\u6539\u91C7\u7528\u5347\u6570\u4F1A\u8BB0\u4E3A\u4EBA\u5DE5\u8C03\u6574\u3002<br>\u8981\u4FDD\u7559\u90E8\u5206\u9500\u91CF\uFF0C\u8BF7\u6309\u6765\u6E90\u8BA2\u5355\u9009\u62E9\u3002</p>
+        <div class="merge-table-scroll">
+          <table aria-label="\u6765\u6E90\u4EF7\u6863">
+            <thead><tr><th>\u539F\u5355\u4EF7\uFF08\u5143/\u5347\uFF09</th><th>\u539F\u9500\u91CF\uFF08\u5347\uFF09</th><th>\u672C\u6B21\u91C7\u7528\uFF08\u5347\uFF09</th></tr></thead>
+            <tbody><tr v-for="(row,index) in plan.rows" :key="plan.indices[index]">
+              <td>{{ row.unit_price ?? '\u672A\u586B' }}</td><td>{{ row.net_liters }}</td>
+              <td><input v-model="values[index]" inputmode="decimal" :aria-label="'\u7B2C'+(index+1)+'\u884C\u91C7\u7528\u5347\u6570'"></td>
+            </tr></tbody>
+            <tfoot><tr><th scope="row">\u5408\u8BA1</th><td>{{ taken }}</td><td>{{ net ?? '\u5F85\u586B\u5199' }}</td></tr></tfoot>
+          </table>
+        </div>
+      </template>
+      <template v-else>
  <div class="merge-filters"><label>\u652F\u4ED8\u65B9\u5F0F<select v-model="method" aria-label="\u652F\u4ED8\u65B9\u5F0F"><option value="">\u5168\u90E8\u652F\u4ED8\u65B9\u5F0F</option><option v-for="m in methods">{{m}}</option></select></label><label>\u4F18\u60E0\u7C7B\u578B<select v-model="discount" aria-label="\u4F18\u60E0\u7C7B\u578B"><option value="">\u5168\u90E8\u4F18\u60E0\u7C7B\u578B</option><option value="none">\u672A\u4F7F\u7528\u989D\u5916\u4F18\u60E0</option><option v-for="d in discounts">{{d}}</option></select></label><button @click="selectFiltered(true)">\u9009\u4E2D\u5168\u90E8\u7B5B\u9009\u7ED3\u679C</button><button @click="selectFiltered(false)">\u53D6\u6D88\u7B5B\u9009\u7ED3\u679C\u52FE\u9009</button></div>
  <p>\u7B5B\u9009 {{filtered.length}} \u7B14 \xB7 \u5DF2\u9009 {{items.filter(e=>e.selected).length}} \u7B14\u3002\u539F\u59CB\u8BA2\u5355\u53EA\u8BFB\uFF1B\u79FB\u5165\u90E8\u5206\u5347\u6570\u540E\uFF0C\u5269\u4F59\u7559\u5728\u539F\u4EF7\u6863\u3002</p>
  <div class="merge-table-scroll merge-source-orders"><table><thead><tr><th>\u9009\u62E9</th><th>\u65F6\u95F4 / \u652F\u4ED8\u65B9\u5F0F</th><th>\u6210\u4EA4\u5355\u4EF7</th><th>\u539F\u59CB\u5347\u6570 / \u5B9E\u4ED8\u5143</th><th>\u4F18\u60E0\u660E\u7EC6</th><th>\u5F53\u524D\u53EF\u7528\u5347\u6570</th><th>\u79FB\u5165\u5347\u6570</th><th>\u91C7\u7528\u5347\u6570</th></tr></thead><tbody><tr v-for="e in pageRows" :key="e.key"><td><input type="checkbox" v-model="e.selected" @change="syncChannels" :aria-label="'\u9009\u62E9\u6765\u6E90\u8BA2\u5355 '+e.key"></td><td>{{e.time}}<br>{{e.payment_method}}</td><td>{{e.unit_price}}</td><td>{{e.liters}} / {{e.paid}}</td><td><div v-for="(amount,name) in e.discounts">{{name}} {{amount}} \u5143</div><span v-if="!Object.keys(e.discounts).length">\u2014</span></td><td>{{e.available}}</td><td><input v-model="e.take" @input="takeChanged(e)" inputmode="decimal" :aria-label="'\u79FB\u5165\u5347\u6570 '+e.key"></td><td><input v-model="e.adopted" @input="e.selected&&syncChannels()" inputmode="decimal" :aria-label="'\u91C7\u7528\u5347\u6570 '+e.key"></td></tr></tbody></table></div>
  <div class="merge-pages"><button :disabled="page===0" @click="page--">\u4E0A\u4E00\u9875</button><span>{{page+1}} / {{Math.max(1,Math.ceil(filtered.length/40))}}</span><button :disabled="(page+1)*40>=filtered.length" @click="page++">\u4E0B\u4E00\u9875</button></div>
  <details v-if="plan.orderUnavailable?.length"><summary>{{plan.orderUnavailable.length}} \u4E2A\u4EF7\u6863\u65E0\u6CD5\u51C6\u786E\u5BF9\u5E94\u8BA2\u5355</summary><p v-for="r in plan.orderUnavailable">{{r.price}} \u5143/\u5347\uFF1A{{r.reason}}</p></details>
- </section>
- <section class="merge-after"><h3>\u5408\u5E76\u7ED3\u679C</h3><label>\u91C7\u7528\u5355\u4EF7\uFF08\u5143/\u5347\uFF09<input ref="price" v-model="price" inputmode="decimal" aria-label="\u5408\u5E76\u540E\u5355\u4EF7" placeholder="\u586B\u5199\u91C7\u7528\u5355\u4EF7" /></label><p class="merge-total">\u79FB\u5165 {{taken??'\u5F85\u9009\u62E9'}} \u5347 \u2192 \u91C7\u7528 <strong>{{net??'\u5F85\u586B\u5199'}} \u5347</strong> \xB7 \u4EBA\u5DE5\u8C03\u6574 {{delta??'\u5F85\u6838\u5BF9'}} \u5347</p>
- <label>\u8C03\u6574\u8BF4\u660E\uFF08\u9009\u586B\uFF09<input v-model="note" maxlength="500" aria-label="\u5408\u5E76\u8C03\u6574\u8BF4\u660E" placeholder="\u5982\uFF1A\u6309\u4EA4\u73ED\u51ED\u8BC1\u4FEE\u6B63" /></label>
- <template v-if="plan.group==='price_tiers'"><p>\u9ED8\u8BA4\u6309\u6240\u9009\u6765\u6E90\u6C47\u603B\uFF0C\u53EF\u4FEE\u6539\u6E20\u9053\u5206\u914D\uFF1B\u91CD\u65B0\u9009\u62E9\u8BA2\u5355\u4F1A\u91CD\u65B0\u6C47\u603B\u3002</p><div class="merge-channel-fields"><label v-for="c in mergeChannels">{{c[1]}}\uFF08\u5347\uFF09<input v-model="channels[c[0]]" inputmode="decimal" :aria-label="'\u5408\u5E76\u540E'+c[1]+'\u9500\u91CF'" placeholder="\u5F85\u5206\u914D" /></label></div><p role="status">\u6E20\u9053\u5408\u8BA1 {{channelTotal??'\u5F85\u586B\u5199'}} \u5347 \xB7 \u5F85\u5206\u914D\u5DEE\u989D {{remainder??'\u5F85\u6838\u5BF9'}} \u5347</p><p>\u5206\u7C7B\u91D1\u989D\u6309\u91C7\u7528\u5355\u4EF7\u8BA1\u7B97\uFF1B\u539F\u59CB\u5B9E\u4ED8\u4E0E\u73ED\u7ED3\u6536\u6B3E\u660E\u7EC6\u4E0D\u53D8\u3002</p></template>
- </section><p v-if="error||localError" role="alert" class="merge-error">{{localError||error}}</p>
- <footer><span>\u786E\u8BA4\u540E\u53EF\u64A4\u9500\uFF1B\u4FDD\u5B58\u4E0D\u6E05\u7A7A\u64A4\u9500\u8BB0\u5F55\u3002</span><button @click="$emit('cancel')">\u53D6\u6D88</button><button class="primary" :disabled="busy||!price.trim()" @click="confirm">\u786E\u8BA4\u5408\u5E76</button></footer></dialog>`
+      </template>
+      <aside class="merge-scope"><strong>\u4EC5\u66F4\u65B0\u5F53\u524D\u62A5\u8868</strong>
+        <p>{{ plan.group==='price_tiers' ? '\u5206\u7C7B\u91D1\u989D\u6309\u91C7\u7528\u5355\u4EF7\u8BA1\u7B97\u3002\u539F\u59CB\u5B9E\u4ED8\u4E0E\u73ED\u7ED3\u6536\u6B3E\u660E\u7EC6\u4E0D\u53D8\u3002' : '\u5408\u5E76\u7ED3\u679C\u4EC5\u7528\u4E8E\u9500\u552E\u5FEB\u62A5\u660E\u7EC6\u3002' }}</p>
+      </aside>
+    </section>
+    <section class="merge-after" aria-labelledby="merge-result-heading">
+      <h3 id="merge-result-heading">\u5408\u5E76\u7ED3\u679C\u9884\u89C8</h3>
+      <dl class="merge-metrics">
+        <div><dt>\u79FB\u5165</dt><dd>{{ taken ?? '\u2014' }} <small>\u5347</small></dd></div>
+        <div><dt>\u91C7\u7528</dt><dd>{{ net ?? '\u2014' }} <small>\u5347</small></dd></div>
+        <div><dt>\u4EBA\u5DE5\u8C03\u6574</dt><dd>{{ delta ?? '\u2014' }} <small>\u5347</small></dd></div>
+      </dl>
+      <div class="merge-input-pair">
+        <label><span>\u91C7\u7528\u5355\u4EF7\uFF08\u5143/\u5347\uFF09 <em>*</em></span><input ref="price" v-model="price" required inputmode="decimal" aria-label="\u5408\u5E76\u540E\u5355\u4EF7" placeholder="\u8BF7\u8F93\u5165\u5355\u4EF7"></label>
+        <label>\u8C03\u6574\u8BF4\u660E\uFF08\u9009\u586B\uFF09<input v-model="note" maxlength="500" aria-label="\u5408\u5E76\u8C03\u6574\u8BF4\u660E" placeholder="\u5982\uFF1A\u6309\u4EA4\u73ED\u51ED\u8BC1\u4FEE\u6B63"></label>
+      </div>
+      <template v-if="plan.group==='price_tiers'">
+        <h4>\u6E20\u9053\u5206\u914D\uFF08\u5347\uFF09</h4>
+        <div class="merge-channel-fields"><label v-for="[key,label] in mergeChannels" :key="key">{{ label }}
+          <input v-model="channels[key]" inputmode="decimal" :aria-label="'\u5408\u5E76\u540E'+label+'\u9500\u91CF'" placeholder="\u5F85\u5206\u914D">
+        </label></div>
+        <div class="merge-balance" role="status"><strong>\u6E20\u9053\u5408\u8BA1\u3000{{ channelTotal ?? '\u2014' }} \u5347</strong>
+          <strong :class="remainder==='0' && channelsComplete ? 'balanced' : 'pending'"><span v-if="remainder==='0' && channelsComplete" aria-hidden="true">\u2713 </span>\u5F85\u5206\u914D\u5DEE\u989D\u3000{{ remainder ?? '\u2014' }} \u5347</strong>
+        </div>
+        <p class="merge-caption">\u9ED8\u8BA4\u6309\u6240\u9009\u6765\u6E90\u6C47\u603B\uFF0C\u91CD\u65B0\u9009\u62E9\u8BA2\u5355\u540E\u4F1A\u91CD\u65B0\u6C47\u603B\u3002</p>
+      </template>
+    </section>
+  </div>
+  <footer class="merge-footer">
+    <span class="merge-undo-note">\u786E\u8BA4\u540E\u53EF\u64A4\u9500\uFF0C\u4FDD\u5B58\u540E\u4ECD\u4FDD\u7559\u64A4\u9500\u8BB0\u5F55\u3002</span>
+    <span v-if="localError||error" role="alert" class="merge-error">{{ localError||error }}</span>
+    <span v-else-if="!price.trim()" class="merge-required">\u8BF7\u5148\u586B\u5199\u91C7\u7528\u5355\u4EF7</span>
+    <div class="merge-footer-actions"><button @click="$emit('cancel')">\u53D6\u6D88</button>
+      <button class="primary" :disabled="busy||!price.trim()" @click="confirm">\u786E\u8BA4\u5408\u5E76</button></div>
+  </footer>
+ </dialog>`
   };
 
   // frontend/report-sheet.js

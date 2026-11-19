@@ -62,10 +62,18 @@ def test_handover_merge_channels_and_saved_isolation(workbench):
     page.get_by_role('button',name='合并所选行',exact=True).click();dialog=page.get_by_role('dialog')
     assert abs(page.evaluate('window.scrollY')-before_scroll)<1
     assert dialog.get_by_label('合并后现金销量',exact=True).input_value()=='4'
+    page.add_style_tag(path=Path(__file__).resolve().parents[1]/'src/petrol_station_app/static/report-merge.css')
+    page.set_viewport_size({'width':1440,'height':900})
+    source, result = dialog.locator('.merge-before'), dialog.locator('.merge-after')
+    assert result.bounding_box()['x'] >= source.bounding_box()['x'] + source.bounding_box()['width']
+    assert dialog.locator('tfoot').inner_text().split() == ['合计', '30', '30']
+    assert dialog.get_by_role('button',name='确认合并').is_disabled()
     page.screenshot(path='/tmp/report-merge-dialog-wide.png')
     page.set_viewport_size({'width':600,'height':850})
     page.screenshot(path='/tmp/report-merge-dialog-narrow.png')
     assert dialog.evaluate('(el)=>el.getBoundingClientRect().width<=window.innerWidth')
+    assert result.bounding_box()['y'] >= source.bounding_box()['y'] + source.bounding_box()['height']
+    assert dialog.get_by_role('button',name='取消',exact=True).evaluate('(el)=>{const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}')
     page.set_viewport_size({'width':1440,'height':1000})
     dialog.get_by_label('合并后单价',exact=True).fill('7.74')
     dialog.get_by_label('合并后现金销量',exact=True).fill('5')
