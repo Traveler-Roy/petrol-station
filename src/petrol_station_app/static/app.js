@@ -49448,7 +49448,7 @@ ${codeFrame}` : message);
             <button class="report-history-button report-history-undo" type="button" :disabled="!canUndo || readOnly || loading || busy || formalActionPending || financialEditor?.actionBusy" title="Ctrl+Z" @click="undoLastChange">${historyArrow}\u64A4\u9500\u4E0A\u4E00\u6B65\u4FEE\u6539</button>
             <button class="report-history-button report-history-redo" type="button" :disabled="!canRedo || readOnly || loading || busy || formalActionPending || financialEditor?.actionBusy" title="Ctrl+Y / Ctrl+Shift+Z" @click="redoLastChange">${historyArrow}\u6062\u590D\u4E0A\u4E00\u6B65\u4FEE\u6539</button>
             <button type="button" :disabled="!hasUnsaved || busy || formalActionPending || financialEditor?.actionBusy" @click="undoAll">\u64A4\u9500\u5168\u90E8\u4FEE\u6539</button>
-            <button type="button" class="preview-save-button" :disabled="!canSaveChanges" @click="saveChanges">\u4FDD\u5B58\u4FEE\u6539</button>
+            <button v-if="todayMode" type="button" class="preview-save-button" :disabled="!canSaveChanges" @click="saveChanges">\u4FDD\u5B58\u4FEE\u6539</button>
             <button type="button" class="primary" :disabled="!selectedDate || busy || formalActionPending || financialEditor?.actionBusy" @click="generateFormal($event)">{{ formalActionPending ? '\u6B63\u5728\u751F\u6210\u2026' : '\u751F\u6210\u62A5\u8868' }}</button>
           </div>
         </header>
@@ -49495,7 +49495,6 @@ ${codeFrame}` : message);
               <button class="report-history-button report-history-undo" type="button" title="Ctrl+Z" aria-label="\u64A4\u9500\u4E0A\u4E00\u6B65\u4FEE\u6539" :disabled="reviewLocked || readOnly || !canUndo" @click="undoLastChange">${historyArrow}\u64A4\u9500</button>
               <button class="report-history-button report-history-redo" type="button" title="Ctrl+Y / Ctrl+Shift+Z" aria-label="\u6062\u590D\u4E0A\u4E00\u6B65\u4FEE\u6539" :disabled="reviewLocked || readOnly || !canRedo" @click="redoLastChange">${historyArrow}\u91CD\u505A</button>
               <div class="payment-draft-actions" :class="{ visible: hasUnsaved }">
-                <button type="button" class="preview-save-button" :disabled="!canSaveChanges" @click="saveChanges">\u4FDD\u5B58\u4FEE\u6539</button>
                 <button type="button" :disabled="reviewLocked" @click="generateFormal($event)">\u751F\u6210\u62A5\u8868</button>
               </div>
               <details class="payment-more">
@@ -51752,7 +51751,6 @@ ${codeFrame}` : message);
       async function saveChanges() {
         if (!canSaveChanges.value || !await commitActiveEditor()) return;
         if (!canSaveChanges.value) return;
-        if (!todayMode && !window.confirm(`\u5C06\u4FDD\u5B58\u5168\u90E8\u672A\u4FDD\u5B58\u4FEE\u6539\uFF0C\u5E76\u5199\u5165\u5BF9\u5E94\u8865\u5F55\u8BB0\u5F55\u3002`)) return;
         try {
           await persistChanges();
         } catch (e) {
@@ -52720,11 +52718,13 @@ ${codeFrame}` : message);
       async function loadPreview(date2 = currentBusinessDate(), options = {}) {
         var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o;
         ensureDraftGuardRegistered();
-        const requestId = ++previewRequestId;
         const nextDate = date2 || "";
         const nextStation = currentStationName();
         const preserveDraft = () => !options.fromSave && !options.discardDraft && loadedDate === nextDate && loadedStation === nextStation && hasUnsaved.value;
+        const saving = reportSession.inFlight;
+        if (!options.fromSave && saving && saving.date === nextDate && saving.station === nextStation && isCurrentSaveContext(saving)) return;
         if (preserveDraft()) return;
+        const requestId = ++previewRequestId;
         const sameDocument = Boolean(payload.value && loadedDate === nextDate && loadedStation === nextStation);
         pendingViewport = sameDocument ? __spreadProps(__spreadValues({}, options.viewport || captureViewport(requestId)), { requestId }) : null;
         refreshing.value = sameDocument;

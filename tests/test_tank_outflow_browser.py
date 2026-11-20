@@ -98,7 +98,7 @@ window.workbench.loadPreview('2026-09-30');
         expect(first_outflow()).to_have_text('382')
         edit_tank('tank.0.incoming_liters','100')
         expect(first_outflow()).to_have_text('482')
-        page.locator('.preview-top-actions').get_by_role('button',name='保存修改',exact=True).click()
+        page.get_by_role('button',name='保存草稿',exact=True).click()
         page.wait_for_function('!window.workbench.hasUnsaved && !window.workbench.busy')
         page.reload();page.wait_for_function('window.workbench?.financialEditor?.baseline')
         page.get_by_role('tab',name='油交接班表').click();ready()

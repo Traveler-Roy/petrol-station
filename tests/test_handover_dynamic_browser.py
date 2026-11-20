@@ -111,7 +111,7 @@ window.workbench.loadPreview('2026-09-30');
             field_input.press('Enter');ready()
             expect(cell).to_have_text(label+name)
         assert page.evaluate('window.workbench.hasUnsaved')
-        page.locator('.preview-top-actions').get_by_role('button',name='保存修改',exact=True).click()
+        page.get_by_role('button',name='保存草稿',exact=True).click()
         page.wait_for_function('!window.workbench.hasUnsaved && !window.workbench.busy')
         assert any('/report-save' in path and status==200 for path,status in writes),writes
         page.reload();page.wait_for_function('window.workbench?.financialEditor?.baseline')
@@ -130,7 +130,7 @@ window.workbench.loadPreview('2026-09-30');
         # Clearing the name restores the system's initial blank value, even
         # though this is a new unsaved change relative to the last save.
         expect(cashier).not_to_have_class(re.compile(r'\bsheet-modified\b'))
-        page.locator('.preview-top-actions').get_by_role('button',name='保存修改',exact=True).click()
+        page.get_by_role('button',name='保存草稿',exact=True).click()
         page.wait_for_function('!window.workbench.hasUnsaved && !window.workbench.busy')
         page.reload();page.wait_for_function('window.workbench?.financialEditor?.baseline')
         page.get_by_role('tab',name='油交接班表').click();count(18,5)
@@ -233,7 +233,7 @@ window.workbench.loadPreview('2026-09-30');
         assert page.locator('.report-paper-section[data-section="tanks"] tr').count()==tank_rows
         page.get_by_role('button',name='新增油品单价行',exact=True).nth(0).click();count(19,5)
         edit_tank('tank.1.closing_liters','123');edit_tank('tank.2.closing_liters','222')
-        page.locator('.preview-top-actions').get_by_role('button',name='保存修改',exact=True).click()
+        page.get_by_role('button',name='保存草稿',exact=True).click()
         page.wait_for_function('!window.workbench.hasUnsaved && !window.workbench.busy');count(19,5)
         page.reload();page.wait_for_function('window.workbench?.financialEditor?.baseline')
         page.get_by_role('tab',name='油交接班表').click();count(19,5)
@@ -253,7 +253,7 @@ window.workbench.loadPreview('2026-09-30');
         assert not any('历史泵码记录' in value for value in signature_values)
         book.close()
         page.get_by_role('button',name='删除第2行油品单价行',exact=True).click();count(18,5)
-        page.locator('.preview-top-actions').get_by_role('button',name='保存修改',exact=True).click()
+        page.get_by_role('button',name='保存草稿',exact=True).click()
         page.wait_for_function('!window.workbench.hasUnsaved && !window.workbench.busy')
         page.reload();page.wait_for_function('window.workbench?.financialEditor?.baseline')
         page.get_by_role('tab',name='油交接班表').click();count(18,5)
@@ -267,7 +267,7 @@ window.workbench.loadPreview('2026-09-30');
         assert not page.evaluate('window.workbench.hasUnsaved')
         old_pump.fill('8.25');old_pump.press('Tab');ready()
         assert page.evaluate('window.workbench.hasUnsaved')
-        page.locator('.preview-top-actions').get_by_role('button',name='保存修改',exact=True).click()
+        page.get_by_role('button',name='保存草稿',exact=True).click()
         page.wait_for_function('!window.workbench.hasUnsaved && !window.workbench.busy')
         page.reload();page.wait_for_function('window.workbench?.financialEditor?.baseline')
         page.get_by_role('tab',name='油交接班表').click();count(18,5)

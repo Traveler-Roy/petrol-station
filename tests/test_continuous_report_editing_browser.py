@@ -107,7 +107,7 @@ window.workbench=createApp(PreviewWorkbench).mount('#report-preview-app');window
         edit(receipt('cash'),'75')
         # Saving never needs a transient preview response; the server validates
         # and recalculates the persisted facts itself.
-        page.locator('.preview-top-actions').get_by_role('button',name='保存修改',exact=True).click()
+        page.get_by_role('button',name='保存草稿',exact=True).click()
         page.wait_for_function('!window.workbench.hasUnsaved && !window.workbench.busy')
         release()  # An older reply must not repaint the newly loaded revision.
         playwright.expect(page.locator('[data-sheet="班结收款明细"] [data-address="C6"]')).to_have_text('135.00')

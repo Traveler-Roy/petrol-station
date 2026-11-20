@@ -17,7 +17,7 @@ def test_lost_success_response_retries_same_receipt(workbench):
             route.abort('failed')
         else:route.fallback()
     page.route('**/report-save',intercept)
-    page.locator('.preview-top-actions').get_by_role('button',name='保存修改',exact=True).click()
+    page.get_by_role('button',name='保存草稿',exact=True).click()
     page.wait_for_function("!window.workbench.busy && !window.workbench.hasUnsaved")
     assert len(bodies)==2 and bodies[0]==bodies[1]
     result=FinancialFactService().view(site,'2026-09-30')

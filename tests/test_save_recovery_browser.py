@@ -9,7 +9,7 @@ def change(page,value):
 
 
 def click_save(page):
-    page.locator('.preview-top-actions').get_by_role('button',name='保存修改',exact=True).click();ready(page)
+    page.get_by_role('button',name='保存草稿',exact=True).click();ready(page)
 
 
 def test_valid_old_other_day_and_old_layout_do_not_block_save(workbench):

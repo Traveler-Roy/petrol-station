@@ -68,7 +68,7 @@ export const PreviewWorkbench = {
             <button class="report-history-button report-history-undo" type="button" :disabled="!canUndo || readOnly || loading || busy || formalActionPending || financialEditor?.actionBusy" title="Ctrl+Z" @click="undoLastChange">${historyArrow}撤销上一步修改</button>
             <button class="report-history-button report-history-redo" type="button" :disabled="!canRedo || readOnly || loading || busy || formalActionPending || financialEditor?.actionBusy" title="Ctrl+Y / Ctrl+Shift+Z" @click="redoLastChange">${historyArrow}恢复上一步修改</button>
             <button type="button" :disabled="!hasUnsaved || busy || formalActionPending || financialEditor?.actionBusy" @click="undoAll">撤销全部修改</button>
-            <button type="button" class="preview-save-button" :disabled="!canSaveChanges" @click="saveChanges">保存修改</button>
+            <button v-if="todayMode" type="button" class="preview-save-button" :disabled="!canSaveChanges" @click="saveChanges">保存修改</button>
             <button type="button" class="primary" :disabled="!selectedDate || busy || formalActionPending || financialEditor?.actionBusy" @click="generateFormal($event)">{{ formalActionPending ? '正在生成…' : '生成报表' }}</button>
           </div>
         </header>
@@ -115,7 +115,6 @@ export const PreviewWorkbench = {
               <button class="report-history-button report-history-undo" type="button" title="Ctrl+Z" aria-label="撤销上一步修改" :disabled="reviewLocked || readOnly || !canUndo" @click="undoLastChange">${historyArrow}撤销</button>
               <button class="report-history-button report-history-redo" type="button" title="Ctrl+Y / Ctrl+Shift+Z" aria-label="恢复上一步修改" :disabled="reviewLocked || readOnly || !canRedo" @click="redoLastChange">${historyArrow}重做</button>
               <div class="payment-draft-actions" :class="{ visible: hasUnsaved }">
-                <button type="button" class="preview-save-button" :disabled="!canSaveChanges" @click="saveChanges">保存修改</button>
                 <button type="button" :disabled="reviewLocked" @click="generateFormal($event)">生成报表</button>
               </div>
               <details class="payment-more">
@@ -1970,7 +1969,6 @@ export const PreviewWorkbench = {
     async function saveChanges() {
       if (!canSaveChanges.value || !(await commitActiveEditor())) return;
       if (!canSaveChanges.value) return;
-      if (!todayMode && !window.confirm(`将保存全部未保存修改，并写入对应补录记录。`)) return;
       try {
         await persistChanges();
       } catch {
@@ -2871,13 +2869,16 @@ export const PreviewWorkbench = {
     }
     async function loadPreview(date = currentBusinessDate(), options = {}) {
       ensureDraftGuardRegistered();
-      const requestId = ++previewRequestId;
       const nextDate = date || "";
       const nextStation = currentStationName();
       // A background workflow refresh must not replace a draft or silently
       // attach the latest CAS revision to values read before another save.
       const preserveDraft = () => !options.fromSave && !options.discardDraft && loadedDate === nextDate && loadedStation === nextStation && hasUnsaved.value;
+      // 被忽略的后台读取不能作废保存后正在进行的回读，否则页面会保留旧草稿。
+      const saving = reportSession.inFlight;
+      if (!options.fromSave && saving && saving.date === nextDate && saving.station === nextStation && isCurrentSaveContext(saving)) return;
       if (preserveDraft()) return;
+      const requestId = ++previewRequestId;
       const sameDocument=Boolean(payload.value && loadedDate===nextDate && loadedStation===nextStation);
       pendingViewport=sameDocument?{...(options.viewport||captureViewport(requestId)),requestId}:null;
       refreshing.value=sameDocument;

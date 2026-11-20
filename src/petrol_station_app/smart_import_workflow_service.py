@@ -11,6 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from .request_diagnostics import preview_stage
 from .analytics_query_service import AnalyticsQueryService
 from .business_days import split_order_workbook
 from .database import ensure_runtime_dirs, atomic_write_scope, borrow_transaction
@@ -117,16 +118,19 @@ class SmartImportWorkflowService:
         uploads: list[SmartImportUpload],
     ) -> dict:
         try:
-            ensure_runtime_dirs()
-            expected = self.validate_preview_request(expected_business_date)
-            boundary = str(StationSettingsService().runtime_settings_for_station(station_name)["business_day_boundary"])
+            with preview_stage("prepare"):
+                ensure_runtime_dirs()
+                expected = self.validate_preview_request(expected_business_date)
+                boundary = str(StationSettingsService().runtime_settings_for_station(station_name)["business_day_boundary"])
             incoming = [(item.filename or "upload.xlsx", item.path) for item in uploads]
             hashes = {item.file_hash for item in uploads}
+            with preview_stage("duplicate_check"):
+                duplicate_hashes = OrderImportQueryService().existing_hashes(hashes, station_name)
             manifest = create_preview(
                 incoming,
                 station_name,
                 boundary,
-                OrderImportQueryService().existing_hashes(hashes, station_name),
+                duplicate_hashes,
                 expected_business_date=expected,
             )
         finally:

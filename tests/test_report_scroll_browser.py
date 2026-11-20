@@ -110,7 +110,7 @@ window.workbench=createApp(PreviewWorkbench).mount('#report-preview-app');window
             if held:release()
             if not page.evaluate('window.workbench.factPreviewBusy'):break
             page.wait_for_timeout(30)
-        page.locator('.preview-top-actions').get_by_role('button',name='保存修改',exact=True).click()
+        page.get_by_role('button',name='保存草稿',exact=True).click()
         page.wait_for_function('!window.workbench.hasUnsaved && !window.workbench.busy')
         page.reload();page.wait_for_function('window.workbench?.financialEditor?.baseline')
         assert Decimal(receipt('cash').inner_text())==40

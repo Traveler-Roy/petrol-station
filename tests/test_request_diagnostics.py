@@ -30,3 +30,36 @@ def test_diagnostic_disk_failure_does_not_break_success(monkeypatch):
     @app.get('/api/test')
     def success():return {'saved':True}
     assert TestClient(app).get('/api/test').json()=={'saved':True}
+
+
+def test_preview_records_stage_times_on_parse_cache_hit_and_rejection(tmp_path, monkeypatch):
+    from petrol_station_app.app import app
+    from petrol_station_app.parser import clear_order_workbook_parse_cache
+    from test_smart_import import _order_bytes
+
+    monkeypatch.setenv('PETROL_STATION_HOME', str(tmp_path / 'home'))
+    monkeypatch.setattr(diagnostics, 'runtime_dir', lambda: tmp_path)
+    clear_order_workbook_parse_cache()
+    url = '/api/smart-import/preview'
+    workbook = _order_bytes()
+    upload = {'files': ('sensitive-order-name.xlsx', workbook)}
+    with TestClient(app) as client:
+        fresh = client.post(url, files=upload)
+        cached = client.post(url, files=upload)
+        rejected = client.post(url, files=upload, data={'expected_business_date': 'invalid'})
+        unrelated = client.get('/api/health')
+    assert [r.status_code for r in (fresh, cached, rejected)] == [200, 200, 422]
+    assert fresh.json()['files'][0]['kind'] == 'order'
+    log = (tmp_path / 'request-diagnostics.jsonl').read_text()
+    assert 'sensitive-order-name' not in log
+    records = {r['request_id']: r for r in map(json.loads, log.splitlines())}
+    def record(response):
+        return records[response.headers['X-Diagnostic-ID']]
+    stages = record(fresh)['preview_stage_ms']
+    assert set(stages) == {'before_handler', 'prepare', 'file_staging', 'preview_cleanup',
+                           'duplicate_check', 'excel_parse', 'business_date', 'other'}
+    assert all(value >= 0 for value in stages.values())
+    assert abs(sum(stages.values()) - record(fresh)['elapsed_ms']) < 1
+    assert 'excel_parse' not in record(cached)['preview_stage_ms']
+    assert set(record(rejected)['preview_stage_ms']) == {'before_handler', 'prepare', 'other'}
+    assert 'preview_stage_ms' not in record(unrelated)

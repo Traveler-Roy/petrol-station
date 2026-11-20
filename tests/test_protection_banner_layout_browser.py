@@ -51,7 +51,11 @@ window.workbench=window.harness.$refs.editor;window.workbench.loadPreview('2026-
                 page.route('**/*',route_request);page.goto('http://127.0.0.1:18987/?mode='+mode)
                 page.wait_for_function('window.workbench?.financialEditor?.baseline')
                 top_save=page.locator('.preview-top-actions').get_by_role('button',name='保存修改',exact=True)
-                playwright.expect(top_save).to_be_visible()
+                if mode=='today':
+                    playwright.expect(top_save).to_be_visible()
+                else:
+                    playwright.expect(top_save).to_have_count(0)
+                    playwright.expect(page.get_by_role('button',name='保存草稿')).to_be_visible()
                 # Keep the toolbar inside a long report, rather than testing
                 # the normal sticky exit after its containing report has ended.
                 page.evaluate("() => {const tail=document.createElement('div');tail.style.height='2200px';document.querySelector('.preview-shell').appendChild(tail);}")
@@ -69,7 +73,7 @@ window.workbench=window.harness.$refs.editor;window.workbench.loadPreview('2026-
                         const a=bar.getBoundingClientRect(),b=header.getBoundingClientRect();
                         const visibleTop=getComputedStyle(bar).position==='sticky'?a.bottom:0;
                         const action=header.querySelector('.preview-tabs button');const box=action.getBoundingClientRect();
-                        const save=header.querySelector('.preview-save-button'),saveBox=save.getBoundingClientRect();
+                        const save=document.querySelector('.payment-footer-actions button') || header.querySelector('.preview-save-button'),saveBox=save.getBoundingClientRect();
                         return {top:b.top,visibleTop,bannerBottom:document.querySelector('.history-protection-banner').getBoundingClientRect().bottom,
                             hit:action.contains(document.elementFromPoint(box.left+box.width/2,box.top+box.height/2)),
                             saveVisible:saveBox.top>=0&&saveBox.bottom<=innerHeight&&saveBox.left>=0&&saveBox.right<=innerWidth,

@@ -29,8 +29,8 @@ def workbench(station,tmp_path,request):
     entry.write_text(f'''import {{createApp}} from 'vue';
 import {{PreviewWorkbench}} from {json.dumps(str(root/'frontend/report-preview.js'))};
 import {{PetrolAppBridge}} from {json.dumps(str(root/'frontend/app-context.js'))};
-window.switchChoice='cancel';
-Object.assign(PetrolAppBridge,{{getStationName:()=>{json.dumps(station)},getBusinessDate:()=> '2026-09-30',registerDraftGuard:()=>()=>{{}},openSalesWorkbench:opts=>{{window.workbenchNavigation=opts;}},askUnsaved:async()=>window.switchChoice}});
+window.switchChoice='cancel';window.leavePrompts=0;
+Object.assign(PetrolAppBridge,{{getStationName:()=>{json.dumps(station)},getBusinessDate:()=> '2026-09-30',registerDraftGuard:guard=>{{window.guardReportPage=guard;return ()=>{{}};}},openSalesWorkbench:opts=>{{window.workbenchNavigation=opts;}},askUnsaved:async()=>{{window.leavePrompts++;return window.switchChoice;}}}});
 window.workbench=createApp(PreviewWorkbench,{{todayMode:{json.dumps(today_mode)}}}).mount('#report-preview-app');window.workbench.loadPreview('2026-09-30');''')
     subprocess.run([str(root/'node_modules/.bin/esbuild'),str(entry),'--bundle','--format=iife','--alias:vue=vue/dist/vue.esm-bundler.js','--loader:.css=empty','--define:__VUE_OPTIONS_API__=true','--define:__VUE_PROD_DEVTOOLS__=false','--define:__VUE_PROD_HYDRATION_MISMATCH_DETAILS__=false',f'--outfile={bundle}'],check=True,capture_output=True)
     html='<html><head><link rel="stylesheet" href="/styles.css"></head><body><div id="report-preview-app"></div><script src="/bundle.js"></script></body></html>'
@@ -102,7 +102,10 @@ def switch(page,name):
 
 def save(page):
     with page.expect_response(lambda r:r.request.method=='POST' and r.url.endswith('/report-save')) as result:
-        page.locator('.preview-top-actions').get_by_role('button',name='保存修改',exact=True).click()
+        if page.evaluate('window.workbench.todayMode'):
+            page.locator('.preview-top-actions').get_by_role('button', name='保存修改', exact=True).click()
+        else:
+            page.get_by_role('button', name='保存草稿', exact=True).click()
     assert result.value.status==200, result.value.text();ready(page)
 
 
@@ -195,9 +198,52 @@ def test_save_and_confirm_review_from_active_tank_cell(workbench):
     assert confirmed.value.request.post_data_json['reason'] == ''
     assert writes == ['report-save', 'report-save', 'confirm-shift-report']
     ready(page)
+    assert page.evaluate('window.guardReportPage()')
+    assert page.evaluate('window.leavePrompts') == 0
     assert page.evaluate('window.promptCalls') == 0
     page.reload()
     ready(page)
     switch(page, '油交接班表')
     assert page.evaluate('window.workbench.tankRows[0].opening_liters') == 123
     expect(button).to_have_count(0)
+
+
+def test_footer_draft_save_with_overlapping_refresh_allows_leaving(workbench):
+    page, _, _, _ = workbench
+    switch(page, '油交接班表')
+    page.get_by_role('navigation', name='交接班核对分区').get_by_role('button', name='油罐与签字').click()
+    cell = page.locator('td[data-cell-target*="tank.0.opening_liters"]')
+    cell.click()
+    page.locator('.sheet-cell-input').fill('321')
+    # A same-day refresh can arrive while the save is reloading the committed snapshot.
+    page.evaluate("""() => {
+      const fetch = window.fetch.bind(window);
+      let saved = false;
+      window.fetch = async (...args) => {
+        const path = String(args[0]);
+        const response = await fetch(...args);
+        if (path.endsWith('/report-save') && response.ok) saved = true;
+        if (saved && path.endsWith('/report-preview')) {
+          saved = false;
+          await window.workbench.loadPreview('2026-09-30');
+        }
+        return response;
+      };
+    }""")
+    with page.expect_response(lambda r: r.url.endswith('/report-save')) as saved:
+        page.get_by_role('button', name='保存草稿', exact=True).click()
+    assert saved.value.ok
+    ready(page)
+    assert page.evaluate('window.guardReportPage()')
+    assert page.evaluate('window.leavePrompts') == 0
+    assert page.evaluate('window.workbench.tankRows[0].opening_liters') == 321
+    assert page.locator('.preview-top-actions').get_by_role('button', name='保存修改').count() == 0
+    expect(page.get_by_role('button', name='保存草稿', exact=True)).to_be_disabled()
+    switch(page, '销售日报')
+    assert page.evaluate('window.workbench.activeReport') == 'sales'
+    switch(page, '油交接班表')
+    page.get_by_role('navigation', name='交接班核对分区').get_by_role('button', name='油罐与签字').click()
+    cell.click()
+    page.locator('.sheet-cell-input').fill('322')
+    assert not page.evaluate('window.guardReportPage()')
+    assert page.evaluate('window.leavePrompts') == 1

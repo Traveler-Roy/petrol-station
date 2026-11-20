@@ -16,6 +16,7 @@ from ..order_import_application_service import (
     OrderImportApplicationService,
     StagedUpload,
 )
+from ..request_diagnostics import preview_handler_started, preview_stage
 from ..paths import uploads_dir
 from ..file_utils import strict_business_date
 from ..smart_import_workflow_service import (
@@ -235,10 +236,13 @@ async def smart_import_preview(
     station: Optional[str] = Form(None),
     expected_business_date: Optional[str] = Form(None),
 ) -> dict:
+    preview_handler_started()
     try:
-        expected_date = _smart_imports.validate_preview_request(expected_business_date)
-        station_name = _import_station(station)
-        uploads = await _stage_upload_batch(files)
+        with preview_stage("prepare"):
+            expected_date = _smart_imports.validate_preview_request(expected_business_date)
+            station_name = _import_station(station)
+        with preview_stage("file_staging"):
+            uploads = await _stage_upload_batch(files)
         smart_uploads = [
             SmartImportUpload(
                 item.filename or "upload.xlsx",

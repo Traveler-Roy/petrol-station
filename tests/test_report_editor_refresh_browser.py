@@ -61,7 +61,7 @@ window.workbench.loadPreview('2026-09-30');
         assert page.evaluate('window.workbench.financialEditor.revision')==current['revision']
         assert page.evaluate('window.workbench.financialEditor.document.return_oil_totals')=={'92#':'2.5'}
         page.evaluate("window.workbench.financialEditor.applyCell({group:'report',field:'payment_note'},'本次保存')")
-        page.locator('.preview-top-actions').get_by_role('button',name='保存修改',exact=True).click()
+        page.get_by_role('button',name='保存草稿',exact=True).click()
         page.wait_for_function('!window.workbench.busy && !window.workbench.hasUnsaved');ready()
         assert financial.view(station,'2026-09-30')['data']['payment_note']=='本次保存'
         assert writes[-1][1]==200 and writes[-1][2]['expected_revision']==current['revision']
@@ -79,7 +79,7 @@ window.workbench.loadPreview('2026-09-30');
         page.evaluate("window.workbench.loadPreview('2026-09-30')");ready()
         assert page.evaluate('window.workbench.financialEditor.document.payment_note')=='保留我的草稿'
         assert page.evaluate('window.workbench.financialEditor.revision')==draft_revision
-        page.locator('.preview-top-actions').get_by_role('button',name='保存修改',exact=True).click()
+        page.get_by_role('button',name='保存草稿',exact=True).click()
         page.wait_for_function("window.workbench.errorStage === 'save' && window.workbench.error.includes('本报表或共同依据已变化')")
         assert writes[-1][1]==409
         assert financial.view(station,'2026-09-30')['data']['payment_note']=='另一窗口已保存'
