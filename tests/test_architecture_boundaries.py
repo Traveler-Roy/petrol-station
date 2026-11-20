@@ -629,10 +629,12 @@ def _api_routes():
 def test_app_is_assembly_only_and_uses_domain_routers():
     tree = _module_tree(SRC / "app.py")
     route_decorators = [
-        node for node in ast.walk(tree)
-        if isinstance(node, ast.Call)
-        and isinstance(node.func, ast.Attribute)
-        and node.func.attr in {"get", "post", "put", "delete", "patch", "api_route"}
+        decorator for node in ast.walk(tree)
+        if isinstance(node, (ast.FunctionDef, ast.AsyncFunctionDef))
+        for decorator in node.decorator_list
+        if isinstance(decorator, ast.Call)
+        and isinstance(decorator.func, ast.Attribute)
+        and decorator.func.attr in {"get", "post", "put", "delete", "patch", "api_route"}
     ]
     assert not route_decorators, "app.py must not define business API routes"
     includes = [

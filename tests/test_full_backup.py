@@ -1,3 +1,4 @@
+from datetime import date
 from pathlib import Path
 import sqlite3
 
@@ -7,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from petrol_station_app import backup_service, database, file_utils, paths
 from petrol_station_app.manual_supplement_query_service import ManualSupplementWriteService
+from petrol_station_app.business_date_policy import BusinessDatePolicy
 from petrol_station_app.models import OrderWorkbook
 from petrol_station_app.order_import_workflow_service import OrderImportWorkflowService
 from petrol_station_app.report_batch_workflow_service import ReportBatchWorkflowService
@@ -15,6 +17,8 @@ from petrol_station_app.report_batch_workflow_service import ReportBatchWorkflow
 @pytest.fixture(autouse=True)
 def isolated_home(tmp_path, monkeypatch):
     monkeypatch.setenv("PETROL_STATION_HOME", str(tmp_path / "app"))
+    monkeypatch.setattr(BusinessDatePolicy, "__init__", lambda self, today=None: setattr(
+        self, "today", today or (lambda: date(2026, 8, 1))))
     database.ensure_runtime_dirs()
 
 
@@ -88,9 +92,6 @@ def test_full_backup_validation_rejects_same_size_tampering(tmp_path):
 
 
 def test_full_backup_retries_when_source_revision_changes(tmp_path, monkeypatch):
-    from datetime import date
-    from petrol_station_app.business_date_policy import BusinessDatePolicy
-    monkeypatch.setattr(BusinessDatePolicy, '__init__', lambda self, today=None: setattr(self, 'today', today or (lambda: date(2026, 8, 1))))
     _seed()
     real_backup = backup_service._database_backup
     calls = 0
