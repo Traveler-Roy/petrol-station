@@ -11,7 +11,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
-from .request_diagnostics import preview_stage
+from .request_diagnostics import import_stage
 from .analytics_query_service import AnalyticsQueryService
 from .business_days import split_order_workbook
 from .database import ensure_runtime_dirs, atomic_write_scope, borrow_transaction
@@ -118,13 +118,13 @@ class SmartImportWorkflowService:
         uploads: list[SmartImportUpload],
     ) -> dict:
         try:
-            with preview_stage("prepare"):
+            with import_stage("prepare"):
                 ensure_runtime_dirs()
                 expected = self.validate_preview_request(expected_business_date)
                 boundary = str(StationSettingsService().runtime_settings_for_station(station_name)["business_day_boundary"])
             incoming = [(item.filename or "upload.xlsx", item.path) for item in uploads]
             hashes = {item.file_hash for item in uploads}
-            with preview_stage("duplicate_check"):
+            with import_stage("duplicate_check"):
                 duplicate_hashes = OrderImportQueryService().existing_hashes(hashes, station_name)
             manifest = create_preview(
                 incoming,
@@ -217,10 +217,11 @@ class SmartImportWorkflowService:
         copy_token = _CREATED_IMPORT_SOURCES.set(copied_sources)
         preview_id = str(request.get("preview_id") or "")
         try:
-            with atomic_write_scope() as connection:
+            with atomic_write_scope(stage=import_stage) as connection:
                 if request.get('shift_confirmations'):
                     raise SmartImportWorkflowError('请刷新页面导入原始资料，随后在确认班报步骤核对班报。', 422)
-                result = self._commit_items(request, requested_station_name, connection)
+                with import_stage('import_items'):
+                    result = self._commit_items(request, requested_station_name, connection)
                 selected = {str(item.get('file_id')) for item in request.get('selections') or [] if item.get('selected', True)}
                 failures = [item for item in result['files'] if item['id'] in selected and (
                     item['status'] == 'conflict'
@@ -273,9 +274,11 @@ class SmartImportWorkflowService:
         finally:
             _CREATED_IMPORT_SOURCES.reset(copy_token)
         if result['imported_count']:
-            self.analytics_queries.warm_v2(station, result['business_dates'][-1])
+            with import_stage('analytics_warm_start'):
+                self.analytics_queries.warm_v2(station, result['business_dates'][-1])
         try:
-            remove_preview(preview_id)
+            with import_stage('preview_cleanup'):
+                remove_preview(preview_id)
         except PermissionError as exc:
             OperationLogService().add('smart_import_preview_cleanup_deferred', f'导入已完成，临时预览文件稍后清理：{exc}', 'warn')
         return result

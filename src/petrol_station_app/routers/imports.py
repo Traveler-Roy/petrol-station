@@ -16,7 +16,7 @@ from ..order_import_application_service import (
     OrderImportApplicationService,
     StagedUpload,
 )
-from ..request_diagnostics import preview_handler_started, preview_stage
+from ..request_diagnostics import import_handler_finished, import_handler_started, import_stage
 from ..paths import uploads_dir
 from ..file_utils import strict_business_date
 from ..smart_import_workflow_service import (
@@ -236,12 +236,12 @@ async def smart_import_preview(
     station: Optional[str] = Form(None),
     expected_business_date: Optional[str] = Form(None),
 ) -> dict:
-    preview_handler_started()
+    import_handler_started()
     try:
-        with preview_stage("prepare"):
+        with import_stage("prepare"):
             expected_date = _smart_imports.validate_preview_request(expected_business_date)
             station_name = _import_station(station)
-        with preview_stage("file_staging"):
+        with import_stage("file_staging"):
             uploads = await _stage_upload_batch(files)
         smart_uploads = [
             SmartImportUpload(
@@ -261,6 +261,7 @@ async def smart_import_preview(
 
 @router.post("/api/smart-import/commit")
 def smart_import_commit(request: SmartImportCommitRequest) -> dict:
+    import_handler_started()
     payload = {
         "preview_id": request.preview_id,
         "selections": [item.model_dump() if hasattr(item, "model_dump") else item.dict() for item in request.selections],
@@ -277,6 +278,8 @@ def smart_import_commit(request: SmartImportCommitRequest) -> dict:
         return _smart_imports.commit(payload, requested_station())
     except SmartImportWorkflowError as exc:
         _raise_smart_import_error(exc)
+    finally:
+        import_handler_finished()
 
 
 @router.delete("/api/smart-import/previews/{preview_id}")

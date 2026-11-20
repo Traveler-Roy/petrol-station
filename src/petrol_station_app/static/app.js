@@ -49523,9 +49523,9 @@ ${codeFrame}` : message);
             </button>
           </nav>
 
-          <section v-if="!reviewWorkspace && payload?.report_confirmation?.has_report && payload?.report_readiness?.missing_items?.some(item => item.code === 'shift_confirmation_missing')" class="report-review-confirm">
+          <section v-if="!reviewWorkspace && (reviewPending || reviewConfirmed)" class="report-review-confirm">
             <p>\u786E\u8BA4\u539F\u7EFC\u5408\u73ED\u62A5\u4E0E\u8BA2\u5355\u5DEE\u5F02\u5DF2\u9010\u9879\u6838\u5BF9\u3002</p>
-            <button type="button" :disabled="busy || readOnly" @click="confirmReportReview">\u4FDD\u5B58\u8349\u7A3F\u5E76\u786E\u8BA4\u73ED\u62A5\u6838\u5BF9\u7ED3\u679C</button>
+            <button type="button" :disabled="!canConfirmReview" @click="confirmReportReview">{{ reviewActionLabel }}</button>
           </section>
           <p v-if="factPreviewError" role="alert">\u8BA1\u7B97\u7ED3\u679C\u6682\u672A\u66F4\u65B0\uFF1A{{ factPreviewError }} <button type="button" @click="scheduleFactPreview">\u91CD\u8BD5\u8BA1\u7B97</button></p>
           <div v-if="activeReportModel?.meta?.price_detail_stale" class="preview-notice" role="alert"><strong>\u4EBA\u5DE5\u5FEB\u62A5\u660E\u7EC6\u9700\u590D\u6838</strong>\uFF1A\u8BA2\u5355\u3001\u5206\u7C7B\u3001\u5BC6\u5EA6\u6216\u5386\u53F2\u4F9D\u636E\u53D8\u5316\uFF1B\u5DF2\u4FDD\u7559\u4EBA\u5DE5\u503C\uFF0C\u8BF7\u6838\u5BF9\u540E\u91CD\u65B0\u4FDD\u5B58\u3002</div>
@@ -49766,7 +49766,7 @@ ${codeFrame}` : message);
         <div class="payment-footer-actions">
           <button v-if="printPreview" type="button" :disabled="reviewLocked" @click="downloadPreview">\u4E0B\u8F7D\u9884\u89C8\u7248</button>
           <button v-if="!printPreview" type="button" :disabled="!canSaveChanges" @click="saveChanges">\u4FDD\u5B58\u8349\u7A3F</button>
-          <button v-if="reviewPending && !printPreview" type="button" class="primary" :disabled="reviewLocked || readOnly" @click="confirmReportReview">\u4FDD\u5B58\u5E76\u786E\u8BA4\u6838\u5BF9</button>
+          <button v-if="!printPreview && (reviewPending || reviewConfirmed)" type="button" :class="{ primary: canConfirmReview }" :disabled="!canConfirmReview" @click="confirmReportReview">{{ reviewActionLabel }}</button>
           <button type="button" :disabled="reviewLocked" @click="generateFormal($event)">{{ formalActionPending ? '\u6B63\u5728\u751F\u6210\u2026' : '\u751F\u6210\u62A5\u8868' }}</button>
         </div>
       </footer>
@@ -49932,11 +49932,19 @@ ${codeFrame}` : message);
         var _a, _b, _c;
         return (_c = (_b = (_a = payload.value) == null ? void 0 : _a.report_readiness) == null ? void 0 : _b.missing_items) == null ? void 0 : _c.some((item) => item.code === "shift_confirmation_missing");
       });
+      const reviewConfirmationPending = ref(false);
+      const reviewConfirmed = computed2(() => {
+        var _a, _b, _c;
+        const confirmation = ((_b = (_a = payload.value) == null ? void 0 : _a.financial_view) == null ? void 0 : _b.report_confirmation) || ((_c = payload.value) == null ? void 0 : _c.report_confirmation);
+        return !reviewPending.value && (confirmation == null ? void 0 : confirmation.has_report) && (confirmation.status === "confirmed" || confirmation.saved_confirmed);
+      });
+      const canConfirmReview = computed2(() => !reviewLocked.value && !readOnly.value && !reviewConfirmationPending.value && (reviewPending.value || reviewConfirmed.value && hasUnsaved.value));
+      const reviewActionLabel = computed2(() => reviewConfirmationPending.value ? "\u6B63\u5728\u4FDD\u5B58\u5E76\u6838\u5BF9\u2026" : reviewConfirmed.value && !hasUnsaved.value ? "\u5DF2\u786E\u8BA4\u6838\u5BF9" : "\u4FDD\u5B58\u5E76\u786E\u8BA4\u6838\u5BF9");
       const paymentConfirmationLabel = computed2(() => {
-        var _a, _b;
+        var _a, _b, _c;
         if (reviewPending.value) return "\u5F85\u786E\u8BA4";
-        const confirmation = (_b = (_a = payload.value) == null ? void 0 : _a.financial_view) == null ? void 0 : _b.report_confirmation;
-        if ((confirmation == null ? void 0 : confirmation.has_report) && (confirmation.status === "confirmed" || confirmation.saved_confirmed)) return "\u5DF2\u786E\u8BA4";
+        if (reviewConfirmed.value) return "\u5DF2\u786E\u8BA4";
+        const confirmation = ((_b = (_a = payload.value) == null ? void 0 : _a.financial_view) == null ? void 0 : _b.report_confirmation) || ((_c = payload.value) == null ? void 0 : _c.report_confirmation);
         return confirmation && !confirmation.has_report ? "\u672A\u4E0A\u4F20\u73ED\u62A5" : "\u6838\u5BF9\u72B6\u6001\u5F85\u66F4\u65B0";
       });
       async function setPrintPreview(print) {
@@ -50340,12 +50348,11 @@ ${codeFrame}` : message);
           await ((_o = reportSheet.value) == null ? void 0 : _o.focusTarget(() => true));
         }
       }
-      let reviewConfirmationPending = false;
       async function confirmReportReview() {
         var _a, _b, _c;
-        if (reviewConfirmationPending || reviewLocked.value || readOnly.value || !selectedDate.value) return;
+        if (reviewConfirmationPending.value || reviewLocked.value || readOnly.value || !selectedDate.value) return;
         const scope = captureSaveContext();
-        reviewConfirmationPending = true;
+        reviewConfirmationPending.value = true;
         try {
           await persistChanges();
           if (!isCurrentSaveContext(scope)) return;
@@ -50360,7 +50367,7 @@ ${codeFrame}` : message);
         } catch (caught) {
           if (isCurrentSaveContext(scope)) error.value = caught.message;
         } finally {
-          reviewConfirmationPending = false;
+          reviewConfirmationPending.value = false;
           if (isCurrentSaveContext(scope)) busy.value = false;
         }
       }
@@ -52966,6 +52973,9 @@ ${codeFrame}` : message);
         setPrintPreview,
         reviewLocked,
         reviewPending,
+        reviewConfirmed,
+        canConfirmReview,
+        reviewActionLabel,
         paymentConfirmationLabel,
         exportSaveDiagnostics: PetrolStationAPI.exportDiagnostics,
         tankReadNotice,

@@ -201,11 +201,24 @@ def test_save_and_confirm_review_from_active_tank_cell(workbench):
     assert page.evaluate('window.guardReportPage()')
     assert page.evaluate('window.leavePrompts') == 0
     assert page.evaluate('window.promptCalls') == 0
+    confirmed_button = page.locator('.payment-footer').get_by_role('button', name='已确认核对', exact=True)
+    expect(confirmed_button).to_be_visible()
+    expect(confirmed_button).to_be_disabled()
     page.reload()
     ready(page)
     switch(page, '油交接班表')
     assert page.evaluate('window.workbench.tankRows[0].opening_liters') == 123
-    expect(button).to_have_count(0)
+    expect(confirmed_button).to_be_disabled()
+    page.get_by_role('navigation', name='交接班核对分区').get_by_role('button', name='油罐与签字').click()
+    cell.click()
+    page.locator('.sheet-cell-input').fill('124')
+    expect(button).to_be_enabled()
+    with page.expect_response(lambda r: r.url.endswith('/confirm-shift-report')) as reconfirmed:
+        button.click()
+    assert reconfirmed.value.ok
+    ready(page)
+    assert page.evaluate('window.workbench.tankRows[0].opening_liters') == 124
+    expect(confirmed_button).to_be_disabled()
 
 
 def test_footer_draft_save_with_overlapping_refresh_allows_leaving(workbench):

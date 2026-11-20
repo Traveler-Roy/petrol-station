@@ -143,9 +143,9 @@ export const PreviewWorkbench = {
             </button>
           </nav>
 
-          <section v-if="!reviewWorkspace && payload?.report_confirmation?.has_report && payload?.report_readiness?.missing_items?.some(item => item.code === 'shift_confirmation_missing')" class="report-review-confirm">
+          <section v-if="!reviewWorkspace && (reviewPending || reviewConfirmed)" class="report-review-confirm">
             <p>确认原综合班报与订单差异已逐项核对。</p>
-            <button type="button" :disabled="busy || readOnly" @click="confirmReportReview">保存草稿并确认班报核对结果</button>
+            <button type="button" :disabled="!canConfirmReview" @click="confirmReportReview">{{ reviewActionLabel }}</button>
           </section>
           <p v-if="factPreviewError" role="alert">计算结果暂未更新：{{ factPreviewError }} <button type="button" @click="scheduleFactPreview">重试计算</button></p>
           <div v-if="activeReportModel?.meta?.price_detail_stale" class="preview-notice" role="alert"><strong>人工快报明细需复核</strong>：订单、分类、密度或历史依据变化；已保留人工值，请核对后重新保存。</div>
@@ -386,7 +386,7 @@ export const PreviewWorkbench = {
         <div class="payment-footer-actions">
           <button v-if="printPreview" type="button" :disabled="reviewLocked" @click="downloadPreview">下载预览版</button>
           <button v-if="!printPreview" type="button" :disabled="!canSaveChanges" @click="saveChanges">保存草稿</button>
-          <button v-if="reviewPending && !printPreview" type="button" class="primary" :disabled="reviewLocked || readOnly" @click="confirmReportReview">保存并确认核对</button>
+          <button v-if="!printPreview && (reviewPending || reviewConfirmed)" type="button" :class="{ primary: canConfirmReview }" :disabled="!canConfirmReview" @click="confirmReportReview">{{ reviewActionLabel }}</button>
           <button type="button" :disabled="reviewLocked" @click="generateFormal($event)">{{ formalActionPending ? '正在生成…' : '生成报表' }}</button>
         </div>
       </footer>
@@ -504,10 +504,19 @@ export const PreviewWorkbench = {
     const printPreview = ref(false);
     const reviewLocked = computed(() => loading.value || busy.value || formalActionPending.value || financialEditor.value?.actionBusy);
     const reviewPending = computed(() => payload.value?.report_readiness?.missing_items?.some(item => item.code === 'shift_confirmation_missing'));
+    const reviewConfirmationPending = ref(false);
+    const reviewConfirmed = computed(() => {
+      const confirmation = payload.value?.financial_view?.report_confirmation || payload.value?.report_confirmation;
+      return !reviewPending.value && confirmation?.has_report && (confirmation.status === 'confirmed' || confirmation.saved_confirmed);
+    });
+    const canConfirmReview = computed(() => !reviewLocked.value && !readOnly.value && !reviewConfirmationPending.value
+      && (reviewPending.value || (reviewConfirmed.value && hasUnsaved.value)));
+    const reviewActionLabel = computed(() => reviewConfirmationPending.value ? '正在保存并核对…'
+      : reviewConfirmed.value && !hasUnsaved.value ? '已确认核对' : '保存并确认核对');
     const paymentConfirmationLabel = computed(() => {
       if (reviewPending.value) return '待确认';
-      const confirmation = payload.value?.financial_view?.report_confirmation;
-      if (confirmation?.has_report && (confirmation.status === 'confirmed' || confirmation.saved_confirmed)) return '已确认';
+      if (reviewConfirmed.value) return '已确认';
+      const confirmation = payload.value?.financial_view?.report_confirmation || payload.value?.report_confirmation;
       return confirmation && !confirmation.has_report ? '未上传班报' : '核对状态待更新';
     });
     async function setPrintPreview(print) {
@@ -845,11 +854,10 @@ export const PreviewWorkbench = {
         }
       } else { await reportSheet.value?.focusTarget(() => true); }
     }
-    let reviewConfirmationPending = false;
     async function confirmReportReview() {
-      if (reviewConfirmationPending || reviewLocked.value || readOnly.value || !selectedDate.value) return;
+      if (reviewConfirmationPending.value || reviewLocked.value || readOnly.value || !selectedDate.value) return;
       const scope = captureSaveContext();
-      reviewConfirmationPending = true;
+      reviewConfirmationPending.value = true;
       try {
         await persistChanges();
         if (!isCurrentSaveContext(scope)) return;
@@ -861,7 +869,7 @@ export const PreviewWorkbench = {
         await loadPreview(scope.date); await PetrolAppBridge?.refreshBusinessDay?.(scope.date); successNotice.value = '班报核对已确认，可以生成报表；未登记财务签字。';
       } catch (caught) { if (isCurrentSaveContext(scope)) error.value = caught.message; }
       finally {
-        reviewConfirmationPending = false;
+        reviewConfirmationPending.value = false;
         if (isCurrentSaveContext(scope)) busy.value = false;
       }
     }
@@ -3107,7 +3115,7 @@ export const PreviewWorkbench = {
       event.returnValue = "";
     });
     return {
-      mergeToolbarHost, reviewWorkspace, printPreview, setPrintPreview, reviewLocked, reviewPending, paymentConfirmationLabel,
+      mergeToolbarHost, reviewWorkspace, printPreview, setPrintPreview, reviewLocked, reviewPending, reviewConfirmed, canConfirmReview, reviewActionLabel, paymentConfirmationLabel,
       exportSaveDiagnostics: PetrolStationAPI.exportDiagnostics, tankReadNotice, tankConfirmNotice, tankConfirmProblem, tankValidationShown, tankClosingMissing, locateTankClosing, hasPendingSave, recoverPendingSave, jumpToTankActions, confirmTankClosing, readPreviousTankClosing, canUndo, canRedo, redoLastChange, historyKeydown,
       errorStage, retrySavedRefresh, locateSheetInput, reportSheet, changeSheetTankRow, sheetLegacyKey, applySheetLegacy, revealFactGroup, factPreviewBusy, factPreviewStructurePending, factPreviewError, refreshSheetStructure, scheduleFactPreview, settleFactPreview, locateMissing, confirmReportReview, financialEditor, financialEditorKey, undoLastChange, financialFactsSaved, financialFactsLoaded, readOnly, mutationPermissions, reportStateLabel, reportWarnings, reportNotes, classifiedImbalanceNote, classifiedNote, classifiedRevisionReason, saveClassifiedDraft, cancelNonOilEditor, confirmNoNonOil, hasNonOilDraft, hasUnsaved, canSaveChanges, todayMode, activeBlock, activeReport, activeReportModel, activeSection, addClassifiedRow, addPriceDetailRow, adoptPriceReference, blocks, busy, formalActionPending, canGenerateFormal, cellInputError, changes,
       classifiedCaliber, classifiedSelectedRow, clearClassifiedCaliber, confirmPaymentReview, display, downloadPreview, error, formalBlockedText, generateFormal, goTo, handoverPerson, jumpToClassified, jumpToSplit, loadPreview, loading, refreshing, missingCount, payload,

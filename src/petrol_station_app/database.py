@@ -127,7 +127,7 @@ def borrow_transaction(connection):
 
 
 @contextlib.contextmanager
-def atomic_write_scope():
+def atomic_write_scope(*, stage=contextlib.nullcontext):
     """Share one write transaction across synchronous application services.
 
     Context-local ownership keeps concurrent requests separate. A caught nested
@@ -135,23 +135,28 @@ def atomic_write_scope():
     """
     if _ACTIVE_WRITE.get() is not None:
         raise RuntimeError("不能嵌套创建整批写入事务。")
-    connection = connect()
+    with stage('db_connect'):
+        connection = connect()
     scope = _WriteScope(connection)
     token = None
     try:
-        begin_immediate(connection)
+        with stage('db_begin'):
+            begin_immediate(connection)
         token = _ACTIVE_WRITE.set(scope)
         yield connection
         if scope.failed:
             raise RuntimeError("整批保存失败，所有写入已回滚，请修正预览后重试。")
-        connection.commit()
+        with stage('db_commit'):
+            connection.commit()
     except BaseException:
-        connection.rollback()
+        with stage('db_rollback'):
+            connection.rollback()
         raise
     finally:
         if token is not None:
             _ACTIVE_WRITE.reset(token)
-        connection.close()
+        with stage('db_close'):
+            connection.close()
 
 
 def ensure_runtime_dirs() -> None:

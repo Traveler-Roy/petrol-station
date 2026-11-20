@@ -20,7 +20,7 @@ from .parser import (
     inspect_order_workbook,
 )
 from .paths import uploads_dir
-from .request_diagnostics import preview_stage
+from .request_diagnostics import import_stage
 from .references import parse_customer_reference
 from .file_utils import safe_filename
 from .shift_report_parser import load_shift_report, validate_shift_report
@@ -82,7 +82,7 @@ def classify_file(path: Path, boundary: str, file_hash: str | None = None) -> di
     """Classify with order first, then shift report, then reference."""
     cached = get_cached_order_workbook_parse(file_hash) if file_hash else None
     if cached is None:
-        with preview_stage("excel_parse"):
+        with import_stage("excel_parse"):
             validation, workbook = inspect_order_workbook(path)
     else:
         validation, workbook = cached
@@ -108,14 +108,14 @@ def classify_file(path: Path, boundary: str, file_hash: str | None = None) -> di
                 "business_dates": [], "invalid_rows": invalid_rows,
                 "requires_row_exclusion": False,
             }
-        with preview_stage("business_date"):
+        with import_stage("business_date"):
             boundary_count = near_boundary_order_count(candidate, boundary)
         boundary_messages = ([
             f"发现 {boundary_count} 条支付记录位于业务日切点 {boundary} 前后10分钟（含边界）。"
             "此窗口仅提示核对，不改变候选日期或拆分文件；请人工核对整本归日，确认导入即采用页面所选业务日。"
         ] if boundary_count else [])
         try:
-            with preview_stage("business_date"):
+            with import_stage("business_date"):
                 inference = infer_order_workbook_business_date(candidate, boundary)
         except AmbiguousBusinessDateError as exc:
             return {
@@ -145,7 +145,7 @@ def classify_file(path: Path, boundary: str, file_hash: str | None = None) -> di
             "invalid_rows": invalid_rows,
             "requires_row_exclusion": bool(invalid_rows),
         }
-    with preview_stage("excel_parse"):
+    with import_stage("excel_parse"):
         shift_validation = validate_shift_report(path)
         if shift_validation.ok:
             report = load_shift_report(path)
@@ -170,7 +170,7 @@ def create_preview(
     duplicate_hashes: set[str],
     expected_business_date: str | None = None,
 ) -> dict[str, Any]:
-    with preview_stage("preview_cleanup"):
+    with import_stage("preview_cleanup"):
         cleanup_previews()
     preview_id = uuid4().hex
     root = _safe_preview_dir(preview_id)
@@ -178,14 +178,14 @@ def create_preview(
     files_dir.mkdir(parents=True, exist_ok=False)
     items: list[dict[str, Any]] = []
     batch_hashes: set[str] = set()
-    with preview_stage("duplicate_check"):
+    with import_stage("duplicate_check"):
         persisted_duplicates = OrderImportQueryService().existing_metadata(duplicate_hashes, station)
     for original_name, content in files:
         suffix = Path(original_name or "").suffix.lower() or ".xlsx"
         name = safe_filename(original_name, f"upload{suffix}")
         file_id = uuid4().hex
         staged = files_dir / f"{file_id}{suffix}"
-        with preview_stage("file_staging"):
+        with import_stage("file_staging"):
             if isinstance(content, Path):
                 digest = sha256()
                 with content.open("rb") as source, staged.open("wb") as destination:
