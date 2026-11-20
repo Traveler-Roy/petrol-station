@@ -19,7 +19,12 @@ class DatasetRepository:
             conn.execute("BEGIN")
             identity = conn.execute("PRAGMA application_id").fetchone()[0]
             objects = conn.execute("SELECT COUNT(*) FROM sqlite_master").fetchone()[0]
-            return {"exists": bool(objects or identity),
+            legacy_tables = False
+            if objects and identity == 0:
+                names = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+                legacy_tables = ({"upload_batches", "report_files"} <= names
+                                 or {"business_days", "order_records"} <= names)
+            return {"exists": bool(objects or identity), "legacy_tables": legacy_tables,
                     "application_id": identity,
                     "schema": schema_version(conn)}
 

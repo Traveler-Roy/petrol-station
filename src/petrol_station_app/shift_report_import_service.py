@@ -165,7 +165,7 @@ class ShiftReportImportService:
                     "warnings": list(report.warnings),
                 }
 
-            assert_business_dates_writable(connection, station_name, [business_date], allow_initial=not require_active_station)
+            assert_business_dates_writable(connection, station_name, [business_date])
             business_day_id = BusinessDayRepository(connection).ensure_day(station_name, business_date, created_at)
             replaced = repository.current_for_day(business_day_id)
             if replaced:

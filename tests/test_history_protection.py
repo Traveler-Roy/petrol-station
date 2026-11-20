@@ -193,3 +193,43 @@ def test_financial_snapshot_uses_same_policy_connection(isolated, monkeypatch):
         monkeypatch.setattr(database, 'connect', unexpected_connection)
         result = FinancialFactService(lambda: database.borrow_transaction(connection)).view('隔离甲', DAYS[0])
         assert not result['mutation_permissions']['can_modify']
+
+def test_batch_orders_first_then_shift_and_restart(isolated):
+    client, _ = isolated
+    day = DAYS[0]
+    def preview(files):
+        response = client.post('/api/smart-import/preview', headers=headers(), files=files)
+        assert response.status_code == 200, response.text
+        result = response.json()
+        assert 'historical_initial_dates' not in result
+        return {'preview_id': result['preview_id'], 'selections': [
+            {'file_id': item['id']} for item in result['files']]}
+
+    def commit(payload):
+        return client.post('/api/smart-import/commit', headers=headers(), json=payload)
+
+    orders = preview([('files', (d + '.xlsx', _order_bytes(d))) for d in DAYS])
+    locked = commit(orders)
+    assert locked.status_code == 409
+    assert locked.json()['detail']['locked_dates'] == DAYS
+    with database.connect() as connection:
+        assert not connection.execute('SELECT 1 FROM order_records').fetchone()
+    unlocked = change(client, False).json()
+    assert not unlocked['enabled']
+    result = commit(orders)
+    assert result.status_code == 200, result.text
+    assert sorted(result.json()['order_business_dates']) == DAYS
+    assert client.get('/api/startup').json()['state'] == 'ready'
+    assert not client.get(ENDPOINT).json()['enabled']
+    shift = Path(__file__).parent / 'fixtures/shift_report_2026-06-25.xlsx'
+    shifted = commit(preview([('files', (shift.name, shift.read_bytes()))]))
+    assert shifted.status_code == 200, shifted.text
+    assert shifted.json()['imported_count'] == 1
+    assert FinancialFactService().view('隔离甲', day)['data'] is None
+    with TestClient(app) as restarted:
+        state = restarted.get(ENDPOINT).json()
+        assert state['enabled'] and state['revision'] == unlocked['revision'] + 1
+        assert state['backup_path'] == unlocked['backup_path']
+        assert not restarted.get(f'/api/business-days/{day}/mutation-permissions', headers=headers()).json()['can_modify']
+    with database.connect() as connection:
+        assert connection.execute('SELECT COUNT(*) FROM order_records').fetchone()[0] == 4

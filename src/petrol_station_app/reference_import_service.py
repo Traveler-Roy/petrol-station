@@ -89,7 +89,7 @@ class ReferenceImportService:
         with self.connection_factory() as connection:
             if require_active_station:
                 begin_station_write(connection, station_name)
-            assert_business_dates_writable(connection, station_name, [business_date], allow_initial=not require_active_station)
+            assert_business_dates_writable(connection, station_name, [business_date])
             business_day_id = BusinessDayRepository(connection).ensure_day(station_name, business_date, self.now())
             ReferenceImportRepository(connection).upsert(
                 business_day_id,

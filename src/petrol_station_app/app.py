@@ -11,6 +11,7 @@ from fastapi import FastAPI, Request
 from fastapi.responses import JSONResponse
 from .business_date_policy import BusinessDateLockedError
 
+from .history_protection_service import HistoryProtectionService
 from .data_lifecycle import prepare_startup, DataActionRequired
 from .paths import bundled_resource_dir
 from .routers import analytics, business_days, customers, imports, reports, system
@@ -23,7 +24,14 @@ from .request_diagnostics import trace_request
 
 @asynccontextmanager
 async def lifespan(_: FastAPI):
-    prepare_startup()
+    status = prepare_startup()
+    if status["state"] != "ready":
+        reason = status.get("message") or {
+            "newer": "数据库版本高于当前程序版本",
+            "foreign": "数据库身份无法识别",
+        }.get(status["state"], status["state"])
+        raise DataActionRequired(f"启动时无法打开数据：{reason}")
+    HistoryProtectionService().restore_on_startup()
     yield
 
 

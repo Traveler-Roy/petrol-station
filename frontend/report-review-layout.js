@@ -19,27 +19,15 @@ function salesSummary(sheet) {
 }
 
 function salesDetail(sheet) {
-  const groups = new Map();
   const cols = sheet.review_layout.columns;
-  const detailColumns = [cols.oil, cols.unit_price, cols.net_liters, cols.tons, cols.previous_liters, cols.change, cols.cumulative_tons];
+  const columns = [cols.oil, cols.unit_price, cols.net_liters, cols.tons, cols.previous_liters, cols.change, cols.traffic, cols.cumulative_tons];
   const total = sheet.rows.find(row => row.review_role === 'total');
   if (!total) return null;
-  for (const row of sheet.rows.filter(row => row.review_role === 'tier')) {
-    const oil = at(row, cols.oil)?.value || '待填油品';
-    if (!groups.has(oil)) groups.set(oil, []);
-    groups.get(oil).push(row);
-  }
-  const rows = [];
-  for (const [oil, tiers] of groups) {
-    const first = rows.length === 0;
-    const traffic = at(tiers[0], cols.traffic);
-    rows.push({ key: 'group-' + oil, groupHeader: oil, first, cells: traffic ? [traffic] : [] });
-    tiers.forEach((row, index) => rows.push({ ...row, oil, index, first, cells: ordered(row, detailColumns) }));
-    if (tiers.length > 5) rows.push({ key: 'more-' + oil, more: oil, first, cells: [] });
-  }
-  // The traffic count belongs to the entire group; its total stays beside the detail totals.
-  rows.push({ ...total, total: true, cells: ordered(total, [cols.oil, cols.traffic, ...detailColumns.slice(2)]) });
-  return [{ key: 'details', trafficColumn: cols.traffic, columns: 7, controls: true, headers: headers(['油品','单价（元/升）','今日销量（升）','吨数（吨）','前日销量（升）','较前日增减','累计吨数']), rows }];
+  const rows = sheet.rows.filter(row => row.review_role === 'tier')
+    .map(row => ({ ...row, cells: ordered(row, columns) }));
+  rows.push({ ...total, total: true, cells: ordered(total, columns) });
+  return [{ key: 'details', columns: columns.length, controls: true,
+    headers: headers(['油品','单价（元/升）','今日销量（升）','吨数（吨）','前日销量（升）','较前日增减','车流量（辆）','累计吨数']), rows }];
 }
 
 function handover(sheet) {

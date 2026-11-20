@@ -36,21 +36,3 @@ def test_move_checks_old_and_new_dates_as_one_operation():
     with pytest.raises(BusinessDateLockedError) as error:
         policy.validate(['2026-08-31', '2026-09-30'])
     assert error.value.detail['affected_dates'] == ['2026-08-31', '2026-09-30']
-
-
-def test_first_history_exception_requires_no_saved_facts_and_never_allows_future():
-    import sqlite3
-    from petrol_station_app.business_date_policy import BusinessDateImportPolicy
-    connection = sqlite3.connect(':memory:')
-    connection.executescript('CREATE TABLE business_days(id INTEGER, station_name TEXT, business_date TEXT);')
-    for table in ('order_records', 'shift_report_imports', 'manual_supplements', 'shift_sessions', 'customer_references'):
-        connection.execute(f'CREATE TABLE {table}(business_day_id INTEGER)')
-    connection.execute("INSERT INTO business_days VALUES (1, '甲', '2026-06-25')")
-    policy = BusinessDateImportPolicy(BusinessDatePolicy(lambda: date(2026, 9, 30)))
-    assert policy.validate(connection, '甲', ['2026-06-25']) == ['2026-06-25']
-    connection.execute('INSERT INTO manual_supplements VALUES (1)')
-    with pytest.raises(BusinessDateLockedError):
-        policy.validate(connection, '甲', ['2026-06-25', '2026-09-30'])
-    assert policy.validate(connection, '乙', ['2026-06-25']) == ['2026-06-25']
-    with pytest.raises(BusinessDateLockedError):
-        policy.validate(connection, '乙', ['2026-10-01'])

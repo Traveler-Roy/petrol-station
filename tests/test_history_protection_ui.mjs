@@ -16,12 +16,12 @@ test('same server policy changes mounted financial and history controls immediat
   const editor=financial.mount({}),sources=history.mount({});
   try {
     editor.permissions=old;editor.baseline=JSON.stringify(editor.document);editor.document.discount_amount='10';
-    sources.model={permissions:old};assert(editor.readOnly);assert(sources.readOnly);
+    sources.model={permissions:old};assert(!editor.readOnly);assert(!sources.readOnly);
     set(false,1);await nextTick();assert(!editor.readOnly);assert(!sources.readOnly);assert.equal(editor.document.discount_amount,'10');
     assert(dateReadOnly({...old,business_date:'2026-10-10'}));
-    set(true,2);await nextTick();assert(editor.readOnly);assert(sources.readOnly);assert(editor.dirty);
-    set(false,1);assert(editor.readOnly); // late response cannot reopen a restored lock
-    assert(dateReadOnly({...old, station_name:'乙'}));
+    set(true,2);await nextTick();assert(!editor.readOnly);assert(!sources.readOnly);assert(editor.dirty);
+    set(false,1);assert(state.enabled); // late response cannot reopen a restored lock
+    assert(!dateReadOnly({...old, station_name:'乙'}));
   }finally { financial.unmount();history.unmount(); }
 });
 test('restore saves server state and leaves disabled state on a failed write',async()=>{

@@ -193,10 +193,37 @@
         function receiptSave(url, method) {
           return ["POST", "PUT"].includes(method) && (url === "/api/financial-maintenance/save" || /^\/api\/business-days\/[^/]+\/(daily-prices|daily-returns|financial-facts|refund-events(?:\/[^/]+)?|supplements\/[^/]+)$/.test(url) || /^\/api\/shifts\/[^/]+\/(draft|handover|takeover|return|confirm-tank-closing)$/.test(url) || /^\/api\/(settlement-channels|refund-evidence)\/[^/]+$/.test(url));
         }
+        let historyUnlockHandler = null;
+        async function requestWithUnlock(url, options) {
+          var _a, _b;
+          const method = String(options.method || "GET").toUpperCase();
+          if (!historyUnlockHandler || !["POST", "PUT", "PATCH", "DELETE"].includes(method)) {
+            return requestOnce(url, options);
+          }
+          const originalStation = currentStationName2();
+          const pinned = __spreadProps(__spreadValues({}, options), { stationName: (_a = options.stationName) != null ? _a : originalStation });
+          try {
+            return await requestOnce(url, pinned);
+          } catch (error) {
+            const detail = error.detail;
+            if (error.status !== 409 || (detail == null ? void 0 : detail.code) !== "business_date_read_only" || !((_b = detail.locked_dates) == null ? void 0 : _b.length) || !detail.locked_dates.every((day) => {
+              var _a2;
+              return ((_a2 = detail.read_only_reasons) == null ? void 0 : _a2[day]) === "outside_30_day_window";
+            })) throw error;
+            const current = () => {
+              var _a2;
+              return !((_a2 = options.signal) == null ? void 0 : _a2.aborted) && currentStationName2() === originalStation;
+            };
+            if (!current() || !await historyUnlockHandler(detail.locked_dates, current) || !current()) {
+              throw new ApiError("\u672C\u6B21\u64CD\u4F5C\u5DF2\u53D6\u6D88\uFF0C\u6570\u636E\u672A\u5199\u5165\u3002", { status: 409, url, detail: { code: "operation_cancelled" } });
+            }
+            return requestOnce(url, pinned);
+          }
+        }
         async function request(url, options) {
           var _a;
           const opts = options || {}, method = String(opts.method || "GET").toUpperCase();
-          if (!receiptSave(url, method)) return requestOnce(url, opts);
+          if (!receiptSave(url, method)) return requestWithUnlock(url, opts);
           const headers2 = stationHeaders(opts.headers, opts.stationName);
           const identity = JSON.stringify([headers2.get("X-Station"), method, url, opts.body]);
           let key = uncertainSaves.get(identity);
@@ -205,7 +232,7 @@
             uncertainSaves.set(identity, key);
           }
           headers2.set("X-Save-Request", key);
-          const send = () => requestOnce(url, __spreadProps(__spreadValues({}, opts), { headers: headers2 }));
+          const send = () => requestWithUnlock(url, __spreadProps(__spreadValues({}, opts), { headers: headers2 }));
           try {
             let result2;
             try {
@@ -339,6 +366,9 @@
           }
         }
         return {
+          setHistoryUnlockHandler(handler) {
+            historyUnlockHandler = handler;
+          },
           recordDiagnostic,
           diagnosticSnapshot,
           exportDiagnostics,
@@ -19149,6 +19179,10 @@ ${codeFrame}` : message);
       read_only_reason: future ? "future_business_date" : old ? "outside_30_day_window" : ""
     });
   }
+  function dateReadOnly(permissions) {
+    const day = effectivePermissions(permissions);
+    return (day == null ? void 0 : day.can_modify) === false && day.read_only_reason !== "outside_30_day_window";
+  }
   async function refreshProtection() {
     try {
       acceptProtection(await PetrolStationAPI.request(endpoint, { cache: "no-store" }));
@@ -19160,6 +19194,15 @@ ${codeFrame}` : message);
   function monitorProtection() {
     if (monitoring) return;
     monitoring = true;
+    PetrolStationAPI.setHistoryUnlockHandler(async (dates, current) => {
+      await refreshProtection();
+      if (historyProtection.loadError) throw new PetrolStationAPI.ApiError(historyProtection.loadError, { status: 409 });
+      if (!current()) return false;
+      if (!historyProtection.enabled) return true;
+      const changed = await changeProtection(false, dates, current);
+      if (!changed && historyProtection.error) throw new PetrolStationAPI.ApiError(historyProtection.error, { status: 409 });
+      return changed;
+    });
     let inFlight = false;
     async function refreshVisible() {
       if (document.hidden || inFlight) return;
@@ -19178,8 +19221,8 @@ ${codeFrame}` : message);
     });
     window.setInterval(refreshVisible, 5e3);
   }
-  async function changeProtection(enabled) {
-    if (historyProtection.busy || historyProtection.revision === null) return;
+  async function changeProtection(enabled, dates = [], current = () => true) {
+    if (historyProtection.busy || historyProtection.revision === null) return false;
     historyProtection.busy = true;
     historyProtection.error = "";
     historyProtection.notice = "";
@@ -19187,15 +19230,15 @@ ${codeFrame}` : message);
       const revision = historyProtection.revision;
       if (!enabled) {
         const answer = await requestDecision({
-          title: "\u5173\u95ED\u5386\u53F2\u6570\u636E\u4FEE\u6539\u4FDD\u62A4\uFF1F",
-          text: "\u5173\u95ED\u540E\uFF0C\u672C\u673A\u5168\u90E8\u7AD9\u70B9\u7684\u5386\u53F2\u4E1A\u52A1\u65E5\u5747\u53EF\u5220\u9664\u9519\u8BEF\u6765\u6E90\u3001\u91CD\u65B0\u4E0A\u4F20\u3001\u91CD\u65B0\u6838\u5BF9\u548C\u4FEE\u8BA2\u3002\u672A\u6765\u65E5\u671F\u4ECD\u7981\u6B62\u4FEE\u6539\uFF1B\u5220\u9664\u6765\u6E90\u53EA\u9700\u786E\u8BA4\uFF0C\u65E0\u9700\u586B\u5199\u539F\u56E0\u3002",
-          note: "\u7CFB\u7EDF\u5C06\u5148\u521B\u5EFA\u5E76\u6821\u9A8C\u5B8C\u6574\u5907\u4EFD\uFF1B\u5907\u4EFD\u5931\u8D25\u5219\u4FDD\u6301\u5F00\u542F\u3002\u518D\u6B21\u5F00\u542F\u4F1A\u6062\u590D\u6700\u8FD130\u5929\u7684\u65E5\u671F\u9650\u5236\uFF0C\u5DF2\u7ECF\u5B8C\u6210\u7684\u4FEE\u6539\u4F1A\u4FDD\u7559\u3002",
+          title: dates.length ? "\u5173\u95ED\u5386\u53F2\u4FDD\u62A4\u5E76\u7EE7\u7EED\u672C\u6B21\u64CD\u4F5C\uFF1F" : "\u5173\u95ED\u5386\u53F2\u6570\u636E\u4FEE\u6539\u4FDD\u62A4\uFF1F",
+          text: (dates.length ? dates.join("\u3001") + " \u8D85\u51FA\u6700\u8FD130\u5929\u8303\u56F4\u3002" : "") + "\u5173\u95ED\u540E\uFF0C\u672C\u673A\u5168\u90E8\u7AD9\u70B9\u5747\u53EF\u4FEE\u6539\u5386\u53F2\u8D44\u6599\u3002",
+          note: "\u7CFB\u7EDF\u4F1A\u5148\u5907\u4EFD\u5E76\u6821\u9A8C\u6570\u636E\u3002\u53EF\u968F\u65F6\u6062\u590D\u4FDD\u62A4\uFF0C\u4E0B\u6B21\u542F\u52A8\u7A0B\u5E8F\u4E5F\u4F1A\u81EA\u52A8\u6062\u590D\u3002",
           cancel: false,
           className: "workflow-price-detail-dialog",
           actionsClass: "workflow-price-detail-actions",
-          buttons: [{ label: "\u53D6\u6D88", value: false, className: "ghost-button" }, { label: "\u521B\u5EFA\u5907\u4EFD\u5E76\u5173\u95ED\u4FDD\u62A4", value: true, className: "danger-button" }]
+          buttons: [{ label: "\u53D6\u6D88", value: false, className: "ghost-button" }, { label: dates.length ? "\u5173\u95ED\u4FDD\u62A4\u5E76\u7EE7\u7EED" : "\u5907\u4EFD\u5E76\u5173\u95ED\u4FDD\u62A4", value: true, className: "danger-button" }]
         }).promise;
-        if (!answer) return;
+        if (!answer || !current()) return false;
       }
       const response = await PetrolStationAPI.request(endpoint, {
         method: "PUT",
@@ -19214,14 +19257,16 @@ ${codeFrame}` : message);
         window.localStorage.setItem("petrol-history-protection-change", String(Date.now()));
       } catch (e) {
       }
+      return true;
     } catch (error) {
       historyProtection.error = error.message;
       await refreshProtection();
+      return false;
     } finally {
       historyProtection.busy = false;
     }
   }
-  var historyProtection, endpoint, monitoring, dateReadOnly, HistoryProtectionControl, HistoryProtectionBanner;
+  var historyProtection, endpoint, monitoring, HistoryProtectionControl, HistoryProtectionBanner;
   var init_history_protection = __esm({
     "frontend/history-protection.js"() {
       init_vue_esm_bundler();
@@ -19230,17 +19275,13 @@ ${codeFrame}` : message);
       historyProtection = reactive({ enabled: true, revision: null, allowed_from: "", allowed_to: "", busy: false, error: "", loadError: "", notice: "", backup_path: "" });
       endpoint = "/api/system/history-protection";
       monitoring = false;
-      dateReadOnly = (permissions) => {
-        var _a;
-        return ((_a = effectivePermissions(permissions)) == null ? void 0 : _a.can_modify) === false;
-      };
       HistoryProtectionControl = {
         setup: () => ({ state: historyProtection, changeProtection }),
         template: `<section class="module-card settings-card history-protection-settings">
     <div class="panel-heading"><h2>\u5386\u53F2\u6570\u636E\u4FEE\u6539\u4FDD\u62A4</h2></div>
-    <p>\u4F5C\u7528\u8303\u56F4\uFF1A\u672C\u673A\u5168\u90E8\u7AD9\u70B9\uFF0C\u5207\u6362\u7AD9\u70B9\u4E0D\u6539\u53D8\u6B64\u8BBE\u7F6E\u3002\u8BBE\u7F6E\u5373\u65F6\u751F\u6548\uFF0C\u91CD\u542F\u540E\u4FDD\u7559\u3002</p>
+    <p>\u4F5C\u7528\u8303\u56F4\uFF1A\u672C\u673A\u5168\u90E8\u7AD9\u70B9\uFF0C\u5207\u6362\u7AD9\u70B9\u4E0D\u6539\u53D8\u6B64\u8BBE\u7F6E\u3002\u6BCF\u6B21\u542F\u52A8\u7A0B\u5E8F\u81EA\u52A8\u5F00\u542F\u4FDD\u62A4\u3002</p>
     <label><input type="checkbox" role="switch" aria-label="\u5386\u53F2\u6570\u636E\u4FEE\u6539\u4FDD\u62A4" :checked="state.enabled" :disabled="state.busy || state.revision === null" @change="$event.target.checked = state.enabled; changeProtection(!state.enabled)">\u5386\u53F2\u6570\u636E\u4FEE\u6539\u4FDD\u62A4\uFF08{{ state.enabled ? '\u5DF2\u5F00\u542F' : '\u5DF2\u5173\u95ED' }}\uFF09</label>
-    <p>\u9ED8\u8BA4\u5F00\u542F\uFF0C\u4EC5\u6700\u8FD130\u5929\uFF08\u542B\u4ECA\u5929\uFF09\u53EF\u4FEE\u6539\u3002\u5173\u95ED\u540E\u53EF\u7EA0\u6B63\u66F4\u65E9\u7684\u5386\u53F2\u8D44\u6599\uFF1B\u672A\u6765\u65E5\u671F\u59CB\u7EC8\u7981\u6B62\u4FEE\u6539\u3002\u9996\u6B21\u5BFC\u5165\u5386\u53F2\u8D44\u6599\u7684\u73B0\u6709\u89C4\u5219\u4E0D\u53D8\u3002</p>
+    <p>\u9ED8\u8BA4\u5F00\u542F\uFF0C\u4EC5\u6700\u8FD130\u5929\uFF08\u542B\u4ECA\u5929\uFF09\u53EF\u4FEE\u6539\u3002\u5173\u95ED\u540E\u53EF\u7EA0\u6B63\u66F4\u65E9\u7684\u5386\u53F2\u8D44\u6599\uFF1B\u672A\u6765\u65E5\u671F\u59CB\u7EC8\u7981\u6B62\u4FEE\u6539\u3002\u5BFC\u5165\u6216\u4FEE\u6539\u66F4\u65E9\u65E5\u671F\u65F6\uFF0C\u53EF\u5728\u539F\u64CD\u4F5C\u4E2D\u786E\u8BA4\u5173\u95ED\u4FDD\u62A4\u3002</p>
     <p>\u5173\u95ED\u524D\u9700\u786E\u8BA4\u5E76\u81EA\u52A8\u521B\u5EFA\u5B8C\u6574\u5907\u4EFD\uFF08\u6570\u636E\u5E93\u3001\u5404\u7AD9\u70B9\u4E0A\u4F20\u6765\u6E90\u548C\u5DF2\u751F\u6210\u62A5\u8868\uFF09\uFF1B\u5907\u4EFD\u5931\u8D25\u4E0D\u5F97\u5173\u95ED\u3002\u91CD\u65B0\u5F00\u542F\u4FDD\u7559\u5DF2\u7ECF\u5B8C\u6210\u7684\u4FEE\u6539\u3002\u5220\u9664\u6765\u6E90\u53EA\u9700\u786E\u8BA4\uFF0C\u65E0\u9700\u586B\u5199\u539F\u56E0\u3002</p>
     <p v-if="state.busy" role="status">\u6B63\u5728\u5904\u7406\u4FDD\u62A4\u8BBE\u7F6E\uFF1B\u5173\u95ED\u65F6\u6B63\u5728\u521B\u5EFA\u5E76\u6821\u9A8C\u5B8C\u6574\u5907\u4EFD\uFF0C\u8BF7\u7A0D\u5019\u2026</p>
     <p v-if="state.backup_path">\u6700\u8FD1\u5173\u95ED\u524D\u5B8C\u6574\u5907\u4EFD\uFF1A{{ state.backup_path }}</p>
@@ -19250,7 +19291,7 @@ ${codeFrame}` : message);
       HistoryProtectionBanner = {
         setup: () => ({ state: historyProtection, changeProtection }),
         template: `<aside v-if="state.revision !== null && !state.enabled" class="history-protection-banner" role="status">
-    <strong>\u5386\u53F2\u6570\u636E\u4FDD\u62A4\u5DF2\u5173\u95ED</strong><span>\u672C\u673A\u5168\u90E8\u7AD9\u70B9\u53EF\u4FEE\u8BA2\u5386\u53F2\u8D44\u6599\uFF0C\u672A\u6765\u65E5\u671F\u4ECD\u4E0D\u53EF\u4FEE\u6539\u3002</span>
+    <strong>\u5386\u53F2\u6570\u636E\u4FDD\u62A4\u5DF2\u5173\u95ED</strong><span>\u672C\u673A\u5168\u90E8\u7AD9\u70B9\u53EF\u4FEE\u8BA2\u5386\u53F2\u8D44\u6599\uFF0C\u4E0B\u6B21\u542F\u52A8\u7A0B\u5E8F\u81EA\u52A8\u6062\u590D\u4FDD\u62A4\u3002</span>
     <button type="button" class="secondary-button" :disabled="state.busy" @click="changeProtection(true)">\u6062\u590D\u5386\u53F2\u6570\u636E\u4FDD\u62A4</button>
     <span v-if="state.error" role="alert">{{ state.error }}</span>
   </aside>`
@@ -20309,1317 +20350,6 @@ ${codeFrame}` : message);
     }
   });
 
-  // frontend/report-number.js
-  function decimalSum(values) {
-    const numbers = values.filter((value) => value != null && String(value).trim() !== "").map((value) => String(value).trim());
-    if (!numbers.length || numbers.some((value) => !/^\d+(?:\.\d+)?$/.test(value))) return null;
-    const parts = numbers.map((value) => value.split(".")), places = Math.max(...parts.map(([, fraction2 = ""]) => fraction2.length));
-    const sum3 = parts.reduce((result2, [whole, fraction2 = ""]) => result2 + BigInt(whole + fraction2.padEnd(places, "0")), BigInt(0));
-    const digits = sum3.toString().padStart(places + 1, "0"), fraction = places ? digits.slice(-places).replace(/0+$/, "") : "";
-    return (places ? digits.slice(0, -places) : digits) + (fraction ? "." + fraction : "");
-  }
-  function decimalDifference(current, original) {
-    const parse = (value) => {
-      const match = String(value != null ? value : "").match(/^(-?)(\d+)(?:\.(\d+))?$/);
-      return match ? { negative: match[1], whole: match[2], fraction: match[3] || "" } : null;
-    };
-    const a = parse(current), b = parse(original);
-    if (!a || !b) return null;
-    const places = Math.max(a.fraction.length, b.fraction.length);
-    const integer = (n) => BigInt((n.negative || "") + n.whole + n.fraction.padEnd(places, "0"));
-    const difference = integer(a) - integer(b), zero = BigInt(0), sign = difference < zero ? "-" : difference > zero ? "+" : "";
-    const digits = (difference < zero ? -difference : difference).toString().padStart(places + 1, "0");
-    const fraction = places ? digits.slice(-places).replace(/0+$/, "") : "";
-    return sign + (places ? digits.slice(0, -places) : digits) + (fraction ? "." + fraction : "");
-  }
-  var init_report_number = __esm({
-    "frontend/report-number.js"() {
-    }
-  });
-
-  // frontend/report-fact-scope.js
-  function salesReferenceRows(document2) {
-    var _a;
-    return (_a = document2.sales_price_rows) != null ? _a : (document2.price_tiers || []).map((row, index) => __spreadValues(__spreadValues(__spreadValues({
-      oil: row.oil,
-      unit_price: row.unit_price,
-      net_liters: row.net_liters,
-      report_tier_id: row.report_tier_id || row.report_row_id || `sales-row-${index}`
-    }, row.report_order_allocations ? { report_order_allocations: JSON.parse(JSON.stringify(row.report_order_allocations)), report_order_binding: row.report_order_binding } : {}), row.report_merge_sources ? { report_merge_sources: JSON.parse(JSON.stringify(row.report_merge_sources)) } : {}), "report_previous_volume" in row ? { report_previous_volume: row.report_previous_volume } : {}));
-  }
-  function activePumpIndices(document2) {
-    const pairs = new Set((document2.price_tiers || []).filter((row) => row.report_row_id).map((row) => JSON.stringify([row.report_row_id, row.oil])));
-    const linked = new Set((document2.pumps || []).flatMap((row, index) => row.report_reference_only !== true && row.report_row_id && pairs.has(JSON.stringify([row.report_row_id, row.oil])) ? [index] : []));
-    const oils = new Set([...linked].map((index) => document2.pumps[index].oil));
-    const knownPairs = new Set([...linked].map((index) => JSON.stringify([document2.pumps[index].report_row_id, document2.pumps[index].oil])));
-    for (const row of document2.price_tiers || []) if (!knownPairs.has(JSON.stringify([row.report_row_id, row.oil]))) oils.delete(row.oil);
-    return new Set((document2.pumps || []).flatMap((row, index) => row.report_reference_only !== true && (linked.has(index) || !oils.has(row.oil)) ? [index] : []));
-  }
-  function reportFactDirty(document2, baseline, scope) {
-    return (reportFields[scope] || []).some((key) => JSON.stringify(document2[key]) !== JSON.stringify(baseline[key]));
-  }
-  var reportFields;
-  var init_report_fact_scope = __esm({
-    "frontend/report-fact-scope.js"() {
-      reportFields = {
-        sales: ["sales_price_rows", "traffic_92", "traffic_95", "traffic_0", "cumulative_before_92", "cumulative_before_95", "cumulative_before_0", "sales_reference", "sales_workbench_origin"],
-        payment: ["settlements", "payment_note", "payment_fuel_note", "payment_recharge_note", "payment_non_oil_note", "payment_recharge_receivable", "payment_non_oil_receivable", "recharge_bonus_total", "payment_recharge_refund", "return_oil_amount", "discount_amount", "discount_source", "discount_evidence", "_refunds"],
-        handover: ["pumps", "price_tiers", "handover_workbench_origin"]
-      };
-    }
-  });
-
-  // frontend/report-row-merge.js
-  function mergeRows(document2, group) {
-    return group === "sales_price_rows" ? salesReferenceRows(document2) : document2.price_tiers || [];
-  }
-  function prepareMerge(document2, group, indices, allowSingle = false) {
-    if (!["sales_price_rows", "price_tiers"].includes(group)) throw Error("\u5F53\u524D\u8868\u4E0D\u652F\u6301\u5408\u5E76\u3002");
-    indices = [...new Set(indices)].sort((a, b) => a - b);
-    const all = mergeRows(document2, group), rows2 = indices.map((i) => {
-      var _a;
-      const row = all[i];
-      if (group !== "price_tiers" || !(row == null ? void 0 : row.report_row_id)) return row;
-      const pump = (document2.pumps || []).find((p2) => p2.report_row_id === row.report_row_id && p2.oil === row.oil);
-      const net2 = pump ? decimalDifference(pump.gross_liters, pump.returned_liters) : null;
-      return __spreadProps(__spreadValues({}, row), { net_liters: (_a = net2 == null ? void 0 : net2.replace(/^\+/, "")) != null ? _a : null });
-    });
-    if (rows2.length < (allowSingle ? 1 : 2) || rows2.some((r) => !r)) throw Error("\u8BF7\u81F3\u5C11\u52FE\u9009\u4E24\u884C\u3002");
-    if (new Set(rows2.map((r) => r.oil)).size !== 1) throw Error("\u53EA\u80FD\u5408\u5E76\u540C\u4E00\u79CD\u6CB9\u54C1\u3002");
-    const net = sum(rows2.map((r) => r.net_liters));
-    if ((net === null || !valid(net)) && !allowSingle) throw Error("\u8BF7\u5148\u8865\u9F50\u6240\u9009\u884C\u7684\u9500\u91CF\uFF0C\u518D\u5408\u5E76\u3002");
-    const channels = Object.fromEntries(mergeChannels.map(([key]) => {
-      var _a;
-      return [key, (_a = sum(rows2.map((r) => {
-        var _a2;
-        return (_a2 = r.report_channels) == null ? void 0 : _a2[key];
-      }))) != null ? _a : ""];
-    }));
-    return { group, indices, rows: clone(rows2), fingerprint: JSON.stringify([all, group === "price_tiers" ? document2.pumps : null]), net, channels, price: "", oil: rows2[0].oil };
-  }
-  function applyMerge(document2, plan, price, channels, previous) {
-    if (JSON.stringify([mergeRows(document2, plan.group), plan.group === "price_tiers" ? document2.pumps : null]) !== plan.fingerprint) throw Error("\u8868\u683C\u5DF2\u53D8\u5316\uFF0C\u8BF7\u5173\u95ED\u7A97\u53E3\u5E76\u91CD\u65B0\u9009\u62E9\u3002");
-    price = String(price).trim();
-    if (!valid(price)) throw Error("\u8BF7\u8F93\u5165\u6709\u6548\u7684\u5408\u5E76\u540E\u5355\u4EF7\u3002");
-    if (mergeRows(document2, plan.group).some((r, i) => !plan.indices.includes(i) && r.oil === plan.oil && decimalDifference(r.unit_price, price) === "0")) throw Error("\u5F53\u524D\u8868\u5DF2\u6709\u8BE5\u6CB9\u54C1\u3001\u8BE5\u5355\u4EF7\u7684\u884C\uFF0C\u8BF7\u4E00\u5E76\u52FE\u9009\u540E\u5408\u5E76\u3002");
-    const next = clone(document2), row = { oil: plan.oil, unit_price: price, net_liters: plan.net, report_tier_id: "merge-" + PetrolStationAPI.newSaveRequestId() };
-    row.report_merge_sources = plan.rows.flatMap((r) => r.report_merge_sources || [{ id: r.report_tier_id || r.report_row_id || "", unit_price: r.unit_price, net_liters: r.net_liters }]);
-    if (row.report_merge_sources.length > 1e3) throw Error("\u5408\u5E76\u6765\u6E90\u8D85\u8FC71000\u884C\uFF0C\u8BF7\u5206\u5F00\u5904\u7406\u3002");
-    if (plan.group === "price_tiers") {
-      const total = sum(mergeChannels.map(([key]) => channels[key]));
-      if (total === null || decimalDifference(total, plan.net) !== "0") throw Error("\u56DB\u4E2A\u6E20\u9053\u7684\u9500\u91CF\u5408\u8BA1\u5FC5\u987B\u7B49\u4E8E\u603B\u9500\u91CF\uFF1B\u6CA1\u6709\u9500\u91CF\u7684\u6E20\u9053\u8BF7\u586B0\u3002");
-      row.report_channels = clone(channels);
-      const pairs = plan.rows.filter((r) => r.report_row_id).map((r) => {
-        const matches2 = (next.pumps || []).filter((p2) => p2.report_row_id === r.report_row_id && p2.oil === r.oil);
-        if (matches2.length !== 1) throw Error("\u5173\u8054\u8D70\u5B57\u8BB0\u5F55\u5DF2\u53D8\u5316\uFF0C\u8BF7\u91CD\u65B0\u8BFB\u53D6\u3002");
-        return matches2[0];
-      });
-      const returns = plan.rows.map((r) => {
-        var _a;
-        return r.report_row_id ? pairs.find((p2) => p2.report_row_id === r.report_row_id).returned_liters : (_a = r.report_returned_liters) != null ? _a : "0";
-      });
-      const returned = sum(returns);
-      if (returned === null) throw Error("\u8BF7\u5148\u8865\u9F50\u6240\u9009\u884C\u7684\u56DE\u7F50\u5347\u6570\uFF0C\u65E0\u56DE\u7F50\u586B0\u3002");
-      if (next.return_oil_totals && plan.rows.some((r) => Number(r.report_returned_liters) > 0 && decimalDifference(r.unit_price, price) !== "0")) throw Error("\u542B\u5DF2\u786E\u8BA4\u56DE\u7F50\u7684\u4EF7\u6863\u987B\u4FDD\u7559\u5176\u539F\u5355\u4EF7\uFF1B\u8BF7\u4FEE\u6539\u5408\u5E76\u540E\u5355\u4EF7\uFF0C\u6216\u53D6\u6D88\u52FE\u9009\u8BE5\u884C\u3002");
-      if (pairs.length) {
-        const ids = new Set(pairs.map((p2) => p2.report_row_id));
-        next.pumps = (next.pumps || []).filter((p2) => !ids.has(p2.report_row_id));
-        row.report_row_id = row.report_tier_id;
-        next.pumps.push({ oil: row.oil, report_row_id: row.report_row_id, gross_liters: decimalSum([plan.net, returned]), returned_liters: returned });
-      }
-      if (plan.rows.some((r) => "report_returned_liters" in r)) row.report_returned_liters = returned;
-    } else if (previous == null ? void 0 : previous.length) {
-      row.report_previous_volume = sum(previous);
-    }
-    const selected = new Set(plan.indices);
-    next[plan.group] = mergeRows(document2, plan.group).flatMap((r, i) => i === plan.indices[0] ? [row] : selected.has(i) ? [] : [clone(r)]);
-    return next;
-  }
-  var mergeChannels, clone, valid, sum;
-  var init_report_row_merge = __esm({
-    "frontend/report-row-merge.js"() {
-      init_api();
-      init_report_number();
-      init_report_fact_scope();
-      mergeChannels = [["cash", "\u73B0\u91D1"], ["member", "IC\u5361"], ["bank", "\u94F6\u884C\u5361"], ["third_party", "\u7B2C\u4E09\u65B9"]];
-      clone = (value) => JSON.parse(JSON.stringify(value));
-      valid = (value) => /^\d+(?:\.\d{1,12})?$/.test(String(value != null ? value : "")) && String(value).split(".")[0].replace(/^0+/, "").length <= 13;
-      sum = (values) => values.every(valid) ? decimalSum(values) : null;
-    }
-  });
-
-  // frontend/report-order-merge.js
-  function attachOrderSources(document2, plan, evidence) {
-    var _a;
-    const all = mergeRows(document2, plan.group), claimed = new Set(all.flatMap((r) => (r.report_order_allocations || []).map((x) => x.id))), byId = new Map(evidence.rows.map((r) => [r.id, r]));
-    const entries = [], unavailable = [];
-    const inferred = all.map((row) => row.report_order_allocations ? [] : evidence.rows.filter((e) => e.oil === row.oil && (row.report_merge_sources || [row]).some((r) => equal(r.unit_price, e.unit_price))));
-    const owners = /* @__PURE__ */ new Map();
-    inferred.forEach((rows2, index) => rows2.forEach((e) => {
-      if (!owners.has(e.id)) owners.set(e.id, /* @__PURE__ */ new Set());
-      owners.get(e.id).add(index);
-    }));
-    for (let n = 0; n < plan.rows.length; n++) {
-      const row = plan.rows[n], index = plan.indices[n];
-      let allocations = row.report_order_allocations;
-      let reason = "";
-      if (row.report_row_id || positive(row.report_returned_liters)) reason = "\u5173\u8054\u6CF5\u7801\u6216\u542B\u56DE\u7F50\uFF0C\u8BF7\u4F7F\u7528\u6574\u884C\u5408\u5E76";
-      else if (allocations) {
-        if (row.report_order_binding !== evidence.binding || allocations.some((a) => !byId.has(a.id) || byId.get(a.id).oil !== row.oil) || !equal(sum2(allocations.map((a) => a.liters)), row.net_liters)) reason = "\u6765\u6E90\u5DF2\u53D8\u5316\u6216\u9500\u91CF\u5DF2\u4EBA\u5DE5\u4FEE\u6539\uFF0C\u65E0\u6CD5\u81EA\u52A8\u62C6\u5206";
-      } else {
-        const prices = (row.report_merge_sources || [row]).map((r) => r.unit_price);
-        const matches2 = inferred[index];
-        if (matches2.some((r) => claimed.has(r.id) || owners.get(r.id).size > 1) || !matches2.length || !equal(sum2(matches2.map((r) => r.liters)), row.net_liters) || all.some((r, i) => i !== index && r.oil === row.oil && prices.some((p2) => equal(p2, r.unit_price)))) reason = "\u65E0\u6CD5\u552F\u4E00\u5BF9\u5E94\u539F\u59CB\u8BA2\u5355\uFF0C\u8BF7\u4F7F\u7528\u6574\u884C\u5408\u5E76";
-        else allocations = matches2.map((r) => ({ id: r.id, liters: r.liters }));
-      }
-      if (!reason && plan.group === "price_tiers") {
-        for (const [channel] of mergeChannels) {
-          const expected = sum2(allocations.filter((a) => byId.get(a.id).channel === channel).map((a) => a.liters));
-          if (!equal(expected, (_a = row.report_channels) == null ? void 0 : _a[channel])) reason = "\u6E20\u9053\u5DF2\u4EBA\u5DE5\u5206\u914D\u6216\u672A\u786E\u8BA4\uFF0C\u8BF7\u4F7F\u7528\u6574\u884C\u5408\u5E76";
-        }
-      }
-      if (reason) {
-        unavailable.push({ index, price: row.unit_price, reason });
-        continue;
-      }
-      for (const allocation of allocations) entries.push(__spreadProps(__spreadValues({}, copy(byId.get(allocation.id))), { key: index + ":" + allocation.id, index, available: allocation.liters }));
-    }
-    return __spreadProps(__spreadValues({}, plan), { orderEvidence: copy(evidence), orderEntries: entries, orderUnavailable: unavailable });
-  }
-  function sourceSelection(plan, items) {
-    const known = new Map((plan.orderEntries || []).map((e) => [e.key, e]));
-    const seen2 = /* @__PURE__ */ new Set();
-    const selected = items.filter((i) => i.selected).map((i) => {
-      var _a;
-      const source = known.get(i.key);
-      if (!source || seen2.has(i.key)) throw Error("\u6765\u6E90\u9009\u62E9\u5DF2\u53D8\u5316\uFF0C\u8BF7\u91CD\u65B0\u6253\u5F00\u7A97\u53E3\u3002");
-      seen2.add(i.key);
-      if (!positive(i.take) || !valid2(i.adopted) || ((_a = minus(source.available, i.take)) == null ? void 0 : _a.startsWith("-"))) throw Error("\u79FB\u5165\u5347\u6570\u987B\u5927\u4E8E0\u4E14\u4E0D\u8D85\u8FC7\u53EF\u7528\u5347\u6570\uFF1B\u91C7\u7528\u5347\u6570\u987B\u4E3A\u975E\u8D1F\u6570\u5B57\u3002");
-      return __spreadProps(__spreadValues({}, source), { take: String(i.take), adopted: String(i.adopted) });
-    });
-    if (!selected.length) throw Error("\u8BF7\u81F3\u5C11\u52FE\u9009\u4E00\u7B14\u8BA2\u5355\u3002");
-    if (selected.length > 1e4) throw Error("\u4E00\u6B21\u6700\u591A\u91C7\u752810000\u6761\u6765\u6E90\uFF0C\u8BF7\u5206\u6279\u5904\u7406\u3002");
-    return { selected, taken: sum2(selected.map((x) => x.take)), net: sum2(selected.map((x) => x.adopted)), channels: Object.fromEntries(mergeChannels.map(([c]) => [c, sum2(selected.filter((x) => x.channel === c).map((x) => x.adopted))])) };
-  }
-  function applyDetailedMerge(document2, plan, price, channels, previous, details) {
-    var _a;
-    if (!details) return applyMerge(document2, plan, price, channels, previous);
-    if (details.kind === "rows") {
-      if (details.values.length !== plan.rows.length || details.values.some((x) => !valid2(x))) throw Error("\u6BCF\u884C\u91C7\u7528\u5347\u6570\u987B\u4E3A\u6709\u6548\u975E\u8D1F\u6570\u5B57\u3002");
-      const net = sum2(details.values), next2 = applyMerge(document2, __spreadProps(__spreadValues({}, plan), { net }), price, channels, previous), row = next2[plan.group][plan.indices[0]];
-      row.report_merge_adjustment = { taken: plan.net, adopted: net, note: String(details.note || "").slice(0, 500) };
-      if (details.values.every((v, i) => equal(v, plan.rows[i].net_liters)) && ((_a = plan.orderEntries) == null ? void 0 : _a.length) && !plan.orderUnavailable.length) {
-        row.report_order_allocations = collapse(plan.orderEntries.map((e) => ({ id: e.id, liters: e.available })));
-        row.report_order_binding = plan.orderEvidence.binding;
-      }
-      return next2;
-    }
-    if (details.kind !== "orders") throw Error("\u5408\u5E76\u65B9\u5F0F\u65E0\u6548\u3002");
-    if (JSON.stringify([mergeRows(document2, plan.group), plan.group === "price_tiers" ? document2.pumps : null]) !== plan.fingerprint) throw Error("\u8868\u683C\u5DF2\u53D8\u5316\uFF0C\u8BF7\u5173\u95ED\u7A97\u53E3\u5E76\u91CD\u65B0\u9009\u62E9\u3002");
-    const chosen = sourceSelection(plan, details.items), all = mergeRows(document2, plan.group);
-    if (!valid2(price)) throw Error("\u8BF7\u8F93\u5165\u6709\u6548\u7684\u5408\u5E76\u540E\u5355\u4EF7\u3002");
-    if (plan.group === "price_tiers" && (mergeChannels.some(([c]) => !valid2(channels[c])) || !equal(sum2(mergeChannels.map(([c]) => channels[c])), chosen.net))) throw Error("\u56DB\u4E2A\u6E20\u9053\u7684\u9500\u91CF\u5408\u8BA1\u5FC5\u987B\u7B49\u4E8E\u603B\u9500\u91CF\uFF1B\u6CA1\u6709\u9500\u91CF\u7684\u6E20\u9053\u8BF7\u586B0\u3002");
-    const next = copy(document2), selected = new Map(chosen.selected.map((e) => [e.key, e])), touched = new Set(chosen.selected.map((e) => e.index));
-    const merged = {
-      oil: plan.oil,
-      unit_price: String(price).trim(),
-      net_liters: chosen.net,
-      report_tier_id: "merge-" + PetrolStationAPI.newSaveRequestId(),
-      report_order_allocations: collapse(chosen.selected.map((e) => ({ id: e.id, liters: e.adopted }))),
-      report_order_binding: plan.orderEvidence.binding,
-      report_merge_adjustment: { taken: chosen.taken, adopted: chosen.net, note: String(details.note || "").slice(0, 500) }
-    };
-    if (plan.group === "price_tiers") merged.report_channels = copy(channels);
-    let before = [];
-    const consumed = [];
-    const rows2 = all.flatMap((r, index) => {
-      var _a2;
-      if (!touched.has(index)) return [copy(r)];
-      const entries = plan.orderEntries.filter((e) => e.index === index), rest = entries.map((e) => {
-        var _a3;
-        return __spreadProps(__spreadValues({}, e), { remaining: minus(e.available, ((_a3 = selected.get(e.key)) == null ? void 0 : _a3.take) || "0") });
-      }).filter((e) => positive(e.remaining));
-      if (!rest.length) {
-        before.push((_a2 = previous == null ? void 0 : previous[plan.indices.indexOf(index)]) != null ? _a2 : r.report_previous_volume);
-        consumed.push(...r.report_merge_sources || [{ id: r.report_tier_id || "", unit_price: r.unit_price, net_liters: r.net_liters }]);
-        return [];
-      }
-      return [__spreadValues(__spreadProps(__spreadValues({}, copy(r)), {
-        net_liters: sum2(rest.map((e) => e.remaining)),
-        report_order_allocations: collapse(rest.map((e) => ({ id: e.id, liters: e.remaining }))),
-        report_order_binding: plan.orderEvidence.binding
-      }), plan.group === "price_tiers" ? { report_channels: Object.fromEntries(mergeChannels.map(([c]) => [c, sum2(rest.filter((e) => e.channel === c).map((e) => e.remaining))])) } : {})];
-    });
-    if (rows2.some((r) => r.oil === plan.oil && equal(r.unit_price, price))) throw Error("\u8BE5\u76EE\u6807\u5355\u4EF7\u4ECD\u6709\u672A\u9009\u4E2D\u7684\u9500\u91CF\uFF0C\u8BF7\u9009\u62E9\u5176\u4ED6\u91C7\u7528\u5355\u4EF7\u6216\u4E00\u5E76\u79FB\u5165\u5269\u4F59\u8BA2\u5355\u3002");
-    if (plan.group === "sales_price_rows") merged.report_previous_volume = before.length ? before.every(valid2) ? sum2(before) : null : "0";
-    if (consumed.length > 1e3) throw Error("\u5408\u5E76\u4EF7\u6863\u6765\u6E90\u8D85\u8FC71000\u884C\uFF0C\u8BF7\u5206\u6279\u5904\u7406\u3002");
-    if (consumed.length) merged.report_merge_sources = consumed;
-    const first = Math.min(...touched), position = all.slice(0, first).filter((r) => rows2.some((x) => x.report_tier_id === r.report_tier_id)).length;
-    rows2.splice(position, 0, merged);
-    next[plan.group] = rows2;
-    return next;
-  }
-  function collapse(entries) {
-    const groups = /* @__PURE__ */ new Map();
-    for (const e of entries) groups.set(e.id, decimalSum([groups.get(e.id) || "0", e.liters]));
-    return [...groups].map(([id, liters]) => ({ id, liters }));
-  }
-  var copy, valid2, equal, minus, sum2, positive;
-  var init_report_order_merge = __esm({
-    "frontend/report-order-merge.js"() {
-      init_api();
-      init_report_number();
-      init_report_row_merge();
-      copy = (x) => JSON.parse(JSON.stringify(x));
-      valid2 = (x) => /^\d+(?:\.\d{1,12})?$/.test(String(x != null ? x : "")) && String(x).split(".")[0].replace(/^0+/, "").length <= 13;
-      equal = (a, b) => decimalDifference(a, b) === "0";
-      minus = (a, b) => {
-        var _a;
-        return (_a = decimalDifference(a, b)) == null ? void 0 : _a.replace(/^\+/, "");
-      };
-      sum2 = (xs) => xs.length ? decimalSum(xs) : "0";
-      positive = (x) => valid2(x) && !equal(x, "0");
-    }
-  });
-
-  // frontend/report-net-alignment.js
-  function planNetAlignment(document2, action) {
-    var _a;
-    const tiers = (document2 == null ? void 0 : document2.price_tiers) || [];
-    const index = action.report_row_id ? tiers.findIndex((row) => row.report_row_id === action.report_row_id) : action.report_tier_id ? tiers.findIndex((row) => row.report_tier_id === action.report_tier_id) : action.index;
-    const tier = tiers[index];
-    if (!tier) return { error: "\u4EF7\u6863\u884C\u5DF2\u53D8\u5316\uFF0C\u8BF7\u91CD\u65B0\u8BFB\u53D6\u540E\u518D\u5BF9\u9F50\u3002" };
-    const values = ["cash", "member", "bank", "third_party"].map((key) => {
-      var _a2;
-      return (_a2 = tier.report_channels) == null ? void 0 : _a2[key];
-    }).filter((value) => value != null && String(value).trim() !== "");
-    if (!values.length) return { error: "\u8BF7\u5148\u586B\u5199\u81F3\u5C11\u4E00\u9879\u6E20\u9053\u5347\u6570\u3002" };
-    if (values.some((value) => !valid3(value))) return { changed: true, error: "\u6E20\u9053\u5347\u6570\u683C\u5F0F\u4E0D\u6B63\u786E\uFF0C\u8BF7\u5148\u4FEE\u6B63\u3002" };
-    const net = decimalSum(values);
-    if (!valid3(net)) return { net, changed: true, error: "\u6E20\u9053\u5408\u8BA1\u8D85\u51FA\u5141\u8BB8\u7684\u6570\u503C\u8303\u56F4\u3002" };
-    let pumpIndex = -1, gross = null, current = tier.net_liters;
-    if (tier.report_row_id) {
-      const matches2 = (document2.pumps || []).map((row, index2) => ({ row, index: index2 })).filter((item) => item.row.report_row_id === tier.report_row_id);
-      if (matches2.length !== 1 || matches2[0].row.oil !== tier.oil) return { net, changed: true, error: "\u5BF9\u5E94\u7684\u4EF7\u6863\u8D70\u5B57\u8BB0\u5F55\u5DF2\u53D8\u5316\uFF0C\u8BF7\u91CD\u65B0\u8BFB\u53D6\u3002" };
-      const pump = matches2[0].row;
-      pumpIndex = matches2[0].index;
-      if (!valid3(pump.returned_liters)) return { net, changed: true, error: "\u8BF7\u5148\u786E\u8BA4\u672C\u4EF7\u6863\u56DE\u7F50\u5347\u6570\uFF08\u65E0\u56DE\u7F50\u586B0\uFF09\uFF0C\u518D\u5BF9\u9F50\u3002" };
-      gross = decimalSum([net, pump.returned_liters]);
-      if (!valid3(gross)) return { net, changed: true, error: "\u5BF9\u9F50\u540E\u7684\u8D70\u5B57\u6570\u8D85\u51FA\u5141\u8BB8\u8303\u56F4\u3002" };
-      current = (_a = decimalDifference(pump.gross_liters, pump.returned_liters)) == null ? void 0 : _a.replace(/^\+/, "");
-    }
-    return { index, net, pumpIndex, gross, changed: decimalDifference(net, current) !== "0" };
-  }
-  var valid3;
-  var init_report_net_alignment = __esm({
-    "frontend/report-net-alignment.js"() {
-      init_report_number();
-      valid3 = (value) => {
-        const match = String(value != null ? value : "").match(/^(\d+)(?:\.(\d{1,12}))?$/);
-        return Boolean(match && match[1].replace(/^0+/, "").length <= 13);
-      };
-    }
-  });
-
-  // frontend/report-fact-entry.js
-  var reportFactMethods, reportEntryFields, reportFactTemplate;
-  var init_report_fact_entry = __esm({
-    "frontend/report-fact-entry.js"() {
-      init_api();
-      init_report_order_merge();
-      init_report_net_alignment();
-      init_report_fact_scope();
-      init_report_number();
-      reportFactMethods = {
-        mergeReportRows(plan, price, channels, previous, details) {
-          if (this.actionBusy || this.externalBusy || this.readOnly || !this.baseline) return false;
-          try {
-            this.document = applyDetailedMerge(this.document, plan, price, channels, previous, details);
-            this.error = "";
-            return true;
-          } catch (error) {
-            this.error = error.message;
-            return false;
-          }
-        },
-        adoptSalesReference() {
-          if (this.actionBusy || this.externalBusy || this.readOnly || !this.baseline) return false;
-          const old = salesReferenceRows(this.document), rows2 = salesReferenceRows({ price_tiers: this.document.price_tiers });
-          for (const row of rows2) {
-            const prior = old.find((r) => r.report_tier_id === row.report_tier_id && r.oil === row.oil && decimalDifference(r.unit_price, row.unit_price) === "0");
-            if (prior && "report_previous_volume" in prior) row.report_previous_volume = prior.report_previous_volume;
-          }
-          const details = rows2.filter((row) => !old.some((r) => r.report_tier_id === row.report_tier_id && r.oil === row.oil && decimalDifference(r.unit_price, row.unit_price) === "0" && decimalDifference(r.net_liters, row.net_liters) === "0"));
-          const total = (items) => decimalSum(items.map((r) => r.net_liters).filter((v) => v != null && String(v).trim() !== ""));
-          const description = `\u5C06\u7528\u5F53\u524D\u4EA4\u63A5\u73ED\u4EF7\u6863\u66F4\u65B0\u672C\u8868\u53C2\u8003\uFF0C\u4EA4\u63A5\u73ED\u8868\u4E0D\u53D8\u3002
-\u884C\u6570\uFF1A${old.length} \u2192 ${rows2.length}\uFF1B\u9500\u91CF\u5408\u8BA1\uFF1A${total(old)} \u2192 ${total(rows2)} \u5347\u3002
-` + details.slice(0, 6).map((r) => {
-            var _a, _b;
-            return `${r.oil} \xB7 ${(_a = r.unit_price) != null ? _a : "\u672A\u586B"} \u5143/\u5347 \xB7 ${(_b = r.net_liters) != null ? _b : "\u672A\u586B"} \u5347`;
-          }).join("\n") + "\n\u66FF\u6362\u672C\u8868\u660E\u7EC6\u8349\u7A3F\u540E\u53EF\u64A4\u9500\uFF1B\u6838\u5BF9\u540E\u9700\u4FDD\u5B58\u3002\u662F\u5426\u7EE7\u7EED\uFF1F";
-          if (!window.confirm(description)) return false;
-          const next = __spreadProps(__spreadValues({}, JSON.parse(JSON.stringify(this.document))), { sales_price_rows: JSON.parse(JSON.stringify(rows2)) });
-          delete next.sales_reference;
-          this.document = next;
-          this.error = "";
-          return true;
-        },
-        historicalOilOptions(row) {
-          return [...new Set(["92#", "95#", "0#", row.oil].filter(Boolean))];
-        },
-        netAlignment(action) {
-          return planNetAlignment(this.document, action);
-        },
-        alignNet(action) {
-          if (this.actionBusy || this.externalBusy || this.readOnly || !this.baseline) return false;
-          const plan = planNetAlignment(this.document, action);
-          if (plan.error) {
-            this.error = plan.error;
-            return false;
-          }
-          if (!plan.changed) return false;
-          const next = JSON.parse(JSON.stringify(this.document));
-          next.price_tiers[plan.index].net_liters = plan.net;
-          next.price_tiers[plan.index].report_aligned_net_liters = plan.net;
-          if (plan.pumpIndex >= 0) {
-            next.pumps[plan.pumpIndex].gross_liters = plan.gross;
-            next.pumps[plan.pumpIndex].report_aligned_gross_liters = plan.gross;
-          }
-          this.document = next;
-          this.error = "";
-          return true;
-        },
-        commitHistoricalPump(target, event) {
-          var _a, _b, _c, _d, _e, _f;
-          const input2 = event.target;
-          const previous = String((_c = (_b = (_a = this.document.pumps) == null ? void 0 : _a[target.index]) == null ? void 0 : _b[target.field]) != null ? _c : "");
-          if (input2.value === previous) return;
-          if (!this.applyCell(target, input2.value)) input2.value = previous;
-          else input2.value = String((_f = (_e = (_d = this.document.pumps) == null ? void 0 : _d[target.index]) == null ? void 0 : _e[target.field]) != null ? _f : "");
-        },
-        applyCell(target, value) {
-          var _a, _b, _c, _d;
-          if (this.actionBusy || this.externalBusy || this.readOnly || !this.baseline) return false;
-          const { group, field } = target;
-          const raw = String(value != null ? value : "").trim();
-          const numeric = group === "_refunds" ? field === "amount" : !["oil", "source", "evidence_key", "group_key", "scope", "kind", "discount_source", "payment_note", "payment_fuel_note", "payment_recharge_note", "payment_non_oil_note"].includes(field);
-          if (numeric && raw && (!/^\d+(\.\d{1,12})?$/.test(raw) || raw.split(".")[0].replace(/^0+/, "").length > 13)) {
-            this.error = "\u8BF7\u8F93\u5165\u975E\u8D1F\u6570\u5B57\uFF0C\u6700\u591A12\u4F4D\u5C0F\u6570\uFF1B\u5DEE\u989D\u4E0D\u80FD\u586B\u5199\u4E3A\u4F18\u60E0\u3002";
-            return false;
-          }
-          const existingRows = group === "sales_price_rows" ? salesReferenceRows(this.document) : this.document[group] || [];
-          const existing = ["discount", "report"].includes(group) ? this.document : existingRows[(_a = target.index) != null ? _a : existingRows.findIndex((row) => target.channel_id ? row.channel_id === target.channel_id : row.oil === target.oil)];
-          const previous = field.startsWith("report_channels.") ? (_b = existing == null ? void 0 : existing.report_channels) == null ? void 0 : _b[field.split(".")[1]] : existing == null ? void 0 : existing[field];
-          if (existing && String(previous != null ? previous : "") === raw) {
-            this.error = "";
-            return true;
-          }
-          if (field === "oil" && !["92#", "95#", "0#"].includes(raw)) {
-            this.error = "\u8BF7\u4ECE\u6CB9\u54C1\u9009\u9879\u4E2D\u9009\u62E992#\u300195#\u62160#\uFF1B\u672A\u4FEE\u6539\u62A5\u8868\u3002";
-            return false;
-          }
-          const next = JSON.parse(JSON.stringify(this.document));
-          if (group === "sales_price_rows") next.sales_price_rows = JSON.parse(JSON.stringify(salesReferenceRows(next)));
-          if (["discount", "report"].includes(group)) next[field] = raw;
-          else {
-            next[group] || (next[group] = []);
-            let index = (_c = target.index) != null ? _c : next[group].findIndex((row) => target.channel_id ? row.channel_id === target.channel_id : row.oil === target.oil);
-            if (index < 0 || !next[group][index]) {
-              if (group === "settlements") {
-                index = next[group].length;
-                next[group].push({ channel_id: target.channel_id, fuel_sales: "", non_oil_sales: "", recharge_principal: "", recharge_bonus: "" });
-              } else {
-                this.error = "\u8BF7\u5148\u4F7F\u7528\u884C\u65C1\u7684\uFF0B\u65B0\u589E\u8BE5\u884C\u3002";
-                return false;
-              }
-            }
-            if (field.startsWith("report_channels.")) {
-              (_d = next[group][index]).report_channels || (_d.report_channels = {});
-              next[group][index].report_channels[field.split(".")[1]] = raw;
-            } else next[group][index][field] = raw;
-            const id = next[group][index].report_row_id;
-            if (id && group !== "sales_price_rows" && field === "oil") for (const key of ["pumps", "price_tiers"]) {
-              const pair = next[key].find((row) => row.report_row_id === id);
-              if (pair) pair.oil = raw;
-            }
-          }
-          this.document = next;
-          this.error = "";
-          return true;
-        },
-        changeReportRow(action, remove2 = false) {
-          var _a, _b, _c, _d, _e;
-          if (this.actionBusy || this.externalBusy || this.readOnly || !this.baseline) return;
-          const next = JSON.parse(JSON.stringify(this.document));
-          const group = action.group;
-          let added = null;
-          if (group === "sales_price_rows") next.sales_price_rows = JSON.parse(JSON.stringify(salesReferenceRows(next)));
-          next[group] || (next[group] = []);
-          if (remove2) {
-            const row = next[group][action.index];
-            if (!row) return;
-            if (group === "_refunds" && row.event_key) {
-              this.error = "\u5DF2\u4FDD\u5B58\u9000\u6B3E\u8BF7\u4FEE\u8BA2\u539F\u8BB0\u5F55\uFF0C\u4E0D\u80FD\u76F4\u63A5\u5220\u9664\u8D44\u91D1\u6D41\u6C34\u3002";
-              return;
-            }
-            if (row.report_row_id && ["pumps", "price_tiers"].includes(group)) for (const key of ["pumps", "price_tiers"]) next[key] = next[key].filter((item) => item.report_row_id !== row.report_row_id);
-            else next[group].splice(action.index, 1);
-          } else if (group === "sales_price_rows") {
-            const id = "sales-" + PetrolStationAPI.newSaveRequestId();
-            const oil = ((_a = next[group][action.index]) == null ? void 0 : _a.oil) || "92#";
-            next[group].splice(((_b = action.index) != null ? _b : next[group].length - 1) + 1, 0, { oil, report_tier_id: id, unit_price: "", net_liters: "" });
-            added = { group, report_row_id: id };
-          } else if (group === "price_tiers") {
-            const id = "row-" + PetrolStationAPI.newSaveRequestId();
-            added = { group, report_row_id: id };
-            const oil = ((_c = next.price_tiers[action.index]) == null ? void 0 : _c.oil) || "92#";
-            if (action.quantityOnly) {
-              next.price_tiers.splice(((_d = action.index) != null ? _d : next.price_tiers.length - 1) + 1, 0, { oil, report_tier_id: id, unit_price: "", net_liters: "" });
-            } else {
-              next.pumps.push({ oil, report_row_id: id, gross_liters: "", returned_liters: "" });
-              next.price_tiers.splice(((_e = action.index) != null ? _e : next.price_tiers.length - 1) + 1, 0, { oil, report_row_id: id, unit_price: "", net_liters: "" });
-            }
-          } else if (group === "_refunds") {
-            const id = "refund-" + PetrolStationAPI.newSaveRequestId();
-            added = { group, report_row_id: id, field: "amount" };
-            next[group].push({ report_row_id: id, event_key: "", revision: 0, original_order_no: "", refunded_at: "", channel_id: "", amount: "", source: "", source_event_id: "", manually_confirmed: false });
-          } else if (group === "discount_evidence") next[group].push({ source: "", evidence_key: "", group_key: "", scope: "detail", kind: "", amount: "" });
-          else if (group === "pumps") next[group].push({ oil: "92#", gross_liters: "", returned_liters: "" });
-          this.document = next;
-          return added;
-        },
-        editFact(target) {
-          var _a;
-          if (this.actionBusy || this.externalBusy || this.readOnly || !this.baseline) return;
-          const group = target.group;
-          const rows2 = group === "discount" ? [this.document] : this.document[group];
-          let index = (_a = target.index) != null ? _a : rows2.findIndex((row) => target.oil ? row.oil === target.oil : target.channel_id ? row.channel_id === target.channel_id : false);
-          const defaults = group === "pumps" ? { oil: target.oil || "92#", gross_liters: "", returned_liters: "" } : group === "price_tiers" ? { oil: "92#", unit_price: "", net_liters: "" } : group === "settlements" ? { channel_id: target.channel_id || "", fuel_sales: "", non_oil_sales: "", recharge_principal: "", recharge_bonus: "" } : { discount_amount: this.document.discount_amount, discount_source: this.document.discount_source };
-          this.entry = { group, index, value: JSON.parse(JSON.stringify(index >= 0 ? group === "discount" ? defaults : rows2[index] : defaults)) };
-          this.$nextTick(() => {
-            var _a2, _b;
-            return (_b = this.$el.querySelector(`[data-entry-field="${target.field || ((_a2 = this.entryFields[0]) == null ? void 0 : _a2.key)}"]`)) == null ? void 0 : _b.focus();
-          });
-        },
-        applyEntry() {
-          var _a;
-          if (!this.entry || this.actionBusy || this.externalBusy || this.readOnly) return;
-          const { group, index, value } = this.entry;
-          const fields2 = this.entryFields;
-          for (const field of fields2) {
-            const raw = String((_a = value[field.key]) != null ? _a : "").trim();
-            if (field.numeric && raw && (!/^\d+(\.\d{1,12})?$/.test(raw) || raw.split(".")[0].replace(/^0+/, "").length > 13)) {
-              this.error = `${field.label}\u8BF7\u8F93\u5165\u975E\u8D1F\u6570\u5B57\uFF08\u6700\u591A12\u4F4D\u5C0F\u6570\uFF09\uFF1B\u672A\u4FEE\u6539\u62A5\u8868\u3002`;
-              return;
-            }
-            value[field.key] = raw;
-          }
-          const next = JSON.parse(JSON.stringify(this.document));
-          if (group === "discount") Object.assign(next, value);
-          else if (index >= 0) next[group][index] = value;
-          else next[group].push(value);
-          this.document = next;
-          this.entry = null;
-          this.error = "";
-          this.$emit("entry-applied", group);
-        },
-        removeEntry() {
-          if (!this.entry || this.entry.index < 0 || this.readOnly || this.externalBusy) return;
-          const next = JSON.parse(JSON.stringify(this.document));
-          next[this.entry.group].splice(this.entry.index, 1);
-          this.document = next;
-          this.entry = null;
-        }
-      };
-      reportEntryFields = {
-        pumps: [{ key: "oil", label: "\u6CB9\u54C1" }, { key: "gross_liters", label: "\u6CF5\u7801\u6BDB\u8D70\u5B57/L", numeric: true }, { key: "returned_liters", label: "\u786E\u8BA4\u56DE\u7F50/L", numeric: true }],
-        price_tiers: [{ key: "oil", label: "\u6CB9\u54C1" }, { key: "unit_price", label: "\u6302\u724C\u4EF7/\u5143\u6BCF\u5347", numeric: true }, { key: "net_liters", label: "\u8BE5\u6863\u51C0\u91CF/L", numeric: true }],
-        settlements: [{ key: "channel_id", label: "\u6536\u6B3E\u6E20\u9053" }, ...[["fuel_sales", "\u6CB9\u54C1\u7ED3\u7B97"], ["non_oil_sales", "\u975E\u6CB9\u54C1\u7ED3\u7B97"], ["recharge_principal", "\u5145\u503C\u672C\u91D1"], ["recharge_bonus", "\u5145\u503C\u8D60\u91D1"]].map(([key, label]) => ({ key, label: label + "/\u5143", numeric: true }))],
-        discount: [{ key: "discount_amount", label: "\u660E\u786E\u4F18\u60E0\u91D1\u989D/\u5143", numeric: true }, { key: "discount_source", label: "\u4F18\u60E0\u6765\u6E90" }]
-      };
-      reportFactTemplate = `<section v-if="reportInline" class="report-fact-entry" aria-label="\u8868\u5185\u8865\u5F55\u4E0E\u786E\u8BA4">
-  <p class="preview-cell-legend">\u9EC4\u8272\u683C\u70B9\u51FB\u4FEE\u8BA2\uFF1B\u6CB9\u54C1\u5E94\u6536\u3001\u5408\u8BA1\u3001\u5DEE\u989D\u7531\u7CFB\u7EDF\u8BA1\u7B97\uFF1B\u5145\u503C\u5E94\u6536\u53EF\u4FEE\u8BA2\uFF0C\u975E\u6CB9\u54C1\u5E94\u6536\u6309\u6536\u6B3E\u5206\u9879\u81EA\u52A8\u6C47\u603B\u3002\u7A7A\u767D\u4FDD\u7559\u672A\u586B\u72B6\u6001\uFF0C0\u8868\u793A\u5B9E\u9645\u4E3A\u96F6\uFF1B\u53C2\u8003\u8D44\u6599\u987B\u4EBA\u5DE5\u6838\u5BF9\u3002\u64A4\u9500\u4E0E\u6062\u590D\u4FDD\u7559\u672C\u6B21\u6253\u5F00\u671F\u95F4\u7684\u64CD\u4F5C\uFF1B\u64A4\u9500\u5DF2\u4FDD\u5B58\u5185\u5BB9\u540E\u9700\u518D\u6B21\u4FDD\u5B58\u3002</p>
-  <p v-if="error" role="alert">{{ error }}</p><p v-if="notice" role="status">{{ notice }}</p>
-  <details v-if="activeReport==='handover' && showPumpHistory && unlinkedPumps.length" class="legacy-pump-review">
-    <summary>\u72EC\u7ACB\uFF0F\u5386\u53F2\u6CF5\u7801\u8BB0\u5F55\uFF08{{ unlinkedPumps.length }} \u6761\uFF09</summary>
-    <p>\u7528\u9014\u6309\u5F53\u524D\u4EF7\u6863\u5173\u8054\u533A\u5206\uFF1A\u5386\u53F2\u53C2\u8003\u4E0D\u8BA1\u9500\u91CF\uFF0C\u72EC\u7ACB\u6CF5\u7801\u7EE7\u7EED\u8BA1\u5165\u3002\u539F\u8BB0\u5F55\u4FDD\u7559\u3002</p>
-    <div class="legacy-pump-review-scroll"><table><thead><tr><th>\u7528\u9014</th><th>\u6CB9\u54C1</th><th>\u539F\u8D70\u5B57/L</th><th>\u539F\u56DE\u7F50/L</th></tr></thead><tbody>
-      <tr v-for="item in unlinkedPumps" :key="item.index"><td>{{item.referenceOnly?'\u5386\u53F2\u53C2\u8003\xB7\u4E0D\u8BA1\u9500\u91CF':'\u72EC\u7ACB\u6CF5\u7801\xB7\u8BA1\u5165\u9500\u91CF'}}</td><td><select :value="item.row.oil" :data-pump-index="item.index" data-pump-field="oil" :aria-label="'\u7B2C'+(item.index+1)+'\u6761\u5386\u53F2\u6CB9\u54C1'" :disabled="actionBusy || externalBusy || readOnly || !baseline" @change="commitHistoricalPump({group:'pumps',index:item.index,field:'oil'},$event)"><option v-for="oil in historicalOilOptions(item.row)" :key="oil" :value="oil">{{oil}}</option></select></td><td><input :value="item.row.gross_liters" inputmode="decimal" :data-pump-index="item.index" data-pump-field="gross_liters" :aria-label="item.row.oil+'\u5386\u53F2\u8D70\u5B57'" :disabled="actionBusy || externalBusy || readOnly || !baseline" @change="commitHistoricalPump({group:'pumps',index:item.index,field:'gross_liters'},$event)" /></td><td><span v-if="document.return_oil_totals">{{ item.row.returned_liters || '\u2014' }}</span><input v-else :value="item.row.returned_liters" inputmode="decimal" :data-pump-index="item.index" data-pump-field="returned_liters" :aria-label="item.row.oil+'\u5386\u53F2\u56DE\u7F50'" :disabled="actionBusy || externalBusy || readOnly || !baseline" @change="commitHistoricalPump({group:'pumps',index:item.index,field:'returned_liters'},$event)" /></td></tr>
-    </tbody></table></div>
-  </details>
-</section>`;
-    }
-  });
-
-  // frontend/financial-maintenance.js
-  var channelDraft, refundDraft, FinancialMaintenance;
-  var init_financial_maintenance = __esm({
-    "frontend/financial-maintenance.js"() {
-      init_history_protection();
-      init_api();
-      init_app_context();
-      channelDraft = () => ({ label: "", kind: "receipt", active: true, display_order: 0, keywords: "" });
-      refundDraft = () => ({ business_date: "", refunded_at: "", amount: "", channel_id: "", source_event_id: "", manually_confirmed: false, existing_event_key: "" });
-      FinancialMaintenance = {
-        props: ["stationName", "businessDate", "managed", "externalBusy"],
-        emits: ["saved"],
-        data: () => ({
-          epoch: 0,
-          busy: false,
-          loaded: false,
-          error: "",
-          notice: "",
-          channels: [],
-          evidence: [],
-          events: [],
-          channelId: "",
-          channel: channelDraft(),
-          channelBaseline: "",
-          channelBaselineId: "",
-          channelRevision: 0,
-          channelReason: "",
-          evidenceKey: "",
-          evidenceRevision: 0,
-          refund: refundDraft(),
-          refundBaseline: "",
-          refundReason: ""
-        }),
-        computed: {
-          dirty() {
-            return this.channelDirty || this.refundDirty;
-          },
-          channelDirty() {
-            return Boolean(this.channelBaseline && (JSON.stringify(this.channel) !== this.channelBaseline || this.channelId !== this.channelBaselineId || this.channelReason));
-          },
-          refundDirty() {
-            return Boolean(this.refundBaseline && (JSON.stringify(this.refund) !== this.refundBaseline || this.refundReason));
-          },
-          refundReadOnly() {
-            return dateReadOnly({ business_date: this.refund.business_date, can_modify: true });
-          },
-          selectedEvidence() {
-            return this.evidence.find((row) => row.evidence_key === this.evidenceKey);
-          },
-          receiptChannels() {
-            return this.channels.filter((row) => row.kind === "receipt");
-          }
-        },
-        watch: { stationName() {
-          this.reset();
-        }, businessDate() {
-          this.reset();
-        } },
-        mounted() {
-          var _a, _b;
-          if (!this.managed) this.unregister = (_b = (_a = PetrolAppBridge).registerDraftGuard) == null ? void 0 : _b.call(_a, () => this.guard(), {
-            owner: `financial-maintenance-${this.$.uid}`,
-            scope: "global",
-            isActive: () => {
-              var _a2, _b2, _c;
-              return Boolean(((_b2 = (_a2 = this.$el) == null ? void 0 : _a2.closest(".view-panel")) == null ? void 0 : _b2.classList.contains("active")) && !((_c = this.$el) == null ? void 0 : _c.closest("[hidden]")));
-            }
-          });
-          window.addEventListener("beforeunload", this.beforeUnload);
-        },
-        beforeUnmount() {
-          var _a;
-          this.epoch++;
-          (_a = this.unregister) == null ? void 0 : _a.call(this);
-          window.removeEventListener("beforeunload", this.beforeUnload);
-        },
-        methods: {
-          beforeUnload(event) {
-            if (this.busy || this.channelDirty || this.refundDirty) {
-              event.preventDefault();
-              event.returnValue = "";
-            }
-          },
-          reset() {
-            this.epoch++;
-            this.busy = false;
-            this.loaded = false;
-            this.error = "";
-            this.notice = "";
-            this.channels = [];
-            this.evidence = [];
-            this.events = [];
-            this.channelBaseline = "";
-            this.refundBaseline = "";
-            this.channelReason = "";
-            this.refundReason = "";
-            this.evidenceKey = "";
-          },
-          async run(operation) {
-            if (this.busy || !this.stationName) return false;
-            const epoch = this.epoch;
-            this.busy = true;
-            this.error = "";
-            this.notice = "";
-            try {
-              const response = await operation();
-              return epoch === this.epoch ? response : false;
-            } catch (error) {
-              if (epoch === this.epoch) this.error = error.message;
-              return false;
-            } finally {
-              if (epoch === this.epoch) this.busy = false;
-            }
-          },
-          async load() {
-            if (this.channelDirty || this.refundDirty) {
-              this.error = "\u8BF7\u5148\u4FDD\u5B58\u6216\u64A4\u9500\u7EF4\u62A4\u8349\u7A3F\uFF0C\u518D\u5237\u65B0\u8D44\u6599\u3002";
-              return;
-            }
-            const response = await this.run(() => Promise.all([
-              PetrolStationAPI.request("/api/settlement-channels", { stationName: this.stationName }),
-              PetrolStationAPI.request("/api/refund-evidence", { stationName: this.stationName })
-            ]));
-            if (response) {
-              this.channels = response[0].channels;
-              this.evidence = response[1].items;
-              this.loaded = true;
-            }
-          },
-          toggle(event) {
-            if (event.target.open && !this.loaded) this.load();
-          },
-          selectChannel(row) {
-            if (this.channelDirty) {
-              this.error = "\u8BF7\u5148\u4FDD\u5B58\u6216\u64A4\u9500\u6E20\u9053\u8349\u7A3F\u3002";
-              return;
-            }
-            this.channelId = (row == null ? void 0 : row.channel_id) || "";
-            this.channelRevision = (row == null ? void 0 : row.revision) || 0;
-            this.channel = __spreadProps(__spreadValues(__spreadValues({}, channelDraft()), row || {}), { keywords: ((row == null ? void 0 : row.keywords) || []).join("\n") });
-            this.channelBaseline = JSON.stringify(this.channel);
-            this.channelBaselineId = this.channelId;
-            this.channelReason = "";
-          },
-          async saveChannel(options = {}) {
-            if (!this.channelReason.trim()) {
-              this.error = "\u8BF7\u586B\u5199\u672C\u6B21\u6E20\u9053\u4FEE\u8BA2\u539F\u56E0\u3002";
-              return false;
-            }
-            const response = await this.run(() => PetrolStationAPI.request(`/api/settlement-channels/${encodeURIComponent(this.channelId)}`, {
-              method: "PUT",
-              stationName: this.stationName,
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify({
-                data: __spreadProps(__spreadValues({}, this.channel), {
-                  display_order: Number(this.channel.display_order),
-                  keywords: this.channel.keywords.split("\n").map((value) => value.trim()).filter(Boolean)
-                }),
-                expected_revision: this.channelRevision,
-                reason: this.channelReason
-              })
-            }));
-            if (response) {
-              this.channels = response.channels;
-              this.channelBaseline = "";
-              this.channelReason = "";
-              this.selectChannel(this.channels.find((row) => row.channel_id === this.channelId));
-              this.notice = "\u6E20\u9053\u914D\u7F6E\u5DF2\u4FDD\u5B58\uFF0C\u5386\u53F2\u4EA4\u6613\u4FDD\u7559\u539F\u6E20\u9053\u7F16\u53F7\u3002";
-              if (options.notify !== false) this.$emit("saved");
-              return true;
-            }
-            return false;
-          },
-          selectEvidence(row) {
-            if (this.refundDirty) {
-              this.error = "\u8BF7\u5148\u4FDD\u5B58\u6216\u64A4\u9500\u9000\u6B3E\u6838\u5BF9\u8349\u7A3F\u3002";
-              return;
-            }
-            this.evidenceKey = row.evidence_key;
-            this.evidenceRevision = row.revision;
-            this.refund = __spreadProps(__spreadValues({}, refundDraft()), { business_date: this.businessDate });
-            this.refundBaseline = JSON.stringify(this.refund);
-            this.refundReason = "";
-            this.events = [];
-          },
-          async loadEvents() {
-            if (!this.refund.business_date) return;
-            const response = await this.run(() => PetrolStationAPI.request(
-              `/api/business-days/${encodeURIComponent(this.refund.business_date)}/financial-facts`,
-              { stationName: this.stationName }
-            ));
-            if (response) this.events = response.refunds.filter((row) => row.status === "confirmed");
-          },
-          async saveRefund(options = {}) {
-            if (this.refundReadOnly) {
-              this.error = "\u8BE5\u9000\u6B3E\u4E1A\u52A1\u65E5\u53EA\u8BFB\uFF0C\u65E0\u6CD5\u4FDD\u5B58\u3002";
-              return false;
-            }
-            if (!this.refundReason.trim()) {
-              this.error = "\u8BF7\u586B\u5199\u9000\u6B3E\u6838\u5BF9\u539F\u56E0\u3002";
-              return false;
-            }
-            if (!this.refund.existing_event_key && !this.refund.source_event_id.trim() && !this.refund.manually_confirmed) {
-              this.error = "\u7F3A\u53EF\u9760\u6D41\u6C34\u53F7\u65F6\uFF0C\u987B\u4EBA\u5DE5\u6838\u5BF9\u4E3A\u4E00\u4E2A\u72EC\u7ACB\u9000\u6B3E\u4E8B\u4EF6\uFF1B\u4E5F\u53EF\u5173\u8054\u5DF2\u6709\u9000\u6B3E\u3002";
-              return false;
-            }
-            const response = await this.run(() => {
-              var _a;
-              return PetrolStationAPI.request(`/api/refund-evidence/${encodeURIComponent(this.evidenceKey)}`, {
-                method: "PUT",
-                stationName: this.stationName,
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify({
-                  data: __spreadProps(__spreadValues({}, this.refund), { existing_event_revision: (_a = this.events.find((row) => row.event_key === this.refund.existing_event_key)) == null ? void 0 : _a.revision }),
-                  expected_revision: this.evidenceRevision,
-                  reason: this.refundReason
-                })
-              });
-            });
-            if (response) {
-              this.evidence = this.evidence.filter((row) => row.evidence_key !== this.evidenceKey);
-              this.evidenceKey = "";
-              this.refundBaseline = "";
-              this.refundReason = "";
-              this.notice = "\u9000\u6B3E\u6765\u6E90\u5DF2\u6838\u5BF9\uFF0C\u539F\u6D88\u8D39\u4E8B\u5B9E\u4FDD\u6301\u72EC\u7ACB\u3002";
-              if (options.notify !== false) this.$emit("saved");
-              return true;
-            }
-            return false;
-          },
-          discard() {
-            if (this.busy) return;
-            if (this.channelBaseline) {
-              this.channel = JSON.parse(this.channelBaseline);
-              this.channelId = this.channelBaselineId;
-            }
-            if (this.refundBaseline) this.refund = JSON.parse(this.refundBaseline);
-            this.channelReason = "";
-            this.refundReason = "";
-          },
-          async save(options = {}) {
-            var _a, _b;
-            if (this.busy) return false;
-            const epoch = this.epoch;
-            if (this.channelDirty && !this.channelReason.trim()) {
-              this.error = "\u8BF7\u586B\u5199\u672C\u6B21\u6E20\u9053\u4FEE\u8BA2\u539F\u56E0\u3002";
-              return false;
-            }
-            if (this.refundDirty && (this.refundReadOnly || !this.refundReason.trim())) {
-              this.error = "\u8BF7\u68C0\u67E5\u9000\u6B3E\u4E1A\u52A1\u65E5\u4FEE\u6539\u6743\u9650\u5E76\u586B\u5199\u9000\u6B3E\u6838\u5BF9\u539F\u56E0\u3002";
-              return false;
-            }
-            if (this.refundDirty && !this.refund.existing_event_key && !this.refund.source_event_id.trim() && !this.refund.manually_confirmed) {
-              this.error = "\u7F3A\u53EF\u9760\u6D41\u6C34\u53F7\u65F6\uFF0C\u987B\u4EBA\u5DE5\u6838\u5BF9\u4E3A\u4E00\u4E2A\u72EC\u7ACB\u9000\u6B3E\u4E8B\u4EF6\uFF1B\u4E5F\u53EF\u5173\u8054\u5DF2\u6709\u9000\u6B3E\u3002";
-              return false;
-            }
-            const body = {};
-            if (this.channelDirty) body.channel = { id: this.channelId, data: __spreadProps(__spreadValues({}, this.channel), {
-              display_order: Number(this.channel.display_order),
-              keywords: this.channel.keywords.split("\n").map((x) => x.trim()).filter(Boolean)
-            }), expected_revision: this.channelRevision, reason: this.channelReason };
-            if (this.refundDirty) body.refund = { id: this.evidenceKey, data: __spreadProps(__spreadValues({}, this.refund), {
-              existing_event_revision: (_a = this.events.find((x) => x.event_key === this.refund.existing_event_key)) == null ? void 0 : _a.revision
-            }), expected_revision: this.evidenceRevision, reason: this.refundReason };
-            if (options.financial) body.financial = options.financial;
-            const response = await this.run(() => PetrolStationAPI.request("/api/financial-maintenance/save", {
-              method: "POST",
-              stationName: this.stationName,
-              headers: { "Content-Type": "application/json" },
-              body: JSON.stringify(body)
-            }));
-            if (!response || epoch !== this.epoch) return false;
-            if (response.channel) {
-              this.channels = response.channel.channels;
-              this.channelBaseline = "";
-              this.channelReason = "";
-              this.selectChannel(this.channels.find((x) => x.channel_id === this.channelId));
-            }
-            if (response.refund) {
-              this.evidence = this.evidence.filter((x) => x.evidence_key !== this.evidenceKey);
-              this.evidenceKey = "";
-              this.refundBaseline = "";
-              this.refundReason = "";
-            }
-            if (response.financial) (_b = options.onFinancialSaved) == null ? void 0 : _b.call(options, response.financial);
-            if (options.notify !== false) this.$emit("saved");
-            return true;
-          },
-          async guard() {
-            var _a, _b;
-            if (this.busy) return false;
-            if (!this.dirty) return true;
-            const choice = await ((_b = (_a = PetrolAppBridge).askUnsaved) == null ? void 0 : _b.call(_a));
-            if (choice === "discard") {
-              this.discard();
-              return true;
-            }
-            if (choice === "save") return this.save();
-            return false;
-          }
-        },
-        template: `<details class="financial-fact-editor financial-maintenance" @toggle="toggle">
-    <summary>\u6E20\u9053\u7EF4\u62A4\u4E0E\u9000\u6B3E\u5F85\u786E\u8BA4\u8D44\u6599</summary>
-    <p v-if="error" role="alert">{{ error }}</p><p v-if="notice" role="status">{{ notice }}</p>
-    <fieldset :disabled="busy || externalBusy"><button type="button" @click="load">\u5237\u65B0\u7EF4\u62A4\u8D44\u6599</button>
-      <h3>\u7A33\u5B9A\u6536\u6B3E\u6E20\u9053</h3><p>\u505C\u7528\u540E\u4E0D\u80FD\u65B0\u589E\u4EA4\u6613\uFF1B\u5386\u53F2\u6E20\u9053\u7F16\u53F7\u548C\u8D44\u91D1\u7C7B\u578B\u4FDD\u7559\u3002\u5173\u952E\u8BCD\u4E00\u884C\u4E00\u4E2A\u3002</p>
-      <div class="financial-table"><table><thead><tr><th>\u6E20\u9053</th><th>\u7C7B\u578B</th><th>\u6392\u5E8F</th><th>\u72B6\u6001</th><th>\u64CD\u4F5C</th></tr></thead><tbody>
-        <tr v-for="row in channels" :key="row.channel_id"><td>{{ row.label }}</td><td>{{ {receipt:'\u8D44\u91D1\u6E20\u9053',member:'\u4F1A\u5458\u6D88\u8D39',other:'\u5176\u4ED6\uFF0F\u5F85\u6838\u5BF9'}[row.kind] }}</td><td>{{ row.display_order }}</td><td>{{ row.active?'\u542F\u7528':'\u505C\u7528' }}</td><td><button type="button" @click="selectChannel(row)">\u7EF4\u62A4\u6E20\u9053</button></td></tr>
-      </tbody></table></div><button type="button" @click="selectChannel(null)">\u65B0\u589E\u6E20\u9053</button>
-      <form v-if="channelBaseline" @submit.prevent="saveChannel"><label>\u6E20\u9053\u7F16\u53F7<input v-model="channelId" :disabled="channelRevision>0" maxlength="64"></label>
-        <label>\u6E20\u9053\u540D\u79F0<input v-model="channel.label" maxlength="100"></label><label>\u8D44\u91D1\u7C7B\u578B<select v-model="channel.kind" aria-label="\u8D44\u91D1\u7C7B\u578B" :disabled="channelRevision>0"><option value="receipt">\u8D44\u91D1\u6E20\u9053</option><option value="member">\u4F1A\u5458\u6D88\u8D39</option><option value="other">\u5176\u4ED6\uFF0F\u5F85\u6838\u5BF9</option></select></label>
-        <label>\u6E20\u9053\u6392\u5E8F<input v-model="channel.display_order" type="number" min="0" max="10000"></label><label>\u5339\u914D\u5173\u952E\u8BCD<textarea v-model="channel.keywords"></textarea></label>
-        <label><input type="checkbox" v-model="channel.active">\u542F\u7528\u6E20\u9053</label><label>\u6E20\u9053\u4FEE\u8BA2\u539F\u56E0<input v-model="channelReason" maxlength="500"></label>
-        <button type="submit">\u4FDD\u5B58\u6E20\u9053</button> <button type="button" @click="discard">\u64A4\u9500\u7EF4\u62A4\u8349\u7A3F</button></form>
-      <h3>\u9000\u6B3E\u5F85\u786E\u8BA4\u8D44\u6599</h3><p>\u8BF7\u6838\u5BF9\u5B9E\u9645\u9000\u6B3E\u65F6\u95F4\u3001\u91D1\u989D\u548C\u8D44\u91D1\u6E20\u9053\u3002\u591A\u4E2A\u90E8\u5206\u9000\u6B3E\u987B\u9010\u4E2A\u6838\u5BF9\uFF1B\u5DF2\u767B\u8BB0\u7684\u4E8B\u4EF6\u5E94\u76F4\u63A5\u5173\u8054\u3002</p>
-      <p v-if="loaded && !evidence.length">\u6CA1\u6709\u5F85\u786E\u8BA4\u9000\u6B3E\u6765\u6E90\u3002</p>
-      <article v-for="row in evidence" :key="row.evidence_key"><strong>\u539F\u8BA2\u5355 {{ row.order_no }}</strong><p>\u6765\u6E90\uFF1A{{ row.source }}\uFF1B\u7F3A\u9879\uFF1A{{ row.missing_items.join('\u3001') }}</p><button type="button" @click="selectEvidence(row)">\u6838\u5BF9\u9000\u6B3E\u6765\u6E90</button></article>
-      <form v-if="refundBaseline && selectedEvidence" @submit.prevent="saveRefund"><p>\u6B63\u5728\u6838\u5BF9\u539F\u8BA2\u5355 {{ selectedEvidence.order_no }}\uFF1B\u6765\u6E90\u4FEE\u8BA2 {{ evidenceRevision }}\u3002</p>
-        <label>\u5B9E\u9645\u9000\u6B3E\u4E1A\u52A1\u65E5<input v-model="refund.business_date" type="date"></label><button type="button" @click="loadEvents">\u67E5\u8BE2\u8BE5\u65E5\u5DF2\u767B\u8BB0\u9000\u6B3E</button>
-        <label>\u5173\u8054\u5DF2\u6709\u9000\u6B3E<select v-model="refund.existing_event_key" aria-label="\u5173\u8054\u5DF2\u6709\u9000\u6B3E"><option value="">\u767B\u8BB0\u6838\u5BF9\u540E\u7684\u72EC\u7ACB\u9000\u6B3E</option><option v-for="event in events" :key="event.event_key" :value="event.event_key">{{ event.refunded_at }} \xB7 {{ event.amount }} \u5143 \xB7 {{ event.event_key }}</option></select></label>
-        <template v-if="!refund.existing_event_key"><label>\u5B9E\u9645\u9000\u6B3E\u65F6\u95F4<input v-model="refund.refunded_at" placeholder="YYYY-MM-DD HH:MM:SS"></label><label>\u5B9E\u9645\u9000\u6B3E\u91D1\u989D/\u5143<input v-model="refund.amount" inputmode="decimal"></label>
-          <label>\u5B9E\u9645\u9000\u6B3E\u6E20\u9053<select v-model="refund.channel_id" aria-label="\u5B9E\u9645\u9000\u6B3E\u6E20\u9053"><option value="">\u8BF7\u9009\u62E9\u8D44\u91D1\u6E20\u9053</option><option v-for="row in receiptChannels" :key="row.channel_id" :value="row.channel_id">{{ row.label }}{{ row.active?'':'\uFF08\u5DF2\u505C\u7528\uFF09' }}</option></select></label>
-          <label>\u53EF\u9760\u9000\u6B3E\u6D41\u6C34\u53F7<input v-model="refund.source_event_id" placeholder="\u6CA1\u6709\u53EF\u9760\u7F16\u53F7\u65F6\u7559\u7A7A"></label>
-          <label><input type="checkbox" v-model="refund.manually_confirmed">\u5DF2\u9010\u7B14\u6838\u5BF9\u4E3A\u4E00\u4E2A\u72EC\u7ACB\u9000\u6B3E\u4E8B\u4EF6</label></template>
-        <label>\u9000\u6B3E\u6838\u5BF9\u539F\u56E0<input v-model="refundReason" maxlength="500"></label><button type="submit" :disabled="refundReadOnly">\u4FDD\u5B58\u9000\u6B3E\u6838\u5BF9</button> <button type="button" @click="discard">\u64A4\u9500\u7EF4\u62A4\u8349\u7A3F</button>
-      </form>
-    </fieldset><p v-if="busy" role="status">\u6B63\u5728\u8BFB\u53D6\u6216\u4FDD\u5B58\u2026</p>
-  </details>`
-      };
-    }
-  });
-
-  // frontend/financial-fact-editor.js
-  var empty, copy2, reportDocument, FinancialFactEditor;
-  var init_financial_fact_editor = __esm({
-    "frontend/financial-fact-editor.js"() {
-      init_history_protection();
-      init_api();
-      init_app_context();
-      init_report_fact_entry();
-      init_financial_maintenance();
-      init_report_fact_scope();
-      empty = () => ({ source: "", confirmed: false, pumps: [], price_tiers: [], settlements: [], discount_amount: "", discount_source: "" });
-      copy2 = (value) => JSON.parse(JSON.stringify(value));
-      reportDocument = (response, inline) => {
-        var _a;
-        const result2 = copy2(response.data || inline && response.reference_data || empty());
-        if (inline) {
-          const ids = new Set((result2.settlements || []).map((row) => row.channel_id));
-          const added = (((_a = response.reference_data) == null ? void 0 : _a.settlements) || []).filter((row) => !ids.has(row.channel_id));
-          if (added.length) {
-            result2.settlements.push(...copy2(added));
-            result2.confirmed = false;
-          }
-        }
-        return result2;
-      };
-      FinancialFactEditor = {
-        components: { FinancialMaintenance },
-        props: { initialView: Object, reportInline: Boolean, showPumpHistory: { type: Boolean, default: true }, activeReport: String, businessDate: String, stationName: String, staged: Boolean, stagedChannels: Array, stagedDraft: Object, stagedBusy: Boolean, managed: Boolean, managedPermissions: Object, externalBusy: Boolean },
-        emits: ["saved", "loaded", "staged-change", "draft-change", "entry-applied"],
-        data: () => ({ entry: null, open: false, busy: false, savingAll: false, maintenance: null, error: "", notice: "", document: empty(), baseline: "", revision: 0, reportTokens: {}, channels: [], permissions: null, settlement: null, reason: "", history: [], restoring: false, epoch: 0, unregister: null, permissionTimer: null }),
-        computed: {
-          entryFields() {
-            var _a;
-            return reportEntryFields[(_a = this.entry) == null ? void 0 : _a.group] || [];
-          },
-          entryTitle() {
-            var _a;
-            return { pumps: "\u6CF5\u7801\u4E0E\u56DE\u7F50", price_tiers: "\u6302\u724C\u4EF7\u6863", settlements: "\u6E20\u9053\u6536\u6B3E", discount: "\u4F18\u60E0\u51ED\u8BC1" }[(_a = this.entry) == null ? void 0 : _a.group] || "";
-          },
-          dirty() {
-            var _a;
-            return this.factDirty || Boolean(this.entry) || Boolean((_a = this.maintenance) == null ? void 0 : _a.dirty);
-          },
-          actionBusy() {
-            var _a;
-            return this.busy || this.savingAll || Boolean((_a = this.maintenance) == null ? void 0 : _a.busy);
-          },
-          factDirty() {
-            return Boolean(this.baseline && (JSON.stringify(this.document) !== this.baseline || this.reason.trim()));
-          },
-          reportDirty() {
-            return Boolean(this.baseline && reportFactDirty(this.document, JSON.parse(this.baseline), this.activeReport));
-          },
-          datePermissions() {
-            return effectivePermissions(this.managedPermissions || this.permissions);
-          },
-          readOnly() {
-            var _a;
-            return ((_a = this.datePermissions) == null ? void 0 : _a.can_modify) === false;
-          },
-          availableChannels() {
-            return this.channels.filter((row) => row.active || this.document.settlements.some((item) => item.channel_id === row.channel_id));
-          },
-          unlinkedPumps() {
-            const active = activePumpIndices(this.document);
-            const linked = new Set((this.document.price_tiers || []).filter((row) => row.report_row_id).map((row) => JSON.stringify([row.report_row_id, row.oil])));
-            return (this.document.pumps || []).map((row, index) => ({ row, index, referenceOnly: !active.has(index) })).filter((item) => !item.row.report_row_id || !linked.has(JSON.stringify([item.row.report_row_id, item.row.oil])));
-          }
-        },
-        watch: {
-          businessDate() {
-            this.reset();
-          },
-          stationName() {
-            this.reset();
-          },
-          document: { deep: true, flush: "sync", handler() {
-            if (this.staged) this.emitStaged();
-            this.recordDraft();
-            if (this.reportInline && this.baseline && !this.restoring) this.$emit("draft-change");
-          } },
-          reason() {
-            if (this.staged) this.emitStaged();
-          }
-        },
-        mounted() {
-          var _a, _b;
-          if (this.reportInline) {
-            this.open = true;
-            this.load();
-          }
-          if (this.staged) {
-            this.load();
-            return;
-          }
-          if (!this.managed) this.unregister = (_b = (_a = PetrolAppBridge) == null ? void 0 : _a.registerDraftGuard) == null ? void 0 : _b.call(_a, () => this.guard(), {
-            owner: `confirmed-financial-facts-${this.$.uid}`,
-            scope: "global",
-            isActive: () => {
-              var _a2, _b2, _c;
-              return Boolean(((_b2 = (_a2 = this.$el) == null ? void 0 : _a2.closest(".view-panel")) == null ? void 0 : _b2.classList.contains("active")) && !((_c = this.$el) == null ? void 0 : _c.closest("[hidden]")));
-            }
-          });
-          if (!this.managed) {
-            this.permissionTimer = window.setInterval(() => this.refreshPermissions(), 3e4);
-            window.addEventListener("focus", this.refreshPermissions);
-          }
-          window.addEventListener("beforeunload", this.beforeUnload);
-        },
-        beforeUnmount() {
-          var _a;
-          this.epoch++;
-          (_a = this.unregister) == null ? void 0 : _a.call(this);
-          window.clearInterval(this.permissionTimer);
-          window.removeEventListener("focus", this.refreshPermissions);
-          window.removeEventListener("beforeunload", this.beforeUnload);
-        },
-        methods: __spreadProps(__spreadValues({}, reportFactMethods), {
-          setMaintenance(instance) {
-            this.maintenance = instance;
-          },
-          recordDraft() {
-            if (!this.baseline || this.restoring) return;
-            const value = JSON.stringify(this.document);
-            if (!this.history.length) this.history.push(this.baseline);
-            if (this.history[this.history.length - 1] !== value) this.history.push(value);
-          },
-          discard() {
-            var _a;
-            if (this.actionBusy) return;
-            this.entry = null;
-            (_a = this.maintenance) == null ? void 0 : _a.discard();
-            if (!this.baseline) return;
-            this.restoring = true;
-            this.document = JSON.parse(this.baseline);
-            this.reason = "";
-            this.history = [];
-            this.restoring = false;
-          },
-          undo() {
-            var _a;
-            if (this.actionBusy) return;
-            if (this.entry) {
-              this.entry = null;
-              return;
-            }
-            if ((_a = this.maintenance) == null ? void 0 : _a.dirty) {
-              this.maintenance.discard();
-              return;
-            }
-            if (this.history.length > 1) {
-              this.history.pop();
-              this.restoring = true;
-              this.document = JSON.parse(this.history[this.history.length - 1]);
-              this.restoring = false;
-            } else this.discard();
-          },
-          async maintenanceSaved(options = {}) {
-            const epoch = this.epoch, scope = this.scope();
-            try {
-              const response = await PetrolStationAPI.request(`/api/business-days/${encodeURIComponent(this.businessDate)}/financial-facts`, { stationName: this.stationName });
-              if (epoch !== this.epoch || scope !== this.scope()) return;
-              this.channels = response.channels;
-              this.settlement = response.settlement;
-              if (options.notify !== false) this.$emit("saved");
-              return true;
-            } catch (error) {
-              if (epoch === this.epoch) this.error = "\u4FEE\u6539\u5DF2\u4FDD\u5B58\uFF0C\u4F46\u7EF4\u62A4\u8D44\u6599\u91CD\u65B0\u8BFB\u53D6\u5931\u8D25\uFF1A" + error.message;
-              return false;
-            }
-          },
-          emitStaged() {
-            this.$emit("staged-change", { business_date: this.businessDate, data: copy2(this.document), reason: this.reason, expected_revision: 0 });
-          },
-          beforeUnload(event) {
-            if (this.dirty || this.actionBusy) {
-              event.preventDefault();
-              event.returnValue = "";
-            }
-          },
-          reset() {
-            this.epoch++;
-            this.entry = null;
-            this.busy = false;
-            this.savingAll = false;
-            this.baseline = "";
-            this.history = [];
-            this.document = empty();
-            this.permissions = null;
-            this.settlement = null;
-            this.error = "";
-            this.notice = "";
-            this.reason = "";
-            if (this.open) this.load();
-          },
-          scope() {
-            return `${this.stationName}|${this.businessDate}`;
-          },
-          async refreshPermissions() {
-            if (!this.baseline || !this.businessDate || !this.stationName) return;
-            const scope = this.scope();
-            try {
-              const response = await PetrolStationAPI.request(`/api/business-days/${encodeURIComponent(this.businessDate)}/mutation-permissions`, { stationName: this.stationName });
-              if (scope === this.scope()) this.permissions = response;
-            } catch (e) {
-            }
-          },
-          async load() {
-            var _a, _b;
-            if (!this.businessDate || !this.stationName) return;
-            if (this.staged) {
-              this.document = ((_a = this.stagedDraft) == null ? void 0 : _a.data) ? copy2(this.stagedDraft.data) : empty();
-              this.reason = ((_b = this.stagedDraft) == null ? void 0 : _b.reason) || "";
-              this.baseline = JSON.stringify(this.document);
-              this.channels = this.stagedChannels || [];
-              this.permissions = null;
-              this.emitStaged();
-              return;
-            }
-            const epoch = ++this.epoch, scope = this.scope();
-            this.busy = true;
-            this.error = "";
-            try {
-              const initial = this.initialView;
-              const response = initial && initial.station_name === this.stationName && initial.business_date === this.businessDate ? copy2(initial) : await PetrolStationAPI.request(`/api/business-days/${encodeURIComponent(this.businessDate)}/financial-facts`, { stationName: this.stationName });
-              if (epoch !== this.epoch || scope !== this.scope()) return;
-              this.document = reportDocument(response, this.reportInline);
-              this.baseline = JSON.stringify(this.document);
-              this.revision = response.revision;
-              this.reportTokens = response.report_tokens || {};
-              this.channels = response.channels;
-              this.permissions = response.mutation_permissions;
-              this.settlement = response.settlement;
-              this.reason = "";
-              this.history = [];
-              this.$emit("loaded");
-            } catch (error) {
-              if (epoch === this.epoch) this.error = error.message;
-            } finally {
-              if (epoch === this.epoch) this.busy = false;
-            }
-          },
-          toggle(event) {
-            this.open = event.target.open;
-            if (this.open && !this.baseline) this.load();
-          },
-          add(group) {
-            var _a;
-            if (this.busy || this.readOnly) return;
-            if (group === "pumps") this.document.pumps.push({ oil: "92#", gross_liters: "", returned_liters: "" });
-            if (group === "price_tiers") this.document.price_tiers.push({ oil: "92#", unit_price: "", net_liters: "" });
-            if (group === "settlements") this.document.settlements.push({ channel_id: "", fuel_sales: "", non_oil_sales: "", recharge_principal: "", recharge_bonus: "" });
-            if (group === "discount_evidence") {
-              (_a = this.document).discount_evidence || (_a.discount_evidence = []);
-              this.document.discount_evidence.push({ source: "", evidence_key: "", group_key: "", scope: "detail", kind: "", amount: "" });
-            }
-          },
-          async save(options = {}) {
-            var _a;
-            if (this.staged || this.actionBusy) return false;
-            if (this.entry) {
-              this.applyEntry();
-              if (this.entry) return false;
-            }
-            const epoch = this.epoch, scope = this.scope();
-            this.savingAll = true;
-            this.error = "";
-            try {
-              const maintenance = this.maintenance;
-              const maintenanceDirty = maintenance == null ? void 0 : maintenance.dirty;
-              if (maintenanceDirty && this.factDirty && !this.reportInline && !this.reason.trim()) {
-                this.error = "\u8BF7\u586B\u5199\u672C\u6B21\u786E\u8BA4\u6216\u4FEE\u8BA2\u539F\u56E0\u3002";
-                return false;
-              }
-              if (maintenanceDirty && !await maintenance.save({
-                notify: false,
-                financial: this.factDirty ? __spreadValues({ business_date: this.businessDate, data: this.document, expected_revision: this.revision, reason: ((_a = this.reason) == null ? void 0 : _a.trim()) || "\u8D22\u52A1\u7EF4\u62A4\u4FDD\u5B58" }, this.reportInline ? { report_scope: this.activeReport, expected_report_token: this.reportTokens[this.activeReport] } : {}) : null,
-                onFinancialSaved: (response) => {
-                  if (epoch === this.epoch && scope === this.scope()) {
-                    this.document = reportDocument(response, this.reportInline);
-                    this.baseline = JSON.stringify(this.document);
-                    this.revision = response.revision;
-                    this.reportTokens = response.report_tokens || {};
-                    this.reason = "";
-                  }
-                }
-              })) {
-                this.error = maintenance.error || "\u7EF4\u62A4\u8349\u7A3F\u5C1A\u672A\u4FDD\u5B58\uFF0C\u65E0\u6CD5\u751F\u6210\u62A5\u8868\u3002";
-                return false;
-              }
-              if (epoch !== this.epoch || scope !== this.scope()) return false;
-              if ((this.reportInline ? this.reportDirty : this.factDirty) && !await this.saveFacts({ notify: false })) return false;
-              if (maintenanceDirty && !await this.maintenanceSaved({ notify: false })) return false;
-              if (epoch !== this.epoch || scope !== this.scope()) return false;
-              if (options.notify !== false) this.$emit("saved");
-              return !this.dirty;
-            } finally {
-              if (epoch === this.epoch) this.savingAll = false;
-            }
-          },
-          async saveFacts(options = {}) {
-            if (this.staged) return false;
-            if (this.busy || this.readOnly || !this.baseline) return false;
-            if (!this.reason.trim() && this.reportInline) this.reason = "\u62A5\u8868\u539F\u683C\u4FDD\u5B58";
-            if (!this.reason.trim()) {
-              this.error = "\u8BF7\u586B\u5199\u672C\u6B21\u786E\u8BA4\u6216\u4FEE\u8BA2\u539F\u56E0\u3002";
-              return false;
-            }
-            if (this.reportInline && !this.document.source.trim()) this.document.source = "\u62A5\u8868\u624B\u5DE5\u8865\u5F55";
-            const scope = this.scope(), epoch = this.epoch;
-            this.busy = true;
-            this.error = "";
-            this.notice = "";
-            try {
-              const response = await PetrolStationAPI.request(`/api/business-days/${encodeURIComponent(this.businessDate)}/financial-facts`, {
-                method: "PUT",
-                stationName: this.stationName,
-                headers: { "Content-Type": "application/json" },
-                body: JSON.stringify(__spreadValues({
-                  data: this.document,
-                  expected_revision: this.revision,
-                  reason: this.reason
-                }, this.reportInline ? { report_scope: this.activeReport, expected_report_token: this.reportTokens[this.activeReport] } : {}))
-              });
-              if (scope !== this.scope() || epoch !== this.epoch) return false;
-              this.document = reportDocument(response, this.reportInline);
-              this.baseline = JSON.stringify(this.document);
-              this.revision = response.revision;
-              this.reportTokens = response.report_tokens || {};
-              this.permissions = response.mutation_permissions;
-              this.settlement = response.settlement;
-              this.reason = "";
-              this.history = [];
-              this.notice = this.document.confirmed ? "\u5DF2\u4FDD\u5B58\u6838\u5BF9\u8D44\u6599\u53CA\u4FEE\u8BA2\u8BB0\u5F55\u3002" : "\u8349\u7A3F\u5DF2\u4FDD\u5B58\uFF1B\u53EF\u7EE7\u7EED\u8865\u9F50\uFF0C\u751F\u6210\u65F6\u518D\u6838\u5BF9\u5FC5\u8981\u8D44\u6599\u3002";
-              if (options.notify !== false) this.$emit("saved");
-              return true;
-            } catch (error) {
-              if (scope === this.scope() && epoch === this.epoch) this.error = error.message;
-              return false;
-            } finally {
-              if (epoch === this.epoch) this.busy = false;
-            }
-          },
-          async guard() {
-            var _a, _b;
-            if (this.actionBusy) return false;
-            if (!this.dirty) return true;
-            const choice = await ((_b = (_a = PetrolAppBridge) == null ? void 0 : _a.askUnsaved) == null ? void 0 : _b.call(_a));
-            if (choice === "save") return this.save();
-            if (choice === "discard") {
-              this.discard();
-              return true;
-            }
-            return false;
-          }
-        }),
-        template: `<div class="financial-editors">${reportFactTemplate}<details v-if="!reportInline" class="financial-fact-editor" @toggle="toggle">
-    <summary>\u786E\u8BA4\u6CF5\u7801\u3001\u6302\u724C\u4EF7\u4E0E\u6536\u6B3E\u4E8B\u5B9E</summary>
-    <p>\u4F9D\u636E\u5DF2\u6838\u5BF9\u8D44\u6599\u586B\u5199\u3002\u91D1\u989D\u4E0E\u5347\u6570\u4FDD\u7559\u539F\u7CBE\u5EA6\uFF1B\u65E0\u53D1\u751F\u586B0\uFF0C\u7F3A\u5931\u7559\u7A7A\u3002\u4F1A\u5458\u6D88\u8D39\u8BA1\u5165\u9500\u552E\u7ED3\u7B97\uFF0C\u5145\u503C\u8D60\u91D1\u5355\u5217\u3002</p>
-    <p v-if="staged">\u9996\u6B21\u5386\u53F2\u5BFC\u5165\uFF1A\u672C\u9875\u8D44\u6599\u5C06\u968F\u672C\u6279\u786E\u8BA4\u4E00\u5E76\u4FDD\u5B58\u3002\u786E\u8BA4\u524D\u4E0D\u843D\u5E93\uFF1B\u4FDD\u5B58\u540E\u8BE5\u5386\u53F2\u65E5\u671F\u53EA\u8BFB\u3002</p>
-    <p v-if="readOnly" role="status">\u8BE5\u65E5\u671F\u53EA\u8BFB\uFF1B\u5141\u8BB8\u4FEE\u6539 {{ datePermissions.allowed_from }} \u81F3 {{ datePermissions.allowed_to }}\u3002</p>
-    <p v-if="error" role="alert">{{ error }}</p><p v-if="notice" role="status">{{ notice }}</p>
-    <form v-if="baseline" @submit.prevent="save">
-      <fieldset :disabled="actionBusy || readOnly || stagedBusy || externalBusy">
-        <label>\u8D44\u6599\u6765\u6E90<input v-model="document.source" maxlength="500" placeholder="\u5DF2\u6838\u5BF9\u73ED\u62A5\u3001\u6302\u724C\u8BB0\u5F55\u3001\u6536\u6B3E\u51ED\u8BC1" /></label>
-        <h3>\u6CF5\u7801\u4E0E\u56DE\u7F50\uFF08\u5347\uFF09</h3>
-        <div class="financial-table"><table><thead><tr><th>\u6CB9\u54C1</th><th>\u6CF5\u7801\u6BDB\u8D70\u5B57/L</th><th>\u786E\u8BA4\u56DE\u7F50/L</th><th>\u64CD\u4F5C</th></tr></thead><tbody>
-          <tr v-for="(row,index) in document.pumps" :key="index"><td><input v-model="row.oil" aria-label="\u6CF5\u7801\u6CB9\u54C1" /></td><td><input v-model="row.gross_liters" inputmode="decimal" aria-label="\u6CF5\u7801\u6BDB\u8D70\u5B57" /></td><td><input v-model="row.returned_liters" inputmode="decimal" aria-label="\u786E\u8BA4\u56DE\u7F50" /></td><td><button type="button" @click="document.pumps.splice(index,1)">\u5220\u9664</button></td></tr>
-        </tbody></table></div><button type="button" @click="add('pumps')">\u65B0\u589E\u6CF5\u7801\u6CB9\u54C1</button>
-        <h3>\u6302\u724C\u4EF7\u6863\u51C0\u91CF\u5206\u914D</h3>
-        <div class="financial-table"><table><thead><tr><th>\u6CB9\u54C1</th><th>\u6302\u724C\u4EF7/\u5143\u6BCF\u5347</th><th>\u8BE5\u6863\u51C0\u91CF/L</th><th>\u64CD\u4F5C</th></tr></thead><tbody>
-          <tr v-for="(row,index) in document.price_tiers" :key="index"><td><input v-model="row.oil" aria-label="\u4EF7\u6863\u6CB9\u54C1" /></td><td><input v-model="row.unit_price" inputmode="decimal" aria-label="\u6302\u724C\u4EF7" /></td><td><input v-model="row.net_liters" inputmode="decimal" aria-label="\u4EF7\u6863\u51C0\u91CF" /></td><td><button type="button" @click="document.price_tiers.splice(index,1)">\u5220\u9664</button></td></tr>
-        </tbody></table></div><button type="button" @click="add('price_tiers')">\u65B0\u589E\u786E\u8BA4\u4EF7\u6863</button>
-        <h3>\u6E20\u9053\u6536\u6B3E\uFF08\u5143\uFF09</h3>
-        <div class="financial-table"><table><thead><tr><th>\u6E20\u9053</th><th>\u6CB9\u54C1\u7ED3\u7B97</th><th>\u975E\u6CB9\u54C1\u7ED3\u7B97</th><th>\u5145\u503C\u672C\u91D1</th><th>\u5145\u503C\u8D60\u91D1</th><th>\u64CD\u4F5C</th></tr></thead><tbody>
-          <tr v-for="(row,index) in document.settlements" :key="index"><td><select v-model="row.channel_id" aria-label="\u7ED3\u7B97\u6E20\u9053"><option value="">\u9009\u62E9\u6E20\u9053</option><option v-for="channel in availableChannels" :key="channel.channel_id" :value="channel.channel_id">{{ channel.label }}{{ channel.active ? '' : '\uFF08\u5DF2\u505C\u7528\uFF09' }}</option></select></td><td><input v-model="row.fuel_sales" inputmode="decimal" aria-label="\u6CB9\u54C1\u7ED3\u7B97" /></td><td><input v-model="row.non_oil_sales" inputmode="decimal" aria-label="\u975E\u6CB9\u54C1\u7ED3\u7B97" /></td><td><input v-model="row.recharge_principal" inputmode="decimal" aria-label="\u5145\u503C\u672C\u91D1" /></td><td><input v-model="row.recharge_bonus" inputmode="decimal" aria-label="\u5145\u503C\u8D60\u91D1" /></td><td><button type="button" @click="document.settlements.splice(index,1)">\u5220\u9664</button></td></tr>
-        </tbody></table></div><button type="button" @click="add('settlements')">\u65B0\u589E\u6E20\u9053\u6536\u6B3E</button>
-        <div class="financial-form-row"><label>\u660E\u786E\u4F18\u60E0\u91D1\u989D/\u5143<input v-model="document.discount_amount" inputmode="decimal" /></label><label>\u4F18\u60E0\u6765\u6E90<input v-model="document.discount_source" /></label></div>
-        <details><summary>\u4F18\u60E0\u6C47\u603B\u4E0E\u660E\u7EC6\u51ED\u8BC1\u6838\u5BF9</summary><p>\u4EC5\u5F55\u5165\u6765\u6E90\u660E\u786E\u7684\u4F18\u60E0\u3002\u76F8\u540C\u8D44\u6599\u4E2D\u7684\u540C\u4E00\u8303\u56F4\u4F7F\u7528\u540C\u4E00\u8303\u56F4\u7F16\u53F7\uFF1B\u6C47\u603B\u4E0E\u660E\u7EC6\u540C\u65F6\u5F55\u5165\u65F6\uFF0C\u91D1\u989D\u53CA\u5206\u7C7B\u987B\u4E00\u81F4\uFF0C\u53EA\u8BA1\u660E\u7EC6\u4E00\u6B21\u3002\u6CA1\u6709\u53EF\u9760\u51ED\u8BC1\u7F16\u53F7\u6216\u65E0\u6CD5\u5206\u7C7B\u65F6\u4FDD\u7559\u5F85\u786E\u8BA4\u3002\u4F7F\u7528\u51ED\u8BC1\u660E\u7EC6\u65F6\uFF0C\u4EBA\u5DE5\u4F18\u60E0\u5408\u8BA1\u53EF\u7559\u7A7A\u3002</p>
-          <div class="financial-table"><table><thead><tr><th>\u6765\u6E90</th><th>\u51ED\u8BC1\u7F16\u53F7</th><th>\u8303\u56F4\u7F16\u53F7</th><th>\u8303\u56F4</th><th>\u660E\u786E\u5206\u7C7B</th><th>\u91D1\u989D/\u5143</th><th>\u64CD\u4F5C</th></tr></thead><tbody>
-            <tr v-for="(row,index) in document.discount_evidence" :key="index"><td><input v-model="row.source" aria-label="\u4F18\u60E0\u51ED\u8BC1\u6765\u6E90" maxlength="500" /></td><td><input v-model="row.evidence_key" aria-label="\u4F18\u60E0\u51ED\u8BC1\u7F16\u53F7" maxlength="500" /></td><td><input v-model="row.group_key" aria-label="\u4F18\u60E0\u8303\u56F4\u7F16\u53F7" maxlength="500" /></td><td><select v-model="row.scope" aria-label="\u4F18\u60E0\u51ED\u8BC1\u8303\u56F4"><option value="detail">\u660E\u7EC6</option><option value="summary">\u6C47\u603B</option></select></td><td><select v-model="row.kind" aria-label="\u4F18\u60E0\u660E\u786E\u5206\u7C7B"><option value="">\u5F85\u786E\u8BA4</option><option value="price_discount">\u4EF7\u5DEE\u4F18\u60E0</option><option value="consumption_redemption">\u6D88\u8D39\u62B5\u6263</option><option value="other_confirmed">\u5176\u4ED6\u5DF2\u6838\u5BF9\u4F18\u60E0</option></select></td><td><input v-model="row.amount" aria-label="\u4F18\u60E0\u51ED\u8BC1\u91D1\u989D" inputmode="decimal" /></td><td><button type="button" @click="document.discount_evidence.splice(index,1)">\u5220\u9664</button></td></tr>
-          </tbody></table></div><button type="button" @click="add('discount_evidence')">\u65B0\u589E\u4F18\u60E0\u51ED\u8BC1</button>
-        </details>
-        <label class="financial-confirm"><input type="checkbox" v-model="document.confirmed" />\u5DF2\u6838\u5BF9\u4E0A\u8FF0\u8D44\u6599\uFF0C\u786E\u8BA4\u4F5C\u4E3A\u8D22\u52A1\u4E8B\u5B9E</label>
-        <label>\u786E\u8BA4\u6216\u4FEE\u8BA2\u539F\u56E0<input v-model="reason" maxlength="500" /></label>
-        <button v-if="!staged" class="primary" type="submit">\u4FDD\u5B58\u8D22\u52A1\u4E8B\u5B9E</button>
-      </fieldset>
-    </form>
-    <p v-if="busy" role="status">\u6B63\u5728\u8BFB\u53D6\u6216\u4FDD\u5B58\u2026</p>
-    <section v-if="settlement" aria-label="\u786E\u8BA4\u8D22\u52A1\u590D\u7B97"><h3>\u786E\u8BA4\u8D22\u52A1\u590D\u7B97</h3>
-      <ul v-if="!settlement.can_generate"><li v-for="(item,index) in settlement.missing_items" :key="index">{{ item.message }}</li></ul>
-      <ul v-if="settlement.warnings?.length"><li v-for="(item,index) in settlement.warnings" :key="index">{{ item.message }}</li></ul>
-      <dl class="financial-metrics"><div v-for="(cell,key) in settlement.metrics" :key="key"><dt>{{ {net_liters:'\u6CF5\u7801\u51C0\u91CF/L',fuel_receivable:'\u6CB9\u54C1\u5E94\u6536/\u5143',fuel_settlement:'\u6CB9\u54C1\u7ED3\u7B97/\u5143',non_oil_settlement:'\u975E\u6CB9\u54C1\u7ED3\u7B97/\u5143',sales_settlement:'\u9500\u552E\u7ED3\u7B97/\u5143',member_consumption:'\u4F1A\u5458\u6D88\u8D39/\u5143',recharge_principal:'\u5145\u503C\u672C\u91D1/\u5143',recharge_bonus:'\u5145\u503C\u8D60\u91D1/\u5143',actual_refunds:'\u5B9E\u9645\u9000\u6B3E/\u5143',net_cash_inflow:'\u8D44\u91D1\u51C0\u6D41\u5165/\u5143',discount:'\u660E\u786E\u4F18\u60E0/\u5143',price_discount:'\u4EF7\u5DEE\u4F18\u60E0/\u5143',consumption_redemption:'\u6D88\u8D39\u62B5\u6263/\u5143',other_confirmed_discount:'\u5176\u4ED6\u5DF2\u6838\u5BF9\u4F18\u60E0/\u5143',unexplained_difference:'\u5F85\u6838\u5BF9\u5DEE\u989D/\u5143'}[key] }}</dt><dd>{{ cell.missing ? '\u7F3A\u5931\uFF0F\u5F85\u786E\u8BA4' : cell.value }}</dd></div></dl>
-    </section>
-  </details><FinancialMaintenance :ref="setMaintenance" :managed="true" :external-busy="busy || savingAll || externalBusy" v-if="!staged && !reportInline" :business-date="businessDate" :station-name="stationName" @saved="maintenanceSaved" /></div>`
-      };
-    }
-  });
-
-  // frontend/historical-import-details.js
-  var HistoricalImportDetails;
-  var init_historical_import_details = __esm({
-    "frontend/historical-import-details.js"() {
-      HistoricalImportDetails = {
-        props: { businessDate: String, draft: Object, busy: Boolean },
-        emits: ["change"],
-        data() {
-          return { value: this.draft || {
-            confirm_shift: false,
-            confirmed_by: "",
-            reason: "",
-            quick: false,
-            rows: [],
-            cash_actual: ""
-          } };
-        },
-        watch: { value: { deep: true, handler() {
-          this.$emit("change", __spreadValues({ business_date: this.businessDate }, this.value));
-        } } },
-        methods: { add() {
-          this.value.rows.push({ oil: "92#", unit_price: "", today_volume: "", previous_volume: "", traffic_count: "" });
-        } },
-        template: `<details class="financial-fact-editor"><summary>\u672C\u6279\u73ED\u62A5\u786E\u8BA4\u4E0E\u4EBA\u5DE5\u8D44\u6599</summary>
-    <p>\u8FD9\u4E9B\u5185\u5BB9\u968F\u6574\u6279\u4FDD\u5B58\u3002\u7F3A\u5C11\u7684\u4EBA\u5DE5\u8D44\u6599\u4FDD\u7559\u7A7A\u767D\uFF1B\u539F\u73ED\u62A5\u987B\u5728\u672C\u6B21\u6838\u5BF9\u786E\u8BA4\uFF0C\u4FDD\u5B58\u540E\u5386\u53F2\u65E5\u53EA\u8BFB\u3002</p>
-    <fieldset :disabled="busy"><label><input type="checkbox" v-model="value.confirm_shift" />\u5DF2\u6838\u5BF9\u672C\u65E5\u539F\u7EFC\u5408\u73ED\u62A5\uFF0C\u968F\u6279\u6B21\u786E\u8BA4</label>
-      <label>\u672C\u6279\u73ED\u62A5\u786E\u8BA4\u4EBA<input v-model="value.confirmed_by" maxlength="100" /></label>
-      <label>\u672C\u6279\u8D44\u6599\u786E\u8BA4\u539F\u56E0<input v-model="value.reason" maxlength="500" /></label>
-      <label><input type="checkbox" v-model="value.quick" />\u672C\u6279\u5F55\u5165\u4EBA\u5DE5\u5FEB\u62A5</label>
-      <div v-if="value.quick" class="financial-table"><table><thead><tr><th>\u6CB9\u54C1</th><th>\u5355\u4EF7</th><th>\u4ECA\u65E5\u9500\u91CF/L</th><th>\u524D\u65E5\u9500\u91CF/L</th><th>\u8F66\u6D41\u91CF</th><th>\u64CD\u4F5C</th></tr></thead><tbody>
-        <tr v-for="(row,index) in value.rows" :key="index"><td><input v-model="row.oil" aria-label="\u5386\u53F2\u5FEB\u62A5\u6CB9\u54C1" /></td><td><input v-model="row.unit_price" aria-label="\u5386\u53F2\u5FEB\u62A5\u5355\u4EF7" /></td><td><input v-model="row.today_volume" aria-label="\u5386\u53F2\u5FEB\u62A5\u4ECA\u65E5\u9500\u91CF" /></td><td><input v-model="row.previous_volume" aria-label="\u5386\u53F2\u5FEB\u62A5\u524D\u65E5\u9500\u91CF" /></td><td><input v-model="row.traffic_count" aria-label="\u5386\u53F2\u5FEB\u62A5\u8F66\u6D41\u91CF" /></td><td><button type="button" @click="value.rows.splice(index,1)">\u5220\u9664</button></td></tr>
-      </tbody></table><button type="button" @click="add">\u65B0\u589E\u5386\u53F2\u5FEB\u62A5\u884C</button></div>
-      <label>\u672C\u6279\u4EBA\u5DE5\u4EA4\u73ED\u73B0\u91D1/\u5143<input v-model="value.cash_actual" inputmode="decimal" /></label>
-    </fieldset></details>`
-      };
-    }
-  });
-
   // frontend/smart-import-preview-list.js
   function normalizeMode(mode) {
     return mode === "shift_report" ? "shift_report" : "order";
@@ -21680,8 +20410,6 @@ ${codeFrame}` : message);
     "frontend/smart-import-preview-list.js"() {
       init_imports_state();
       init_vue_esm_bundler();
-      init_financial_fact_editor();
-      init_historical_import_details();
       state2 = reactive({
         items: [],
         preview: null,
@@ -21689,31 +20417,16 @@ ${codeFrame}` : message);
         mode: "order",
         committing: false,
         committed: false,
-        session: 0,
-        financialFacts: {},
-        historicalDetails: {}
+        session: 0
       });
       lastTrigger = null;
       SmartImportPreviewList = {
-        components: { FinancialFactEditor, HistoricalImportDetails },
         data() {
           return { state: state2 };
-        },
-        computed: {
-          historicalDates() {
-            var _a;
-            return (((_a = state2.preview) == null ? void 0 : _a.historical_initial_dates) || []).filter((day) => state2.items.some((item) => item.checked && (item.orderBusinessDate ? item.orderBusinessDate === day : item.dates.split(",").includes(day))));
-          }
         },
         methods: {
           setItems(items) {
             state2.items = cloneItems(items);
-          },
-          stageFinancial(entry) {
-            state2.financialFacts[entry.business_date] = entry;
-          },
-          stageDetails(entry) {
-            state2.historicalDetails[entry.business_date] = entry;
           },
           setSelected(item, checked) {
             item.checked = Boolean(checked);
@@ -21733,9 +20446,6 @@ ${codeFrame}` : message);
           }
         },
         template: `
-    <section v-if="historicalDates.length" aria-label="\u9996\u6B21\u5386\u53F2\u8D44\u6599\u786E\u8BA4"><h3>\u9996\u6B21\u5386\u53F2\u8D44\u6599\uFF1A\u8865\u9F50\u540E\u6574\u6279\u786E\u8BA4</h3><p>\u8BF7\u540C\u65F6\u9009\u62E9\u5BF9\u5E94\u65E5\u671F\u7684\u8BA2\u5355\u660E\u7EC6\u548C\u539F\u7EFC\u5408\u73ED\u62A5\uFF0C\u5E76\u6838\u5BF9\u786E\u8BA4\u8D22\u52A1\u3002\u4FDD\u5B58\u540E\u8BE5\u5386\u53F2\u65E5\u7ACB\u5373\u53EA\u8BFB\uFF1B\u7F3A\u5C11\u539F\u8D44\u6599\u65F6\u8BF7\u4FDD\u7559\u5F85\u786E\u8BA4\u3002</p>
-      <article v-for="day in historicalDates" :key="day"><h4>{{ day }}</h4><FinancialFactEditor :business-date="day" :station-name="state.stationKey" :staged="true" :staged-channels="state.preview.settlement_channels" :staged-draft="state.financialFacts[day]" :staged-busy="state.committing" @staged-change="stageFinancial" /><HistoricalImportDetails :business-date="day" :draft="state.historicalDetails[day]" :busy="state.committing" @change="stageDetails" /></article>
-    </section>
     <article v-for="item in state.items" :key="item.id" :class="['smart-import-file-row', item.status, { 'needs-attention': item.needsAttention }]" :data-smart-import-file-id="item.id" :data-smart-import-kind="item.kind" :data-smart-import-original-kind="item.originalKind" :data-smart-import-dates="item.dates" :data-smart-import-expected-date="item.expectedDate" :data-smart-import-business-date-mismatch="item.businessDateMismatch ? 'true' : 'false'">
       <input class="smart-import-selection" type="checkbox" :checked="item.checked" :disabled="item.disabled" :aria-label="'\u9009\u62E9 ' + item.filename" @change="setSelected(item, $event.target.checked)" />
       <div class="smart-import-file-content">
@@ -21763,8 +20473,6 @@ ${codeFrame}` : message);
           state2.session += 1;
           state2.preview = null;
           state2.items = [];
-          state2.financialFacts = {};
-          state2.historicalDetails = {};
           state2.committed = false;
           state2.stationKey = station || "";
           state2.mode = normalizeMode(mode);
@@ -21797,8 +20505,6 @@ ${codeFrame}` : message);
           const discarded = { previewId: ((_a = state2.preview) == null ? void 0 : _a.preview_id) || null, lastTrigger };
           state2.session += 1;
           state2.items = [];
-          state2.financialFacts = {};
-          state2.historicalDetails = {};
           state2.preview = null;
           state2.stationKey = "";
           state2.mode = "order";
@@ -21828,31 +20534,6 @@ ${codeFrame}` : message);
             order_business_date: item.needsBusinessDate ? item.orderBusinessDate || null : null,
             confirm_exclude_invalid_rows: Boolean(item.excludeInvalidRowsConfirmed)
           }, item.expectedReplacementRevision ? { expected_replacement_revision: item.expectedReplacementRevision } : {}), item.shiftReplacement ? { replacement_reason: item.shiftReplacementReason || "" } : {}));
-        },
-        getFinancialFacts() {
-          const selected = state2.items.filter((item) => item.checked);
-          return Object.values(state2.financialFacts).filter((entry) => selected.some((item) => item.orderBusinessDate ? item.orderBusinessDate === entry.business_date : item.dates.split(",").includes(entry.business_date)));
-        },
-        getHistoricalDetails() {
-          const selected = new Set(this.getFinancialFacts().map((entry) => entry.business_date));
-          return Object.values(state2.historicalDetails).filter((entry) => selected.has(entry.business_date));
-        },
-        getShiftConfirmations() {
-          return this.getHistoricalDetails().filter((entry) => entry.confirm_shift).map((entry) => ({
-            business_date: entry.business_date,
-            confirmed_by: entry.confirmed_by,
-            reason: entry.reason,
-            expected_revision: 0
-          }));
-        },
-        getManualSupplements() {
-          return this.getHistoricalDetails().reduce((all, entry) => {
-            const fields2 = { business_date: entry.business_date, reason: entry.reason, expected_revision: 0 };
-            return all.concat(
-              entry.quick ? [__spreadProps(__spreadValues({}, fields2), { category: "price_detail", data: { rows: entry.rows } })] : [],
-              entry.cash_actual.trim() ? [__spreadProps(__spreadValues({}, fields2), { category: "return_oil", data: { rows: [], cash_actual: entry.cash_actual } })] : []
-            );
-          }, []);
         },
         getState() {
           var _a;
@@ -22036,8 +20717,7 @@ ${codeFrame}` : message);
     const previewItems = (payload.files || []).map((item) => {
       var _a;
       const effectiveKind = item.kind === "duplicate" ? item.original_kind : item.kind;
-      const isHistoricalCompanion = ["order", "shift_report"].includes(effectiveKind) && (item.business_dates || []).some((day) => (payload.historical_initial_dates || []).includes(day));
-      const isCurrentMode = effectiveKind === mode || isHistoricalCompanion;
+      const isCurrentMode = effectiveKind === mode;
       const wrongEntry = !isCurrentMode && (effectiveKind === "order" || effectiveKind === "shift_report");
       return {
         id: item.id,
@@ -22165,7 +20845,6 @@ ${codeFrame}` : message);
     }
   }
   async function commitSmartImportPreview() {
-    var _a, _b, _c;
     const owner = smartImportOwner();
     const commit = owner && typeof owner.startCommit === "function" ? owner.startCommit(activeStationName()) : null;
     if (!commit) return;
@@ -22179,9 +20858,6 @@ ${codeFrame}` : message);
         body: JSON.stringify({
           preview_id: commit.preview.preview_id,
           selections: smartImportSelections(),
-          financial_facts: ((_a = owner.getFinancialFacts) == null ? void 0 : _a.call(owner)) || [],
-          shift_confirmations: ((_b = owner.getShiftConfirmations) == null ? void 0 : _b.call(owner)) || [],
-          manual_supplements: ((_c = owner.getManualSupplements) == null ? void 0 : _c.call(owner)) || [],
           confirm_date_mismatch: importsState.acknowledged,
           confirm_expected_date_mismatch: importsState.acknowledged,
           replace_order_conflicts: importsState.replacement && !importsState.replacementBlocked,
@@ -22207,6 +20883,10 @@ ${codeFrame}` : message);
       if (payload.replacement_required) updateSmartImportConfirmState();
     } catch (error) {
       const detail = error && error.detail;
+      if ((detail == null ? void 0 : detail.code) === "operation_cancelled") {
+        importsState.status = "\u5DF2\u53D6\u6D88\u5BFC\u5165\uFF0C\u6587\u4EF6\u9009\u62E9\u5DF2\u4FDD\u7559\u3002";
+        return;
+      }
       if (detail && detail.code === "batch_import_rolled_back" && detail.replacement_required && owner.isCurrent(commit.station, commit.token)) {
         const reasonDraft = importsState.replacementReason;
         updateSmartImportPreviewResults(detail);
@@ -26160,7 +24840,35 @@ ${codeFrame}` : message);
 
   // frontend/report-edit-history.js
   init_vue_esm_bundler();
-  init_report_fact_scope();
+
+  // frontend/report-fact-scope.js
+  var reportFields = {
+    sales: ["sales_price_rows", "traffic_92", "traffic_95", "traffic_0", "cumulative_before_92", "cumulative_before_95", "cumulative_before_0", "sales_reference", "sales_workbench_origin"],
+    payment: ["settlements", "payment_note", "payment_fuel_note", "payment_recharge_note", "payment_non_oil_note", "payment_recharge_receivable", "payment_non_oil_receivable", "recharge_bonus_total", "payment_recharge_refund", "return_oil_amount", "discount_amount", "discount_source", "discount_evidence", "_refunds"],
+    handover: ["pumps", "price_tiers", "handover_workbench_origin"]
+  };
+  function salesReferenceRows(document2) {
+    var _a;
+    return (_a = document2.sales_price_rows) != null ? _a : (document2.price_tiers || []).map((row, index) => __spreadValues(__spreadValues(__spreadValues({
+      oil: row.oil,
+      unit_price: row.unit_price,
+      net_liters: row.net_liters,
+      report_tier_id: row.report_tier_id || row.report_row_id || `sales-row-${index}`
+    }, row.report_order_allocations ? { report_order_allocations: JSON.parse(JSON.stringify(row.report_order_allocations)), report_order_binding: row.report_order_binding } : {}), row.report_merge_sources ? { report_merge_sources: JSON.parse(JSON.stringify(row.report_merge_sources)) } : {}), "report_previous_volume" in row ? { report_previous_volume: row.report_previous_volume } : {}));
+  }
+  function activePumpIndices(document2) {
+    const pairs = new Set((document2.price_tiers || []).filter((row) => row.report_row_id).map((row) => JSON.stringify([row.report_row_id, row.oil])));
+    const linked = new Set((document2.pumps || []).flatMap((row, index) => row.report_reference_only !== true && row.report_row_id && pairs.has(JSON.stringify([row.report_row_id, row.oil])) ? [index] : []));
+    const oils = new Set([...linked].map((index) => document2.pumps[index].oil));
+    const knownPairs = new Set([...linked].map((index) => JSON.stringify([document2.pumps[index].report_row_id, document2.pumps[index].oil])));
+    for (const row of document2.price_tiers || []) if (!knownPairs.has(JSON.stringify([row.report_row_id, row.oil]))) oils.delete(row.oil);
+    return new Set((document2.pumps || []).flatMap((row, index) => row.report_reference_only !== true && (linked.has(index) || !oils.has(row.oil)) ? [index] : []));
+  }
+  function reportFactDirty(document2, baseline, scope) {
+    return (reportFields[scope] || []).some((key) => JSON.stringify(document2[key]) !== JSON.stringify(baseline[key]));
+  }
+
+  // frontend/report-edit-history.js
   function historyContent(frame) {
     const facts = Object.fromEntries((reportFields[frame.report] || []).map((key) => {
       var _a;
@@ -48510,27 +47218,19 @@ ${codeFrame}` : message);
     ];
   }
   function salesDetail(sheet) {
-    var _a;
-    const groups = /* @__PURE__ */ new Map();
     const cols = sheet.review_layout.columns;
-    const detailColumns = [cols.oil, cols.unit_price, cols.net_liters, cols.tons, cols.previous_liters, cols.change, cols.cumulative_tons];
+    const columns = [cols.oil, cols.unit_price, cols.net_liters, cols.tons, cols.previous_liters, cols.change, cols.traffic, cols.cumulative_tons];
     const total = sheet.rows.find((row) => row.review_role === "total");
     if (!total) return null;
-    for (const row of sheet.rows.filter((row2) => row2.review_role === "tier")) {
-      const oil = ((_a = at(row, cols.oil)) == null ? void 0 : _a.value) || "\u5F85\u586B\u6CB9\u54C1";
-      if (!groups.has(oil)) groups.set(oil, []);
-      groups.get(oil).push(row);
-    }
-    const rows2 = [];
-    for (const [oil, tiers] of groups) {
-      const first = rows2.length === 0;
-      const traffic2 = at(tiers[0], cols.traffic);
-      rows2.push({ key: "group-" + oil, groupHeader: oil, first, cells: traffic2 ? [traffic2] : [] });
-      tiers.forEach((row, index) => rows2.push(__spreadProps(__spreadValues({}, row), { oil, index, first, cells: ordered(row, detailColumns) })));
-      if (tiers.length > 5) rows2.push({ key: "more-" + oil, more: oil, first, cells: [] });
-    }
-    rows2.push(__spreadProps(__spreadValues({}, total), { total: true, cells: ordered(total, [cols.oil, cols.traffic, ...detailColumns.slice(2)]) }));
-    return [{ key: "details", trafficColumn: cols.traffic, columns: 7, controls: true, headers: headers(["\u6CB9\u54C1", "\u5355\u4EF7\uFF08\u5143/\u5347\uFF09", "\u4ECA\u65E5\u9500\u91CF\uFF08\u5347\uFF09", "\u5428\u6570\uFF08\u5428\uFF09", "\u524D\u65E5\u9500\u91CF\uFF08\u5347\uFF09", "\u8F83\u524D\u65E5\u589E\u51CF", "\u7D2F\u8BA1\u5428\u6570"]), rows: rows2 }];
+    const rows2 = sheet.rows.filter((row) => row.review_role === "tier").map((row) => __spreadProps(__spreadValues({}, row), { cells: ordered(row, columns) }));
+    rows2.push(__spreadProps(__spreadValues({}, total), { total: true, cells: ordered(total, columns) }));
+    return [{
+      key: "details",
+      columns: columns.length,
+      controls: true,
+      headers: headers(["\u6CB9\u54C1", "\u5355\u4EF7\uFF08\u5143/\u5347\uFF09", "\u4ECA\u65E5\u9500\u91CF\uFF08\u5347\uFF09", "\u5428\u6570\uFF08\u5428\uFF09", "\u524D\u65E5\u9500\u91CF\uFF08\u5347\uFF09", "\u8F83\u524D\u65E5\u589E\u51CF", "\u8F66\u6D41\u91CF\uFF08\u8F86\uFF09", "\u7D2F\u8BA1\u5428\u6570"]),
+      rows: rows2
+    }];
   }
   function handover(sheet) {
     const sections = [];
@@ -48602,10 +47302,232 @@ ${codeFrame}` : message);
     return fraction === void 0 ? grouped : grouped + "." + fraction;
   }
 
+  // frontend/report-row-merge.js
+  init_api();
+
+  // frontend/report-number.js
+  function decimalSum(values) {
+    const numbers = values.filter((value) => value != null && String(value).trim() !== "").map((value) => String(value).trim());
+    if (!numbers.length || numbers.some((value) => !/^\d+(?:\.\d+)?$/.test(value))) return null;
+    const parts = numbers.map((value) => value.split(".")), places = Math.max(...parts.map(([, fraction2 = ""]) => fraction2.length));
+    const sum3 = parts.reduce((result2, [whole, fraction2 = ""]) => result2 + BigInt(whole + fraction2.padEnd(places, "0")), BigInt(0));
+    const digits = sum3.toString().padStart(places + 1, "0"), fraction = places ? digits.slice(-places).replace(/0+$/, "") : "";
+    return (places ? digits.slice(0, -places) : digits) + (fraction ? "." + fraction : "");
+  }
+  function decimalDifference(current, original) {
+    const parse = (value) => {
+      const match = String(value != null ? value : "").match(/^(-?)(\d+)(?:\.(\d+))?$/);
+      return match ? { negative: match[1], whole: match[2], fraction: match[3] || "" } : null;
+    };
+    const a = parse(current), b = parse(original);
+    if (!a || !b) return null;
+    const places = Math.max(a.fraction.length, b.fraction.length);
+    const integer = (n) => BigInt((n.negative || "") + n.whole + n.fraction.padEnd(places, "0"));
+    const difference = integer(a) - integer(b), zero = BigInt(0), sign = difference < zero ? "-" : difference > zero ? "+" : "";
+    const digits = (difference < zero ? -difference : difference).toString().padStart(places + 1, "0");
+    const fraction = places ? digits.slice(-places).replace(/0+$/, "") : "";
+    return sign + (places ? digits.slice(0, -places) : digits) + (fraction ? "." + fraction : "");
+  }
+
+  // frontend/report-row-merge.js
+  var mergeChannels = [["cash", "\u73B0\u91D1"], ["member", "IC\u5361"], ["bank", "\u94F6\u884C\u5361"], ["third_party", "\u7B2C\u4E09\u65B9"]];
+  var clone = (value) => JSON.parse(JSON.stringify(value));
+  var valid = (value) => /^\d+(?:\.\d{1,12})?$/.test(String(value != null ? value : "")) && String(value).split(".")[0].replace(/^0+/, "").length <= 13;
+  var sum = (values) => values.every(valid) ? decimalSum(values) : null;
+  function mergeRows(document2, group) {
+    return group === "sales_price_rows" ? salesReferenceRows(document2) : document2.price_tiers || [];
+  }
+  function prepareMerge(document2, group, indices, allowSingle = false) {
+    if (!["sales_price_rows", "price_tiers"].includes(group)) throw Error("\u5F53\u524D\u8868\u4E0D\u652F\u6301\u5408\u5E76\u3002");
+    indices = [...new Set(indices)].sort((a, b) => a - b);
+    const all = mergeRows(document2, group), rows2 = indices.map((i) => {
+      var _a;
+      const row = all[i];
+      if (group !== "price_tiers" || !(row == null ? void 0 : row.report_row_id)) return row;
+      const pump = (document2.pumps || []).find((p2) => p2.report_row_id === row.report_row_id && p2.oil === row.oil);
+      const net2 = pump ? decimalDifference(pump.gross_liters, pump.returned_liters) : null;
+      return __spreadProps(__spreadValues({}, row), { net_liters: (_a = net2 == null ? void 0 : net2.replace(/^\+/, "")) != null ? _a : null });
+    });
+    if (rows2.length < (allowSingle ? 1 : 2) || rows2.some((r) => !r)) throw Error("\u8BF7\u81F3\u5C11\u52FE\u9009\u4E24\u884C\u3002");
+    if (new Set(rows2.map((r) => r.oil)).size !== 1) throw Error("\u53EA\u80FD\u5408\u5E76\u540C\u4E00\u79CD\u6CB9\u54C1\u3002");
+    const net = sum(rows2.map((r) => r.net_liters));
+    if ((net === null || !valid(net)) && !allowSingle) throw Error("\u8BF7\u5148\u8865\u9F50\u6240\u9009\u884C\u7684\u9500\u91CF\uFF0C\u518D\u5408\u5E76\u3002");
+    const channels = Object.fromEntries(mergeChannels.map(([key]) => {
+      var _a;
+      return [key, (_a = sum(rows2.map((r) => {
+        var _a2;
+        return (_a2 = r.report_channels) == null ? void 0 : _a2[key];
+      }))) != null ? _a : ""];
+    }));
+    return { group, indices, rows: clone(rows2), fingerprint: JSON.stringify([all, group === "price_tiers" ? document2.pumps : null]), net, channels, price: "", oil: rows2[0].oil };
+  }
+  function applyMerge(document2, plan, price, channels, previous) {
+    if (JSON.stringify([mergeRows(document2, plan.group), plan.group === "price_tiers" ? document2.pumps : null]) !== plan.fingerprint) throw Error("\u8868\u683C\u5DF2\u53D8\u5316\uFF0C\u8BF7\u5173\u95ED\u7A97\u53E3\u5E76\u91CD\u65B0\u9009\u62E9\u3002");
+    price = String(price).trim();
+    if (!valid(price)) throw Error("\u8BF7\u8F93\u5165\u6709\u6548\u7684\u5408\u5E76\u540E\u5355\u4EF7\u3002");
+    if (mergeRows(document2, plan.group).some((r, i) => !plan.indices.includes(i) && r.oil === plan.oil && decimalDifference(r.unit_price, price) === "0")) throw Error("\u5F53\u524D\u8868\u5DF2\u6709\u8BE5\u6CB9\u54C1\u3001\u8BE5\u5355\u4EF7\u7684\u884C\uFF0C\u8BF7\u4E00\u5E76\u52FE\u9009\u540E\u5408\u5E76\u3002");
+    const next = clone(document2), row = { oil: plan.oil, unit_price: price, net_liters: plan.net, report_tier_id: "merge-" + PetrolStationAPI.newSaveRequestId() };
+    row.report_merge_sources = plan.rows.flatMap((r) => r.report_merge_sources || [{ id: r.report_tier_id || r.report_row_id || "", unit_price: r.unit_price, net_liters: r.net_liters }]);
+    if (row.report_merge_sources.length > 1e3) throw Error("\u5408\u5E76\u6765\u6E90\u8D85\u8FC71000\u884C\uFF0C\u8BF7\u5206\u5F00\u5904\u7406\u3002");
+    if (plan.group === "price_tiers") {
+      const total = sum(mergeChannels.map(([key]) => channels[key]));
+      if (total === null || decimalDifference(total, plan.net) !== "0") throw Error("\u56DB\u4E2A\u6E20\u9053\u7684\u9500\u91CF\u5408\u8BA1\u5FC5\u987B\u7B49\u4E8E\u603B\u9500\u91CF\uFF1B\u6CA1\u6709\u9500\u91CF\u7684\u6E20\u9053\u8BF7\u586B0\u3002");
+      row.report_channels = clone(channels);
+      const pairs = plan.rows.filter((r) => r.report_row_id).map((r) => {
+        const matches2 = (next.pumps || []).filter((p2) => p2.report_row_id === r.report_row_id && p2.oil === r.oil);
+        if (matches2.length !== 1) throw Error("\u5173\u8054\u8D70\u5B57\u8BB0\u5F55\u5DF2\u53D8\u5316\uFF0C\u8BF7\u91CD\u65B0\u8BFB\u53D6\u3002");
+        return matches2[0];
+      });
+      const returns = plan.rows.map((r) => {
+        var _a;
+        return r.report_row_id ? pairs.find((p2) => p2.report_row_id === r.report_row_id).returned_liters : (_a = r.report_returned_liters) != null ? _a : "0";
+      });
+      const returned = sum(returns);
+      if (returned === null) throw Error("\u8BF7\u5148\u8865\u9F50\u6240\u9009\u884C\u7684\u56DE\u7F50\u5347\u6570\uFF0C\u65E0\u56DE\u7F50\u586B0\u3002");
+      if (next.return_oil_totals && plan.rows.some((r) => Number(r.report_returned_liters) > 0 && decimalDifference(r.unit_price, price) !== "0")) throw Error("\u542B\u5DF2\u786E\u8BA4\u56DE\u7F50\u7684\u4EF7\u6863\u987B\u4FDD\u7559\u5176\u539F\u5355\u4EF7\uFF1B\u8BF7\u4FEE\u6539\u5408\u5E76\u540E\u5355\u4EF7\uFF0C\u6216\u53D6\u6D88\u52FE\u9009\u8BE5\u884C\u3002");
+      if (pairs.length) {
+        const ids = new Set(pairs.map((p2) => p2.report_row_id));
+        next.pumps = (next.pumps || []).filter((p2) => !ids.has(p2.report_row_id));
+        row.report_row_id = row.report_tier_id;
+        next.pumps.push({ oil: row.oil, report_row_id: row.report_row_id, gross_liters: decimalSum([plan.net, returned]), returned_liters: returned });
+      }
+      if (plan.rows.some((r) => "report_returned_liters" in r)) row.report_returned_liters = returned;
+    } else if (previous == null ? void 0 : previous.length) {
+      row.report_previous_volume = sum(previous);
+    }
+    const selected = new Set(plan.indices);
+    next[plan.group] = mergeRows(document2, plan.group).flatMap((r, i) => i === plan.indices[0] ? [row] : selected.has(i) ? [] : [clone(r)]);
+    return next;
+  }
+
+  // frontend/report-order-merge.js
+  init_api();
+  var copy = (x) => JSON.parse(JSON.stringify(x));
+  var valid2 = (x) => /^\d+(?:\.\d{1,12})?$/.test(String(x != null ? x : "")) && String(x).split(".")[0].replace(/^0+/, "").length <= 13;
+  var equal = (a, b) => decimalDifference(a, b) === "0";
+  var minus = (a, b) => {
+    var _a;
+    return (_a = decimalDifference(a, b)) == null ? void 0 : _a.replace(/^\+/, "");
+  };
+  var sum2 = (xs) => xs.length ? decimalSum(xs) : "0";
+  var positive = (x) => valid2(x) && !equal(x, "0");
+  function attachOrderSources(document2, plan, evidence) {
+    var _a;
+    const all = mergeRows(document2, plan.group), claimed = new Set(all.flatMap((r) => (r.report_order_allocations || []).map((x) => x.id))), byId = new Map(evidence.rows.map((r) => [r.id, r]));
+    const entries = [], unavailable = [];
+    const inferred = all.map((row) => row.report_order_allocations ? [] : evidence.rows.filter((e) => e.oil === row.oil && (row.report_merge_sources || [row]).some((r) => equal(r.unit_price, e.unit_price))));
+    const owners = /* @__PURE__ */ new Map();
+    inferred.forEach((rows2, index) => rows2.forEach((e) => {
+      if (!owners.has(e.id)) owners.set(e.id, /* @__PURE__ */ new Set());
+      owners.get(e.id).add(index);
+    }));
+    for (let n = 0; n < plan.rows.length; n++) {
+      const row = plan.rows[n], index = plan.indices[n];
+      let allocations = row.report_order_allocations;
+      let reason = "";
+      if (row.report_row_id || positive(row.report_returned_liters)) reason = "\u5173\u8054\u6CF5\u7801\u6216\u542B\u56DE\u7F50\uFF0C\u8BF7\u4F7F\u7528\u6574\u884C\u5408\u5E76";
+      else if (allocations) {
+        if (row.report_order_binding !== evidence.binding || allocations.some((a) => !byId.has(a.id) || byId.get(a.id).oil !== row.oil) || !equal(sum2(allocations.map((a) => a.liters)), row.net_liters)) reason = "\u6765\u6E90\u5DF2\u53D8\u5316\u6216\u9500\u91CF\u5DF2\u4EBA\u5DE5\u4FEE\u6539\uFF0C\u65E0\u6CD5\u81EA\u52A8\u62C6\u5206";
+      } else {
+        const prices = (row.report_merge_sources || [row]).map((r) => r.unit_price);
+        const matches2 = inferred[index];
+        if (matches2.some((r) => claimed.has(r.id) || owners.get(r.id).size > 1) || !matches2.length || !equal(sum2(matches2.map((r) => r.liters)), row.net_liters) || all.some((r, i) => i !== index && r.oil === row.oil && prices.some((p2) => equal(p2, r.unit_price)))) reason = "\u65E0\u6CD5\u552F\u4E00\u5BF9\u5E94\u539F\u59CB\u8BA2\u5355\uFF0C\u8BF7\u4F7F\u7528\u6574\u884C\u5408\u5E76";
+        else allocations = matches2.map((r) => ({ id: r.id, liters: r.liters }));
+      }
+      if (!reason && plan.group === "price_tiers") {
+        for (const [channel] of mergeChannels) {
+          const expected = sum2(allocations.filter((a) => byId.get(a.id).channel === channel).map((a) => a.liters));
+          if (!equal(expected, (_a = row.report_channels) == null ? void 0 : _a[channel])) reason = "\u6E20\u9053\u5DF2\u4EBA\u5DE5\u5206\u914D\u6216\u672A\u786E\u8BA4\uFF0C\u8BF7\u4F7F\u7528\u6574\u884C\u5408\u5E76";
+        }
+      }
+      if (reason) {
+        unavailable.push({ index, price: row.unit_price, reason });
+        continue;
+      }
+      for (const allocation of allocations) entries.push(__spreadProps(__spreadValues({}, copy(byId.get(allocation.id))), { key: index + ":" + allocation.id, index, available: allocation.liters }));
+    }
+    return __spreadProps(__spreadValues({}, plan), { orderEvidence: copy(evidence), orderEntries: entries, orderUnavailable: unavailable });
+  }
+  function sourceSelection(plan, items) {
+    const known = new Map((plan.orderEntries || []).map((e) => [e.key, e]));
+    const seen2 = /* @__PURE__ */ new Set();
+    const selected = items.filter((i) => i.selected).map((i) => {
+      var _a;
+      const source = known.get(i.key);
+      if (!source || seen2.has(i.key)) throw Error("\u6765\u6E90\u9009\u62E9\u5DF2\u53D8\u5316\uFF0C\u8BF7\u91CD\u65B0\u6253\u5F00\u7A97\u53E3\u3002");
+      seen2.add(i.key);
+      if (!positive(i.take) || !valid2(i.adopted) || ((_a = minus(source.available, i.take)) == null ? void 0 : _a.startsWith("-"))) throw Error("\u79FB\u5165\u5347\u6570\u987B\u5927\u4E8E0\u4E14\u4E0D\u8D85\u8FC7\u53EF\u7528\u5347\u6570\uFF1B\u91C7\u7528\u5347\u6570\u987B\u4E3A\u975E\u8D1F\u6570\u5B57\u3002");
+      return __spreadProps(__spreadValues({}, source), { take: String(i.take), adopted: String(i.adopted) });
+    });
+    if (!selected.length) throw Error("\u8BF7\u81F3\u5C11\u52FE\u9009\u4E00\u7B14\u8BA2\u5355\u3002");
+    if (selected.length > 1e4) throw Error("\u4E00\u6B21\u6700\u591A\u91C7\u752810000\u6761\u6765\u6E90\uFF0C\u8BF7\u5206\u6279\u5904\u7406\u3002");
+    return { selected, taken: sum2(selected.map((x) => x.take)), net: sum2(selected.map((x) => x.adopted)), channels: Object.fromEntries(mergeChannels.map(([c]) => [c, sum2(selected.filter((x) => x.channel === c).map((x) => x.adopted))])) };
+  }
+  function applyDetailedMerge(document2, plan, price, channels, previous, details) {
+    var _a;
+    if (!details) return applyMerge(document2, plan, price, channels, previous);
+    if (details.kind === "rows") {
+      if (details.values.length !== plan.rows.length || details.values.some((x) => !valid2(x))) throw Error("\u6BCF\u884C\u91C7\u7528\u5347\u6570\u987B\u4E3A\u6709\u6548\u975E\u8D1F\u6570\u5B57\u3002");
+      const net = sum2(details.values), next2 = applyMerge(document2, __spreadProps(__spreadValues({}, plan), { net }), price, channels, previous), row = next2[plan.group][plan.indices[0]];
+      row.report_merge_adjustment = { taken: plan.net, adopted: net, note: String(details.note || "").slice(0, 500) };
+      if (details.values.every((v, i) => equal(v, plan.rows[i].net_liters)) && ((_a = plan.orderEntries) == null ? void 0 : _a.length) && !plan.orderUnavailable.length) {
+        row.report_order_allocations = collapse(plan.orderEntries.map((e) => ({ id: e.id, liters: e.available })));
+        row.report_order_binding = plan.orderEvidence.binding;
+      }
+      return next2;
+    }
+    if (details.kind !== "orders") throw Error("\u5408\u5E76\u65B9\u5F0F\u65E0\u6548\u3002");
+    if (JSON.stringify([mergeRows(document2, plan.group), plan.group === "price_tiers" ? document2.pumps : null]) !== plan.fingerprint) throw Error("\u8868\u683C\u5DF2\u53D8\u5316\uFF0C\u8BF7\u5173\u95ED\u7A97\u53E3\u5E76\u91CD\u65B0\u9009\u62E9\u3002");
+    const chosen = sourceSelection(plan, details.items), all = mergeRows(document2, plan.group);
+    if (!valid2(price)) throw Error("\u8BF7\u8F93\u5165\u6709\u6548\u7684\u5408\u5E76\u540E\u5355\u4EF7\u3002");
+    if (plan.group === "price_tiers" && (mergeChannels.some(([c]) => !valid2(channels[c])) || !equal(sum2(mergeChannels.map(([c]) => channels[c])), chosen.net))) throw Error("\u56DB\u4E2A\u6E20\u9053\u7684\u9500\u91CF\u5408\u8BA1\u5FC5\u987B\u7B49\u4E8E\u603B\u9500\u91CF\uFF1B\u6CA1\u6709\u9500\u91CF\u7684\u6E20\u9053\u8BF7\u586B0\u3002");
+    const next = copy(document2), selected = new Map(chosen.selected.map((e) => [e.key, e])), touched = new Set(chosen.selected.map((e) => e.index));
+    const merged = {
+      oil: plan.oil,
+      unit_price: String(price).trim(),
+      net_liters: chosen.net,
+      report_tier_id: "merge-" + PetrolStationAPI.newSaveRequestId(),
+      report_order_allocations: collapse(chosen.selected.map((e) => ({ id: e.id, liters: e.adopted }))),
+      report_order_binding: plan.orderEvidence.binding,
+      report_merge_adjustment: { taken: chosen.taken, adopted: chosen.net, note: String(details.note || "").slice(0, 500) }
+    };
+    if (plan.group === "price_tiers") merged.report_channels = copy(channels);
+    let before = [];
+    const consumed = [];
+    const rows2 = all.flatMap((r, index) => {
+      var _a2;
+      if (!touched.has(index)) return [copy(r)];
+      const entries = plan.orderEntries.filter((e) => e.index === index), rest = entries.map((e) => {
+        var _a3;
+        return __spreadProps(__spreadValues({}, e), { remaining: minus(e.available, ((_a3 = selected.get(e.key)) == null ? void 0 : _a3.take) || "0") });
+      }).filter((e) => positive(e.remaining));
+      if (!rest.length) {
+        before.push((_a2 = previous == null ? void 0 : previous[plan.indices.indexOf(index)]) != null ? _a2 : r.report_previous_volume);
+        consumed.push(...r.report_merge_sources || [{ id: r.report_tier_id || "", unit_price: r.unit_price, net_liters: r.net_liters }]);
+        return [];
+      }
+      return [__spreadValues(__spreadProps(__spreadValues({}, copy(r)), {
+        net_liters: sum2(rest.map((e) => e.remaining)),
+        report_order_allocations: collapse(rest.map((e) => ({ id: e.id, liters: e.remaining }))),
+        report_order_binding: plan.orderEvidence.binding
+      }), plan.group === "price_tiers" ? { report_channels: Object.fromEntries(mergeChannels.map(([c]) => [c, sum2(rest.filter((e) => e.channel === c).map((e) => e.remaining))])) } : {})];
+    });
+    if (rows2.some((r) => r.oil === plan.oil && equal(r.unit_price, price))) throw Error("\u8BE5\u76EE\u6807\u5355\u4EF7\u4ECD\u6709\u672A\u9009\u4E2D\u7684\u9500\u91CF\uFF0C\u8BF7\u9009\u62E9\u5176\u4ED6\u91C7\u7528\u5355\u4EF7\u6216\u4E00\u5E76\u79FB\u5165\u5269\u4F59\u8BA2\u5355\u3002");
+    if (plan.group === "sales_price_rows") merged.report_previous_volume = before.length ? before.every(valid2) ? sum2(before) : null : "0";
+    if (consumed.length > 1e3) throw Error("\u5408\u5E76\u4EF7\u6863\u6765\u6E90\u8D85\u8FC71000\u884C\uFF0C\u8BF7\u5206\u6279\u5904\u7406\u3002");
+    if (consumed.length) merged.report_merge_sources = consumed;
+    const first = Math.min(...touched), position = all.slice(0, first).filter((r) => rows2.some((x) => x.report_tier_id === r.report_tier_id)).length;
+    rows2.splice(position, 0, merged);
+    next[plan.group] = rows2;
+    return next;
+  }
+  function collapse(entries) {
+    const groups = /* @__PURE__ */ new Map();
+    for (const e of entries) groups.set(e.id, decimalSum([groups.get(e.id) || "0", e.liters]));
+    return [...groups].map(([id, liters]) => ({ id, liters }));
+  }
+
   // frontend/report-merge-dialog.js
-  init_report_row_merge();
-  init_report_order_merge();
-  init_report_number();
   var ReportMergeDialog = {
     props: { plan: Object, error: String, busy: Boolean },
     emits: ["confirm", "cancel"],
@@ -48791,8 +47713,6 @@ ${codeFrame}` : message);
 
   // frontend/report-sheet.js
   init_api();
-  init_report_order_merge();
-  init_report_row_merge();
   init_vue_esm_bundler();
   init_app_context();
 
@@ -48816,12 +47736,11 @@ ${codeFrame}` : message);
   }
 
   // frontend/report-sheet.js
-  init_report_number();
   var ReportSheet = {
     components: { ReportMergeDialog },
     emits: ["locate-input", "edit-state", "structure-change", "interaction-state"],
     props: { mergeToolbarHost: Object, worksheetReview: Boolean, printPreview: Boolean, paymentReview: Boolean, sheets: Array, sheetTabs: Boolean, editor: Object, applyLegacy: Function, resolveLegacyKey: Function, legacyRowAction: Function, legacyChanges: Array, missingLegacyKeys: Array, readOnly: Boolean, busy: Boolean, calculating: Boolean },
-    data: () => ({ handoverTab: "guns", oilGroups: {}, fullGroups: {}, mergeLoading: false, mergeSelection: [], mergeScope: "", mergePlan: null, mergeError: "", mergePrevious: [], mergeFocus: null, mergedId: "", activeSheet: "", pendingRow: null, editing: null, error: "", reviewOpen: false, selectedAddress: null, flashed: [], previousValues: null, previousScope: null, flashTimer: null, scrolling: false, pointerActive: false, scrollTimer: null }),
+    data: () => ({ handoverTab: "guns", mergeLoading: false, mergeSelection: [], mergeScope: "", mergePlan: null, mergeError: "", mergePrevious: [], mergeFocus: null, mergedId: "", activeSheet: "", pendingRow: null, editing: null, error: "", reviewOpen: false, selectedAddress: null, flashed: [], previousValues: null, previousScope: null, flashTimer: null, scrolling: false, pointerActive: false, scrollTimer: null }),
     computed: {
       reviewLayouts() {
         return this.worksheetReview ? Object.fromEntries(this.sheets.map((sheet) => [sheet.name, reportReviewSections(sheet)])) : {};
@@ -49202,35 +48121,17 @@ ${codeFrame}` : message);
         const tab = section.key === "signatures" ? "tanks" : section.key;
         return tab === this.handoverTab;
       },
-      groupOpen(row) {
-        var _a;
-        return (_a = this.oilGroups[row.oil || row.more || row.groupHeader]) != null ? _a : row.first;
-      },
-      reviewRowVisible(section, row) {
-        if (section.key !== "details") return true;
-        if (row.more) return this.groupOpen(row);
-        if (row.oil) return this.groupOpen(row) && (row.index < 5 || this.fullGroups[row.oil]);
-        return true;
-      },
-      toggleOil(row) {
-        if (this.commit()) this.oilGroups[row.groupHeader] = !this.groupOpen(row);
-      },
       selectHandover(key) {
         if (!this.commit()) return false;
         this.handoverTab = key;
         return true;
       },
       async revealScreenCell(node) {
-        var _a, _b;
+        var _a;
         if (!this.worksheetReview) return;
         const section = (_a = node.closest("[data-section]")) == null ? void 0 : _a.dataset.section;
         if (section === "guns" || section === "prices") this.handoverTab = section;
         if (section === "tanks" || section === "signatures") this.handoverTab = "tanks";
-        const oil = (_b = node.closest("tr")) == null ? void 0 : _b.dataset.oil;
-        if (oil) {
-          this.oilGroups[oil] = true;
-          this.fullGroups[oil] = true;
-        }
         await nextTick();
       },
       selectedActions(sheet) {
@@ -49502,18 +48403,13 @@ ${codeFrame}` : message);
             <th v-for="(head,col) in band" :key="col" :colspan="head.colspan" :rowspan="head.rowspan">{{head.label}}</th>
           </tr>
         </thead>
-        <tbody><tr v-for="row in sectionRows(sheet,section)" :key="row.key || row.number" v-show="!section.rows || reviewRowVisible(section,row)" :data-oil="row.oil" :class="{'worksheet-total':row.total,'worksheet-group':row.groupHeader,'sheet-merged-row':row.action?.report_tier_id===mergedId,'sheet-selected-row':mergeScope===mergeKey(sheet,row.action?.group)&&mergeSelection.includes(row.action?.index)}" :data-row="row.number" :data-review-role="row.review_role" :style="paymentReview || section.rows ? null : 'height:'+rowHeight(sheet,row)">
-          <td v-if="row.groupHeader || row.more" :colspan="row.groupHeader && row.cells.length ? 2 : section.columns+1">
-            <button v-if="row.groupHeader" type="button" :aria-expanded="Boolean(groupOpen(row))" @click="toggleOil(row)">{{row.groupHeader}}</button>
-            <button v-else type="button" :aria-expanded="Boolean(fullGroups[row.more])" @click="commit() && (fullGroups[row.more]=!fullGroups[row.more])">{{fullGroups[row.more] ? '\u6536\u8D77\u660E\u7EC6' : '\u67E5\u770B\u66F4\u591A\u660E\u7EC6'}}</button>
-          </td>
-          <th v-else-if="!paymentReview && !printPreview && (!section.rows || section.controls)" class="sheet-row-controls"><input v-if="mergeable(row)" type="checkbox" :aria-label="'\u9009\u62E9\u7B2C'+(row.action.index+1)+'\u884C\u5408\u5E76'" :disabled="readOnly||busy||calculating" :checked="mergeScope===mergeKey(sheet,row.action.group)&&mergeSelection.includes(row.action.index)" @change="toggleMerge(sheet,row,$event)" /><template v-if="row.action && !section.controls"><button :disabled="readOnly||busy||calculating" type="button" :aria-label="'\u65B0\u589E'+row.action.label" @click="changeRow(row.action)">\uFF0B</button><button v-if="row.action.index>=0" :disabled="readOnly||busy||calculating||row.action.remove_disabled" :title="row.action.remove_disabled?'\u542B\u56DE\u7F50\u7684\u539F\u4EF7\u6863\uFF1B\u8BF7\u5148\u5728\u4ECA\u65E5\u5DE5\u4F5C\u8C03\u6574\u56DE\u7F50':''" type="button" :aria-label="'\u5220\u9664\u7B2C'+(row.action.index+1)+'\u884C'+row.action.label" @click="changeRow(row.action,true)">\u2212</button></template></th>
-          <td v-for="cell in sectionCells(row,section)" :key="cell.address" :rowspan="section.rows ? 1 : cell.rowspan" :colspan="row.groupHeader ? section.columns-1 : section.rows ? 1 : cell.colspan" :style="paymentReview || section.rows ? null : cellStyle(cell.style)"
+        <tbody><tr v-for="row in sectionRows(sheet,section)" :key="row.key || row.number" :class="{'worksheet-total':row.total,'sheet-merged-row':row.action?.report_tier_id===mergedId,'sheet-selected-row':mergeScope===mergeKey(sheet,row.action?.group)&&mergeSelection.includes(row.action?.index)}" :data-row="row.number" :data-review-role="row.review_role" :style="paymentReview || section.rows ? null : 'height:'+rowHeight(sheet,row)">
+          <th v-if="!paymentReview && !printPreview && (!section.rows || section.controls)" class="sheet-row-controls"><input v-if="mergeable(row)" type="checkbox" :aria-label="'\u9009\u62E9\u7B2C'+(row.action.index+1)+'\u884C\u5408\u5E76'" :disabled="readOnly||busy||calculating" :checked="mergeScope===mergeKey(sheet,row.action.group)&&mergeSelection.includes(row.action.index)" @change="toggleMerge(sheet,row,$event)" /><template v-if="row.action && !section.controls"><button :disabled="readOnly||busy||calculating" type="button" :aria-label="'\u65B0\u589E'+row.action.label" @click="changeRow(row.action)">\uFF0B</button><button v-if="row.action.index>=0" :disabled="readOnly||busy||calculating||row.action.remove_disabled" :title="row.action.remove_disabled?'\u542B\u56DE\u7F50\u7684\u539F\u4EF7\u6863\uFF1B\u8BF7\u5148\u5728\u4ECA\u65E5\u5DE5\u4F5C\u8C03\u6574\u56DE\u7F50':''" type="button" :aria-label="'\u5220\u9664\u7B2C'+(row.action.index+1)+'\u884C'+row.action.label" @click="changeRow(row.action,true)">\u2212</button></template></th>
+          <td v-for="cell in sectionCells(row,section)" :key="cell.address" :rowspan="section.rows && section.key!=='details' ? 1 : cell.rowspan" :colspan="section.rows ? 1 : cell.colspan" :style="paymentReview || section.rows ? null : cellStyle(cell.style)"
             :class="{'review-number':worksheetReview && numericCell(cell.descriptor),'sheet-required-missing':missingLegacyKeys?.includes(cell.descriptor.fact_target?.group==='legacy'?cell.descriptor.fact_target.field:null),'sheet-editable':cell.descriptor.fact_target&&!readOnly,'sheet-note':cell.descriptor.multiline,'sheet-modified':marked(cell,sheet.name),'sheet-derived':derived(cell),'sheet-calculation-flash':flashed.includes(sheet.name+':'+cell.address),'sheet-unbalanced':row.balance?.status==='mismatch'&&cell.address===row.balance?.net_address,'sheet-editing':editing?.sheet===sheet.name&&editing?.cell.address===cell.address}"
             :role="paymentReview && ['heading','channels'].includes(row.review_role) ? 'columnheader' : null" :data-channel-heading="cell.channelHeading || null" :data-address="cell.address" :data-cell-target="cell.descriptor.fact_target?JSON.stringify(cell.descriptor.fact_target):null"
             :tabindex="cell.descriptor.fact_target||derived(cell)||cell.descriptor.partial?0:null" :title="(derived(cell)?'\u8BA1\u7B97\u8054\u52A8\uFF1B\u521D\u59CB '+reviewValue(cell.descriptor.calculated_origin)+' \u2192 \u5F53\u524D '+reviewValue(cell.descriptor.value)+'\uFF1B\u70B9\u51FB\u67E5\u770B\u53D8\u5316\uFF1B':markerDescription(cell,sheet.name))+(cell.descriptor.source||'')+(cell.descriptor.placeholder?'\uFF1B'+cell.descriptor.placeholder:'')+(cell.descriptor.display_note?'\uFF1B'+cell.descriptor.display_note:'')+(cell.descriptor.fact_target?'\uFF1B\u70B9\u51FB\u539F\u683C\u4FEE\u6539':'\uFF1B\u53EA\u8BFB')"
             @click="start(cell,sheet.name)" @keydown="editKey($event,cell,sheet.name)">
-            <span v-if="section.key==='details' && cell.column===section.trafficColumn" class="worksheet-count-label">\u8F66\u6D41\u91CF\uFF08\u8F86\uFF09</span>
             <span v-if="section.key==='signatures'" class="worksheet-sign-label">{{cell.descriptor.display_prefix}}</span>
             <small v-if="section.key==='recharge' && section.amountLabels?.[cell.column]">{{section.amountLabels[cell.column]}}</small>
             <select v-if="editing?.sheet===sheet.name&&editing?.cell.address===cell.address&&options(cell)" class="sheet-cell-input" v-model="editing.value" :aria-label="sheet.name+' '+cell.address" @click.stop @change="commit" @keydown.stop @keydown.esc.prevent="cancel" @blur="commit"><option v-for="option in options(cell)" :value="option[0]" :key="option[0]">{{option[1]}}</option></select>
@@ -49551,9 +48447,959 @@ ${codeFrame}` : message);
   </section>`
   };
 
+  // frontend/financial-fact-editor.js
+  init_history_protection();
+  init_api();
+  init_app_context();
+
+  // frontend/report-fact-entry.js
+  init_api();
+
+  // frontend/report-net-alignment.js
+  var valid3 = (value) => {
+    const match = String(value != null ? value : "").match(/^(\d+)(?:\.(\d{1,12}))?$/);
+    return Boolean(match && match[1].replace(/^0+/, "").length <= 13);
+  };
+  function planNetAlignment(document2, action) {
+    var _a;
+    const tiers = (document2 == null ? void 0 : document2.price_tiers) || [];
+    const index = action.report_row_id ? tiers.findIndex((row) => row.report_row_id === action.report_row_id) : action.report_tier_id ? tiers.findIndex((row) => row.report_tier_id === action.report_tier_id) : action.index;
+    const tier = tiers[index];
+    if (!tier) return { error: "\u4EF7\u6863\u884C\u5DF2\u53D8\u5316\uFF0C\u8BF7\u91CD\u65B0\u8BFB\u53D6\u540E\u518D\u5BF9\u9F50\u3002" };
+    const values = ["cash", "member", "bank", "third_party"].map((key) => {
+      var _a2;
+      return (_a2 = tier.report_channels) == null ? void 0 : _a2[key];
+    }).filter((value) => value != null && String(value).trim() !== "");
+    if (!values.length) return { error: "\u8BF7\u5148\u586B\u5199\u81F3\u5C11\u4E00\u9879\u6E20\u9053\u5347\u6570\u3002" };
+    if (values.some((value) => !valid3(value))) return { changed: true, error: "\u6E20\u9053\u5347\u6570\u683C\u5F0F\u4E0D\u6B63\u786E\uFF0C\u8BF7\u5148\u4FEE\u6B63\u3002" };
+    const net = decimalSum(values);
+    if (!valid3(net)) return { net, changed: true, error: "\u6E20\u9053\u5408\u8BA1\u8D85\u51FA\u5141\u8BB8\u7684\u6570\u503C\u8303\u56F4\u3002" };
+    let pumpIndex = -1, gross = null, current = tier.net_liters;
+    if (tier.report_row_id) {
+      const matches2 = (document2.pumps || []).map((row, index2) => ({ row, index: index2 })).filter((item) => item.row.report_row_id === tier.report_row_id);
+      if (matches2.length !== 1 || matches2[0].row.oil !== tier.oil) return { net, changed: true, error: "\u5BF9\u5E94\u7684\u4EF7\u6863\u8D70\u5B57\u8BB0\u5F55\u5DF2\u53D8\u5316\uFF0C\u8BF7\u91CD\u65B0\u8BFB\u53D6\u3002" };
+      const pump = matches2[0].row;
+      pumpIndex = matches2[0].index;
+      if (!valid3(pump.returned_liters)) return { net, changed: true, error: "\u8BF7\u5148\u786E\u8BA4\u672C\u4EF7\u6863\u56DE\u7F50\u5347\u6570\uFF08\u65E0\u56DE\u7F50\u586B0\uFF09\uFF0C\u518D\u5BF9\u9F50\u3002" };
+      gross = decimalSum([net, pump.returned_liters]);
+      if (!valid3(gross)) return { net, changed: true, error: "\u5BF9\u9F50\u540E\u7684\u8D70\u5B57\u6570\u8D85\u51FA\u5141\u8BB8\u8303\u56F4\u3002" };
+      current = (_a = decimalDifference(pump.gross_liters, pump.returned_liters)) == null ? void 0 : _a.replace(/^\+/, "");
+    }
+    return { index, net, pumpIndex, gross, changed: decimalDifference(net, current) !== "0" };
+  }
+
+  // frontend/report-fact-entry.js
+  var reportFactMethods = {
+    mergeReportRows(plan, price, channels, previous, details) {
+      if (this.actionBusy || this.externalBusy || this.readOnly || !this.baseline) return false;
+      try {
+        this.document = applyDetailedMerge(this.document, plan, price, channels, previous, details);
+        this.error = "";
+        return true;
+      } catch (error) {
+        this.error = error.message;
+        return false;
+      }
+    },
+    adoptSalesReference() {
+      if (this.actionBusy || this.externalBusy || this.readOnly || !this.baseline) return false;
+      const old = salesReferenceRows(this.document), rows2 = salesReferenceRows({ price_tiers: this.document.price_tiers });
+      for (const row of rows2) {
+        const prior = old.find((r) => r.report_tier_id === row.report_tier_id && r.oil === row.oil && decimalDifference(r.unit_price, row.unit_price) === "0");
+        if (prior && "report_previous_volume" in prior) row.report_previous_volume = prior.report_previous_volume;
+      }
+      const details = rows2.filter((row) => !old.some((r) => r.report_tier_id === row.report_tier_id && r.oil === row.oil && decimalDifference(r.unit_price, row.unit_price) === "0" && decimalDifference(r.net_liters, row.net_liters) === "0"));
+      const total = (items) => decimalSum(items.map((r) => r.net_liters).filter((v) => v != null && String(v).trim() !== ""));
+      const description = `\u5C06\u7528\u5F53\u524D\u4EA4\u63A5\u73ED\u4EF7\u6863\u66F4\u65B0\u672C\u8868\u53C2\u8003\uFF0C\u4EA4\u63A5\u73ED\u8868\u4E0D\u53D8\u3002
+\u884C\u6570\uFF1A${old.length} \u2192 ${rows2.length}\uFF1B\u9500\u91CF\u5408\u8BA1\uFF1A${total(old)} \u2192 ${total(rows2)} \u5347\u3002
+` + details.slice(0, 6).map((r) => {
+        var _a, _b;
+        return `${r.oil} \xB7 ${(_a = r.unit_price) != null ? _a : "\u672A\u586B"} \u5143/\u5347 \xB7 ${(_b = r.net_liters) != null ? _b : "\u672A\u586B"} \u5347`;
+      }).join("\n") + "\n\u66FF\u6362\u672C\u8868\u660E\u7EC6\u8349\u7A3F\u540E\u53EF\u64A4\u9500\uFF1B\u6838\u5BF9\u540E\u9700\u4FDD\u5B58\u3002\u662F\u5426\u7EE7\u7EED\uFF1F";
+      if (!window.confirm(description)) return false;
+      const next = __spreadProps(__spreadValues({}, JSON.parse(JSON.stringify(this.document))), { sales_price_rows: JSON.parse(JSON.stringify(rows2)) });
+      delete next.sales_reference;
+      this.document = next;
+      this.error = "";
+      return true;
+    },
+    historicalOilOptions(row) {
+      return [...new Set(["92#", "95#", "0#", row.oil].filter(Boolean))];
+    },
+    netAlignment(action) {
+      return planNetAlignment(this.document, action);
+    },
+    alignNet(action) {
+      if (this.actionBusy || this.externalBusy || this.readOnly || !this.baseline) return false;
+      const plan = planNetAlignment(this.document, action);
+      if (plan.error) {
+        this.error = plan.error;
+        return false;
+      }
+      if (!plan.changed) return false;
+      const next = JSON.parse(JSON.stringify(this.document));
+      next.price_tiers[plan.index].net_liters = plan.net;
+      next.price_tiers[plan.index].report_aligned_net_liters = plan.net;
+      if (plan.pumpIndex >= 0) {
+        next.pumps[plan.pumpIndex].gross_liters = plan.gross;
+        next.pumps[plan.pumpIndex].report_aligned_gross_liters = plan.gross;
+      }
+      this.document = next;
+      this.error = "";
+      return true;
+    },
+    commitHistoricalPump(target, event) {
+      var _a, _b, _c, _d, _e, _f;
+      const input2 = event.target;
+      const previous = String((_c = (_b = (_a = this.document.pumps) == null ? void 0 : _a[target.index]) == null ? void 0 : _b[target.field]) != null ? _c : "");
+      if (input2.value === previous) return;
+      if (!this.applyCell(target, input2.value)) input2.value = previous;
+      else input2.value = String((_f = (_e = (_d = this.document.pumps) == null ? void 0 : _d[target.index]) == null ? void 0 : _e[target.field]) != null ? _f : "");
+    },
+    applyCell(target, value) {
+      var _a, _b, _c, _d;
+      if (this.actionBusy || this.externalBusy || this.readOnly || !this.baseline) return false;
+      const { group, field } = target;
+      const raw = String(value != null ? value : "").trim();
+      const numeric = group === "_refunds" ? field === "amount" : !["oil", "source", "evidence_key", "group_key", "scope", "kind", "discount_source", "payment_note", "payment_fuel_note", "payment_recharge_note", "payment_non_oil_note"].includes(field);
+      if (numeric && raw && (!/^\d+(\.\d{1,12})?$/.test(raw) || raw.split(".")[0].replace(/^0+/, "").length > 13)) {
+        this.error = "\u8BF7\u8F93\u5165\u975E\u8D1F\u6570\u5B57\uFF0C\u6700\u591A12\u4F4D\u5C0F\u6570\uFF1B\u5DEE\u989D\u4E0D\u80FD\u586B\u5199\u4E3A\u4F18\u60E0\u3002";
+        return false;
+      }
+      const existingRows = group === "sales_price_rows" ? salesReferenceRows(this.document) : this.document[group] || [];
+      const existing = ["discount", "report"].includes(group) ? this.document : existingRows[(_a = target.index) != null ? _a : existingRows.findIndex((row) => target.channel_id ? row.channel_id === target.channel_id : row.oil === target.oil)];
+      const previous = field.startsWith("report_channels.") ? (_b = existing == null ? void 0 : existing.report_channels) == null ? void 0 : _b[field.split(".")[1]] : existing == null ? void 0 : existing[field];
+      if (existing && String(previous != null ? previous : "") === raw) {
+        this.error = "";
+        return true;
+      }
+      if (field === "oil" && !["92#", "95#", "0#"].includes(raw)) {
+        this.error = "\u8BF7\u4ECE\u6CB9\u54C1\u9009\u9879\u4E2D\u9009\u62E992#\u300195#\u62160#\uFF1B\u672A\u4FEE\u6539\u62A5\u8868\u3002";
+        return false;
+      }
+      const next = JSON.parse(JSON.stringify(this.document));
+      if (group === "sales_price_rows") next.sales_price_rows = JSON.parse(JSON.stringify(salesReferenceRows(next)));
+      if (["discount", "report"].includes(group)) next[field] = raw;
+      else {
+        next[group] || (next[group] = []);
+        let index = (_c = target.index) != null ? _c : next[group].findIndex((row) => target.channel_id ? row.channel_id === target.channel_id : row.oil === target.oil);
+        if (index < 0 || !next[group][index]) {
+          if (group === "settlements") {
+            index = next[group].length;
+            next[group].push({ channel_id: target.channel_id, fuel_sales: "", non_oil_sales: "", recharge_principal: "", recharge_bonus: "" });
+          } else {
+            this.error = "\u8BF7\u5148\u4F7F\u7528\u884C\u65C1\u7684\uFF0B\u65B0\u589E\u8BE5\u884C\u3002";
+            return false;
+          }
+        }
+        if (field.startsWith("report_channels.")) {
+          (_d = next[group][index]).report_channels || (_d.report_channels = {});
+          next[group][index].report_channels[field.split(".")[1]] = raw;
+        } else next[group][index][field] = raw;
+        const id = next[group][index].report_row_id;
+        if (id && group !== "sales_price_rows" && field === "oil") for (const key of ["pumps", "price_tiers"]) {
+          const pair = next[key].find((row) => row.report_row_id === id);
+          if (pair) pair.oil = raw;
+        }
+      }
+      this.document = next;
+      this.error = "";
+      return true;
+    },
+    changeReportRow(action, remove2 = false) {
+      var _a, _b, _c, _d, _e;
+      if (this.actionBusy || this.externalBusy || this.readOnly || !this.baseline) return;
+      const next = JSON.parse(JSON.stringify(this.document));
+      const group = action.group;
+      let added = null;
+      if (group === "sales_price_rows") next.sales_price_rows = JSON.parse(JSON.stringify(salesReferenceRows(next)));
+      next[group] || (next[group] = []);
+      if (remove2) {
+        const row = next[group][action.index];
+        if (!row) return;
+        if (group === "_refunds" && row.event_key) {
+          this.error = "\u5DF2\u4FDD\u5B58\u9000\u6B3E\u8BF7\u4FEE\u8BA2\u539F\u8BB0\u5F55\uFF0C\u4E0D\u80FD\u76F4\u63A5\u5220\u9664\u8D44\u91D1\u6D41\u6C34\u3002";
+          return;
+        }
+        if (row.report_row_id && ["pumps", "price_tiers"].includes(group)) for (const key of ["pumps", "price_tiers"]) next[key] = next[key].filter((item) => item.report_row_id !== row.report_row_id);
+        else next[group].splice(action.index, 1);
+      } else if (group === "sales_price_rows") {
+        const id = "sales-" + PetrolStationAPI.newSaveRequestId();
+        const oil = ((_a = next[group][action.index]) == null ? void 0 : _a.oil) || "92#";
+        next[group].splice(((_b = action.index) != null ? _b : next[group].length - 1) + 1, 0, { oil, report_tier_id: id, unit_price: "", net_liters: "" });
+        added = { group, report_row_id: id };
+      } else if (group === "price_tiers") {
+        const id = "row-" + PetrolStationAPI.newSaveRequestId();
+        added = { group, report_row_id: id };
+        const oil = ((_c = next.price_tiers[action.index]) == null ? void 0 : _c.oil) || "92#";
+        if (action.quantityOnly) {
+          next.price_tiers.splice(((_d = action.index) != null ? _d : next.price_tiers.length - 1) + 1, 0, { oil, report_tier_id: id, unit_price: "", net_liters: "" });
+        } else {
+          next.pumps.push({ oil, report_row_id: id, gross_liters: "", returned_liters: "" });
+          next.price_tiers.splice(((_e = action.index) != null ? _e : next.price_tiers.length - 1) + 1, 0, { oil, report_row_id: id, unit_price: "", net_liters: "" });
+        }
+      } else if (group === "_refunds") {
+        const id = "refund-" + PetrolStationAPI.newSaveRequestId();
+        added = { group, report_row_id: id, field: "amount" };
+        next[group].push({ report_row_id: id, event_key: "", revision: 0, original_order_no: "", refunded_at: "", channel_id: "", amount: "", source: "", source_event_id: "", manually_confirmed: false });
+      } else if (group === "discount_evidence") next[group].push({ source: "", evidence_key: "", group_key: "", scope: "detail", kind: "", amount: "" });
+      else if (group === "pumps") next[group].push({ oil: "92#", gross_liters: "", returned_liters: "" });
+      this.document = next;
+      return added;
+    },
+    editFact(target) {
+      var _a;
+      if (this.actionBusy || this.externalBusy || this.readOnly || !this.baseline) return;
+      const group = target.group;
+      const rows2 = group === "discount" ? [this.document] : this.document[group];
+      let index = (_a = target.index) != null ? _a : rows2.findIndex((row) => target.oil ? row.oil === target.oil : target.channel_id ? row.channel_id === target.channel_id : false);
+      const defaults = group === "pumps" ? { oil: target.oil || "92#", gross_liters: "", returned_liters: "" } : group === "price_tiers" ? { oil: "92#", unit_price: "", net_liters: "" } : group === "settlements" ? { channel_id: target.channel_id || "", fuel_sales: "", non_oil_sales: "", recharge_principal: "", recharge_bonus: "" } : { discount_amount: this.document.discount_amount, discount_source: this.document.discount_source };
+      this.entry = { group, index, value: JSON.parse(JSON.stringify(index >= 0 ? group === "discount" ? defaults : rows2[index] : defaults)) };
+      this.$nextTick(() => {
+        var _a2, _b;
+        return (_b = this.$el.querySelector(`[data-entry-field="${target.field || ((_a2 = this.entryFields[0]) == null ? void 0 : _a2.key)}"]`)) == null ? void 0 : _b.focus();
+      });
+    },
+    applyEntry() {
+      var _a;
+      if (!this.entry || this.actionBusy || this.externalBusy || this.readOnly) return;
+      const { group, index, value } = this.entry;
+      const fields2 = this.entryFields;
+      for (const field of fields2) {
+        const raw = String((_a = value[field.key]) != null ? _a : "").trim();
+        if (field.numeric && raw && (!/^\d+(\.\d{1,12})?$/.test(raw) || raw.split(".")[0].replace(/^0+/, "").length > 13)) {
+          this.error = `${field.label}\u8BF7\u8F93\u5165\u975E\u8D1F\u6570\u5B57\uFF08\u6700\u591A12\u4F4D\u5C0F\u6570\uFF09\uFF1B\u672A\u4FEE\u6539\u62A5\u8868\u3002`;
+          return;
+        }
+        value[field.key] = raw;
+      }
+      const next = JSON.parse(JSON.stringify(this.document));
+      if (group === "discount") Object.assign(next, value);
+      else if (index >= 0) next[group][index] = value;
+      else next[group].push(value);
+      this.document = next;
+      this.entry = null;
+      this.error = "";
+      this.$emit("entry-applied", group);
+    },
+    removeEntry() {
+      if (!this.entry || this.entry.index < 0 || this.readOnly || this.externalBusy) return;
+      const next = JSON.parse(JSON.stringify(this.document));
+      next[this.entry.group].splice(this.entry.index, 1);
+      this.document = next;
+      this.entry = null;
+    }
+  };
+  var reportEntryFields = {
+    pumps: [{ key: "oil", label: "\u6CB9\u54C1" }, { key: "gross_liters", label: "\u6CF5\u7801\u6BDB\u8D70\u5B57/L", numeric: true }, { key: "returned_liters", label: "\u786E\u8BA4\u56DE\u7F50/L", numeric: true }],
+    price_tiers: [{ key: "oil", label: "\u6CB9\u54C1" }, { key: "unit_price", label: "\u6302\u724C\u4EF7/\u5143\u6BCF\u5347", numeric: true }, { key: "net_liters", label: "\u8BE5\u6863\u51C0\u91CF/L", numeric: true }],
+    settlements: [{ key: "channel_id", label: "\u6536\u6B3E\u6E20\u9053" }, ...[["fuel_sales", "\u6CB9\u54C1\u7ED3\u7B97"], ["non_oil_sales", "\u975E\u6CB9\u54C1\u7ED3\u7B97"], ["recharge_principal", "\u5145\u503C\u672C\u91D1"], ["recharge_bonus", "\u5145\u503C\u8D60\u91D1"]].map(([key, label]) => ({ key, label: label + "/\u5143", numeric: true }))],
+    discount: [{ key: "discount_amount", label: "\u660E\u786E\u4F18\u60E0\u91D1\u989D/\u5143", numeric: true }, { key: "discount_source", label: "\u4F18\u60E0\u6765\u6E90" }]
+  };
+  var reportFactTemplate = `<section v-if="reportInline" class="report-fact-entry" aria-label="\u8868\u5185\u8865\u5F55\u4E0E\u786E\u8BA4">
+  <p class="preview-cell-legend">\u9EC4\u8272\u683C\u70B9\u51FB\u4FEE\u8BA2\uFF1B\u6CB9\u54C1\u5E94\u6536\u3001\u5408\u8BA1\u3001\u5DEE\u989D\u7531\u7CFB\u7EDF\u8BA1\u7B97\uFF1B\u5145\u503C\u5E94\u6536\u53EF\u4FEE\u8BA2\uFF0C\u975E\u6CB9\u54C1\u5E94\u6536\u6309\u6536\u6B3E\u5206\u9879\u81EA\u52A8\u6C47\u603B\u3002\u7A7A\u767D\u4FDD\u7559\u672A\u586B\u72B6\u6001\uFF0C0\u8868\u793A\u5B9E\u9645\u4E3A\u96F6\uFF1B\u53C2\u8003\u8D44\u6599\u987B\u4EBA\u5DE5\u6838\u5BF9\u3002\u64A4\u9500\u4E0E\u6062\u590D\u4FDD\u7559\u672C\u6B21\u6253\u5F00\u671F\u95F4\u7684\u64CD\u4F5C\uFF1B\u64A4\u9500\u5DF2\u4FDD\u5B58\u5185\u5BB9\u540E\u9700\u518D\u6B21\u4FDD\u5B58\u3002</p>
+  <p v-if="error" role="alert">{{ error }}</p><p v-if="notice" role="status">{{ notice }}</p>
+  <details v-if="activeReport==='handover' && showPumpHistory && unlinkedPumps.length" class="legacy-pump-review">
+    <summary>\u72EC\u7ACB\uFF0F\u5386\u53F2\u6CF5\u7801\u8BB0\u5F55\uFF08{{ unlinkedPumps.length }} \u6761\uFF09</summary>
+    <p>\u7528\u9014\u6309\u5F53\u524D\u4EF7\u6863\u5173\u8054\u533A\u5206\uFF1A\u5386\u53F2\u53C2\u8003\u4E0D\u8BA1\u9500\u91CF\uFF0C\u72EC\u7ACB\u6CF5\u7801\u7EE7\u7EED\u8BA1\u5165\u3002\u539F\u8BB0\u5F55\u4FDD\u7559\u3002</p>
+    <div class="legacy-pump-review-scroll"><table><thead><tr><th>\u7528\u9014</th><th>\u6CB9\u54C1</th><th>\u539F\u8D70\u5B57/L</th><th>\u539F\u56DE\u7F50/L</th></tr></thead><tbody>
+      <tr v-for="item in unlinkedPumps" :key="item.index"><td>{{item.referenceOnly?'\u5386\u53F2\u53C2\u8003\xB7\u4E0D\u8BA1\u9500\u91CF':'\u72EC\u7ACB\u6CF5\u7801\xB7\u8BA1\u5165\u9500\u91CF'}}</td><td><select :value="item.row.oil" :data-pump-index="item.index" data-pump-field="oil" :aria-label="'\u7B2C'+(item.index+1)+'\u6761\u5386\u53F2\u6CB9\u54C1'" :disabled="actionBusy || externalBusy || readOnly || !baseline" @change="commitHistoricalPump({group:'pumps',index:item.index,field:'oil'},$event)"><option v-for="oil in historicalOilOptions(item.row)" :key="oil" :value="oil">{{oil}}</option></select></td><td><input :value="item.row.gross_liters" inputmode="decimal" :data-pump-index="item.index" data-pump-field="gross_liters" :aria-label="item.row.oil+'\u5386\u53F2\u8D70\u5B57'" :disabled="actionBusy || externalBusy || readOnly || !baseline" @change="commitHistoricalPump({group:'pumps',index:item.index,field:'gross_liters'},$event)" /></td><td><span v-if="document.return_oil_totals">{{ item.row.returned_liters || '\u2014' }}</span><input v-else :value="item.row.returned_liters" inputmode="decimal" :data-pump-index="item.index" data-pump-field="returned_liters" :aria-label="item.row.oil+'\u5386\u53F2\u56DE\u7F50'" :disabled="actionBusy || externalBusy || readOnly || !baseline" @change="commitHistoricalPump({group:'pumps',index:item.index,field:'returned_liters'},$event)" /></td></tr>
+    </tbody></table></div>
+  </details>
+</section>`;
+
+  // frontend/financial-maintenance.js
+  init_history_protection();
+  init_api();
+  init_app_context();
+  var channelDraft = () => ({ label: "", kind: "receipt", active: true, display_order: 0, keywords: "" });
+  var refundDraft = () => ({ business_date: "", refunded_at: "", amount: "", channel_id: "", source_event_id: "", manually_confirmed: false, existing_event_key: "" });
+  var FinancialMaintenance = {
+    props: ["stationName", "businessDate", "managed", "externalBusy"],
+    emits: ["saved"],
+    data: () => ({
+      epoch: 0,
+      busy: false,
+      loaded: false,
+      error: "",
+      notice: "",
+      channels: [],
+      evidence: [],
+      events: [],
+      channelId: "",
+      channel: channelDraft(),
+      channelBaseline: "",
+      channelBaselineId: "",
+      channelRevision: 0,
+      channelReason: "",
+      evidenceKey: "",
+      evidenceRevision: 0,
+      refund: refundDraft(),
+      refundBaseline: "",
+      refundReason: ""
+    }),
+    computed: {
+      dirty() {
+        return this.channelDirty || this.refundDirty;
+      },
+      channelDirty() {
+        return Boolean(this.channelBaseline && (JSON.stringify(this.channel) !== this.channelBaseline || this.channelId !== this.channelBaselineId || this.channelReason));
+      },
+      refundDirty() {
+        return Boolean(this.refundBaseline && (JSON.stringify(this.refund) !== this.refundBaseline || this.refundReason));
+      },
+      refundReadOnly() {
+        return dateReadOnly({ business_date: this.refund.business_date, can_modify: true });
+      },
+      selectedEvidence() {
+        return this.evidence.find((row) => row.evidence_key === this.evidenceKey);
+      },
+      receiptChannels() {
+        return this.channels.filter((row) => row.kind === "receipt");
+      }
+    },
+    watch: { stationName() {
+      this.reset();
+    }, businessDate() {
+      this.reset();
+    } },
+    mounted() {
+      var _a, _b;
+      if (!this.managed) this.unregister = (_b = (_a = PetrolAppBridge).registerDraftGuard) == null ? void 0 : _b.call(_a, () => this.guard(), {
+        owner: `financial-maintenance-${this.$.uid}`,
+        scope: "global",
+        isActive: () => {
+          var _a2, _b2, _c;
+          return Boolean(((_b2 = (_a2 = this.$el) == null ? void 0 : _a2.closest(".view-panel")) == null ? void 0 : _b2.classList.contains("active")) && !((_c = this.$el) == null ? void 0 : _c.closest("[hidden]")));
+        }
+      });
+      window.addEventListener("beforeunload", this.beforeUnload);
+    },
+    beforeUnmount() {
+      var _a;
+      this.epoch++;
+      (_a = this.unregister) == null ? void 0 : _a.call(this);
+      window.removeEventListener("beforeunload", this.beforeUnload);
+    },
+    methods: {
+      beforeUnload(event) {
+        if (this.busy || this.channelDirty || this.refundDirty) {
+          event.preventDefault();
+          event.returnValue = "";
+        }
+      },
+      reset() {
+        this.epoch++;
+        this.busy = false;
+        this.loaded = false;
+        this.error = "";
+        this.notice = "";
+        this.channels = [];
+        this.evidence = [];
+        this.events = [];
+        this.channelBaseline = "";
+        this.refundBaseline = "";
+        this.channelReason = "";
+        this.refundReason = "";
+        this.evidenceKey = "";
+      },
+      async run(operation) {
+        if (this.busy || !this.stationName) return false;
+        const epoch = this.epoch;
+        this.busy = true;
+        this.error = "";
+        this.notice = "";
+        try {
+          const response = await operation();
+          return epoch === this.epoch ? response : false;
+        } catch (error) {
+          if (epoch === this.epoch) this.error = error.message;
+          return false;
+        } finally {
+          if (epoch === this.epoch) this.busy = false;
+        }
+      },
+      async load() {
+        if (this.channelDirty || this.refundDirty) {
+          this.error = "\u8BF7\u5148\u4FDD\u5B58\u6216\u64A4\u9500\u7EF4\u62A4\u8349\u7A3F\uFF0C\u518D\u5237\u65B0\u8D44\u6599\u3002";
+          return;
+        }
+        const response = await this.run(() => Promise.all([
+          PetrolStationAPI.request("/api/settlement-channels", { stationName: this.stationName }),
+          PetrolStationAPI.request("/api/refund-evidence", { stationName: this.stationName })
+        ]));
+        if (response) {
+          this.channels = response[0].channels;
+          this.evidence = response[1].items;
+          this.loaded = true;
+        }
+      },
+      toggle(event) {
+        if (event.target.open && !this.loaded) this.load();
+      },
+      selectChannel(row) {
+        if (this.channelDirty) {
+          this.error = "\u8BF7\u5148\u4FDD\u5B58\u6216\u64A4\u9500\u6E20\u9053\u8349\u7A3F\u3002";
+          return;
+        }
+        this.channelId = (row == null ? void 0 : row.channel_id) || "";
+        this.channelRevision = (row == null ? void 0 : row.revision) || 0;
+        this.channel = __spreadProps(__spreadValues(__spreadValues({}, channelDraft()), row || {}), { keywords: ((row == null ? void 0 : row.keywords) || []).join("\n") });
+        this.channelBaseline = JSON.stringify(this.channel);
+        this.channelBaselineId = this.channelId;
+        this.channelReason = "";
+      },
+      async saveChannel(options = {}) {
+        if (!this.channelReason.trim()) {
+          this.error = "\u8BF7\u586B\u5199\u672C\u6B21\u6E20\u9053\u4FEE\u8BA2\u539F\u56E0\u3002";
+          return false;
+        }
+        const response = await this.run(() => PetrolStationAPI.request(`/api/settlement-channels/${encodeURIComponent(this.channelId)}`, {
+          method: "PUT",
+          stationName: this.stationName,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            data: __spreadProps(__spreadValues({}, this.channel), {
+              display_order: Number(this.channel.display_order),
+              keywords: this.channel.keywords.split("\n").map((value) => value.trim()).filter(Boolean)
+            }),
+            expected_revision: this.channelRevision,
+            reason: this.channelReason
+          })
+        }));
+        if (response) {
+          this.channels = response.channels;
+          this.channelBaseline = "";
+          this.channelReason = "";
+          this.selectChannel(this.channels.find((row) => row.channel_id === this.channelId));
+          this.notice = "\u6E20\u9053\u914D\u7F6E\u5DF2\u4FDD\u5B58\uFF0C\u5386\u53F2\u4EA4\u6613\u4FDD\u7559\u539F\u6E20\u9053\u7F16\u53F7\u3002";
+          if (options.notify !== false) this.$emit("saved");
+          return true;
+        }
+        return false;
+      },
+      selectEvidence(row) {
+        if (this.refundDirty) {
+          this.error = "\u8BF7\u5148\u4FDD\u5B58\u6216\u64A4\u9500\u9000\u6B3E\u6838\u5BF9\u8349\u7A3F\u3002";
+          return;
+        }
+        this.evidenceKey = row.evidence_key;
+        this.evidenceRevision = row.revision;
+        this.refund = __spreadProps(__spreadValues({}, refundDraft()), { business_date: this.businessDate });
+        this.refundBaseline = JSON.stringify(this.refund);
+        this.refundReason = "";
+        this.events = [];
+      },
+      async loadEvents() {
+        if (!this.refund.business_date) return;
+        const response = await this.run(() => PetrolStationAPI.request(
+          `/api/business-days/${encodeURIComponent(this.refund.business_date)}/financial-facts`,
+          { stationName: this.stationName }
+        ));
+        if (response) this.events = response.refunds.filter((row) => row.status === "confirmed");
+      },
+      async saveRefund(options = {}) {
+        if (this.refundReadOnly) {
+          this.error = "\u8BE5\u9000\u6B3E\u4E1A\u52A1\u65E5\u53EA\u8BFB\uFF0C\u65E0\u6CD5\u4FDD\u5B58\u3002";
+          return false;
+        }
+        if (!this.refundReason.trim()) {
+          this.error = "\u8BF7\u586B\u5199\u9000\u6B3E\u6838\u5BF9\u539F\u56E0\u3002";
+          return false;
+        }
+        if (!this.refund.existing_event_key && !this.refund.source_event_id.trim() && !this.refund.manually_confirmed) {
+          this.error = "\u7F3A\u53EF\u9760\u6D41\u6C34\u53F7\u65F6\uFF0C\u987B\u4EBA\u5DE5\u6838\u5BF9\u4E3A\u4E00\u4E2A\u72EC\u7ACB\u9000\u6B3E\u4E8B\u4EF6\uFF1B\u4E5F\u53EF\u5173\u8054\u5DF2\u6709\u9000\u6B3E\u3002";
+          return false;
+        }
+        const response = await this.run(() => {
+          var _a;
+          return PetrolStationAPI.request(`/api/refund-evidence/${encodeURIComponent(this.evidenceKey)}`, {
+            method: "PUT",
+            stationName: this.stationName,
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              data: __spreadProps(__spreadValues({}, this.refund), { existing_event_revision: (_a = this.events.find((row) => row.event_key === this.refund.existing_event_key)) == null ? void 0 : _a.revision }),
+              expected_revision: this.evidenceRevision,
+              reason: this.refundReason
+            })
+          });
+        });
+        if (response) {
+          this.evidence = this.evidence.filter((row) => row.evidence_key !== this.evidenceKey);
+          this.evidenceKey = "";
+          this.refundBaseline = "";
+          this.refundReason = "";
+          this.notice = "\u9000\u6B3E\u6765\u6E90\u5DF2\u6838\u5BF9\uFF0C\u539F\u6D88\u8D39\u4E8B\u5B9E\u4FDD\u6301\u72EC\u7ACB\u3002";
+          if (options.notify !== false) this.$emit("saved");
+          return true;
+        }
+        return false;
+      },
+      discard() {
+        if (this.busy) return;
+        if (this.channelBaseline) {
+          this.channel = JSON.parse(this.channelBaseline);
+          this.channelId = this.channelBaselineId;
+        }
+        if (this.refundBaseline) this.refund = JSON.parse(this.refundBaseline);
+        this.channelReason = "";
+        this.refundReason = "";
+      },
+      async save(options = {}) {
+        var _a, _b;
+        if (this.busy) return false;
+        const epoch = this.epoch;
+        if (this.channelDirty && !this.channelReason.trim()) {
+          this.error = "\u8BF7\u586B\u5199\u672C\u6B21\u6E20\u9053\u4FEE\u8BA2\u539F\u56E0\u3002";
+          return false;
+        }
+        if (this.refundDirty && (this.refundReadOnly || !this.refundReason.trim())) {
+          this.error = "\u8BF7\u68C0\u67E5\u9000\u6B3E\u4E1A\u52A1\u65E5\u4FEE\u6539\u6743\u9650\u5E76\u586B\u5199\u9000\u6B3E\u6838\u5BF9\u539F\u56E0\u3002";
+          return false;
+        }
+        if (this.refundDirty && !this.refund.existing_event_key && !this.refund.source_event_id.trim() && !this.refund.manually_confirmed) {
+          this.error = "\u7F3A\u53EF\u9760\u6D41\u6C34\u53F7\u65F6\uFF0C\u987B\u4EBA\u5DE5\u6838\u5BF9\u4E3A\u4E00\u4E2A\u72EC\u7ACB\u9000\u6B3E\u4E8B\u4EF6\uFF1B\u4E5F\u53EF\u5173\u8054\u5DF2\u6709\u9000\u6B3E\u3002";
+          return false;
+        }
+        const body = {};
+        if (this.channelDirty) body.channel = { id: this.channelId, data: __spreadProps(__spreadValues({}, this.channel), {
+          display_order: Number(this.channel.display_order),
+          keywords: this.channel.keywords.split("\n").map((x) => x.trim()).filter(Boolean)
+        }), expected_revision: this.channelRevision, reason: this.channelReason };
+        if (this.refundDirty) body.refund = { id: this.evidenceKey, data: __spreadProps(__spreadValues({}, this.refund), {
+          existing_event_revision: (_a = this.events.find((x) => x.event_key === this.refund.existing_event_key)) == null ? void 0 : _a.revision
+        }), expected_revision: this.evidenceRevision, reason: this.refundReason };
+        if (options.financial) body.financial = options.financial;
+        const response = await this.run(() => PetrolStationAPI.request("/api/financial-maintenance/save", {
+          method: "POST",
+          stationName: this.stationName,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(body)
+        }));
+        if (!response || epoch !== this.epoch) return false;
+        if (response.channel) {
+          this.channels = response.channel.channels;
+          this.channelBaseline = "";
+          this.channelReason = "";
+          this.selectChannel(this.channels.find((x) => x.channel_id === this.channelId));
+        }
+        if (response.refund) {
+          this.evidence = this.evidence.filter((x) => x.evidence_key !== this.evidenceKey);
+          this.evidenceKey = "";
+          this.refundBaseline = "";
+          this.refundReason = "";
+        }
+        if (response.financial) (_b = options.onFinancialSaved) == null ? void 0 : _b.call(options, response.financial);
+        if (options.notify !== false) this.$emit("saved");
+        return true;
+      },
+      async guard() {
+        var _a, _b;
+        if (this.busy) return false;
+        if (!this.dirty) return true;
+        const choice = await ((_b = (_a = PetrolAppBridge).askUnsaved) == null ? void 0 : _b.call(_a));
+        if (choice === "discard") {
+          this.discard();
+          return true;
+        }
+        if (choice === "save") return this.save();
+        return false;
+      }
+    },
+    template: `<details class="financial-fact-editor financial-maintenance" @toggle="toggle">
+    <summary>\u6E20\u9053\u7EF4\u62A4\u4E0E\u9000\u6B3E\u5F85\u786E\u8BA4\u8D44\u6599</summary>
+    <p v-if="error" role="alert">{{ error }}</p><p v-if="notice" role="status">{{ notice }}</p>
+    <fieldset :disabled="busy || externalBusy"><button type="button" @click="load">\u5237\u65B0\u7EF4\u62A4\u8D44\u6599</button>
+      <h3>\u7A33\u5B9A\u6536\u6B3E\u6E20\u9053</h3><p>\u505C\u7528\u540E\u4E0D\u80FD\u65B0\u589E\u4EA4\u6613\uFF1B\u5386\u53F2\u6E20\u9053\u7F16\u53F7\u548C\u8D44\u91D1\u7C7B\u578B\u4FDD\u7559\u3002\u5173\u952E\u8BCD\u4E00\u884C\u4E00\u4E2A\u3002</p>
+      <div class="financial-table"><table><thead><tr><th>\u6E20\u9053</th><th>\u7C7B\u578B</th><th>\u6392\u5E8F</th><th>\u72B6\u6001</th><th>\u64CD\u4F5C</th></tr></thead><tbody>
+        <tr v-for="row in channels" :key="row.channel_id"><td>{{ row.label }}</td><td>{{ {receipt:'\u8D44\u91D1\u6E20\u9053',member:'\u4F1A\u5458\u6D88\u8D39',other:'\u5176\u4ED6\uFF0F\u5F85\u6838\u5BF9'}[row.kind] }}</td><td>{{ row.display_order }}</td><td>{{ row.active?'\u542F\u7528':'\u505C\u7528' }}</td><td><button type="button" @click="selectChannel(row)">\u7EF4\u62A4\u6E20\u9053</button></td></tr>
+      </tbody></table></div><button type="button" @click="selectChannel(null)">\u65B0\u589E\u6E20\u9053</button>
+      <form v-if="channelBaseline" @submit.prevent="saveChannel"><label>\u6E20\u9053\u7F16\u53F7<input v-model="channelId" :disabled="channelRevision>0" maxlength="64"></label>
+        <label>\u6E20\u9053\u540D\u79F0<input v-model="channel.label" maxlength="100"></label><label>\u8D44\u91D1\u7C7B\u578B<select v-model="channel.kind" aria-label="\u8D44\u91D1\u7C7B\u578B" :disabled="channelRevision>0"><option value="receipt">\u8D44\u91D1\u6E20\u9053</option><option value="member">\u4F1A\u5458\u6D88\u8D39</option><option value="other">\u5176\u4ED6\uFF0F\u5F85\u6838\u5BF9</option></select></label>
+        <label>\u6E20\u9053\u6392\u5E8F<input v-model="channel.display_order" type="number" min="0" max="10000"></label><label>\u5339\u914D\u5173\u952E\u8BCD<textarea v-model="channel.keywords"></textarea></label>
+        <label><input type="checkbox" v-model="channel.active">\u542F\u7528\u6E20\u9053</label><label>\u6E20\u9053\u4FEE\u8BA2\u539F\u56E0<input v-model="channelReason" maxlength="500"></label>
+        <button type="submit">\u4FDD\u5B58\u6E20\u9053</button> <button type="button" @click="discard">\u64A4\u9500\u7EF4\u62A4\u8349\u7A3F</button></form>
+      <h3>\u9000\u6B3E\u5F85\u786E\u8BA4\u8D44\u6599</h3><p>\u8BF7\u6838\u5BF9\u5B9E\u9645\u9000\u6B3E\u65F6\u95F4\u3001\u91D1\u989D\u548C\u8D44\u91D1\u6E20\u9053\u3002\u591A\u4E2A\u90E8\u5206\u9000\u6B3E\u987B\u9010\u4E2A\u6838\u5BF9\uFF1B\u5DF2\u767B\u8BB0\u7684\u4E8B\u4EF6\u5E94\u76F4\u63A5\u5173\u8054\u3002</p>
+      <p v-if="loaded && !evidence.length">\u6CA1\u6709\u5F85\u786E\u8BA4\u9000\u6B3E\u6765\u6E90\u3002</p>
+      <article v-for="row in evidence" :key="row.evidence_key"><strong>\u539F\u8BA2\u5355 {{ row.order_no }}</strong><p>\u6765\u6E90\uFF1A{{ row.source }}\uFF1B\u7F3A\u9879\uFF1A{{ row.missing_items.join('\u3001') }}</p><button type="button" @click="selectEvidence(row)">\u6838\u5BF9\u9000\u6B3E\u6765\u6E90</button></article>
+      <form v-if="refundBaseline && selectedEvidence" @submit.prevent="saveRefund"><p>\u6B63\u5728\u6838\u5BF9\u539F\u8BA2\u5355 {{ selectedEvidence.order_no }}\uFF1B\u6765\u6E90\u4FEE\u8BA2 {{ evidenceRevision }}\u3002</p>
+        <label>\u5B9E\u9645\u9000\u6B3E\u4E1A\u52A1\u65E5<input v-model="refund.business_date" type="date"></label><button type="button" @click="loadEvents">\u67E5\u8BE2\u8BE5\u65E5\u5DF2\u767B\u8BB0\u9000\u6B3E</button>
+        <label>\u5173\u8054\u5DF2\u6709\u9000\u6B3E<select v-model="refund.existing_event_key" aria-label="\u5173\u8054\u5DF2\u6709\u9000\u6B3E"><option value="">\u767B\u8BB0\u6838\u5BF9\u540E\u7684\u72EC\u7ACB\u9000\u6B3E</option><option v-for="event in events" :key="event.event_key" :value="event.event_key">{{ event.refunded_at }} \xB7 {{ event.amount }} \u5143 \xB7 {{ event.event_key }}</option></select></label>
+        <template v-if="!refund.existing_event_key"><label>\u5B9E\u9645\u9000\u6B3E\u65F6\u95F4<input v-model="refund.refunded_at" placeholder="YYYY-MM-DD HH:MM:SS"></label><label>\u5B9E\u9645\u9000\u6B3E\u91D1\u989D/\u5143<input v-model="refund.amount" inputmode="decimal"></label>
+          <label>\u5B9E\u9645\u9000\u6B3E\u6E20\u9053<select v-model="refund.channel_id" aria-label="\u5B9E\u9645\u9000\u6B3E\u6E20\u9053"><option value="">\u8BF7\u9009\u62E9\u8D44\u91D1\u6E20\u9053</option><option v-for="row in receiptChannels" :key="row.channel_id" :value="row.channel_id">{{ row.label }}{{ row.active?'':'\uFF08\u5DF2\u505C\u7528\uFF09' }}</option></select></label>
+          <label>\u53EF\u9760\u9000\u6B3E\u6D41\u6C34\u53F7<input v-model="refund.source_event_id" placeholder="\u6CA1\u6709\u53EF\u9760\u7F16\u53F7\u65F6\u7559\u7A7A"></label>
+          <label><input type="checkbox" v-model="refund.manually_confirmed">\u5DF2\u9010\u7B14\u6838\u5BF9\u4E3A\u4E00\u4E2A\u72EC\u7ACB\u9000\u6B3E\u4E8B\u4EF6</label></template>
+        <label>\u9000\u6B3E\u6838\u5BF9\u539F\u56E0<input v-model="refundReason" maxlength="500"></label><button type="submit" :disabled="refundReadOnly">\u4FDD\u5B58\u9000\u6B3E\u6838\u5BF9</button> <button type="button" @click="discard">\u64A4\u9500\u7EF4\u62A4\u8349\u7A3F</button>
+      </form>
+    </fieldset><p v-if="busy" role="status">\u6B63\u5728\u8BFB\u53D6\u6216\u4FDD\u5B58\u2026</p>
+  </details>`
+  };
+
+  // frontend/financial-fact-editor.js
+  var empty = () => ({ source: "", confirmed: false, pumps: [], price_tiers: [], settlements: [], discount_amount: "", discount_source: "" });
+  var copy2 = (value) => JSON.parse(JSON.stringify(value));
+  var reportDocument = (response, inline) => {
+    var _a;
+    const result2 = copy2(response.data || inline && response.reference_data || empty());
+    if (inline) {
+      const ids = new Set((result2.settlements || []).map((row) => row.channel_id));
+      const added = (((_a = response.reference_data) == null ? void 0 : _a.settlements) || []).filter((row) => !ids.has(row.channel_id));
+      if (added.length) {
+        result2.settlements.push(...copy2(added));
+        result2.confirmed = false;
+      }
+    }
+    return result2;
+  };
+  var FinancialFactEditor = {
+    components: { FinancialMaintenance },
+    props: { initialView: Object, reportInline: Boolean, showPumpHistory: { type: Boolean, default: true }, activeReport: String, businessDate: String, stationName: String, managed: Boolean, managedPermissions: Object, externalBusy: Boolean },
+    emits: ["saved", "loaded", "draft-change", "entry-applied"],
+    data: () => ({ entry: null, open: false, busy: false, savingAll: false, maintenance: null, error: "", notice: "", document: empty(), baseline: "", revision: 0, reportTokens: {}, channels: [], permissions: null, settlement: null, reason: "", history: [], restoring: false, epoch: 0, unregister: null, permissionTimer: null }),
+    computed: {
+      entryFields() {
+        var _a;
+        return reportEntryFields[(_a = this.entry) == null ? void 0 : _a.group] || [];
+      },
+      entryTitle() {
+        var _a;
+        return { pumps: "\u6CF5\u7801\u4E0E\u56DE\u7F50", price_tiers: "\u6302\u724C\u4EF7\u6863", settlements: "\u6E20\u9053\u6536\u6B3E", discount: "\u4F18\u60E0\u51ED\u8BC1" }[(_a = this.entry) == null ? void 0 : _a.group] || "";
+      },
+      dirty() {
+        var _a;
+        return this.factDirty || Boolean(this.entry) || Boolean((_a = this.maintenance) == null ? void 0 : _a.dirty);
+      },
+      actionBusy() {
+        var _a;
+        return this.busy || this.savingAll || Boolean((_a = this.maintenance) == null ? void 0 : _a.busy);
+      },
+      factDirty() {
+        return Boolean(this.baseline && (JSON.stringify(this.document) !== this.baseline || this.reason.trim()));
+      },
+      reportDirty() {
+        return Boolean(this.baseline && reportFactDirty(this.document, JSON.parse(this.baseline), this.activeReport));
+      },
+      datePermissions() {
+        return effectivePermissions(this.managedPermissions || this.permissions);
+      },
+      readOnly() {
+        return dateReadOnly(this.managedPermissions || this.permissions);
+      },
+      availableChannels() {
+        return this.channels.filter((row) => row.active || this.document.settlements.some((item) => item.channel_id === row.channel_id));
+      },
+      unlinkedPumps() {
+        const active = activePumpIndices(this.document);
+        const linked = new Set((this.document.price_tiers || []).filter((row) => row.report_row_id).map((row) => JSON.stringify([row.report_row_id, row.oil])));
+        return (this.document.pumps || []).map((row, index) => ({ row, index, referenceOnly: !active.has(index) })).filter((item) => !item.row.report_row_id || !linked.has(JSON.stringify([item.row.report_row_id, item.row.oil])));
+      }
+    },
+    watch: {
+      businessDate() {
+        this.reset();
+      },
+      stationName() {
+        this.reset();
+      },
+      document: { deep: true, flush: "sync", handler() {
+        this.recordDraft();
+        if (this.reportInline && this.baseline && !this.restoring) this.$emit("draft-change");
+      } }
+    },
+    mounted() {
+      var _a, _b;
+      if (this.reportInline) {
+        this.open = true;
+        this.load();
+      }
+      if (!this.managed) this.unregister = (_b = (_a = PetrolAppBridge) == null ? void 0 : _a.registerDraftGuard) == null ? void 0 : _b.call(_a, () => this.guard(), {
+        owner: `confirmed-financial-facts-${this.$.uid}`,
+        scope: "global",
+        isActive: () => {
+          var _a2, _b2, _c;
+          return Boolean(((_b2 = (_a2 = this.$el) == null ? void 0 : _a2.closest(".view-panel")) == null ? void 0 : _b2.classList.contains("active")) && !((_c = this.$el) == null ? void 0 : _c.closest("[hidden]")));
+        }
+      });
+      if (!this.managed) {
+        this.permissionTimer = window.setInterval(() => this.refreshPermissions(), 3e4);
+        window.addEventListener("focus", this.refreshPermissions);
+      }
+      window.addEventListener("beforeunload", this.beforeUnload);
+    },
+    beforeUnmount() {
+      var _a;
+      this.epoch++;
+      (_a = this.unregister) == null ? void 0 : _a.call(this);
+      window.clearInterval(this.permissionTimer);
+      window.removeEventListener("focus", this.refreshPermissions);
+      window.removeEventListener("beforeunload", this.beforeUnload);
+    },
+    methods: __spreadProps(__spreadValues({}, reportFactMethods), {
+      setMaintenance(instance) {
+        this.maintenance = instance;
+      },
+      recordDraft() {
+        if (!this.baseline || this.restoring) return;
+        const value = JSON.stringify(this.document);
+        if (!this.history.length) this.history.push(this.baseline);
+        if (this.history[this.history.length - 1] !== value) this.history.push(value);
+      },
+      discard() {
+        var _a;
+        if (this.actionBusy) return;
+        this.entry = null;
+        (_a = this.maintenance) == null ? void 0 : _a.discard();
+        if (!this.baseline) return;
+        this.restoring = true;
+        this.document = JSON.parse(this.baseline);
+        this.reason = "";
+        this.history = [];
+        this.restoring = false;
+      },
+      undo() {
+        var _a;
+        if (this.actionBusy) return;
+        if (this.entry) {
+          this.entry = null;
+          return;
+        }
+        if ((_a = this.maintenance) == null ? void 0 : _a.dirty) {
+          this.maintenance.discard();
+          return;
+        }
+        if (this.history.length > 1) {
+          this.history.pop();
+          this.restoring = true;
+          this.document = JSON.parse(this.history[this.history.length - 1]);
+          this.restoring = false;
+        } else this.discard();
+      },
+      async maintenanceSaved(options = {}) {
+        const epoch = this.epoch, scope = this.scope();
+        try {
+          const response = await PetrolStationAPI.request(`/api/business-days/${encodeURIComponent(this.businessDate)}/financial-facts`, { stationName: this.stationName });
+          if (epoch !== this.epoch || scope !== this.scope()) return;
+          this.channels = response.channels;
+          this.settlement = response.settlement;
+          if (options.notify !== false) this.$emit("saved");
+          return true;
+        } catch (error) {
+          if (epoch === this.epoch) this.error = "\u4FEE\u6539\u5DF2\u4FDD\u5B58\uFF0C\u4F46\u7EF4\u62A4\u8D44\u6599\u91CD\u65B0\u8BFB\u53D6\u5931\u8D25\uFF1A" + error.message;
+          return false;
+        }
+      },
+      beforeUnload(event) {
+        if (this.dirty || this.actionBusy) {
+          event.preventDefault();
+          event.returnValue = "";
+        }
+      },
+      reset() {
+        this.epoch++;
+        this.entry = null;
+        this.busy = false;
+        this.savingAll = false;
+        this.baseline = "";
+        this.history = [];
+        this.document = empty();
+        this.permissions = null;
+        this.settlement = null;
+        this.error = "";
+        this.notice = "";
+        this.reason = "";
+        if (this.open) this.load();
+      },
+      scope() {
+        return `${this.stationName}|${this.businessDate}`;
+      },
+      async refreshPermissions() {
+        if (!this.baseline || !this.businessDate || !this.stationName) return;
+        const scope = this.scope();
+        try {
+          const response = await PetrolStationAPI.request(`/api/business-days/${encodeURIComponent(this.businessDate)}/mutation-permissions`, { stationName: this.stationName });
+          if (scope === this.scope()) this.permissions = response;
+        } catch (e) {
+        }
+      },
+      async load() {
+        if (!this.businessDate || !this.stationName) return;
+        const epoch = ++this.epoch, scope = this.scope();
+        this.busy = true;
+        this.error = "";
+        try {
+          const initial = this.initialView;
+          const response = initial && initial.station_name === this.stationName && initial.business_date === this.businessDate ? copy2(initial) : await PetrolStationAPI.request(`/api/business-days/${encodeURIComponent(this.businessDate)}/financial-facts`, { stationName: this.stationName });
+          if (epoch !== this.epoch || scope !== this.scope()) return;
+          this.document = reportDocument(response, this.reportInline);
+          this.baseline = JSON.stringify(this.document);
+          this.revision = response.revision;
+          this.reportTokens = response.report_tokens || {};
+          this.channels = response.channels;
+          this.permissions = response.mutation_permissions;
+          this.settlement = response.settlement;
+          this.reason = "";
+          this.history = [];
+          this.$emit("loaded");
+        } catch (error) {
+          if (epoch === this.epoch) this.error = error.message;
+        } finally {
+          if (epoch === this.epoch) this.busy = false;
+        }
+      },
+      toggle(event) {
+        this.open = event.target.open;
+        if (this.open && !this.baseline) this.load();
+      },
+      add(group) {
+        var _a;
+        if (this.busy || this.readOnly) return;
+        if (group === "pumps") this.document.pumps.push({ oil: "92#", gross_liters: "", returned_liters: "" });
+        if (group === "price_tiers") this.document.price_tiers.push({ oil: "92#", unit_price: "", net_liters: "" });
+        if (group === "settlements") this.document.settlements.push({ channel_id: "", fuel_sales: "", non_oil_sales: "", recharge_principal: "", recharge_bonus: "" });
+        if (group === "discount_evidence") {
+          (_a = this.document).discount_evidence || (_a.discount_evidence = []);
+          this.document.discount_evidence.push({ source: "", evidence_key: "", group_key: "", scope: "detail", kind: "", amount: "" });
+        }
+      },
+      async save(options = {}) {
+        var _a;
+        if (this.actionBusy) return false;
+        if (this.entry) {
+          this.applyEntry();
+          if (this.entry) return false;
+        }
+        const epoch = this.epoch, scope = this.scope();
+        this.savingAll = true;
+        this.error = "";
+        try {
+          const maintenance = this.maintenance;
+          const maintenanceDirty = maintenance == null ? void 0 : maintenance.dirty;
+          if (maintenanceDirty && this.factDirty && !this.reportInline && !this.reason.trim()) {
+            this.error = "\u8BF7\u586B\u5199\u672C\u6B21\u786E\u8BA4\u6216\u4FEE\u8BA2\u539F\u56E0\u3002";
+            return false;
+          }
+          if (maintenanceDirty && !await maintenance.save({
+            notify: false,
+            financial: this.factDirty ? __spreadValues({ business_date: this.businessDate, data: this.document, expected_revision: this.revision, reason: ((_a = this.reason) == null ? void 0 : _a.trim()) || "\u8D22\u52A1\u7EF4\u62A4\u4FDD\u5B58" }, this.reportInline ? { report_scope: this.activeReport, expected_report_token: this.reportTokens[this.activeReport] } : {}) : null,
+            onFinancialSaved: (response) => {
+              if (epoch === this.epoch && scope === this.scope()) {
+                this.document = reportDocument(response, this.reportInline);
+                this.baseline = JSON.stringify(this.document);
+                this.revision = response.revision;
+                this.reportTokens = response.report_tokens || {};
+                this.reason = "";
+              }
+            }
+          })) {
+            this.error = maintenance.error || "\u7EF4\u62A4\u8349\u7A3F\u5C1A\u672A\u4FDD\u5B58\uFF0C\u65E0\u6CD5\u751F\u6210\u62A5\u8868\u3002";
+            return false;
+          }
+          if (epoch !== this.epoch || scope !== this.scope()) return false;
+          if ((this.reportInline ? this.reportDirty : this.factDirty) && !await this.saveFacts({ notify: false })) return false;
+          if (maintenanceDirty && !await this.maintenanceSaved({ notify: false })) return false;
+          if (epoch !== this.epoch || scope !== this.scope()) return false;
+          if (options.notify !== false) this.$emit("saved");
+          return !this.dirty;
+        } finally {
+          if (epoch === this.epoch) this.savingAll = false;
+        }
+      },
+      async saveFacts(options = {}) {
+        if (this.busy || this.readOnly || !this.baseline) return false;
+        if (!this.reason.trim() && this.reportInline) this.reason = "\u62A5\u8868\u539F\u683C\u4FDD\u5B58";
+        if (!this.reason.trim()) {
+          this.error = "\u8BF7\u586B\u5199\u672C\u6B21\u786E\u8BA4\u6216\u4FEE\u8BA2\u539F\u56E0\u3002";
+          return false;
+        }
+        if (this.reportInline && !this.document.source.trim()) this.document.source = "\u62A5\u8868\u624B\u5DE5\u8865\u5F55";
+        const scope = this.scope(), epoch = this.epoch;
+        this.busy = true;
+        this.error = "";
+        this.notice = "";
+        try {
+          const response = await PetrolStationAPI.request(`/api/business-days/${encodeURIComponent(this.businessDate)}/financial-facts`, {
+            method: "PUT",
+            stationName: this.stationName,
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify(__spreadValues({
+              data: this.document,
+              expected_revision: this.revision,
+              reason: this.reason
+            }, this.reportInline ? { report_scope: this.activeReport, expected_report_token: this.reportTokens[this.activeReport] } : {}))
+          });
+          if (scope !== this.scope() || epoch !== this.epoch) return false;
+          this.document = reportDocument(response, this.reportInline);
+          this.baseline = JSON.stringify(this.document);
+          this.revision = response.revision;
+          this.reportTokens = response.report_tokens || {};
+          this.permissions = response.mutation_permissions;
+          this.settlement = response.settlement;
+          this.reason = "";
+          this.history = [];
+          this.notice = this.document.confirmed ? "\u5DF2\u4FDD\u5B58\u6838\u5BF9\u8D44\u6599\u53CA\u4FEE\u8BA2\u8BB0\u5F55\u3002" : "\u8349\u7A3F\u5DF2\u4FDD\u5B58\uFF1B\u53EF\u7EE7\u7EED\u8865\u9F50\uFF0C\u751F\u6210\u65F6\u518D\u6838\u5BF9\u5FC5\u8981\u8D44\u6599\u3002";
+          if (options.notify !== false) this.$emit("saved");
+          return true;
+        } catch (error) {
+          if (scope === this.scope() && epoch === this.epoch) this.error = error.message;
+          return false;
+        } finally {
+          if (epoch === this.epoch) this.busy = false;
+        }
+      },
+      async guard() {
+        var _a, _b;
+        if (this.actionBusy) return false;
+        if (!this.dirty) return true;
+        const choice = await ((_b = (_a = PetrolAppBridge) == null ? void 0 : _a.askUnsaved) == null ? void 0 : _b.call(_a));
+        if (choice === "save") return this.save();
+        if (choice === "discard") {
+          this.discard();
+          return true;
+        }
+        return false;
+      }
+    }),
+    template: `<div class="financial-editors">${reportFactTemplate}<details v-if="!reportInline" class="financial-fact-editor" @toggle="toggle">
+    <summary>\u786E\u8BA4\u6CF5\u7801\u3001\u6302\u724C\u4EF7\u4E0E\u6536\u6B3E\u4E8B\u5B9E</summary>
+    <p>\u4F9D\u636E\u5DF2\u6838\u5BF9\u8D44\u6599\u586B\u5199\u3002\u91D1\u989D\u4E0E\u5347\u6570\u4FDD\u7559\u539F\u7CBE\u5EA6\uFF1B\u65E0\u53D1\u751F\u586B0\uFF0C\u7F3A\u5931\u7559\u7A7A\u3002\u4F1A\u5458\u6D88\u8D39\u8BA1\u5165\u9500\u552E\u7ED3\u7B97\uFF0C\u5145\u503C\u8D60\u91D1\u5355\u5217\u3002</p>
+    <p v-if="readOnly" role="status">\u8BE5\u65E5\u671F\u53EA\u8BFB\uFF1B\u5141\u8BB8\u4FEE\u6539 {{ datePermissions.allowed_from }} \u81F3 {{ datePermissions.allowed_to }}\u3002</p>
+    <p v-if="error" role="alert">{{ error }}</p><p v-if="notice" role="status">{{ notice }}</p>
+    <form v-if="baseline" @submit.prevent="save">
+      <fieldset :disabled="actionBusy || readOnly || externalBusy">
+        <label>\u8D44\u6599\u6765\u6E90<input v-model="document.source" maxlength="500" placeholder="\u5DF2\u6838\u5BF9\u73ED\u62A5\u3001\u6302\u724C\u8BB0\u5F55\u3001\u6536\u6B3E\u51ED\u8BC1" /></label>
+        <h3>\u6CF5\u7801\u4E0E\u56DE\u7F50\uFF08\u5347\uFF09</h3>
+        <div class="financial-table"><table><thead><tr><th>\u6CB9\u54C1</th><th>\u6CF5\u7801\u6BDB\u8D70\u5B57/L</th><th>\u786E\u8BA4\u56DE\u7F50/L</th><th>\u64CD\u4F5C</th></tr></thead><tbody>
+          <tr v-for="(row,index) in document.pumps" :key="index"><td><input v-model="row.oil" aria-label="\u6CF5\u7801\u6CB9\u54C1" /></td><td><input v-model="row.gross_liters" inputmode="decimal" aria-label="\u6CF5\u7801\u6BDB\u8D70\u5B57" /></td><td><input v-model="row.returned_liters" inputmode="decimal" aria-label="\u786E\u8BA4\u56DE\u7F50" /></td><td><button type="button" @click="document.pumps.splice(index,1)">\u5220\u9664</button></td></tr>
+        </tbody></table></div><button type="button" @click="add('pumps')">\u65B0\u589E\u6CF5\u7801\u6CB9\u54C1</button>
+        <h3>\u6302\u724C\u4EF7\u6863\u51C0\u91CF\u5206\u914D</h3>
+        <div class="financial-table"><table><thead><tr><th>\u6CB9\u54C1</th><th>\u6302\u724C\u4EF7/\u5143\u6BCF\u5347</th><th>\u8BE5\u6863\u51C0\u91CF/L</th><th>\u64CD\u4F5C</th></tr></thead><tbody>
+          <tr v-for="(row,index) in document.price_tiers" :key="index"><td><input v-model="row.oil" aria-label="\u4EF7\u6863\u6CB9\u54C1" /></td><td><input v-model="row.unit_price" inputmode="decimal" aria-label="\u6302\u724C\u4EF7" /></td><td><input v-model="row.net_liters" inputmode="decimal" aria-label="\u4EF7\u6863\u51C0\u91CF" /></td><td><button type="button" @click="document.price_tiers.splice(index,1)">\u5220\u9664</button></td></tr>
+        </tbody></table></div><button type="button" @click="add('price_tiers')">\u65B0\u589E\u786E\u8BA4\u4EF7\u6863</button>
+        <h3>\u6E20\u9053\u6536\u6B3E\uFF08\u5143\uFF09</h3>
+        <div class="financial-table"><table><thead><tr><th>\u6E20\u9053</th><th>\u6CB9\u54C1\u7ED3\u7B97</th><th>\u975E\u6CB9\u54C1\u7ED3\u7B97</th><th>\u5145\u503C\u672C\u91D1</th><th>\u5145\u503C\u8D60\u91D1</th><th>\u64CD\u4F5C</th></tr></thead><tbody>
+          <tr v-for="(row,index) in document.settlements" :key="index"><td><select v-model="row.channel_id" aria-label="\u7ED3\u7B97\u6E20\u9053"><option value="">\u9009\u62E9\u6E20\u9053</option><option v-for="channel in availableChannels" :key="channel.channel_id" :value="channel.channel_id">{{ channel.label }}{{ channel.active ? '' : '\uFF08\u5DF2\u505C\u7528\uFF09' }}</option></select></td><td><input v-model="row.fuel_sales" inputmode="decimal" aria-label="\u6CB9\u54C1\u7ED3\u7B97" /></td><td><input v-model="row.non_oil_sales" inputmode="decimal" aria-label="\u975E\u6CB9\u54C1\u7ED3\u7B97" /></td><td><input v-model="row.recharge_principal" inputmode="decimal" aria-label="\u5145\u503C\u672C\u91D1" /></td><td><input v-model="row.recharge_bonus" inputmode="decimal" aria-label="\u5145\u503C\u8D60\u91D1" /></td><td><button type="button" @click="document.settlements.splice(index,1)">\u5220\u9664</button></td></tr>
+        </tbody></table></div><button type="button" @click="add('settlements')">\u65B0\u589E\u6E20\u9053\u6536\u6B3E</button>
+        <div class="financial-form-row"><label>\u660E\u786E\u4F18\u60E0\u91D1\u989D/\u5143<input v-model="document.discount_amount" inputmode="decimal" /></label><label>\u4F18\u60E0\u6765\u6E90<input v-model="document.discount_source" /></label></div>
+        <details><summary>\u4F18\u60E0\u6C47\u603B\u4E0E\u660E\u7EC6\u51ED\u8BC1\u6838\u5BF9</summary><p>\u4EC5\u5F55\u5165\u6765\u6E90\u660E\u786E\u7684\u4F18\u60E0\u3002\u76F8\u540C\u8D44\u6599\u4E2D\u7684\u540C\u4E00\u8303\u56F4\u4F7F\u7528\u540C\u4E00\u8303\u56F4\u7F16\u53F7\uFF1B\u6C47\u603B\u4E0E\u660E\u7EC6\u540C\u65F6\u5F55\u5165\u65F6\uFF0C\u91D1\u989D\u53CA\u5206\u7C7B\u987B\u4E00\u81F4\uFF0C\u53EA\u8BA1\u660E\u7EC6\u4E00\u6B21\u3002\u6CA1\u6709\u53EF\u9760\u51ED\u8BC1\u7F16\u53F7\u6216\u65E0\u6CD5\u5206\u7C7B\u65F6\u4FDD\u7559\u5F85\u786E\u8BA4\u3002\u4F7F\u7528\u51ED\u8BC1\u660E\u7EC6\u65F6\uFF0C\u4EBA\u5DE5\u4F18\u60E0\u5408\u8BA1\u53EF\u7559\u7A7A\u3002</p>
+          <div class="financial-table"><table><thead><tr><th>\u6765\u6E90</th><th>\u51ED\u8BC1\u7F16\u53F7</th><th>\u8303\u56F4\u7F16\u53F7</th><th>\u8303\u56F4</th><th>\u660E\u786E\u5206\u7C7B</th><th>\u91D1\u989D/\u5143</th><th>\u64CD\u4F5C</th></tr></thead><tbody>
+            <tr v-for="(row,index) in document.discount_evidence" :key="index"><td><input v-model="row.source" aria-label="\u4F18\u60E0\u51ED\u8BC1\u6765\u6E90" maxlength="500" /></td><td><input v-model="row.evidence_key" aria-label="\u4F18\u60E0\u51ED\u8BC1\u7F16\u53F7" maxlength="500" /></td><td><input v-model="row.group_key" aria-label="\u4F18\u60E0\u8303\u56F4\u7F16\u53F7" maxlength="500" /></td><td><select v-model="row.scope" aria-label="\u4F18\u60E0\u51ED\u8BC1\u8303\u56F4"><option value="detail">\u660E\u7EC6</option><option value="summary">\u6C47\u603B</option></select></td><td><select v-model="row.kind" aria-label="\u4F18\u60E0\u660E\u786E\u5206\u7C7B"><option value="">\u5F85\u786E\u8BA4</option><option value="price_discount">\u4EF7\u5DEE\u4F18\u60E0</option><option value="consumption_redemption">\u6D88\u8D39\u62B5\u6263</option><option value="other_confirmed">\u5176\u4ED6\u5DF2\u6838\u5BF9\u4F18\u60E0</option></select></td><td><input v-model="row.amount" aria-label="\u4F18\u60E0\u51ED\u8BC1\u91D1\u989D" inputmode="decimal" /></td><td><button type="button" @click="document.discount_evidence.splice(index,1)">\u5220\u9664</button></td></tr>
+          </tbody></table></div><button type="button" @click="add('discount_evidence')">\u65B0\u589E\u4F18\u60E0\u51ED\u8BC1</button>
+        </details>
+        <label class="financial-confirm"><input type="checkbox" v-model="document.confirmed" />\u5DF2\u6838\u5BF9\u4E0A\u8FF0\u8D44\u6599\uFF0C\u786E\u8BA4\u4F5C\u4E3A\u8D22\u52A1\u4E8B\u5B9E</label>
+        <label>\u786E\u8BA4\u6216\u4FEE\u8BA2\u539F\u56E0<input v-model="reason" maxlength="500" /></label>
+        <button class="primary" type="submit">\u4FDD\u5B58\u8D22\u52A1\u4E8B\u5B9E</button>
+      </fieldset>
+    </form>
+    <p v-if="busy" role="status">\u6B63\u5728\u8BFB\u53D6\u6216\u4FDD\u5B58\u2026</p>
+    <section v-if="settlement" aria-label="\u786E\u8BA4\u8D22\u52A1\u590D\u7B97"><h3>\u786E\u8BA4\u8D22\u52A1\u590D\u7B97</h3>
+      <ul v-if="!settlement.can_generate"><li v-for="(item,index) in settlement.missing_items" :key="index">{{ item.message }}</li></ul>
+      <ul v-if="settlement.warnings?.length"><li v-for="(item,index) in settlement.warnings" :key="index">{{ item.message }}</li></ul>
+      <dl class="financial-metrics"><div v-for="(cell,key) in settlement.metrics" :key="key"><dt>{{ {net_liters:'\u6CF5\u7801\u51C0\u91CF/L',fuel_receivable:'\u6CB9\u54C1\u5E94\u6536/\u5143',fuel_settlement:'\u6CB9\u54C1\u7ED3\u7B97/\u5143',non_oil_settlement:'\u975E\u6CB9\u54C1\u7ED3\u7B97/\u5143',sales_settlement:'\u9500\u552E\u7ED3\u7B97/\u5143',member_consumption:'\u4F1A\u5458\u6D88\u8D39/\u5143',recharge_principal:'\u5145\u503C\u672C\u91D1/\u5143',recharge_bonus:'\u5145\u503C\u8D60\u91D1/\u5143',actual_refunds:'\u5B9E\u9645\u9000\u6B3E/\u5143',net_cash_inflow:'\u8D44\u91D1\u51C0\u6D41\u5165/\u5143',discount:'\u660E\u786E\u4F18\u60E0/\u5143',price_discount:'\u4EF7\u5DEE\u4F18\u60E0/\u5143',consumption_redemption:'\u6D88\u8D39\u62B5\u6263/\u5143',other_confirmed_discount:'\u5176\u4ED6\u5DF2\u6838\u5BF9\u4F18\u60E0/\u5143',unexplained_difference:'\u5F85\u6838\u5BF9\u5DEE\u989D/\u5143'}[key] }}</dt><dd>{{ cell.missing ? '\u7F3A\u5931\uFF0F\u5F85\u786E\u8BA4' : cell.value }}</dd></div></dl>
+    </section>
+  </details><FinancialMaintenance :ref="setMaintenance" :managed="true" :external-busy="busy || savingAll || externalBusy" v-if="!reportInline" :business-date="businessDate" :station-name="stationName" @saved="maintenanceSaved" /></div>`
+  };
+
   // frontend/report-preview.js
-  init_financial_fact_editor();
-  init_report_fact_scope();
   function currentBusinessDate() {
     var _a, _b, _c;
     return ((_b = (_a = PetrolAppBridge) == null ? void 0 : _a.getBusinessDate) == null ? void 0 : _b.call(_a)) || ((_c = document.getElementById("business-day-select")) == null ? void 0 : _c.value) || "";
@@ -49909,7 +49755,7 @@ ${codeFrame}` : message);
             </div>
           </details>
           <p v-if="!todayMode && successNotice" class="preview-success" role="status">\u2713 {{ successNotice }}</p>
-          <div v-if="!todayMode && selectedDate && !reviewWorkspace" class="preview-secondary-actions"><button type="button" :disabled="busy || formalActionPending" @click="downloadPreview">\u4E0B\u8F7D\u9884\u89C8\u7248</button><span v-if="missingCount">{{ formalBlockedText }}</span></div>
+          <div v-if="!todayMode && selectedDate && !loading && activeReportModel && !reviewWorkspace" class="preview-secondary-actions"><button type="button" :disabled="busy || formalActionPending" @click="downloadPreview">\u4E0B\u8F7D\u9884\u89C8\u7248</button><span v-if="missingCount">{{ formalBlockedText }}</span></div>
         </main>
       </div>
       <footer v-if="reviewWorkspace" class="payment-footer">
@@ -50495,20 +50341,19 @@ ${codeFrame}` : message);
           await ((_o = reportSheet.value) == null ? void 0 : _o.focusTarget(() => true));
         }
       }
+      let reviewConfirmationPending = false;
       async function confirmReportReview() {
         var _a, _b, _c;
-        if (busy.value || readOnly.value) return;
+        if (reviewConfirmationPending || reviewLocked.value || readOnly.value || !selectedDate.value) return;
         const scope = captureSaveContext();
+        reviewConfirmationPending = true;
         try {
-          if (hasUnsaved.value) await persistChanges();
+          await persistChanges();
           if (!isCurrentSaveContext(scope)) return;
-          const input2 = window.prompt("\u73ED\u62A5\u6838\u5BF9\u4F9D\u636E\uFF08\u9009\u586B\uFF0C\u4E0D\u4EE3\u8868\u8D22\u52A1\u7B7E\u5B57\uFF09\uFF1A");
-          if (input2 === null) return;
-          const reason = input2.trim();
           busy.value = true;
           const info = await PetrolStationAPI.request(`/api/business-days/${encodeURIComponent(scope.date)}`, { stationName: scope.station });
           if (!isCurrentSaveContext(scope)) return;
-          await PetrolStationAPI.request(`/api/business-days/${encodeURIComponent(scope.date)}/confirm-shift-report`, { method: "POST", stationName: scope.station, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ confirmed_by: "", reason, expected_revision: (_a = info.shift_report) == null ? void 0 : _a.confirmation_revision }) });
+          await PetrolStationAPI.request(`/api/business-days/${encodeURIComponent(scope.date)}/confirm-shift-report`, { method: "POST", stationName: scope.station, headers: { "Content-Type": "application/json" }, body: JSON.stringify({ confirmed_by: "", reason: "", expected_revision: (_a = info.shift_report) == null ? void 0 : _a.confirmation_revision }) });
           if (!isCurrentSaveContext(scope)) return;
           await loadPreview(scope.date);
           await ((_c = (_b = PetrolAppBridge) == null ? void 0 : _b.refreshBusinessDay) == null ? void 0 : _c.call(_b, scope.date));
@@ -50516,6 +50361,7 @@ ${codeFrame}` : message);
         } catch (caught) {
           if (isCurrentSaveContext(scope)) error.value = caught.message;
         } finally {
+          reviewConfirmationPending = false;
           if (isCurrentSaveContext(scope)) busy.value = false;
         }
       }
@@ -53341,7 +53187,7 @@ ${codeFrame}` : message);
             <div class="home-hero-copy"><p id="today-business-date">{{ today.dateLabel }}</p><h1 id="today-title">\u5B8C\u6210\u4ECA\u5929\u7684\u5DE5\u4F5C</h1><p class="home-hero-description">\u6309\u6D41\u7A0B\u6574\u7406\u6BCF\u65E5\u8868\u5355\uFF0C\u751F\u6210\u7ECF\u8425\u62A5\u8868\u4E0E\u53F0\u8D26\u3002</p></div>
             <p id="today-completion-status" role="status" aria-live="polite">{{ today.completionStatus }}</p>
           </header>
-          <p v-if="datePermissions?.can_modify === false" class="dashboard-status-text warning" role="status">\u8BE5\u4E1A\u52A1\u65E5\u53EA\u8BFB\u3002\u53EF\u4FEE\u6539\u8303\u56F4\uFF1A{{ datePermissions.allowed_from }} \u81F3 {{ datePermissions.allowed_to }}\uFF1B\u4ECD\u53EF\u67E5\u8BE2\u3001\u4E0B\u8F7D\u548C\u6309\u5DF2\u4FDD\u5B58\u8D44\u6599\u91CD\u65B0\u751F\u6210\u3002</p>
+          <p v-if="datePermissions?.read_only_reason === 'future_business_date'" class="dashboard-status-text warning" role="status">\u8BE5\u4E1A\u52A1\u65E5\u53EA\u8BFB\u3002\u53EF\u4FEE\u6539\u8303\u56F4\uFF1A{{ datePermissions.allowed_from }} \u81F3 {{ datePermissions.allowed_to }}\uFF1B\u4ECD\u53EF\u67E5\u8BE2\u3001\u4E0B\u8F7D\u548C\u6309\u5DF2\u4FDD\u5B58\u8D44\u6599\u91CD\u65B0\u751F\u6210\u3002</p>
           <p v-if="today.message" id="upload-result" :class="['dashboard-status-text', today.messageType]" role="status">{{ today.message }}</p>
           <ol id="workflow-steps" class="workflow-steps" aria-label="\u4ECA\u65E5\u5DE5\u4F5C\u8FDB\u5EA6"><WorkflowProgress @jump="jumpToStep" /></ol>
           <div class="home-task-layout" :hidden="!today.workflowVisible || today.shiftDetailOpen" >
@@ -54149,81 +53995,10 @@ ${codeFrame}` : message);
     return application;
   }
 
-  // frontend/data-startup.js
-  init_api();
-  async function prepareDataStartup() {
-    let state4;
-    try {
-      state4 = await PetrolStationAPI.request("/api/startup");
-    } catch (error) {
-      state4 = { state: "error", message: error.message };
-    }
-    if (state4.state === "ready") return;
-    const panel = document.createElement("section");
-    panel.className = "data-startup";
-    panel.innerHTML = `<div class="data-startup-card"><h1></h1><p class="data-startup-description"></p>
-    <p class="data-startup-location"></p><p role="alert"></p>
-    <label><input type="checkbox"> \u6211\u5DF2\u5173\u95ED\u5176\u4ED6\u7248\u672C\u7A0B\u5E8F\uFF0C\u5E76\u786E\u8BA4\u6267\u884C\u4EE5\u4E0B\u64CD\u4F5C</label>
-    <div><button type="button" class="data-startup-action"></button> <button type="button" class="data-startup-retry">\u91CD\u65B0\u68C0\u67E5</button></div>
-    <p class="data-startup-note">\u9996\u6B21\u5EFA\u7ACB\u65B0\u73AF\u5883\u540E\uFF0C\u8BF7\u5F55\u5165\u5FC5\u8981\u7684\u524D\u65E5\u9500\u91CF\u3001\u7D2F\u8BA1\u57FA\u6570\u548C\u4EA4\u73ED\u8BFB\u6570\u3002\u7ECF\u8425\u5206\u6790\u4EC5\u8986\u76D6\u65B0\u73AF\u5883\u5185\u5DF2\u6709\u7684\u8D44\u6599\uFF0C\u7F3A\u5931\u65E5\u671F\u4E0D\u7B97\u4F5C\u96F6\u3002</p></div>`;
-    document.body.append(panel);
-    const title = panel.querySelector("h1");
-    const description = panel.querySelector(".data-startup-description");
-    const location2 = panel.querySelector(".data-startup-location");
-    const errorBox = panel.querySelector('[role="alert"]');
-    const check = panel.querySelector("input");
-    const action = panel.querySelector(".data-startup-action");
-    const retry = panel.querySelector(".data-startup-retry");
-    let busy = false;
-    function render2() {
-      const legacy = state4.state === "legacy", upgrade = state4.state === "upgrade";
-      title.textContent = legacy ? "\u5EFA\u7ACB\u65B0\u7684\u6D4B\u8BD5\u73AF\u5883" : upgrade ? "\u672C\u6B21\u66F4\u65B0\u9700\u8981\u5347\u7EA7\u6570\u636E" : "\u6570\u636E\u6682\u65F6\u65E0\u6CD5\u6253\u5F00";
-      description.textContent = legacy ? "\u5148\u5907\u4EFD\u5E76\u6821\u9A8C\u65E7\u6D4B\u8BD5\u8D44\u6599\uFF0C\u518D\u5EFA\u7ACB\u72EC\u7ACB\u7684\u65B0\u6570\u636E\u76EE\u5F55\u3002\u65E7\u76EE\u5F55\u4FDD\u7559\uFF0C\u65E7\u4E1A\u52A1\u6570\u636E\u4E0D\u4F1A\u5BFC\u5165\u65B0\u73AF\u5883\u3002" : upgrade ? "\u5148\u4FDD\u5B58\u5B8C\u6574\u5907\u4EFD\uFF0C\u5728\u526F\u672C\u4E2D\u5347\u7EA7\u5E76\u6821\u9A8C\u3002\u5168\u90E8\u6210\u529F\u540E\u624D\u542F\u7528\u5347\u7EA7\u7ED3\u679C\uFF1B\u65E5\u5E38\u7248\u672C\u66F4\u65B0\u65E0\u9700\u91CD\u65B0\u5EFA\u5E93\u3002" : state4.state === "newer" ? "\u6570\u636E\u5E93\u6765\u81EA\u66F4\u65B0\u7248\u672C\uFF0C\u8BF7\u7528\u5BF9\u5E94\u7684\u65B0\u7248\u672C\u6253\u5F00\u3002\u5F53\u524D\u7A0B\u5E8F\u4E0D\u4F1A\u964D\u7EA7\u6216\u6E05\u7A7A\u6570\u636E\u3002" : state4.message || "\u6570\u636E\u8EAB\u4EFD\u65E0\u6CD5\u8BC6\u522B\u3002\u8BF7\u4FDD\u7559\u539F\u76EE\u5F55\uFF0C\u8054\u7CFB\u7EF4\u62A4\u4EBA\u5458\u68C0\u67E5\u3002";
-      location2.textContent = state4.data_directory ? `\u5F53\u524D\u6570\u636E\u76EE\u5F55\uFF1A${state4.data_directory}` : "";
-      check.parentElement.hidden = !(legacy || upgrade);
-      action.hidden = !(legacy || upgrade);
-      action.textContent = busy ? "\u6B63\u5728\u5904\u7406\uFF0C\u8BF7\u7B49\u5F85\u2026" : legacy ? "\u5C01\u5B58\u65E7\u6570\u636E\u5E76\u5EFA\u7ACB\u65B0\u73AF\u5883" : "\u5907\u4EFD\u5E76\u5347\u7EA7\u6570\u636E";
-      action.disabled = busy || !check.checked;
-      check.disabled = retry.disabled = busy;
-    }
-    render2();
-    return new Promise((resolve2) => {
-      check.onchange = render2;
-      async function run(mutation) {
-        if (busy) return;
-        busy = true;
-        errorBox.textContent = "";
-        render2();
-        try {
-          state4 = await PetrolStationAPI.request("/api/startup", mutation ? {
-            method: "POST",
-            timeout: 0,
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ action: state4.state === "legacy" ? "new-test" : "upgrade", expected_token: state4.token, confirmed: check.checked })
-          } : {});
-          if (state4.state === "ready") {
-            panel.remove();
-            resolve2();
-            return;
-          }
-        } catch (error) {
-          errorBox.textContent = error.message;
-        } finally {
-          busy = false;
-          render2();
-        }
-      }
-      action.onclick = () => run(true);
-      retry.onclick = () => run(false);
-    });
-  }
-
   // frontend/main.js
   startDesktopSession();
-  prepareDataStartup().then(() => {
-    startApplication();
-    Promise.resolve().then(() => init_page_entry());
-  });
+  startApplication();
+  Promise.resolve().then(() => init_page_entry());
 })();
 /*! Bundled license information:
 

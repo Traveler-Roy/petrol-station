@@ -3,8 +3,6 @@
 // 成功后的业务日刷新；预览会话、文件选择和提交代次必须经本模块公共接口访问。
 import { importsActions } from "./imports-state.js";
 import { reactive } from "vue";
-import { FinancialFactEditor } from './financial-fact-editor.js';
-import { HistoricalImportDetails } from './historical-import-details.js';
 
 const state = reactive({
   items: [],
@@ -14,8 +12,6 @@ const state = reactive({
   committing: false,
   committed: false,
   session: 0,
-  financialFacts: {},
-  historicalDetails: {},
 });
 let lastTrigger = null;
 
@@ -36,15 +32,9 @@ function cloneItems(items) {
 }
 
 export const SmartImportPreviewList = {
-  components: { FinancialFactEditor, HistoricalImportDetails },
   data() { return { state }; },
-  computed: {
-    historicalDates() { return (state.preview?.historical_initial_dates || []).filter(day => state.items.some(item => item.checked && (item.orderBusinessDate ? item.orderBusinessDate === day : item.dates.split(',').includes(day)))); },
-  },
   methods: {
     setItems(items) { state.items = cloneItems(items); },
-    stageFinancial(entry) { state.financialFacts[entry.business_date]=entry; },
-    stageDetails(entry) { state.historicalDetails[entry.business_date]=entry; },
     setSelected(item, checked) { item.checked = Boolean(checked); notifySelectionChanged(); },
     setExcludedRowsConfirmed(item, checked) { item.excludeInvalidRowsConfirmed = Boolean(checked); notifySelectionChanged(); },
     setOrderBusinessDate(item, date) {
@@ -55,9 +45,6 @@ export const SmartImportPreviewList = {
     changedReplacement() {notifySelectionChanged();},
   },
   template: `
-    <section v-if="historicalDates.length" aria-label="首次历史资料确认"><h3>首次历史资料：补齐后整批确认</h3><p>请同时选择对应日期的订单明细和原综合班报，并核对确认财务。保存后该历史日立即只读；缺少原资料时请保留待确认。</p>
-      <article v-for="day in historicalDates" :key="day"><h4>{{ day }}</h4><FinancialFactEditor :business-date="day" :station-name="state.stationKey" :staged="true" :staged-channels="state.preview.settlement_channels" :staged-draft="state.financialFacts[day]" :staged-busy="state.committing" @staged-change="stageFinancial" /><HistoricalImportDetails :business-date="day" :draft="state.historicalDetails[day]" :busy="state.committing" @change="stageDetails" /></article>
-    </section>
     <article v-for="item in state.items" :key="item.id" :class="['smart-import-file-row', item.status, { 'needs-attention': item.needsAttention }]" :data-smart-import-file-id="item.id" :data-smart-import-kind="item.kind" :data-smart-import-original-kind="item.originalKind" :data-smart-import-dates="item.dates" :data-smart-import-expected-date="item.expectedDate" :data-smart-import-business-date-mismatch="item.businessDateMismatch ? 'true' : 'false'">
       <input class="smart-import-selection" type="checkbox" :checked="item.checked" :disabled="item.disabled" :aria-label="'选择 ' + item.filename" @change="setSelected(item, $event.target.checked)" />
       <div class="smart-import-file-content">
@@ -120,8 +107,6 @@ export const PetrolSmartImportPreviewList = {
     state.session += 1;
     state.preview = null;
     state.items = [];
-    state.financialFacts = {};
-    state.historicalDetails = {};
     state.committed = false;
     state.stationKey = station || "";
     state.mode = normalizeMode(mode);
@@ -149,8 +134,6 @@ export const PetrolSmartImportPreviewList = {
     const discarded = { previewId: state.preview?.preview_id || null, lastTrigger };
     state.session += 1;
     state.items = [];
-    state.financialFacts = {};
-    state.historicalDetails = {};
     state.preview = null;
     state.stationKey = "";
     state.mode = "order";
@@ -172,25 +155,6 @@ export const PetrolSmartImportPreviewList = {
       ...(item.expectedReplacementRevision ? {expected_replacement_revision:item.expectedReplacementRevision} : {}),
       ...(item.shiftReplacement ? {replacement_reason:item.shiftReplacementReason || ''} : {}),
     }));
-  },
-  getFinancialFacts() {
-    const selected = state.items.filter(item => item.checked);
-    return Object.values(state.financialFacts).filter(entry => selected.some(item => item.orderBusinessDate ? item.orderBusinessDate===entry.business_date : item.dates.split(',').includes(entry.business_date)));
-  },
-  getHistoricalDetails() {
-    const selected = new Set(this.getFinancialFacts().map(entry=>entry.business_date));
-    return Object.values(state.historicalDetails).filter(entry=>selected.has(entry.business_date));
-  },
-  getShiftConfirmations() {
-    return this.getHistoricalDetails().filter(entry=>entry.confirm_shift).map(entry=>({business_date:entry.business_date,
-      confirmed_by:entry.confirmed_by,reason:entry.reason,expected_revision:0}));
-  },
-  getManualSupplements() {
-    return this.getHistoricalDetails().reduce((all,entry)=>{
-      const fields={business_date:entry.business_date,reason:entry.reason,expected_revision:0};
-      return all.concat(entry.quick?[{...fields,category:'price_detail',data:{rows:entry.rows}}]:[],
-        entry.cash_actual.trim()?[{...fields,category:'return_oil',data:{rows:[],cash_actual:entry.cash_actual}}]:[]);
-    },[]);
   },
   getState() {
     return {

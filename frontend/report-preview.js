@@ -375,7 +375,7 @@ export const PreviewWorkbench = {
             </div>
           </details>
           <p v-if="!todayMode && successNotice" class="preview-success" role="status">✓ {{ successNotice }}</p>
-          <div v-if="!todayMode && selectedDate && !reviewWorkspace" class="preview-secondary-actions"><button type="button" :disabled="busy || formalActionPending" @click="downloadPreview">下载预览版</button><span v-if="missingCount">{{ formalBlockedText }}</span></div>
+          <div v-if="!todayMode && selectedDate && !loading && activeReportModel && !reviewWorkspace" class="preview-secondary-actions"><button type="button" :disabled="busy || formalActionPending" @click="downloadPreview">下载预览版</button><span v-if="missingCount">{{ formalBlockedText }}</span></div>
         </main>
       </div>
       <footer v-if="reviewWorkspace" class="payment-footer">
@@ -846,23 +846,25 @@ export const PreviewWorkbench = {
         }
       } else { await reportSheet.value?.focusTarget(() => true); }
     }
+    let reviewConfirmationPending = false;
     async function confirmReportReview() {
-      if (busy.value || readOnly.value) return;
+      if (reviewConfirmationPending || reviewLocked.value || readOnly.value || !selectedDate.value) return;
       const scope = captureSaveContext();
+      reviewConfirmationPending = true;
       try {
-        if (hasUnsaved.value) await persistChanges();
+        await persistChanges();
         if (!isCurrentSaveContext(scope)) return;
-        const input = window.prompt('班报核对依据（选填，不代表财务签字）：');
-        if (input === null) return;
-        const reason = input.trim();
         busy.value = true;
         const info = await PetrolStationAPI.request(`/api/business-days/${encodeURIComponent(scope.date)}`, {stationName:scope.station});
         if (!isCurrentSaveContext(scope)) return;
-        await PetrolStationAPI.request(`/api/business-days/${encodeURIComponent(scope.date)}/confirm-shift-report`, {method:'POST',stationName:scope.station,headers:{'Content-Type':'application/json'},body:JSON.stringify({confirmed_by:'',reason,expected_revision:info.shift_report?.confirmation_revision})});
+        await PetrolStationAPI.request(`/api/business-days/${encodeURIComponent(scope.date)}/confirm-shift-report`, {method:'POST',stationName:scope.station,headers:{'Content-Type':'application/json'},body:JSON.stringify({confirmed_by:'',reason:'',expected_revision:info.shift_report?.confirmation_revision})});
         if (!isCurrentSaveContext(scope)) return;
         await loadPreview(scope.date); await PetrolAppBridge?.refreshBusinessDay?.(scope.date); successNotice.value = '班报核对已确认，可以生成报表；未登记财务签字。';
       } catch (caught) { if (isCurrentSaveContext(scope)) error.value = caught.message; }
-      finally { if (isCurrentSaveContext(scope)) busy.value = false; }
+      finally {
+        reviewConfirmationPending = false;
+        if (isCurrentSaveContext(scope)) busy.value = false;
+      }
     }
     const canGenerateFormal = computed(() => Boolean(selectedDate.value) && payload.value?.report_readiness?.can_generate === true);
     async function financialFactsSaved() {

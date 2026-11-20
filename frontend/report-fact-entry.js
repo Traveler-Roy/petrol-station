@@ -1,6 +1,4 @@
 import { PetrolStationAPI } from './api.js';
-// The report editor and historical import form share FinancialFactEditor's
-// document, save/CAS, permissions, audit reasons and navigation guard.
 import { applyDetailedMerge } from './report-order-merge.js';
 import { planNetAlignment } from './report-net-alignment.js';
 import { salesReferenceRows } from './report-fact-scope.js';

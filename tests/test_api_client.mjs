@@ -380,3 +380,31 @@ test('保存修订冲突不自动重试，也不吞掉冲突详情', async () =>
   await assert.rejects(tab.api.request('/api/business-days/2026-09-30/daily-returns',{method:'PUT',body:'{}'}),/来源已改变/);
   assert.equal(tab.requests.length,1);
 });
+
+test('历史日期确认后重发原保存，取消、未来日期和修订冲突不重发', async () => {
+  const day = '2026-06-25', url = '/api/business-days/' + day + '/daily-prices';
+  for (const outcome of ['allow', 'cancel', 'future', 'conflict', 'switch']) {
+    let calls = 0, prompts = 0;
+    const detail = { code: outcome === 'conflict' ? 'revision_conflict' : 'business_date_read_only',
+      locked_dates: [day], read_only_reasons: { [day]: outcome === 'future' ? 'future_business_date' : 'outside_30_day_window' } };
+    const tab = makeTab('甲', () => ++calls === 1 ? jsonResponse(409, {detail}) : jsonResponse(200, {saved:true}));
+    tab.api.setHistoryUnlockHandler(async dates => {
+      prompts++;
+      assert.equal(dates[0], day);
+      if (outcome === 'switch') tab.station = '乙';
+      return outcome !== 'cancel';
+    });
+    const send = tab.api.request(url, {method:'PUT', body:'{"expected_revision":3}'});
+    if (outcome === 'allow') {
+      assert.equal((await send).saved, true);
+      const [a, b] = tab.requests;
+      assert.equal(a.options.body, b.options.body);
+      for (const header of ['X-Station', 'X-Save-Request'])
+        assert.equal(a.options.headers.get(header), b.options.headers.get(header));
+    } else {
+      await assert.rejects(send);
+    }
+    assert.equal(prompts, ['conflict','future'].includes(outcome) ? 0 : 1);
+    assert.equal(calls, outcome === 'allow' ? 2 : 1);
+  }
+});

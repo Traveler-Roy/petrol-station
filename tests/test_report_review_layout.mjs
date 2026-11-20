@@ -24,11 +24,11 @@ test('summary, recharge and bases follow writer roles across title and position 
   assert.deepEqual(bases.rows.map(r=>r.number), [14]);
 });
 
-test('group controls keep oil, traffic and cumulative values attached to their original cells', () => {
-  const detail = Array.from({ length: 8 }, (_, i) => row(i + 3, [i < 6 ? '92#' : '95#', 7, 1, 0.01, 2, -1, 3, 5],
+test('all three oils use one continuous table with the original row actions and traffic cells', () => {
+  const detail = Array.from({ length: 8 }, (_, i) => row(i + 3, [i < 6 ? '92#' : i === 6 ? '95#' : '0#', 7, 1, 0.01, 2, -1, 3, 5],
     { group: 'sales_price_rows', index: i }));
   // The print layout merges traffic per oil, and cumulative tons across all detail rows.
-  detail.forEach((r,i) => { r.cells = r.cells.filter(c => c.column < 7 || (c.column === 7 && (i===0 || i===6)) || i===0); });
+  detail.forEach((r,i) => { r.cells = r.cells.filter(c => c.column < 7 || (c.column === 7 && (i===0 || i>=6)) || i===0); });
   const total = row(11,['合计',null,8,0.08,16,-8,6,5]);
   for (const r of detail) r.review_role = 'tier';
   total.review_role = 'total';
@@ -40,16 +40,12 @@ test('group controls keep oil, traffic and cumulative values attached to their o
   const sheet = {name:'当地显示名', review_layout:{kind:'sales_detail',columns:columnMap},
     rows:[row(1,[]),row(2,[]),...detail,total,row(12,['备注'])]};
   const [section] = reportReviewSections(sheet);
-  assert.deepEqual(section.rows.filter(r=>r.groupHeader).map(r=>r.groupHeader), ['92#','95#']);
-  const context = {...ReportSheet.methods, oilGroups:{}, fullGroups:{}, commit:()=>true};
-  const visible = () => section.rows.filter(r=>r.oil && context.reviewRowVisible(section,r)).length;
-  assert.equal(visible(),5);
-  context.fullGroups['92#'] = true;
-  assert.equal(visible(),6);
-  context.toggleOil(section.rows.find(r=>r.groupHeader==='95#'));
-  assert.equal(visible(),8);
-  assert.equal(section.rows[0].cells[0].address, 'I3');
-  assert.equal(section.rows.at(-1).number, total.number);
+  assert.equal(reportReviewSections(sheet).length, 1);
+  assert.deepEqual(section.rows.map(r => r.number), [...detail, total].map(r => r.number));
+  assert.deepEqual(section.rows.slice(0,-1).map(r => r.action), detail.map(r => r.action));
+  assert.equal(section.headers[0].length, 8);
+  assert.equal(section.rows[0].cells[6].address, 'I3');
+  assert.equal(section.rows.at(-1).total, true);
   const cells = section.rows.flatMap(r=>r.cells);
   for (const r of detail) for (const c of r.cells) assert.equal(cells.filter(candidate=>candidate===c).length,1);
   assert.ok(cells.includes(total.cells[6]));
@@ -65,7 +61,6 @@ test('gun list unfolds both halves of the worksheet in gun order, with original 
   ]},screen_sections:[{key:'guns',start:1,end:6,columns:10}]});
   assert.deepEqual(section.rows.map(r=>r.cells[0].value), [1,2,3,4,5]);
   assert.equal(section.rows[4].cells[2],rows[4].cells[7]);
-  assert.ok(section.rows.every(r=>ReportSheet.methods.reviewRowVisible(section,r)));
 });
 
 test('delete selected uses original indices and respects protected return rows', t => {

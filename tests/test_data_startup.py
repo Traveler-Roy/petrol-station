@@ -53,7 +53,7 @@ def test_fresh_initialize_and_restart_reuses_database(home):
 def test_old_current_schema_is_blocked_without_modification(home):
     path = seed(home, old=True)
     before = path.read_bytes()
-    assert lifecycle.prepare_startup()['state'] == 'legacy'
+    assert lifecycle.startup_status()['state'] == 'legacy'
     with pytest.raises(lifecycle.DataActionRequired, match='旧测试'):
         database.connect()
     assert path.read_bytes() == before
@@ -84,7 +84,7 @@ def test_reset_archives_and_switches_home_without_migrating_old(home):
     old_lock = DesktopInstance('build-test', 19001)
     assert old_lock.acquire()
     state = lifecycle.startup_status()
-    result = lifecycle.perform_startup_action('new-test', state['token'])
+    result = lifecycle.prepare_startup()
     assert result['state'] == 'ready'
     assert paths.database_path() != path
     assert path.read_bytes() == original
@@ -126,18 +126,18 @@ def test_reset_failure_leaves_original_selected_and_recoverable(home, monkeypatc
             return original_replace(source, target)
         monkeypatch.setattr(lifecycle.os, 'replace', replace)
     with pytest.raises(OSError):
-        lifecycle.perform_startup_action('new-test', lifecycle.startup_status()['token'])
+        lifecycle.prepare_startup()
     assert paths.database_path() == path
     assert path.read_bytes() == before
     assert not (home / 'active-dataset.json').exists()
 
 
-def test_upgrade_needs_explicit_action_and_retains_facts(home):
+def test_startup_upgrades_and_retains_facts(home):
     path = upgrade_state(home); before = path.read_bytes()
-    assert lifecycle.prepare_startup()['state'] == 'upgrade'
+    assert lifecycle.startup_status()['state'] == 'upgrade'
     assert path.read_bytes() == before
     with pytest.raises(lifecycle.DataActionRequired): database.connect()
-    result = lifecycle.perform_startup_action('upgrade', lifecycle.startup_status()['token'])
+    result = lifecycle.prepare_startup()
     assert result['state'] == 'ready'
     with sqlite3.connect(path) as conn:
         assert conn.execute('SELECT value FROM test_evidence').fetchone()[0] == 'keep this'
@@ -150,7 +150,7 @@ def test_failed_upgrade_preserves_original(home, monkeypatch):
     path = upgrade_state(home); before = path.read_bytes()
     monkeypatch.setattr(migrations, 'MIGRATIONS', [(migrations.CURRENT_SCHEMA_VERSION, 'injected', 'INSERT INTO absent VALUES(1)')])
     with pytest.raises(migrations.MigrationError):
-        lifecycle.perform_startup_action('upgrade', lifecycle.startup_status()['token'])
+        lifecycle.prepare_startup()
     assert path.read_bytes() == before
     assert lifecycle.startup_status()['state'] == 'upgrade'
 
@@ -205,5 +205,28 @@ def test_http_requires_same_origin_and_confirmation(home):
         assert path.read_bytes() == before
         body['confirmed'] = True
         result = client.post('/api/startup', json=body, headers={'Origin':'http://testserver'})
-        assert result.status_code == 200, result.text
-        assert result.json()['state'] == 'ready'
+        assert state['state'] == 'ready'
+        assert result.status_code == 409
+        assert path != paths.database_path()
+
+def test_foreign_unmarked_database_stops_server_before_serving(home):
+    path = paths.database_path()
+    path.parent.mkdir(parents=True)
+    with sqlite3.connect(path) as conn:
+        conn.execute("CREATE TABLE unrelated(value TEXT)")
+    before = path.read_bytes()
+    with pytest.raises(lifecycle.DataActionRequired, match="身份无法识别"):
+        with TestClient(app):
+            pytest.fail("startup should not serve the application")
+    assert path.read_bytes() == before
+    assert not (home / 'active-dataset.json').exists()
+
+
+def test_concurrent_startups_archive_old_database_once(home):
+    from concurrent.futures import ThreadPoolExecutor
+    seed(home, old=True)
+    with ThreadPoolExecutor(max_workers=2) as pool:
+        results = list(pool.map(lambda _: lifecycle.prepare_startup(), range(2)))
+    assert [r['state'] for r in results] == ['ready', 'ready']
+    assert len(list((home / 'archives').glob('pre_upgrade_*'))) == 1
+    assert len(list((home / 'datasets').iterdir())) == 1

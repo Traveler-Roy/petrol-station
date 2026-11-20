@@ -338,7 +338,7 @@ class OrderImportWorkflowService:
                     )
                 return results
 
-            assert_business_dates_writable(connection, station_name, business_workbooks.keys(), allow_initial=not require_active_station)
+            assert_business_dates_writable(connection, station_name, business_workbooks.keys())
             prepared: dict[str, list[tuple[Any, ...]]] = {}
             replacements: dict[str, list[dict[str, Any]]] = {}
             conflicts: list[dict[str, Any]] = []

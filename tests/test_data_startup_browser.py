@@ -10,7 +10,7 @@ from report_preview_browser_audit import chromium_executable
 pw_api = pytest.importorskip('playwright.sync_api')
 
 
-def test_old_dataset_prompt_confirm_and_restart(tmp_path, monkeypatch):
+def test_old_dataset_opens_without_prompt_and_reuses_home(tmp_path, monkeypatch):
     monkeypatch.setenv('PETROL_STATION_HOME',str(tmp_path))
     database.ensure_runtime_dirs()
     original = paths.database_path()
@@ -28,21 +28,14 @@ def test_old_dataset_prompt_confirm_and_restart(tmp_path, monkeypatch):
             route.fulfill(status=response.status_code,body=response.content,headers=dict(response.headers))
         page.route('**/*',route_request)
         page.goto('http://127.0.0.1:18987/#help')
-        panel=page.locator('.data-startup')
-        pw_api.expect(panel.get_by_role('heading',name='建立新的测试环境')).to_be_visible()
-        action=panel.get_by_role('button',name='封存旧数据并建立新环境')
-        pw_api.expect(action).to_be_disabled()
-        assert not any('/api/settings/' in path for path in requests)
-        assert original.read_bytes()==before
-        panel.get_by_role('checkbox').check()
-        action.click()
-        pw_api.expect(panel).to_have_count(0)
         pw_api.expect(page.locator('#app-version')).to_contain_text('3.2.')
         assert original.read_bytes()==before
         selected=paths.database_path()
         page.reload()
         pw_api.expect(page.locator('#app-version')).to_contain_text('3.2.')
         assert page.locator('.data-startup').count()==0
+        assert selected != original
+        assert '/api/startup' not in requests
         assert paths.database_path()==selected
         assert errors==[]
         browser.close()

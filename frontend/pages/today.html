@@ -4,7 +4,7 @@
             <div class="home-hero-copy"><p id="today-business-date">{{ today.dateLabel }}</p><h1 id="today-title">完成今天的工作</h1><p class="home-hero-description">按流程整理每日表单，生成经营报表与台账。</p></div>
             <p id="today-completion-status" role="status" aria-live="polite">{{ today.completionStatus }}</p>
           </header>
-          <p v-if="datePermissions?.can_modify === false" class="dashboard-status-text warning" role="status">该业务日只读。可修改范围：{{ datePermissions.allowed_from }} 至 {{ datePermissions.allowed_to }}；仍可查询、下载和按已保存资料重新生成。</p>
+          <p v-if="datePermissions?.read_only_reason === 'future_business_date'" class="dashboard-status-text warning" role="status">该业务日只读。可修改范围：{{ datePermissions.allowed_from }} 至 {{ datePermissions.allowed_to }}；仍可查询、下载和按已保存资料重新生成。</p>
           <p v-if="today.message" id="upload-result" :class="['dashboard-status-text', today.messageType]" role="status">{{ today.message }}</p>
           <ol id="workflow-steps" class="workflow-steps" aria-label="今日工作进度"><WorkflowProgress @jump="jumpToStep" /></ol>
           <div class="home-task-layout" :hidden="!today.workflowVisible || today.shiftDetailOpen" >

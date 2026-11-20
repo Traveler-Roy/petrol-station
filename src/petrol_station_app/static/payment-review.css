@@ -175,18 +175,14 @@
 .worksheet-review-shell:not(.payment-print-mode) [data-section=prices] table { min-width: 1260px; }
 .worksheet-review-shell:not(.payment-print-mode) [data-section=tanks] table { min-width: 820px; }
 .worksheet-review-shell .review-grid td { text-align: left; }
+.worksheet-review-shell [data-section=details] td[rowspan]:not([rowspan="1"]) { vertical-align: top; }
 .worksheet-review-shell .review-grid td.review-number { text-align: right; }
 .worksheet-review-shell .review-grid .worksheet-total td,
-.worksheet-review-shell .review-grid .worksheet-group td,
 .worksheet-review-shell [data-section=recharge] td:first-child { background: var(--review-heading); font-weight: 700; }
 .worksheet-review-shell .report-paper-table .sheet-row-controls, .worksheet-select { width: 40px; }
 .worksheet-review-shell .report-paper-table input[type=checkbox] { width: 17px; height: 17px; margin: 0 auto; accent-color: #0f5a43; }
 .worksheet-row-actions button:disabled { color: #79857f; background: #f6f7f6; cursor: default; }
-.worksheet-review-shell .worksheet-group td { text-align: left!important; }
-.worksheet-group button, .worksheet-review-shell [data-section=details] td[colspan] > button { display: block; width: 100%; padding: 4px 8px; border: 0; color: #17593f; background: transparent; font: inherit; }
-.worksheet-group button[aria-expanded]::before { content: ''; display: inline-block; margin-right: 8px; border: 5px solid transparent; border-left-color: #2c5c44; }
-.worksheet-group button[aria-expanded=true]::before { transform: rotate(90deg); }
-.worksheet-count-label, .worksheet-review-shell [data-section=recharge] small { margin-right: 8px; font-size: 13px; color: #4a6052; }
+.worksheet-review-shell [data-section=recharge] small { margin-right: 8px; font-size: 13px; color: #4a6052; }
 .worksheet-review-shell [data-section=signatures] .report-paper-scroll { border: 0; }
 .worksheet-review-shell:not(.payment-print-mode) [data-section=signatures] .report-paper-table td {
   border: 0; background: white; white-space: nowrap; text-align: left;
@@ -205,6 +201,4 @@
   .worksheet-review-shell .worksheet-row-actions { justify-content: flex-start; }
 }
 
-.worksheet-review-shell:not(.payment-print-mode) .worksheet-group td.sheet-editable { background: var(--review-heading); }
-.worksheet-review-shell .worksheet-group td.sheet-editable .sheet-cell-value { display: inline-block; min-width: 48px; padding: 0 5px; background: var(--review-editable); text-align: center; }
 .worksheet-review-shell .sheet-review-panel { z-index: 60; }

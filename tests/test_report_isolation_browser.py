@@ -159,3 +159,45 @@ def test_switch_save_discard_cancel_failure_and_undo_do_not_cross_reports(workbe
     assert page.evaluate('window.workbench.activeReport')=='handover'
     assert page.locator('[data-sheet="油交接班表"] [data-address="I19"]').inner_text().strip()=='11'
     assert len(requests)==2  # Failed save plus successful handover save only.
+
+
+def test_save_and_confirm_review_from_active_tank_cell(workbench):
+    from petrol_station_app.shift_report_import_service import ShiftReportImportService
+    from petrol_station_app.shift_report_parser import load_shift_report
+
+    page, site, _, _ = workbench
+    source = Path(__file__).parent / 'fixtures' / 'shift_report_2026-06-25.xlsx'
+    ShiftReportImportService().record(source.name, 'confirmation-fixture', source,
+                                      load_shift_report(source), '2026-09-30', site)
+    page.reload()
+    ready(page)
+    switch(page, '油交接班表')
+    page.get_by_role('navigation', name='交接班核对分区').get_by_role('button', name='油罐与签字').click()
+    cell = page.locator('td[data-cell-target*="tank.0.opening_liters"]')
+    cell.click()
+    page.locator('.sheet-cell-input').fill('123')
+    button = page.get_by_role('button', name='保存并确认核对', exact=True)
+    writes = []
+    page.on('request', lambda r: writes.append(r.url.split('/')[-1]) if r.method == 'POST'
+            and r.url.endswith(('/report-save', '/confirm-shift-report')) else None)
+    page.evaluate("() => { window.promptCalls = 0; window.prompt = () => { window.promptCalls++; return ''; }; }")
+    page.evaluate('window.rejectReportSave = true')
+    with page.expect_response(lambda r: r.url.endswith('/report-save')) as failed:
+        button.click()
+    assert failed.value.status == 409
+    ready(page)
+    assert writes == ['report-save']
+    assert page.evaluate('window.workbench.hasUnsaved')
+    page.evaluate('window.rejectReportSave = false')
+    with page.expect_response(lambda r: r.url.endswith('/confirm-shift-report')) as confirmed:
+        button.click()
+    assert confirmed.value.status == 200, confirmed.value.text()
+    assert confirmed.value.request.post_data_json['reason'] == ''
+    assert writes == ['report-save', 'report-save', 'confirm-shift-report']
+    ready(page)
+    assert page.evaluate('window.promptCalls') == 0
+    page.reload()
+    ready(page)
+    switch(page, '油交接班表')
+    assert page.evaluate('window.workbench.tankRows[0].opening_liters') == 123
+    expect(button).to_have_count(0)

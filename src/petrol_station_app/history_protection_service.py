@@ -48,11 +48,22 @@ class HistoryProtectionService:
                     backup_path = str(backup.resolve())
                 except Exception as exc:
                     raise BackupError(f'完整备份失败，历史数据保护仍为开启：{exc}') from exc
-            now = now_text()
-            repo.save(enabled, before['revision'] + 1, now, backup_path)
-            after = repo.snapshot()
-            OperationLogRepository(connection).add('history_protection_changed', json.dumps({
-                'schema': 'history-protection-audit/v1', 'scope': 'local_system_all_stations',
-                'before': before, 'after': after, 'reason': reason,
-            }, ensure_ascii=False), 'info' if enabled else 'warning', now)
-            return self.view(connection)
+            return self._persist(connection, repo, before, enabled, backup_path, reason)
+
+    def restore_on_startup(self):
+        with connect() as connection:
+            begin_immediate(connection)
+            repo = HistoryProtectionRepository(connection)
+            before = repo.snapshot()
+            if not before['enabled']:
+                self._persist(connection, repo, before, True, before['backup_path'], '程序启动，自动恢复历史数据保护')
+
+    def _persist(self, connection, repo, before, enabled, backup_path, reason):
+        now = now_text()
+        repo.save(enabled, before['revision'] + 1, now, backup_path)
+        after = repo.snapshot()
+        OperationLogRepository(connection).add('history_protection_changed', json.dumps({
+            'schema': 'history-protection-audit/v1', 'scope': 'local_system_all_stations',
+            'before': before, 'after': after, 'reason': reason,
+        }, ensure_ascii=False), 'info' if enabled else 'warning', now)
+        return self.view(connection)

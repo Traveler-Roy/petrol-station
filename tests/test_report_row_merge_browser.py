@@ -130,3 +130,34 @@ def test_handover_tabs_and_merge_footer_on_long_price_table(workbench):
     assert not page.get_by_role('checkbox', name='选择第30行合并', exact=True).is_checked()
     page.get_by_role('button', name='打印预览', exact=True).click()
     assert visible_sections() == ['whole']
+
+
+def test_sales_detail_shows_all_oils_and_prices_together(workbench):
+    page, site, _, _ = workbench
+    service = FinancialFactService()
+    view = service.view(site, '2026-09-30')
+    facts = view['data']
+    oils = ['92#'] * 6 + ['95#'] * 2 + ['0#']
+    facts['sales_price_rows'] = [
+        {'oil': oil, 'unit_price': f'7.{80 + i}', 'net_liters': '10', 'report_tier_id': f'sales-{i}'}
+        for i, oil in enumerate(oils)
+    ]
+    service.save(site, '2026-09-30', facts, view['revision'], '连续明细', system_update=True)
+    page.reload()
+    ready(page)
+    switch(page, '销售日报')
+    page.get_by_role('button', name='快报明细', exact=True).click()
+    ready(page)
+    detail = page.locator('[data-section="details"]:visible')
+    assert detail.locator('table').count() == 1
+    assert detail.get_by_role('button', name='查看更多明细').count() == 0
+    tiers = detail.locator('tr[data-review-role="tier"]:visible')
+    # The fixture also supplies a previous-day-only 92# price for comparison.
+    assert tiers.locator('td:first-of-type').all_text_contents() == ['92#'] + oils
+    assert tiers.get_by_role('checkbox').count() == len(oils)
+    assert tiers.locator('[data-address="G3"]').get_attribute('rowspan') == '7'
+    assert tiers.locator('[data-address="H3"]').get_attribute('rowspan') == '10'
+    assert detail.locator('tr[data-review-role="total"] [data-address^="C"]').inner_text().strip() == '90.00'
+    tiers.last.get_by_role('checkbox').check()
+    edit(page, '快报明细', 'C12', '11')
+    assert detail.locator('tr[data-review-role="total"] [data-address^="C"]').inner_text().strip() == '91.00'

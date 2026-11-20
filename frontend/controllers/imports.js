@@ -141,9 +141,7 @@ export function renderSmartImportPreview(payload) {
   const kindNames = { order: "订单明细", shift_report: "综合班报", duplicate: "重复文件", unknown: "无法识别" };
   const previewItems = (payload.files || []).map((item) => {
     const effectiveKind = item.kind === "duplicate" ? item.original_kind : item.kind;
-    const isHistoricalCompanion = ['order', 'shift_report'].includes(effectiveKind)
-      && (item.business_dates || []).some(day => (payload.historical_initial_dates || []).includes(day));
-    const isCurrentMode = effectiveKind === mode || isHistoricalCompanion;
+    const isCurrentMode = effectiveKind === mode;
     const wrongEntry = !isCurrentMode && (effectiveKind === "order" || effectiveKind === "shift_report");
     return {
       id: item.id, kind: item.kind || "unknown", originalKind: item.original_kind || item.kind || "unknown",
@@ -286,9 +284,6 @@ export async function commitSmartImportPreview() {
       body: JSON.stringify({
         preview_id: commit.preview.preview_id,
         selections: smartImportSelections(),
-        financial_facts: owner.getFinancialFacts?.() || [],
-        shift_confirmations: owner.getShiftConfirmations?.() || [],
-        manual_supplements: owner.getManualSupplements?.() || [],
         confirm_date_mismatch: importsState.acknowledged,
         confirm_expected_date_mismatch: importsState.acknowledged,
         replace_order_conflicts: importsState.replacement && !importsState.replacementBlocked,
@@ -317,6 +312,10 @@ export async function commitSmartImportPreview() {
     if (payload.replacement_required) updateSmartImportConfirmState();
   } catch (error) {
     const detail = error && error.detail;
+    if (detail?.code === 'operation_cancelled') {
+      importsState.status = '已取消导入，文件选择已保留。';
+      return;
+    }
     if (detail && detail.code === "batch_import_rolled_back" && detail.replacement_required && owner.isCurrent(commit.station, commit.token)) {
       const reasonDraft = importsState.replacementReason;
       updateSmartImportPreviewResults(detail);

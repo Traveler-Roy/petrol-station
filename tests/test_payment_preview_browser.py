@@ -58,7 +58,20 @@ window.workbench.loadPreview('2026-09-30');
             if response.status_code>=400:failed.append((path,response.status_code,response.text))
             route.fulfill(status=response.status_code,body=response.content,headers=dict(response.headers))
         page.route('**/*',route_request)
-        page.goto('http://127.0.0.1:18987/')
+        # Hold the initial report response so the loading state can be checked
+        # independently of the API speed. A failed load has no download either.
+        preview_route = '**/api/business-days/*/report-preview'
+        pending = []
+        page.route(preview_route, lambda route: pending.append(route))
+        with page.expect_request(preview_route):
+            page.goto('http://127.0.0.1:18987/')
+        expect(page.locator('.report-preview-loading')).to_be_visible()
+        expect(page.get_by_role('button', name='下载预览版', exact=True)).to_have_count(0)
+        pending[0].fulfill(status=422, json={'detail':'测试预览读取失败'})
+        expect(page.get_by_text('暂时无法显示预览', exact=True)).to_be_visible()
+        expect(page.get_by_role('button', name='下载预览版', exact=True)).to_have_count(0)
+        page.unroute(preview_route)
+        page.get_by_role('button', name='重新读取', exact=True).click()
         page.wait_for_function('window.workbench?.financialEditor?.baseline')
         page.get_by_role('tab',name='班结收款明细').click()
         def ready():

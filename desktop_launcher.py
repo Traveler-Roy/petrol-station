@@ -167,11 +167,17 @@ def main():
             import uvicorn
             from petrol_station_app.app import app
             from petrol_station_app.desktop_session import DesktopSession
-            session = DesktopSession()
-            app.state.desktop_session = session
-            server = uvicorn.Server(uvicorn.Config(app, host="127.0.0.1", port=selected, access_log=False))
-            threading.Thread(target=session.monitor, args=(server,), daemon=True).start()
-            threading.Thread(target=open_browser_when_ready, args=(url, instance), daemon=True).start()
+            class DesktopServer(uvicorn.Server):
+                async def startup(self, sockets=None):
+                    await super().startup(sockets=sockets)
+                    if self.started:
+                        # Start browser/idle deadlines only after database preparation.
+                        session = DesktopSession()
+                        app.state.desktop_session = session
+                        threading.Thread(target=session.monitor, args=(self,), daemon=True).start()
+                        threading.Thread(target=open_browser_when_ready, args=(url, instance), daemon=True).start()
+
+            server = DesktopServer(uvicorn.Config(app, host="127.0.0.1", port=selected, access_log=False, lifespan="on"))
             server.run(sockets=[server_socket])
         finally:
             server_socket.close()
