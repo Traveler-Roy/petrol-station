@@ -6,7 +6,7 @@ from typing import Optional
 
 from fastapi import APIRouter, HTTPException
 from fastapi.responses import FileResponse
-from pydantic import BaseModel
+from pydantic import BaseModel, StrictBool
 
 from ..report_application_service import (
     ReportApplicationError,
@@ -24,6 +24,7 @@ class ReportRequest(BaseModel):
     mode: str = "preview"
     shift_input: dict = {}
     expected_source_revision: Optional[int] = None
+    accept_volume_difference: StrictBool = False
 
 
 def _raise_report_error(exc: ReportApplicationError) -> None:
@@ -41,6 +42,7 @@ def generate_report_files(request: ReportRequest) -> dict:
             request.shift_input,
             request.upload_id,
             request.expected_source_revision,
+            accept_volume_difference=request.accept_volume_difference,
         )
     except ReportApplicationError as exc:
         _raise_report_error(exc)

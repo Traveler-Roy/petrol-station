@@ -105,3 +105,64 @@ def test_cumulative_requires_baseline_and_contiguous_history(station):
     preview=BusinessDayApplicationService().report_preview(station,'2026-09-30')
     density=Decimal(str(preview['sales']['meta']['density_by_oil']['92#']))
     assert Decimal(str(cells(preview['printable_sheets']['sales'][0])['G3']['value']))==200+20*density/1000
+
+
+def test_formal_volume_difference_requires_explicit_current_confirmation(station):
+    import json
+    import pytest
+    from petrol_station_app.report_application_service import ReportApplicationError
+    day = '2026-09-30'
+    facts = data()
+    facts['price_tiers'][0]['net_liters'] = '10.04'
+    service = FinancialFactService()
+    service.save(station, day, facts, 0, '核对后调整')
+    saved = service.view(station, day)
+    ready = service.readiness(station, day)
+    revision = ready['source_revision']
+    difference, = ready['confirmable_volume_differences']
+    assert (difference['oil'], difference['pump_net_liters'], difference['allocated_liters'],
+            difference['difference_liters']) == ('92#', '10', '10.04', '+0.04')
+
+    generate = ReportApplicationService().generate
+    preview = generate(station, day, 'formal', {}, None, revision)
+    assert preview['mode'] == 'preview'
+    for invalid_revision in (None, revision - 1):
+        with pytest.raises(ReportApplicationError) as exc:
+            generate(station, day, 'formal', {}, None, invalid_revision, accept_volume_difference=True)
+        assert exc.value.status_code == 409
+    formal = generate(station, day, 'formal', {}, None, revision, accept_volume_difference=True)
+    assert formal['mode'] == 'formal'
+    manifest = json.loads(Path(formal['manifest_path']).read_text(encoding='utf-8'))
+    assert manifest['volume_difference_confirmation'] == {'source_revision': revision, 'differences': [difference]}
+    assert not manifest['report_readiness']['can_generate']
+    for file in formal['files']:
+        book = load_workbook(file['path'], data_only=True)
+        for sheet in book:
+            assert '92# +0.04' in sheet.oddFooter.right.text
+        if file['type'] == 'shift_handover':
+            assert Decimal(str(book.active['D19'].value)) == Decimal('10.04')
+        book.close()
+    assert service.view(station, day)['data'] == saved['data']
+
+
+def test_other_missing_inputs_cannot_be_accepted_as_a_volume_difference(station):
+    import json
+    day = '2026-09-30'
+    facts = data()
+    facts['price_tiers'][0]['net_liters'] = '9.96'
+    service = FinancialFactService()
+    facts['settlements'][0]['fuel_sales'] = None
+    service.save(station, day, facts, 0, '暂缺收款')
+    ready = service.readiness(station, day)
+    assert not ready['confirmable_volume_differences']
+    assert any(item.get('difference_liters') == '-0.04' for item in ready['missing_items'])
+    result = ReportApplicationService().generate(station, day, 'formal', {}, None, ready['source_revision'],
+                                                accept_volume_difference=True)
+    assert result['mode'] == 'preview'
+    assert 'volume_difference_confirmation' not in json.loads(Path(result['manifest_path']).read_text(encoding='utf-8'))
+    facts['settlements'][0]['fuel_sales'] = '80'
+    facts['price_tiers'][0]['oil'] = '95#'
+    service.save(station, day, facts, 1, '两油品各缺一侧读数')
+    ready = service.readiness(station, day)
+    assert {item['code'] for item in ready['missing_items']} == {'price_volume_mismatch'}
+    assert not ready['confirmable_volume_differences']

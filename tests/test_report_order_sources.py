@@ -40,11 +40,8 @@ def test_invalid_and_duplicate_provenance_rejected():
             canonical_order_allocations({'report_order_allocations':allocations,'report_order_binding':'f'*64})
 
 
-def test_new_allocations_reject_wrong_oil_and_inconsistent_total():
+def test_new_allocations_reject_wrong_oil():
     source=report_order_sources([order()]);r=source['rows'][0]
     row={'oil':'95#','net_liters':'22.53','report_tier_id':'new','report_order_allocations':[{'id':r['id'],'liters':'22.53'}],'report_order_binding':source['binding']}
     with pytest.raises(FinancialValidationError,match='油品'):
         validate_changed_allocations({'sales_price_rows':[row]}, {}, source)
-    row['oil']='92#';row['net_liters']='30'
-    with pytest.raises(FinancialValidationError,match='合计'):
-        validate_changed_allocations({'price_tiers':[row]}, {}, source)

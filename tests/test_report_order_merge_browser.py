@@ -29,6 +29,7 @@ def test_partial_source_edit_save_undo_reopen_and_isolation(workbench):
     dialog.locator('input[aria-label^="采用升数 "]').fill('4.2')
     assert dialog.get_by_label('合并后IC卡销量',exact=True).input_value()=='4.2'
     dialog.get_by_label('合并后单价',exact=True).fill('7.79')
+    dialog.get_by_label('IC卡单价',exact=True).fill('7.82')
     dialog.get_by_label('合并调整说明',exact=True).fill('按凭证核对')
     page.screenshot(path='/tmp/report-order-merge-wide.png')
     page.set_viewport_size({'width':600,'height':850})
@@ -39,6 +40,8 @@ def test_partial_source_edit_save_undo_reopen_and_isolation(workbench):
     result=service.view(site,'2026-09-30')['data']
     assert [(r['unit_price'],r['net_liters']) for r in result['price_tiers']]==[('7.79','4.2'),('10','6')]
     assert result['price_tiers'][0]['report_merge_adjustment']=={'taken':'4','adopted':'4.2','note':'按凭证核对'}
+    assert result['price_tiers'][0]['report_channel_prices']=={'member':'7.82'}
+    assert 'report_channel_prices' not in result['price_tiers'][1]
     assert result['settlements']==original['settlements']
     assert result['pumps']==original['pumps']
     assert result['sales_price_rows']==original['sales_price_rows']
@@ -50,6 +53,10 @@ def test_partial_source_edit_save_undo_reopen_and_isolation(workbench):
     page.get_by_role('checkbox',name='选择第1行合并',exact=True).check()
     page.get_by_role('button',name='查看来源并合并',exact=True).click();dialog.wait_for(state='visible')
     assert dialog.locator('input[aria-label^="移入升数 "]').count()==2
+    dialog.get_by_label('来源价档').select_option(index=1)
+    dialog.get_by_role('button',name='选中全部筛选结果').click()
+    assert dialog.get_by_label('IC卡单价',exact=True).input_value()=='7.82'
+    dialog.get_by_label('来源价档').select_option(index=0)
     assert sorted(dialog.locator('input[aria-label^="移入升数 "]').evaluate_all('(els)=>els.map(e=>e.value)'))==['4.2','6']
     dialog.get_by_role('button',name='取消',exact=True).click()
     with database.connect() as conn:
@@ -73,3 +80,41 @@ def test_source_read_race_does_not_open_a_stale_whole_row_dialog(workbench):
     expect(page.get_by_role('alert').filter(has_text='表格或站点已变化，请重新选择。')).to_be_visible()
     assert page.get_by_role('dialog').count()==0
     assert page.evaluate('window.workbench.financialEditor.document.sales_price_rows[0].net_liters')=='11'
+
+
+def test_payment_filter_scope_matches_merge_entry_point(workbench):
+    page, site, _, _ = workbench
+    service = FinancialFactService()
+    view = service.view(site, '2026-09-30')
+    tiers = [('92#', '7.74', '10', '个人储值卡支付'), ('92#', '7.75', '20', '个人储值卡支付'),
+             ('92#', '8.19', '30', '现金'), ('95#', '8.79', '40', '微信')]
+    facts = view['data']
+    facts['sales_price_rows'] = [
+        dict(oil=oil, unit_price=price, net_liters=liters, report_tier_id=f'tier-{n}')
+        for n, (oil, price, liters, _) in enumerate(tiers)
+    ]
+    service.save(site, '2026-09-30', facts, view['revision'], '合成测试价档', system_update=True)
+    evidence = dict(binding='a' * 64, rows=[
+        dict(id=f'{n+1:064x}', oil=oil, unit_price=price, liters=liters, payment_method=method,
+             discounts={}, channel='cash' if method=='现金' else 'member')
+        for n, (oil, price, liters, method) in enumerate(tiers)
+    ])
+    page.route('**/report-order-sources', lambda route: route.fulfill(json=evidence))
+    page.reload(); ready(page); switch(page, '销售日报')
+    page.get_by_role('button', name='快报明细', exact=True).click(); ready(page)
+    dialog = page.get_by_role('dialog')
+    page.get_by_role('checkbox', name='选择第1行合并', exact=True).check()
+    page.get_by_role('button', name='查看来源并合并', exact=True).click()
+    dialog.wait_for(state='visible')
+    methods = dialog.get_by_label('支付方式', exact=True)
+    assert methods.locator('option').all_text_contents() == ['全部支付方式', '个人储值卡支付', '现金']
+    assert dialog.locator('tbody tr').count() == 3
+    dialog.get_by_role('button', name='取消', exact=True).click()
+
+    page.get_by_role('checkbox', name='选择第2行合并', exact=True).check()
+    page.get_by_role('button', name='合并所选行', exact=True).click()
+    dialog.get_by_role('button', name='按来源订单选择', exact=True).click()
+    assert methods.locator('option').all_text_contents() == ['全部支付方式', '个人储值卡支付']
+    methods.select_option('个人储值卡支付')
+    assert dialog.locator('tbody tr').count() == 2
+    dialog.get_by_role('button', name='取消', exact=True).click()

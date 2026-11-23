@@ -473,7 +473,7 @@ class BusinessDayApplicationService:
             raise BusinessDayNotFoundError("没有找到该日期的订单明细。")
         return self._dashboard_payload(upload)
 
-    def report_preview(self, station_name: str, business_date: str, *, draft=None, report_edits=None, compact=False) -> dict:
+    def report_preview(self, station_name: str, business_date: str, *, draft=None, report_edits=None, compact=False, report_scope=None) -> dict:
         from .database import read_snapshot_scope
         with read_snapshot_scope() as connection:
             workbook = OrderRecordQueryService().load_business_day_workbook(
@@ -525,7 +525,7 @@ class BusinessDayApplicationService:
             if draft is not None:
                 from .financial_snapshot_model import financial_snapshot_model
                 from .report_import_reference import preview_financial_view
-                shift_input['confirmed_financial'] = preview_financial_view(FinancialFactService().view(station_name, business_date, draft=draft, include_report_tokens=False))
+                shift_input['confirmed_financial'] = preview_financial_view(FinancialFactService().view(station_name, business_date, draft=draft, include_report_tokens=False, report_scope=report_scope))
                 shift_input['financial_snapshot'] = financial_snapshot_model(shift_input['confirmed_financial'])
             result = {
                 "financial_view": None if compact else FinancialFactService().view(station_name, business_date),
@@ -559,7 +559,7 @@ class BusinessDayApplicationService:
             revisions = FinancialFactRepository(connection).financial_history(station_name, business_date)
             system_facts = recover_system_document(shift_input['saved_report_facts'], revisions)
             original_financial = preview_financial_view(FinancialFactService().view(
-                station_name, business_date, draft=system_facts or shift_input['saved_report_facts'], include_report_tokens=False))
+                station_name, business_date, draft=system_facts or shift_input['saved_report_facts'], include_report_tokens=False, historical_snapshot=True))
         from .report_fact_cells import attach_fact_cells
         attach_fact_cells(result, shift_input['confirmed_financial'])
         from .reports import confirmed_report_documents

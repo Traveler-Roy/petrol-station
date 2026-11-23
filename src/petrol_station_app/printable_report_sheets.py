@@ -287,14 +287,31 @@ def write_main_sheets(document, identifier, model, workbook, shift_input):
                     descriptor.update(automatic_alignment=True,source='按已填渠道升数一键对齐；继续修改渠道后可再次对齐')
                     descriptor.setdefault('calculation',{'operation':'reference','refs':[f'{c}{row}' for c in 'EFGH']})
             from .confirmed_report_models import numeric
-            price=numeric(tier.get('unit_price'))
+            channel_prices = tier.get('report_channel_prices', {})
             for col,key,label in (('J','cash','现金'),('K','bank','银行卡'),('L','third_party','第三方'),('M','member','IC卡')):
                 volume=numeric((tier.get('report_channels') or {}).get(key))
+                price = numeric(channel_prices.get(key, tier.get('unit_price')))
+                price_ref = f'I{row}'
+                source = f'本行{label}升数×价档单价'
+                attributes = {}
+                if key in channel_prices:
+                    price_ref = f'@channel_price:{row}:{key}'
+                    ws._report_cells[price_ref] = cell(channel_prices[key], format='price', change_label=f'{label}单价')
+                    attributes['channel_price'] = channel_prices[key]
+                    source = f'本行{label}升数×{label}单价 {price} 元/升'
                 with localcontext() as context:
                     context.prec=50
                     amount=(volume*price).quantize(Decimal('.01'),rounding=ROUND_HALF_UP) if volume is not None and price is not None else None
                 volume_col={'cash':'E','member':'F','bank':'G','third_party':'H'}[key]
-                calculated(ws,f'{col}{row}',cell(str(amount) if amount is not None else None,format='money',source=f'本行{label}升数×单价；分类计算金额，不替代实际收款'), 'money_product', [f'{volume_col}{row}',f'I{row}'], f'{label}金额')
+                calculated(ws,f'{col}{row}',cell(str(amount) if amount is not None else None,format='money',source=source,**attributes), 'money_product', [f'{volume_col}{row}',price_ref], f'{label}金额')
+                if key in channel_prices:
+                    output = ws[f'{col}{row}']
+                    # Keep Excel amounts numeric and show the applied price on the printed row.
+                    output.number_format = f'0.00"\n单价 {format(price, "f")}"'
+                    alignment = copy(output.alignment)
+                    alignment.wrap_text = True
+                    output.alignment = alignment
+                    ws.row_dimensions[row].height = max(42, ws.row_dimensions[row].height or 0)
             for col,label in (('B','走字数'),('C','回罐'),('D','净销量'),('E','现金升数'),('F','IC卡升数'),('G','银行卡升数'),('H','第三方升数'),('I','单价'),('J','现金金额'),('K','银行卡金额'),('L','第三方金额'),('M','IC卡金额')):
                 descriptor=ws._report_cells.get(f'{col}{row}')
                 if descriptor is not None:

@@ -260,3 +260,30 @@ def test_footer_draft_save_with_overlapping_refresh_allows_leaving(workbench):
     page.locator('.sheet-cell-input').fill('322')
     assert not page.evaluate('window.guardReportPage()')
     assert page.evaluate('window.leavePrompts') == 1
+
+
+def test_generate_with_volume_difference_can_cancel_or_confirm(workbench):
+    page, site, _, _ = workbench
+    day = '2026-09-30'
+    service = FinancialFactService()
+    facts = data()
+    facts['price_tiers'][0]['net_liters'] = '10.04'
+    service.save(site, day, facts, 1, '确认人工采用量')
+    page.reload()
+    ready(page)
+    revision = service.readiness(site, day)['source_revision']
+    requests = []
+    page.on('request', lambda r: requests.append(r.post_data_json) if r.url.endswith('/reports/generate') else None)
+    page.evaluate("window.confirm = text => { window.promptText = text; return Boolean(window.acceptDifference); }")
+    generate = page.get_by_role('button', name='生成报表', exact=True).filter(visible=True).last
+    generate.click()
+    page.wait_for_function('window.promptText && !window.workbench.formalActionPending')
+    message = page.evaluate('window.promptText')
+    assert all(text in message for text in ('92#', '泵码净量 10 升', '价档销量 10.04 升', '差额 +0.04 升'))
+    assert not requests
+    page.evaluate('window.acceptDifference=true')
+    with page.expect_response(lambda r: r.url.endswith('/reports/generate')) as response:
+        generate.click()
+    assert response.value.json()['mode'] == 'formal'
+    assert requests[-1]['expected_source_revision'] == revision and requests[-1]['accept_volume_difference'] is True
+    page.wait_for_function('!window.workbench.formalActionPending')

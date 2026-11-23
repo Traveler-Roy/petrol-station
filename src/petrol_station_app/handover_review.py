@@ -11,6 +11,7 @@ def text(value):
 def annotate_handover_review(sheets):
     for sheet in sheets:
         cells = {cell['address']: cell['descriptor'] for row in sheet['rows'] for cell in row['cells']}
+        cells.update(sheet.get('calculation_inputs', {}))
         cache = {}
 
         def origin(address):

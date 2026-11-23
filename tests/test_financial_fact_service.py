@@ -414,7 +414,13 @@ def test_source_binding_detects_edits_and_requires_explicit_financial_reconfirma
     assert changed['data']==before['data']  # original confirmation is not rewritten
     assert changed['settlement']['metrics']['net_liters']['missing']
     assert 'financial_source_changed' in {item['code'] for item in service.readiness(station,'2026-09-30')['missing_items']}
-    confirmed=service.save(station,'2026-09-30',data(),1,'核对新增消费后重新确认')
+    draft = deepcopy(changed['data'])
+    draft['traffic_92'] = '20'
+    scoped = service.save(station,'2026-09-30',draft,1,'仅修改车流量',report_scope='sales')
+    assert scoped['data']['traffic_92'] == '20'
+    assert scoped['source_binding_status'] == 'changed'
+    assert not service.readiness(station,'2026-09-30')['confirmable_volume_differences']
+    confirmed=service.save(station,'2026-09-30',data(),scoped['revision'],'核对新增消费后重新确认')
     assert confirmed['source_binding_status']=='bound'
     assert confirmed['settlement']['metrics']['net_liters']['value']=='10'
 

@@ -581,8 +581,12 @@ def confirmed_report_documents(workbook, shift_input, *, main_only=False, models
         document.remove(document.active)
         mains = write_main_sheets(document, identifier, model, workbook, shift_input)
         if not shift_input['confirmed_financial']['settlement']['can_generate']:
+            note = '资料未完整 · 参考值待核对'
+            if differences := shift_input.get('confirmed_volume_differences'):
+                amounts = ' / '.join(f"{d['oil']} {d['difference_liters']}" for d in differences)
+                note = '已确认价档与泵码差额（升） ' + amounts
             for sheet in mains:
-                sheet.oddFooter.right.text = '资料未完整 · 参考值待核对'
+                sheet.oddFooter.right.text = note
                 sheet.oddFooter.right.size = 8
         documents[identifier] = (document, model, label, mains)
         from .customer_report_export import readable_sheet

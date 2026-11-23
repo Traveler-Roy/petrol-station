@@ -29,6 +29,35 @@ def cells(preview,report,name=None):
     return {c['address']:c for row in sheet['rows'] for c in row['cells']}
 
 
+@pytest.mark.parametrize(('scope', 'group', 'adjusted', 'sheet', 'address'), [
+    ('sales', 'sales_price_rows', '9.96', '快报明细', 'C3'),
+    ('handover', 'price_tiers', '10.04', '油交接班表', 'D19'),
+])
+def test_manual_volume_discrepancy_survives_first_save_and_export(station, scope, group, adjusted, sheet, address):
+    service = FinancialFactService()
+    before = service.save(station, DAY, data(), 0, '建立原始资料', system_update=True)
+    draft = deepcopy(before['data'])
+    source = service.order_sources(station, DAY)
+    order = source['rows'][0]
+    allocation = [{'id': order['id'], 'liters': order['liters']}]
+    draft[group][0].update(net_liters=adjusted, report_order_allocations=allocation,
+                           report_order_binding=source['binding'])
+    service.save(station, DAY, draft, before['revision'], '按交班凭据修正销量', report_scope=scope)
+    reloaded = service.view(station, DAY)['data']
+    assert reloaded[group][0]['report_order_allocations'] == allocation
+    assert reloaded[group][0]['net_liters'] == adjusted
+    other = 'price_tiers' if scope == 'sales' else 'sales_price_rows'
+    assert reloaded[other] == before['data'][other]
+    assert service.order_sources(station, DAY) == source
+    files = ReportApplicationService().generate(station, DAY, 'preview', {}, None)['files']
+    kind = 'sales_daily' if scope == 'sales' else 'shift_handover'
+    workbook = load_workbook(next(f['path'] for f in files if f['type'] == kind), data_only=True)
+    try:
+        assert Decimal(str(workbook[sheet][address].value)) == Decimal(adjusted)
+    finally:
+        workbook.close()
+
+
 def test_sales_insert_save_reload_export_does_not_touch_saved_handover_or_receipts(station):
     service=FinancialFactService();before=seed(station);app=BusinessDayApplicationService()
     old=cells(app.report_preview(station,DAY),'handover');draft=deepcopy(before['data'])
@@ -131,3 +160,33 @@ def test_legacy_manual_rows_are_read_without_writing_and_owned_copy_wins(station
     saved=service.save(station,DAY,view['data'],view['revision'],'销售独立保存',report_scope='sales')
     assert saved['data']['price_tiers']==before['data']['price_tiers']
     assert saved['data']['sales_price_rows']==view['data']['sales_price_rows']
+
+
+@pytest.mark.parametrize('scope', ['sales','payment'])
+def test_unrelated_scope_legacy_return(station, scope):
+    from test_daily_returns import prepare, confirm
+    prepare(station)
+    confirm(station, '2.5')
+    service = FinancialFactService()
+    saved = service.view(station, DAY)
+    # Simulate a historical snapshot missing its confirmed return allocation.
+    with database.connect() as conn:
+        old = deepcopy(saved['data'])
+        for row in old['price_tiers']:
+            row.pop('report_returned_liters', None)
+        day_id = conn.execute('SELECT id FROM business_days WHERE station_name=? AND business_date=?',(station,DAY)).fetchone()[0]
+        conn.execute('UPDATE financial_day_facts SET payload_json=? WHERE business_day_id=?',(json.dumps(old),day_id))
+    view = service.view(station, DAY)
+    draft = deepcopy(view['data'])
+    if scope == 'sales':
+        draft['sales_price_rows'] = [{'report_tier_id':'own','oil':'92#','net_liters':'10.04','unit_price':'10'}]
+    else:
+        draft['payment_note']='核对完毕'
+    BusinessDayApplicationService().report_preview(station, DAY, draft=draft, report_scope=scope)
+    saved = service.save(station, DAY, draft, view['revision'], '只改本表', report_scope=scope,
+                         expected_report_token=view['report_tokens'][scope])
+    assert saved['data']['price_tiers'] == old['price_tiers']
+    field = 'sales_price_rows' if scope == 'sales' else 'payment_note'
+    assert saved['data'][field] == draft[field]
+    with pytest.raises(FinancialValidationError, match='回罐统一归入原价档'):
+        service.save(station, DAY, saved['data'], saved['revision'], '核对交接班', report_scope='handover')

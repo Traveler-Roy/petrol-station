@@ -15,7 +15,7 @@ from .financial_fact_repository import FinancialFactRepository
 from .financial_rules import GENERATED_FINANCIAL_RULE_VERSION, TARGET_FINANCIAL_RULE_VERSION
 from .file_utils import business_date_text
 from .revision_service import RevisionConflictError, RevisionService
-from .settlement_calculator import FinancialValidationError, calculate_settlement, canonical_facts, decimal_text
+from .settlement_calculator import FinancialValidationError, calculate_settlement, decimal_text
 from .station_settings_service import StationSettingsService
 from .station_write_service import begin_station_write
 from .order_status import is_effective_fuel_payload
@@ -51,7 +51,7 @@ class FinancialFactService:
             repo = FinancialFactRepository(connection)
             return report_order_sources(repo.fuel_orders(repo.day(station, business_date_text(day))))
 
-    def view(self, station, day, *, draft=None, include_report_tokens=True):
+    def view(self, station, day, *, draft=None, include_report_tokens=True, report_scope=None, historical_snapshot=False):
         day = business_date_text(day)
         with self.connection_factory() as connection:
             begin_read(connection)
@@ -62,12 +62,22 @@ class FinancialFactService:
             from .report_revision_token import report_tokens
             tokens = report_tokens(repo, station, day, stored_facts) if include_report_tokens else {}
             if draft is not None:
-                facts = {**facts, 'data': canonical_facts({**draft, 'source': draft.get('source') or '未保存报表草稿'})}
+                from .report_fact_scope import canonical_report_facts, merge_report_facts
+                candidate = {**draft, 'source': draft.get('source') or '未保存报表草稿'}
+                if report_scope is not None:
+                    base = stored_facts['data']
+                    if base is None:
+                        from .report_import_reference import imported_reference
+                        base, _ = imported_reference(repo, day_id, repo.report_channels(station, day_id))
+                    from .daily_returns import supplement
+                    legacy = (supplement(repo, day_id, 'price_detail') or {}).get('rows')
+                    candidate = merge_report_facts(base, candidate, report_scope, legacy)
+                facts = {**facts, 'data': canonical_report_facts(candidate, report_scope) if not historical_snapshot else candidate}
                 # Price-tier returns are owned by the daily return step. Match
                 # the save path even when a stale cell document omits them.
                 from .daily_returns import supplement, apply_returns, original_price_config
                 saved_returns = supplement(repo, day_id, 'daily_returns')
-                if saved_returns:
+                if saved_returns and report_scope in (None, 'handover') and not historical_snapshot:
                     tiers = facts['data']['price_tiers']
                     restored = apply_returns(tiers, original_price_config(repo, day_id), saved_returns, preserve_order=True)
                     if len(restored) != len(tiers):
@@ -83,7 +93,7 @@ class FinancialFactService:
             calculation_facts={**facts['data'],'confirmed':False} if source_changed else facts['data']
             channels = repo.report_channels(station, day_id)
             refunds = repo.refunds(day_id)
-            if draft is not None and '_refunds' in draft:
+            if draft is not None and '_refunds' in draft and report_scope in (None, 'payment'):
                 from .report_refund_editor import prepare_rows, preview_rows
                 refunds = preview_rows(refunds, prepare_rows(self, repo, station, day, draft['_refunds']))
             calculated = calculate_settlement(calculation_facts, refunds, {r['channel_id']:r for r in channels}, order_count=repo.order_count(day_id))
@@ -138,7 +148,7 @@ class FinancialFactService:
             if facts['data'] is not None:
                 facts = {**facts, 'data': {**facts['data'], 'sales_price_rows': sales_reference_rows}}
             reference_data = {**reference_data, 'sales_price_rows': sales_rows(reference_data, legacy_sales)}
-        refund_rows = draft['_refunds'] if draft is not None and '_refunds' in draft else [
+        refund_rows = draft['_refunds'] if draft is not None and '_refunds' in draft and report_scope in (None, 'payment') else [
             {**r, 'manually_confirmed':r['status']=='confirmed'} for r in refunds if r.get('original_order_type') in ('recharge', None)]
         return {'station_name':station, 'business_date':day, **facts, 'channels':channels, 'refunds':refunds, 'report_refund_rows':refund_rows,
                 'reference_data':reference_data if include_reference else None, 'order_report_reference':order_report_reference,
@@ -162,12 +172,24 @@ class FinancialFactService:
             missing.append({'code':'financial_source_unbound','message':'旧确认资料缺少来源绑定，须核对并重新确认；不推造原确认时的来源。'})
         if not enabled:
             missing.append({'code':'financial_rule_not_enabled', 'message':'新版正式口径尚未启用；当前报表仅作参考预览。'})
+        # A known measurement difference can be acknowledged only when it is the
+        # sole outstanding condition across every oil and the full workflow.
+        differences = missing if all(item['code'] == 'price_volume_mismatch'
+                                     and item.get('difference_liters') is not None for item in missing) else []
+        message = ''
+        if differences:
+            message = '泵码与价档有销量差额，生成正式报表时可核对并确认。'
+        elif any(item['code'] != 'financial_rule_not_enabled' for item in missing):
+            message = '资料尚未完整，可继续生成报表和查看数据看板'
+        elif not enabled:
+            message = '新版正式口径尚未启用；当前可查看参考预览。'
         return {'station_name':station, 'business_date':view['business_date'], **result,
+                'confirmable_volume_differences':differences,
                 'financial_inputs_complete':result['can_generate'], 'can_generate':not missing and enabled,
                 'missing_items':missing,
                 'generated_financial_rule_version':GENERATED_FINANCIAL_RULE_VERSION,
                 'source_revision':view['source_revision'], 'financial_revision':view['revision'],
-                'message':('资料尚未完整，可继续生成报表和查看数据看板' if any(item['code']!='financial_rule_not_enabled' for item in missing) else '' if enabled else '新版正式口径尚未启用；当前可查看参考预览。'),
+                'message':message,
                 'reference_label':('确认财务参考预览；不替代正式文件' if enabled else '确认财务参考预览；正式规则待验收启用'),
                 'sources':{'facts':view['revision'], 'refunds':{r['event_key']:r['revision'] for r in view['refunds']}}}
 
@@ -207,23 +229,25 @@ class FinancialFactService:
                 if 'sales_price_rows' not in data and 'sales_price_rows' in (before['data'] or {}):
                     data['sales_price_rows'] = deepcopy(before['data']['sales_price_rows'])
             refund_drafts = data.get('_refunds')
-            from .report_pump_scope import with_pump_roles
-            data = with_pump_roles(canonical_facts(data))
-            if any('report_order_allocations' in r for g in ('sales_price_rows','price_tiers') for r in data.get(g, [])):
+            from .report_fact_scope import canonical_report_facts
+            data = canonical_report_facts(data, report_scope)
+            allocation_groups = {'sales': ('sales_price_rows',), 'handover': ('price_tiers',), 'payment': ()}
+            allocations = {g: data.get(g, []) for g in allocation_groups.get(report_scope, ('sales_price_rows', 'price_tiers'))}
+            if any('report_order_allocations' in r for rows in allocations.values() for r in rows):
                 from .report_order_sources import report_order_sources, validate_changed_allocations
-                validate_changed_allocations(data, before['data'], report_order_sources(repo.fuel_orders(day_id)))
+                validate_changed_allocations(allocations, before['data'], report_order_sources(repo.fuel_orders(day_id)))
             # A newly adopted workbench snapshot must still reference current
             # sources. Already saved reports remain independently editable.
             import hashlib
             for target in ('sales', 'handover'):
                 key = target+'_workbench_origin'
                 origin = data.get(key)
-                if origin and origin != (before['data'] or {}).get(key):
+                if report_scope in (None, target) and origin and origin != (before['data'] or {}).get(key):
                     bindings = {k:v for k,v in repo.source_bindings(day_id).items() if k!='daily_prices_sha256'}
                     digest = hashlib.sha256(json.dumps(bindings,sort_keys=True,ensure_ascii=False).encode()).hexdigest()
                     if origin['business_date'] != day or origin['station_name'] != station or origin['source_hash'] != digest:
                         raise FinancialValidationError('整理来源已变化或不属于当前站点业务日，请重新核对；草稿未保存。')
-            if data.get('sales_reference') and data['sales_reference']['business_date'] != day:
+            if report_scope in (None, 'sales') and data.get('sales_reference') and data['sales_reference']['business_date'] != day:
                 raise FinancialValidationError('客户快报来源日期与当前业务日不一致，请重新选择。')
             if refund_drafts is not None:
                 from .database import borrow_transaction
@@ -238,7 +262,7 @@ class FinancialFactService:
                     writer.save_refund(station, day, item['value'], item['revision'], reason, event_key=item['event_key'])
             from .daily_returns import supplement, apply_returns, original_price_config
             saved_returns = supplement(repo, day_id, 'daily_returns')
-            if saved_returns:
+            if saved_returns and report_scope in (None, 'handover'):
                 price_config = original_price_config(repo, day_id)
                 expected_tiers = apply_returns(data['price_tiers'], price_config, saved_returns)
                 def return_map(rows):
@@ -247,7 +271,11 @@ class FinancialFactService:
                     raise FinancialValidationError('回罐统一归入原价档；请在今日工作“回罐核对”步骤修改，不能在表内移动或删除回罐。')
                 data['price_tiers'] = expected_tiers
                 data['return_oil_totals'] = {r['oil']: r['liters'] for r in saved_returns['rows']}
-            data['source_bindings']=repo.source_bindings(day_id)
+            current_bindings = repo.source_bindings(day_id)
+            if report_scope is None or not (before['data'] or {}).get('confirmed'):
+                data['source_bindings'] = current_bindings
+            # A scoped edit of previously confirmed facts retains its original
+            # source binding, including absence on legacy records.
             # Reading a preview is side-effect free. Freeze source-discovered
             # identities only when the user saves facts that reference them.
             existing_ids = {c['channel_id'] for c in repo.channels(station)}
@@ -257,14 +285,15 @@ class FinancialFactService:
                     repo.save_channel(station, channel['channel_id'], channel, 1)
                     self.revisions.append_fact_in_connection(connection,station,'0001-01-01','settlement_channel',channel['channel_id'],'created',
                         {'before':None,'after':{**channel,'revision':1}},source_id='原始表支付渠道',reason=reason,revision=1)
-            if data['confirmed']:
+            verify_channels = before['data'] is None or report_scope in (None, 'payment')
+            if data['confirmed'] and verify_channels and data.get('source_bindings') == current_bindings:
                 # Server-owned identity metadata; submitted client bindings are ignored.
                 data['order_channel_bindings'] = SalesChannelBindings(repo).resolve(
                     station, day, before['data'], repo.sales_orders(day_id), confirming=True)
             elif (before['data'] or {}).get('order_channel_bindings'):
                 data['order_channel_bindings'] = before['data']['order_channel_bindings']
             channels = {r['channel_id']:r for r in repo.channels(station)}
-            for row in data['settlements']:
+            for row in data['settlements'] if verify_channels else []:
                 if row['channel_id'] not in channels:
                     raise FinancialValidationError('请选择已登记渠道；未知来源应归其他／待核对。')
                 if not channels[row['channel_id']]['active'] and not any(r['channel_id'] == row['channel_id'] for r in (before['data'] or {}).get('settlements', [])):

@@ -71,6 +71,8 @@ def canonical_order_allocations(row):
 
 def validate_changed_allocations(data, before, sources):
     from .settlement_calculator import FinancialValidationError
+    # Order allocations document the source. The independently editable report
+    # quantity may differ from their sum after manual reconciliation.
     valid = {r['id']: r for r in sources['rows']}
     for group in ('sales_price_rows', 'price_tiers'):
         old = {r.get('report_tier_id'):r for r in (before or {}).get(group, [])}
@@ -83,14 +85,3 @@ def validate_changed_allocations(data, before, sources):
                 raise FinancialValidationError('订单来源已变化或不属于当前站点业务日，请重新打开来源窗口核对；草稿保留。')
             if any(valid[e['id']]['oil'] != row.get('oil') for e in allocations):
                 raise FinancialValidationError('订单来源油品与当前价档不一致，请重新核对。')
-            with localcontext() as ctx:
-                ctx.prec = 50
-                try:
-                    total = sum((Decimal(e['liters']) for e in allocations), Decimal(0))
-                    net = Decimal(str(row.get('net_liters')))
-                    if not net.is_finite() or total != net:
-                        raise FinancialValidationError('来源订单采用升数合计与价档销量不一致。')
-                except (InvalidOperation, TypeError):
-                    raise FinancialValidationError('来源订单采用升数合计与价档销量不一致。')
-
-

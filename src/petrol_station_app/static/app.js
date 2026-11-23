@@ -47334,32 +47334,43 @@ ${codeFrame}` : message);
   var clone = (value) => JSON.parse(JSON.stringify(value));
   var valid = (value) => /^\d+(?:\.\d{1,12})?$/.test(String(value != null ? value : "")) && String(value).split(".")[0].replace(/^0+/, "").length <= 13;
   var sum = (values) => values.every(valid) ? decimalSum(values) : null;
+  function mergeChannelVolumes(channels) {
+    return Object.fromEntries(mergeChannels.map(([key, label]) => {
+      var _a;
+      const value = String((_a = channels == null ? void 0 : channels[key]) != null ? _a : "").trim();
+      if (value && !valid(value)) throw Error(label + "\u9500\u91CF\u987B\u4E3A\u6709\u6548\u975E\u8D1F\u6570\u5B57\u3002");
+      return [key, value || null];
+    }));
+  }
   function mergeRows(document2, group) {
     return group === "sales_price_rows" ? salesReferenceRows(document2) : document2.price_tiers || [];
   }
   function prepareMerge(document2, group, indices, allowSingle = false) {
+    var _a;
     if (!["sales_price_rows", "price_tiers"].includes(group)) throw Error("\u5F53\u524D\u8868\u4E0D\u652F\u6301\u5408\u5E76\u3002");
     indices = [...new Set(indices)].sort((a, b) => a - b);
     const all = mergeRows(document2, group), rows2 = indices.map((i) => {
-      var _a;
+      var _a2;
       const row = all[i];
       if (group !== "price_tiers" || !(row == null ? void 0 : row.report_row_id)) return row;
       const pump = (document2.pumps || []).find((p2) => p2.report_row_id === row.report_row_id && p2.oil === row.oil);
       const net2 = pump ? decimalDifference(pump.gross_liters, pump.returned_liters) : null;
-      return __spreadProps(__spreadValues({}, row), { net_liters: (_a = net2 == null ? void 0 : net2.replace(/^\+/, "")) != null ? _a : null });
+      return __spreadProps(__spreadValues({}, row), { net_liters: (_a2 = net2 == null ? void 0 : net2.replace(/^\+/, "")) != null ? _a2 : null });
     });
     if (rows2.length < (allowSingle ? 1 : 2) || rows2.some((r) => !r)) throw Error("\u8BF7\u81F3\u5C11\u52FE\u9009\u4E24\u884C\u3002");
     if (new Set(rows2.map((r) => r.oil)).size !== 1) throw Error("\u53EA\u80FD\u5408\u5E76\u540C\u4E00\u79CD\u6CB9\u54C1\u3002");
     const net = sum(rows2.map((r) => r.net_liters));
     if ((net === null || !valid(net)) && !allowSingle) throw Error("\u8BF7\u5148\u8865\u9F50\u6240\u9009\u884C\u7684\u9500\u91CF\uFF0C\u518D\u5408\u5E76\u3002");
-    const channels = Object.fromEntries(mergeChannels.map(([key]) => {
-      var _a;
-      return [key, (_a = sum(rows2.map((r) => {
+    const channels = {}, channelMissing = {};
+    for (const [key] of mergeChannels) {
+      const values = rows2.map((row) => {
         var _a2;
-        return (_a2 = r.report_channels) == null ? void 0 : _a2[key];
-      }))) != null ? _a : ""];
-    }));
-    return { group, indices, rows: clone(rows2), fingerprint: JSON.stringify([all, group === "price_tiers" ? document2.pumps : null]), net, channels, price: "", oil: rows2[0].oil };
+        return (_a2 = row.report_channels) == null ? void 0 : _a2[key];
+      });
+      channels[key] = (_a = decimalSum(values)) != null ? _a : "";
+      channelMissing[key] = values.filter((value) => value == null || value === "").length;
+    }
+    return { group, indices, rows: clone(rows2), fingerprint: JSON.stringify([all, group === "price_tiers" ? document2.pumps : null]), net, channels, channelMissing, price: "", oil: rows2[0].oil };
   }
   function applyMerge(document2, plan, price, channels, previous) {
     if (JSON.stringify([mergeRows(document2, plan.group), plan.group === "price_tiers" ? document2.pumps : null]) !== plan.fingerprint) throw Error("\u8868\u683C\u5DF2\u53D8\u5316\uFF0C\u8BF7\u5173\u95ED\u7A97\u53E3\u5E76\u91CD\u65B0\u9009\u62E9\u3002");
@@ -47370,9 +47381,7 @@ ${codeFrame}` : message);
     row.report_merge_sources = plan.rows.flatMap((r) => r.report_merge_sources || [{ id: r.report_tier_id || r.report_row_id || "", unit_price: r.unit_price, net_liters: r.net_liters }]);
     if (row.report_merge_sources.length > 1e3) throw Error("\u5408\u5E76\u6765\u6E90\u8D85\u8FC71000\u884C\uFF0C\u8BF7\u5206\u5F00\u5904\u7406\u3002");
     if (plan.group === "price_tiers") {
-      const total = sum(mergeChannels.map(([key]) => channels[key]));
-      if (total === null || decimalDifference(total, plan.net) !== "0") throw Error("\u56DB\u4E2A\u6E20\u9053\u7684\u9500\u91CF\u5408\u8BA1\u5FC5\u987B\u7B49\u4E8E\u603B\u9500\u91CF\uFF1B\u6CA1\u6709\u9500\u91CF\u7684\u6E20\u9053\u8BF7\u586B0\u3002");
-      row.report_channels = clone(channels);
+      row.report_channels = mergeChannelVolumes(channels);
       const pairs = plan.rows.filter((r) => r.report_row_id).map((r) => {
         const matches2 = (next.pumps || []).filter((p2) => p2.report_row_id === r.report_row_id && p2.oil === r.oil);
         if (matches2.length !== 1) throw Error("\u5173\u8054\u8D70\u5B57\u8BB0\u5F55\u5DF2\u53D8\u5316\uFF0C\u8BF7\u91CD\u65B0\u8BFB\u53D6\u3002");
@@ -47414,7 +47423,7 @@ ${codeFrame}` : message);
   function attachOrderSources(document2, plan, evidence) {
     var _a;
     const all = mergeRows(document2, plan.group), claimed = new Set(all.flatMap((r) => (r.report_order_allocations || []).map((x) => x.id))), byId = new Map(evidence.rows.map((r) => [r.id, r]));
-    const entries = [], unavailable = [];
+    const entries = [], unavailable = [], wholeRows = [];
     const inferred = all.map((row) => row.report_order_allocations ? [] : evidence.rows.filter((e) => e.oil === row.oil && (row.report_merge_sources || [row]).some((r) => equal(r.unit_price, e.unit_price))));
     const owners = /* @__PURE__ */ new Map();
     inferred.forEach((rows2, index) => rows2.forEach((e) => {
@@ -47424,16 +47433,22 @@ ${codeFrame}` : message);
     for (let n = 0; n < plan.rows.length; n++) {
       const row = plan.rows[n], index = plan.indices[n];
       let allocations = row.report_order_allocations;
+      const recorded = allocations && row.report_order_binding === evidence.binding && allocations.every((a) => {
+        var _a2;
+        return ((_a2 = byId.get(a.id)) == null ? void 0 : _a2.oil) === row.oil;
+      });
       let reason = "";
       if (row.report_row_id || positive(row.report_returned_liters)) reason = "\u5173\u8054\u6CF5\u7801\u6216\u542B\u56DE\u7F50\uFF0C\u8BF7\u4F7F\u7528\u6574\u884C\u5408\u5E76";
       else if (allocations) {
-        if (row.report_order_binding !== evidence.binding || allocations.some((a) => !byId.has(a.id) || byId.get(a.id).oil !== row.oil) || !equal(sum2(allocations.map((a) => a.liters)), row.net_liters)) reason = "\u6765\u6E90\u5DF2\u53D8\u5316\u6216\u9500\u91CF\u5DF2\u4EBA\u5DE5\u4FEE\u6539\uFF0C\u65E0\u6CD5\u81EA\u52A8\u62C6\u5206";
+        if (!recorded) reason = "\u6765\u6E90\u8BA2\u5355\u5DF2\u53D8\u5316\uFF0C\u8BF7\u91CD\u65B0\u6838\u5BF9\u6765\u6E90";
+        else if (!equal(sum2(allocations.map((a) => a.liters)), row.net_liters)) reason = "\u5DF2\u91C7\u7528\u4EBA\u5DE5\u9500\u91CF\uFF0C\u5DEE\u989D\u672A\u5206\u914D\u5230\u8BA2\u5355\uFF1B\u53EF\u4FDD\u5B58\u8BE5\u9500\u91CF\uFF0C\u6216\u4F7F\u7528\u6574\u884C\u5408\u5E76";
       } else {
         const prices = (row.report_merge_sources || [row]).map((r) => r.unit_price);
         const matches2 = inferred[index];
         if (matches2.some((r) => claimed.has(r.id) || owners.get(r.id).size > 1) || !matches2.length || !equal(sum2(matches2.map((r) => r.liters)), row.net_liters) || all.some((r, i) => i !== index && r.oil === row.oil && prices.some((p2) => equal(p2, r.unit_price)))) reason = "\u65E0\u6CD5\u552F\u4E00\u5BF9\u5E94\u539F\u59CB\u8BA2\u5355\uFF0C\u8BF7\u4F7F\u7528\u6574\u884C\u5408\u5E76";
         else allocations = matches2.map((r) => ({ id: r.id, liters: r.liters }));
       }
+      if (recorded || !reason) wholeRows.push(allocations);
       if (!reason && plan.group === "price_tiers") {
         for (const [channel] of mergeChannels) {
           const expected = sum2(allocations.filter((a) => byId.get(a.id).channel === channel).map((a) => a.liters));
@@ -47446,7 +47461,8 @@ ${codeFrame}` : message);
       }
       for (const allocation of allocations) entries.push(__spreadProps(__spreadValues({}, copy(byId.get(allocation.id))), { key: index + ":" + allocation.id, index, available: allocation.liters }));
     }
-    return __spreadProps(__spreadValues({}, plan), { orderEvidence: copy(evidence), orderEntries: entries, orderUnavailable: unavailable });
+    const wholeAllocations = wholeRows.length === plan.rows.length ? collapse(wholeRows.flat()) : null;
+    return __spreadProps(__spreadValues({}, plan), { wholeAllocations, orderEvidence: copy(evidence), orderEntries: entries, orderUnavailable: unavailable });
   }
   function sourceSelection(plan, items) {
     const known = new Map((plan.orderEntries || []).map((e) => [e.key, e]));
@@ -47463,15 +47479,54 @@ ${codeFrame}` : message);
     if (selected.length > 1e4) throw Error("\u4E00\u6B21\u6700\u591A\u91C7\u752810000\u6761\u6765\u6E90\uFF0C\u8BF7\u5206\u6279\u5904\u7406\u3002");
     return { selected, taken: sum2(selected.map((x) => x.take)), net: sum2(selected.map((x) => x.adopted)), channels: Object.fromEntries(mergeChannels.map(([c]) => [c, sum2(selected.filter((x) => x.channel === c).map((x) => x.adopted))])) };
   }
+  function suggestedChannelPrices(plan, selectedOrders, rowVolumes) {
+    const prices = {};
+    if (plan.group !== "price_tiers") return prices;
+    for (const [key] of mergeChannels) {
+      const indices = selectedOrders && new Set(selectedOrders.filter((e) => e.channel === key && positive(e.adopted)).map((e) => e.index));
+      const rows2 = plan.rows.filter((row, i) => {
+        var _a;
+        if (indices) return indices.has(plan.indices[i]);
+        return positive((_a = row.report_channels) == null ? void 0 : _a[key]) && (!rowVolumes || positive(rowVolumes[i]));
+      });
+      if (!rows2.some((row) => {
+        var _a;
+        return ((_a = row.report_channel_prices) == null ? void 0 : _a[key]) != null;
+      })) continue;
+      const effective = rows2.map((row) => {
+        var _a, _b;
+        return (_b = (_a = row.report_channel_prices) == null ? void 0 : _a[key]) != null ? _b : row.unit_price;
+      });
+      prices[key] = effective.every((price) => equal(price, effective[0])) ? effective[0] : null;
+    }
+    return prices;
+  }
+  function setChannelPrices(row, plan, details, selectedOrders) {
+    var _a, _b;
+    if (plan.group !== "price_tiers") return;
+    const suggested = suggestedChannelPrices(plan, selectedOrders, details.values);
+    const prices = {};
+    for (const [key, label] of mergeChannels) {
+      if (!positive(row.report_channels[key])) continue;
+      const value = (_b = (_a = details.channelPrices) == null ? void 0 : _a[key]) != null ? _b : suggested[key];
+      if (value === null) throw Error(label + "\u7684\u6765\u6E90\u5355\u4EF7\u4E0D\u540C\uFF0C\u8BF7\u586B\u5199\u5408\u5E76\u540E\u7684\u6E20\u9053\u5355\u4EF7\u3002");
+      if (value === void 0 || String(value).trim() === "") continue;
+      const price = String(value).trim();
+      if (!valid2(price)) throw Error(label + "\u5355\u4EF7\u987B\u4E3A\u6709\u6548\u975E\u8D1F\u6570\u5B57\u3002");
+      prices[key] = price;
+    }
+    if (Object.keys(prices).length) row.report_channel_prices = prices;
+  }
   function applyDetailedMerge(document2, plan, price, channels, previous, details) {
     var _a;
     if (!details) return applyMerge(document2, plan, price, channels, previous);
     if (details.kind === "rows") {
       if (details.values.length !== plan.rows.length || details.values.some((x) => !valid2(x))) throw Error("\u6BCF\u884C\u91C7\u7528\u5347\u6570\u987B\u4E3A\u6709\u6548\u975E\u8D1F\u6570\u5B57\u3002");
       const net = sum2(details.values), next2 = applyMerge(document2, __spreadProps(__spreadValues({}, plan), { net }), price, channels, previous), row = next2[plan.group][plan.indices[0]];
+      setChannelPrices(row, plan, details);
       row.report_merge_adjustment = { taken: plan.net, adopted: net, note: String(details.note || "").slice(0, 500) };
-      if (details.values.every((v, i) => equal(v, plan.rows[i].net_liters)) && ((_a = plan.orderEntries) == null ? void 0 : _a.length) && !plan.orderUnavailable.length) {
-        row.report_order_allocations = collapse(plan.orderEntries.map((e) => ({ id: e.id, liters: e.available })));
+      if ((_a = plan.wholeAllocations) == null ? void 0 : _a.length) {
+        row.report_order_allocations = copy(plan.wholeAllocations);
         row.report_order_binding = plan.orderEvidence.binding;
       }
       return next2;
@@ -47480,7 +47535,6 @@ ${codeFrame}` : message);
     if (JSON.stringify([mergeRows(document2, plan.group), plan.group === "price_tiers" ? document2.pumps : null]) !== plan.fingerprint) throw Error("\u8868\u683C\u5DF2\u53D8\u5316\uFF0C\u8BF7\u5173\u95ED\u7A97\u53E3\u5E76\u91CD\u65B0\u9009\u62E9\u3002");
     const chosen = sourceSelection(plan, details.items), all = mergeRows(document2, plan.group);
     if (!valid2(price)) throw Error("\u8BF7\u8F93\u5165\u6709\u6548\u7684\u5408\u5E76\u540E\u5355\u4EF7\u3002");
-    if (plan.group === "price_tiers" && (mergeChannels.some(([c]) => !valid2(channels[c])) || !equal(sum2(mergeChannels.map(([c]) => channels[c])), chosen.net))) throw Error("\u56DB\u4E2A\u6E20\u9053\u7684\u9500\u91CF\u5408\u8BA1\u5FC5\u987B\u7B49\u4E8E\u603B\u9500\u91CF\uFF1B\u6CA1\u6709\u9500\u91CF\u7684\u6E20\u9053\u8BF7\u586B0\u3002");
     const next = copy(document2), selected = new Map(chosen.selected.map((e) => [e.key, e])), touched = new Set(chosen.selected.map((e) => e.index));
     const merged = {
       oil: plan.oil,
@@ -47491,7 +47545,10 @@ ${codeFrame}` : message);
       report_order_binding: plan.orderEvidence.binding,
       report_merge_adjustment: { taken: chosen.taken, adopted: chosen.net, note: String(details.note || "").slice(0, 500) }
     };
-    if (plan.group === "price_tiers") merged.report_channels = copy(channels);
+    if (plan.group === "price_tiers") {
+      merged.report_channels = mergeChannelVolumes(channels);
+      setChannelPrices(merged, plan, details, chosen.selected);
+    }
     let before = [];
     const consumed = [];
     const rows2 = all.flatMap((r, index) => {
@@ -47534,6 +47591,7 @@ ${codeFrame}` : message);
     data() {
       return {
         price: "",
+        channelPrices: {},
         channels: this.plan.sourceMode ? {} : __spreadValues({}, this.plan.channels),
         mergeChannels,
         mode: this.plan.sourceMode ? "orders" : "rows",
@@ -47570,6 +47628,9 @@ ${codeFrame}` : message);
           return { net: null, taken: null, channels: {}, error: e.message };
         }
       },
+      suggestedPrices() {
+        return suggestedChannelPrices(this.plan, this.mode === "orders" ? this.selection.selected || [] : void 0, this.values);
+      },
       net() {
         return this.mode === "orders" ? this.selection.net : decimalSum(this.values);
       },
@@ -47589,7 +47650,7 @@ ${codeFrame}` : message);
         });
       },
       remainder() {
-        return decimalDifference(this.net, this.channelTotal || "0");
+        return decimalDifference(this.net, this.channelTotal);
       }
     },
     watch: { filtered() {
@@ -47630,7 +47691,7 @@ ${codeFrame}` : message);
           this.localError = this.selection.error;
           return;
         }
-        this.$emit("confirm", this.price, this.channels, this.mode === "orders" ? { kind: "orders", items: this.items.map(({ key, selected, take, adopted }) => ({ key, selected, take, adopted })), note: this.note } : { kind: "rows", values: this.values, note: this.note });
+        this.$emit("confirm", this.price, this.channels, this.mode === "orders" ? { kind: "orders", items: this.items.map(({ key, selected, take, adopted }) => ({ key, selected, take, adopted })), note: this.note, channelPrices: this.channelPrices } : { kind: "rows", values: this.values, note: this.note, channelPrices: this.channelPrices });
       },
       trap(event) {
         var _a, _b;
@@ -47720,17 +47781,26 @@ ${codeFrame}` : message);
         <div><dt>\u4EBA\u5DE5\u8C03\u6574</dt><dd>{{ delta ?? '\u2014' }} <small>\u5347</small></dd></div>
       </dl>
       <div class="merge-input-pair">
-        <label><span>\u91C7\u7528\u5355\u4EF7\uFF08\u5143/\u5347\uFF09 <em>*</em></span><input ref="price" v-model="price" required inputmode="decimal" aria-label="\u5408\u5E76\u540E\u5355\u4EF7" placeholder="\u8BF7\u8F93\u5165\u5355\u4EF7"></label>
+        <label><span>{{ plan.group==='price_tiers' ? '\u9ED8\u8BA4\u5355\u4EF7' : '\u91C7\u7528\u5355\u4EF7' }}\uFF08\u5143/\u5347\uFF09 <em>*</em></span><input ref="price" v-model="price" required inputmode="decimal" aria-label="\u5408\u5E76\u540E\u5355\u4EF7" placeholder="\u8BF7\u8F93\u5165\u5355\u4EF7"></label>
         <label>\u8C03\u6574\u8BF4\u660E\uFF08\u9009\u586B\uFF09<input v-model="note" maxlength="500" aria-label="\u5408\u5E76\u8C03\u6574\u8BF4\u660E" placeholder="\u5982\uFF1A\u6309\u4EA4\u73ED\u51ED\u8BC1\u4FEE\u6B63"></label>
       </div>
       <template v-if="plan.group==='price_tiers'">
-        <h4>\u6E20\u9053\u5206\u914D\uFF08\u5347\uFF09</h4>
-        <div class="merge-channel-fields"><label v-for="[key,label] in mergeChannels" :key="key">{{ label }}
-          <input v-model="channels[key]" inputmode="decimal" :aria-label="'\u5408\u5E76\u540E'+label+'\u9500\u91CF'" placeholder="\u5F85\u5206\u914D">
-        </label></div>
+        <h4>\u6E20\u9053\u5206\u914D</h4>
+        <table class="merge-channel-prices">
+          <thead><tr><th>\u6E20\u9053</th><th>\u9500\u91CF\uFF08\u5347\uFF09</th><th>\u5355\u4EF7\uFF08\u5143/\u5347\uFF09</th></tr></thead>
+          <tbody><tr v-for="[key,label] in mergeChannels" :key="key">
+            <th scope="row">{{label}}</th>
+            <td><input v-model="channels[key]" inputmode="decimal" :aria-label="'\u5408\u5E76\u540E'+label+'\u9500\u91CF'" placeholder="\u5F85\u5206\u914D">
+              <small v-if="mode==='rows' && plan.channelMissing?.[key]">\u539F\u6863 {{plan.channelMissing[key]}} \u884C\u672A\u586B</small></td>
+            <td><input :value="channelPrices[key] ?? suggestedPrices[key] ?? ''" @input="channelPrices[key]=$event.target.value"
+              inputmode="decimal" :disabled="!(Number(channels[key])>0)" :aria-label="label+'\u5355\u4EF7'"
+              :placeholder="suggestedPrices[key]===null && channelPrices[key]===undefined ? '\u4EF7\u683C\u4E0D\u540C\uFF0C\u8BF7\u586B\u5199' : (price || '\u9ED8\u8BA4\u5355\u4EF7')"></td>
+          </tr></tbody>
+        </table>
         <div class="merge-balance" role="status"><strong>\u6E20\u9053\u5408\u8BA1\u3000{{ channelTotal ?? '\u2014' }} \u5347</strong>
-          <strong :class="remainder==='0' && channelsComplete ? 'balanced' : 'pending'"><span v-if="remainder==='0' && channelsComplete" aria-hidden="true">\u2713 </span>\u5F85\u5206\u914D\u5DEE\u989D\u3000{{ remainder ?? '\u2014' }} \u5347</strong>
+          <strong :class="remainder==='0' && channelsComplete ? 'balanced' : 'pending'"><span v-if="remainder==='0' && channelsComplete" aria-hidden="true">\u2713 </span>{{channelsComplete ? '\u5F85\u5206\u914D\u5DEE\u989D' : '\u6309\u5DF2\u586B\u6E20\u9053\u8BA1\u7B97\u7684\u5DEE\u989D'}}\u3000{{ remainder ?? '\u2014' }} \u5347</strong>
         </div>
+        <p v-if="net!==null && (!channelsComplete || remainder!=='0')" class="merge-caption">\u53EF\u6309\u5F53\u524D\u586B\u5199\u503C\u5408\u5E76\uFF0C\u7A7A\u767D\u548C\u5DEE\u989D\u5C06\u4FDD\u7559\u3002</p>
         <p v-if="mode==='orders'" class="merge-caption">\u66F4\u6539\u52FE\u9009\u4F1A\u91CD\u65B0\u5206\u914D\u6E20\u9053\u5347\u6570\u3002</p>
       </template>
     </section>
@@ -48449,6 +48519,7 @@ ${codeFrame}` : message);
             <input v-else-if="editing?.sheet===sheet.name&&editing?.cell.address===cell.address" class="sheet-cell-input" :value="editing.value" :inputmode="numericCell(cell.descriptor)?(cell.descriptor.format==='count'?'numeric':'decimal'):null" :aria-label="sheet.name+' '+cell.address" :maxlength="cell.descriptor.max_length||null" @beforeinput="beforeCellInput($event,cell)" @input="cellInput($event,cell,sheet.name)" @compositionstart="editing.composing=true" @compositionend="endCellComposition($event,cell,sheet.name)" @click.stop @keydown.stop @keydown.enter.prevent="commitCellKey($event)" @keydown.esc.prevent="cancel" @blur="commit" />
             <span v-else-if="cell.descriptor.multiline&&!text(cell)" class="sheet-note-placeholder">{{cell.descriptor.placeholder}}</span>
             <span v-else class="sheet-cell-value">{{screenText(cell,section)}}</span>
+            <small v-if="cell.descriptor.channel_price != null" class="sheet-channel-price">\u5355\u4EF7 {{cell.descriptor.channel_price}} \u5143/\u5347</small>
             <button v-if="cell.descriptor.subtotal&&cell.descriptor.partial" type="button" class="sheet-subtotal-note" :aria-label="cell.descriptor.change_label+'\uFF1A'+cell.descriptor.display_note+'\uFF0C\u5B9A\u4F4D\u672A\u586B\u9879'" @click.stop="locateMissing(cell,sheet.name)">{{cell.descriptor.display_note}}</button>
             <button v-if="row.balance?.status==='mismatch'&&cell.address===row.balance?.net_address" type="button" class="sheet-balance-indicator" :aria-label="row.balance.message" :title="row.balance.message" @click.stop="locateReview(sheet.name,cell.address)">!</button>
             <button v-if="cell.address===row.balance?.net_address&&alignment(row).changed" type="button" class="sheet-net-align" :disabled="readOnly||busy||!!alignment(row).error" :aria-label="'\u5BF9\u9F50\u7B2C'+(row.action.index+1)+'\u4E2A\u4EF7\u6863\u51C0\u9500\u91CF'" :title="alignment(row).error||'\u6309\u5DF2\u586B\u6E20\u9053\u5408\u8BA1\u5BF9\u9F50\u4E3A '+alignment(row).net+' \u5347\uFF1B\u672C\u884C\u8D70\u5B57\u6309\u51C0\u9500\u91CF\u52A0\u56DE\u7F50\u540C\u6B65\u8BA1\u7B97'" @click.stop="alignRow(row)">\u5BF9\u9F50\u51C0\u9500\u91CF</button>
@@ -50279,7 +50350,7 @@ ${codeFrame}` : message);
             method: "POST",
             stationName: scope.station,
             headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ compact: true, data: editor.document, expected_revision: editor.revision, reason: editor.reason, report_edits: __spreadValues(__spreadValues({}, Object.fromEntries(changes.value.map((c) => {
+            body: JSON.stringify({ compact: true, report_scope: activeReport.value, data: editor.document, expected_revision: editor.revision, reason: editor.reason, report_edits: __spreadValues(__spreadValues({}, Object.fromEntries(changes.value.map((c) => {
               var _a;
               return [c.key, c.key.startsWith("signature.") ? signatureValues.value[c.key.slice("signature.".length)] : (_a = findCell(c.key)) == null ? void 0 : _a.cell.value];
             }))), changes.value.some((c) => c.key.startsWith("tank.")) ? { tank_rows: tankRows.value } : {}) })
@@ -51798,12 +51869,12 @@ ${codeFrame}` : message);
       async function triggerDownload2(href, filename, requestOptions = {}) {
         return PetrolStationAPI.download(href, __spreadValues({ filename }, requestOptions));
       }
-      async function postReport(mode, businessDate = selectedDate.value, stationNameOverride) {
+      async function postReport(mode, businessDate = selectedDate.value, stationNameOverride, acceptVolumeDifference = false) {
         var _a, _b;
         const options = {
           method: "POST",
           headers: { "Content-Type": "application/json", "X-Station": encodeURIComponent(stationNameOverride != null ? stationNameOverride : currentStationName()) },
-          body: JSON.stringify({ business_date: businessDate, mode, expected_source_revision: (_b = (_a = payload.value) == null ? void 0 : _a.report_readiness) == null ? void 0 : _b.source_revision }),
+          body: JSON.stringify({ business_date: businessDate, mode, accept_volume_difference: acceptVolumeDifference, expected_source_revision: (_b = (_a = payload.value) == null ? void 0 : _a.report_readiness) == null ? void 0 : _b.source_revision }),
           fallback: mode === "formal" ? "\u62A5\u8868\u751F\u6210\u5931\u8D25\u3002" : "\u9884\u89C8\u62A5\u8868\u751F\u6210\u5931\u8D25\u3002"
         };
         if (stationNameOverride !== void 0) options.stationName = stationNameOverride;
@@ -51837,7 +51908,7 @@ ${codeFrame}` : message);
         }
       }
       async function generateFormal(event) {
-        var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m;
+        var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j, _k, _l, _m, _n, _o, _p, _q, _r;
         if (((_a = financialEditor.value) == null ? void 0 : _a.actionBusy) || ((_b = financialEditor.value) == null ? void 0 : _b.busy) || busy.value || formalActionPending.value || !selectedDate.value) return;
         const initialScope = captureSaveContext();
         if (!await commitActiveEditor() || !isCurrentSaveContext(initialScope) || busy.value || formalActionPending.value) return;
@@ -51880,14 +51951,20 @@ ${codeFrame}` : message);
           }
           if (otherMissing) lines.push(`\u53E6\u6709 ${otherMissing} \u9879\u5F85\u8865\u5F55\u672A\u5B8C\u6210\uFF0C\u8868\u5185\u7F3A\u5931\u4F4D\u7F6E\u4FDD\u7559\u7A7A\u767D\uFF0C\u62A5\u8868\u9644\u7F3A\u9879\u63D0\u9192\u3002`);
           lines.push("\u8D44\u6599\u4E0D\u5B8C\u6574\u65F6\u4ECD\u53EF\u751F\u6210\u4F9B\u6838\u5BF9\u7684\u62A5\u8868\uFF1B\u4E0D\u4EE3\u8868\u5DF2\u6838\u5BF9\u6216\u8D22\u52A1\u5DF2\u7B7E\u5B57\u3002");
-          if (!window.confirm(lines.join("\n"))) return;
+          const requiresGeneralConfirmation = unsaved || !((_o = (_n = (_m = payload.value) == null ? void 0 : _m.report_readiness) == null ? void 0 : _n.confirmable_volume_differences) == null ? void 0 : _o.length);
+          if (requiresGeneralConfirmation && !window.confirm(lines.join("\n"))) return;
           if (!isCurrentReportScope()) return;
           busy.value = true;
           if (unsaved) await persistChanges();
           if (!isCurrentReportScope()) return;
           busy.value = true;
           if (hasUnsaved.value) throw new Error("\u4FEE\u6539\u672A\u80FD\u5168\u90E8\u4FDD\u5B58\uFF1B\u8349\u7A3F\u5DF2\u4FDD\u7559\uFF0C\u672A\u751F\u6210\u62A5\u8868\u3002");
-          const body = await postReport("formal", businessDate, stationName2);
+          const differences = ((_q = (_p = payload.value) == null ? void 0 : _p.report_readiness) == null ? void 0 : _q.confirmable_volume_differences) || [];
+          if (differences.length) {
+            const amounts = differences.map((d) => `${d.oil}\u3000\u6CF5\u7801\u51C0\u91CF ${d.pump_net_liters} \u5347\uFF0C\u4EF7\u6863\u9500\u91CF ${d.allocated_liters} \u5347\uFF0C\u5DEE\u989D ${d.difference_liters} \u5347`);
+            if (!window.confirm([...amounts, "\u4FDD\u7559\u4EE5\u4E0A\u5DEE\u989D\u751F\u6210\u6B63\u5F0F\u62A5\u8868\uFF1F\u53D6\u6D88\u53EF\u8FD4\u56DE\u6838\u5BF9\u3002"].join("\n"))) return;
+          }
+          const body = await postReport("formal", businessDate, stationName2, differences.length > 0);
           if (!isCurrentReportScope()) return;
           generationState.value = "generated";
           (body.files || []).forEach((file, index) => {
@@ -51904,9 +51981,10 @@ ${codeFrame}` : message);
           if (!isCurrentReportScope()) return;
           await loadPreview(businessDate);
           if (!isCurrentReportScope()) return;
-          await ((_m = appBridge == null ? void 0 : appBridge.refreshBusinessDay) == null ? void 0 : _m.call(appBridge, businessDate));
+          await ((_r = appBridge == null ? void 0 : appBridge.refreshBusinessDay) == null ? void 0 : _r.call(appBridge, businessDate));
           generationState.value = "generated";
-          successNotice.value = (body.warnings || []).length ? `\u62A5\u8868\u5DF2\u751F\u6210\u5E76\u5F00\u59CB\u4E0B\u8F7D\uFF08${(body.files || []).length} \u4E2A\u6587\u4EF6\uFF09\uFF1B\u5F85\u6838\u5BF9\u4E8B\u9879\u5DF2\u4FDD\u7559\u5728\u62A5\u8868\u4E2D\u3002` : `\u62A5\u8868\u5DF2\u751F\u6210\u5E76\u5F00\u59CB\u4E0B\u8F7D\uFF08${(body.files || []).length} \u4E2A\u6587\u4EF6\uFF09\uFF1B\u5982\u9700\u8C03\u6574\uFF0C\u4FEE\u6539\u4FDD\u5B58\u540E\u53EF\u518D\u6B21\u751F\u6210\u3002`;
+          const reportLabel = body.mode === "formal" ? "\u6B63\u5F0F\u62A5\u8868" : "\u9884\u89C8\u7248";
+          successNotice.value = `${reportLabel}\u5DF2\u751F\u6210\u5E76\u5F00\u59CB\u4E0B\u8F7D\uFF08${(body.files || []).length} \u4E2A\u6587\u4EF6\uFF09\u3002`;
         } catch (caught) {
           if (isCurrentReportScope()) error.value = (caught == null ? void 0 : caught.message) || "\u62A5\u8868\u751F\u6210\u5931\u8D25\u3002";
         } finally {

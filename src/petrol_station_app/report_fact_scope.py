@@ -94,3 +94,19 @@ def merge_report_facts(before, incoming, scope, legacy=None):
     if scope == 'sales' and 'sales_price_rows' not in result:
         result['sales_price_rows'] = sales_rows(before or incoming, legacy)
     return result
+
+
+def canonical_report_facts(data, scope):
+    """Validate owned fields and retain other reports' stored values verbatim."""
+    from .settlement_calculator import canonical_facts
+    from .report_pump_scope import with_pump_roles
+    if scope is None:
+        return with_pump_roles(canonical_facts(data))
+    fields = REPORT_FIELDS[scope]
+    subset = {key: value for key, value in data.items() if key in fields or key in ('source', 'confirmed')}
+    clean = canonical_facts(subset)
+    if scope == 'handover':
+        clean = with_pump_roles(clean)
+    result = {key: value for key, value in data.items() if key not in fields}
+    result.update({key: value for key, value in clean.items() if key in fields})
+    return result

@@ -49,6 +49,7 @@ class ReportApplicationService:
         shift_input: dict[str, Any],
         upload_id: str | None,
         expected_source_revision: int | None = None,
+        *, accept_volume_difference: bool = False,
     ) -> dict:
         ensure_runtime_dirs()
         if not business_date:
@@ -67,8 +68,12 @@ class ReportApplicationService:
             readiness = FinancialFactService().readiness(station_name, business_date)
             report_mode = mode if mode in {"preview", "formal"} else "preview"
             incomplete = not readiness['can_generate']
-            if report_mode == 'formal' and incomplete:
-                report_mode = 'preview'  # Generate saved partial data, without asserting confirmation.
+            if accept_volume_difference and expected_source_revision is None:
+                raise ReportApplicationError('请重新读取报表，再确认本次销量差额。', 409)
+            confirmed_differences = (readiness['confirmable_volume_differences']
+                                     if report_mode == 'formal' and accept_volume_difference else [])
+            if report_mode == 'formal' and incomplete and not confirmed_differences:
+                report_mode = 'preview'
             if expected_source_revision is not None and expected_source_revision != readiness['source_revision']:
                 raise ReportApplicationError({'code':'report_source_changed', 'message':'报表来源已变化，请重新核对后生成。',
                                               'source_revision':readiness['source_revision']},409)
@@ -118,7 +123,9 @@ class ReportApplicationService:
                 station_name=station_name,
                 station_settings=station_settings,
             )
-            warnings: list[str] = ['资料未完整：已按当前保存资料生成，空白保留，参考值待核对；不代表财务签字。'] if incomplete else []
+            warnings: list[str] = ['资料未完整：已按当前保存资料生成，空白保留，参考值待核对；不代表财务签字。'] if incomplete and not confirmed_differences else []
+            if confirmed_differences:
+                warnings.append('已确认按泵码净量与价档销量的差额出表。详见报表页脚和本批生成记录。')
             if report_mode == "formal" and GENERATED_FINANCIAL_RULE_VERSION != TARGET_FINANCIAL_RULE_VERSION and any(
                 item.get("key") == "payment_review" and item.get("status") == "missing"
                 for item in requirements
@@ -138,6 +145,7 @@ class ReportApplicationService:
                 shift_input,
                 station_settings=station_settings,
             )
+            assembled['confirmed_volume_differences'] = confirmed_differences
         output_dir = report_output_dir(business_date, station_name)
         staging_dir = output_dir.with_name(
             f".{output_dir.name}.generating_{uuid4().hex}"
@@ -175,6 +183,10 @@ class ReportApplicationService:
                 else None,
                 "reports": {key: path.name for key, path in generated.items()},
             }
+            if confirmed_differences:
+                manifest['volume_difference_confirmation'] = {
+                    'source_revision': source_revision, 'differences': confirmed_differences,
+                }
             (staging_dir / "manifest.json").write_text(
                 json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8"
             )

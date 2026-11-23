@@ -1,6 +1,6 @@
 import { PetrolStationAPI } from './api.js';
 import {decimalSum,decimalDifference} from './report-number.js';
-import {mergeChannels,mergeRows,applyMerge} from './report-row-merge.js';
+import {mergeChannels,mergeRows,applyMerge,mergeChannelVolumes} from './report-row-merge.js';
 const copy=x=>JSON.parse(JSON.stringify(x));
 const valid=x=>/^\d+(?:\.\d{1,12})?$/.test(String(x??''))&&String(x).split('.')[0].replace(/^0+/,'').length<=13;
 const equal=(a,b)=>decimalDifference(a,b)==='0';
@@ -11,23 +11,26 @@ const positive=x=>valid(x)&&!equal(x,'0');
 // Only attach exact evidence. A handwritten amount is never reverse-engineered.
 export function attachOrderSources(document,plan,evidence){
  const all=mergeRows(document,plan.group), claimed=new Set(all.flatMap(r=>(r.report_order_allocations||[]).map(x=>x.id))), byId=new Map(evidence.rows.map(r=>[r.id,r]));
- const entries=[],unavailable=[];
+ const entries=[],unavailable=[],wholeRows=[];
  // Consider the entire report, not just the selected rows. Legacy merged rows
  // may share source prices even when their current display prices differ.
  const inferred=all.map(row=>row.report_order_allocations?[]:evidence.rows.filter(e=>e.oil===row.oil&&(row.report_merge_sources||[row]).some(r=>equal(r.unit_price,e.unit_price))));
  const owners=new Map();inferred.forEach((rows,index)=>rows.forEach(e=>{if(!owners.has(e.id))owners.set(e.id,new Set());owners.get(e.id).add(index);}));
  for(let n=0;n<plan.rows.length;n++){
   const row=plan.rows[n],index=plan.indices[n];let allocations=row.report_order_allocations;
+  const recorded = allocations && row.report_order_binding===evidence.binding && allocations.every(a=>byId.get(a.id)?.oil===row.oil);
   let reason='';
   if(row.report_row_id||positive(row.report_returned_liters))reason='关联泵码或含回罐，请使用整行合并';
   else if(allocations){
-   if(row.report_order_binding!==evidence.binding||allocations.some(a=>!byId.has(a.id)||byId.get(a.id).oil!==row.oil)||!equal(sum(allocations.map(a=>a.liters)),row.net_liters))reason='来源已变化或销量已人工修改，无法自动拆分';
+   if(!recorded)reason='来源订单已变化，请重新核对来源';
+   else if(!equal(sum(allocations.map(a=>a.liters)),row.net_liters))reason='已采用人工销量，差额未分配到订单；可保存该销量，或使用整行合并';
   }else{
    const prices=(row.report_merge_sources||[row]).map(r=>r.unit_price);
    const matches=inferred[index];
    if(matches.some(r=>claimed.has(r.id)||owners.get(r.id).size>1)||!matches.length||!equal(sum(matches.map(r=>r.liters)),row.net_liters)||all.some((r,i)=>i!==index&&r.oil===row.oil&&prices.some(p=>equal(p,r.unit_price))))reason='无法唯一对应原始订单，请使用整行合并';
    else allocations=matches.map(r=>({id:r.id,liters:r.liters}));
   }
+  if(recorded || !reason)wholeRows.push(allocations);
   if(!reason&&plan.group==='price_tiers'){
    for(const [channel] of mergeChannels){
     const expected=sum(allocations.filter(a=>byId.get(a.id).channel===channel).map(a=>a.liters));
@@ -37,7 +40,8 @@ export function attachOrderSources(document,plan,evidence){
   if(reason){unavailable.push({index,price:row.unit_price,reason});continue;}
   for(const allocation of allocations)entries.push({...copy(byId.get(allocation.id)),key:index+':'+allocation.id,index,available:allocation.liters});
  }
- return {...plan,orderEvidence:copy(evidence),orderEntries:entries,orderUnavailable:unavailable};
+ const wholeAllocations=wholeRows.length===plan.rows.length?collapse(wholeRows.flat()):null;
+ return {...plan,wholeAllocations,orderEvidence:copy(evidence),orderEntries:entries,orderUnavailable:unavailable};
 }
 
 export function sourceSelection(plan,items){
@@ -53,15 +57,49 @@ export function sourceSelection(plan,items){
  return {selected,taken:sum(selected.map(x=>x.take)),net:sum(selected.map(x=>x.adopted)),channels:Object.fromEntries(mergeChannels.map(([c])=>[c,sum(selected.filter(x=>x.channel===c).map(x=>x.adopted))]))};
 }
 
+// Carry previous channel prices only for the volume included in this merge.
+export function suggestedChannelPrices(plan, selectedOrders, rowVolumes) {
+ const prices = {};
+ if (plan.group !== 'price_tiers') return prices;
+ for (const [key] of mergeChannels) {
+  const indices = selectedOrders && new Set(selectedOrders.filter(e => e.channel === key && positive(e.adopted)).map(e => e.index));
+  const rows = plan.rows.filter((row, i) => {
+   if (indices) return indices.has(plan.indices[i]);
+   return positive(row.report_channels?.[key]) && (!rowVolumes || positive(rowVolumes[i]));
+  });
+  if (!rows.some(row => row.report_channel_prices?.[key] != null)) continue;
+  const effective = rows.map(row => row.report_channel_prices?.[key] ?? row.unit_price);
+  prices[key] = effective.every(price => equal(price, effective[0])) ? effective[0] : null;
+ }
+ return prices;
+}
+
+function setChannelPrices(row, plan, details, selectedOrders) {
+ if (plan.group !== 'price_tiers') return;
+ const suggested = suggestedChannelPrices(plan, selectedOrders, details.values);
+ const prices = {};
+ for (const [key, label] of mergeChannels) {
+  if (!positive(row.report_channels[key])) continue;
+  const value = details.channelPrices?.[key] ?? suggested[key];
+  if (value === null) throw Error(label + '的来源单价不同，请填写合并后的渠道单价。');
+  if (value === undefined || String(value).trim() === '') continue;
+  const price = String(value).trim();
+  if (!valid(price)) throw Error(label + '单价须为有效非负数字。');
+  prices[key] = price;
+ }
+ if (Object.keys(prices).length) row.report_channel_prices = prices;
+}
+
 export function applyDetailedMerge(document,plan,price,channels,previous,details){
  if(!details)return applyMerge(document,plan,price,channels,previous);
  if(details.kind==='rows'){
   if(details.values.length!==plan.rows.length||details.values.some(x=>!valid(x)))throw Error('每行采用升数须为有效非负数字。');
   const net=sum(details.values),next=applyMerge(document,{...plan,net},price,channels,previous),row=next[plan.group][plan.indices[0]];
+  setChannelPrices(row,plan,details);
   row.report_merge_adjustment={taken:plan.net,adopted:net,note:String(details.note||'').slice(0,500)};
-  // Whole-row merges retain allocations only when their quantities remain exact.
-  if(details.values.every((v,i)=>equal(v,plan.rows[i].net_liters))&&plan.orderEntries?.length&&!plan.orderUnavailable.length){
-   row.report_order_allocations=collapse(plan.orderEntries.map(e=>({id:e.id,liters:e.available})));
+  // Keep the known order quantities even when the adopted row volumes are corrected.
+  if(plan.wholeAllocations?.length){
+   row.report_order_allocations=copy(plan.wholeAllocations);
    row.report_order_binding=plan.orderEvidence.binding;
   }
   return next;
@@ -70,12 +108,14 @@ export function applyDetailedMerge(document,plan,price,channels,previous,details
  if(JSON.stringify([mergeRows(document,plan.group),plan.group==='price_tiers'?document.pumps:null])!==plan.fingerprint)throw Error('表格已变化，请关闭窗口并重新选择。');
  const chosen=sourceSelection(plan,details.items),all=mergeRows(document,plan.group);
  if(!valid(price))throw Error('请输入有效的合并后单价。');
- if(plan.group==='price_tiers'&&(mergeChannels.some(([c])=>!valid(channels[c]))||!equal(sum(mergeChannels.map(([c])=>channels[c])),chosen.net)))throw Error('四个渠道的销量合计必须等于总销量；没有销量的渠道请填0。');
  const next=copy(document),selected=new Map(chosen.selected.map(e=>[e.key,e])),touched=new Set(chosen.selected.map(e=>e.index));
  const merged={oil:plan.oil,unit_price:String(price).trim(),net_liters:chosen.net,report_tier_id:'merge-'+PetrolStationAPI.newSaveRequestId(),
   report_order_allocations:collapse(chosen.selected.map(e=>({id:e.id,liters:e.adopted}))),report_order_binding:plan.orderEvidence.binding,
   report_merge_adjustment:{taken:chosen.taken,adopted:chosen.net,note:String(details.note||'').slice(0,500)}};
- if(plan.group==='price_tiers')merged.report_channels=copy(channels);
+ if(plan.group==='price_tiers'){
+  merged.report_channels=mergeChannelVolumes(channels);
+  setChannelPrices(merged,plan,details,chosen.selected);
+ }
  let before=[];const consumed=[];
  const rows=all.flatMap((r,index)=>{
   if(!touched.has(index))return [copy(r)];

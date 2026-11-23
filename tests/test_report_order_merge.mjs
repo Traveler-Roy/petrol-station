@@ -14,7 +14,7 @@ test('partial extraction keeps residual, previous quantity, source allocations a
  const nextPlan=attachOrderSources(n,prepareMerge(n,'sales_price_rows',[0,1],true),evidence);assert.equal(nextPlan.orderEntries.length,3);assert.equal(nextPlan.orderUnavailable.length,0);
 });
 test('all selected orders merge exactly with channel edits and immutable actual receipts',()=>{const d=doc(),p=plan(d,'price_tiers'),details=selection(p,()=>true);const n=applyDetailedMerge(d,p,'7.79',{...channels,member:'35'},[],details);assert.equal(n.price_tiers.length,1);assert.equal(n.price_tiers[0].net_liters,'35');assert.equal(n.price_tiers[0].report_order_allocations.length,3);assert.deepEqual(n.sales_price_rows,d.sales_price_rows);assert.deepEqual(n.settlements,d.settlements);});
-test('over-allocation, imbalance, stale state and collision rejected',()=>{const d=doc(),p=plan(d,'price_tiers'),details=selection(p,e=>e.id===evidence.rows[0].id);details.items[0].take='11';assert.throws(()=>applyDetailedMerge(d,p,'7.79',channels,[],details),/不超过/);details.items[0].take='10';assert.throws(()=>applyDetailedMerge(d,p,'7.79',channels,[],details),/合计/);assert.throws(()=>applyDetailedMerge(d,p,'7.74',{...channels,member:'10'},[],details),/仍有未选中/);d.price_tiers[0].net_liters='31';assert.throws(()=>applyDetailedMerge(d,p,'7.79',channels,[],details),/已变化/);});
+test('imbalance is retained while over-allocation, stale state and collisions are rejected',()=>{const d=doc(),p=plan(d,'price_tiers'),details=selection(p,e=>e.id===evidence.rows[0].id);details.items[0].take='11';assert.throws(()=>applyDetailedMerge(d,p,'7.79',channels,[],details),/不超过/);details.items[0].take='10';const row=applyDetailedMerge(d,p,'7.79',{...channels,bank:''},[],details).price_tiers[0];assert.equal(row.net_liters,'10');assert.equal(row.report_channels.member,'30');assert.equal(row.report_channels.bank,null);assert.throws(()=>applyDetailedMerge(d,p,'7.74',{...channels,member:'10'},[],details),/仍有未选中/);d.price_tiers[0].net_liters='31';assert.throws(()=>applyDetailedMerge(d,p,'7.79',channels,[],details),/已变化/);});
 test('manual mismatch and linked pumps never guessed into order allocations',()=>{const d=doc();d.sales_price_rows[0].net_liters='31';assert.equal(plan(d).orderUnavailable.length,1);d.price_tiers[0].report_row_id='p';d.pumps=[{oil:'92#',report_row_id:'p',gross_liters:'30',returned_liters:'0'}];assert.equal(plan(d,'price_tiers').orderUnavailable.length,1);});
 test('whole-row corrections preserve pump return and audit totals',()=>{const d=doc();const p=prepareMerge(d,'price_tiers',[0,1]);const n=applyDetailedMerge(d,p,'7.79',{...channels,member:'36'},[],{kind:'rows',values:['31','5'],note:'凭证核对'});assert.equal(n.price_tiers[0].net_liters,'36');assert.equal(n.price_tiers[0].report_merge_adjustment.taken,'35');assert.equal(n.price_tiers[0].report_merge_adjustment.adopted,'36');});
 test('saved allocations cannot masquerade as another oil after manual oil change',()=>{
@@ -31,4 +31,34 @@ test('an unrelated incomplete tier does not block selecting valid source orders'
  const p=attachOrderSources(d,prepareMerge(d,'sales_price_rows',[0,1,2],true),evidence);
  assert.equal(p.orderEntries.length,3);assert.equal(p.orderUnavailable.length,1);
  const n=applyDetailedMerge(d,p,'7.79',{},[],selection(p,()=>true));assert.equal(n.sales_price_rows[0].net_liters,'35');assert.equal(n.sales_price_rows[1].net_liters,null);
+});
+
+test('partial transfers carry only the chosen channel price and preserve residual prices',()=>{
+ const d=doc();
+ d.price_tiers[0].report_channel_prices={member:'8.01'};
+ const p=plan(d,'price_tiers'), details=selection(p,e=>e.id===evidence.rows[0].id);
+ const moved={...channels,member:'10'};
+ const merge=()=>applyDetailedMerge(d,p,'7.79',moved,[],details);
+ assert.equal(merge().price_tiers[0].report_channel_prices.member,'8.01');
+ details.channelPrices={member:'0'};
+ const result=merge();
+ assert.equal(result.price_tiers[0].report_channel_prices.member,'0');
+ assert.equal(result.price_tiers[1].report_channel_prices.member,'8.01');
+ assert.deepEqual(result.sales_price_rows,d.sales_price_rows);
+ details.channelPrices.member='-2';
+ assert.throws(merge,/IC卡单价/);
+ const whole={kind:'rows',values:['30','5']};
+ assert.throws(()=>applyDetailedMerge(d,p,'7.79',{...channels,member:'35'},[],whole),/来源单价不同/);
+});
+
+
+test('whole-row volume correction preserves traced orders at their previous quantities',()=>{
+ const d=doc(),p=plan(d,'price_tiers');
+ const next=applyDetailedMerge(d,p,'7.79',{...channels,member:'35.04'},[],{kind:'rows',values:['30.04','5']});
+ const tier=next.price_tiers[0];
+ assert.equal(tier.net_liters,'35.04');
+ assert.deepEqual(tier.report_order_allocations,evidence.rows.map(e=>({id:e.id,liters:e.liters})));
+ assert.deepEqual(next.sales_price_rows,d.sales_price_rows);
+ const reopened=attachOrderSources(next,prepareMerge(next,'price_tiers',[0],true),evidence);
+ assert.match(reopened.orderUnavailable[0].reason,/差额未分配到订单/);
 });

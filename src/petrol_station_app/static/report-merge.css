@@ -74,11 +74,15 @@
 .merge-metrics dt, .merge-after label { color: var(--merge-muted); }
 .merge-metrics dd { font-size: 1.25em; font-weight: 700; overflow-wrap: anywhere; }
 .merge-metrics dd small { font-size: .63em; font-weight: 450; }
-.merge-input-pair, .merge-channel-fields { display: grid; grid-template-columns: 1fr 1.3fr; gap: .8em; margin-top: 1em; }
+.merge-input-pair { display: grid; grid-template-columns: 1fr 1.3fr; gap: .8em; margin-top: 1em; }
 .merge-after label, .merge-filters label { display: grid; align-content: start; gap: .22em; min-width: 0; }
 .merge-input-pair em { color: #a44b22; font-style: normal; }
 .merge-after h4 { margin-top: 1.1em; font-size: 1.15em; }
-.merge-channel-fields { grid-template-columns: repeat(2, minmax(0,1fr)); margin-top: .3em; gap: .6em; }
+.sheet-channel-price { display: block; white-space: nowrap; font-weight: normal; }
+.merge-channel-prices { width: 100%; margin-top: .3em; border-spacing: .3em; }
+.merge-channel-prices th { text-align: left; white-space: nowrap; }
+.merge-channel-prices td { width: 38%; }
+.merge-channel-prices input { width: 100%; min-width: 0; box-sizing: border-box; }
 .merge-balance { display: flex; flex-wrap: wrap; justify-content: space-between; margin-top: .8em; gap: .4em; }
 .merge-balance .balanced { color: #0b6947; }
 .merge-balance .pending { color: #915b24; }

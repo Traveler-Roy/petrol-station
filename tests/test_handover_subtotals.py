@@ -88,3 +88,37 @@ def test_missing_price_keeps_amount_subtotal_and_locates_price_without_losing_ca
     amount=cells[f'J{total}']['descriptor']
     assert Decimal(amount['value'])==0 and amount['missing_count']==1
     assert [item['address'] for item in amount['missing_inputs']]==[f"I{rows[0]['number']}"]
+
+
+def test_channel_prices_survive_save_preview_and_numeric_excel_export(station):
+    prepare_cash(station)
+    confirm(station, '2.5')
+    day = '2026-09-30'
+    financial = FinancialFactService()
+    view = financial.view(station, day)
+    draft = deepcopy(view['data'])
+    tier = draft['price_tiers'][0]
+    tier['report_channels'].update(cash='3', member='2', bank='4', third_party='1')
+    tier['report_channel_prices'] = {'cash': '8.015', 'member': '0', 'bank': '8.02'}
+    financial.save(station, day, draft, view['revision'], '核对渠道单价')
+    assert financial.view(station, day)['data']['price_tiers'][0]['report_channel_prices'] == tier['report_channel_prices']
+    cells, rows, total = cells_and_rows(BusinessDayApplicationService().report_preview(station, day))
+    files = ReportApplicationService().generate(station, day, 'preview', {}, None)['files']
+    book = load_workbook(next(f['path'] for f in files if f['type']=='shift_handover'), data_only=True)
+    try:
+        for col, value, price in [('J', '24.05', '8.015'), ('K', '32.08', '8.02'), ('L', '10', None), ('M', '0', '0')]:
+            addr = f"{col}{rows[0]['number']}"
+            desc = cells[addr]['descriptor']
+            assert Decimal(desc['value']) == Decimal(value)
+            assert desc.get('channel_price') == price
+            if price is not None:
+                assert desc['calculation_sources'][1]['value'] == price
+            output = book['油交接班表'][addr]
+            assert output.data_type == 'n' and Decimal(str(output.value)) == Decimal(value)
+            if price is None:
+                assert '单价' not in output.number_format
+            else:
+                assert '单价 ' + price in output.number_format
+        assert Decimal(cells[f'J{total}']['value']) == Decimal('24.05')
+    finally:
+        book.close()

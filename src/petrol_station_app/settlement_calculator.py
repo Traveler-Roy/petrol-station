@@ -68,6 +68,17 @@ def canonical_facts(data):
                 item[alignment] = decimal_text(row[alignment], '价档对齐记录', optional=True)
             if group == 'price_tiers' and isinstance(row.get('report_channels'), dict):
                 item['report_channels'] = {key: decimal_text(row['report_channels'].get(key), '交接班分类升数', optional=True) for key in ('cash','member','bank','third_party')}
+            if group == 'price_tiers' and 'report_channel_prices' in row:
+                prices = row['report_channel_prices']
+                if not isinstance(prices, dict) or prices.keys() - {'cash', 'member', 'bank', 'third_party'}:
+                    raise FinancialValidationError('价档渠道单价格式不正确。')
+                overrides = {}
+                for channel, raw in prices.items():
+                    price = decimal_text(raw, '价档渠道单价', optional=True)
+                    if price is not None:
+                        overrides[channel] = price
+                if overrides:
+                    item['report_channel_prices'] = overrides
             if group == 'price_tiers' and 'report_previous_volume' in row:
                 item['report_previous_volume'] = decimal_text(row.get('report_previous_volume'), '快报前日销量', optional=True)
             if group == 'price_tiers' and 'report_returned_liters' in row:
@@ -226,7 +237,9 @@ def _calculate(facts, refunds, channels, order_count):
         if volume_by_oil.get(oil) is None or price_volumes.get(oil) != volume_by_oil.get(oil):
             absent('price_volume_mismatch', '价档总量与泵码净量不一致。', oil=oil,
                    pump_net_liters=str(volume_by_oil[oil]) if volume_by_oil.get(oil) is not None else None,
-                   allocated_liters=str(price_volumes[oil]) if oil in price_volumes else None)
+                   allocated_liters=str(price_volumes[oil]) if oil in price_volumes else None,
+                   difference_liters=format(price_volumes[oil] - volume_by_oil[oil], '+f')
+                   if oil in price_volumes and volume_by_oil.get(oil) is not None else None)
             bad_prices = True
             invalid_price_oils.add(oil)
     volume = sum(volume_by_oil.values(), Decimal(0)) if pumps and all(v is not None for v in volume_by_oil.values()) else None

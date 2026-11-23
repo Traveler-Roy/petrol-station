@@ -76,15 +76,17 @@ def test_handover_merge_channels_and_saved_isolation(workbench):
     assert dialog.get_by_role('button',name='取消',exact=True).evaluate('(el)=>{const r=el.getBoundingClientRect();return el.contains(document.elementFromPoint(r.x+r.width/2,r.y+r.height/2));}')
     page.set_viewport_size({'width':1440,'height':1000})
     dialog.get_by_label('合并后单价',exact=True).fill('7.74')
-    dialog.get_by_label('合并后现金销量',exact=True).fill('5')
-    dialog.get_by_role('button',name='确认合并',exact=True).click()
-    assert '合计必须等于' in dialog.get_by_role('alert').inner_text()
-    dialog.get_by_label('合并后现金销量',exact=True).fill('4')
+    dialog.get_by_label('合并后现金销量',exact=True).fill('3.99')
+    dialog.get_by_label('合并后第三方销量',exact=True).fill('')
+    assert '+0.01' in dialog.locator('.merge-balance').inner_text()
+    dialog.get_by_label('现金单价',exact=True).fill('7.80')
+    dialog.get_by_label('银行卡单价',exact=True).fill('8.01')
     dialog.get_by_role('button',name='确认合并',exact=True).click();ready(page);save(page)
     data=FinancialFactService().view(site,'2026-09-30')['data']
     assert len(data['price_tiers'])==1
     assert data['price_tiers'][0]['net_liters']=='30'
-    assert data['price_tiers'][0]['report_channels']['bank']=='20'
+    assert data['price_tiers'][0]['report_channel_prices']=={'cash':'7.80','bank':'8.01'}
+    assert data['price_tiers'][0]['report_channels']=={'cash':'3.99','member':'6','bank':'20','third_party':None}
     assert page.evaluate('JSON.stringify(window.workbench.financialEditor.document.settlements)')==before
     toolbar(page,'撤销上一步修改').click();ready(page);save(page)
     assert len(FinancialFactService().view(site,'2026-09-30')['data']['price_tiers'])==2

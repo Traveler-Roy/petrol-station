@@ -786,7 +786,7 @@ export const PreviewWorkbench = {
       try {
         const next = await PetrolStationAPI.request(`/api/business-days/${encodeURIComponent(scope.date)}/report-draft-preview`, {
           method:'POST', stationName:scope.station, headers:{'Content-Type':'application/json'},
-          body:JSON.stringify({compact:true, data:editor.document, expected_revision:editor.revision, reason:editor.reason, report_edits:{...Object.fromEntries(changes.value.map(c=>[c.key,c.key.startsWith('signature.')?signatureValues.value[c.key.slice('signature.'.length)]:findCell(c.key)?.cell.value])),...(changes.value.some(c=>c.key.startsWith('tank.'))?{tank_rows:tankRows.value}:{})}}),
+          body:JSON.stringify({compact:true, report_scope:activeReport.value, data:editor.document, expected_revision:editor.revision, reason:editor.reason, report_edits:{...Object.fromEntries(changes.value.map(c=>[c.key,c.key.startsWith('signature.')?signatureValues.value[c.key.slice('signature.'.length)]:findCell(c.key)?.cell.value])),...(changes.value.some(c=>c.key.startsWith('tank.'))?{tank_rows:tankRows.value}:{})}}),
         });
         if (sequence !== factPreviewSequence || !isCurrentSaveContext(scope) || document !== JSON.stringify(editor.document) || busy.value) return;
         pendingFactPreview = { sequence, scope, document, next };
@@ -1987,11 +1987,11 @@ export const PreviewWorkbench = {
       // 下载也必须经过统一 API 层，普通链接不会携带 X-Station。
       return PetrolStationAPI.download(href, { filename, ...requestOptions });
     }
-    async function postReport(mode, businessDate = selectedDate.value, stationNameOverride) {
+    async function postReport(mode, businessDate = selectedDate.value, stationNameOverride, acceptVolumeDifference = false) {
       const options = {
         method: "POST",
         headers: { "Content-Type": "application/json", "X-Station": encodeURIComponent(stationNameOverride ?? currentStationName()) },
-        body: JSON.stringify({ business_date: businessDate, mode, expected_source_revision: payload.value?.report_readiness?.source_revision }),
+        body: JSON.stringify({ business_date: businessDate, mode, accept_volume_difference: acceptVolumeDifference, expected_source_revision: payload.value?.report_readiness?.source_revision }),
         fallback: mode === "formal" ? "报表生成失败。" : "预览报表生成失败。",
       };
       if (stationNameOverride !== undefined) options.stationName = stationNameOverride;
@@ -2071,7 +2071,8 @@ export const PreviewWorkbench = {
         }
         if (otherMissing) lines.push(`另有 ${otherMissing} 项待补录未完成，表内缺失位置保留空白，报表附缺项提醒。`);
         lines.push("资料不完整时仍可生成供核对的报表；不代表已核对或财务已签字。");
-        if (!window.confirm(lines.join("\n"))) return;
+        const requiresGeneralConfirmation = unsaved || !payload.value?.report_readiness?.confirmable_volume_differences?.length;
+        if (requiresGeneralConfirmation && !window.confirm(lines.join("\n"))) return;
         if (!isCurrentReportScope()) return;
         busy.value = true;
         // 先落库未保存草稿，保证生成的报表与当前预览一致（WYSIWYG）
@@ -2079,7 +2080,13 @@ export const PreviewWorkbench = {
         if (!isCurrentReportScope()) return;
         busy.value = true;
         if (hasUnsaved.value) throw new Error("修改未能全部保存；草稿已保留，未生成报表。");
-        const body = await postReport("formal", businessDate, stationName);
+        const differences = payload.value?.report_readiness?.confirmable_volume_differences || [];
+        if (differences.length) {
+          const amounts = differences.map(d =>
+            `${d.oil}　泵码净量 ${d.pump_net_liters} 升，价档销量 ${d.allocated_liters} 升，差额 ${d.difference_liters} 升`);
+          if (!window.confirm([...amounts, '保留以上差额生成正式报表？取消可返回核对。'].join('\n'))) return;
+        }
+        const body = await postReport("formal", businessDate, stationName, differences.length > 0);
         // 生成 POST 属于发起时的站点/业务日；切换后的晚到响应不得落到新页面。
         if (!isCurrentReportScope()) return;
         generationState.value = "generated";
@@ -2099,9 +2106,8 @@ export const PreviewWorkbench = {
         if (!isCurrentReportScope()) return;
         await appBridge?.refreshBusinessDay?.(businessDate);
         generationState.value = "generated";
-        successNotice.value = (body.warnings || []).length
-          ? `报表已生成并开始下载（${(body.files || []).length} 个文件）；待核对事项已保留在报表中。`
-          : `报表已生成并开始下载（${(body.files || []).length} 个文件）；如需调整，修改保存后可再次生成。`;
+        const reportLabel = body.mode === 'formal' ? '正式报表' : '预览版';
+        successNotice.value = `${reportLabel}已生成并开始下载（${(body.files || []).length} 个文件）。`;
       } catch (caught) {
         if (isCurrentReportScope()) error.value = caught?.message || "报表生成失败。";
       } finally {
