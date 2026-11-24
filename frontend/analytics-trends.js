@@ -26,7 +26,7 @@ export const AnalyticsTrends = {
     <section class="day-card trends-card" aria-labelledby="trends-heading">
       <header class="day-card-heading">
         <div><h2 id="trends-heading">经营趋势</h2>
-          <p v-if="period" class="trends-caption">{{ period.start }} 至 {{ period.end }} · {{ period.count }} 天有记录 · {{ period.unconfirmed }} 天待核对</p>
+          <p v-if="period" class="trends-caption">{{ period.start }} 至 {{ period.end }} · {{ period.count }} 天有记录 · {{ period.unconfirmed }} 天待核对<span v-if="period.accepted"> · {{ period.accepted }} 天已接受出表销量差额</span></p>
         </div>
         <div v-if="period" class="trends-controls">
           <div class="trends-segment" role="group" aria-label="趋势范围">

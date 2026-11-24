@@ -62,3 +62,21 @@ test('whole-row volume correction preserves traced orders at their previous quan
  const reopened=attachOrderSources(next,prepareMerge(next,'price_tiers',[0],true),evidence);
  assert.match(reopened.orderUnavailable[0].reason,/差额未分配到订单/);
 });
+
+test('editing oil detaches orders even if the new oil has the same price and liters',async()=>{
+ const {reportFactMethods}=await import('../frontend/report-fact-entry.js');
+ const editor={document:doc(),baseline:true};
+ editor.document.sales_price_rows[0].report_order_binding=evidence.binding;
+ editor.document.sales_price_rows[0].report_order_allocations=[{id:evidence.rows[0].id,liters:'30'}];
+ const old=editor.document;
+ assert.ok(reportFactMethods.applyCell.call(editor,{group:'sales_price_rows',field:'oil',index:0},'95#'));
+ const changed=editor.document;
+ assert.deepEqual(changed.price_tiers,old.price_tiers);
+ assert.ok(changed.sales_price_rows[0].report_order_source_detached);
+ assert.equal(changed.sales_price_rows[0].report_order_allocations,undefined);
+ const p=attachOrderSources(changed,prepareMerge(changed,'sales_price_rows',[0],true),
+   {binding:evidence.binding,rows:[{...source('e','30'),oil:'95#'}]});
+ assert.equal(p.orderEntries.length,0);
+ assert.match(p.orderUnavailable[0].reason,/已手工调整油品/);
+ assert.ok(old.sales_price_rows[0].report_order_allocations);
+});

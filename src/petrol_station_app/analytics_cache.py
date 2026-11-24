@@ -21,7 +21,7 @@ from . import database, paths
 
 # 分析规则（build_analytics_v2 的口径、分层阈值、窗口等）变更时递增，
 # 旧规则下构建的缓存条目自动失效。
-ANALYTICS_RULES_VERSION = "v2-rules-12-linked-pumps"
+ANALYTICS_RULES_VERSION = "v2-rules-13-volume-confirmation"
 
 _CACHE_CAPACITY = 16
 
@@ -80,12 +80,17 @@ def revision_signature(station: str) -> tuple:
             """,
             (station,),
         ).fetchone()
+        formal_batches = connection.execute(
+            "SELECT COUNT(*), COALESCE(MAX(id), 0) FROM report_batches "
+            "WHERE station_name=? AND report_mode='formal' AND status='valid' AND needs_regeneration=0",
+            (station,),
+        ).fetchone()
         revision = connection.execute("SELECT revision FROM lifecycle_revision WHERE id = 1").fetchone()[0]
     return (
         int(revision),
         (int(business[0]), str(business[1]), str(business[2])),
         (int(orders[0]), int(orders[1])),
-        int(batches[0]),
+        int(batches[0]), tuple(formal_batches),
         (int(shifts[0]), str(shifts[1])),
         (int(supplements[0]), str(supplements[1])),
     )

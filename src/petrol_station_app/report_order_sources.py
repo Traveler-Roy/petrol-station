@@ -46,6 +46,8 @@ def canonical_order_allocations(row):
     from .settlement_calculator import FinancialValidationError, decimal_text
     import re
     result = {}
+    if row.get('report_order_source_detached') is True and 'report_order_allocations' not in row:
+        result['report_order_source_detached'] = True
     if 'report_order_allocations' in row:
         entries = row['report_order_allocations']
         if not isinstance(entries, list) or not 1 <= len(entries) <= 10000:
@@ -69,17 +71,45 @@ def canonical_order_allocations(row):
     return result
 
 
+def _row_identity(row):
+    return row.get('report_tier_id') or row.get('report_row_id')
+
+
+def detach_relabelled_sources(data, before):
+    # Older editors send provenance unchanged when changing oil. New allocations
+    # (including those restored by undo) still pass through normal validation.
+    for group, rows in data.items():
+        old = {_row_identity(r): r for r in before.get(group, []) if _row_identity(r)}
+        for row in rows:
+            prior = old.get(_row_identity(row))
+            if not prior or row['oil'] == prior['oil']:
+                continue
+            allocations = row.get('report_order_allocations')
+            copied_orders = (allocations and allocations == prior.get('report_order_allocations')
+                             and row.get('report_order_binding') == prior.get('report_order_binding'))
+            implicit_source = (not allocations and not prior.get('report_order_source_detached')
+                               and row.get('report_merge_sources') == prior.get('report_merge_sources'))
+            if copied_orders or implicit_source:
+                for field in ('report_order_allocations', 'report_order_binding', 'report_merge_sources'):
+                    row.pop(field, None)
+                row['report_order_source_detached'] = True
+
+
 def validate_changed_allocations(data, before, sources):
     from .settlement_calculator import FinancialValidationError
     # Order allocations document the source. The independently editable report
     # quantity may differ from their sum after manual reconciliation.
     valid = {r['id']: r for r in sources['rows']}
     for group in ('sales_price_rows', 'price_tiers'):
-        old = {r.get('report_tier_id'):r for r in (before or {}).get(group, [])}
+        old = {_row_identity(r): r for r in (before or {}).get(group, []) if _row_identity(r)}
         for row in data.get(group, []):
             allocations = row.get('report_order_allocations')
-            prior = old.get(row.get('report_tier_id'), {})
-            if allocations is None or (allocations == prior.get('report_order_allocations') and row.get('report_order_binding') == prior.get('report_order_binding')):
+            if allocations is None:
+                continue
+            prior = old.get(_row_identity(row), {})
+            same_binding = (allocations == prior.get('report_order_allocations')
+                            and row.get('report_order_binding') == prior.get('report_order_binding'))
+            if same_binding and prior.get('oil') == row.get('oil'):
                 continue
             if row.get('report_order_binding') != sources['binding'] or any(e['id'] not in valid for e in allocations):
                 raise FinancialValidationError('订单来源已变化或不属于当前站点业务日，请重新打开来源窗口核对；草稿保留。')

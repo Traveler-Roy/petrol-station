@@ -9,6 +9,7 @@ from copy import deepcopy
 
 from .database import begin_read, borrow_transaction, connect
 from .financial_fact_service import FinancialFactService
+from .analysis_confirmation import analysis_view, period_completeness
 from .financial_rules import TARGET_FINANCIAL_RULE_VERSION
 from .confirmed_report_models import total, difference
 from .financial_display import available_view, available_total
@@ -74,7 +75,7 @@ class FinancialAnalyticsService:
             repository = FinancialFactRepository(connection)
             days.update(repository.financial_days(station, cutoff))
             service = FinancialFactService(lambda: borrow_transaction(connection))
-            views = {day: available_view(service.view(station, day)) for day in sorted(days) if day <= cutoff}
+            views = {day: available_view(analysis_view(service, repository, station, day)) for day in sorted(days) if day <= cutoff}
             current = payload.get('current_business_date')
             payment_counts = {}
             if current in views:
@@ -96,7 +97,7 @@ class FinancialAnalyticsService:
         def aggregate(expected_days, base):
             selected = [views[day] for day in expected_days if day in views]
             missing_days = [day for day in expected_days if day not in views]
-            unavailable = [view['business_date'] for view in selected if not view['settlement']['can_generate']]
+            completeness = period_completeness(expected_days, selected, missing_days)
             result = dict(base or {})
             for key, metric_key in FIELDS.items():
                 result[key] = available_total(selected, metric_key)
@@ -105,12 +106,16 @@ class FinancialAnalyticsService:
             result['average_paid_per_business_day'] = divide(result['paid_amount'], len(expected_days))
             result['average_volume_per_business_day'] = divide(result['volume_liters'], len(expected_days))
             result['financial_rule_version'] = TARGET_FINANCIAL_RULE_VERSION
-            result['completeness'] = {'complete': bool(expected_days) and not missing_days and not unavailable,
-                'missing_days': missing_days, 'unconfirmed_days': unavailable,
+            result['completeness'] = {**completeness,
                 'sources': {view['business_date']: {'financial_revision': view['revision'], 'source_revision': view['source_revision']}
                             for view in selected}, 'expected_days': expected_days}
-            result['metrics'] = {key: {'value': result[key], 'missing': result[key] is None,
-                'status': 'missing' if result[key] is None else 'confirmed' if result['completeness']['complete'] else 'reference', 'source': '已有资料小计；缺日和未核对状态见完整性提示'} for key in FIELDS}
+            result['metrics'] = {}
+            for key, metric in FIELDS.items():
+                verified = (bool(selected) and not missing_days and not completeness['unconfirmed_days']
+                            and all(v['settlement']['metrics'][metric]['status'] == 'confirmed' for v in selected))
+                result['metrics'][key] = {'value': result[key], 'missing': result[key] is None,
+                    'status': 'missing' if result[key] is None else 'confirmed' if verified else 'reference',
+                    'source': '已有资料小计；缺日和核对状态见完整性提示'}
             return result
         current = payload.get('current_business_date')
         payload['current_day_summary'] = aggregate([current] if current else [], payload.get('current_day_summary'))

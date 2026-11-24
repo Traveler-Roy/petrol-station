@@ -160,7 +160,10 @@ class FinancialFactService:
                 'source_revision':source_revision}
 
     def readiness(self, station, day):
-        view = self.view(station, day, include_report_tokens=False)
+        return self.readiness_from_view(station, self.view(station, day, include_report_tokens=False))
+
+    @staticmethod
+    def readiness_from_view(station, view):
         result = view['settlement']
         enabled = GENERATED_FINANCIAL_RULE_VERSION == TARGET_FINANCIAL_RULE_VERSION
         missing = list(result['missing_items'])
@@ -233,9 +236,11 @@ class FinancialFactService:
             data = canonical_report_facts(data, report_scope)
             allocation_groups = {'sales': ('sales_price_rows',), 'handover': ('price_tiers',), 'payment': ()}
             allocations = {g: data.get(g, []) for g in allocation_groups.get(report_scope, ('sales_price_rows', 'price_tiers'))}
+            from .report_order_sources import detach_relabelled_sources, report_order_sources, validate_changed_allocations
+            previous_rows = {**(scope_base or {}), 'sales_price_rows': sales_initial if scope_base else []}
+            detach_relabelled_sources(allocations, previous_rows)
             if any('report_order_allocations' in r for rows in allocations.values() for r in rows):
-                from .report_order_sources import report_order_sources, validate_changed_allocations
-                validate_changed_allocations(allocations, before['data'], report_order_sources(repo.fuel_orders(day_id)))
+                validate_changed_allocations(allocations, previous_rows, report_order_sources(repo.fuel_orders(day_id)))
             # A newly adopted workbench snapshot must still reference current
             # sources. Already saved reports remain independently editable.
             import hashlib

@@ -1,3 +1,4 @@
+from test_financial_fact_service import station
 import pytest
 from petrol_station_app.report_order_sources import report_order_sources, canonical_order_allocations, validate_changed_allocations
 from petrol_station_app.report_fact_scope import canonical_sales_rows
@@ -45,3 +46,32 @@ def test_new_allocations_reject_wrong_oil():
     row={'oil':'95#','net_liters':'22.53','report_tier_id':'new','report_order_allocations':[{'id':r['id'],'liters':'22.53'}],'report_order_binding':source['binding']}
     with pytest.raises(FinancialValidationError,match='油品'):
         validate_changed_allocations({'sales_price_rows':[row]}, {}, source)
+
+
+@pytest.mark.parametrize(('scope', 'group'), [('sales', 'sales_price_rows'), ('handover', 'price_tiers')])
+def test_oil_edit_detaches_only_edited_report_and_undo_restores_source(station, scope, group):
+    from copy import deepcopy
+    from petrol_station_app.financial_fact_service import FinancialFactService
+    from test_financial_fact_service import data
+    service = FinancialFactService()
+    day = '2026-09-30'
+    source = service.order_sources(station, day)
+    order_row, = source['rows']
+    facts = data()
+    row = dict(oil='92#', net_liters='10', unit_price='10', report_tier_id='merge-1',
+               report_order_binding=source['binding'], report_order_allocations=[dict(id=order_row['id'], liters='10')],
+               report_merge_sources=[dict(id='one', unit_price='10', net_liters='10')])
+    facts.update(sales_price_rows=[deepcopy(row)], price_tiers=[deepcopy(row)])
+    saved = service.save(station, day, facts, 0, '初始')
+    edited = deepcopy(saved['data'])
+    edited[group][0].update(oil='95#', net_liters='10.03')
+    service.save(station, day, edited, saved['revision'], '改油品', report_scope=scope)
+    after = service.view(station, day)
+    current = after['data'][group][0]
+    assert current['oil'] == '95#' and current['net_liters'] == '10.03'
+    assert current['report_order_source_detached']
+    assert not current.keys() & {'report_order_binding', 'report_order_allocations', 'report_merge_sources'}
+    other = 'price_tiers' if scope == 'sales' else 'sales_price_rows'
+    assert after['data'][other] == saved['data'][other]
+    restored = service.save(station, day, saved['data'], after['revision'], '撤销油品修改', report_scope=scope)
+    assert restored['data'][group] == saved['data'][group]

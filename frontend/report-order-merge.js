@@ -14,20 +14,21 @@ export function attachOrderSources(document,plan,evidence){
  const entries=[],unavailable=[],wholeRows=[];
  // Consider the entire report, not just the selected rows. Legacy merged rows
  // may share source prices even when their current display prices differ.
- const inferred=all.map(row=>row.report_order_allocations?[]:evidence.rows.filter(e=>e.oil===row.oil&&(row.report_merge_sources||[row]).some(r=>equal(r.unit_price,e.unit_price))));
+ const inferred=all.map(row=>row.report_order_allocations||row.report_order_source_detached?[]:evidence.rows.filter(e=>e.oil===row.oil&&(row.report_merge_sources||[row]).some(r=>equal(r.unit_price,e.unit_price))));
  const owners=new Map();inferred.forEach((rows,index)=>rows.forEach(e=>{if(!owners.has(e.id))owners.set(e.id,new Set());owners.get(e.id).add(index);}));
  for(let n=0;n<plan.rows.length;n++){
   const row=plan.rows[n],index=plan.indices[n];let allocations=row.report_order_allocations;
   const recorded = allocations && row.report_order_binding===evidence.binding && allocations.every(a=>byId.get(a.id)?.oil===row.oil);
   let reason='';
   if(row.report_row_id||positive(row.report_returned_liters))reason='关联泵码或含回罐，请使用整行合并';
+  else if(row.report_order_source_detached)reason='已手工调整油品，未绑定来源订单；可使用整行合并';
   else if(allocations){
    if(!recorded)reason='来源订单已变化，请重新核对来源';
    else if(!equal(sum(allocations.map(a=>a.liters)),row.net_liters))reason='已采用人工销量，差额未分配到订单；可保存该销量，或使用整行合并';
   }else{
    const prices=(row.report_merge_sources||[row]).map(r=>r.unit_price);
    const matches=inferred[index];
-   if(matches.some(r=>claimed.has(r.id)||owners.get(r.id).size>1)||!matches.length||!equal(sum(matches.map(r=>r.liters)),row.net_liters)||all.some((r,i)=>i!==index&&r.oil===row.oil&&prices.some(p=>equal(p,r.unit_price))))reason='无法唯一对应原始订单，请使用整行合并';
+   if(matches.some(r=>claimed.has(r.id)||owners.get(r.id).size>1)||!matches.length||!equal(sum(matches.map(r=>r.liters)),row.net_liters)||all.some((r,i)=>i!==index&&!r.report_order_source_detached&&r.oil===row.oil&&prices.some(p=>equal(p,r.unit_price))))reason='无法唯一对应原始订单，请使用整行合并';
    else allocations=matches.map(r=>({id:r.id,liters:r.liters}));
   }
   if(recorded || !reason)wholeRows.push(allocations);

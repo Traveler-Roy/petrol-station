@@ -231,6 +231,11 @@ class FinancialFactRepository:
         return [json.loads(row[0]) for row in self.connection.execute(
             "SELECT payload_json FROM order_records WHERE business_day_id=? AND order_type='fuel'", (day_id,))]
 
+    def current_formal_batch(self, station, day):
+        return self.connection.execute('''SELECT id, output_dir, source_revision FROM report_batches
+            WHERE station_name=? AND business_date=? AND report_mode='formal'
+              AND status='valid' AND needs_regeneration=0 ORDER BY id DESC LIMIT 1''', (station, day)).fetchone()
+
     def financial_days(self, station, cutoff):
         return [row[0] for row in self.connection.execute('''SELECT DISTINCT d.business_date
             FROM business_days d WHERE d.station_name=? AND d.business_date<=?

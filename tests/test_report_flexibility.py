@@ -166,3 +166,47 @@ def test_other_missing_inputs_cannot_be_accepted_as_a_volume_difference(station)
     ready = service.readiness(station, day)
     assert {item['code'] for item in ready['missing_items']} == {'price_volume_mismatch'}
     assert not ready['confirmable_volume_differences']
+
+
+def test_analytics_recognizes_only_current_formal_volume_acknowledgement(station):
+    from petrol_station_app.analytics_query_service import AnalyticsQueryService
+    from petrol_station_app.operational_analysis_service import OperationalAnalysisService
+    day = '2026-09-29'
+    service = FinancialFactService()
+    facts = data()
+    facts['price_tiers'][0]['net_liters'] = '10.04'
+    saved = service.save(station, day, facts, 0, '价档核对')
+    revision = saved['source_revision']
+    generate = ReportApplicationService().generate
+    query = AnalyticsQueryService()
+    def dashboard():
+        return query.load_selected_day(station, day)['current_day_summary']
+    def compare():
+        return OperationalAnalysisService().compare(station, day, day, day, day)['current']
+    generate(station, day, 'preview', {}, None, revision)
+    assert dashboard()['completeness']['unconfirmed_days'] == [day]
+    issued = generate(station, day, 'formal', {}, None, revision, accept_volume_difference=True)
+    manifest = Path(issued['manifest_path'])
+    archived = manifest.rename(manifest.with_suffix('.test'))
+    summary = dashboard()
+    period = compare()
+    for result in (summary, period):
+        status = result['completeness']
+        assert not status['complete'] and status['unconfirmed_days'] == []
+        assert status['accepted_volume_difference_days'] == [day]
+    assert period['oil_metrics']['92#']['net_liters'] == '10'
+    assert period['oil_metrics']['92#']['receivable'] is None
+    assert summary['metrics']['volume_liters']['status'] == 'confirmed'
+    assert summary['metrics']['fuel_gross_amount']['status'] == 'missing'
+    service.save(station, '2026-09-30', data(), 0, '后续业务日')
+    assert compare()['completeness']['accepted_volume_difference_days'] == [day]
+    # beta.38 stored only the manifest. Exercise its read path on this isolated copy.
+    archived.rename(manifest)
+    from petrol_station_app.database import connect
+    with connect() as connection:
+        connection.execute("DELETE FROM business_fact_revisions WHERE object_type='report_volume_confirmation'")
+    assert compare()['completeness']['accepted_volume_difference_days'] == [day]
+    facts['price_tiers'][0]['net_liters'] = '10.05'
+    service.save(station, day, facts, saved['revision'], '再次修订')
+    assert dashboard()['completeness']['unconfirmed_days'] == [day]
+    assert not compare()['completeness']['accepted_volume_difference_days']

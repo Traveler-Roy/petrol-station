@@ -155,7 +155,7 @@ class ReportBatchRepository:
 
     def batch_state(self, batch_id: int) -> sqlite3.Row | None:
         return self.connection.execute(
-            "SELECT status, source_revision FROM report_batches WHERE id = ?", (batch_id,)
+            "SELECT station_name, business_date, status, source_revision FROM report_batches WHERE id = ?", (batch_id,)
         ).fetchone()
 
     def mark_failed(self, batch_id: int, reason: str, completed_at: str, *, generating_only: bool) -> None:

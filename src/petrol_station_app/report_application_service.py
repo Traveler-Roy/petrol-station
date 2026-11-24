@@ -191,7 +191,9 @@ class ReportApplicationService:
                 json.dumps(manifest, ensure_ascii=False, indent=2), encoding="utf-8"
             )
             generated = ReportBatchWorkflowService().complete(
-                batch_id, generated, staging_dir, output_dir, source_revision
+                batch_id, generated, staging_dir, output_dir, source_revision,
+                volume_confirmation={**manifest['volume_difference_confirmation'],
+                                     'financial_revision': readiness['financial_revision']} if confirmed_differences else None,
             )
         except ReportSourceChangedError as exc:
             if staging_dir.is_dir():

@@ -61,7 +61,7 @@ export const AnalyticsTodaySummary = {
         <h2 id="analytics-current-day-title">业务日经营概况 <time v-if="mode === 'ready'" :aria-label="'所选业务日 ' + currentDate">{{ currentDate }}</time></h2>
         <div v-if="mode === 'ready' && hasBusinessDay" class="day-status">
           <span>覆盖 1 个业务日</span>
-          <strong :class="{ verified: summary.completeness?.complete }" title="已有资料的核对状态">{{ summary.completeness?.complete ? '资料已核对' : '资料待核对' }}</strong>
+          <strong :class="{ verified: summary.completeness?.complete }" title="已有资料的核对状态">{{ summary.completeness?.complete ? '资料已核对' : summary.completeness?.accepted_volume_difference_days?.length ? '正式报表已接受销量差额' : '资料待核对' }}</strong>
         </div>
       </header>
       <template v-if="mode === 'ready' && hasBusinessDay">

@@ -151,6 +151,8 @@ class ReportBatchWorkflowService:
         staging_dir: Path,
         output_dir: Path,
         expected_source_revision: int,
+        *,
+        volume_confirmation: dict | None = None,
     ) -> dict[str, Path]:
         if not reports:
             raise ValueError("报表生成器没有返回任何文件。")
@@ -194,6 +196,11 @@ class ReportBatchWorkflowService:
                         ],
                     )
                     repository.mark_valid(int(batch_id), relative_path(output_dir), created_at)
+                    if volume_confirmation:
+                        from .revision_service import RevisionService
+                        RevisionService(now=self.now).append_fact_in_connection(
+                            connection, row['station_name'], row['business_date'], 'report_volume_confirmation',
+                            str(batch_id), 'confirmed', volume_confirmation, reason='正式出表时确认销量差额')
             if conflict_reason:
                 raise ReportSourceChangedError(conflict_reason)
             return final_reports

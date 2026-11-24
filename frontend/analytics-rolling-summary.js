@@ -85,7 +85,7 @@ export const AnalyticsRollingSummary = {
         <article v-for="metric in metrics" :key="metric.label" class="analytics-rolling-kpi"><span>{{ metric.label }}</span><strong>{{ metric.value }}</strong><small class="analytics-rolling-change" :class="metric.changeClass">{{ metric.change }}</small></article>
       </div>
       <div v-else class="analytics-rolling-kpi-grid empty-state"><strong>{{ mode === 'loading' ? '正在加载' : (mode === 'error' ? '加载失败' : '最近 30 日暂无数据') }}</strong><span>{{ mode === 'error' ? message : (mode === 'loading' ? '' : '有订单的业务日会显示在这里') }}</span></div>
-      <p v-if="mode === 'ready' && summary.completeness?.complete === false" class="analytics-quality-missing">区间不完整：缺 {{ summary.completeness.missing_days.length }} 日，{{ summary.completeness.unconfirmed_days.length }} 日确认资料待补；区间金额和销量不补零。</p>
+      <p v-if="mode === 'ready' && summary.completeness?.complete === false" class="analytics-quality-missing">区间不完整：缺 {{ summary.completeness.missing_days.length }} 日，{{ summary.completeness.unconfirmed_days.length }} 日确认资料待补<span v-if="summary.completeness.accepted_volume_difference_days?.length">，{{ summary.completeness.accepted_volume_difference_days.length }} 日已接受出表销量差额</span>。</p>
       <div v-if="mode === 'ready' && efficiencyMetrics.length" class="analytics-efficiency-grid">
         <div v-for="metric in efficiencyMetrics" :key="metric[0]" class="analytics-efficiency-item"><span>{{ metric[0] }}</span><strong>{{ metric[1] }}</strong></div>
       </div>

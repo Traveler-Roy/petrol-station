@@ -21250,7 +21250,7 @@ ${codeFrame}` : message);
         <h2 id="analytics-current-day-title">\u4E1A\u52A1\u65E5\u7ECF\u8425\u6982\u51B5 <time v-if="mode === 'ready'" :aria-label="'\u6240\u9009\u4E1A\u52A1\u65E5 ' + currentDate">{{ currentDate }}</time></h2>
         <div v-if="mode === 'ready' && hasBusinessDay" class="day-status">
           <span>\u8986\u76D6 1 \u4E2A\u4E1A\u52A1\u65E5</span>
-          <strong :class="{ verified: summary.completeness?.complete }" title="\u5DF2\u6709\u8D44\u6599\u7684\u6838\u5BF9\u72B6\u6001">{{ summary.completeness?.complete ? '\u8D44\u6599\u5DF2\u6838\u5BF9' : '\u8D44\u6599\u5F85\u6838\u5BF9' }}</strong>
+          <strong :class="{ verified: summary.completeness?.complete }" title="\u5DF2\u6709\u8D44\u6599\u7684\u6838\u5BF9\u72B6\u6001">{{ summary.completeness?.complete ? '\u8D44\u6599\u5DF2\u6838\u5BF9' : summary.completeness?.accepted_volume_difference_days?.length ? '\u6B63\u5F0F\u62A5\u8868\u5DF2\u63A5\u53D7\u9500\u91CF\u5DEE\u989D' : '\u8D44\u6599\u5F85\u6838\u5BF9' }}</strong>
         </div>
       </header>
       <template v-if="mode === 'ready' && hasBusinessDay">
@@ -24849,12 +24849,12 @@ ${codeFrame}` : message);
   };
   function salesReferenceRows(document2) {
     var _a;
-    return (_a = document2.sales_price_rows) != null ? _a : (document2.price_tiers || []).map((row, index) => __spreadValues(__spreadValues(__spreadValues({
+    return (_a = document2.sales_price_rows) != null ? _a : (document2.price_tiers || []).map((row, index) => __spreadValues(__spreadValues(__spreadValues(__spreadValues({
       oil: row.oil,
       unit_price: row.unit_price,
       net_liters: row.net_liters,
       report_tier_id: row.report_tier_id || row.report_row_id || `sales-row-${index}`
-    }, row.report_order_allocations ? { report_order_allocations: JSON.parse(JSON.stringify(row.report_order_allocations)), report_order_binding: row.report_order_binding } : {}), row.report_merge_sources ? { report_merge_sources: JSON.parse(JSON.stringify(row.report_merge_sources)) } : {}), "report_previous_volume" in row ? { report_previous_volume: row.report_previous_volume } : {}));
+    }, row.report_order_source_detached ? { report_order_source_detached: true } : {}), row.report_order_allocations ? { report_order_allocations: JSON.parse(JSON.stringify(row.report_order_allocations)), report_order_binding: row.report_order_binding } : {}), row.report_merge_sources ? { report_merge_sources: JSON.parse(JSON.stringify(row.report_merge_sources)) } : {}), "report_previous_volume" in row ? { report_previous_volume: row.report_previous_volume } : {}));
   }
   function activePumpIndices(document2) {
     const pairs = new Set((document2.price_tiers || []).filter((row) => row.report_row_id).map((row) => JSON.stringify([row.report_row_id, row.oil])));
@@ -47378,6 +47378,7 @@ ${codeFrame}` : message);
     if (!valid(price)) throw Error("\u8BF7\u8F93\u5165\u6709\u6548\u7684\u5408\u5E76\u540E\u5355\u4EF7\u3002");
     if (mergeRows(document2, plan.group).some((r, i) => !plan.indices.includes(i) && r.oil === plan.oil && decimalDifference(r.unit_price, price) === "0")) throw Error("\u5F53\u524D\u8868\u5DF2\u6709\u8BE5\u6CB9\u54C1\u3001\u8BE5\u5355\u4EF7\u7684\u884C\uFF0C\u8BF7\u4E00\u5E76\u52FE\u9009\u540E\u5408\u5E76\u3002");
     const next = clone(document2), row = { oil: plan.oil, unit_price: price, net_liters: plan.net, report_tier_id: "merge-" + PetrolStationAPI.newSaveRequestId() };
+    if (plan.rows.some((source) => source.report_order_source_detached)) row.report_order_source_detached = true;
     row.report_merge_sources = plan.rows.flatMap((r) => r.report_merge_sources || [{ id: r.report_tier_id || r.report_row_id || "", unit_price: r.unit_price, net_liters: r.net_liters }]);
     if (row.report_merge_sources.length > 1e3) throw Error("\u5408\u5E76\u6765\u6E90\u8D85\u8FC71000\u884C\uFF0C\u8BF7\u5206\u5F00\u5904\u7406\u3002");
     if (plan.group === "price_tiers") {
@@ -47424,7 +47425,7 @@ ${codeFrame}` : message);
     var _a;
     const all = mergeRows(document2, plan.group), claimed = new Set(all.flatMap((r) => (r.report_order_allocations || []).map((x) => x.id))), byId = new Map(evidence.rows.map((r) => [r.id, r]));
     const entries = [], unavailable = [], wholeRows = [];
-    const inferred = all.map((row) => row.report_order_allocations ? [] : evidence.rows.filter((e) => e.oil === row.oil && (row.report_merge_sources || [row]).some((r) => equal(r.unit_price, e.unit_price))));
+    const inferred = all.map((row) => row.report_order_allocations || row.report_order_source_detached ? [] : evidence.rows.filter((e) => e.oil === row.oil && (row.report_merge_sources || [row]).some((r) => equal(r.unit_price, e.unit_price))));
     const owners = /* @__PURE__ */ new Map();
     inferred.forEach((rows2, index) => rows2.forEach((e) => {
       if (!owners.has(e.id)) owners.set(e.id, /* @__PURE__ */ new Set());
@@ -47439,13 +47440,14 @@ ${codeFrame}` : message);
       });
       let reason = "";
       if (row.report_row_id || positive(row.report_returned_liters)) reason = "\u5173\u8054\u6CF5\u7801\u6216\u542B\u56DE\u7F50\uFF0C\u8BF7\u4F7F\u7528\u6574\u884C\u5408\u5E76";
+      else if (row.report_order_source_detached) reason = "\u5DF2\u624B\u5DE5\u8C03\u6574\u6CB9\u54C1\uFF0C\u672A\u7ED1\u5B9A\u6765\u6E90\u8BA2\u5355\uFF1B\u53EF\u4F7F\u7528\u6574\u884C\u5408\u5E76";
       else if (allocations) {
         if (!recorded) reason = "\u6765\u6E90\u8BA2\u5355\u5DF2\u53D8\u5316\uFF0C\u8BF7\u91CD\u65B0\u6838\u5BF9\u6765\u6E90";
         else if (!equal(sum2(allocations.map((a) => a.liters)), row.net_liters)) reason = "\u5DF2\u91C7\u7528\u4EBA\u5DE5\u9500\u91CF\uFF0C\u5DEE\u989D\u672A\u5206\u914D\u5230\u8BA2\u5355\uFF1B\u53EF\u4FDD\u5B58\u8BE5\u9500\u91CF\uFF0C\u6216\u4F7F\u7528\u6574\u884C\u5408\u5E76";
       } else {
         const prices = (row.report_merge_sources || [row]).map((r) => r.unit_price);
         const matches2 = inferred[index];
-        if (matches2.some((r) => claimed.has(r.id) || owners.get(r.id).size > 1) || !matches2.length || !equal(sum2(matches2.map((r) => r.liters)), row.net_liters) || all.some((r, i) => i !== index && r.oil === row.oil && prices.some((p2) => equal(p2, r.unit_price)))) reason = "\u65E0\u6CD5\u552F\u4E00\u5BF9\u5E94\u539F\u59CB\u8BA2\u5355\uFF0C\u8BF7\u4F7F\u7528\u6574\u884C\u5408\u5E76";
+        if (matches2.some((r) => claimed.has(r.id) || owners.get(r.id).size > 1) || !matches2.length || !equal(sum2(matches2.map((r) => r.liters)), row.net_liters) || all.some((r, i) => i !== index && !r.report_order_source_detached && r.oil === row.oil && prices.some((p2) => equal(p2, r.unit_price)))) reason = "\u65E0\u6CD5\u552F\u4E00\u5BF9\u5E94\u539F\u59CB\u8BA2\u5355\uFF0C\u8BF7\u4F7F\u7528\u6574\u884C\u5408\u5E76";
         else allocations = matches2.map((r) => ({ id: r.id, liters: r.liters }));
       }
       if (recorded || !reason) wholeRows.push(allocations);
@@ -48660,7 +48662,7 @@ ${codeFrame}` : message);
       else input2.value = String((_f = (_e = (_d = this.document.pumps) == null ? void 0 : _d[target.index]) == null ? void 0 : _e[target.field]) != null ? _f : "");
     },
     applyCell(target, value) {
-      var _a, _b, _c, _d;
+      var _a, _b, _c, _d, _e;
       if (this.actionBusy || this.externalBusy || this.readOnly || !this.baseline) return false;
       const { group, field } = target;
       const raw = String(value != null ? value : "").trim();
@@ -48698,12 +48700,20 @@ ${codeFrame}` : message);
         if (field.startsWith("report_channels.")) {
           (_d = next[group][index]).report_channels || (_d.report_channels = {});
           next[group][index].report_channels[field.split(".")[1]] = raw;
+        } else if (field === "oil") {
+          const edited = next[group][index];
+          const linked = edited.report_row_id && group !== "sales_price_rows" ? ["pumps", "price_tiers"].flatMap((key) => (next[key] || []).filter((row) => row.report_row_id === edited.report_row_id)) : [edited];
+          for (const row of linked) {
+            if (row.oil === raw) continue;
+            row.oil = raw;
+            if (((_e = next.price_tiers) == null ? void 0 : _e.includes(row)) || group === "sales_price_rows") {
+              delete row.report_order_binding;
+              delete row.report_order_allocations;
+              delete row.report_merge_sources;
+              row.report_order_source_detached = true;
+            }
+          }
         } else next[group][index][field] = raw;
-        const id = next[group][index].report_row_id;
-        if (id && group !== "sales_price_rows" && field === "oil") for (const key of ["pumps", "price_tiers"]) {
-          const pair = next[key].find((row) => row.report_row_id === id);
-          if (pair) pair.oil = raw;
-        }
       }
       this.document = next;
       this.error = "";
@@ -53389,6 +53399,10 @@ ${codeFrame}` : message);
     };
     const periods = monthly ? series : [summary];
     const recorded = new Set(periods.flatMap(sourceDays));
+    const accepted = new Set(periods.flatMap((item) => {
+      var _a2;
+      return ((_a2 = item == null ? void 0 : item.completeness) == null ? void 0 : _a2.accepted_volume_difference_days) || [];
+    }));
     const pending = new Set(periods.flatMap((item) => {
       var _a2;
       return ((_a2 = item == null ? void 0 : item.completeness) == null ? void 0 : _a2.unconfirmed_days) || [];
@@ -53415,7 +53429,7 @@ ${codeFrame}` : message);
     const count = week ? rows2.length : recorded.size;
     const missing = monthly ? 12 - rows2.length : week ? 7 - count : 30 - count;
     const unconfirmed = week ? rows2.filter((row) => pending.has(row.date)).length : pending.size;
-    return { start, end, monthly, count, unconfirmed, rows: rows2, totals, missing };
+    return { start, end, monthly, count, unconfirmed, accepted: accepted.size, rows: rows2, totals, missing };
   }
 
   // frontend/analytics-period-comparison.js
@@ -53531,7 +53545,7 @@ ${codeFrame}` : message);
             <td>{{ formatValue(result.comparison[m.key].recent, m.unit) }}</td><td>{{ formatValue(result.comparison[m.key].previous, m.unit) }}</td>
             <td>{{ formatValue(result.comparison[m.key].absolute_change, m.unit) }}</td><td>{{ rate(result.comparison[m.key]) }}</td></tr></tbody>
         </table></div>
-        <p v-if="!result.completeness.complete" class="trends-caption">\u533A\u95F4\u5185\u6709\u7F3A\u65E5\u6216\u8D44\u6599\u5F85\u6838\u5BF9\uFF0C\u7F3A\u5C11\u8BA1\u7B97\u4F9D\u636E\u7684\u6307\u6807\u663E\u793A\u4E3A\u300C\u2014\u300D\u3002</p>
+        <p v-if="!result.completeness.complete" class="trends-caption">\u7F3A\u5C11\u8BA1\u7B97\u4F9D\u636E\u7684\u6307\u6807\u663E\u793A\u4E3A\u300C\u2014\u300D\u3002<span v-if="result.current.completeness.accepted_volume_difference_days?.length || result.previous.completeness.accepted_volume_difference_days?.length">\u672C\u671F\u6709 {{ result.current.completeness.accepted_volume_difference_days?.length || 0 }} \u65E5\u3001\u5BF9\u6BD4\u671F\u6709 {{ result.previous.completeness.accepted_volume_difference_days?.length || 0 }} \u65E5\u5DF2\u63A5\u53D7\u51FA\u8868\u9500\u91CF\u5DEE\u989D\u3002</span></p>
       </template>
     </section>`
   };
@@ -53569,7 +53583,7 @@ ${codeFrame}` : message);
     <section class="day-card trends-card" aria-labelledby="trends-heading">
       <header class="day-card-heading">
         <div><h2 id="trends-heading">\u7ECF\u8425\u8D8B\u52BF</h2>
-          <p v-if="period" class="trends-caption">{{ period.start }} \u81F3 {{ period.end }} \xB7 {{ period.count }} \u5929\u6709\u8BB0\u5F55 \xB7 {{ period.unconfirmed }} \u5929\u5F85\u6838\u5BF9</p>
+          <p v-if="period" class="trends-caption">{{ period.start }} \u81F3 {{ period.end }} \xB7 {{ period.count }} \u5929\u6709\u8BB0\u5F55 \xB7 {{ period.unconfirmed }} \u5929\u5F85\u6838\u5BF9<span v-if="period.accepted"> \xB7 {{ period.accepted }} \u5929\u5DF2\u63A5\u53D7\u51FA\u8868\u9500\u91CF\u5DEE\u989D</span></p>
         </div>
         <div v-if="period" class="trends-controls">
           <div class="trends-segment" role="group" aria-label="\u8D8B\u52BF\u8303\u56F4">

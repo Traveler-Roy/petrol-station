@@ -15,6 +15,11 @@ test('calendar window keeps a recorded zero and excludes missing days from total
   assert.equal(period.start, '2024-02-01');
   assert.equal(period.missing, 29);
   assert.equal(period.unconfirmed, 1);
+  summary.completeness.unconfirmed_days = [];
+  summary.completeness.accepted_volume_difference_days = [day];
+  const issued = trendPeriod(payload, 'month');
+  assert.equal(issued.unconfirmed, 0);
+  assert.equal(issued.accepted, 1);
   assert.equal(formatValue(period.totals.paid_amount, '元'), '0.00');
   assert.equal(formatValue(period.totals.volume_liters, '升'), '—');
   assert.equal(previousRange(period.start, day).previous_start, '2024-01-02');

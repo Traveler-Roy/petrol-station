@@ -32,6 +32,7 @@ export function trendPeriod(payload, range) {
   const sourceDays = item => Object.keys(item?.completeness?.sources || {});
   const periods = monthly ? series : [summary];
   const recorded = new Set(periods.flatMap(sourceDays));
+  const accepted = new Set(periods.flatMap(item => item?.completeness?.accepted_volume_difference_days || []));
   const pending = new Set(periods.flatMap(item => item?.completeness?.unconfirmed_days || []));
   const rows = [];
   if (monthly) {
@@ -56,5 +57,5 @@ export function trendPeriod(payload, range) {
   const count = week ? rows.length : recorded.size;
   const missing = monthly ? 12 - rows.length : week ? 7 - count : 30 - count;
   const unconfirmed = week ? rows.filter(row => pending.has(row.date)).length : pending.size;
-  return { start, end, monthly, count, unconfirmed, rows, totals, missing };
+  return { start, end, monthly, count, unconfirmed, accepted: accepted.size, rows, totals, missing };
 }

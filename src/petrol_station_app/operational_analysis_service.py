@@ -5,6 +5,7 @@ from decimal import Decimal, ROUND_HALF_UP, localcontext
 from .database import begin_read, borrow_transaction, connect
 from .financial_fact_repository import FinancialFactRepository
 from .financial_fact_service import FinancialFactService
+from .analysis_confirmation import analysis_view, period_completeness
 from .financial_analytics_service import FIELDS, comparison, interval
 from .financial_rules import TARGET_FINANCIAL_RULE_VERSION
 from .confirmed_report_models import total, difference
@@ -32,6 +33,19 @@ def money(value):
     return format(value.quantize(Decimal('.01'), rounding=ROUND_HALF_UP), 'f')
 
 
+def confirmed_oil_total(views, oil, field):
+    amounts = []
+    for view in views:
+        if view.get('preview_reference'):
+            return None
+        settlement = view['settlement']
+        row = settlement['oil_metrics'].get(oil)
+        if row is None and not settlement['can_generate']:
+            return None
+        amounts.append(row.get(field) if row else '0')
+    return total(amounts)
+
+
 class OperationalAnalysisService:
     @staticmethod
     def dates(start, end):
@@ -46,7 +60,7 @@ class OperationalAnalysisService:
     def _period(station, days, views, repository):
         selected = [views[day] for day in days if day in views]
         missing = [day for day in days if day not in views]
-        invalid = [view['business_date'] for view in selected if not view['settlement']['can_generate']]
+        completeness = period_completeness(days, selected, missing)
         values = {key: total(view['settlement']['metrics'][metric]['value'] for view in selected) if not missing else None
                   for key, metric in FIELDS.items()}
         values['fuel_order_count'] = (sum(sum(is_effective_fuel_payload(row) for row in repository.fuel_orders(repository.day(station, day)))
@@ -56,11 +70,8 @@ class OperationalAnalysisService:
         with localcontext() as context:
             context.prec = 50
             for oil in oils:
-                rows = [view['settlement']['oil_metrics'].get(oil) for view in selected]
-                # Absence of an oil is a zero only within a complete confirmed
-                # source day. Missing days or invalid facts cannot supply zero.
-                volume = total(row['net_liters'] if row else '0' for row in rows) if not missing and not invalid else None
-                receivable = total(row['fuel_receivable'] if row else '0' for row in rows) if not missing and not invalid else None
+                volume = confirmed_oil_total(selected, oil, 'net_liters') if not missing else None
+                receivable = confirmed_oil_total(selected, oil, 'fuel_receivable') if not missing else None
                 tiers = [tier for view in selected for tier in (view['data'] or {}).get('price_tiers', []) if tier['oil'] == oil]
                 weighted = (sum((Decimal(tier['unit_price']) * Decimal(tier['net_liters']) for tier in tiers), Decimal(0))
                             if receivable is not None else Decimal(0))
@@ -68,8 +79,7 @@ class OperationalAnalysisService:
                 oil_metrics[oil] = {'net_liters': volume, 'receivable': receivable, 'weighted_price': price,
                     'reason': '' if price is not None else '缺确认价格、业务日或销量为零，综合价格不可确定'}
         return {**values, 'business_dates': days, 'oil_metrics': oil_metrics,
-            'completeness': {'complete': bool(days) and not missing and not invalid, 'missing_days': missing,
-                'unconfirmed_days': invalid,
+            'completeness': {**completeness,
                 'missing_items': {view['business_date']: view['settlement']['missing_items'] for view in selected if not view['settlement']['can_generate']}},
             'sources': {view['business_date']: {'financial_revision': view['revision'], 'source_revision': view['source_revision']} for view in selected}}
 
@@ -111,7 +121,7 @@ class OperationalAnalysisService:
             repository = FinancialFactRepository(connection)
             known = set(repository.financial_days(station, cutoff))
             service = FinancialFactService(lambda: borrow_transaction(connection))
-            views = {day: service.view(station, day) for day in sorted(set(current_days + previous_days) & known)}
+            views = {day: analysis_view(service, repository, station, day) for day in sorted(set(current_days + previous_days) & known)}
             current = self._period(station, current_days, views, repository)
             previous = self._period(station, previous_days, views, repository)
         return {'station_name': station, 'cutoff': cutoff, 'financial_rule_version': TARGET_FINANCIAL_RULE_VERSION,
@@ -183,7 +193,7 @@ class OperationalAnalysisService:
             repository = FinancialFactRepository(connection)
             known = set(repository.financial_days(station, cutoff))
             service = FinancialFactService(lambda: borrow_transaction(connection))
-            views = {day: service.view(station, day) for day in days if day in known}
+            views = {day: analysis_view(service, repository, station, day) for day in days if day in known}
             return self._target_progress(station, cutoff, self._period(station, days, views, repository), repository)
 
     def crew_results(self, station, start, end, cutoff=None):

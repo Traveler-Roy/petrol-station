@@ -75,9 +75,22 @@ export const reportFactMethods = {
         else {this.error='请先使用行旁的＋新增该行。';return false;}
       }
       if(field.startsWith('report_channels.')){next[group][index].report_channels||={};next[group][index].report_channels[field.split('.')[1]]=raw;}
-      else next[group][index][field]=raw;
-      const id=next[group][index].report_row_id;
-      if(id&&group!=='sales_price_rows'&&field==='oil')for(const key of ['pumps','price_tiers']){const pair=next[key].find(row=>row.report_row_id===id);if(pair)pair.oil=raw;}
+      else if(field==='oil'){
+        const edited=next[group][index];
+        const linked=edited.report_row_id && group!=='sales_price_rows'
+          ? ['pumps','price_tiers'].flatMap(key=>(next[key]||[]).filter(row=>row.report_row_id===edited.report_row_id))
+          : [edited];
+        for(const row of linked){
+          if(row.oil===raw)continue;
+          row.oil=raw;
+          if(next.price_tiers?.includes(row)||group==='sales_price_rows'){
+            delete row.report_order_binding;
+            delete row.report_order_allocations;
+            delete row.report_merge_sources;
+            row.report_order_source_detached=true;
+          }
+        }
+      }else next[group][index][field]=raw;
     }
     this.document=next;this.error='';return true;
   },

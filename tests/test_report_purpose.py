@@ -47,7 +47,8 @@ def test_upgrade_leaves_existing_report_purpose_unverified_and_order_facts_uncha
         connection.execute('DELETE FROM schema_migrations WHERE version>=16')
         connection.execute("INSERT INTO report_batches(upload_id,filename,business_date,station_name,report_basis,created_at) VALUES ('legacy','old.xlsx','2026-06-25','合成旧站','orders_and_shift','2026-06-26')")
         before = [tuple(row) for row in connection.execute('SELECT * FROM order_records')]
-    assert migrations.ensure_schema_current(paths.database_path(), tmp_path / 'backups') == [16, 17]
+    applied = migrations.ensure_schema_current(paths.database_path(), tmp_path / 'backups')
+    assert applied == list(range(16, migrations.CURRENT_SCHEMA_VERSION + 1))
     with database.connect() as connection:
         assert connection.execute('SELECT report_mode FROM report_batches').fetchone()[0] == 'legacy_unverified'
         assert [tuple(row) for row in connection.execute('SELECT * FROM order_records')] == before

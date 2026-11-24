@@ -96,7 +96,7 @@ export const AnalyticsPeriodComparison = {
             <td>{{ formatValue(result.comparison[m.key].recent, m.unit) }}</td><td>{{ formatValue(result.comparison[m.key].previous, m.unit) }}</td>
             <td>{{ formatValue(result.comparison[m.key].absolute_change, m.unit) }}</td><td>{{ rate(result.comparison[m.key]) }}</td></tr></tbody>
         </table></div>
-        <p v-if="!result.completeness.complete" class="trends-caption">区间内有缺日或资料待核对，缺少计算依据的指标显示为「—」。</p>
+        <p v-if="!result.completeness.complete" class="trends-caption">缺少计算依据的指标显示为「—」。<span v-if="result.current.completeness.accepted_volume_difference_days?.length || result.previous.completeness.accepted_volume_difference_days?.length">本期有 {{ result.current.completeness.accepted_volume_difference_days?.length || 0 }} 日、对比期有 {{ result.previous.completeness.accepted_volume_difference_days?.length || 0 }} 日已接受出表销量差额。</span></p>
       </template>
     </section>`,
 };

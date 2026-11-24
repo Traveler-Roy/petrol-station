@@ -24,7 +24,7 @@ def sales_rows(data, legacy=None):
         for old, new in (('previous_volume' if legacy else 'report_previous_volume', 'report_previous_volume'),):
             if old in row:
                 item[new] = row[old]
-        for field in ('report_order_allocations','report_order_binding','report_merge_sources','report_merge_adjustment'):
+        for field in ('report_order_allocations','report_order_binding','report_order_source_detached','report_merge_sources','report_merge_adjustment'):
             if field in row and not legacy:
                 item[field] = deepcopy(row[field])
         result.append(item)
