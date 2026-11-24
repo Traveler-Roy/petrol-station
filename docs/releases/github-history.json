@@ -2463,5 +2463,23 @@
     "push_verified": true,
     "customer_data_uploaded": false,
     "installer_uploaded": false
+  },
+  "preview_320beta39": {
+    "version": "3.2.0-beta.39",
+    "source_commit": "d483c96ee56af6ae2c4cd63c194a6634bcc4e8df",
+    "cloud_code_commit": "78eb9fd7fbea6b41133ed826e2e3b7bb7b980a03",
+    "tag": "v3.2.0-beta.39",
+    "push_verified": true,
+    "customer_data_uploaded": false,
+    "installer_uploaded": false
+  },
+  "preview_320beta40": {
+    "version": "3.2.0-beta.40",
+    "source_commit": "fa9e60a4de028bbf4d371f110d90d64c545323e5",
+    "cloud_code_commit": "f39fe552f2001e79932ab1c34610be1c75ad014e",
+    "tag": "v3.2.0-beta.40",
+    "push_verified": true,
+    "customer_data_uploaded": false,
+    "installer_uploaded": false
   }
 }

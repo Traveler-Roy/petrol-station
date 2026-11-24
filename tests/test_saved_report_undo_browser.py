@@ -35,6 +35,14 @@ def show_quick(page):
     switch(page,'销售日报');page.get_by_role('button',name='快报明细',exact=True).click();ready(page)
 
 
+def edit_current_quick_volume(page, value):
+    # The previous-only tier can occupy C3 after changing the handover price.
+    current = page.locator(
+        '[data-sheet="快报明细"] [data-cell-target*=\'"group":"sales_price_rows"\'][data-cell-target*=\'"field":"net_liters"\']'
+    )
+    edit(page, '快报明细', current.get_attribute('data-address'), value)
+
+
 def update_event(page):
     page.evaluate("window.dispatchEvent(new CustomEvent('petrol:business-day-changed',{detail:{businessDate:'2026-09-30'}}))")
     ready(page)
@@ -60,7 +68,7 @@ def test_save_refresh_undo_save_redo_save_preserve_sales_history(workbench):
 def test_saved_undo_histories_follow_their_own_report_across_switches(workbench):
     page,site,requests,tmp=workbench;service=FinancialFactService()
     switch(page,'油交接班表');edit(page,'油交接班表','I19','11');save(page)
-    show_quick(page);edit(page,'快报明细','C3','15');save(page)
+    show_quick(page);edit_current_quick_volume(page,'15');save(page)
     switch(page,'油交接班表')
     assert toolbar(page,'撤销上一步修改').is_enabled()
     toolbar(page,'撤销上一步修改').click();ready(page);save(page)
@@ -146,7 +154,7 @@ def test_today_workflow_reentry_restores_the_correct_report_history(workbench):
     switch(page,'油交接班表');edit(page,'油交接班表','I19','11');save(page)
     page.evaluate('window.dispatchEvent(new CustomEvent("petrol:today-handover-activate",{detail:{section:"price"}}))')
     page.wait_for_function('window.workbench.activeReport==="sales"');ready(page)
-    page.get_by_role('button',name='快报明细',exact=True).click();edit(page,'快报明细','C3','15');save(page)
+    page.get_by_role('button',name='快报明细',exact=True).click();edit_current_quick_volume(page,'15');save(page)
     page.evaluate('window.dispatchEvent(new CustomEvent("petrol:today-handover-activate",{detail:{section:"guns"}}))')
     page.wait_for_function('window.workbench.activeReport==="handover"');ready(page)
     toolbar(page,'撤销上一步修改').click();ready(page);save(page)
