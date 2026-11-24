@@ -1,4 +1,4 @@
-import { dateReadOnly } from './history-protection.js';
+import { dateReadOnly } from './business-date-permissions.js';
 import { uiActionMixin } from "./ui-actions.js";
 
 import { reactive } from "vue";

@@ -147,8 +147,6 @@ def imported_reference(repo, day_id, channels):
     from .order_discount_tiers import order_discount_tiers
     if has_fuel_source and not (classified.get('confirmed', classified.get('status') == 'confirmed') and classified.get('rows')):
         data['price_tiers'] = order_discount_tiers([r['data'] for r in records if r['order_type'] == 'fuel'])
-    from .report_fact_scope import sales_rows
-    data['sales_price_rows'] = sales_rows(data, (supplements.get('price_detail') or {}).get('rows'))
     with localcontext() as context:
         context.prec = 50
         fuel_paid_amount = money(sum(fuel_paid_values, Decimal(0))) if has_fuel_source and all(v is not None for v in fuel_paid_values) else None

@@ -1,6 +1,6 @@
 // Editing ownership matches the backend allowlist. Source references are copies.
 export const reportFields = {
-  sales: ['sales_price_rows','traffic_92','traffic_95','traffic_0','cumulative_before_92','cumulative_before_95','cumulative_before_0','sales_reference','sales_workbench_origin'],
+  sales: ['sales_price_rows','traffic_92','traffic_95','traffic_0','cumulative_before_92','cumulative_before_95','cumulative_before_0','sales_reference','sales_workbench_origin','sales_follow_handover'],
   payment: ['settlements','payment_note','payment_fuel_note','payment_recharge_note','payment_non_oil_note','payment_recharge_receivable','payment_non_oil_receivable','recharge_bonus_total','payment_recharge_refund','return_oil_amount','discount_amount','discount_source','discount_evidence','_refunds'],
   handover: ['pumps','price_tiers','handover_workbench_origin'],
 };
@@ -23,5 +23,8 @@ export function activePumpIndices(document) {
   return new Set((document.pumps||[]).flatMap((row,index)=>row.report_reference_only!==true&&(linked.has(index)||!oils.has(row.oil))?[index]:[]));
 }
 export function reportFactDirty(document,baseline,scope) {
-  return (reportFields[scope]||[]).some(key=>JSON.stringify(document[key])!==JSON.stringify(baseline[key]));
+  return (reportFields[scope]||[]).some(key=>{
+    if(key==='sales_price_rows' && document.sales_follow_handover && baseline.sales_follow_handover)return false;
+    return JSON.stringify(document[key])!==JSON.stringify(baseline[key]);
+  });
 }

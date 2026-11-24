@@ -270,7 +270,11 @@ export const ReportSheet = {
       for (const action of actions) this.editor.changeReportRow(action,true);
     },
     selectSheet(name){if(this.commit()){this.activeSheet=name;this.mergeSelection=[];this.mergeScope='';}},
-    adoptSalesReference(){if(!this.readOnly&&!this.busy&&this.commit())this.editor?.adoptSalesReference?.();},
+    adoptSalesReference(){
+      if(!this.readOnly&&!this.busy&&this.commit()&&this.editor?.adoptSalesReference?.()){
+        this.mergeSelection=[];this.mergeScope='';this.$emit('structure-change');
+      }
+    },
     alignment(row){return row.action?.group==='price_tiers'?this.editor?.netAlignment?.(row.action)||{}:{};},
     alignRow(row){
       if(this.readOnly||this.busy||!this.commit())return;
@@ -428,6 +432,10 @@ export const ReportSheet = {
           <div v-if="section.controls" class="worksheet-row-actions">
             <button type="button" :disabled="readOnly||busy||calculating" @click="addReviewRow(sheet)">新增行</button>
             <button type="button" :disabled="readOnly||busy||calculating||!selectedActions(sheet).length||selectedActions(sheet).some(action=>action.remove_disabled)" @click="deleteSelected(sheet)">删除所选</button>
+            <template v-if="sheet.review_layout?.kind==='sales_detail'">
+              <span v-if="editor?.document?.sales_follow_handover">自动跟随交接班价档</span>
+              <button v-else type="button" :disabled="readOnly||busy||calculating||!editor?.document?.price_tiers?.length" @click="adoptSalesReference">改为跟随交接班价档</button>
+            </template>
             <details class="worksheet-rules"><summary>填写规则</summary><p>黄底格可编辑，空白表示未填。红角标为手动修改，蓝角标为联动计算。保存后角标保留，恢复初始值后消失。</p></details>
           </div>
         </div>
@@ -456,6 +464,7 @@ export const ReportSheet = {
             <input v-else-if="editing?.sheet===sheet.name&&editing?.cell.address===cell.address" class="sheet-cell-input" :value="editing.value" :inputmode="numericCell(cell.descriptor)?(cell.descriptor.format==='count'?'numeric':'decimal'):null" :aria-label="sheet.name+' '+cell.address" :maxlength="cell.descriptor.max_length||null" @beforeinput="beforeCellInput($event,cell)" @input="cellInput($event,cell,sheet.name)" @compositionstart="editing.composing=true" @compositionend="endCellComposition($event,cell,sheet.name)" @click.stop @keydown.stop @keydown.enter.prevent="commitCellKey($event)" @keydown.esc.prevent="cancel" @blur="commit" />
             <span v-else-if="cell.descriptor.multiline&&!text(cell)" class="sheet-note-placeholder">{{cell.descriptor.placeholder}}</span>
             <span v-else class="sheet-cell-value">{{screenText(cell,section)}}</span>
+            <small v-if="cell.descriptor.rounding_note" class="sheet-channel-price">{{cell.descriptor.rounding_note}}</small>
             <small v-if="cell.descriptor.channel_price != null" class="sheet-channel-price">单价 {{cell.descriptor.channel_price}} 元/升</small>
             <button v-if="cell.descriptor.subtotal&&cell.descriptor.partial" type="button" class="sheet-subtotal-note" :aria-label="cell.descriptor.change_label+'：'+cell.descriptor.display_note+'，定位未填项'" @click.stop="locateMissing(cell,sheet.name)">{{cell.descriptor.display_note}}</button>
             <button v-if="row.balance?.status==='mismatch'&&cell.address===row.balance?.net_address" type="button" class="sheet-balance-indicator" :aria-label="row.balance.message" :title="row.balance.message" @click.stop="locateReview(sheet.name,cell.address)">!</button>

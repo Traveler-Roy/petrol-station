@@ -15,7 +15,6 @@ from petrol_station_app.daily_price_service import DailyPriceService
 from petrol_station_app.daily_return_service import DailyReturnService
 from petrol_station_app.financial_fact_repository import FinancialFactRepository
 from petrol_station_app.financial_fact_service import FinancialFactService
-from petrol_station_app.history_protection_service import HistoryProtectionService
 from petrol_station_app.manual_supplement_query_service import ManualSupplementQueryService, ManualSupplementWriteService
 from petrol_station_app.models import OrderWorkbook
 from petrol_station_app.order_import_workflow_service import OrderImportWorkflowService
@@ -201,18 +200,13 @@ def test_empty_old_tabs_cannot_save_after_reset_even_before_new_inputs_exist(iso
         ShiftWorkflowService().save_draft(DAY, {'cash_actual': 99}, '测试甲', 0, reason='空白旧窗口')
 
 
-def test_history_protection_blocks_cleanup_until_unlocked_and_api_reports_cleared_dates(isolated):
+def test_old_day_cleanup_reports_cleared_dates(isolated):
     source = import_order()
     edit_day()
     isolated[0] = date(2026, 11, 8)
     client = StationAwareTestClient(app)
     headers = {'X-Station': quote('测试甲', safe='')}
     args = deletion_args(source, '测试甲')
-    response = client.request('DELETE', '/api/imports/' + source, headers=headers, json=args)
-    assert response.status_code == 409
-    assert FinancialFactService().view('测试甲', DAY)['data']['payment_note'] == '旧测试修改'
-    service = HistoryProtectionService()
-    service.change(False, service.get()['revision'], '隔离副本重复测试', confirmed=True)
     response = client.request('DELETE', '/api/imports/' + source, headers=headers, json=args)
     assert response.status_code == 200, response.text
     assert response.json()['cleared_business_dates'] == [DAY]

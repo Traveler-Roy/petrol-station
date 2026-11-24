@@ -9,7 +9,7 @@ import pandas as pd
 
 from .store_orders import store_order_frame
 from .models import DashboardSummary, OrderWorkbook
-from .order_status import effective_fuel_frame
+from .order_status import effective_fuel_frame, recharge_status_warning
 
 
 def _number(series: pd.Series) -> pd.Series:
@@ -109,6 +109,9 @@ def build_dashboard_summary(order_workbook: OrderWorkbook) -> DashboardSummary:
     store = store_order_frame(order_workbook.store)
     warnings: list[str] = []
 
+    status_warning = recharge_status_warning(order_workbook.recharge)
+    if status_warning:
+        warnings.append(status_warning)
     if fuel.empty:
         warnings.append("油品订单为空，请确认订单明细是否导出完整。")
     excluded_fuel_orders = len(raw_fuel) - len(fuel)

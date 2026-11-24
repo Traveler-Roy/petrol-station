@@ -193,37 +193,10 @@
         function receiptSave(url, method) {
           return ["POST", "PUT"].includes(method) && (url === "/api/financial-maintenance/save" || /^\/api\/business-days\/[^/]+\/(daily-prices|daily-returns|financial-facts|refund-events(?:\/[^/]+)?|supplements\/[^/]+)$/.test(url) || /^\/api\/shifts\/[^/]+\/(draft|handover|takeover|return|confirm-tank-closing)$/.test(url) || /^\/api\/(settlement-channels|refund-evidence)\/[^/]+$/.test(url));
         }
-        let historyUnlockHandler = null;
-        async function requestWithUnlock(url, options) {
-          var _a, _b;
-          const method = String(options.method || "GET").toUpperCase();
-          if (!historyUnlockHandler || !["POST", "PUT", "PATCH", "DELETE"].includes(method)) {
-            return requestOnce(url, options);
-          }
-          const originalStation = currentStationName2();
-          const pinned = __spreadProps(__spreadValues({}, options), { stationName: (_a = options.stationName) != null ? _a : originalStation });
-          try {
-            return await requestOnce(url, pinned);
-          } catch (error) {
-            const detail = error.detail;
-            if (error.status !== 409 || (detail == null ? void 0 : detail.code) !== "business_date_read_only" || !((_b = detail.locked_dates) == null ? void 0 : _b.length) || !detail.locked_dates.every((day) => {
-              var _a2;
-              return ((_a2 = detail.read_only_reasons) == null ? void 0 : _a2[day]) === "outside_30_day_window";
-            })) throw error;
-            const current = () => {
-              var _a2;
-              return !((_a2 = options.signal) == null ? void 0 : _a2.aborted) && currentStationName2() === originalStation;
-            };
-            if (!current() || !await historyUnlockHandler(detail.locked_dates, current) || !current()) {
-              throw new ApiError("\u672C\u6B21\u64CD\u4F5C\u5DF2\u53D6\u6D88\uFF0C\u6570\u636E\u672A\u5199\u5165\u3002", { status: 409, url, detail: { code: "operation_cancelled" } });
-            }
-            return requestOnce(url, pinned);
-          }
-        }
         async function request(url, options) {
           var _a;
           const opts = options || {}, method = String(opts.method || "GET").toUpperCase();
-          if (!receiptSave(url, method)) return requestWithUnlock(url, opts);
+          if (!receiptSave(url, method)) return requestOnce(url, opts);
           const headers2 = stationHeaders(opts.headers, opts.stationName);
           const identity = JSON.stringify([headers2.get("X-Station"), method, url, opts.body]);
           let key = uncertainSaves.get(identity);
@@ -232,7 +205,7 @@
             uncertainSaves.set(identity, key);
           }
           headers2.set("X-Save-Request", key);
-          const send = () => requestWithUnlock(url, __spreadProps(__spreadValues({}, opts), { headers: headers2 }));
+          const send = () => requestOnce(url, __spreadProps(__spreadValues({}, opts), { headers: headers2 }));
           try {
             let result2;
             try {
@@ -366,9 +339,6 @@
           }
         }
         return {
-          setHistoryUnlockHandler(handler) {
-            historyUnlockHandler = handler;
-          },
           recordDiagnostic,
           diagnosticSnapshot,
           exportDiagnostics,
@@ -385,7 +355,7 @@
     }
   });
 
-  // node_modules/@vue/shared/dist/shared.esm-bundler.js
+  // ../../../node_modules/@vue/shared/dist/shared.esm-bundler.js
   // @__NO_SIDE_EFFECTS__
   function makeMap(str) {
     const map2 = /* @__PURE__ */ Object.create(null);
@@ -593,7 +563,7 @@
   }
   var EMPTY_OBJ, EMPTY_ARR, NOOP, NO, isOn, isModelListener, extend, remove, hasOwnProperty, hasOwn, isArray, isMap, isSet, isDate, isRegExp, isFunction, isString, isSymbol, isObject, isPromise, objectToString, toTypeString, toRawType, isPlainObject, isIntegerKey, isReservedProp, isBuiltInDirective, cacheStringFunction, camelizeRE, camelize, hyphenateRE, hyphenate, capitalize, toHandlerKey, hasChanged, invokeArrayFns, def, looseToNumber, toNumber, _globalThis, getGlobalThis, PatchFlagNames, slotFlagsText, GLOBALS_ALLOWED, isGloballyAllowed, range, listDelimiterRE, propertyDelimiterRE, styleCommentRE, HTML_TAGS, SVG_TAGS, MATH_TAGS, VOID_TAGS, isHTMLTag, isSVGTag, isMathMLTag, isVoidTag, specialBooleanAttrs, isSpecialBooleanAttr, isBooleanAttr, isKnownHtmlAttr, isKnownSvgAttr, cssVarNameEscapeSymbolsRE, isRef, toDisplayString, replacer, stringifySymbol;
   var init_shared_esm_bundler = __esm({
-    "node_modules/@vue/shared/dist/shared.esm-bundler.js"() {
+    "../../../node_modules/@vue/shared/dist/shared.esm-bundler.js"() {
       EMPTY_OBJ = true ? Object.freeze({}) : {};
       EMPTY_ARR = true ? Object.freeze([]) : [];
       NOOP = () => {
@@ -776,7 +746,7 @@
     }
   });
 
-  // node_modules/@vue/reactivity/dist/reactivity.esm-bundler.js
+  // ../../../node_modules/@vue/reactivity/dist/reactivity.esm-bundler.js
   function warn(msg, ...args) {
     console.warn(`[Vue warn] ${msg}`, ...args);
   }
@@ -1806,7 +1776,7 @@
   }
   var activeEffectScope, EffectScope, activeSub, pausedQueueEffects, ReactiveEffect, batchDepth, batchedSub, batchedComputed, shouldTrack, trackStack, globalVersion, Link, Dep, targetMap, ITERATE_KEY, MAP_KEY_ITERATE_KEY, ARRAY_ITERATE_KEY, arrayInstrumentations, arrayProto, isNonTrackableKeys, builtInSymbols, BaseReactiveHandler, MutableReactiveHandler, ReadonlyReactiveHandler, mutableHandlers, readonlyHandlers, shallowReactiveHandlers, shallowReadonlyHandlers, toShallow, getProto, mutableCollectionHandlers, shallowCollectionHandlers, readonlyCollectionHandlers, shallowReadonlyCollectionHandlers, reactiveMap, shallowReactiveMap, readonlyMap, shallowReadonlyMap, toReactive, toReadonly, RefImpl, shallowUnwrapHandlers, CustomRefImpl, ObjectRefImpl, GetterRefImpl, ComputedRefImpl, TrackOpTypes, TriggerOpTypes, INITIAL_WATCHER_VALUE, cleanupMap, activeWatcher;
   var init_reactivity_esm_bundler = __esm({
-    "node_modules/@vue/reactivity/dist/reactivity.esm-bundler.js"() {
+    "../../../node_modules/@vue/reactivity/dist/reactivity.esm-bundler.js"() {
       init_shared_esm_bundler();
       EffectScope = class {
         constructor(detached = false) {
@@ -2563,7 +2533,7 @@
     }
   });
 
-  // node_modules/@vue/runtime-core/dist/runtime-core.esm-bundler.js
+  // ../../../node_modules/@vue/runtime-core/dist/runtime-core.esm-bundler.js
   function pushWarningContext(vnode) {
     stack.push(vnode);
   }
@@ -9716,7 +9686,7 @@ Component that was made reactive: `,
   }
   var stack, isWarning, ErrorCodes, ErrorTypeStrings$1, queue, flushIndex, pendingPostFlushCbs, activePostFlushCbs, postFlushIndex, resolvedPromise, currentFlushPromise, RECURSION_LIMIT, getId, isHmrUpdating, hmrDirtyComponents, map, devtools$1, buffer, devtoolsNotInstalled, devtoolsComponentAdded, devtoolsComponentUpdated, _devtoolsComponentRemoved, devtoolsComponentRemoved, devtoolsPerfStart, devtoolsPerfEnd, currentRenderingInstance, currentScopeId, withScopeId, TeleportEndKey, isTeleport, isTeleportDisabled, isTeleportDeferred, isTargetSVG, isTargetMathML, resolveTarget, TeleportImpl, Teleport, leaveCbKey, enterCbKey, TransitionHookValidator, BaseTransitionPropsValidators, recursiveGetSubtree, BaseTransitionImpl, BaseTransition, knownTemplateRefs, pendingSetRefMap, hasLoggedMismatchError, logMismatchError, isSVGContainer, isMathMLContainer, getContainerType, isComment, allowMismatchAttr, MismatchTypeString, requestIdleCallback, cancelIdleCallback, hydrateOnIdle, hydrateOnVisible, hydrateOnMediaQuery, hydrateOnInteraction, isAsyncWrapper, isKeepAlive, KeepAliveImpl, KeepAlive, createHook, onBeforeMount, onMounted, onBeforeUpdate, onUpdated, onBeforeUnmount, onUnmounted, onServerPrefetch, onRenderTriggered, onRenderTracked, COMPONENTS, DIRECTIVES, NULL_DYNAMIC_COMPONENT, getPublicInstance, publicPropertiesMap, isReservedPrefix, hasSetupBinding, PublicInstanceProxyHandlers, RuntimeCompiledPublicInstanceProxyHandlers, warnRuntimeUsage, shouldCacheAccess, internalOptionMergeStrats, uid$1, currentApp, internalObjectProto, createInternalObject, isInternalObject, mixinPropsCache, isSimpleType, isInternalKey, normalizeSlotValue, normalizeSlot, normalizeObjectSlots, normalizeVNodeSlots, assignSlots, initSlots, updateSlots, supported, perf, queuePostRenderEffect, ssrContextKey, useSSRContext, getModelModifiers, mixinEmitsCache, accessedAttrs, getChildRoot, getFunctionalFallthrough, filterModelListeners, isElementRoot, isSuspense, suspenseId, SuspenseImpl, Suspense, hasWarned, Fragment, Text, Comment, Static, blockStack, currentBlock, isBlockTreeEnabled, vnodeArgsTransformer, createVNodeWithArgsTransform, normalizeKey, normalizeRef, createVNode, emptyAppContext, uid, currentInstance, getCurrentInstance, internalSetCurrentInstance, setInSSRSetupState, setCurrentInstance, unsetCurrentInstance, isBuiltInTag, isInSSRComponentSetup, compile, installWithProxy, isRuntimeOnly, attrsProxyHandlers, classifyRE, classify, computed2, version, warn2, ErrorTypeStrings, devtools, setDevtoolsHook, _ssrUtils, ssrUtils, resolveFilter, compatUtils, DeprecationTypes;
   var init_runtime_core_esm_bundler = __esm({
-    "node_modules/@vue/runtime-core/dist/runtime-core.esm-bundler.js"() {
+    "../../../node_modules/@vue/runtime-core/dist/runtime-core.esm-bundler.js"() {
       init_reactivity_esm_bundler();
       init_reactivity_esm_bundler();
       init_shared_esm_bundler();
@@ -11084,7 +11054,7 @@ Component that was made reactive: `,
     }
   });
 
-  // node_modules/@vue/runtime-dom/dist/runtime-dom.esm-bundler.js
+  // ../../../node_modules/@vue/runtime-dom/dist/runtime-dom.esm-bundler.js
   var runtime_dom_esm_bundler_exports = {};
   __export(runtime_dom_esm_bundler_exports, {
     BaseTransition: () => BaseTransition,
@@ -12147,7 +12117,7 @@ Expected function or array of functions, received type ${typeof value}.`
   }
   var policy, tt, unsafeToTrustedHTML, svgNS, mathmlNS, doc, templateContainer, nodeOps, TRANSITION, ANIMATION, vtcKey, DOMTransitionPropsValidators, TransitionPropsValidators, decorate$1, Transition, callHook2, hasExplicitCallback, endId, vShowOriginalDisplay, vShowHidden, vShow, CSS_VAR_TEXT, displayRE, semicolonRE, importantRE, prefixes, prefixCache, xlinkNS, veiKey, optionsModifierRE, cachedNow, p, getNow, isNativeOn, patchProp, REMOVAL, defineSSRCustomElement, BaseClass, VueElement, positionMap, newPositionMap, moveCbKey, enterCbKey2, decorate, TransitionGroupImpl, TransitionGroup, getModelAssigner, assignKey, vModelText, vModelCheckbox, vModelRadio, vModelSelect, vModelDynamic, systemModifiers, modifierGuards, withModifiers, keyNames, withKeys, rendererOptions, renderer, enabledHydration, render, hydrate, createApp, createSSRApp, ssrDirectiveInitialized, initDirectivesForSSR;
   var init_runtime_dom_esm_bundler = __esm({
-    "node_modules/@vue/runtime-dom/dist/runtime-dom.esm-bundler.js"() {
+    "../../../node_modules/@vue/runtime-dom/dist/runtime-dom.esm-bundler.js"() {
       init_runtime_core_esm_bundler();
       init_runtime_core_esm_bundler();
       init_shared_esm_bundler();
@@ -13095,7 +13065,7 @@ Expected function or array of functions, received type ${typeof value}.`
     }
   });
 
-  // node_modules/@vue/compiler-core/dist/compiler-core.esm-bundler.js
+  // ../../../node_modules/@vue/compiler-core/dist/compiler-core.esm-bundler.js
   function registerRuntimeHelpers(helpers) {
     Object.getOwnPropertySymbols(helpers).forEach((s) => {
       helperNameMap[s] = helpers[s];
@@ -16282,7 +16252,7 @@ Expected function or array of functions, received type ${typeof value}.`
   }
   var FRAGMENT, TELEPORT, SUSPENSE, KEEP_ALIVE, BASE_TRANSITION, OPEN_BLOCK, CREATE_BLOCK, CREATE_ELEMENT_BLOCK, CREATE_VNODE, CREATE_ELEMENT_VNODE, CREATE_COMMENT, CREATE_TEXT, CREATE_STATIC, RESOLVE_COMPONENT, RESOLVE_DYNAMIC_COMPONENT, RESOLVE_DIRECTIVE, RESOLVE_FILTER, WITH_DIRECTIVES, RENDER_LIST, RENDER_SLOT, CREATE_SLOTS, TO_DISPLAY_STRING, MERGE_PROPS, NORMALIZE_CLASS, NORMALIZE_STYLE, NORMALIZE_PROPS, GUARD_REACTIVE_PROPS, TO_HANDLERS, CAMELIZE, CAPITALIZE, TO_HANDLER_KEY, SET_BLOCK_TRACKING, PUSH_SCOPE_ID, POP_SCOPE_ID, WITH_CTX, UNREF, IS_REF, WITH_MEMO, IS_MEMO_SAME, helperNameMap, locStub, defaultDelimitersOpen, defaultDelimitersClose, Sequences, Tokenizer, deprecationData, errorMessages, isStaticExp, nonIdentifierRE, isSimpleIdentifier, validFirstIdentCharRE, validIdentCharRE, whitespaceRE, getExpSource, isMemberExpressionBrowser, isMemberExpression, fnExpRE, isFnExpressionBrowser, isFnExpression, propsHelperSet, forAliasRE, defaultParserOptions, currentOptions, currentRoot, currentInput, currentOpenTag, currentProp, currentAttrValue, currentAttrStartIndex, currentAttrEndIndex, inPre, inVPre, currentVPreBoundary, stack2, tokenizer, forIteratorRE, stripParensRE, specialTemplateDir, windowsNewlineRE, allowHoistedHelperSet, PURE_ANNOTATION, aliasHelper, prohibitedKeywordRE, stripStringRE, transformExpression, transformIf, transformBind, transformBindShorthand, injectPrefix, transformFor, defaultFallback, trackSlotScopes, buildClientSlotFn, directiveImportMap, transformElement, transformSlotOutlet, transformOn, transformText, seen$1, transformOnce, transformModel, validDivisionCharRE, transformFilter, seen, transformMemo, noopDirectiveTransform;
   var init_compiler_core_esm_bundler = __esm({
-    "node_modules/@vue/compiler-core/dist/compiler-core.esm-bundler.js"() {
+    "../../../node_modules/@vue/compiler-core/dist/compiler-core.esm-bundler.js"() {
       init_shared_esm_bundler();
       FRAGMENT = Symbol(true ? `Fragment` : ``);
       TELEPORT = Symbol(true ? `Teleport` : ``);
@@ -18397,7 +18367,7 @@ Use a v-bind binding combined with a v-on listener that emits update:x event ins
     }
   });
 
-  // node_modules/@vue/compiler-dom/dist/compiler-dom.esm-bundler.js
+  // ../../../node_modules/@vue/compiler-dom/dist/compiler-dom.esm-bundler.js
   function decodeHtmlBrowser(raw, asAttr = false) {
     if (!decoder) {
       decoder = document.createElement("div");
@@ -18465,7 +18435,7 @@ Use a v-bind binding combined with a v-on listener that emits update:x event ins
   }
   var V_MODEL_RADIO, V_MODEL_CHECKBOX, V_MODEL_TEXT, V_MODEL_SELECT, V_MODEL_DYNAMIC, V_ON_WITH_MODIFIERS, V_ON_WITH_KEYS, V_SHOW, TRANSITION2, TRANSITION_GROUP, decoder, parserOptions, transformStyle, parseInlineCSS, DOMErrorMessages, transformVHtml, transformVText, transformModel2, isEventOptionModifier, isNonKeyModifier, maybeKeyModifier, isKeyboardEvent, resolveModifiers, transformClick, transformOn2, transformShow, transformTransition, ignoreSideEffectTags, headings, emptySet, onlyValidChildren, onlyValidParents, knownInvalidChildren, knownInvalidParents, validateHtmlNesting, DOMNodeTransforms, DOMDirectiveTransforms;
   var init_compiler_dom_esm_bundler = __esm({
-    "node_modules/@vue/compiler-dom/dist/compiler-dom.esm-bundler.js"() {
+    "../../../node_modules/@vue/compiler-dom/dist/compiler-dom.esm-bundler.js"() {
       init_compiler_core_esm_bundler();
       init_compiler_core_esm_bundler();
       init_shared_esm_bundler();
@@ -19042,7 +19012,7 @@ Use a v-bind binding combined with a v-on listener that emits update:x event ins
     }
   });
 
-  // node_modules/vue/dist/vue.esm-bundler.js
+  // ../../../node_modules/vue/dist/vue.esm-bundler.js
   function initDev() {
     {
       initCustomFormatter();
@@ -19097,7 +19067,7 @@ ${codeFrame}` : message);
   }
   var compileCache;
   var init_vue_esm_bundler = __esm({
-    "node_modules/vue/dist/vue.esm-bundler.js"() {
+    "../../../node_modules/vue/dist/vue.esm-bundler.js"() {
       init_runtime_dom_esm_bundler();
       init_runtime_dom_esm_bundler();
       init_runtime_dom_esm_bundler();
@@ -19108,194 +19078,6 @@ ${codeFrame}` : message);
       }
       compileCache = /* @__PURE__ */ Object.create(null);
       registerRuntimeCompiler(compileToFunction);
-    }
-  });
-
-  // frontend/decision-dialog.js
-  function requestDecision(options) {
-    let resolve2;
-    const promise = new Promise((done) => {
-      resolve2 = done;
-    });
-    const previousFocus = typeof document !== "undefined" ? document.activeElement : null;
-    const entry = __spreadProps(__spreadValues({}, options), { id: ++sequence, finish(choice) {
-      const index = decisions.indexOf(entry);
-      if (index < 0) return;
-      decisions.splice(index, 1);
-      resolve2(choice);
-      nextTick(() => {
-        if (previousFocus == null ? void 0 : previousFocus.isConnected) previousFocus.focus();
-      });
-    } });
-    decisions.push(entry);
-    return { promise, finish: entry.finish };
-  }
-  var decisions, sequence, DecisionDialog, DecisionDialogs;
-  var init_decision_dialog = __esm({
-    "frontend/decision-dialog.js"() {
-      init_vue_esm_bundler();
-      decisions = shallowReactive([]);
-      sequence = 0;
-      DecisionDialog = {
-        props: ["decision"],
-        setup(props) {
-          const dialog = ref(null);
-          onMounted(() => {
-            var _a;
-            dialog.value.showModal();
-            const buttons = dialog.value.querySelectorAll("button");
-            (_a = buttons[props.decision.focusLast ? buttons.length - 1 : 0]) == null ? void 0 : _a.focus();
-          });
-          onBeforeUnmount(() => {
-            var _a;
-            return (_a = dialog.value) == null ? void 0 : _a.close();
-          });
-          return { dialog };
-        },
-        template: `<dialog ref="dialog" :class="decision.className" :aria-labelledby="'decision-title-' + decision.id" @cancel.prevent="decision.finish(decision.cancel)">
-    <h2 :id="'decision-title-' + decision.id">{{ decision.title }}</h2><p>{{ decision.text }}</p>
-    <p v-if="decision.note" class="workflow-price-detail-note">{{ decision.note }}</p>
-    <div :class="decision.actionsClass"><button v-for="button in decision.buttons" :key="button.value" type="button" :class="button.className" @click="decision.finish(button.value)">{{ button.label }}</button></div>
-  </dialog>`
-      };
-      DecisionDialogs = { components: { DecisionDialog }, setup: () => ({ decisions }), template: `<DecisionDialog v-for="decision in decisions" :key="decision.id" :decision="decision" />` };
-    }
-  });
-
-  // frontend/history-protection.js
-  function acceptProtection(value) {
-    if (!value || typeof value.enabled !== "boolean" || !Number.isInteger(value.revision)) return;
-    if (historyProtection.revision !== null && (value.revision < historyProtection.revision || value.revision === historyProtection.revision && value.allowed_to < historyProtection.allowed_to)) return;
-    Object.assign(historyProtection, value);
-  }
-  function effectivePermissions(permissions) {
-    if (!(permissions == null ? void 0 : permissions.business_date) || historyProtection.revision === null || permissions.protection_revision > historyProtection.revision || permissions.protection_revision === historyProtection.revision && permissions.allowed_to > historyProtection.allowed_to) return permissions;
-    const future = permissions.business_date > historyProtection.allowed_to;
-    const old = historyProtection.enabled && permissions.business_date < historyProtection.allowed_from;
-    return __spreadProps(__spreadValues({}, permissions), {
-      can_modify: !future && !old,
-      allowed_from: historyProtection.allowed_from,
-      allowed_to: historyProtection.allowed_to,
-      read_only_reason: future ? "future_business_date" : old ? "outside_30_day_window" : ""
-    });
-  }
-  function dateReadOnly(permissions) {
-    const day = effectivePermissions(permissions);
-    return (day == null ? void 0 : day.can_modify) === false && day.read_only_reason !== "outside_30_day_window";
-  }
-  async function refreshProtection() {
-    try {
-      acceptProtection(await PetrolStationAPI.request(endpoint, { cache: "no-store" }));
-      historyProtection.loadError = "";
-    } catch (error) {
-      historyProtection.loadError = `\u4FDD\u62A4\u72B6\u6001\u8BFB\u53D6\u5931\u8D25\uFF1A${error.message}`;
-    }
-  }
-  function monitorProtection() {
-    if (monitoring) return;
-    monitoring = true;
-    PetrolStationAPI.setHistoryUnlockHandler(async (dates, current) => {
-      await refreshProtection();
-      if (historyProtection.loadError) throw new PetrolStationAPI.ApiError(historyProtection.loadError, { status: 409 });
-      if (!current()) return false;
-      if (!historyProtection.enabled) return true;
-      const changed = await changeProtection(false, dates, current);
-      if (!changed && historyProtection.error) throw new PetrolStationAPI.ApiError(historyProtection.error, { status: 409 });
-      return changed;
-    });
-    let inFlight = false;
-    async function refreshVisible() {
-      if (document.hidden || inFlight) return;
-      inFlight = true;
-      try {
-        await refreshProtection();
-      } finally {
-        inFlight = false;
-      }
-    }
-    refreshVisible();
-    document.addEventListener("visibilitychange", refreshVisible);
-    window.addEventListener("focus", refreshVisible);
-    window.addEventListener("storage", (event) => {
-      if (!document.hidden && event.key === "petrol-history-protection-change") refreshProtection();
-    });
-    window.setInterval(refreshVisible, 5e3);
-  }
-  async function changeProtection(enabled, dates = [], current = () => true) {
-    if (historyProtection.busy || historyProtection.revision === null) return false;
-    historyProtection.busy = true;
-    historyProtection.error = "";
-    historyProtection.notice = "";
-    try {
-      const revision = historyProtection.revision;
-      if (!enabled) {
-        const answer = await requestDecision({
-          title: dates.length ? "\u5173\u95ED\u5386\u53F2\u4FDD\u62A4\u5E76\u7EE7\u7EED\u672C\u6B21\u64CD\u4F5C\uFF1F" : "\u5173\u95ED\u5386\u53F2\u6570\u636E\u4FEE\u6539\u4FDD\u62A4\uFF1F",
-          text: (dates.length ? dates.join("\u3001") + " \u8D85\u51FA\u6700\u8FD130\u5929\u8303\u56F4\u3002" : "") + "\u5173\u95ED\u540E\uFF0C\u672C\u673A\u5168\u90E8\u7AD9\u70B9\u5747\u53EF\u4FEE\u6539\u5386\u53F2\u8D44\u6599\u3002",
-          note: "\u7CFB\u7EDF\u4F1A\u5148\u5907\u4EFD\u5E76\u6821\u9A8C\u6570\u636E\u3002\u53EF\u968F\u65F6\u6062\u590D\u4FDD\u62A4\uFF0C\u4E0B\u6B21\u542F\u52A8\u7A0B\u5E8F\u4E5F\u4F1A\u81EA\u52A8\u6062\u590D\u3002",
-          cancel: false,
-          className: "workflow-price-detail-dialog",
-          actionsClass: "workflow-price-detail-actions",
-          buttons: [{ label: "\u53D6\u6D88", value: false, className: "ghost-button" }, { label: dates.length ? "\u5173\u95ED\u4FDD\u62A4\u5E76\u7EE7\u7EED" : "\u5907\u4EFD\u5E76\u5173\u95ED\u4FDD\u62A4", value: true, className: "danger-button" }]
-        }).promise;
-        if (!answer || !current()) return false;
-      }
-      const response = await PetrolStationAPI.request(endpoint, {
-        method: "PUT",
-        timeout: 3e5,
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          enabled,
-          expected_revision: revision,
-          confirmed: !enabled,
-          reason: enabled ? "\u6062\u590D\u5386\u53F2\u6570\u636E\u4FEE\u6539\u4FDD\u62A4" : "\u786E\u8BA4\u5B8C\u6574\u5907\u4EFD\u540E\u5F00\u653E\u5386\u53F2\u8D44\u6599\u7EA0\u9519"
-        })
-      });
-      acceptProtection(response);
-      historyProtection.notice = enabled ? "\u5DF2\u6062\u590D\u65E5\u671F\u9650\u5236\uFF0C\u5DF2\u7ECF\u5B8C\u6210\u7684\u4FEE\u6539\u5DF2\u4FDD\u7559\u3002" : "\u5B8C\u6574\u5907\u4EFD\u5DF2\u6821\u9A8C\uFF0C\u4FDD\u62A4\u5DF2\u5173\u95ED\u3002";
-      try {
-        window.localStorage.setItem("petrol-history-protection-change", String(Date.now()));
-      } catch (e) {
-      }
-      return true;
-    } catch (error) {
-      historyProtection.error = error.message;
-      await refreshProtection();
-      return false;
-    } finally {
-      historyProtection.busy = false;
-    }
-  }
-  var historyProtection, endpoint, monitoring, HistoryProtectionControl, HistoryProtectionBanner;
-  var init_history_protection = __esm({
-    "frontend/history-protection.js"() {
-      init_vue_esm_bundler();
-      init_api();
-      init_decision_dialog();
-      historyProtection = reactive({ enabled: true, revision: null, allowed_from: "", allowed_to: "", busy: false, error: "", loadError: "", notice: "", backup_path: "" });
-      endpoint = "/api/system/history-protection";
-      monitoring = false;
-      HistoryProtectionControl = {
-        setup: () => ({ state: historyProtection, changeProtection }),
-        template: `<section class="module-card settings-card history-protection-settings">
-    <div class="panel-heading"><h2>\u5386\u53F2\u6570\u636E\u4FEE\u6539\u4FDD\u62A4</h2></div>
-    <p>\u4F5C\u7528\u8303\u56F4\uFF1A\u672C\u673A\u5168\u90E8\u7AD9\u70B9\uFF0C\u5207\u6362\u7AD9\u70B9\u4E0D\u6539\u53D8\u6B64\u8BBE\u7F6E\u3002\u6BCF\u6B21\u542F\u52A8\u7A0B\u5E8F\u81EA\u52A8\u5F00\u542F\u4FDD\u62A4\u3002</p>
-    <label><input type="checkbox" role="switch" aria-label="\u5386\u53F2\u6570\u636E\u4FEE\u6539\u4FDD\u62A4" :checked="state.enabled" :disabled="state.busy || state.revision === null" @change="$event.target.checked = state.enabled; changeProtection(!state.enabled)">\u5386\u53F2\u6570\u636E\u4FEE\u6539\u4FDD\u62A4\uFF08{{ state.enabled ? '\u5DF2\u5F00\u542F' : '\u5DF2\u5173\u95ED' }}\uFF09</label>
-    <p>\u9ED8\u8BA4\u5F00\u542F\uFF0C\u4EC5\u6700\u8FD130\u5929\uFF08\u542B\u4ECA\u5929\uFF09\u53EF\u4FEE\u6539\u3002\u5173\u95ED\u540E\u53EF\u7EA0\u6B63\u66F4\u65E9\u7684\u5386\u53F2\u8D44\u6599\uFF1B\u672A\u6765\u65E5\u671F\u59CB\u7EC8\u7981\u6B62\u4FEE\u6539\u3002\u5BFC\u5165\u6216\u4FEE\u6539\u66F4\u65E9\u65E5\u671F\u65F6\uFF0C\u53EF\u5728\u539F\u64CD\u4F5C\u4E2D\u786E\u8BA4\u5173\u95ED\u4FDD\u62A4\u3002</p>
-    <p>\u5173\u95ED\u524D\u9700\u786E\u8BA4\u5E76\u81EA\u52A8\u521B\u5EFA\u5B8C\u6574\u5907\u4EFD\uFF08\u6570\u636E\u5E93\u3001\u5404\u7AD9\u70B9\u4E0A\u4F20\u6765\u6E90\u548C\u5DF2\u751F\u6210\u62A5\u8868\uFF09\uFF1B\u5907\u4EFD\u5931\u8D25\u4E0D\u5F97\u5173\u95ED\u3002\u91CD\u65B0\u5F00\u542F\u4FDD\u7559\u5DF2\u7ECF\u5B8C\u6210\u7684\u4FEE\u6539\u3002\u5220\u9664\u6765\u6E90\u53EA\u9700\u786E\u8BA4\uFF0C\u65E0\u9700\u586B\u5199\u539F\u56E0\u3002</p>
-    <p v-if="state.busy" role="status">\u6B63\u5728\u5904\u7406\u4FDD\u62A4\u8BBE\u7F6E\uFF1B\u5173\u95ED\u65F6\u6B63\u5728\u521B\u5EFA\u5E76\u6821\u9A8C\u5B8C\u6574\u5907\u4EFD\uFF0C\u8BF7\u7A0D\u5019\u2026</p>
-    <p v-if="state.backup_path">\u6700\u8FD1\u5173\u95ED\u524D\u5B8C\u6574\u5907\u4EFD\uFF1A{{ state.backup_path }}</p>
-    <p v-if="state.notice" role="status">{{ state.notice }}</p><p v-if="state.error || state.loadError" role="alert">{{ state.error || state.loadError }}</p>
-  </section>`
-      };
-      HistoryProtectionBanner = {
-        setup: () => ({ state: historyProtection, changeProtection }),
-        template: `<aside v-if="state.revision !== null && !state.enabled" class="history-protection-banner" role="status">
-    <strong>\u5386\u53F2\u6570\u636E\u4FDD\u62A4\u5DF2\u5173\u95ED</strong><span>\u672C\u673A\u5168\u90E8\u7AD9\u70B9\u53EF\u4FEE\u8BA2\u5386\u53F2\u8D44\u6599\uFF0C\u4E0B\u6B21\u542F\u52A8\u7A0B\u5E8F\u81EA\u52A8\u6062\u590D\u4FDD\u62A4\u3002</span>
-    <button type="button" class="secondary-button" :disabled="state.busy" @click="changeProtection(true)">\u6062\u590D\u5386\u53F2\u6570\u636E\u4FDD\u62A4</button>
-    <span v-if="state.error" role="alert">{{ state.error }}</span>
-  </aside>`
-      };
     }
   });
 
@@ -19379,6 +19161,66 @@ ${codeFrame}` : message);
     }
   });
 
+  // frontend/decision-dialog.js
+  function requestDecision(options) {
+    let resolve2;
+    const promise = new Promise((done) => {
+      resolve2 = done;
+    });
+    const previousFocus = typeof document !== "undefined" ? document.activeElement : null;
+    const entry = __spreadProps(__spreadValues({}, options), { id: ++sequence, finish(choice) {
+      const index = decisions.indexOf(entry);
+      if (index < 0) return;
+      decisions.splice(index, 1);
+      resolve2(choice);
+      nextTick(() => {
+        if (previousFocus == null ? void 0 : previousFocus.isConnected) previousFocus.focus();
+      });
+    } });
+    decisions.push(entry);
+    return { promise, finish: entry.finish };
+  }
+  var decisions, sequence, DecisionDialog, DecisionDialogs;
+  var init_decision_dialog = __esm({
+    "frontend/decision-dialog.js"() {
+      init_vue_esm_bundler();
+      decisions = shallowReactive([]);
+      sequence = 0;
+      DecisionDialog = {
+        props: ["decision"],
+        setup(props) {
+          const dialog = ref(null);
+          onMounted(() => {
+            var _a;
+            dialog.value.showModal();
+            const buttons = dialog.value.querySelectorAll("button");
+            (_a = buttons[props.decision.focusLast ? buttons.length - 1 : 0]) == null ? void 0 : _a.focus();
+          });
+          onBeforeUnmount(() => {
+            var _a;
+            return (_a = dialog.value) == null ? void 0 : _a.close();
+          });
+          return { dialog };
+        },
+        template: `<dialog ref="dialog" :class="decision.className" :aria-labelledby="'decision-title-' + decision.id" @cancel.prevent="decision.finish(decision.cancel)">
+    <h2 :id="'decision-title-' + decision.id">{{ decision.title }}</h2><p>{{ decision.text }}</p>
+    <p v-if="decision.note" class="workflow-price-detail-note">{{ decision.note }}</p>
+    <div :class="decision.actionsClass"><button v-for="button in decision.buttons" :key="button.value" type="button" :class="button.className" @click="decision.finish(button.value)">{{ button.label }}</button></div>
+  </dialog>`
+      };
+      DecisionDialogs = { components: { DecisionDialog }, setup: () => ({ decisions }), template: `<DecisionDialog v-for="decision in decisions" :key="decision.id" :decision="decision" />` };
+    }
+  });
+
+  // frontend/business-date-permissions.js
+  function dateReadOnly(permissions) {
+    return (permissions == null ? void 0 : permissions.can_modify) === false;
+  }
+  var init_business_date_permissions = __esm({
+    "frontend/business-date-permissions.js"() {
+    }
+  });
+
   // frontend/today-workflow-model.js
   function workflowSourceFilename(payload, kind) {
     var _a;
@@ -19432,7 +19274,7 @@ ${codeFrame}` : message);
   var todayWorkflowAction;
   var init_today_workflow_model = __esm({
     "frontend/today-workflow-model.js"() {
-      init_history_protection();
+      init_business_date_permissions();
       todayWorkflowAction = (id, label, className = "primary-button") => ({ id, label, className });
     }
   });
@@ -19619,7 +19461,7 @@ ${codeFrame}` : message);
   var panelState5, HistorySources, PetrolHistorySources;
   var init_history_sources = __esm({
     "frontend/history-sources.js"() {
-      init_history_protection();
+      init_business_date_permissions();
       init_ui_actions();
       init_vue_esm_bundler();
       panelState5 = reactive({ model: null });
@@ -19935,7 +19777,7 @@ ${codeFrame}` : message);
   var API, currentStation, emptyRow, state, requestSeq, saveSeq, pendingGet, onSavedHook, awaitingMainDate, registeredBridge, unregisterDraftGuard, guardPending, dateIntent, dirtyKinds, SupplementEditor, mountedApp, PetrolSupplementEditor;
   var init_supplement_editor = __esm({
     "frontend/supplement-editor.js"() {
-      init_history_protection();
+      init_business_date_permissions();
       init_app_context();
       init_api();
       init_notifications();
@@ -23611,7 +23453,7 @@ ${codeFrame}` : message);
   var init_shift_report_panel = __esm({
     "frontend/shift-report-panel.js"() {
       init_vue_esm_bundler();
-      init_history_protection();
+      init_business_date_permissions();
       init_today_state();
       init_ui_actions();
       init_reconciliation_list();
@@ -23684,7 +23526,7 @@ ${codeFrame}` : message);
     "frontend/daily-returns-editor.js"() {
       init_api();
       init_app_context();
-      init_history_protection();
+      init_business_date_permissions();
       init_today_state();
       mountedEditor = null;
       DailyReturnsEditor = {
@@ -23952,7 +23794,7 @@ ${codeFrame}` : message);
     "frontend/daily-prices-editor.js"() {
       init_api();
       init_app_context();
-      init_history_protection();
+      init_business_date_permissions();
       init_today_state();
       mountedEditor2 = null;
     }
@@ -24350,7 +24192,6 @@ ${codeFrame}` : message);
   var init_today = __esm({
     "frontend/controllers/today.js"() {
       init_today_workflow_model();
-      init_history_protection();
       init_today_state();
       init_shell();
       init_settings();
@@ -24429,8 +24270,6 @@ ${codeFrame}` : message);
       });
     }
     checkHealth();
-    monitorProtection();
-    watch2(() => [historyProtection.revision, historyProtection.allowed_to], () => renderTodayWorkspace(todayState.latestBusinessDayPayload));
     watch2(() => shellState.activeBusinessDate, () => {
       if (navigation.view === "analytics") loadAnalyticsDashboard();
     });
@@ -24445,7 +24284,6 @@ ${codeFrame}` : message);
   }
   var init_application = __esm({
     "frontend/application.js"() {
-      init_history_protection();
       init_vue_esm_bundler();
       init_navigation();
       init_shell();
@@ -24493,7 +24331,6 @@ ${codeFrame}` : message);
   }
 
   // frontend/component-host.js
-  init_history_protection();
   init_navigation();
   init_vue_esm_bundler();
   init_decision_dialog();
@@ -24533,7 +24370,6 @@ ${codeFrame}` : message);
 
   // frontend/pages/today.js
   init_vue_esm_bundler();
-  init_history_protection();
 
   // frontend/preview-boundary.js
   init_vue_esm_bundler();
@@ -24796,13 +24632,16 @@ ${codeFrame}` : message);
       });
     }
     async function save({ station, date: date2 }, reportScope, operations, onRequest = () => {
-    }) {
+    }, confirmRevision, confirmedBatchId) {
+      var _a;
       const identity = key(station, date2), content = JSON.stringify({ report_scope: reportScope, operations });
       let command = pending.get(identity);
       if (command && command.content !== content)
         throw new Error("\u4E0A\u6B21\u4FDD\u5B58\u7ED3\u679C\u5C1A\u672A\u786E\u8BA4\uFF0C\u8BF7\u5148\u6062\u590D\u5230\u4E0A\u6B21\u63D0\u4EA4\u5185\u5BB9\u5E76\u91CD\u8BD5\uFF0C\u6216\u91CD\u65B0\u8BFB\u53D6\u6838\u5BF9\u5DF2\u4FDD\u5B58\u6570\u636E\uFF1B\u5F53\u524D\u8349\u7A3F\u4ECD\u4FDD\u7559\u3002");
       if (!command) {
-        command = { content, body: __spreadProps(__spreadValues({}, JSON.parse(content)), { request_id: api.newSaveRequestId() }) };
+        const body = __spreadProps(__spreadValues({}, JSON.parse(content)), { request_id: api.newSaveRequestId() });
+        if (confirmedBatchId !== void 0) body.confirmed_formal_batch_id = confirmedBatchId;
+        command = { content, body };
         pending.set(identity, command);
         sequence3.value++;
       }
@@ -24820,6 +24659,10 @@ ${codeFrame}` : message);
         return result2;
       } catch (error) {
         if (rejected(error)) forget(identity, command);
+        if (error.status === 409 && ((_a = error.detail) == null ? void 0 : _a.code) === "report_revision_confirmation_required" && confirmRevision) {
+          if (!await confirmRevision(error.detail)) return null;
+          return save({ station, date: date2 }, reportScope, operations, onRequest, confirmRevision, error.detail.batch_id);
+        }
         throw error;
       }
     }
@@ -24843,7 +24686,7 @@ ${codeFrame}` : message);
 
   // frontend/report-fact-scope.js
   var reportFields = {
-    sales: ["sales_price_rows", "traffic_92", "traffic_95", "traffic_0", "cumulative_before_92", "cumulative_before_95", "cumulative_before_0", "sales_reference", "sales_workbench_origin"],
+    sales: ["sales_price_rows", "traffic_92", "traffic_95", "traffic_0", "cumulative_before_92", "cumulative_before_95", "cumulative_before_0", "sales_reference", "sales_workbench_origin", "sales_follow_handover"],
     payment: ["settlements", "payment_note", "payment_fuel_note", "payment_recharge_note", "payment_non_oil_note", "payment_recharge_receivable", "payment_non_oil_receivable", "recharge_bonus_total", "payment_recharge_refund", "return_oil_amount", "discount_amount", "discount_source", "discount_evidence", "_refunds"],
     handover: ["pumps", "price_tiers", "handover_workbench_origin"]
   };
@@ -24865,7 +24708,10 @@ ${codeFrame}` : message);
     return new Set((document2.pumps || []).flatMap((row, index) => row.report_reference_only !== true && (linked.has(index) || !oils.has(row.oil)) ? [index] : []));
   }
   function reportFactDirty(document2, baseline, scope) {
-    return (reportFields[scope] || []).some((key) => JSON.stringify(document2[key]) !== JSON.stringify(baseline[key]));
+    return (reportFields[scope] || []).some((key) => {
+      if (key === "sales_price_rows" && document2.sales_follow_handover && baseline.sales_follow_handover) return false;
+      return JSON.stringify(document2[key]) !== JSON.stringify(baseline[key]);
+    });
   }
 
   // frontend/report-edit-history.js
@@ -25064,7 +24910,7 @@ ${codeFrame}` : message);
       stage: "save",
       requestId,
       status,
-      guidance: "\u5F53\u524D\u4E1A\u52A1\u65E5\u4E0D\u5141\u8BB8\u4FEE\u6539\uFF0C\u672C\u6B21\u4FEE\u6539\u672A\u5199\u5165\uFF0C\u9875\u9762\u8349\u7A3F\u4FDD\u7559\u3002\u8BF7\u6838\u5BF9\u5386\u53F2\u4FDD\u62A4\u8BBE\u7F6E\u548C\u4E1A\u52A1\u65E5\u671F\u3002"
+      guidance: "\u5F53\u524D\u4E1A\u52A1\u65E5\u4E0D\u5141\u8BB8\u4FEE\u6539\uFF0C\u672C\u6B21\u4FEE\u6539\u672A\u5199\u5165\uFF0C\u9875\u9762\u8349\u7A3F\u4FDD\u7559\u3002\u8BF7\u6838\u5BF9\u4E1A\u52A1\u65E5\u671F\u3002"
     };
     return {
       code: "NOT_COMMITTED",
@@ -25076,12 +24922,13 @@ ${codeFrame}` : message);
   }
 
   // frontend/report-preview.js
-  init_history_protection();
+  init_business_date_permissions();
+  init_decision_dialog();
   init_app_context();
   init_api();
   init_vue_esm_bundler();
 
-  // node_modules/tabulator-tables/dist/js/tabulator_esm.mjs
+  // ../../../node_modules/tabulator-tables/dist/js/tabulator_esm.mjs
   var CoreFeature = class {
     constructor(table) {
       this.table = table;
@@ -47383,25 +47230,21 @@ ${codeFrame}` : message);
     if (row.report_merge_sources.length > 1e3) throw Error("\u5408\u5E76\u6765\u6E90\u8D85\u8FC71000\u884C\uFF0C\u8BF7\u5206\u5F00\u5904\u7406\u3002");
     if (plan.group === "price_tiers") {
       row.report_channels = mergeChannelVolumes(channels);
-      const pairs = plan.rows.filter((r) => r.report_row_id).map((r) => {
-        const matches2 = (next.pumps || []).filter((p2) => p2.report_row_id === r.report_row_id && p2.oil === r.oil);
-        if (matches2.length !== 1) throw Error("\u5173\u8054\u8D70\u5B57\u8BB0\u5F55\u5DF2\u53D8\u5316\uFF0C\u8BF7\u91CD\u65B0\u8BFB\u53D6\u3002");
-        return matches2[0];
+      const active = activePumpIndices(document2);
+      (next.pumps || []).forEach((pump, index) => {
+        if (pump.oil === plan.oil && !active.has(index)) pump.report_reference_only = true;
       });
-      const returns = plan.rows.map((r) => {
+      const returns = plan.rows.map((row2) => {
         var _a;
-        return r.report_row_id ? pairs.find((p2) => p2.report_row_id === r.report_row_id).returned_liters : (_a = r.report_returned_liters) != null ? _a : "0";
+        if (!row2.report_row_id) return (_a = row2.report_returned_liters) != null ? _a : "0";
+        const pump = (next.pumps || []).find((p2) => p2.report_row_id === row2.report_row_id && p2.oil === row2.oil);
+        if (!pump) throw Error("\u5173\u8054\u8D70\u5B57\u8BB0\u5F55\u5DF2\u53D8\u5316\uFF0C\u8BF7\u91CD\u65B0\u8BFB\u53D6\u3002");
+        return pump.returned_liters;
       });
       const returned = sum(returns);
       if (returned === null) throw Error("\u8BF7\u5148\u8865\u9F50\u6240\u9009\u884C\u7684\u56DE\u7F50\u5347\u6570\uFF0C\u65E0\u56DE\u7F50\u586B0\u3002");
-      if (next.return_oil_totals && plan.rows.some((r) => Number(r.report_returned_liters) > 0 && decimalDifference(r.unit_price, price) !== "0")) throw Error("\u542B\u5DF2\u786E\u8BA4\u56DE\u7F50\u7684\u4EF7\u6863\u987B\u4FDD\u7559\u5176\u539F\u5355\u4EF7\uFF1B\u8BF7\u4FEE\u6539\u5408\u5E76\u540E\u5355\u4EF7\uFF0C\u6216\u53D6\u6D88\u52FE\u9009\u8BE5\u884C\u3002");
-      if (pairs.length) {
-        const ids = new Set(pairs.map((p2) => p2.report_row_id));
-        next.pumps = (next.pumps || []).filter((p2) => !ids.has(p2.report_row_id));
-        row.report_row_id = row.report_tier_id;
-        next.pumps.push({ oil: row.oil, report_row_id: row.report_row_id, gross_liters: decimalSum([plan.net, returned]), returned_liters: returned });
-      }
-      if (plan.rows.some((r) => "report_returned_liters" in r)) row.report_returned_liters = returned;
+      if (next.return_oil_totals && plan.rows.some((row2, index) => Number(returns[index]) > 0 && decimalDifference(row2.unit_price, price) !== "0")) throw Error("\u542B\u5DF2\u786E\u8BA4\u56DE\u7F50\u7684\u4EF7\u6863\u987B\u4FDD\u7559\u5176\u539F\u5355\u4EF7\uFF1B\u8BF7\u4FEE\u6539\u5408\u5E76\u540E\u5355\u4EF7\uFF0C\u6216\u53D6\u6D88\u52FE\u9009\u8BE5\u884C\u3002");
+      if (plan.rows.some((row2) => row2.report_row_id || "report_returned_liters" in row2)) row.report_returned_liters = returned;
     } else if (previous == null ? void 0 : previous.length) {
       row.report_previous_volume = sum(previous);
     }
@@ -47503,29 +47346,50 @@ ${codeFrame}` : message);
     }
     return prices;
   }
-  function setChannelPrices(row, plan, details, selectedOrders) {
+  function resolveMergePricing(plan, defaultPrice, channels, channelPrices, net, suggested) {
     var _a, _b;
-    if (plan.group !== "price_tiers") return;
-    const suggested = suggestedChannelPrices(plan, selectedOrders, details.values);
-    const prices = {};
-    for (const [key, label] of mergeChannels) {
-      if (!positive(row.report_channels[key])) continue;
-      const value = (_b = (_a = details.channelPrices) == null ? void 0 : _a[key]) != null ? _b : suggested[key];
-      if (value === null) throw Error(label + "\u7684\u6765\u6E90\u5355\u4EF7\u4E0D\u540C\uFF0C\u8BF7\u586B\u5199\u5408\u5E76\u540E\u7684\u6E20\u9053\u5355\u4EF7\u3002");
-      if (value === void 0 || String(value).trim() === "") continue;
-      const price = String(value).trim();
-      if (!valid2(price)) throw Error(label + "\u5355\u4EF7\u987B\u4E3A\u6709\u6548\u975E\u8D1F\u6570\u5B57\u3002");
-      prices[key] = price;
+    const price = String(defaultPrice != null ? defaultPrice : "").trim();
+    if (price && !valid2(price)) throw Error("\u8BF7\u8F93\u5165\u6709\u6548\u7684\u5408\u5E76\u540E\u5355\u4EF7\u3002");
+    if (plan.group !== "price_tiers") {
+      if (!price) throw Error("\u8BF7\u586B\u5199\u91C7\u7528\u5355\u4EF7\u3002");
+      return { price, overrides: {} };
     }
-    if (Object.keys(prices).length) row.report_channel_prices = prices;
+    const overrides = {}, weighted = [];
+    for (const [key, label] of mergeChannels) {
+      const liters = String((_a = channels == null ? void 0 : channels[key]) != null ? _a : "").trim();
+      if (!positive(liters)) continue;
+      const value = (_b = channelPrices == null ? void 0 : channelPrices[key]) != null ? _b : suggested[key];
+      if (value === null) throw Error(label + "\u7684\u6765\u6E90\u5355\u4EF7\u4E0D\u540C\uFF0C\u8BF7\u586B\u5199\u5408\u5E76\u540E\u7684\u6E20\u9053\u5355\u4EF7\u3002");
+      const entered = String(value != null ? value : "").trim();
+      if (entered && !valid2(entered)) throw Error(label + "\u5355\u4EF7\u987B\u4E3A\u6709\u6548\u975E\u8D1F\u6570\u5B57\u3002");
+      if (entered) overrides[key] = entered;
+      if (!price && !entered) throw Error("\u8BF7\u586B\u5199" + label + "\u5355\u4EF7\uFF0C\u6216\u586B\u5199\u9ED8\u8BA4\u5355\u4EF7\u3002");
+      weighted.push([liters, entered]);
+    }
+    if (price) return { price, overrides };
+    if (!weighted.length || !equal(sum2(weighted.map(([liters]) => liters)), net)) {
+      throw Error("\u6E20\u9053\u9500\u91CF\u987B\u4E0E\u91C7\u7528\u5347\u6570\u4E00\u81F4\u624D\u80FD\u6309\u6E20\u9053\u5355\u4EF7\u8BA1\u7B97\uFF0C\u6216\u586B\u5199\u9ED8\u8BA4\u5355\u4EF7\u3002");
+    }
+    const scale = BigInt(1e12);
+    const scaled = (value) => {
+      const [whole, fraction2 = ""] = String(value).split(".");
+      return BigInt(whole + fraction2.padEnd(12, "0"));
+    };
+    const numerator = weighted.reduce((total, [liters, unitPrice]) => total + scaled(liters) * scaled(unitPrice), BigInt(0));
+    const denominator = scaled(net);
+    const result2 = (numerator * BigInt(2) + denominator) / (denominator * BigInt(2));
+    const fraction = (result2 % scale).toString().padStart(12, "0").replace(/0+$/, "");
+    return { price: String(result2 / scale) + (fraction ? "." + fraction : ""), overrides };
   }
   function applyDetailedMerge(document2, plan, price, channels, previous, details) {
     var _a;
     if (!details) return applyMerge(document2, plan, price, channels, previous);
     if (details.kind === "rows") {
       if (details.values.length !== plan.rows.length || details.values.some((x) => !valid2(x))) throw Error("\u6BCF\u884C\u91C7\u7528\u5347\u6570\u987B\u4E3A\u6709\u6548\u975E\u8D1F\u6570\u5B57\u3002");
-      const net = sum2(details.values), next2 = applyMerge(document2, __spreadProps(__spreadValues({}, plan), { net }), price, channels, previous), row = next2[plan.group][plan.indices[0]];
-      setChannelPrices(row, plan, details);
+      const net = sum2(details.values);
+      const pricing2 = resolveMergePricing(plan, price, channels, details.channelPrices, net, suggestedChannelPrices(plan, void 0, details.values));
+      const next2 = applyMerge(document2, __spreadProps(__spreadValues({}, plan), { net }), pricing2.price, channels, previous), row = next2[plan.group][plan.indices[0]];
+      if (Object.keys(pricing2.overrides).length) row.report_channel_prices = pricing2.overrides;
       row.report_merge_adjustment = { taken: plan.net, adopted: net, note: String(details.note || "").slice(0, 500) };
       if ((_a = plan.wholeAllocations) == null ? void 0 : _a.length) {
         row.report_order_allocations = copy(plan.wholeAllocations);
@@ -47536,7 +47400,8 @@ ${codeFrame}` : message);
     if (details.kind !== "orders") throw Error("\u5408\u5E76\u65B9\u5F0F\u65E0\u6548\u3002");
     if (JSON.stringify([mergeRows(document2, plan.group), plan.group === "price_tiers" ? document2.pumps : null]) !== plan.fingerprint) throw Error("\u8868\u683C\u5DF2\u53D8\u5316\uFF0C\u8BF7\u5173\u95ED\u7A97\u53E3\u5E76\u91CD\u65B0\u9009\u62E9\u3002");
     const chosen = sourceSelection(plan, details.items), all = mergeRows(document2, plan.group);
-    if (!valid2(price)) throw Error("\u8BF7\u8F93\u5165\u6709\u6548\u7684\u5408\u5E76\u540E\u5355\u4EF7\u3002");
+    const pricing = resolveMergePricing(plan, price, channels, details.channelPrices, chosen.net, suggestedChannelPrices(plan, chosen.selected));
+    price = pricing.price;
     const next = copy(document2), selected = new Map(chosen.selected.map((e) => [e.key, e])), touched = new Set(chosen.selected.map((e) => e.index));
     const merged = {
       oil: plan.oil,
@@ -47549,7 +47414,7 @@ ${codeFrame}` : message);
     };
     if (plan.group === "price_tiers") {
       merged.report_channels = mergeChannelVolumes(channels);
-      setChannelPrices(merged, plan, details, chosen.selected);
+      if (Object.keys(pricing.overrides).length) merged.report_channel_prices = pricing.overrides;
     }
     let before = [];
     const consumed = [];
@@ -47639,6 +47504,13 @@ ${codeFrame}` : message);
       taken() {
         return this.mode === "orders" ? this.selection.taken : this.plan.net;
       },
+      pricing() {
+        try {
+          return resolveMergePricing(this.plan, this.price, this.channels, this.channelPrices, this.net, this.suggestedPrices);
+        } catch (error) {
+          return { error: error.message };
+        }
+      },
       delta() {
         return decimalDifference(this.net, this.taken);
       },
@@ -47689,6 +47561,10 @@ ${codeFrame}` : message);
       },
       confirm() {
         this.localError = "";
+        if (this.pricing.error) {
+          this.localError = this.pricing.error;
+          return;
+        }
         if (this.mode === "orders" && this.selection.error) {
           this.localError = this.selection.error;
           return;
@@ -47783,11 +47659,12 @@ ${codeFrame}` : message);
         <div><dt>\u4EBA\u5DE5\u8C03\u6574</dt><dd>{{ delta ?? '\u2014' }} <small>\u5347</small></dd></div>
       </dl>
       <div class="merge-input-pair">
-        <label><span>{{ plan.group==='price_tiers' ? '\u9ED8\u8BA4\u5355\u4EF7' : '\u91C7\u7528\u5355\u4EF7' }}\uFF08\u5143/\u5347\uFF09 <em>*</em></span><input ref="price" v-model="price" required inputmode="decimal" aria-label="\u5408\u5E76\u540E\u5355\u4EF7" placeholder="\u8BF7\u8F93\u5165\u5355\u4EF7"></label>
+        <label><span>{{ plan.group==='price_tiers' ? '\u9ED8\u8BA4\u5355\u4EF7' : '\u91C7\u7528\u5355\u4EF7' }}\uFF08\u5143/\u5347\uFF09 <em v-if="plan.group!=='price_tiers'">*</em></span><input ref="price" v-model="price" :required="plan.group!=='price_tiers'" inputmode="decimal" aria-label="\u5408\u5E76\u540E\u5355\u4EF7" placeholder="\u8BF7\u8F93\u5165\u5355\u4EF7"></label>
         <label>\u8C03\u6574\u8BF4\u660E\uFF08\u9009\u586B\uFF09<input v-model="note" maxlength="500" aria-label="\u5408\u5E76\u8C03\u6574\u8BF4\u660E" placeholder="\u5982\uFF1A\u6309\u4EA4\u73ED\u51ED\u8BC1\u4FEE\u6B63"></label>
       </div>
       <template v-if="plan.group==='price_tiers'">
         <h4>\u6E20\u9053\u5206\u914D</h4>
+        <p v-if="!price.trim()" class="merge-caption">{{ pricing.price ? '\u5408\u5E76\u5355\u4EF7\u6309\u6E20\u9053\u52A0\u6743\u8BA1\u7B97\uFF1A'+pricing.price+' \u5143/\u5347' : Object.keys(channelPrices).length ? pricing.error : '\u53EF\u5148\u586B\u6E20\u9053\u5355\u4EF7\u3002\u6E20\u9053\u9500\u91CF\u5206\u914D\u9F50\u5168\u65F6\uFF0C\u9ED8\u8BA4\u5355\u4EF7\u53EF\u7559\u7A7A\u3002' }}</p>
         <table class="merge-channel-prices">
           <thead><tr><th>\u6E20\u9053</th><th>\u9500\u91CF\uFF08\u5347\uFF09</th><th>\u5355\u4EF7\uFF08\u5143/\u5347\uFF09</th></tr></thead>
           <tbody><tr v-for="[key,label] in mergeChannels" :key="key">
@@ -47795,14 +47672,14 @@ ${codeFrame}` : message);
             <td><input v-model="channels[key]" inputmode="decimal" :aria-label="'\u5408\u5E76\u540E'+label+'\u9500\u91CF'" placeholder="\u5F85\u5206\u914D">
               <small v-if="mode==='rows' && plan.channelMissing?.[key]">\u539F\u6863 {{plan.channelMissing[key]}} \u884C\u672A\u586B</small></td>
             <td><input :value="channelPrices[key] ?? suggestedPrices[key] ?? ''" @input="channelPrices[key]=$event.target.value"
-              inputmode="decimal" :disabled="!(Number(channels[key])>0)" :aria-label="label+'\u5355\u4EF7'"
+              inputmode="decimal" :aria-label="label+'\u5355\u4EF7'"
               :placeholder="suggestedPrices[key]===null && channelPrices[key]===undefined ? '\u4EF7\u683C\u4E0D\u540C\uFF0C\u8BF7\u586B\u5199' : (price || '\u9ED8\u8BA4\u5355\u4EF7')"></td>
           </tr></tbody>
         </table>
         <div class="merge-balance" role="status"><strong>\u6E20\u9053\u5408\u8BA1\u3000{{ channelTotal ?? '\u2014' }} \u5347</strong>
           <strong :class="remainder==='0' && channelsComplete ? 'balanced' : 'pending'"><span v-if="remainder==='0' && channelsComplete" aria-hidden="true">\u2713 </span>{{channelsComplete ? '\u5F85\u5206\u914D\u5DEE\u989D' : '\u6309\u5DF2\u586B\u6E20\u9053\u8BA1\u7B97\u7684\u5DEE\u989D'}}\u3000{{ remainder ?? '\u2014' }} \u5347</strong>
         </div>
-        <p v-if="net!==null && (!channelsComplete || remainder!=='0')" class="merge-caption">\u53EF\u6309\u5F53\u524D\u586B\u5199\u503C\u5408\u5E76\uFF0C\u7A7A\u767D\u548C\u5DEE\u989D\u5C06\u4FDD\u7559\u3002</p>
+        <p v-if="price.trim() && net!==null && (!channelsComplete || remainder!=='0')" class="merge-caption">\u53EF\u6309\u5F53\u524D\u586B\u5199\u503C\u5408\u5E76\uFF0C\u7A7A\u767D\u548C\u5DEE\u989D\u5C06\u4FDD\u7559\u3002</p>
         <p v-if="mode==='orders'" class="merge-caption">\u66F4\u6539\u52FE\u9009\u4F1A\u91CD\u65B0\u5206\u914D\u6E20\u9053\u5347\u6570\u3002</p>
       </template>
     </section>
@@ -47810,7 +47687,7 @@ ${codeFrame}` : message);
   <footer class="merge-footer">
     <span v-if="localError||error" role="alert" class="merge-error">{{ localError||error }}</span>
     <div class="merge-footer-actions"><button @click="$emit('cancel')">\u53D6\u6D88</button>
-      <button class="primary" :disabled="busy||!price.trim()" @click="confirm">\u786E\u8BA4\u5408\u5E76</button></div>
+      <button class="primary" :disabled="busy||(!price.trim()&&!pricing.price)" @click="confirm">\u786E\u8BA4\u5408\u5E76</button></div>
   </footer>
  </dialog>`
   };
@@ -48276,7 +48153,11 @@ ${codeFrame}` : message);
       },
       adoptSalesReference() {
         var _a, _b;
-        if (!this.readOnly && !this.busy && this.commit()) (_b = (_a = this.editor) == null ? void 0 : _a.adoptSalesReference) == null ? void 0 : _b.call(_a);
+        if (!this.readOnly && !this.busy && this.commit() && ((_b = (_a = this.editor) == null ? void 0 : _a.adoptSalesReference) == null ? void 0 : _b.call(_a))) {
+          this.mergeSelection = [];
+          this.mergeScope = "";
+          this.$emit("structure-change");
+        }
       },
       alignment(row) {
         var _a, _b, _c;
@@ -48493,6 +48374,10 @@ ${codeFrame}` : message);
           <div v-if="section.controls" class="worksheet-row-actions">
             <button type="button" :disabled="readOnly||busy||calculating" @click="addReviewRow(sheet)">\u65B0\u589E\u884C</button>
             <button type="button" :disabled="readOnly||busy||calculating||!selectedActions(sheet).length||selectedActions(sheet).some(action=>action.remove_disabled)" @click="deleteSelected(sheet)">\u5220\u9664\u6240\u9009</button>
+            <template v-if="sheet.review_layout?.kind==='sales_detail'">
+              <span v-if="editor?.document?.sales_follow_handover">\u81EA\u52A8\u8DDF\u968F\u4EA4\u63A5\u73ED\u4EF7\u6863</span>
+              <button v-else type="button" :disabled="readOnly||busy||calculating||!editor?.document?.price_tiers?.length" @click="adoptSalesReference">\u6539\u4E3A\u8DDF\u968F\u4EA4\u63A5\u73ED\u4EF7\u6863</button>
+            </template>
             <details class="worksheet-rules"><summary>\u586B\u5199\u89C4\u5219</summary><p>\u9EC4\u5E95\u683C\u53EF\u7F16\u8F91\uFF0C\u7A7A\u767D\u8868\u793A\u672A\u586B\u3002\u7EA2\u89D2\u6807\u4E3A\u624B\u52A8\u4FEE\u6539\uFF0C\u84DD\u89D2\u6807\u4E3A\u8054\u52A8\u8BA1\u7B97\u3002\u4FDD\u5B58\u540E\u89D2\u6807\u4FDD\u7559\uFF0C\u6062\u590D\u521D\u59CB\u503C\u540E\u6D88\u5931\u3002</p></details>
           </div>
         </div>
@@ -48521,6 +48406,7 @@ ${codeFrame}` : message);
             <input v-else-if="editing?.sheet===sheet.name&&editing?.cell.address===cell.address" class="sheet-cell-input" :value="editing.value" :inputmode="numericCell(cell.descriptor)?(cell.descriptor.format==='count'?'numeric':'decimal'):null" :aria-label="sheet.name+' '+cell.address" :maxlength="cell.descriptor.max_length||null" @beforeinput="beforeCellInput($event,cell)" @input="cellInput($event,cell,sheet.name)" @compositionstart="editing.composing=true" @compositionend="endCellComposition($event,cell,sheet.name)" @click.stop @keydown.stop @keydown.enter.prevent="commitCellKey($event)" @keydown.esc.prevent="cancel" @blur="commit" />
             <span v-else-if="cell.descriptor.multiline&&!text(cell)" class="sheet-note-placeholder">{{cell.descriptor.placeholder}}</span>
             <span v-else class="sheet-cell-value">{{screenText(cell,section)}}</span>
+            <small v-if="cell.descriptor.rounding_note" class="sheet-channel-price">{{cell.descriptor.rounding_note}}</small>
             <small v-if="cell.descriptor.channel_price != null" class="sheet-channel-price">\u5355\u4EF7 {{cell.descriptor.channel_price}} \u5143/\u5347</small>
             <button v-if="cell.descriptor.subtotal&&cell.descriptor.partial" type="button" class="sheet-subtotal-note" :aria-label="cell.descriptor.change_label+'\uFF1A'+cell.descriptor.display_note+'\uFF0C\u5B9A\u4F4D\u672A\u586B\u9879'" @click.stop="locateMissing(cell,sheet.name)">{{cell.descriptor.display_note}}</button>
             <button v-if="row.balance?.status==='mismatch'&&cell.address===row.balance?.net_address" type="button" class="sheet-balance-indicator" :aria-label="row.balance.message" :title="row.balance.message" @click.stop="locateReview(sheet.name,cell.address)">!</button>
@@ -48553,7 +48439,7 @@ ${codeFrame}` : message);
   };
 
   // frontend/financial-fact-editor.js
-  init_history_protection();
+  init_business_date_permissions();
   init_api();
   init_app_context();
 
@@ -48598,7 +48484,9 @@ ${codeFrame}` : message);
     mergeReportRows(plan, price, channels, previous, details) {
       if (this.actionBusy || this.externalBusy || this.readOnly || !this.baseline) return false;
       try {
-        this.document = applyDetailedMerge(this.document, plan, price, channels, previous, details);
+        const next = applyDetailedMerge(this.document, plan, price, channels, previous, details);
+        if (plan.group === "sales_price_rows") delete next.sales_follow_handover;
+        this.document = next;
         this.error = "";
         return true;
       } catch (error) {
@@ -48608,22 +48496,16 @@ ${codeFrame}` : message);
     },
     adoptSalesReference() {
       if (this.actionBusy || this.externalBusy || this.readOnly || !this.baseline) return false;
-      const old = salesReferenceRows(this.document), rows2 = salesReferenceRows({ price_tiers: this.document.price_tiers });
-      for (const row of rows2) {
-        const prior = old.find((r) => r.report_tier_id === row.report_tier_id && r.oil === row.oil && decimalDifference(r.unit_price, row.unit_price) === "0");
-        if (prior && "report_previous_volume" in prior) row.report_previous_volume = prior.report_previous_volume;
+      if (this.document.sales_follow_handover) return false;
+      const rows2 = salesReferenceRows({ price_tiers: this.document.price_tiers });
+      if (!rows2.length) {
+        this.error = "\u8BF7\u5148\u6574\u7406\u5E76\u4FDD\u5B58\u6CB9\u4EA4\u63A5\u73ED\u4EF7\u6863\u3002";
+        return false;
       }
-      const details = rows2.filter((row) => !old.some((r) => r.report_tier_id === row.report_tier_id && r.oil === row.oil && decimalDifference(r.unit_price, row.unit_price) === "0" && decimalDifference(r.net_liters, row.net_liters) === "0"));
-      const total = (items) => decimalSum(items.map((r) => r.net_liters).filter((v) => v != null && String(v).trim() !== ""));
-      const description = `\u5C06\u7528\u5F53\u524D\u4EA4\u63A5\u73ED\u4EF7\u6863\u66F4\u65B0\u672C\u8868\u53C2\u8003\uFF0C\u4EA4\u63A5\u73ED\u8868\u4E0D\u53D8\u3002
-\u884C\u6570\uFF1A${old.length} \u2192 ${rows2.length}\uFF1B\u9500\u91CF\u5408\u8BA1\uFF1A${total(old)} \u2192 ${total(rows2)} \u5347\u3002
-` + details.slice(0, 6).map((r) => {
-        var _a, _b;
-        return `${r.oil} \xB7 ${(_a = r.unit_price) != null ? _a : "\u672A\u586B"} \u5143/\u5347 \xB7 ${(_b = r.net_liters) != null ? _b : "\u672A\u586B"} \u5347`;
-      }).join("\n") + "\n\u66FF\u6362\u672C\u8868\u660E\u7EC6\u8349\u7A3F\u540E\u53EF\u64A4\u9500\uFF1B\u6838\u5BF9\u540E\u9700\u4FDD\u5B58\u3002\u662F\u5426\u7EE7\u7EED\uFF1F";
-      if (!window.confirm(description)) return false;
-      const next = __spreadProps(__spreadValues({}, JSON.parse(JSON.stringify(this.document))), { sales_price_rows: JSON.parse(JSON.stringify(rows2)) });
+      if (!window.confirm("\u5FEB\u62A5\u660E\u7EC6\u5C06\u6539\u4E3A\u8DDF\u968F\u6CB9\u4EA4\u63A5\u73ED\u4EF7\u6863\uFF0C\u66FF\u6362\u73B0\u6709\u624B\u586B\u660E\u7EC6\u3002\u53EF\u64A4\u9500\uFF0C\u6838\u5BF9\u540E\u8BF7\u4FDD\u5B58\u8349\u7A3F\u3002\u662F\u5426\u7EE7\u7EED\uFF1F")) return false;
+      const next = __spreadProps(__spreadValues({}, JSON.parse(JSON.stringify(this.document))), { sales_price_rows: rows2, sales_follow_handover: true });
       delete next.sales_reference;
+      delete next.sales_workbench_origin;
       this.document = next;
       this.error = "";
       return true;
@@ -48683,7 +48565,10 @@ ${codeFrame}` : message);
         return false;
       }
       const next = JSON.parse(JSON.stringify(this.document));
-      if (group === "sales_price_rows") next.sales_price_rows = JSON.parse(JSON.stringify(salesReferenceRows(next)));
+      if (group === "sales_price_rows") {
+        next.sales_price_rows = JSON.parse(JSON.stringify(salesReferenceRows(next)));
+        delete next.sales_follow_handover;
+      }
       if (["discount", "report"].includes(group)) next[field] = raw;
       else {
         next[group] || (next[group] = []);
@@ -48725,7 +48610,10 @@ ${codeFrame}` : message);
       const next = JSON.parse(JSON.stringify(this.document));
       const group = action.group;
       let added = null;
-      if (group === "sales_price_rows") next.sales_price_rows = JSON.parse(JSON.stringify(salesReferenceRows(next)));
+      if (group === "sales_price_rows") {
+        next.sales_price_rows = JSON.parse(JSON.stringify(salesReferenceRows(next)));
+        delete next.sales_follow_handover;
+      }
       next[group] || (next[group] = []);
       if (remove2) {
         const row = next[group][action.index];
@@ -48822,7 +48710,6 @@ ${codeFrame}` : message);
 </section>`;
 
   // frontend/financial-maintenance.js
-  init_history_protection();
   init_api();
   init_app_context();
   var channelDraft = () => ({ label: "", kind: "receipt", active: true, display_order: 0, keywords: "" });
@@ -48862,7 +48749,9 @@ ${codeFrame}` : message);
         return Boolean(this.refundBaseline && (JSON.stringify(this.refund) !== this.refundBaseline || this.refundReason));
       },
       refundReadOnly() {
-        return dateReadOnly({ business_date: this.refund.business_date, can_modify: true });
+        const now = /* @__PURE__ */ new Date();
+        const localDay = [now.getFullYear(), now.getMonth() + 1, now.getDate()].map((value) => String(value).padStart(2, "0")).join("-");
+        return this.refund.business_date > localDay;
       },
       selectedEvidence() {
         return this.evidence.find((row) => row.evidence_key === this.evidenceKey);
@@ -49154,6 +49043,7 @@ ${codeFrame}` : message);
   var reportDocument = (response, inline) => {
     var _a;
     const result2 = copy2(response.data || inline && response.reference_data || empty());
+    if (response.sales_follow_handover) result2.sales_follow_handover = true;
     if (inline) {
       const ids = new Set((result2.settlements || []).map((row) => row.channel_id));
       const added = (((_a = response.reference_data) == null ? void 0 : _a.settlements) || []).filter((row) => !ids.has(row.channel_id));
@@ -49191,9 +49081,6 @@ ${codeFrame}` : message);
       },
       reportDirty() {
         return Boolean(this.baseline && reportFactDirty(this.document, JSON.parse(this.baseline), this.activeReport));
-      },
-      datePermissions() {
-        return effectivePermissions(this.managedPermissions || this.permissions);
       },
       readOnly() {
         return dateReadOnly(this.managedPermissions || this.permissions);
@@ -49475,7 +49362,7 @@ ${codeFrame}` : message);
     template: `<div class="financial-editors">${reportFactTemplate}<details v-if="!reportInline" class="financial-fact-editor" @toggle="toggle">
     <summary>\u786E\u8BA4\u6CF5\u7801\u3001\u6302\u724C\u4EF7\u4E0E\u6536\u6B3E\u4E8B\u5B9E</summary>
     <p>\u4F9D\u636E\u5DF2\u6838\u5BF9\u8D44\u6599\u586B\u5199\u3002\u91D1\u989D\u4E0E\u5347\u6570\u4FDD\u7559\u539F\u7CBE\u5EA6\uFF1B\u65E0\u53D1\u751F\u586B0\uFF0C\u7F3A\u5931\u7559\u7A7A\u3002\u4F1A\u5458\u6D88\u8D39\u8BA1\u5165\u9500\u552E\u7ED3\u7B97\uFF0C\u5145\u503C\u8D60\u91D1\u5355\u5217\u3002</p>
-    <p v-if="readOnly" role="status">\u8BE5\u65E5\u671F\u53EA\u8BFB\uFF1B\u5141\u8BB8\u4FEE\u6539 {{ datePermissions.allowed_from }} \u81F3 {{ datePermissions.allowed_to }}\u3002</p>
+    <p v-if="readOnly" role="status">\u672A\u6765\u4E1A\u52A1\u65E5\u53EA\u8BFB\u3002</p>
     <p v-if="error" role="alert">{{ error }}</p><p v-if="notice" role="status">{{ notice }}</p>
     <form v-if="baseline" @submit.prevent="save">
       <fieldset :disabled="actionBusy || readOnly || externalBusy">
@@ -49513,6 +49400,7 @@ ${codeFrame}` : message);
   };
 
   // frontend/report-preview.js
+  var reportSaveCancelled = Symbol("report-save-cancelled");
   function currentBusinessDate() {
     var _a, _b, _c;
     return ((_b = (_a = PetrolAppBridge) == null ? void 0 : _a.getBusinessDate) == null ? void 0 : _b.call(_a)) || ((_c = document.getElementById("business-day-select")) == null ? void 0 : _c.value) || "";
@@ -49549,7 +49437,7 @@ ${codeFrame}` : message);
     props: { todayMode: { type: Boolean, default: false } },
     template: `
     <div class="preview-shell" style="overflow-anchor:none" :class="{ 'today-handover-shell': todayMode, 'payment-preview-shell': reviewWorkspace, 'payment-print-mode': reviewWorkspace && printPreview, 'worksheet-review-shell': reviewWorkspace && activeReport !== 'payment' }" @keydown="historyKeydown">
-      <p v-if="readOnly" class="preview-status-message" role="status">\u8BE5\u4E1A\u52A1\u65E5\u53EA\u8BFB\uFF1B\u5141\u8BB8\u4FEE\u6539 {{ mutationPermissions?.allowed_from }} \u81F3 {{ mutationPermissions?.allowed_to }}\u3002\u53EF\u67E5\u8BE2\u3001\u4E0B\u8F7D\u548C\u6309\u5DF2\u4FDD\u5B58\u8D44\u6599\u91CD\u65B0\u751F\u6210\u3002</p>
+      <p v-if="readOnly" class="preview-status-message" role="status">\u672A\u6765\u4E1A\u52A1\u65E5\u53EA\u8BFB\u3002\u53EF\u67E5\u8BE2\u3001\u4E0B\u8F7D\u548C\u6309\u5DF2\u4FDD\u5B58\u8D44\u6599\u91CD\u65B0\u751F\u6210\u3002</p>
       <template v-if="todayMode">
         <header class="today-handover-heading"><span class="analytics-eyebrow">\u62A5\u8868\u8D44\u6599</span><h2>\u5728\u62A5\u8868\u4E2D\u8865\u5F55\u4E0E\u6838\u5BF9</h2><p>\u5207\u6362\u4E09\u5F20\u62A5\u8868\uFF0C\u70B9\u51FB\u9EC4\u8272\u683C\u586B\u5199\u8D70\u5B57\u3001\u56DE\u7F50\u3001\u5355\u4EF7\u548C\u5B9E\u9645\u6536\u6B3E\u3002\u751F\u6210\u524D\u81EA\u52A8\u4FDD\u5B58\uFF1B\u8D44\u6599\u672A\u9F50\u4E5F\u53EF\u51FA\u62A5\uFF0C\u7F3A\u9879\u53E6\u884C\u63D0\u9192\u3002</p></header>
       </template>
@@ -49939,10 +49827,6 @@ ${codeFrame}` : message);
       const stationName = ref("");
       const payload = ref(null);
       const supplementReasonDrafts = /* @__PURE__ */ new Map();
-      const mutationPermissions = computed2(() => {
-        var _a;
-        return effectivePermissions((_a = payload.value) == null ? void 0 : _a.mutation_permissions);
-      });
       const readOnly = computed2(() => {
         var _a;
         return dateReadOnly((_a = payload.value) == null ? void 0 : _a.mutation_permissions);
@@ -50073,6 +49957,7 @@ ${codeFrame}` : message);
         errorStage.value = null;
       }
       function showSaveError(caught, fallback) {
+        if (caught === reportSaveCancelled) return;
         if (error.value && ["reload", "pending", "save"].includes(errorStage.value)) return;
         errorStage.value = "save";
         error.value = (caught == null ? void 0 : caught.message) || fallback;
@@ -50141,7 +50026,7 @@ ${codeFrame}` : message);
             error.value = "\u4FDD\u5B58\u540E\u4ECD\u6709\u672A\u5B8C\u6210\u7684\u4FEE\u6539\uFF0C\u8BF7\u68C0\u67E5\u72B6\u6001\u540E\u91CD\u8BD5\u3002";
             return false;
           } catch (caught) {
-            error.value = (caught == null ? void 0 : caught.message) || "\u4FDD\u5B58\u4FEE\u6539\u5931\u8D25\uFF0C\u8BF7\u91CD\u8BD5\u3002";
+            if (caught !== reportSaveCancelled) error.value = (caught == null ? void 0 : caught.message) || "\u4FDD\u5B58\u4FEE\u6539\u5931\u8D25\uFF0C\u8BF7\u91CD\u8BD5\u3002";
             return false;
           }
         }
@@ -50478,7 +50363,7 @@ ${codeFrame}` : message);
           await ((_c = (_b = PetrolAppBridge) == null ? void 0 : _b.refreshBusinessDay) == null ? void 0 : _c.call(_b, scope.date));
           successNotice.value = "\u73ED\u62A5\u6838\u5BF9\u5DF2\u786E\u8BA4\uFF0C\u53EF\u4EE5\u751F\u6210\u62A5\u8868\uFF1B\u672A\u767B\u8BB0\u8D22\u52A1\u7B7E\u5B57\u3002";
         } catch (caught) {
-          if (isCurrentSaveContext(scope)) error.value = caught.message;
+          if (caught !== reportSaveCancelled && isCurrentSaveContext(scope)) error.value = caught.message;
         } finally {
           reviewConfirmationPending.value = false;
           if (isCurrentSaveContext(scope)) busy.value = false;
@@ -51327,9 +51212,7 @@ ${codeFrame}` : message);
         if (!window.confirm("\u786E\u8BA4\u8BE5\u4E1A\u52A1\u65E5\u786E\u5B9E\u6CA1\u6709\u975E\u6CB9\u54C1\u9500\u552E\uFF1F\u96F6\u5143\u4FBF\u5229\u5E97\u8BB0\u5F55\u4E0D\u4F1A\u81EA\u52A8\u4EE3\u66FF\u4EBA\u5DE5\u786E\u8BA4\u3002")) return;
         try {
           const zeroAmounts = { \u73B0\u91D1: 0, \u5BCC\u53CB: 0, \u6613\u5B9D: 0, \u4F1A\u5458\u5361: 0, \u7535\u6C47: 0 };
-          if (hasUnsaved.value) await persistChanges({ confirmNonOil: true, nonOilAmounts: zeroAmounts });
-          else await putJson(`/api/business-days/${encodeURIComponent(selectedDate.value)}/supplements/non_oil`, { amounts: zeroAmounts, cash_amount: 0, payment_method: "\u5206\u9879", manual_confirmed: true });
-          await loadPreview(selectedDate.value, { fromSave: true });
+          await persistChanges({ confirmNonOil: true, nonOilAmounts: zeroAmounts });
           nonOilFormOpen.value = false;
           successNotice.value = "\u5DF2\u4EBA\u5DE5\u786E\u8BA4\u672C\u65E5\u65E0\u975E\u6CB9\u54C1\u9500\u552E\u3002";
         } catch (caught) {
@@ -51718,34 +51601,6 @@ ${codeFrame}` : message);
         });
         return values;
       }
-      async function putJson(url, data) {
-        var _a, _b, _c, _d, _e, _f, _g, _h, _i, _j;
-        const saveContext = captureSaveContext();
-        const category = String(url).split("/").filter(Boolean).pop();
-        const body = { data, recorded_by: "\u62A5\u8868\u9884\u89C8", reason: "\u62A5\u8868\u9884\u89C8\u5DE5\u4F5C\u53F0" };
-        const knownRevision = (_f = (_c = (_b = (_a = payload.value) == null ? void 0 : _a.supplements) == null ? void 0 : _b[category]) == null ? void 0 : _c.revision) != null ? _f : (_e = (_d = payload.value) == null ? void 0 : _d.supplement_revisions) == null ? void 0 : _e[category];
-        const reasonKey = `${saveContext.station}|${selectedDate.value}|${category}`;
-        if (knownRevision !== void 0) {
-          const reason = ((_h = (_g = financialEditor.value) == null ? void 0 : _g.reason) == null ? void 0 : _h.trim()) || "\u62A5\u8868\u539F\u683C\u4FDD\u5B58";
-          if (!(reason == null ? void 0 : reason.trim()) || reason.trim().length > 500) throw new Error("\u4FEE\u6539\u65E2\u6709\u8865\u5F55\u5FC5\u987B\u586B\u5199\u672C\u6B21\u539F\u56E0\uFF0C\u6700\u591A500\u5B57\u3002");
-          body.reason = reason.trim();
-          supplementReasonDrafts.set(reasonKey, body.reason);
-        }
-        body.expected_revision = Number(knownRevision != null ? knownRevision : 0);
-        const okBody = await PetrolStationAPI.request(url, {
-          method: "PUT",
-          headers: { "Content-Type": "application/json", "X-Station": encodeURIComponent(saveContext.station) },
-          body: JSON.stringify(body),
-          fallback: "\u4FDD\u5B58\u8865\u5F55\u5931\u8D25\u3002"
-        });
-        if (!isCurrentSaveContext(saveContext)) return;
-        supplementReasonDrafts.delete(reasonKey);
-        if (((_i = okBody == null ? void 0 : okBody.supplement) == null ? void 0 : _i.revision) !== void 0) {
-          (_j = payload.value).supplements || (_j.supplements = {});
-          payload.value.supplements[category] = okBody.supplement;
-        }
-        generationState.value = "stale";
-      }
       function shiftMutationReason(saveContext) {
         var _a, _b;
         if (!shiftRevision.value) return "\u9996\u6B21\u5F55\u5165\u4EA4\u63A5\u73ED\u8D44\u6599";
@@ -51816,7 +51671,22 @@ ${codeFrame}` : message);
           if (operations.length) {
             const response = await saveCoordinator.save(saveContext, report, operations, (id) => {
               saveRequestId = id;
+            }, async (detail) => {
+              if (!isCurrentSaveContext(saveContext)) return false;
+              const confirmed = await requestDecision({
+                title: "\u4FDD\u5B58\u6B63\u5F0F\u62A5\u8868\u7684\u4FEE\u6539\uFF1F",
+                text: detail.message,
+                cancel: false,
+                className: "workflow-price-detail-dialog",
+                actionsClass: "workflow-price-detail-actions",
+                buttons: [
+                  { label: "\u53D6\u6D88", value: false, className: "secondary-button" },
+                  { label: "\u4FDD\u5B58\u4FEE\u6539", value: true, className: "primary-button" }
+                ]
+              }).promise;
+              return confirmed && isCurrentSaveContext(saveContext);
             });
+            if (!response) throw reportSaveCancelled;
             savedConfirmed = true;
             if (!isCurrentSaveContext(saveContext)) return;
             response.results.forEach((result2, index) => {
@@ -51849,6 +51719,7 @@ ${codeFrame}` : message);
             await ((_d = (_c = PetrolAppBridge) == null ? void 0 : _c.refreshBusinessDay) == null ? void 0 : _d.call(_c, saveContext.date));
           }
         } catch (caught) {
+          if (caught === reportSaveCancelled) throw caught;
           if (isCurrentSaveContext(saveContext)) {
             const pending = saveCoordinator.hasPending(saveContext.station, saveContext.date);
             const outcome = saveOutcome({ committed: savedConfirmed, pending, requestId: saveRequestId || (caught == null ? void 0 : caught.requestId) || "", status: caught == null ? void 0 : caught.status, reasonCode: (_e = caught == null ? void 0 : caught.detail) == null ? void 0 : _e.code });
@@ -51911,7 +51782,7 @@ ${codeFrame}` : message);
           if (!(previewFile == null ? void 0 : previewFile.download_url)) throw new Error("\u5F53\u524D\u9884\u89C8\u62A5\u8868\u6CA1\u6709\u53EF\u4E0B\u8F7D\u6587\u4EF6\u3002");
           await triggerDownload2(previewFile.download_url, previewFile.filename);
         } catch (caught) {
-          error.value = (caught == null ? void 0 : caught.message) || "\u4E0B\u8F7D\u9884\u89C8\u7248\u5931\u8D25\u3002";
+          if (caught !== reportSaveCancelled) error.value = (caught == null ? void 0 : caught.message) || "\u4E0B\u8F7D\u9884\u89C8\u7248\u5931\u8D25\u3002";
         } finally {
           busy.value = false;
           previewDownloadPending = false;
@@ -51996,7 +51867,7 @@ ${codeFrame}` : message);
           const reportLabel = body.mode === "formal" ? "\u6B63\u5F0F\u62A5\u8868" : "\u9884\u89C8\u7248";
           successNotice.value = `${reportLabel}\u5DF2\u751F\u6210\u5E76\u5F00\u59CB\u4E0B\u8F7D\uFF08${(body.files || []).length} \u4E2A\u6587\u4EF6\uFF09\u3002`;
         } catch (caught) {
-          if (isCurrentReportScope()) error.value = (caught == null ? void 0 : caught.message) || "\u62A5\u8868\u751F\u6210\u5931\u8D25\u3002";
+          if (caught !== reportSaveCancelled && isCurrentReportScope()) error.value = (caught == null ? void 0 : caught.message) || "\u62A5\u8868\u751F\u6210\u5931\u8D25\u3002";
         } finally {
           busy.value = false;
           formalActionPending.value = false;
@@ -53135,7 +53006,6 @@ ${codeFrame}` : message);
         financialFactsSaved,
         financialFactsLoaded,
         readOnly,
-        mutationPermissions,
         reportStateLabel,
         reportWarnings,
         reportNotes,
@@ -53317,7 +53187,7 @@ ${codeFrame}` : message);
             <div class="home-hero-copy"><p id="today-business-date">{{ today.dateLabel }}</p><h1 id="today-title">\u5B8C\u6210\u4ECA\u5929\u7684\u5DE5\u4F5C</h1><p class="home-hero-description">\u6309\u6D41\u7A0B\u6574\u7406\u6BCF\u65E5\u8868\u5355\uFF0C\u751F\u6210\u7ECF\u8425\u62A5\u8868\u4E0E\u53F0\u8D26\u3002</p></div>
             <p id="today-completion-status" role="status" aria-live="polite">{{ today.completionStatus }}</p>
           </header>
-          <p v-if="datePermissions?.read_only_reason === 'future_business_date'" class="dashboard-status-text warning" role="status">\u8BE5\u4E1A\u52A1\u65E5\u53EA\u8BFB\u3002\u53EF\u4FEE\u6539\u8303\u56F4\uFF1A{{ datePermissions.allowed_from }} \u81F3 {{ datePermissions.allowed_to }}\uFF1B\u4ECD\u53EF\u67E5\u8BE2\u3001\u4E0B\u8F7D\u548C\u6309\u5DF2\u4FDD\u5B58\u8D44\u6599\u91CD\u65B0\u751F\u6210\u3002</p>
+          <p v-if="datePermissions?.read_only_reason === 'future_business_date'" class="dashboard-status-text warning" role="status">\u672A\u6765\u4E1A\u52A1\u65E5\u53EA\u8BFB\u3002\u53EF\u67E5\u8BE2\u3001\u4E0B\u8F7D\u548C\u6309\u5DF2\u4FDD\u5B58\u8D44\u6599\u91CD\u65B0\u751F\u6210\u3002</p>
           <p v-if="today.message" id="upload-result" :class="['dashboard-status-text', today.messageType]" role="status">{{ today.message }}</p>
           <ol id="workflow-steps" class="workflow-steps" aria-label="\u4ECA\u65E5\u5DE5\u4F5C\u8FDB\u5EA6"><WorkflowProgress @jump="jumpToStep" /></ol>
           <div class="home-task-layout" :hidden="!today.workflowVisible || today.shiftDetailOpen" >
@@ -53340,7 +53210,7 @@ ${codeFrame}` : message);
   // frontend/pages/today.js
   var TodayView = { components: { PreviewBoundary, ShiftReportPanel, WorkflowProgress, WorkflowTask, WorkflowOverview }, setup: () => ({ navigation, runAction, actionBusy, jumpToStep, runWorkflowAction, dropOrders, today: todayState, datePermissions: computed2(() => {
     var _a;
-    return effectivePermissions((_a = todayState.latestBusinessDayPayload) == null ? void 0 : _a.mutation_permissions);
+    return (_a = todayState.latestBusinessDayPayload) == null ? void 0 : _a.mutation_permissions;
   }) }), template: today_default };
 
   // frontend/pages/report-preview.js
@@ -53424,7 +53294,7 @@ ${codeFrame}` : message);
     const totals = {};
     for (const { key } of trendMetrics) {
       const known = rows2.map((row) => row[key]).filter((value) => value != null && value !== "");
-      totals[key] = monthly || week ? known.length ? known.reduce((sum3, value) => sum3 + Number(value), 0) : null : rows2.length ? summary[key] : null;
+      totals[key] = monthly ? known.length ? known.reduce((sum3, value) => sum3 + Number(value), 0) : null : rows2.length ? summary[key] : null;
     }
     const count = week ? rows2.length : recorded.size;
     const missing = monthly ? 12 - rows2.length : week ? 7 - count : 30 - count;
@@ -53892,7 +53762,6 @@ ${codeFrame}` : message);
   var HistoryView = { components: { HistoryAttention, HistoryPage, HistoryReports, HistoryResults, HistorySources, SupplementEditor }, setup: () => ({ navigation, runAction, actionBusy, history: historyState }), template: history_default };
 
   // frontend/pages/settings.js
-  init_history_protection();
   init_operation_log();
 
   // frontend/settings-basic-form.js
@@ -53939,7 +53808,6 @@ ${codeFrame}` : message);
   // frontend/pages/settings.html
   var settings_default = `<section class="view-panel" data-view="settings" :class="{ active: navigation.view === 'settings' }" v-show="navigation.view === 'settings'" aria-label="\u7CFB\u7EDF\u8BBE\u7F6E">
           <div class="view-header"><h2>\u7CFB\u7EDF\u8BBE\u7F6E</h2><p>\u7AD9\u70B9\u7BA1\u7406\u3001\u4E1A\u52A1\u914D\u7F6E\u4E0E\u64CD\u4F5C\u65E5\u5FD7\uFF1B\u672C\u5730\u90E8\u7F72\uFF0C\u6570\u636E\u4EC5\u5B58\u50A8\u5728\u672C\u673A\u3002</p></div>
-          <HistoryProtectionControl />
           <section class="module-card settings-card station-management-card">
             <div class="panel-heading"><h2>\u7AD9\u70B9\u7BA1\u7406</h2><span>\u5404\u7AD9\u70B9\u6570\u636E\u76F8\u4E92\u9694\u79BB\uFF1B\u5728\u9876\u680F\u5207\u6362\u5F53\u524D\u7AD9\u70B9\uFF0C\u6709\u4E1A\u52A1\u65E5\u6570\u636E\u7684\u7AD9\u70B9\u4E0D\u53EF\u5220\u9664</span></div>
             <div id="station-manage-list" class="station-manage-list"><StationManagementList /></div>
@@ -53989,7 +53857,7 @@ ${codeFrame}` : message);
 `;
 
   // frontend/pages/settings.js
-  var SettingsView = { components: { HistoryProtectionControl, OperationLog, SettingsBasicForm, SettingsMapRows, StationManagementList }, setup: () => ({ navigation, runAction, actionBusy, settings: settingsState, settingsActions }), template: settings_default };
+  var SettingsView = { components: { OperationLog, SettingsBasicForm, SettingsMapRows, StationManagementList }, setup: () => ({ navigation, runAction, actionBusy, settings: settingsState, settingsActions }), template: settings_default };
 
   // frontend/help-page.js
   init_global_navigation();
@@ -54071,7 +53939,6 @@ ${codeFrame}` : message);
 
       <main class="workspace">
         <header class="topbar"><TopBar /></header>
-        <HistoryProtectionBanner />
         <input id="smart-import-order-files" @change="runAction($event)" class="hidden-file-input" type="file" accept=".xlsx,.xls" multiple />
         <input id="smart-import-shift-files" @change="runAction($event)" class="hidden-file-input" type="file" accept=".xlsx,.xls" multiple />
 
@@ -54120,7 +53987,7 @@ ${codeFrame}` : message);
 `;
 
   // frontend/component-host.js
-  var Shell = { components: { HistoryProtectionBanner, AnalyticsView, CustomerAnalysisView, GlobalDrawer, HelpView, HistoryView, ReportPreviewView, SettingsView, SmartImportPreviewList, SmartImportResults, TodayView, TopBar }, setup: () => ({ navigation, nav: state3, runAction, actionBusy, imports: importsState, importsActions, settings: settingsState }), template: shell_default };
+  var Shell = { components: { AnalyticsView, CustomerAnalysisView, GlobalDrawer, HelpView, HistoryView, ReportPreviewView, SettingsView, SmartImportPreviewList, SmartImportResults, TodayView, TopBar }, setup: () => ({ navigation, nav: state3, runAction, actionBusy, imports: importsState, importsActions, settings: settingsState }), template: shell_default };
   var application;
   function startApplication() {
     if (application) return application;

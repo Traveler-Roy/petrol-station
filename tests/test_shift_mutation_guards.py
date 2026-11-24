@@ -68,7 +68,7 @@ def test_partial_draft_preserves_other_facts_and_return_checks_date(station, mon
     with pytest.raises(ValueError, match='先退回'):
         service.save_handover('2026-10-08', second, station, takeover['revision'], reason='绕过退回')
     monkeypatch.setattr(BusinessDatePolicy, '__init__', lambda self, today=None: setattr(
-        self, 'today', today or (lambda: date(2026, 11, 8))))
+        self, 'today', today or (lambda: date(2026, 10, 7))))
     with pytest.raises(BusinessDateLockedError):
         service.return_handover('2026-10-08', {'gun_numbers': [1], 'return_reason': '锁定后退回'}, station, takeover['revision'])
     assert ShiftQueryService().for_business_day('2026-10-08', station, 'shift')['status'] == 'confirmed'

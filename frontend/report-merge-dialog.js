@@ -1,5 +1,5 @@
 import { mergeChannels } from './report-row-merge.js';
-import { sourceSelection, suggestedChannelPrices } from './report-order-merge.js';
+import { resolveMergePricing, sourceSelection, suggestedChannelPrices } from './report-order-merge.js';
 import { decimalSum, decimalDifference } from './report-number.js';
 export const ReportMergeDialog={
  props:{plan:Object,error:String,busy:Boolean},emits:['confirm','cancel'],
@@ -15,6 +15,10 @@ export const ReportMergeDialog={
   suggestedPrices(){return suggestedChannelPrices(this.plan,this.mode==='orders'?(this.selection.selected||[]):undefined,this.values);},
   net(){return this.mode==='orders'?this.selection.net:decimalSum(this.values);},
   taken(){return this.mode==='orders'?this.selection.taken:this.plan.net;},
+  pricing(){
+   try{return resolveMergePricing(this.plan,this.price,this.channels,this.channelPrices,this.net,this.suggestedPrices);}
+   catch(error){return {error:error.message};}
+  },
   delta(){return decimalDifference(this.net,this.taken);},
   channelTotal(){return decimalSum(Object.values(this.channels));},
   channelsComplete(){return mergeChannels.every(([key])=>/^\d+(?:\.\d+)?$/.test(String(this.channels[key] ?? '')));},
@@ -28,7 +32,7 @@ export const ReportMergeDialog={
   syncChannels(){if(this.mode==='orders')this.channels={...this.selection.channels};else this.channels={...this.plan.channels};},
   selectFiltered(value){this.filtered.forEach(e=>e.selected=value);this.syncChannels();},
   takeChanged(e){e.adopted=e.take;if(e.selected)this.syncChannels();},
-  confirm(){this.localError='';if(this.mode==='orders'&&this.selection.error){this.localError=this.selection.error;return;}
+  confirm(){this.localError='';if(this.pricing.error){this.localError=this.pricing.error;return;}if(this.mode==='orders'&&this.selection.error){this.localError=this.selection.error;return;}
    this.$emit('confirm',this.price,this.channels,this.mode==='orders'?{kind:'orders',items:this.items.map(({key,selected,take,adopted})=>({key,selected,take,adopted})),note:this.note,channelPrices:this.channelPrices}:{kind:'rows',values:this.values,note:this.note,channelPrices:this.channelPrices});},
   trap(event){if(event.key==='Tab'){const nodes=[...this.$refs.dialog.querySelectorAll('button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled)')].filter(e=>e.getClientRects().length);if(event.shiftKey&&document.activeElement===nodes[0]){event.preventDefault();nodes[nodes.length-1]?.focus();}else if(!event.shiftKey&&document.activeElement===nodes[nodes.length-1]){event.preventDefault();nodes[0]?.focus();}}},
  },
@@ -106,11 +110,12 @@ export const ReportMergeDialog={
         <div><dt>人工调整</dt><dd>{{ delta ?? '—' }} <small>升</small></dd></div>
       </dl>
       <div class="merge-input-pair">
-        <label><span>{{ plan.group==='price_tiers' ? '默认单价' : '采用单价' }}（元/升） <em>*</em></span><input ref="price" v-model="price" required inputmode="decimal" aria-label="合并后单价" placeholder="请输入单价"></label>
+        <label><span>{{ plan.group==='price_tiers' ? '默认单价' : '采用单价' }}（元/升） <em v-if="plan.group!=='price_tiers'">*</em></span><input ref="price" v-model="price" :required="plan.group!=='price_tiers'" inputmode="decimal" aria-label="合并后单价" placeholder="请输入单价"></label>
         <label>调整说明（选填）<input v-model="note" maxlength="500" aria-label="合并调整说明" placeholder="如：按交班凭证修正"></label>
       </div>
       <template v-if="plan.group==='price_tiers'">
         <h4>渠道分配</h4>
+        <p v-if="!price.trim()" class="merge-caption">{{ pricing.price ? '合并单价按渠道加权计算：'+pricing.price+' 元/升' : Object.keys(channelPrices).length ? pricing.error : '可先填渠道单价。渠道销量分配齐全时，默认单价可留空。' }}</p>
         <table class="merge-channel-prices">
           <thead><tr><th>渠道</th><th>销量（升）</th><th>单价（元/升）</th></tr></thead>
           <tbody><tr v-for="[key,label] in mergeChannels" :key="key">
@@ -118,14 +123,14 @@ export const ReportMergeDialog={
             <td><input v-model="channels[key]" inputmode="decimal" :aria-label="'合并后'+label+'销量'" placeholder="待分配">
               <small v-if="mode==='rows' && plan.channelMissing?.[key]">原档 {{plan.channelMissing[key]}} 行未填</small></td>
             <td><input :value="channelPrices[key] ?? suggestedPrices[key] ?? ''" @input="channelPrices[key]=$event.target.value"
-              inputmode="decimal" :disabled="!(Number(channels[key])>0)" :aria-label="label+'单价'"
+              inputmode="decimal" :aria-label="label+'单价'"
               :placeholder="suggestedPrices[key]===null && channelPrices[key]===undefined ? '价格不同，请填写' : (price || '默认单价')"></td>
           </tr></tbody>
         </table>
         <div class="merge-balance" role="status"><strong>渠道合计　{{ channelTotal ?? '—' }} 升</strong>
           <strong :class="remainder==='0' && channelsComplete ? 'balanced' : 'pending'"><span v-if="remainder==='0' && channelsComplete" aria-hidden="true">✓ </span>{{channelsComplete ? '待分配差额' : '按已填渠道计算的差额'}}　{{ remainder ?? '—' }} 升</strong>
         </div>
-        <p v-if="net!==null && (!channelsComplete || remainder!=='0')" class="merge-caption">可按当前填写值合并，空白和差额将保留。</p>
+        <p v-if="price.trim() && net!==null && (!channelsComplete || remainder!=='0')" class="merge-caption">可按当前填写值合并，空白和差额将保留。</p>
         <p v-if="mode==='orders'" class="merge-caption">更改勾选会重新分配渠道升数。</p>
       </template>
     </section>
@@ -133,7 +138,7 @@ export const ReportMergeDialog={
   <footer class="merge-footer">
     <span v-if="localError||error" role="alert" class="merge-error">{{ localError||error }}</span>
     <div class="merge-footer-actions"><button @click="$emit('cancel')">取消</button>
-      <button class="primary" :disabled="busy||!price.trim()" @click="confirm">确认合并</button></div>
+      <button class="primary" :disabled="busy||(!price.trim()&&!pricing.price)" @click="confirm">确认合并</button></div>
   </footer>
  </dialog>`,
 };

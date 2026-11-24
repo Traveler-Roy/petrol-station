@@ -1,9 +1,8 @@
-import { historyProtection, monitorProtection } from './history-protection.js';
 import { nextTick, watch } from "vue";
 import { navigation, installNavigation, requestedView } from "./navigation.js";
 import { shellState, el, toastError, openGlobalNav, beginTodayWorkflowAction, guardPreviewNavigation, registerDraftGuard, requestTodayPriceDetailResolution, askUnsavedPreview, selectPreviewBusinessDate, showView, checkHealth, bindEvents } from "./controllers/shell.js";
 import { settingsState, loadStationSettings, loadOperationLogs } from "./controllers/settings.js";
-import { todayState, loadCurrentDashboard, loadDashboardDay, renderShiftReportPanel, renderTodayWorkspace } from "./controllers/today.js";
+import { todayState, loadCurrentDashboard, loadDashboardDay, renderShiftReportPanel } from "./controllers/today.js";
 import { PetrolAppBridge } from "./app-context.js";
 import { PetrolSupplementEditor } from "./supplement-editor.js";
 import { notify as showToast } from "./notifications.js";
@@ -66,8 +65,6 @@ if (PetrolSupplementEditor && typeof PetrolSupplementEditor.setOnSaved === "func
 
 
 checkHealth();
-monitorProtection();
-watch(() => [historyProtection.revision, historyProtection.allowed_to], () => renderTodayWorkspace(todayState.latestBusinessDayPayload));
 watch(() => shellState.activeBusinessDate, () => {
   if (navigation.view === 'analytics') loadAnalyticsDashboard();
 });

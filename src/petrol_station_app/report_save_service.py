@@ -3,6 +3,8 @@ import hashlib
 import json
 import re
 from .database import atomic_write_scope
+from .business_date_policy import BusinessDatePolicy
+from .financial_fact_repository import FinancialFactRepository
 from .save_receipt_repository import SaveReceiptRepository
 from .financial_fact_service import FinancialFactService
 from .manual_supplement_service import ManualSupplementService
@@ -14,6 +16,16 @@ ALLOWED = {
     'payment': {'payment_review', 'non_oil', 'return_oil'},
     'handover': {'report_signatures', 'return_oil', 'classified_sales'},
 }
+
+class ReportRevisionConfirmationRequired(RuntimeError):
+    def __init__(self, batch_id, day):
+        self.detail = {
+            'code': 'report_revision_confirmation_required',
+            'batch_id': batch_id,
+            'message': f'{day} 的正式报表已生成。保存后需要重新生成报表，原文件会保留。',
+        }
+        super().__init__(self.detail['message'])
+
 
 def save_report(station, day, request):
     from .file_utils import business_date_text
@@ -29,6 +41,10 @@ def save_report(station, day, request):
         if previous:
             if previous['digest']!=digest:raise ValueError('保存请求标识已被其他内容使用，请重新核对。')
             return json.loads(previous['response'])
+        BusinessDatePolicy().validate([day])
+        formal = FinancialFactRepository(conn).current_formal_batch(station, day)
+        if formal and formal['id'] != request.get('confirmed_formal_batch_id'):
+            raise ReportRevisionConfirmationRequired(formal['id'], day)
         results=[]
         for operation in operations:
             if not isinstance(operation,dict) or not isinstance(operation.get('body'),dict):

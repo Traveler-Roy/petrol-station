@@ -5,7 +5,8 @@ import {createReportSaveCoordinator} from './report-save-coordinator.js';
 import {createReportEditHistory} from './report-edit-history.js';
 import {createTankClosingActions} from './tank-closing-actions.js';
 import { saveOutcome } from './save-outcome.js';
-import { dateReadOnly, effectivePermissions } from './history-protection.js';
+import { dateReadOnly } from './business-date-permissions.js';
+import { requestDecision } from './decision-dialog.js';
 import { PetrolAppBridge } from "./app-context.js";
 import { PetrolStationAPI } from "./api.js";
 import { computed, nextTick, ref, watch, onBeforeUnmount, toRaw } from "vue";
@@ -15,6 +16,8 @@ import { FinancialFactEditor } from './financial-fact-editor.js';
 import { reportFields } from './report-fact-scope.js';
 import "tabulator-tables/dist/css/tabulator.min.css";
 
+
+const reportSaveCancelled = Symbol('report-save-cancelled');
 
 function currentBusinessDate() {
   return PetrolAppBridge?.getBusinessDate?.() || document.getElementById("business-day-select")?.value || "";
@@ -56,7 +59,7 @@ export const PreviewWorkbench = {
   props: { todayMode: { type: Boolean, default: false } },
   template: `
     <div class="preview-shell" style="overflow-anchor:none" :class="{ 'today-handover-shell': todayMode, 'payment-preview-shell': reviewWorkspace, 'payment-print-mode': reviewWorkspace && printPreview, 'worksheet-review-shell': reviewWorkspace && activeReport !== 'payment' }" @keydown="historyKeydown">
-      <p v-if="readOnly" class="preview-status-message" role="status">该业务日只读；允许修改 {{ mutationPermissions?.allowed_from }} 至 {{ mutationPermissions?.allowed_to }}。可查询、下载和按已保存资料重新生成。</p>
+      <p v-if="readOnly" class="preview-status-message" role="status">未来业务日只读。可查询、下载和按已保存资料重新生成。</p>
       <template v-if="todayMode">
         <header class="today-handover-heading"><span class="analytics-eyebrow">报表资料</span><h2>在报表中补录与核对</h2><p>切换三张报表，点击黄色格填写走字、回罐、单价和实际收款。生成前自动保存；资料未齐也可出报，缺项另行提醒。</p></header>
       </template>
@@ -433,7 +436,6 @@ export const PreviewWorkbench = {
     const stationName = ref("");
     const payload = ref(null);
     const supplementReasonDrafts = new Map();
-    const mutationPermissions = computed(() => effectivePermissions(payload.value?.mutation_permissions));
     const readOnly = computed(() => dateReadOnly(payload.value?.mutation_permissions));
     const model = ref(null);
     const activeReport = ref(todayMode ? "sales" : "payment");
@@ -532,6 +534,7 @@ export const PreviewWorkbench = {
       errorStage.value = null;
     }
     function showSaveError(caught, fallback) {
+      if (caught === reportSaveCancelled) return;
       if (error.value && ["reload", "pending", "save"].includes(errorStage.value)) return;
       errorStage.value = "save";
       error.value = caught?.message || fallback;
@@ -594,7 +597,7 @@ export const PreviewWorkbench = {
           error.value = "保存后仍有未完成的修改，请检查状态后重试。";
           return false;
         } catch (caught) {
-          error.value = caught?.message || "保存修改失败，请重试。";
+          if (caught !== reportSaveCancelled) error.value = caught?.message || "保存修改失败，请重试。";
           return false;
         }
       }
@@ -867,7 +870,7 @@ export const PreviewWorkbench = {
         await PetrolStationAPI.request(`/api/business-days/${encodeURIComponent(scope.date)}/confirm-shift-report`, {method:'POST',stationName:scope.station,headers:{'Content-Type':'application/json'},body:JSON.stringify({confirmed_by:'',reason:'',expected_revision:info.shift_report?.confirmation_revision})});
         if (!isCurrentSaveContext(scope)) return;
         await loadPreview(scope.date); await PetrolAppBridge?.refreshBusinessDay?.(scope.date); successNotice.value = '班报核对已确认，可以生成报表；未登记财务签字。';
-      } catch (caught) { if (isCurrentSaveContext(scope)) error.value = caught.message; }
+      } catch (caught) { if (caught !== reportSaveCancelled && isCurrentSaveContext(scope)) error.value = caught.message; }
       finally {
         reviewConfirmationPending.value = false;
         if (isCurrentSaveContext(scope)) busy.value = false;
@@ -1559,9 +1562,7 @@ export const PreviewWorkbench = {
       if (!window.confirm("确认该业务日确实没有非油品销售？零元便利店记录不会自动代替人工确认。")) return;
       try {
         const zeroAmounts = { 现金: 0, 富友: 0, 易宝: 0, 会员卡: 0, 电汇: 0 };
-        if (hasUnsaved.value) await persistChanges({ confirmNonOil: true, nonOilAmounts: zeroAmounts });
-        else await putJson(`/api/business-days/${encodeURIComponent(selectedDate.value)}/supplements/non_oil`, { amounts: zeroAmounts, cash_amount: 0, payment_method: "分项", manual_confirmed: true });
-        await loadPreview(selectedDate.value, { fromSave: true });
+        await persistChanges({ confirmNonOil: true, nonOilAmounts: zeroAmounts });
         nonOilFormOpen.value = false;
         successNotice.value = "已人工确认本日无非油品销售。";
       } catch (caught) { showSaveError(caught, "确认失败。"); }
@@ -1835,36 +1836,6 @@ export const PreviewWorkbench = {
       });
       return values;
     }
-    async function putJson(url, data) {
-      // F12：携带读取时修订号做对象级 CAS；过期保存返回 409，不静默覆盖。
-      const saveContext = captureSaveContext();
-      const category = String(url).split("/").filter(Boolean).pop();
-      const body = { data, recorded_by: "报表预览", reason: "报表预览工作台" };
-      const knownRevision = payload.value?.supplements?.[category]?.revision ?? payload.value?.supplement_revisions?.[category];
-      const reasonKey = `${saveContext.station}|${selectedDate.value}|${category}`;
-      if (knownRevision !== undefined) {
-        const reason = financialEditor.value?.reason?.trim() || '报表原格保存';
-        if (!reason?.trim() || reason.trim().length > 500) throw new Error('修改既有补录必须填写本次原因，最多500字。');
-        body.reason = reason.trim();
-        supplementReasonDrafts.set(reasonKey, body.reason);
-      }
-      // 首次创建的读取修订号为 0，不得因记录尚不存在而绕过 CAS。
-      body.expected_revision = Number(knownRevision ?? 0);
-      const okBody = await PetrolStationAPI.request(url, {
-        method: "PUT",
-        headers: { "Content-Type": "application/json", "X-Station": encodeURIComponent(saveContext.station) },
-        body: JSON.stringify(body),
-        fallback: "保存补录失败。",
-      });
-      // 上下文已切换（换业务日/换站点）时，晚到响应不写回新上下文。
-      if (!isCurrentSaveContext(saveContext)) return;
-      supplementReasonDrafts.delete(reasonKey);
-      if (okBody?.supplement?.revision !== undefined) {
-        payload.value.supplements ||= {};
-        payload.value.supplements[category] = okBody.supplement;
-      }
-      generationState.value = "stale";
-    }
     function shiftMutationReason(saveContext) {
       if (!shiftRevision.value) return '首次录入交接班资料';
       const key = `${saveContext.station}|${selectedDate.value}|shift`;
@@ -1922,7 +1893,22 @@ export const PreviewWorkbench = {
         }, options);
         const savedSupplement = category => operations.some(op => op.kind === 'supplement' && op.category === category);
         if (operations.length) {
-          const response = await saveCoordinator.save(saveContext, report, operations, id => { saveRequestId=id; });
+          const response = await saveCoordinator.save(saveContext, report, operations, id => { saveRequestId=id; }, async detail => {
+            if (!isCurrentSaveContext(saveContext)) return false;
+            const confirmed = await requestDecision({
+              title: '保存正式报表的修改？',
+              text: detail.message,
+              cancel: false,
+              className: 'workflow-price-detail-dialog',
+              actionsClass: 'workflow-price-detail-actions',
+              buttons: [
+                { label: '取消', value: false, className: 'secondary-button' },
+                { label: '保存修改', value: true, className: 'primary-button' },
+              ],
+            }).promise;
+            return confirmed && isCurrentSaveContext(saveContext);
+          });
+          if (!response) throw reportSaveCancelled;
           savedConfirmed = true;
           if(!isCurrentSaveContext(saveContext))return;
           response.results.forEach((result,index)=>{
@@ -1958,6 +1944,7 @@ export const PreviewWorkbench = {
           await PetrolAppBridge?.refreshBusinessDay?.(saveContext.date);
         }
       } catch (caught) {
+        if (caught === reportSaveCancelled) throw caught;
         if (isCurrentSaveContext(saveContext)) {
           const pending = saveCoordinator.hasPending(saveContext.station, saveContext.date);
           const outcome=saveOutcome({committed:savedConfirmed,pending,requestId:saveRequestId || caught?.requestId || '',status:caught?.status,reasonCode:caught?.detail?.code});
@@ -2020,7 +2007,7 @@ export const PreviewWorkbench = {
         if (!previewFile?.download_url) throw new Error("当前预览报表没有可下载文件。");
         await triggerDownload(previewFile.download_url, previewFile.filename);
       } catch (caught) {
-        error.value = caught?.message || "下载预览版失败。";
+        if (caught !== reportSaveCancelled) error.value = caught?.message || "下载预览版失败。";
       } finally {
         busy.value = false;
         previewDownloadPending = false;
@@ -2109,7 +2096,7 @@ export const PreviewWorkbench = {
         const reportLabel = body.mode === 'formal' ? '正式报表' : '预览版';
         successNotice.value = `${reportLabel}已生成并开始下载（${(body.files || []).length} 个文件）。`;
       } catch (caught) {
-        if (isCurrentReportScope()) error.value = caught?.message || "报表生成失败。";
+        if (caught !== reportSaveCancelled && isCurrentReportScope()) error.value = caught?.message || "报表生成失败。";
       } finally {
         busy.value = false;
         formalActionPending.value = false;
@@ -3123,7 +3110,7 @@ export const PreviewWorkbench = {
     return {
       mergeToolbarHost, reviewWorkspace, printPreview, setPrintPreview, reviewLocked, reviewPending, reviewConfirmed, canConfirmReview, reviewActionLabel, paymentConfirmationLabel,
       exportSaveDiagnostics: PetrolStationAPI.exportDiagnostics, tankReadNotice, tankConfirmNotice, tankConfirmProblem, tankValidationShown, tankClosingMissing, locateTankClosing, hasPendingSave, recoverPendingSave, jumpToTankActions, confirmTankClosing, readPreviousTankClosing, canUndo, canRedo, redoLastChange, historyKeydown,
-      errorStage, retrySavedRefresh, locateSheetInput, reportSheet, changeSheetTankRow, sheetLegacyKey, applySheetLegacy, revealFactGroup, factPreviewBusy, factPreviewStructurePending, factPreviewError, refreshSheetStructure, scheduleFactPreview, settleFactPreview, locateMissing, confirmReportReview, financialEditor, financialEditorKey, undoLastChange, financialFactsSaved, financialFactsLoaded, readOnly, mutationPermissions, reportStateLabel, reportWarnings, reportNotes, classifiedImbalanceNote, classifiedNote, classifiedRevisionReason, saveClassifiedDraft, cancelNonOilEditor, confirmNoNonOil, hasNonOilDraft, hasUnsaved, canSaveChanges, todayMode, activeBlock, activeReport, activeReportModel, activeSection, addClassifiedRow, addPriceDetailRow, adoptPriceReference, blocks, busy, formalActionPending, canGenerateFormal, cellInputError, changes,
+      errorStage, retrySavedRefresh, locateSheetInput, reportSheet, changeSheetTankRow, sheetLegacyKey, applySheetLegacy, revealFactGroup, factPreviewBusy, factPreviewStructurePending, factPreviewError, refreshSheetStructure, scheduleFactPreview, settleFactPreview, locateMissing, confirmReportReview, financialEditor, financialEditorKey, undoLastChange, financialFactsSaved, financialFactsLoaded, readOnly, reportStateLabel, reportWarnings, reportNotes, classifiedImbalanceNote, classifiedNote, classifiedRevisionReason, saveClassifiedDraft, cancelNonOilEditor, confirmNoNonOil, hasNonOilDraft, hasUnsaved, canSaveChanges, todayMode, activeBlock, activeReport, activeReportModel, activeSection, addClassifiedRow, addPriceDetailRow, adoptPriceReference, blocks, busy, formalActionPending, canGenerateFormal, cellInputError, changes,
       classifiedCaliber, classifiedSelectedRow, clearClassifiedCaliber, confirmPaymentReview, display, downloadPreview, error, formalBlockedText, generateFormal, goTo, handoverPerson, jumpToClassified, jumpToSplit, loadPreview, loading, refreshing, missingCount, payload,
       missingRequirements, inlineRequirements, model, nonOilAmounts, nonOilChannels, nonOilFormOpen, nonOilRequirement, nonOilTotal, notice, openNonOilEditor, openTodayPriceDetail, orderTrafficForOil, priceDetailChecks, priceDetailRecordedBy, priceDetailReason, priceDetailRequirement, priceRowTons, priceRows, removePriceDetailRow, returnOilRows, saveChanges, saveNonOilFromSummary, saveTodayPriceDetail, saveHandoverRequirement, savePriceDetail,
       removeClassifiedRow, requirementImpact, requirementLabel, saveClassifiedCaliber, saveTankReadings, sectionChangeCount, sections, selectedDate, setActiveGridContainer, shiftCashInput, shiftRevision, showTodayPriceDetailEditor, stationName, successNotice,

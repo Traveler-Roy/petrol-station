@@ -69,9 +69,7 @@ class FinancialFactService:
                     if base is None:
                         from .report_import_reference import imported_reference
                         base, _ = imported_reference(repo, day_id, repo.report_channels(station, day_id))
-                    from .daily_returns import supplement
-                    legacy = (supplement(repo, day_id, 'price_detail') or {}).get('rows')
-                    candidate = merge_report_facts(base, candidate, report_scope, legacy)
+                    candidate = merge_report_facts(base, candidate, report_scope)
                 facts = {**facts, 'data': canonical_report_facts(candidate, report_scope) if not historical_snapshot else candidate}
                 # Price-tier returns are owned by the daily return step. Match
                 # the save path even when a stale cell document omits them.
@@ -141,19 +139,23 @@ class FinancialFactService:
             report_confirmation = repo.report_confirmation(day_id)
             mutation_permissions = BusinessDatePolicy().permissions(day, connection=connection)
             from .daily_returns import supplement
-            from .report_fact_scope import sales_rows
+            from .report_fact_scope import follows_handover, sales_rows
             legacy_sales = (supplement(repo, day_id, 'price_detail') or {}).get('rows')
-            sales_reference_rows = sales_rows(facts['data'] or reference_data or {}, legacy_sales)
+            sales_base = facts['data'] if facts['data'] is not None else reference_data
+            sales_follow_handover = follows_handover(sales_base, legacy_sales)
+            sales_reference_rows = sales_rows(sales_base, legacy_sales)
             # References are detached in the response; reads never write them.
             if facts['data'] is not None:
-                facts = {**facts, 'data': {**facts['data'], 'sales_price_rows': sales_reference_rows}}
+                displayed_data = {**facts['data'], 'sales_price_rows': sales_reference_rows}
+                displayed_data.pop('sales_follow_handover', None)
+                facts = {**facts, 'data': displayed_data}
             reference_data = {**reference_data, 'sales_price_rows': sales_rows(reference_data, legacy_sales)}
         refund_rows = draft['_refunds'] if draft is not None and '_refunds' in draft and report_scope in (None, 'payment') else [
             {**r, 'manually_confirmed':r['status']=='confirmed'} for r in refunds if r.get('original_order_type') in ('recharge', None)]
         return {'station_name':station, 'business_date':day, **facts, 'channels':channels, 'refunds':refunds, 'report_refund_rows':refund_rows,
                 'reference_data':reference_data if include_reference else None, 'order_report_reference':order_report_reference,
                 'pending_refunds':pending_refunds, 'report_tokens':tokens,
-                'sales_reference_rows':sales_reference_rows,
+                'sales_reference_rows':sales_reference_rows, 'sales_follow_handover':sales_follow_handover,
                 'report_confirmation':report_confirmation,
                 'source_binding_status':'changed' if source_changed else 'bound' if facts['data'] and facts['data'].get('source_bindings') is not None else 'unbound',
                 'mutation_permissions':mutation_permissions, 'settlement':calculated,
@@ -226,9 +228,11 @@ class FinancialFactService:
                 scope_base, _ = imported_reference(repo, day_id, repo.report_channels(station, day_id))
             sales_initial = sales_rows(scope_base or incoming, legacy_sales)
             if report_scope is not None:
-                data = merge_report_facts(scope_base, incoming, report_scope, legacy_sales)
+                data = merge_report_facts(scope_base, incoming, report_scope)
             else:
                 data = incoming
+                if 'sales_price_rows' not in data and not data.get('sales_follow_handover') and (before['data'] or {}).get('sales_follow_handover'):
+                    data['sales_follow_handover'] = True
                 if 'sales_price_rows' not in data and 'sales_price_rows' in (before['data'] or {}):
                     data['sales_price_rows'] = deepcopy(before['data']['sales_price_rows'])
             refund_drafts = data.get('_refunds')

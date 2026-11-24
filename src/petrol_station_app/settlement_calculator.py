@@ -91,11 +91,13 @@ def canonical_facts(data):
             result[group].append(item)
     from .report_row_links import normalize_links
     normalize_links(result, FinancialValidationError)
-    if 'sales_price_rows' in data:
+    if data.get('sales_follow_handover') is True:
+        result['sales_follow_handover'] = True
+    elif 'sales_price_rows' in data:
         from .report_fact_scope import canonical_sales_rows
         result['sales_price_rows'] = canonical_sales_rows(data['sales_price_rows'])
     for key in ('sales_workbench_origin', 'handover_workbench_origin'):
-        if key in data:
+        if key in data and not (key == 'sales_workbench_origin' and result.get('sales_follow_handover')):
             import re
             from .file_utils import strict_business_date
             origin = data[key]
@@ -106,7 +108,7 @@ def canonical_facts(data):
                 raise FinancialValidationError('销售整理站点无效。')
             result[key] = dict(source_hash=origin['source_hash'], revision=origin['revision'],
                                business_date=strict_business_date(origin.get('business_date')), station_name=station)
-    if 'sales_reference' in data:
+    if 'sales_reference' in data and not result.get('sales_follow_handover'):
         ref = data['sales_reference']
         if not isinstance(ref, dict) or ref.get('kind') != 'customer_quick' or not isinstance(ref.get('filename'), str) or len(ref['filename']) > 255:
             raise FinancialValidationError('客户快报来源格式不正确。')

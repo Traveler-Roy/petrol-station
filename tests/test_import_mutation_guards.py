@@ -116,15 +116,15 @@ def test_other_station_write_does_not_change_revision_and_delete_audits_full_bef
 
 def test_mixed_locked_dates_reject_entire_source_deletion(source_station, monkeypatch):
     batch = seed(source_station, dates=('2026-09-09', '2026-10-08'))
-    # Both dates were writable at import; the older one rolls out overnight.
+    # Both dates were writable at import; the system clock is moved back.
     monkeypatch.setattr(BusinessDatePolicy, '__init__', lambda self, today=None: setattr(
-        self, 'today', today or (lambda: date(2026, 10, 9))))
+        self, 'today', today or (lambda: date(2026, 10, 7))))
     response = request_delete(source_station, batch, deletion_args(batch, source_station))
     assert response.status_code == 409
     detail = response.json()['detail']
     assert detail['code'] == 'business_date_read_only'
     assert detail['affected_dates'] == ['2026-09-09', '2026-10-08']
-    assert detail['locked_dates'] == ['2026-09-09']
+    assert detail['locked_dates'] == ['2026-10-08']
     with database.connect() as connection:
         assert connection.execute('SELECT COUNT(*) FROM order_records WHERE import_batch_id=?', (batch,)).fetchone()[0] == 2
 

@@ -1,4 +1,4 @@
-import { dateReadOnly, effectivePermissions } from '../frontend/history-protection.js';
+import { dateReadOnly } from '../frontend/business-date-permissions.js';
 import assert from 'node:assert/strict';
 import { readFileSync } from './frontend-fixture-source.mjs';
 import vm from 'node:vm';
@@ -55,7 +55,7 @@ function harness(data, responder, bridgeOverrides = {}, todayMode = false) {
       body: { append() {} },
     },
   };
-  const context = vm.createContext({ dateReadOnly, effectivePermissions,
+  const context = vm.createContext({ dateReadOnly,
     FinancialFactEditor: {}, ReportSheet: {},
     console, Intl, Map, Set, WeakMap, AbortController, Headers, KeyboardEvent: class {},
     computed: (f) => ({ get value() { return f(); } }), ref: (value) => ({ value }), watch() {}, onBeforeUnmount() {},

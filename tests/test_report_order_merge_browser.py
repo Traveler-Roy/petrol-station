@@ -2,7 +2,7 @@ import json
 from petrol_station_app import database
 from petrol_station_app.financial_fact_service import FinancialFactService
 from test_financial_fact_service import station
-from test_report_isolation_browser import workbench, ready, switch, save
+from test_report_isolation_browser import edit, workbench, ready, switch, save
 from test_saved_report_undo_browser import toolbar
 
 
@@ -15,7 +15,7 @@ def test_partial_source_edit_save_undo_reopen_and_isolation(workbench):
     service=FinancialFactService();view=service.view(site,'2026-09-30');facts=view['data']
     facts['price_tiers'][0].pop('report_row_id',None)
     facts['price_tiers'][0].update(report_tier_id='source-row',report_channels={'cash':'0','member':'10','bank':'0','third_party':'0'})
-    service.save(site,'2026-09-30',facts,view['revision'],'测试来源',system_update=True)
+    service.save(site,'2026-09-30',facts,view['revision'],'测试来源',system_update=True,report_scope='handover')
     original=service.view(site,'2026-09-30')['data']
     page.reload();ready(page);switch(page,'油交接班表')
     page.get_by_role('navigation', name='交接班核对分区').get_by_role('button', name='价档明细').click()
@@ -44,7 +44,7 @@ def test_partial_source_edit_save_undo_reopen_and_isolation(workbench):
     assert 'report_channel_prices' not in result['price_tiers'][1]
     assert result['settlements']==original['settlements']
     assert result['pumps']==original['pumps']
-    assert result['sales_price_rows']==original['sales_price_rows']
+    assert [(r['unit_price'],r['net_liters']) for r in result['sales_price_rows']]==[('7.79','4.2'),('10','6')]
     toolbar(page,'撤销上一步修改').click();ready(page);save(page)
     assert len(service.view(site,'2026-09-30')['data']['price_tiers'])==1
     toolbar(page,'恢复上一步修改').click();ready(page);save(page)
@@ -118,3 +118,43 @@ def test_payment_filter_scope_matches_merge_entry_point(workbench):
     methods.select_option('个人储值卡支付')
     assert dialog.locator('tbody tr').count() == 2
     dialog.get_by_role('button', name='取消', exact=True).click()
+
+
+def test_channel_prices_without_default_feed_quick_details(workbench):
+    from decimal import Decimal
+    page, site, _, _ = workbench
+    service = FinancialFactService()
+    day = '2026-09-30'
+    before = service.view(site, day)
+    draft = before['data']
+    draft['price_tiers'].append(dict(oil='92#', unit_price='8', net_liters='10',
+        report_tier_id='split-test', report_channels={'cash':'6','member':'4','bank':'0','third_party':'0'}))
+    service.save(site, day, draft, before['revision'], '增加合成价档', report_scope='handover')
+    page.reload()
+    ready(page)
+    switch(page, '油交接班表')
+    page.get_by_role('navigation', name='交接班核对分区').get_by_role('button', name='价档明细').click()
+    page.get_by_role('checkbox', name='选择第1行合并', exact=True).check()
+    page.get_by_role('checkbox', name='选择第2行合并', exact=True).check()
+    page.get_by_role('button', name='合并所选行', exact=True).click()
+    dialog = page.get_by_role('dialog')
+    assert dialog.get_by_label('合并后单价', exact=True).input_value() == ''
+    dialog.get_by_label('现金单价', exact=True).fill('7.8')
+    dialog.get_by_label('IC卡单价', exact=True).fill('8.2')
+    dialog.get_by_role('button', name='确认合并', exact=True).click()
+    ready(page)
+    save(page)
+    switch(page, '销售日报')
+    page.get_by_role('button', name='快报明细', exact=True).click()
+    detail = page.locator('[data-sheet="快报明细"]')
+    assert '自动跟随交接班价档' in detail.inner_text()
+    assert Decimal(detail.locator('[data-address="B3"]').inner_text().strip()) == Decimal('8')
+    assert Decimal(detail.locator('[data-address="C3"]').inner_text().strip()) == 20
+    edit(page, '快报明细', 'C3', '15')
+    save(page)
+    page.get_by_role('button', name='快报明细', exact=True).click()
+    detail.get_by_role('button', name='改为跟随交接班价档', exact=True).click()
+    ready(page)
+    assert Decimal(detail.locator('[data-address="C3"]').inner_text().strip()) == 20
+    save(page)
+    assert service.view(site, day)['sales_follow_handover']

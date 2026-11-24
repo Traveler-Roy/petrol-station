@@ -7503,32 +7503,6 @@ button.customer-lookup-result:hover:not([disabled]) { border-color: #285f45; box
 .financial-metrics { display: grid; grid-template-columns: repeat(auto-fit,minmax(160px,1fr)); gap: 12px; }
 .financial-metrics dd { margin: 5px 0; font-weight: 700; }
 
-.history-protection-banner {
-  position: static;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 6px 12px;
-  padding: 6px 16px;
-  border: 1px solid #b76b09;
-  border-radius: 8px;
-  color: #6b3d00;
-  background: #fff3d7;
-  font-size: var(--fs-xs);
-  line-height: 1.5;
-}
-.history-protection-banner > strong { white-space: nowrap; }
-.history-protection-banner > span:not([role="alert"]) { flex: 1 1 24em; }
-.history-protection-banner > button { min-height: 36px; padding: 6px 12px; font-size: inherit; }
-.history-protection-banner > [role="alert"] { flex-basis: 100%; overflow-wrap: anywhere; }
-@media (max-width: 900px) {
-  .history-protection-banner { padding: 6px 12px; }
-  .history-protection-banner > button { min-height: 44px; }
-}
-.history-protection-settings p { line-height: 1.7; overflow-wrap: anywhere; }
-.history-protection-settings input[role="switch"] { width: 20px; height: 20px; vertical-align: middle; margin-right: 8px; }
-@media print { .history-protection-banner { display: none !important; } }
-
 /* Report-local fact entry reuses the saved financial document. */
 .report-fact-entry { padding: 12px 16px; background: #fff; border: 1px solid #d8dfe5; border-radius: 8px; }
 .report-fact-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }

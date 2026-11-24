@@ -1,5 +1,5 @@
 import { computed } from 'vue';
-import { dateReadOnly } from './history-protection.js';
+import { dateReadOnly } from './business-date-permissions.js';
 import { todayState } from "./today-state.js";
 import { uiActionMixin } from "./ui-actions.js";
 import { ReconciliationList } from "./reconciliation-list.js";

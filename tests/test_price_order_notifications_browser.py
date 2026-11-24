@@ -16,15 +16,11 @@ import {{createApp}} from 'vue';
 import {{TopBar}} from {json.dumps(str(root/'frontend/global-navigation.js'))};
 import {{notify}} from {json.dumps(str(root/'frontend/notifications.js'))};
 import {{DailyPricesEditor}} from {json.dumps(str(root/'frontend/daily-prices-editor.js'))};
-import {{acceptProtection}} from {json.dumps(str(root/'frontend/history-protection.js'))};
 import {{PetrolAppBridge}} from {json.dumps(str(root/'frontend/app-context.js'))};
 Object.assign(PetrolAppBridge,{{getStationName:()=> '隔离测试站',refreshBusinessDay:async()=>{{}},registerDraftGuard:()=>()=>{{}}}});
-acceptProtection({{enabled:false,revision:1,allowed_from:'0001-01-01',allowed_to:'2026-11-02'}});
-import {{HistoryProtectionBanner}} from {json.dumps(str(root/'frontend/history-protection.js'))};
 window.notify=notify;
-window.protection=acceptProtection;
-window.harness=createApp({{components:{{TopBar,HistoryProtectionBanner,DailyPricesEditor}},
- template:`<main class="workspace"><header class="topbar"><TopBar/></header><HistoryProtectionBanner/><DailyPricesEditor ref="prices" business-date="2026-06-25"/></main>`}}).mount('#app');
+window.harness=createApp({{components:{{TopBar,DailyPricesEditor}},
+ template:`<main class="workspace"><header class="topbar"><TopBar/></header><DailyPricesEditor ref="prices" business-date="2026-06-25"/></main>`}}).mount('#app');
 ''')
     subprocess.run([str(root/'node_modules/.bin/esbuild'),str(entry),'--bundle','--format=iife',
         '--alias:vue=vue/dist/vue.esm-bundler.js','--define:__VUE_OPTIONS_API__=true',
@@ -62,8 +58,8 @@ window.harness=createApp({{components:{{TopBar,HistoryProtectionBanner,DailyPric
             page.set_viewport_size({'width':width,'height':height});page.evaluate('window.scrollTo(0,0)')
             page.evaluate("window.notify('info','本次已跳过1个重复文件；已有业务日：2026-06-25。')")
             toast=page.locator('.toast').last;toast.wait_for()
-            banner=page.locator('.history-protection-banner').bounding_box();box=toast.bounding_box()
-            assert box['y']>=banner['y']+banner['height']
+            header=page.locator('.topbar').bounding_box();box=toast.bounding_box()
+            assert box['y']>=header['y']+header['height']
             assert box['x']>=0 and box['x']+box['width']<=width
             assert box['y']+box['height']<=height
             assert page.locator('#toast-root').evaluate('el=>el.parentElement===document.body')

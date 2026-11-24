@@ -21,11 +21,11 @@ def test_merge_sources_reject_unbounded_or_invalid_payload():
         with pytest.raises(FinancialValidationError):canonical_merge_sources({'report_merge_sources':sources})
 
 
-def test_first_handover_save_freezes_legacy_sales_reference():
-    from petrol_station_app.report_fact_scope import merge_report_facts
+def test_first_handover_save_keeps_automatic_sales_projection():
+    from petrol_station_app.report_fact_scope import merge_report_facts, sales_rows
     before={'price_tiers':[{'oil':'92#','unit_price':'7.74','net_liters':'10'}], 'pumps':[]}
     incoming={'price_tiers':[{'oil':'92#','unit_price':'7.75','net_liters':'20'}]}
     result=merge_report_facts(before,incoming,'handover')
-    assert result['sales_price_rows'][0]['unit_price']=='7.74'
-    assert result['sales_price_rows'][0]['net_liters']=='10'
-    assert result['price_tiers'][0]['net_liters']=='20'
+    assert 'sales_price_rows' not in result
+    projected, = sales_rows(result)
+    assert (projected['unit_price'], projected['net_liters']) == ('7.75', '20')

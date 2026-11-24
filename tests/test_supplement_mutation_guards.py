@@ -65,8 +65,8 @@ def test_stale_delete_keeps_latest_and_success_records_full_before_after(client)
 
 
 def test_supplement_lock_is_enforced_before_cas_and_never_recreates_history(client):
-    old = '/api/business-days/2026-09-09/supplements/non_oil'
+    old = '/api/business-days/2026-10-10/supplements/non_oil'
     response = client.put(old, json={'data':{'cash_amount':0,'manual_confirmed':True},'expected_revision':0,'reason':'直接接口绕过日期'})
     assert response.status_code == 409
     assert response.json()['detail']['code'] == 'business_date_read_only'
-    assert client.get('/api/business-days/2026-09-09/supplements').json()['supplements'] == {}
+    assert client.get('/api/business-days/2026-10-10/supplements').json()['supplements'] == {}

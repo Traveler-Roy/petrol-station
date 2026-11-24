@@ -1,4 +1,3 @@
-import { dateReadOnly } from './history-protection.js';
 import { PetrolStationAPI as api } from './api.js';
 import { PetrolAppBridge } from './app-context.js';
 
@@ -13,7 +12,12 @@ export const FinancialMaintenance = {
     dirty(){return this.channelDirty || this.refundDirty;},
     channelDirty(){return Boolean(this.channelBaseline && (JSON.stringify(this.channel)!==this.channelBaseline || this.channelId!==this.channelBaselineId || this.channelReason));},
     refundDirty(){return Boolean(this.refundBaseline && (JSON.stringify(this.refund)!==this.refundBaseline || this.refundReason));},
-    refundReadOnly(){return dateReadOnly({business_date:this.refund.business_date,can_modify:true});},
+    refundReadOnly(){
+      const now = new Date();
+      const localDay = [now.getFullYear(), now.getMonth() + 1, now.getDate()]
+        .map(value => String(value).padStart(2,'0')).join('-');
+      return this.refund.business_date > localDay;
+    },
     selectedEvidence(){return this.evidence.find(row=>row.evidence_key===this.evidenceKey);},
     receiptChannels(){return this.channels.filter(row=>row.kind==='receipt');},
   },

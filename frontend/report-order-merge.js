@@ -75,28 +75,51 @@ export function suggestedChannelPrices(plan, selectedOrders, rowVolumes) {
  return prices;
 }
 
-function setChannelPrices(row, plan, details, selectedOrders) {
- if (plan.group !== 'price_tiers') return;
- const suggested = suggestedChannelPrices(plan, selectedOrders, details.values);
- const prices = {};
- for (const [key, label] of mergeChannels) {
-  if (!positive(row.report_channels[key])) continue;
-  const value = details.channelPrices?.[key] ?? suggested[key];
-  if (value === null) throw Error(label + '的来源单价不同，请填写合并后的渠道单价。');
-  if (value === undefined || String(value).trim() === '') continue;
-  const price = String(value).trim();
-  if (!valid(price)) throw Error(label + '单价须为有效非负数字。');
-  prices[key] = price;
+export function resolveMergePricing(plan, defaultPrice, channels, channelPrices, net, suggested) {
+ const price=String(defaultPrice??'').trim();
+ if (price && !valid(price)) throw Error('请输入有效的合并后单价。');
+ if (plan.group !== 'price_tiers') {
+  if (!price) throw Error('请填写采用单价。');
+  return {price, overrides:{}};
  }
- if (Object.keys(prices).length) row.report_channel_prices = prices;
+ const overrides={}, weighted=[];
+ for (const [key, label] of mergeChannels) {
+  const liters=String(channels?.[key]??'').trim();
+  if (!positive(liters)) continue;
+  const value=channelPrices?.[key] ?? suggested[key];
+  if (value === null) throw Error(label + '的来源单价不同，请填写合并后的渠道单价。');
+  const entered=String(value??'').trim();
+  if (entered && !valid(entered)) throw Error(label + '单价须为有效非负数字。');
+  if (entered) overrides[key]=entered;
+  if (!price && !entered) throw Error('请填写'+label+'单价，或填写默认单价。');
+  weighted.push([liters,entered]);
+ }
+ if (price) return {price,overrides};
+ if (!weighted.length || !equal(sum(weighted.map(([liters])=>liters)),net)) {
+  throw Error('渠道销量须与采用升数一致才能按渠道单价计算，或填写默认单价。');
+ }
+ // Every entered value has at most 12 fractional digits. Round the weighted
+ // unit price once to the precision accepted by the saved report.
+ const scale=BigInt(1000000000000);
+ const scaled=value=>{
+  const [whole,fraction='']=String(value).split('.');
+  return BigInt(whole+fraction.padEnd(12,'0'));
+ };
+ const numerator=weighted.reduce((total,[liters,unitPrice])=>total+scaled(liters)*scaled(unitPrice),BigInt(0));
+ const denominator=scaled(net);
+ const result=(numerator*BigInt(2)+denominator)/(denominator*BigInt(2));
+ const fraction=(result%scale).toString().padStart(12,'0').replace(/0+$/,'');
+ return {price:String(result/scale)+(fraction?'.'+fraction:''),overrides};
 }
 
 export function applyDetailedMerge(document,plan,price,channels,previous,details){
  if(!details)return applyMerge(document,plan,price,channels,previous);
  if(details.kind==='rows'){
   if(details.values.length!==plan.rows.length||details.values.some(x=>!valid(x)))throw Error('每行采用升数须为有效非负数字。');
-  const net=sum(details.values),next=applyMerge(document,{...plan,net},price,channels,previous),row=next[plan.group][plan.indices[0]];
-  setChannelPrices(row,plan,details);
+  const net=sum(details.values);
+  const pricing=resolveMergePricing(plan,price,channels,details.channelPrices,net,suggestedChannelPrices(plan,undefined,details.values));
+  const next=applyMerge(document,{...plan,net},pricing.price,channels,previous),row=next[plan.group][plan.indices[0]];
+  if(Object.keys(pricing.overrides).length)row.report_channel_prices=pricing.overrides;
   row.report_merge_adjustment={taken:plan.net,adopted:net,note:String(details.note||'').slice(0,500)};
   // Keep the known order quantities even when the adopted row volumes are corrected.
   if(plan.wholeAllocations?.length){
@@ -108,14 +131,15 @@ export function applyDetailedMerge(document,plan,price,channels,previous,details
  if(details.kind!=='orders')throw Error('合并方式无效。');
  if(JSON.stringify([mergeRows(document,plan.group),plan.group==='price_tiers'?document.pumps:null])!==plan.fingerprint)throw Error('表格已变化，请关闭窗口并重新选择。');
  const chosen=sourceSelection(plan,details.items),all=mergeRows(document,plan.group);
- if(!valid(price))throw Error('请输入有效的合并后单价。');
+ const pricing=resolveMergePricing(plan,price,channels,details.channelPrices,chosen.net,suggestedChannelPrices(plan,chosen.selected));
+ price=pricing.price;
  const next=copy(document),selected=new Map(chosen.selected.map(e=>[e.key,e])),touched=new Set(chosen.selected.map(e=>e.index));
  const merged={oil:plan.oil,unit_price:String(price).trim(),net_liters:chosen.net,report_tier_id:'merge-'+PetrolStationAPI.newSaveRequestId(),
   report_order_allocations:collapse(chosen.selected.map(e=>({id:e.id,liters:e.adopted}))),report_order_binding:plan.orderEvidence.binding,
   report_merge_adjustment:{taken:chosen.taken,adopted:chosen.net,note:String(details.note||'').slice(0,500)}};
  if(plan.group==='price_tiers'){
   merged.report_channels=mergeChannelVolumes(channels);
-  setChannelPrices(merged,plan,details,chosen.selected);
+  if(Object.keys(pricing.overrides).length)merged.report_channel_prices=pricing.overrides;
  }
  let before=[];const consumed=[];
  const rows=all.flatMap((r,index)=>{

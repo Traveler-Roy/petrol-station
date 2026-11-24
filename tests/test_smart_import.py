@@ -248,7 +248,11 @@ def test_smart_import_conflict_requires_second_reasoned_confirmation_and_retains
     assert replaced.json()["replacement_required"] is False
     assert replaced.json()["files"][0]["imports"][0]["replaced_orders"] == 1
     assert not (previews_dir() / changed["preview_id"]).exists()
-    assert build_dashboard_summary(OrderRecordQueryService().load_business_day_workbook(station, "2026-07-23")).paid_amount == 17
+    summary = build_dashboard_summary(OrderRecordQueryService().load_business_day_workbook(station, "2026-07-23"))
+    assert summary.paid_amount == 12
+    assert summary.recharge_orders == 0
+    assert any('缺少订单状态' in warning for warning in summary.warnings)
+    assert any('缺少订单状态' in message for message in changed['files'][0]['messages'])
 
 
 def test_smart_import_assigns_boundary_outlier_to_majority_day():

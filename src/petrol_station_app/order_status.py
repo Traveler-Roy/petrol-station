@@ -44,3 +44,13 @@ def effective_fuel_frame(frame: pd.DataFrame) -> pd.DataFrame:
     # full row repeatedly in dashboards, reports and customer analysis.
     mask = frame[ORDER_STATUS_COLUMN].astype(str).str.strip().eq(EFFECTIVE_ORDER_STATUS)
     return frame[mask].copy()
+
+
+def recharge_status_warning(frame: pd.DataFrame) -> str | None:
+    if frame.empty:
+        return None
+    if ORDER_STATUS_COLUMN not in frame:
+        missing = len(frame)
+    else:
+        missing = int(frame[ORDER_STATUS_COLUMN].fillna('').astype(str).str.strip().eq('').sum())
+    return f'加油卡充值有 {missing} 笔缺少订单状态，原始记录保留，成功充值统计仅计入已支付订单。' if missing else None

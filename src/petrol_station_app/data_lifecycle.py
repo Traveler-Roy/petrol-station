@@ -82,17 +82,13 @@ def prepare_startup() -> dict:
 
 def perform_startup_action(action: str, expected_token: str) -> dict:
     from .database import _upgrade_lock
-    from .history_protection_service import HistoryProtectionService
     with _upgrade_lock(paths.data_home_base() / "runtime/dataset-transition.lock"):
         before = startup_status()
         if before.get("token") != expected_token:
             raise DataActionRequired("数据状态已变化，未重复执行。")
         if (action, before["state"]) not in {("upgrade", "upgrade"), ("new-test", "legacy")}:
             raise DataActionRequired("当前数据状态不允许此操作。")
-        result = _prepare_dataset(before)
-        if action == "upgrade" and result["state"] == "ready":
-            HistoryProtectionService().restore_on_startup()
-        return result
+        return _prepare_dataset(before)
 
 
 def _prepare_dataset(before: dict) -> dict:

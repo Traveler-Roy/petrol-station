@@ -51,7 +51,7 @@ export function trendPeriod(payload, range) {
   const totals = {};
   for (const { key } of trendMetrics) {
     const known = rows.map(row => row[key]).filter(value => value != null && value !== "");
-    totals[key] = monthly || week ? (known.length ? known.reduce((sum, value) => sum + Number(value), 0) : null)
+    totals[key] = monthly ? (known.length ? known.reduce((sum, value) => sum + Number(value), 0) : null)
       : rows.length ? summary[key] : null;
   }
   const count = week ? rows.length : recorded.size;

@@ -17,6 +17,7 @@ import numpy as np
 import pandas as pd
 
 from .models import OrderWorkbook, ValidationResult
+from .order_status import recharge_status_warning
 
 
 ORDER_CORE_SHEETS = {"油品", "加油卡充值"}
@@ -370,6 +371,10 @@ def inspect_order_workbook(path: str | Path) -> tuple[ValidationResult, OrderWor
                     errors.extend(content_errors)
                     row_errors.extend(content_rows)
 
+            if "加油卡充值" in frames:
+                status_warning = recharge_status_warning(frames["加油卡充值"])
+                if status_warning:
+                    warnings.append(status_warning)
             if "便利店" not in sheet_set:
                 warnings.append("未发现便利店 sheet，便利店订单将按 0 统计。")
             for name in sorted(sheet_set - ORDER_SHEETS):

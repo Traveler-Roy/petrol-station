@@ -2,7 +2,7 @@
 from copy import deepcopy
 
 SALES_FIELDS = {'sales_price_rows', 'traffic_92', 'traffic_95', 'traffic_0',
-                'cumulative_before_92', 'cumulative_before_95', 'cumulative_before_0', 'sales_reference', 'sales_workbench_origin'}
+                'cumulative_before_92', 'cumulative_before_95', 'cumulative_before_0', 'sales_reference', 'sales_workbench_origin', 'sales_follow_handover'}
 PAYMENT_FIELDS = {'settlements', 'payment_note', 'payment_fuel_note', 'payment_recharge_note',
                   'payment_non_oil_note', 'payment_recharge_receivable', 'payment_non_oil_receivable',
                   'recharge_bonus_total', 'payment_recharge_refund', 'return_oil_amount', 'discount_amount', 'discount_source',
@@ -11,9 +11,15 @@ HANDOVER_FIELDS = {'pumps', 'price_tiers', 'handover_workbench_origin'}
 REPORT_FIELDS = {'sales': SALES_FIELDS, 'payment': PAYMENT_FIELDS, 'handover': HANDOVER_FIELDS}
 
 
+def follows_handover(data, legacy=None):
+    return data.get('sales_follow_handover') is True or ('sales_price_rows' not in data and not legacy)
+
+
 def sales_rows(data, legacy=None):
     """Return owned rows or a detached reference, preserving explicit empty lists."""
-    if 'sales_price_rows' in data:
+    if data.get('sales_follow_handover') is True:
+        legacy = None
+    elif 'sales_price_rows' in data:
         return deepcopy(data['sales_price_rows'])
     result = []
     sources = legacy if legacy else data.get('price_tiers', [])
@@ -65,16 +71,12 @@ def canonical_sales_rows(rows):
     return result
 
 
-def merge_report_facts(before, incoming, scope, legacy=None):
+def merge_report_facts(before, incoming, scope):
     from .settlement_calculator import FinancialValidationError
     if scope not in REPORT_FIELDS:
         raise FinancialValidationError('报表保存范围无效，请重新打开报表。')
     result = deepcopy(before or {'source': incoming.get('source') or '报表手工补录', 'confirmed': False,
                                  'pumps': [], 'price_tiers': [], 'settlements': []})
-    # Freeze the effective sales reference before handover changes when older
-    # facts have not yet materialized independent sales rows.
-    if scope == 'handover' and 'sales_price_rows' not in result:
-        result['sales_price_rows'] = sales_rows(before or incoming, legacy)
     for key in REPORT_FIELDS[scope]:
         if key in incoming:
             result[key] = deepcopy(incoming[key])
@@ -91,8 +93,10 @@ def merge_report_facts(before, incoming, scope, legacy=None):
                 result.pop(key, None)
     if scope == 'handover' and 'handover_workbench_origin' not in incoming:
         result.pop('handover_workbench_origin', None)
-    if scope == 'sales' and 'sales_price_rows' not in result:
-        result['sales_price_rows'] = sales_rows(before or incoming, legacy)
+    if scope == 'sales' and incoming.get('sales_follow_handover') is True:
+        result.pop('sales_price_rows', None)
+        result.pop('sales_reference', None)
+        result.pop('sales_workbench_origin', None)
     return result
 
 

@@ -28,12 +28,13 @@ def workbook(day):
     }]), pd.DataFrame(), pd.DataFrame(), [])
 
 
-def test_batch_delete_checks_all_dates_and_rolls_back_recent_date_too(tmp_path):
+def test_batch_delete_checks_all_dates_and_rolls_back_when_one_is_future(tmp_path, monkeypatch):
     station = '跨日删除-'+uuid4().hex
     provision_station(station)
     service = OrderImportWorkflowService()
     results = service.record('synthetic.xlsx', uuid4().hex, tmp_path/'synthetic.xlsx',
                              {day:workbook(day) for day in ('2026-08-31','2026-09-30')}, station)
+    monkeypatch.setattr(BusinessDatePolicy, '__init__', lambda self, today=None: setattr(self, 'today', lambda: date(2026, 9, 29)))
     with pytest.raises(BusinessDateLockedError) as error:
         service.delete(results[0]['import_batch_id'], station)
     assert set(error.value.detail['affected_dates']) == {'2026-08-31','2026-09-30'}
@@ -57,16 +58,16 @@ def test_locked_day_direct_supplement_api_returns_same_policy_and_no_revision(tm
                                         {'2026-08-31':workbook('2026-08-31')}, station)
     client = TestClient(app)
     headers = {'X-Station':quote(station,safe='')}
-    permissions = client.get('/api/business-days/2026-08-31/mutation-permissions', headers=headers)
+    permissions = client.get('/api/business-days/2026-10-01/mutation-permissions', headers=headers)
     assert permissions.status_code == 200
     assert permissions.json()['can_modify'] is False
-    response = client.put('/api/business-days/2026-08-31/supplements/non_oil', headers=headers, json={
+    response = client.put('/api/business-days/2026-10-01/supplements/non_oil', headers=headers, json={
         'data':{'cash_amount':0, 'manual_confirmed':True}, 'expected_revision':0,
     })
     assert response.status_code == 409, response.text
     detail = response.json()['detail']
     assert detail['code'] == 'business_date_read_only'
-    assert detail['allowed_from'] == permissions.json()['allowed_from']
+    assert detail['allowed_to'] == permissions.json()['allowed_to']
     with database.connect() as connection:
         assert connection.execute('SELECT COUNT(*) FROM manual_supplements m JOIN business_days d ON d.id=m.business_day_id WHERE d.station_name=?', (station,)).fetchone()[0] == 0
         assert connection.execute('SELECT COUNT(*) FROM business_fact_revisions WHERE station_name=?', (station,)).fetchone()[0] == 0

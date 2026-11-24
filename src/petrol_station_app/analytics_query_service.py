@@ -12,7 +12,8 @@ from .analytics import build_analytics_v2
 from .analytics_cache import load_analytics_v2, warm_async
 from .business_day_query_service import BusinessDayQueryService
 from .customer_intelligence import build_customer_intelligence
-from .customer_metrics_service import CustomerMetricsService
+from .customer_metrics_service import CustomerMetricsService, CustomerMetricsStaleError
+from .database import read_snapshot_scope
 from .order_record_query_service import OrderRecordQueryService
 from .financial_analytics_service import FinancialAnalyticsService
 
@@ -86,33 +87,51 @@ class AnalyticsQueryService:
 
     def build_v2(self, station: str, requested_cutoff: str | None, *, selected_business_date: str | None = None) -> dict:
         """Build the V2 analytic model from structured order facts."""
-        days = BusinessDayQueryService().analytics_days(station, cutoff=requested_cutoff)
-        usable_meta = list(days)
-        if requested_cutoff is None:
-            latest = max((item["business_date"] for item in usable_meta), default=None)
-            requested_cutoff = latest or date.today().isoformat()
-        latest_available = max((item["business_date"] for item in usable_meta), default=None)
-        effective_cutoff = selected_business_date or (min(requested_cutoff, latest_available) if latest_available else requested_cutoff)
+        customer_metrics = CustomerMetricsService()
+        financial = FinancialAnalyticsService()
+        for attempt in range(3):
+            try:
+                with read_snapshot_scope():
+                    requested_cutoff, effective_cutoff, metrics, order_days = self._read_overview_inputs(
+                        station, requested_cutoff, selected_business_date, customer_metrics)
+                    current = selected_business_date or max((day for day, _ in order_days), default=None)
+                    finance_inputs = financial.read_inputs(station, effective_cutoff, current)
+                break
+            except CustomerMetricsStaleError:
+                if attempt == 2:
+                    raise ValueError('经营数据正在更新，请重新读取。') from None
+                customer_metrics.ensure_current(station)
 
-        metrics = CustomerMetricsService().daily_metrics(station, cutoff=requested_cutoff)
         identities = {(row['latest_phone'], row['customer_id']): row for row in metrics}
         def identity_key(row):
             identity = identities.get((identity_text(row.get('手机号')), identity_text(row.get('客户子编号'))))
             if not identity or identity['identity_status'] != 'identified' or identity['manually_excluded']:
                 return ''
             return identity['customer_key']
-        order_days: list[tuple[str, Any]] = []
-        for item in usable_meta:
-            if item["business_date"] > requested_cutoff:
-                continue
-            workbook = OrderRecordQueryService().load_business_day_workbook(station, item["business_date"])
-            if workbook is not None:
-                workbook = copy(workbook)
-                for name in ('fuel', 'recharge'):
-                    frame = getattr(workbook, name).copy()
-                    frame['customer_key'] = [identity_key(row) for row in frame.to_dict('records')]
-                    setattr(workbook, name, frame)
-                order_days.append((item["business_date"], workbook))
+
+        for _, workbook in order_days:
+            for name in ('fuel', 'recharge'):
+                frame = getattr(workbook, name).copy()
+                frame['customer_key'] = [identity_key(row) for row in frame.to_dict('records')]
+                setattr(workbook, name, frame)
         payload = build_analytics_v2(order_days, [], effective_cutoff, requested_cutoff=requested_cutoff,
                                      selected_business_date=selected_business_date)
-        return FinancialAnalyticsService().apply(station, payload)
+        return financial.apply(payload, finance_inputs)
+
+    @staticmethod
+    def _read_overview_inputs(station, requested_cutoff, selected_business_date, customer_metrics):
+        days = BusinessDayQueryService().analytics_days(station, cutoff=requested_cutoff)
+        latest = max((item['business_date'] for item in days), default=None)
+        requested = requested_cutoff or latest or date.today().isoformat()
+        effective = selected_business_date or (min(requested, latest) if latest else requested)
+        metrics = customer_metrics.daily_metrics(station, cutoff=requested, snapshot=True)
+        orders = OrderRecordQueryService()
+        order_days = []
+        for item in days:
+            day = item['business_date']
+            if day > requested:
+                continue
+            workbook = orders.load_business_day_workbook(station, day)
+            if workbook is not None:
+                order_days.append((day, copy(workbook)))
+        return requested, effective, metrics, order_days

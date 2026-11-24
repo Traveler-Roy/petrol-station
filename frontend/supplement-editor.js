@@ -1,4 +1,4 @@
-import { dateReadOnly, effectivePermissions } from './history-protection.js';
+import { dateReadOnly } from './business-date-permissions.js';
 import { PetrolAppBridge } from "./app-context.js";
 import { PetrolStationAPI } from "./api.js";
 import { notify as showToast } from "./notifications.js";

@@ -39,7 +39,8 @@ def fit_cell_text(ws):
             merged = spans.get((cell.row,cell.column))
             left,right = (merged.min_col,merged.max_col) if merged else (cell.column,cell.column)
             top,bottom = (merged.min_row,merged.max_row) if merged else (cell.row,cell.row)
-            key = (cell._style.alignmentId if cell._style is not None else 0, isinstance(cell.value,str))
+            key = (cell._style.alignmentId if cell._style is not None else 0,
+                   isinstance(cell.value, str) or '\n' in cell.number_format)
             if key not in alignments:
                 alignment = copy(cell.alignment)
                 alignment.wrap_text = key[1]

@@ -1,4 +1,4 @@
-import { dateReadOnly, effectivePermissions } from '../frontend/history-protection.js';
+import { dateReadOnly } from '../frontend/business-date-permissions.js';
 import assert from "node:assert/strict";
 import { readFileSync } from "./frontend-fixture-source.mjs";
 import test from "node:test";
@@ -133,7 +133,7 @@ function runProgressRenderer(state, viewedStep) {
     viewedStep,
     window: { PetrolTodayWorkflowProgress: { render: (items) => rendered.push(items) } },
   };
-  vm.createContext(Object.assign(context, { dateReadOnly, effectivePermissions }));
+  vm.createContext(Object.assign(context, { dateReadOnly }));
   vm.runInContext(`${appSource.slice(start, end)}; renderWorkflowProgress(state, viewedStep);`, context);
   assert.equal(rendered.length, 1, "workflow progress must have one Vue render owner");
   return JSON.parse(JSON.stringify(rendered[0]));
@@ -151,7 +151,7 @@ function buildWorkflowTask(step, payload, state) {
     money: { format: (value) => String(value) },
     todayWorkflowAction: (id, label, className) => ({ id, label, className: className || "primary-button" }),
   };
-  vm.createContext(Object.assign(context, { dateReadOnly, effectivePermissions }));
+  vm.createContext(Object.assign(context, { dateReadOnly }));
   vm.runInContext(`${appSource.slice(start, end)}; globalThis.result = buildTodayWorkflowTask(step, payload, state);`, context);
   return JSON.parse(JSON.stringify(context.result));
 }
@@ -277,7 +277,7 @@ function loadPriceDetailGate() {
       createElement: (tagName) => new FakeElement(tagName),
     },
   };
-  vm.createContext(Object.assign(context, { dateReadOnly, effectivePermissions }));
+  vm.createContext(Object.assign(context, { dateReadOnly }));
   vm.runInContext(`${appSource.slice(start, end)}
     globalThis.gate = {
       request: requestTodayPriceDetailResolution,
@@ -361,7 +361,7 @@ test("navigation runs only the current owner's draft guard and ignores hidden st
     loadAnalyticsDashboard() {},
     loadCustomerAnalysisView() {},
   };
-  vm.createContext(Object.assign(context, { dateReadOnly, effectivePermissions }));
+  vm.createContext(Object.assign(context, { dateReadOnly }));
   vm.runInContext(`${appSource.slice(registryStart, registryEnd)}\n${appSource.slice(navigationStart, navigationEnd)}\n` +
     "globalThis.navigation = { view: \"report-preview\", registerDraftGuard, showView, guards: previewDraftGuards };", context);
 
@@ -436,7 +436,7 @@ test("并发班报确认入口共享同一动作锁，且只发送一次 POST", 
     logOperation() {},
     loadDashboardDay: async () => true,
   };
-  vm.createContext(Object.assign(context, { dateReadOnly, effectivePermissions }));
+  vm.createContext(Object.assign(context, { dateReadOnly }));
   vm.runInContext(`${appSource.slice(lockStart, lockEnd)}
     ${appSource.slice(confirmStart, confirmEnd)}
     globalThis.confirm = confirmShiftReport;`, context);
@@ -491,7 +491,7 @@ test("班报确认 POST 发出后切站/切日，晚到响应不改写当前界�
     logOperation: (...args) => logs.push(args),
     loadDashboardDay: async (date) => { dashboardLoads.push(date); },
   };
-  vm.createContext(Object.assign(context, { dateReadOnly, effectivePermissions }));
+  vm.createContext(Object.assign(context, { dateReadOnly }));
   vm.runInContext(`${appSource.slice(lockStart, lockEnd)}
     ${appSource.slice(confirmStart, confirmEnd)}
     globalThis.confirm = confirmShiftReport;`, context);

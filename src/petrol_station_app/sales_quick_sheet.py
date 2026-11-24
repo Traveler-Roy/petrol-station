@@ -10,7 +10,9 @@ from .sales_comparison_rows import comparison_rows, tier_key
 
 def write_quick_sheet(document, model, shift_input, data):
     from .printable_report_sheets import base, put, bound
-    legacy=shift_input.get('price_detail_rows') or []
+    financial = shift_input['confirmed_financial']
+    follows_handover = financial.get('sales_follow_handover')
+    legacy = [] if follows_handover else shift_input.get('price_detail_rows') or []
     source_data={**data,'sales_price_rows':sales_rows(data,legacy)}
     history=(shift_input.get('confirmed_sales_history') or {}).get('previous_price_tiers',[])
     tiers=comparison_rows(source_data['sales_price_rows'],history, complete_previous=bool(data.get('sales_reference')))
@@ -48,7 +50,7 @@ def write_quick_sheet(document, model, shift_input, data):
             continue
         for col,field in (('A','oil'),('B','unit_price')):put(ws,f'{col}{row}',bound(source_data,'sales_price_rows',field,index=index))
         quantity=bound(source_data,'sales_price_rows','net_liters',index=index)
-        quantity['source']='销售快报人工明细；独立保存，不回写油交接班价档或泵码'
+        quantity['source'] = ('同站同日油交接班价档净销量' if follows_handover else '销售快报人工明细')
         put(ws,f'C{row}',quantity)
         put(ws,f'D{row}',cell(tons(tier.get('net_liters'),density.get(tier['oil'])),format='tons',source='今日销量×当日密度÷1000'))
         previous=bound(source_data,'sales_price_rows','report_previous_volume',index=index)

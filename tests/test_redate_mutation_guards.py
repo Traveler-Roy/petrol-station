@@ -66,9 +66,9 @@ def test_redate_missing_and_stale_revision_never_moves_orders(source):
 def test_redate_checks_old_and_new_date_again_at_commit(source):
     client, station, clock, _, _ = source
     draft = body(client)
-    clock[0] = date(2026, 11, 6)  # old day 30 days old; target day still allowed
+    clock[0] = date(2026, 10, 7)  # target day is now in the future
     rejected = client.post('/api/settings/rebuild-order-business-days', json=draft)
     assert rejected.status_code == 409
-    assert rejected.json()['detail']['locked_dates'] == ['2026-10-07']
+    assert rejected.json()['detail']['locked_dates'] == ['2026-10-08']
     assert dates(station) == ['2026-10-07']
     assert not any(r['object_type']=='order_business_date' for r in RevisionService().fact_history(station,'2026-10-07'))

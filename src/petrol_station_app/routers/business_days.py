@@ -449,12 +449,17 @@ class ReportSaveRequest(BaseModel):
     request_id: str
     report_scope: str
     operations: list[dict]
+    confirmed_formal_batch_id: conint(strict=True, gt=0) | None = None
 
 
 @router.post('/api/business-days/{business_date}/report-save')
 def save_report_endpoint(business_date: str, request: ReportSaveRequest) -> dict:
-    from ..report_save_service import save_report
-    return _financial_write(lambda: save_report(active_station(require_explicit=True), business_date, request.model_dump()))
+    from ..report_save_service import ReportRevisionConfirmationRequired, save_report
+    command = request.model_dump(exclude_unset=True)
+    try:
+        return _financial_write(lambda: save_report(active_station(require_explicit=True), business_date, command))
+    except ReportRevisionConfirmationRequired as exc:
+        raise HTTPException(status_code=409, detail=exc.detail) from exc
 
 
 class MaintenanceItem(BaseModel):

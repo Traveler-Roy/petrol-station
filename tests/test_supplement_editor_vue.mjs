@@ -1,4 +1,4 @@
-import { dateReadOnly, effectivePermissions } from '../frontend/history-protection.js';
+import { dateReadOnly } from '../frontend/business-date-permissions.js';
 import assert from "node:assert/strict";
 import { readFileSync } from "./frontend-fixture-source.mjs";
 import test from "node:test";
@@ -61,7 +61,7 @@ function fixture({ reset = true } = {}) {
   };
   const decisions = [];
   const context = { window, document, AbortController, showToast: (type, text) => toasts.push(text) };
-  vm.createContext(Object.assign(context, { dateReadOnly, effectivePermissions }));
+  vm.createContext(Object.assign(context, { dateReadOnly }));
   vm.runInContext(source + "\nglobalThis.component = SupplementEditor; SupplementEditor.mounted.call(SupplementEditor.data());", context);
   component = context.component;
   const api = window.PetrolSupplementEditor;

@@ -46,8 +46,10 @@ def test_manual_volume_discrepancy_survives_first_save_and_export(station, scope
     reloaded = service.view(station, DAY)['data']
     assert reloaded[group][0]['report_order_allocations'] == allocation
     assert reloaded[group][0]['net_liters'] == adjusted
-    other = 'price_tiers' if scope == 'sales' else 'sales_price_rows'
-    assert reloaded[other] == before['data'][other]
+    if scope == 'sales':
+        assert reloaded['price_tiers'] == before['data']['price_tiers']
+    else:
+        assert reloaded['sales_price_rows'][0]['net_liters'] == adjusted
     assert service.order_sources(station, DAY) == source
     files = ReportApplicationService().generate(station, DAY, 'preview', {}, None)['files']
     kind = 'sales_daily' if scope == 'sales' else 'shift_handover'
@@ -190,3 +192,36 @@ def test_unrelated_scope_legacy_return(station, scope):
     assert saved['data'][field] == draft[field]
     with pytest.raises(FinancialValidationError, match='回罐统一归入原价档'):
         service.save(station, DAY, saved['data'], saved['revision'], '核对交接班', report_scope='handover')
+
+
+def test_quick_detail_automatically_follows_saved_tiers_until_manually_overridden(station):
+    service = FinancialFactService()
+    before = seed(station)
+    assert before['sales_follow_handover']
+    draft = deepcopy(before['data'])
+    draft['pumps'][0]['gross_liters'] = '12'
+    draft['price_tiers'][0]['unit_price'] = '8.42'
+    settled = service.save(station, DAY, draft, before['revision'], '整理价档', report_scope='handover')
+    assert settled['sales_follow_handover']
+    quick = cells(BusinessDayApplicationService().report_preview(station, DAY), 'sales', '快报明细')
+    assert Decimal(str(quick['C3']['value'])) == 11
+    assert Decimal(str(quick['B3']['value'])) == Decimal('8.42')
+
+    draft = deepcopy(settled['data'])
+    draft['sales_price_rows'][0]['net_liters'] = '5'
+    manual = service.save(station, DAY, draft, settled['revision'], '手工调整', report_scope='sales')
+    assert not manual['sales_follow_handover']
+    draft = deepcopy(manual['data'])
+    draft['pumps'][0]['gross_liters'] = '13'
+    edited = service.save(station, DAY, draft, manual['revision'], '再次整理价档', report_scope='handover')
+    assert edited['data']['sales_price_rows'][0]['net_liters'] == '5'
+
+    draft = {**edited['data'], 'sales_follow_handover': True}
+    reset = service.save(station, DAY, draft, edited['revision'], '改为跟随价档', report_scope='sales')
+    assert reset['sales_follow_handover']
+    assert Decimal(reset['data']['sales_price_rows'][0]['net_liters']) == 12
+    assert reset['data']['price_tiers'] == edited['data']['price_tiers']
+    output = ReportApplicationService().generate(station, DAY, 'preview', {}, None)
+    book = load_workbook(next(f['path'] for f in output['files'] if f['type'] == 'sales_daily'), data_only=True)
+    assert book['快报明细']['C3'].value == 12
+    book.close()

@@ -18,13 +18,15 @@ export function createReportSaveCoordinator(api=PetrolStationAPI) {
       body:JSON.stringify(command.body), timeout:120000,
     });
   }
-  async function save({station, date}, reportScope, operations, onRequest=()=>{}) {
+  async function save({station, date}, reportScope, operations, onRequest=()=>{}, confirmRevision, confirmedBatchId) {
     const identity=key(station,date), content=JSON.stringify({report_scope:reportScope,operations});
     let command=pending.get(identity);
     if(command && command.content!==content)
       throw new Error('上次保存结果尚未确认，请先恢复到上次提交内容并重试，或重新读取核对已保存数据；当前草稿仍保留。');
     if(!command) {
-      command={content,body:{...JSON.parse(content),request_id:api.newSaveRequestId()}};
+      const body={...JSON.parse(content),request_id:api.newSaveRequestId()};
+      if(confirmedBatchId !== undefined) body.confirmed_formal_batch_id=confirmedBatchId;
+      command={content,body};
       pending.set(identity,command); sequence.value++;
     }
     onRequest(command.body.request_id);
@@ -37,6 +39,12 @@ export function createReportSaveCoordinator(api=PetrolStationAPI) {
       return result;
     } catch(error) {
       if(rejected(error))forget(identity,command);
+      if(error.status===409 && error.detail?.code==='report_revision_confirmation_required' && confirmRevision) {
+        if(!(await confirmRevision(error.detail))) return null;
+        // The rejected command has no receipt. The accepted batch belongs to
+        // the new command and is kept with it if the result becomes uncertain.
+        return save({station,date},reportScope,operations,onRequest,confirmRevision,error.detail.batch_id);
+      }
       throw error;
     }
   }

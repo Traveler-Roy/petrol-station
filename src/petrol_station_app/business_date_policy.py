@@ -1,9 +1,8 @@
 """Local-calendar mutation policy, recalculated for every validation call."""
 from __future__ import annotations
 
-from datetime import date, timedelta
+from datetime import date
 from typing import Callable, Iterable
-from .history_protection_repository import protection_snapshot
 
 
 class BusinessDateLockedError(RuntimeError):
@@ -21,31 +20,26 @@ class BusinessDatePolicy:
     def permissions(self, business_date: str, *, connection=None):
         day = date.fromisoformat(business_date)
         today = self.today()
-        protection = protection_snapshot(connection)
-        start = today - timedelta(days=29) if protection['enabled'] else date.min
-        allowed = start <= day <= today
+        allowed = day <= today
         return {
             'business_date': day.isoformat(), 'can_modify': allowed,
-            'allowed_from': start.isoformat(), 'allowed_to': today.isoformat(),
-            'protection_enabled': protection['enabled'], 'protection_revision': protection['revision'],
-            'read_only_reason': '' if allowed else ('future_business_date' if day > today else 'outside_30_day_window'),
+            'allowed_to': today.isoformat(),
+            'read_only_reason': '' if allowed else 'future_business_date',
         }
 
     def validate(self, business_dates: Iterable[str], *, connection=None):
         # One consistent local date for every date in the same operation. A
         # later operation, including one using this same instance, reads again.
         today = self.today()
-        protection = protection_snapshot(connection)
-        start = today - timedelta(days=29) if protection['enabled'] else date.min
         dates = sorted({date.fromisoformat(value) for value in business_dates})
-        locked = [day for day in dates if not start <= day <= today]
+        locked = [day for day in dates if day > today]
         if locked:
             raise BusinessDateLockedError({
-                'code': 'business_date_read_only', 'message': '业务日期只读，无法修改；查询、下载与按既有事实重新生成不受影响。',
+                'code': 'business_date_read_only', 'message': '未来业务日只读，无法保存修改。',
                 'affected_dates': [day.isoformat() for day in dates],
                 'locked_dates': [day.isoformat() for day in locked],
-                'allowed_from': start.isoformat(), 'allowed_to': today.isoformat(),
-                'read_only_reasons': {day.isoformat(): 'future_business_date' if day > today else 'outside_30_day_window' for day in locked},
+                'allowed_to': today.isoformat(),
+                'read_only_reasons': {day.isoformat(): 'future_business_date' for day in locked},
             })
 
 

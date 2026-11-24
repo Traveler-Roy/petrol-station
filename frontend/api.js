@@ -159,38 +159,15 @@ export const PetrolStationAPI = (function attachPetrolStationAPI(root) {
       /^\/api\/shifts\/[^/]+\/(draft|handover|takeover|return|confirm-tank-closing)$/.test(url) ||
       /^\/api\/(settlement-channels|refund-evidence)\/[^/]+$/.test(url));
   }
-  let historyUnlockHandler = null;
-  async function requestWithUnlock(url, options) {
-    const method = String(options.method || 'GET').toUpperCase();
-    if (!historyUnlockHandler || !['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
-      return requestOnce(url, options);
-    }
-    const originalStation = currentStationName();
-    const pinned = { ...options, stationName: options.stationName ?? originalStation };
-    try {
-      return await requestOnce(url, pinned);
-    } catch (error) {
-      const detail = error.detail;
-      if (error.status !== 409 || detail?.code !== 'business_date_read_only' ||
-          !detail.locked_dates?.length || !detail.locked_dates.every(day =>
-            detail.read_only_reasons?.[day] === 'outside_30_day_window')) throw error;
-      const current = () => !options.signal?.aborted && currentStationName() === originalStation;
-      if (!current() || !await historyUnlockHandler(detail.locked_dates, current) || !current()) {
-        throw new ApiError('本次操作已取消，数据未写入。', { status: 409, url, detail: { code: 'operation_cancelled' } });
-      }
-      return requestOnce(url, pinned);
-    }
-  }
-
   async function request(url,options) {
     const opts=options||{}, method=String(opts.method||'GET').toUpperCase();
-    if(!receiptSave(url,method))return requestWithUnlock(url,opts);
+    if(!receiptSave(url,method))return requestOnce(url,opts);
     const headers=stationHeaders(opts.headers,opts.stationName);
     const identity=JSON.stringify([headers.get('X-Station'),method,url,opts.body]);
     let key=uncertainSaves.get(identity);
     if(!key){key=newSaveRequestId();uncertainSaves.set(identity,key);}
     headers.set('X-Save-Request',key);
-    const send=()=>requestWithUnlock(url,{...opts,headers});
+    const send=()=>requestOnce(url,{...opts,headers});
     try {
       let result;
       try {result=await send();}
@@ -318,7 +295,6 @@ export const PetrolStationAPI = (function attachPetrolStationAPI(root) {
   }
 
   return {
-    setHistoryUnlockHandler(handler) { historyUnlockHandler = handler; },
     recordDiagnostic, diagnosticSnapshot, exportDiagnostics,
     ApiError,
     newSaveRequestId,

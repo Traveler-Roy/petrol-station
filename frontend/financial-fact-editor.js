@@ -1,4 +1,4 @@
-import { dateReadOnly, effectivePermissions } from './history-protection.js';
+import { dateReadOnly } from './business-date-permissions.js';
 import { PetrolStationAPI as api } from './api.js';
 import { PetrolAppBridge } from './app-context.js';
 import { reportFactMethods, reportEntryFields, reportFactTemplate } from './report-fact-entry.js';
@@ -9,6 +9,7 @@ const empty = () => ({ source: '', confirmed: false, pumps: [], price_tiers: [],
 const copy = value => JSON.parse(JSON.stringify(value));
 const reportDocument = (response, inline) => {
   const result=copy(response.data || (inline && response.reference_data) || empty());
+  if(response.sales_follow_handover)result.sales_follow_handover=true;
   if(inline){
     const ids=new Set((result.settlements||[]).map(row=>row.channel_id));
     const added=(response.reference_data?.settlements||[]).filter(row=>!ids.has(row.channel_id));
@@ -29,7 +30,6 @@ export const FinancialFactEditor = {
     actionBusy() { return this.busy || this.savingAll || Boolean(this.maintenance?.busy); },
     factDirty() { return Boolean(this.baseline && (JSON.stringify(this.document) !== this.baseline || this.reason.trim())); },
     reportDirty() { return Boolean(this.baseline && reportFactDirty(this.document,JSON.parse(this.baseline),this.activeReport)); },
-    datePermissions() { return effectivePermissions(this.managedPermissions || this.permissions); },
     readOnly() { return dateReadOnly(this.managedPermissions || this.permissions); },
     availableChannels() { return this.channels.filter(row => row.active || this.document.settlements.some(item => item.channel_id === row.channel_id)); },
     unlinkedPumps() {
@@ -186,7 +186,7 @@ export const FinancialFactEditor = {
   template: `<div class="financial-editors">${reportFactTemplate}<details v-if="!reportInline" class="financial-fact-editor" @toggle="toggle">
     <summary>确认泵码、挂牌价与收款事实</summary>
     <p>依据已核对资料填写。金额与升数保留原精度；无发生填0，缺失留空。会员消费计入销售结算，充值赠金单列。</p>
-    <p v-if="readOnly" role="status">该日期只读；允许修改 {{ datePermissions.allowed_from }} 至 {{ datePermissions.allowed_to }}。</p>
+    <p v-if="readOnly" role="status">未来业务日只读。</p>
     <p v-if="error" role="alert">{{ error }}</p><p v-if="notice" role="status">{{ notice }}</p>
     <form v-if="baseline" @submit.prevent="save">
       <fieldset :disabled="actionBusy || readOnly || externalBusy">

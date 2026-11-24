@@ -60,38 +60,34 @@ def comparison(current, previous):
 
 
 class FinancialAnalyticsService:
-    def apply(self, station, payload):
-        cutoff = payload['data_quality']['cutoff']
-        rows = payload.get('daily_series_30', []) + payload.get('daily_series', [])
-        days = set(payload['data_quality'].get('recent_dates', []) + payload['data_quality'].get('previous_dates', [])
-                   + payload.get('rolling_30_business_dates', []))
-        days.update(row['business_date'] for row in rows)
-        days.update(day for day in payload['data_quality'].get('customer_business_dates', []) if day <= cutoff)
-        # Include the prior 30-day comparison even when outside this calendar year.
+    def read_inputs(self, station, cutoff, current):
         from .financial_fact_repository import FinancialFactRepository
         from .operational_analysis_service import OperationalAnalysisService
         with connect() as connection:
             begin_read(connection)
             repository = FinancialFactRepository(connection)
-            days.update(repository.financial_days(station, cutoff))
+            days = repository.financial_days(station, cutoff)
             service = FinancialFactService(lambda: borrow_transaction(connection))
-            views = {day: available_view(analysis_view(service, repository, station, day)) for day in sorted(days) if day <= cutoff}
-            current = payload.get('current_business_date')
+            views = {day: available_view(analysis_view(service, repository, station, day)) for day in days}
             payment_counts = {}
             if current in views:
-                from .order_status import is_effective_fuel_payload
+                from .source_payment_channels import effective_order
                 from .sales_channel_bindings import SalesChannelBindings, order_binding_key
                 records = repository.sales_orders(repository.day(station, current))
                 bindings = SalesChannelBindings(repository).resolve(
                     station, current, views[current]['data'], records)['bindings']
                 for record in records:
                     order = record['data']
-                    # Store exports do not require a status column; explicit cancellations still exclude the order.
-                    if (record['order_type'] == 'fuel' or '订单状态' in order) and not is_effective_fuel_payload(order):
+                    if not effective_order(record['order_type'], order):
                         continue
                     identifier = bindings[order_binding_key(record)]['channel_id']
                     payment_counts[identifier] = payment_counts.get(identifier, 0) + 1
             operations = OperationalAnalysisService().overview_from_views(station, cutoff, views, repository)
+        return views, payment_counts, operations
+
+    def apply(self, payload, finance_inputs):
+        cutoff = payload['data_quality']['cutoff']
+        views, payment_counts, operations = finance_inputs
         payload['order_finance_reference'] = deepcopy({key: payload.get(key) for key in (
             'current_day_summary', 'recent_summary', 'rolling_30_summary', 'daily_series_30', 'monthly_series', 'fact_breakdowns')})
         def aggregate(expected_days, base):
@@ -103,8 +99,13 @@ class FinancialAnalyticsService:
                 result[key] = available_total(selected, metric_key)
             result['average_ticket'] = divide(result['fuel_paid_amount'], result.get('fuel_order_count'))
             result['average_volume_per_order'] = divide(result['volume_liters'], result.get('fuel_order_count'))
-            result['average_paid_per_business_day'] = divide(result['paid_amount'], len(expected_days))
-            result['average_volume_per_business_day'] = divide(result['volume_liters'], len(expected_days))
+            known_days = {
+                key: sum(view['settlement']['metrics'][FIELDS[key]]['value'] is not None for view in selected)
+                for key in ('paid_amount', 'volume_liters')
+            }
+            result['average_paid_per_business_day'] = divide(result['paid_amount'], known_days['paid_amount'])
+            result['average_volume_per_business_day'] = divide(result['volume_liters'], known_days['volume_liters'])
+            result['average_basis_days'] = known_days
             result['financial_rule_version'] = TARGET_FINANCIAL_RULE_VERSION
             result['completeness'] = {**completeness,
                 'sources': {view['business_date']: {'financial_revision': view['revision'], 'source_revision': view['source_revision']}
@@ -121,8 +122,7 @@ class FinancialAnalyticsService:
         payload['current_day_summary'] = aggregate([current] if current else [], payload.get('current_day_summary'))
         for summary_key, dates_key in (('recent_summary', 'recent_dates'), ('previous_summary', 'previous_dates')):
             selected_dates = payload['data_quality'].get(dates_key, [])
-            expected = interval(selected_dates[0], selected_dates[-1]) if selected_dates else []
-            payload[summary_key] = aggregate(expected, payload.get(summary_key))
+            payload[summary_key] = aggregate(selected_dates, payload.get(summary_key))
         end = date.fromisoformat(cutoff)
         for summary_key, start, stop in (
             ('rolling_30_summary', end-timedelta(days=29), end),
@@ -130,8 +130,10 @@ class FinancialAnalyticsService:
             payload[summary_key] = aggregate(interval(start.isoformat(), stop.isoformat()), payload.get(summary_key))
         payload['comparison'] = comparison(payload['recent_summary'], payload['previous_summary'])
         payload['rolling_30_comparison'] = comparison(payload['rolling_30_summary'], payload['previous_30_summary'])
-        for key in ('daily_series', 'daily_series_30'):
-            payload[key] = [{'business_date': row['business_date'], **aggregate([row['business_date']], row)} for row in payload.get(key, [])]
+        for key, dates in (('daily_series', payload['data_quality'].get('recent_dates', [])),
+                           ('daily_series_30', payload['rolling_30_summary']['completeness']['sources'])):
+            original = {row['business_date']: row for row in payload.get(key, [])}
+            payload[key] = [{'business_date': day, **aggregate([day], original.get(day))} for day in dates]
         for row in payload.get('monthly_series', []):
             month = row.get('month')
             if not month:

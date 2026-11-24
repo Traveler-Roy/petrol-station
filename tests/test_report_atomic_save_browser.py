@@ -94,3 +94,33 @@ def test_toolbar_includes_open_non_oil_form_with_payment_draft(workbench):
     assert financial['kind'] == 'financial'
     assert page.evaluate("window.workbench.payload.supplements.non_oil.data.amounts['富友']") == 12.5
     assert FinancialFactService().view(site, '2026-09-30')['data']['payment_recharge_refund'] == '8'
+
+
+def test_formal_report_confirmation_preserves_draft_then_saves(workbench):
+    from petrol_station_app import database
+    from petrol_station_app.report_batch_repository import ReportBatchRepository
+
+    page, site, _, _ = workbench
+    day = '2026-09-30'
+    with database.connect() as connection:
+        batch_id = ReportBatchRepository(connection).create_batch(
+            ('existing', 'formal.xlsx', day, site, 'orders_and_shift', 1, 'reports/existing', day),
+            status='valid', completed_at=day, report_mode='formal',
+        )
+    switch(page, '销售日报')
+    page.get_by_role('button', name='快报明细', exact=True).click()
+    edit(page, '快报明细', 'C3', '20')
+    save_button = page.get_by_role('button', name='保存草稿', exact=True)
+    confirmation = page.get_by_role('dialog', name='保存正式报表的修改？')
+    save_button.click()
+    confirmation.get_by_role('button', name='取消', exact=True).click()
+    page.wait_for_function('!window.workbench.busy && window.workbench.hasUnsaved')
+    assert FinancialFactService().view(site, day)['revision'] == 1
+    assert not page.evaluate('window.workbench.error')
+
+    save_button.click()
+    confirmation.get_by_role('button', name='保存修改', exact=True).click()
+    page.wait_for_function('!window.workbench.busy && !window.workbench.hasUnsaved')
+    assert FinancialFactService().view(site, day)['data']['sales_price_rows'][0]['net_liters'] == '20'
+    with database.connect() as connection:
+        assert connection.execute('SELECT needs_regeneration FROM report_batches WHERE id=?', (batch_id,)).fetchone()[0] == 1

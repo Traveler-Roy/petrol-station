@@ -164,7 +164,7 @@ def test_channel_disable_retains_existing_facts_kind_is_immutable_and_unknown_pe
 def test_locked_facts_and_cross_station_refund_rejected(station):
     service=FinancialFactService()
     with pytest.raises(BusinessDateLockedError):
-        service.save(station,'2026-08-31',data(),0,'绕过锁定')
+        service.save(station,'2026-10-01',data(),0,'绕过锁定')
     other='其他站-'+uuid4().hex
     provision_station(other)
     with pytest.raises(FinancialValidationError,match='其他站点'):

@@ -46,3 +46,39 @@ def test_stale_shift_rolls_back_earlier_signature(station):
     r=request([signature(),dict(kind='shift',body=dict(payload={'tank_rows':[]},reason='测试',expected_revision=99))])
     with pytest.raises(RevisionConflictError):save_report(station,'2026-09-30',r)
     assert save_report(station,'2026-09-30',request([signature()]))['results'][0]['supplement']['revision']==1
+
+
+def test_revising_formal_report_requires_current_batch_confirmation(station):
+    from urllib.parse import quote
+    from fastapi.testclient import TestClient
+
+    from petrol_station_app.app import app
+    from petrol_station_app.report_batch_repository import ReportBatchRepository
+
+    day = '2026-09-30'
+    with database.connect() as connection:
+        batch_id = ReportBatchRepository(connection).create_batch(
+            ('existing', 'formal.xlsx', day, station, 'orders_and_shift', 1, 'reports/existing', day),
+            status='valid', completed_at=day, report_mode='formal',
+        )
+
+    client = TestClient(app, headers={'X-Station': quote(station, safe='')})
+    url = f'/api/business-days/{day}/report-save'
+    draft = request([signature()])
+    rejected = client.post(url, json=draft)
+    assert rejected.status_code == 409, rejected.text
+    assert rejected.json()['detail']['code'] == 'report_revision_confirmation_required'
+    assert rejected.json()['detail']['batch_id'] == batch_id
+    wrong_batch = client.post(url, json={**draft, 'confirmed_formal_batch_id': batch_id + 1})
+    assert wrong_batch.status_code == 409
+    with database.connect() as connection:
+        assert connection.execute('SELECT COUNT(*) FROM report_save_receipts').fetchone()[0] == 0
+        assert connection.execute('SELECT needs_regeneration FROM report_batches WHERE id=?', (batch_id,)).fetchone()[0] == 0
+
+    command = {**draft, 'confirmed_formal_batch_id': batch_id}
+    saved = client.post(url, json=command)
+    assert saved.status_code == 200, saved.text
+    assert client.post(url, json=command).json() == saved.json()
+    with database.connect() as connection:
+        batch = connection.execute('SELECT needs_regeneration, output_dir FROM report_batches WHERE id=?', (batch_id,)).fetchone()
+        assert tuple(batch) == (1, 'reports/existing')

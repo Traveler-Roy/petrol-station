@@ -92,3 +92,21 @@ test('history caps edits and ignores updates while loading or restoring',()=>{
   h.state.restoring=false;h.seed();for(let i=0;i<60;i++){f.setValue(i);h.record();}
   assert.equal(h.undo.value.length,50);h.discardCurrent();assert.equal(h.undo.value.length,0);
 });
+
+test('formal report confirmation cancels without retry or sends a new acknowledged command',async()=>{
+  const calls=[];
+  const coordinator=createReportSaveCoordinator(transport(async(url, options)=>{
+    const body=JSON.parse(options.body);
+    calls.push(body);
+    if(body.confirmed_formal_batch_id===42)return {saved:true};
+    throw Object.assign(new Error('confirmation required'),{status:409,
+      detail:{code:'report_revision_confirmation_required',batch_id:42}});
+  }));
+  assert.equal(await coordinator.save(context,'sales',operation,undefined,async()=>false),null);
+  assert.equal(calls.length,1);
+  assert.equal(coordinator.hasPending(context.station,context.date),false);
+  assert.deepEqual(await coordinator.save(context,'sales',operation,undefined,async impact=>impact.batch_id===42),{saved:true});
+  assert.equal(calls.length,3);
+  assert.deepEqual(calls[2].operations,calls[1].operations);
+  assert.notEqual(calls[2].request_id,calls[1].request_id);
+});

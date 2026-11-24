@@ -1,4 +1,4 @@
-import { dateReadOnly } from './history-protection.js';
+import { dateReadOnly } from './business-date-permissions.js';
 
 export const todayWorkflowAction = (id, label, className = 'primary-button') => ({ id, label, className });
 export function workflowSourceFilename(payload, kind) {

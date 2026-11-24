@@ -1,6 +1,5 @@
 <section class="view-panel" data-view="settings" :class="{ active: navigation.view === 'settings' }" v-show="navigation.view === 'settings'" aria-label="系统设置">
           <div class="view-header"><h2>系统设置</h2><p>站点管理、业务配置与操作日志；本地部署，数据仅存储在本机。</p></div>
-          <HistoryProtectionControl />
           <section class="module-card settings-card station-management-card">
             <div class="panel-heading"><h2>站点管理</h2><span>各站点数据相互隔离；在顶栏切换当前站点，有业务日数据的站点不可删除</span></div>
             <div id="station-manage-list" class="station-manage-list"><StationManagementList /></div>

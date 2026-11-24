@@ -525,8 +525,6 @@ def test_app_imports_services_not_repositories():
 # Reviewed route contract. Includes desktop leases, price/return services, tank
 # confirmation and atomic report saves added since the original router split.
 _API_ROUTE_BASELINE = (
-    ("/api/system/history-protection", "GET", "get_history_protection"),
-    ("/api/system/history-protection", "PUT", "put_history_protection"),
     ("/api/health", "GET", "health"),
     ("/api/system/open-data-dir", "POST", "open_data_dir"),
     ("/api/system/create-full-backup", "POST", "create_full_backup_endpoint"),

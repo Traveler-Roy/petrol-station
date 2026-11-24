@@ -80,3 +80,17 @@ test('editing oil detaches orders even if the new oil has the same price and lit
  assert.match(p.orderUnavailable[0].reason,/已手工调整油品/);
  assert.ok(old.sales_price_rows[0].report_order_allocations);
 });
+
+test('whole-row and order merges can price a fully allocated tier without a default price',()=>{
+ const d=doc();
+ const p=plan(d,'price_tiers');
+ const split={cash:'5',member:'30',bank:'0',third_party:'0'};
+ const overrides={cash:'7.7',member:'8.4'};
+ const whole={kind:'rows',values:['30','5'],channelPrices:overrides};
+ for(const details of [whole,{...selection(p,()=>true),channelPrices:overrides}]){
+   const row=applyDetailedMerge(d,p,'',split,[],details).price_tiers[0];
+   assert.equal(row.unit_price,'8.3');
+   assert.deepEqual(row.report_channel_prices,overrides);
+ }
+ assert.throws(()=>applyDetailedMerge(d,p,'',{...split,cash:'4'},[],whole),/渠道销量须与采用升数一致/);
+});

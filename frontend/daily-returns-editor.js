@@ -1,6 +1,6 @@
 import { PetrolStationAPI as api } from './api.js';
 import { PetrolAppBridge as bridge } from './app-context.js';
-import { dateReadOnly } from './history-protection.js';
+import { dateReadOnly } from './business-date-permissions.js';
 import { todayState } from './today-state.js';
 
 // Empty form input means no return; malformed/nonzero values retain backend validation.

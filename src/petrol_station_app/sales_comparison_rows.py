@@ -14,9 +14,10 @@ def comparison_rows(owned, history, *, complete_previous=False):
     if not owned or complete_previous:
         return result
     current = {tier_key(row) for row in owned}
-    # Merged source prices are already represented by the explicit previous
-    # quantity of their result row; do not resurrect them as previous-only rows.
+    # Only an explicit prior-day volume can stand in for consumed price rows.
+    # Handover merges supply the current day's prices and provenance alone.
     current.update(tier_key({'oil': row['oil'], **source}) for row in owned
+                   if numeric(row.get('report_previous_volume')) is not None
                    for source in row.get('report_merge_sources', []))
     groups = {}
     for row in history:

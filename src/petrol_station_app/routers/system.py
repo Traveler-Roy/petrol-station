@@ -8,9 +8,7 @@ import sys
 
 from fastapi import APIRouter, Header, HTTPException
 from typing import Optional
-from pydantic import BaseModel, Field, StrictBool, StrictInt
-from ..history_protection_service import HistoryProtectionService
-from ..revision_service import RevisionConflictError
+from pydantic import BaseModel, Field
 
 from ..backup_service import BackupError, create_full_backup, validate_full_backup
 from ..build_info import BUILD_ID
@@ -28,32 +26,6 @@ from ..station_application_service import (
 router = APIRouter()
 logs_router = APIRouter()
 _stations = StationApplicationService()
-
-
-class HistoryProtectionRequest(BaseModel):
-    enabled: StrictBool
-    expected_revision: StrictInt = Field(..., ge=0)
-    reason: str = Field(..., min_length=1, max_length=500)
-    confirmed: StrictBool = False
-
-
-@router.get('/api/system/history-protection')
-def get_history_protection() -> dict:
-    return HistoryProtectionService().get()
-
-
-@router.put('/api/system/history-protection')
-def put_history_protection(request: HistoryProtectionRequest) -> dict:
-    try:
-        return HistoryProtectionService().change(request.enabled, request.expected_revision,
-                                                  request.reason, request.confirmed)
-    except RevisionConflictError as exc:
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
-    except BackupError as exc:
-        OperationLogService().add('history_protection_backup_failed', str(exc), 'error')
-        raise HTTPException(status_code=409, detail=str(exc)) from exc
-    except ValueError as exc:
-        raise HTTPException(status_code=422, detail=str(exc)) from exc
 
 
 class StationSettingsRequest(BaseModel):

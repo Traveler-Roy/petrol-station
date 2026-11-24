@@ -35,7 +35,7 @@ export const AnalyticsRollingSummary = {
       return (this.payload && Array.isArray(this.payload.rolling_30_business_dates)) ? this.payload.rolling_30_business_dates : [];
     },
     hasData() {
-      return this.dates.length > 0;
+      return this.dates.length > 0 || Object.keys(this.summary.completeness?.sources || {}).length > 0;
     },
     metrics() {
       return [
@@ -58,8 +58,8 @@ export const AnalyticsRollingSummary = {
       return [
         ["平均客单", factText(this.summary.average_ticket, "元", false)],
         ["平均每单升数", factText(this.summary.average_volume_per_order, "升", false)],
-        ["日均销售结算", factText(this.summary.average_paid_per_business_day, "元", true)],
-        ["日均销量", factText(this.summary.average_volume_per_business_day, "升", false)],
+        ["日均销售结算（有值日）", factText(this.summary.average_paid_per_business_day, "元", true)],
+        ["日均销量（有值日）", factText(this.summary.average_volume_per_business_day, "升", false)],
       ];
     },
   },

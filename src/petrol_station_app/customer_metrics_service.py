@@ -124,6 +124,10 @@ class CustomerMetricsRepository:
         return rows
 
 
+class CustomerMetricsStaleError(RuntimeError):
+    pass
+
+
 class CustomerMetricsService:
     """Build and query the compact customer facts used by analytics."""
 
@@ -236,10 +240,21 @@ class CustomerMetricsService:
         with self.connection_factory() as connection:
             self.refresh_in_connection(connection, station_name, business_dates)
 
-    def daily_metrics(self, station_name: str, cutoff: str | None = None) -> list[dict[str, Any]]:
+    def ensure_current(self, station_name: str) -> None:
+        with self.connection_factory() as connection:
+            self._ensure_current(connection, station_name)
+
+    def _ensure_current(self, connection, station_name):
+        repository = CustomerMetricsRepository(connection)
+        if repository.state_signature(station_name) != repository.source_signature(station_name):
+            self.refresh_in_connection(connection, station_name)
+
+    def daily_metrics(self, station_name: str, cutoff: str | None = None, *, snapshot=False) -> list[dict[str, Any]]:
         with self.connection_factory() as connection:
             repository = CustomerMetricsRepository(connection)
-            source_signature = repository.source_signature(station_name)
-            if repository.state_signature(station_name) != source_signature:
+            stale = repository.state_signature(station_name) != repository.source_signature(station_name)
+            if stale:
+                if snapshot:
+                    raise CustomerMetricsStaleError('客户指标与当前读取快照不同步。')
                 self.refresh_in_connection(connection, station_name)
             return repository.list_metrics(station_name, cutoff)
