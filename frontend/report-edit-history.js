@@ -19,7 +19,6 @@ export function createReportEditHistory({getReport, capture, canCapture}) {
     undo.value=history?.undo||[]; redo.value=history?.redo||[]; seed();
   }
   function clear() { reports.clear(); undo.value=[]; redo.value=[]; state.last=null; }
-  function discardCurrent() { undo.value=[]; redo.value=[]; reports.delete(getReport()); state.last=null; }
   function record() {
     if(state.restoring || state.loading || !canCapture())return;
     const current=capture();
@@ -31,6 +30,17 @@ export function createReportEditHistory({getReport, capture, canCapture}) {
   }
   async function undoOne(restore) { redo.value.push(capture()); await restore(undo.value.pop()); }
   async function redoOne(restore) { undo.value.push(capture()); await restore(redo.value.pop()); }
-  function resetToCheckpoint(previous) { undo.value=[]; redo.value=[previous]; seed(); state.restoring=false; }
-  return {undo,redo,state,seed,remember,resume,clear,discardCurrent,record,undoOne,redoOne,resetToCheckpoint};
+  const savedReports = new Map();
+  function markSaved() {
+    savedReports.set(getReport(), {undo:[...undo.value],redo:[...redo.value]});
+  }
+  function discardDraft(report = getReport()) {
+    const saved=savedReports.get(report);
+    const savedHistory={undo:saved ? [...saved.undo] : [],redo:saved ? [...saved.redo] : []};
+    reports.set(report,savedHistory);
+    if(report!==getReport())return;
+    undo.value=savedHistory.undo;
+    redo.value=savedHistory.redo;
+  }
+  return {undo,redo,state,seed,remember,resume,clear() { clear(); savedReports.clear(); },record,undoOne,redoOne,markSaved,discardDraft};
 }

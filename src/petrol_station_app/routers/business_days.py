@@ -388,13 +388,15 @@ def get_business_day_mutation_permissions(business_date: str) -> dict:
 class ReportDraftRequest(FinancialFactRequest):
     report_edits: dict = {}
     compact: bool = False
+    reset_missing_fields: bool = False
 
 
 @router.post('/api/business-days/{business_date}/report-draft-preview')
 def preview_report_draft(business_date: str, request: ReportDraftRequest) -> dict:
     # Read-only trial calculation: no revisions, confirmations or report files written.
     return _financial_read(lambda: _business_days.report_preview(
-        active_station(require_explicit=True), business_date, draft=request.data, report_edits=request.report_edits, compact=request.compact, report_scope=request.report_scope))
+        active_station(require_explicit=True), business_date, draft=request.data, report_edits=request.report_edits,
+        compact=request.compact, report_scope=request.report_scope, reset_missing_fields=request.reset_missing_fields))
 
 
 @router.get('/api/business-days/{business_date}/report-readiness')

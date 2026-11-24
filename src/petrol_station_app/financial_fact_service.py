@@ -44,6 +44,18 @@ class FinancialFactService:
         if expected != before['revision']:
             raise RevisionConflictError('事实已被其他窗口修改，请刷新；保留你的未保存内容。', current_revision=before['revision'], current_value=before)
 
+    @classmethod
+    def check_report_revision(cls, repo, station, day, before, scope, expected_revision, expected_token):
+        from .report_revision_token import report_tokens
+
+        if scope not in ('sales', 'payment', 'handover') or not isinstance(expected_token, str) or len(expected_token) != 64:
+            raise FinancialValidationError('报表修订标识无效，请重新读取。')
+        if type(expected_revision) is not int or expected_revision < 0 or expected_revision > before['revision']:
+            cls._revision(before, expected_revision)
+        if expected_token != report_tokens(repo, station, day, before)[scope]:
+            raise RevisionConflictError('本报表或共同依据已变化，请核对最新资料；保留你的未保存内容。',
+                current_revision=before['revision'], current_value=before)
+
     def order_sources(self, station, day):
         from .report_order_sources import report_order_sources
         with self.connection_factory() as connection:
@@ -51,7 +63,7 @@ class FinancialFactService:
             repo = FinancialFactRepository(connection)
             return report_order_sources(repo.fuel_orders(repo.day(station, business_date_text(day))))
 
-    def view(self, station, day, *, draft=None, include_report_tokens=True, report_scope=None, historical_snapshot=False):
+    def view(self, station, day, *, draft=None, include_report_tokens=True, report_scope=None, historical_snapshot=False, reset_missing_fields=False):
         day = business_date_text(day)
         with self.connection_factory() as connection:
             begin_read(connection)
@@ -69,7 +81,7 @@ class FinancialFactService:
                     if base is None:
                         from .report_import_reference import imported_reference
                         base, _ = imported_reference(repo, day_id, repo.report_channels(station, day_id))
-                    candidate = merge_report_facts(base, candidate, report_scope)
+                    candidate = merge_report_facts(base, candidate, report_scope, reset_missing_fields=reset_missing_fields)
                 facts = {**facts, 'data': canonical_report_facts(candidate, report_scope) if not historical_snapshot else candidate}
                 # Price-tier returns are owned by the daily return step. Match
                 # the save path even when a stale cell document omits them.
@@ -198,7 +210,7 @@ class FinancialFactService:
                 'reference_label':('确认财务参考预览；不替代正式文件' if enabled else '确认财务参考预览；正式规则待验收启用'),
                 'sources':{'facts':view['revision'], 'refunds':{r['event_key']:r['revision'] for r in view['refunds']}}}
 
-    def save(self, station, day, data, expected_revision, reason, *, system_update=False, report_scope=None, expected_report_token=None):
+    def save(self, station, day, data, expected_revision, reason, *, system_update=False, report_scope=None, expected_report_token=None, reset_missing_fields=False):
         day = business_date_text(day)
         incoming = deepcopy(data)
         reason = self._reason(reason)
@@ -211,14 +223,7 @@ class FinancialFactService:
             if expected_report_token is None:
                 self._revision(before, expected_revision)
             else:
-                from .report_revision_token import report_tokens
-                if report_scope not in ('sales','payment','handover') or not isinstance(expected_report_token,str) or len(expected_report_token)!=64:
-                    raise FinancialValidationError('报表修订标识无效，请重新读取。')
-                if type(expected_revision) is not int or expected_revision < 0 or expected_revision > before['revision']:
-                    self._revision(before, expected_revision)
-                if expected_report_token != report_tokens(repo,station,day,before)[report_scope]:
-                    raise RevisionConflictError('本报表或共同依据已变化，请核对最新资料；保留你的未保存内容。',
-                        current_revision=before['revision'], current_value=before)
+                self.check_report_revision(repo, station, day, before, report_scope, expected_revision, expected_report_token)
             from .report_fact_scope import merge_report_facts, sales_rows
             from .daily_returns import supplement
             legacy_sales = (supplement(repo, day_id, 'price_detail') or {}).get('rows')
@@ -228,7 +233,7 @@ class FinancialFactService:
                 scope_base, _ = imported_reference(repo, day_id, repo.report_channels(station, day_id))
             sales_initial = sales_rows(scope_base or incoming, legacy_sales)
             if report_scope is not None:
-                data = merge_report_facts(scope_base, incoming, report_scope)
+                data = merge_report_facts(scope_base, incoming, report_scope, reset_missing_fields=reset_missing_fields)
             else:
                 data = incoming
                 if 'sales_price_rows' not in data and not data.get('sales_follow_handover') and (before['data'] or {}).get('sales_follow_handover'):

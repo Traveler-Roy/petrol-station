@@ -7547,6 +7547,23 @@ button.customer-lookup-result:hover:not([disabled]) { border-color: #285f45; box
 .report-paper-table{min-width:0;color:#000}
 .report-paper-table td{padding:0 2px;overflow-wrap:normal}
 .report-paper-table td{overflow:hidden}
+.report-paper-table :is(.sheet-unit-price, .sheet-channel-amount) .sheet-cell-value {
+  display: block;
+  white-space: nowrap;
+}
+.report-paper-table .sheet-channel-amount {
+  font-variant-numeric: tabular-nums;
+}
+.sheet-channel-price, .sheet-rounding-note {
+  display: block;
+  margin-top: 2px;
+  font-size: .72em;
+  font-weight: 400;
+  line-height: 1.35;
+  color: var(--color-text-secondary, #4a6052);
+}
+.sheet-channel-amount > .sheet-cell-value { font-weight: 600; }
+.sheet-channel-price { font-size: max(12px, .8em); white-space: nowrap; }
 
 /* Screen-only marker for a value changed from its source output. */
 .report-paper-table td.sheet-modified::before{content:"";position:absolute;left:0;top:0;border-top:8px solid #d92c2c;border-right:8px solid transparent;pointer-events:none;z-index:3}

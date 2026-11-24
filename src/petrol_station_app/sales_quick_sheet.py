@@ -48,7 +48,11 @@ def write_quick_sheet(document, model, shift_input, data):
                                 calculation={'operation':'subtract','refs':[f'C{row}',f'E{row}']}))
             ws._report_comparison_rows[row]=tier
             continue
-        for col,field in (('A','oil'),('B','unit_price')):put(ws,f'{col}{row}',bound(source_data,'sales_price_rows',field,index=index))
+        put(ws,f'A{row}',bound(source_data,'sales_price_rows','oil',index=index))
+        price = bound(source_data,'sales_price_rows','unit_price',index=index)
+        if follows_handover and data['price_tiers'][index].get('report_channel_prices'):
+            price['display_price_to_cents'] = True
+        put(ws,f'B{row}',price)
         quantity=bound(source_data,'sales_price_rows','net_liters',index=index)
         quantity['source'] = ('同站同日油交接班价档净销量' if follows_handover else '销售快报人工明细')
         put(ws,f'C{row}',quantity)

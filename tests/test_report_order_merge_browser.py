@@ -158,3 +158,71 @@ def test_channel_prices_without_default_feed_quick_details(workbench):
     assert Decimal(detail.locator('[data-address="C3"]').inner_text().strip()) == 20
     save(page)
     assert service.view(site, day)['sales_follow_handover']
+
+
+def test_weighted_price_and_channel_amounts_fit_in_visible_cells(workbench):
+    from decimal import Decimal
+    from pathlib import Path
+    from openpyxl import load_workbook
+    from petrol_station_app.report_application_service import ReportApplicationService
+
+    page, station, _, tmp_path = workbench
+    day = '2026-09-30'
+    service = FinancialFactService()
+    before = service.view(station, day)
+    draft = before['data']
+    price = '7.752992187221'
+    draft['pumps'] = []
+    draft['price_tiers'] = [{
+        'oil': '92#', 'unit_price': price, 'net_liters': '8949.44',
+        'report_channels': {'cash': '310.89', 'member': '6091.87', 'bank': '2104.63', 'third_party': '442.05'},
+        'report_channel_prices': {'cash': '7.74', 'member': '7.75', 'bank': '7.76', 'third_party': '7.77'},
+    }]
+    service.save(station, day, draft, before['revision'], '合成金额排版测试', report_scope='handover')
+    page.reload()
+    page.add_style_tag(path=Path(__file__).resolve().parents[1] / 'src/petrol_station_app/static/payment-review.css')
+    ready(page)
+    switch(page, '油交接班表')
+    page.get_by_role('navigation', name='交接班核对分区').get_by_role('button', name='价档明细').click()
+    tier = page.locator('[data-section="prices"] tbody tr').first
+    assert tier.locator('.sheet-unit-price .sheet-cell-value').inner_text() == '7.75'
+    amount = tier.locator('[data-address="K19"]')
+    assert amount.locator('.sheet-cell-value').inner_text() == '16,331.93'
+    assert amount.locator('.sheet-channel-price').inner_text() == '7.76 元/升'
+    for width in (1440, 820):
+        page.set_viewport_size({'width': width, 'height': 1000})
+        amount.scroll_into_view_if_needed()
+        assert amount.evaluate("""cell => {
+            const lines = [...cell.querySelectorAll('.sheet-cell-value, .sheet-channel-price')];
+            return lines.length === 2 && getComputedStyle(cell).textAlign === 'right' &&
+                lines.every(line => {
+                    const range = document.createRange();
+                    range.selectNodeContents(line);
+                    return range.getClientRects().length === 1 && line.scrollWidth <= line.clientWidth;
+                }) && lines[0].getBoundingClientRect().bottom <= lines[1].getBoundingClientRect().top;
+        }""")
+        total_volume = page.locator('[data-section="prices"] .worksheet-total [data-address^="G"] > .sheet-cell-value')
+        assert total_volume.evaluate("""label => {
+            const range = document.createRange();
+            range.selectNodeContents(label);
+            return range.getClientRects().length === 1 &&
+                range.getBoundingClientRect().width <= label.parentElement.clientWidth - 20;
+        }""")
+        page.screenshot(path=str(tmp_path / f'channel-prices-{width}.png'))
+    assert service.view(station, day)['data']['price_tiers'][0]['unit_price'] == price
+
+    switch(page, '销售日报')
+    page.get_by_role('button', name='快报明细', exact=True).click()
+    assert page.locator('[data-sheet="快报明细"] .sheet-unit-price').inner_text() == '7.75'
+    output = ReportApplicationService().generate(station, day, 'preview', {}, None)
+    with_path = next(file['path'] for file in output['files'] if file['type'] == 'shift_handover')
+    wb = load_workbook(with_path, data_only=True)
+    try:
+        ws = wb['油交接班表']
+        assert Decimal(str(ws['I19'].value)) == Decimal(price)
+        assert ws['I19'].number_format == '0.00'
+        assert Decimal(str(ws['K19'].value)) == Decimal('16331.93')
+        assert '7.76 元/升' in ws['K19'].number_format
+        assert ws['K19'].alignment.horizontal == 'right'
+    finally:
+        wb.close()

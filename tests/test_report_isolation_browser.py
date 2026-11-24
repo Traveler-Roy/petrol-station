@@ -146,7 +146,9 @@ def test_sales_add_edit_delete_save_reopen_keeps_handover(workbench):
 
 def test_switch_save_discard_cancel_failure_and_undo_do_not_cross_reports(workbench):
     page,station,requests,tmp=workbench;service=FinancialFactService()
-    switch(page,'油交接班表');edit(page,'油交接班表','I19','11')
+    switch(page, '油交接班表')
+    page.get_by_role('button', name='价档明细', exact=True).click()
+    edit(page, '油交接班表', 'I19', '11')
     # Cancel leaves the current draft and report intact.
     switch(page,'销售日报');assert page.evaluate('window.workbench.activeReport')=='handover'
     page.evaluate("window.switchChoice='save';window.rejectReportSave=true")
@@ -157,11 +159,18 @@ def test_switch_save_discard_cancel_failure_and_undo_do_not_cross_reports(workbe
     assert requests[-1]['report_scope']=='handover'
     assert service.view(station,'2026-09-30')['data']['price_tiers'][0]['unit_price']=='11'
     assert page.locator('.preview-top-actions').get_by_role('button',name='撤销上一步修改',exact=True).is_disabled()
-    page.get_by_role('button',name='快报明细',exact=True).click();edit(page,'快报明细','B3','12')
-    page.locator('.preview-top-actions').get_by_role('button',name='撤销全部修改',exact=True).click();ready(page)
+    page.get_by_role('button', name='快报明细', exact=True).click()
+    price_cell = page.locator('[data-sheet="快报明细"] [data-cell-target*=\'"group":"sales_price_rows"\'][data-cell-target*=\'"field":"unit_price"\']')
+    edit(page, '快报明细', price_cell.get_attribute('data-address'), '12')
+    page.locator('.payment-more summary').click()
+    page.get_by_role('button', name='撤销全部修改', exact=True).click()
+    ready(page)
     assert service.view(station,'2026-09-30')['data']['price_tiers'][0]['unit_price']=='11'
-    edit(page,'快报明细','B3','13');page.evaluate("window.switchChoice='discard'");switch(page,'油交接班表')
+    edit(page, '快报明细', price_cell.get_attribute('data-address'), '13')
+    page.evaluate("window.switchChoice='discard'")
+    switch(page, '油交接班表')
     assert page.evaluate('window.workbench.activeReport')=='handover'
+    page.get_by_role('button', name='价档明细', exact=True).click()
     assert page.locator('[data-sheet="油交接班表"] [data-address="I19"]').inner_text().strip()=='11'
     assert len(requests)==2  # Failed save plus successful handover save only.
 
@@ -289,3 +298,123 @@ def test_generate_with_volume_difference_can_cancel_or_confirm(workbench):
     assert response.value.json()['mode'] == 'formal'
     assert requests[-1]['expected_source_revision'] == revision and requests[-1]['accept_volume_difference'] is True
     page.wait_for_function('!window.workbench.formalActionPending')
+
+
+def test_report_draft_can_be_parked_and_edited_after_switching(workbench):
+    page, site, writes, _ = workbench
+    service = FinancialFactService()
+    day = '2026-09-30'
+    switch(page, '销售日报')
+    page.get_by_role('button', name='快报明细', exact=True).click()
+    edit(page, '快报明细', 'C3', '15')
+    page.evaluate("window.switchChoice='keep'")
+    switch(page, '班结收款明细')
+    edit(page, '班结收款明细', 'J5', '8')
+    save(page)
+    assert [write['report_scope'] for write in writes] == ['payment']
+    assert service.view(site, day)['data']['sales_price_rows'][0]['net_liters'] == '10'
+
+    switch(page, '销售日报')
+    assert page.get_by_role('button', name='快报明细', exact=True).get_attribute('aria-pressed') == 'true'
+    assert page.locator('[data-sheet="快报明细"] [data-address="C3"]').inner_text() == '15.00'
+    assert page.get_by_role('button', name='撤销上一步修改', exact=True).is_enabled()
+    save(page)
+    saved = service.view(site, day)['data']
+    assert saved['sales_price_rows'][0]['net_liters'] == '15'
+    assert saved['payment_recharge_refund'] == '8'
+
+
+def test_undo_after_save_and_reset_to_system_after_reopening(workbench):
+    page, site, writes, _ = workbench
+    service = FinancialFactService()
+    day = '2026-09-30'
+    switch(page, '销售日报')
+    page.get_by_role('button', name='快报明细', exact=True).click()
+    edit(page, '快报明细', 'C3', '15')
+    page.evaluate("window.switchChoice='save'")
+    switch(page, '班结收款明细')
+    edit(page, '班结收款明细', 'J5', '8')
+    save(page)
+    switch(page, '销售日报')
+    page.get_by_role('button', name='快报明细', exact=True).click()
+
+    undo = page.get_by_role('button', name='撤销上一步修改', exact=True)
+    redo = page.get_by_role('button', name='恢复上一步修改', exact=True)
+    assert undo.is_enabled()
+    undo.click()
+    ready(page)
+    assert page.locator('[data-sheet="快报明细"] [data-address="C3"]').inner_text() == '10.00'
+    redo.click()
+    ready(page)
+    assert page.locator('[data-sheet="快报明细"] [data-address="C3"]').inner_text() == '15.00'
+    page.reload()
+    ready(page)
+    switch(page, '销售日报')
+    page.get_by_role('button', name='快报明细', exact=True).click()
+    assert not page.evaluate('window.workbench.hasUnsaved')
+    page.locator('.payment-more summary').click()
+    reset = page.get_by_role('button', name='撤销全部修改', exact=True)
+    assert reset.is_enabled()
+    reset.click()
+    ready(page)
+    assert page.evaluate('window.workbench.hasUnsaved')
+    assert page.locator('[data-sheet="快报明细"] [data-address="C3"]').inner_text() == '10.00'
+    assert service.view(site, day)['data']['sales_price_rows'][0]['net_liters'] == '15'
+    save(page)
+    saved = service.view(site, day)
+    assert saved['sales_follow_handover']
+    assert saved['data']['sales_price_rows'][0]['net_liters'] == '10'
+    assert saved['data']['payment_recharge_refund'] == '8'
+
+
+def test_reset_payment_preserves_other_report_and_can_redo_after_save(workbench):
+    page, site, _, _ = workbench
+    service = FinancialFactService()
+    day = '2026-09-30'
+    switch(page, '班结收款明细')
+    edit(page, '班结收款明细', 'J5', '8')
+    save(page)
+    page.locator('.payment-more summary').click()
+    page.get_by_role('button', name='撤销全部修改', exact=True).click()
+    ready(page)
+    save(page)
+    assert 'payment_recharge_refund' not in service.view(site, day)['data']
+
+    page.get_by_role('button', name='撤销上一步修改', exact=True).click()
+    ready(page)
+    save(page)
+    assert service.view(site, day)['data']['payment_recharge_refund'] == '8'
+    page.get_by_role('button', name='恢复上一步修改', exact=True).click()
+    ready(page)
+    save(page)
+    result = service.view(site, day)['data']
+    assert 'payment_recharge_refund' not in result
+    assert result['price_tiers'][0]['unit_price'] == '10'
+
+
+def test_reset_handover_restores_system_readings_and_signatures(workbench):
+    from petrol_station_app.manual_supplement_service import ManualSupplementService
+    from petrol_station_app.shift_workflow_service import ShiftWorkflowService
+
+    page, site, _, _ = workbench
+    day = '2026-09-30'
+    switch(page, '油交接班表')
+    page.get_by_role('button', name='油罐与签字', exact=True).click()
+    page.evaluate("""() => {
+        window.workbench.applySheetLegacy('tank.0.closing_liters', '5500');
+        window.workbench.applySheetLegacy('signature.cashier', '人工收银员');
+    }""")
+    ready(page)
+    save(page)
+    page.reload()
+    ready(page)
+    switch(page, '油交接班表')
+    page.get_by_role('button', name='油罐与签字', exact=True).click()
+    page.locator('.payment-more summary').click()
+    page.get_by_role('button', name='撤销全部修改', exact=True).click()
+    ready(page)
+    save(page)
+    shift = ShiftWorkflowService().shift_queries.for_business_day(day, site, 'shift')
+    assert shift['tank_rows'][0]['closing_liters'] is None
+    saved = ManualSupplementService().view(site, day)['supplements']['report_signatures']['data']
+    assert saved['cashier'] == ''

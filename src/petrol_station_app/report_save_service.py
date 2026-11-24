@@ -42,9 +42,19 @@ def save_report(station, day, request):
             if previous['digest']!=digest:raise ValueError('保存请求标识已被其他内容使用，请重新核对。')
             return json.loads(previous['response'])
         BusinessDatePolicy().validate([day])
-        formal = FinancialFactRepository(conn).current_formal_batch(station, day)
+        repository = FinancialFactRepository(conn)
+        formal = repository.current_formal_batch(station, day)
         if formal and formal['id'] != request.get('confirmed_formal_batch_id'):
             raise ReportRevisionConfirmationRequired(formal['id'], day)
+        financial_ops = [op for op in operations if isinstance(op, dict) and op.get('kind') == 'financial']
+        financial_body = financial_ops[0].get('body') if len(financial_ops) == 1 else None
+        prechecked = isinstance(financial_body, dict) and financial_body.get('expected_report_token') is not None
+        if prechecked:
+            # Validate before this transaction updates shared supplements or
+            # shift inputs, which can legitimately change the report token.
+            before = repository.facts(repository.day(station, day))
+            FinancialFactService.check_report_revision(repository, station, day, before, scope,
+                financial_body.get('expected_revision'), financial_body['expected_report_token'])
         results=[]
         for operation in operations:
             if not isinstance(operation,dict) or not isinstance(operation.get('body'),dict):
@@ -64,7 +74,11 @@ def save_report(station, day, request):
                 if 'tank_rows' in payload:payload['fixed_tank_report']=True
                 result=ShiftWorkflowService().save_draft(day,payload,station,body['expected_revision'],reason=body.get('reason',''))
             elif kind=='financial':
-                result=FinancialFactService().save(station,day,body['data'],body['expected_revision'],body.get('reason',''),report_scope=scope,expected_report_token=body.get('expected_report_token'))
+                expected_revision = (repository.facts(repository.day(station, day))['revision']
+                                     if prechecked else body['expected_revision'])
+                result=FinancialFactService().save(station,day,body['data'],expected_revision,body.get('reason',''),
+                    report_scope=scope, expected_report_token=None if prechecked else body.get('expected_report_token'),
+                    reset_missing_fields=body.get('reset_missing_fields') is True)
             else:raise ValueError('保存内容不属于当前报表。')
             results.append(result)
         response={'saved':True,'request_id':key,'results':results}

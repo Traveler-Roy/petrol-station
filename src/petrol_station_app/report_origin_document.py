@@ -30,7 +30,7 @@ def flattened(data):
     return values
 
 
-def recover_system_document(base,revisions):
+def recover_system_document(base,revisions,*, preserve_sales_inheritance=False):
     """Manual changes restore their first preimage; system changes reset it.
 
     Presence is separate from a blank value, so automatic defaults keep working.
@@ -39,13 +39,19 @@ def recover_system_document(base,revisions):
     import json
     from .report_edit_origins import AUTOMATIC_REASONS,_equal
     result=deepcopy(base or {});origins={};membership={}
+    sales_presence = None
     for revision in revisions:
         payload=json.loads(revision['payload_json'])
         automatic=payload.get('system_update') is True if 'system_update' in payload else str(revision['reason'] or '').startswith(AUTOMATIC_REASONS)
         before=payload.get('before');after=payload.get('after')
         if not isinstance(before,dict):before=payload.get('system_initial') if not automatic else None
         if not isinstance(before,dict) or not isinstance(after,dict):continue
-        if 'sales_price_rows' not in before and 'sales_price_rows' in after and payload.get('sales_initial') is not None:
+        if preserve_sales_inheritance and ('sales_price_rows' in before) != ('sales_price_rows' in after):
+            if automatic:
+                sales_presence = None
+            elif sales_presence is None:
+                sales_presence = 'sales_price_rows' in before
+        if not preserve_sales_inheritance and 'sales_price_rows' not in before and 'sales_price_rows' in after and payload.get('sales_initial') is not None:
             before = {**before, 'sales_price_rows': payload['sales_initial']}
         old,new=flattened(before),flattened(after)
         for key in old.keys()|new.keys():
@@ -81,4 +87,37 @@ def recover_system_document(base,revisions):
             row=row.setdefault('report_channels',{});field=field.split('.',1)[1]
         if present:row[field]=deepcopy(value)
         else:row.pop(field,None)
+    if sales_presence is False:
+        result.pop('sales_price_rows',None)
+    elif sales_presence is True:
+        result.setdefault('sales_price_rows', [])
     return result
+
+
+def report_initial_snapshot(repository, station, day, shift_input, supplements, revisions, *, shift_cash):
+    """Recover the editable report baseline while retaining source ownership."""
+    from .report_fact_scope import follows_handover, sales_rows
+    from .tank_opening_reference import opening_reference
+
+    saved_facts = repository.facts(repository.day(station, day))['data']
+    displayed = shift_input['saved_report_facts']
+    original = recover_system_document(
+        displayed if saved_facts is None else saved_facts, revisions, preserve_sales_inheritance=True,
+    )
+    legacy_sales = (supplements.get('price_detail') or {}).get('data', {}).get('rows')
+    follows_reference = saved_facts is None and shift_input['confirmed_financial'].get('sales_follow_handover')
+    if follows_reference or follows_handover(original, legacy_sales):
+        original['sales_follow_handover'] = True
+        original['sales_price_rows'] = sales_rows({**displayed, 'sales_follow_handover': True})
+    elif 'sales_price_rows' not in original:
+        original['sales_price_rows'] = sales_rows(original, legacy_sales)
+    return {
+        'facts': original,
+        'legacy': {
+            'tank_rows': opening_reference(shift_input.get('system_tank_rows', []), station, day,
+                                           connection=repository.connection, inherit_structure=False),
+            'gun_rows': shift_input.get('system_gun_rows', []),
+            'signatures': shift_input.get('system_signatures', {}),
+            'shift_cash': shift_cash,
+        },
+    }

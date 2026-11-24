@@ -82,3 +82,20 @@ def test_revising_formal_report_requires_current_batch_confirmation(station):
     with database.connect() as connection:
         batch = connection.execute('SELECT needs_regeneration, output_dir FROM report_batches WHERE id=?', (batch_id,)).fetchone()
         assert tuple(batch) == (1, 'reports/existing')
+
+
+def test_report_save_checks_token_before_its_own_source_changes(station):
+    from petrol_station_app.revision_service import RevisionConflictError
+
+    day = '2026-09-30'
+    service = FinancialFactService()
+    before = service.view(station, day)
+    cash = dict(kind='supplement', category='return_oil',
+                body=dict(data={'cash_actual': None}, reason='恢复系统值', expected_revision=0))
+    changes = dict(kind='financial', body=dict(data={**before['reference_data'], 'payment_recharge_refund': '8'},
+        expected_revision=before['revision'], expected_report_token=before['report_tokens']['payment'], reason='合成回归'))
+    result = save_report(station, day, request([cash, changes], 'payment'))
+    assert result['saved']
+    assert result['results'][1]['data']['payment_recharge_refund'] == '8'
+    with pytest.raises(RevisionConflictError):
+        save_report(station, day, request([changes], 'payment'))

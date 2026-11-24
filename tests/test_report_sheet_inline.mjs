@@ -5,9 +5,17 @@ import vm from 'node:vm';
 import { compile } from 'vue';
 import { ReportSheet } from '../frontend/report-sheet.js';
 import { planNetAlignment } from '../frontend/report-net-alignment.js';
-import { decimalDifference, decimalSum } from '../frontend/report-number.js';
+import { decimalDifference, decimalSum, displayUnitPrice } from '../frontend/report-number.js';
 test('report worksheet template compiles in the production Vue compiler',()=>{
  assert.equal(typeof compile(ReportSheet.template,{onError:e=>{throw e;}}),'function');
+});
+test('weighted unit price display rounds decimal text to cents without changing its precision',()=>{
+ assert.equal(displayUnitPrice('7.752992187221'),'7.75');
+ assert.equal(displayUnitPrice('7.754999999999'),'7.75');
+ assert.equal(displayUnitPrice('7.755'),'7.76');
+ assert.equal(displayUnitPrice('9.995'),'10.00');
+ assert.equal(displayUnitPrice('0'),'0.00');
+ assert.equal(displayUnitPrice(null),'');
 });
 test('derived markers distinguish actual changes and exact decimal deltas',()=>{
  const state={...ReportSheet.methods};

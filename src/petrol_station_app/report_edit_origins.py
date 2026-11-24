@@ -112,7 +112,8 @@ def annotate_saved_edit_origins(sheets, station, business_date, shift_input, *, 
             revisions = FinancialFactRepository(connection).financial_history(station, business_date)
     origins = {}
     from .report_origin_document import recover_system_document
-    shift_input['system_report_facts']=recover_system_document(shift_input.get('saved_report_facts',data),revisions)
+    if 'system_report_facts' not in shift_input:
+        shift_input['system_report_facts']=recover_system_document(shift_input.get('saved_report_facts',data),revisions)
     for revision in revisions:
         payload = json.loads(revision['payload_json'])
         before, after = payload.get('before'), payload.get('after')

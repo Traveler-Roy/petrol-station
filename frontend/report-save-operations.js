@@ -39,12 +39,11 @@ function returnOilOperation(draft, addSupplement) {
     if (patch.rows.some(row => row.liters === null)) throw new Error('回罐升数需为非负数字。');
   }
   if (formChanged(draft, 'cash')) {
-    patch.cash_actual = parseAmount(draft.form.cash);
-    if (patch.cash_actual === null) throw new Error('交班表现金金额无效。');
+    patch.cash_actual = draft.form.cash === '' ? null : parseAmount(draft.form.cash);
+    if (patch.cash_actual === null && draft.form.cash !== '') throw new Error('交班表现金金额无效。');
   }
   if (draft.keys.includes('shift_cash')) {
-    patch.cash_actual = draft.editableValues(['shift_cash']).shift_cash;
-    if (patch.cash_actual === undefined) throw new Error('交班表现金金额无效，请重新输入。');
+    patch.cash_actual = draft.editableValues(['shift_cash']).shift_cash ?? null;
   }
   if (Object.keys(patch).length) addSupplement('return_oil', patch, true);
 }
@@ -112,7 +111,7 @@ function handoverOperations(draft, addSupplement, operations) {
   if (Object.keys(signaturePatch).length) addSupplement('report_signatures', signaturePatch, true);
   if (tankChanged || gunChanged) {
     operations.push({ kind: 'shift', body: {
-      payload: shift, expected_revision: draft.shiftRevision, reason: draft.shiftReason(),
+      payload: shift, expected_revision: draft.revisionContext?.shiftRevision ?? draft.shiftRevision, reason: draft.shiftReason(),
     } });
   }
   if (draft.keys.some(key => key.startsWith('classified.')) || classifiedFormChanged(draft)) {
@@ -137,6 +136,7 @@ export function buildReportSaveOperations(report, draft, options = {}) {
     throw new Error('草稿含有其他报表的修改，请核对当前报表。本次修改仍保留在页面中。');
   }
   const { payload, editor } = draft;
+  const revisions = draft.revisionContext;
   const reason = editor?.reason?.trim() || '报表原格保存';
   function addSupplement(category, patch, keepSavedFields = false) {
     if (!allowed.includes(category)) throw new Error('保存内容不属于当前报表。');
@@ -149,7 +149,9 @@ export function buildReportSaveOperations(report, draft, options = {}) {
     operations.push({ kind: 'supplement', category, body: {
       data: { ...(keepSavedFields ? existing?.data : {}), ...patch },
       recorded_by: '报表预览', reason,
-      expected_revision: Number(existing?.revision ?? payload.supplement_revisions?.[category] ?? 0),
+      expected_revision: Number(revisions
+        ? revisions.supplements?.[category]?.revision ?? revisions.supplementRevisions?.[category] ?? 0
+        : existing?.revision ?? payload.supplement_revisions?.[category] ?? 0),
     } });
   }
   if (report === 'sales') salesOperations(draft, addSupplement);
@@ -160,7 +162,9 @@ export function buildReportSaveOperations(report, draft, options = {}) {
     // The service merges the loaded document under report_scope, including legacy references.
     operations.push({ kind: 'financial', body: {
       data: { ...editor.document, source: editor.document.source?.trim() || '报表手工补录' },
-      expected_revision: editor.revision, expected_report_token: editor.reportTokens?.[report], reason,
+      expected_revision: revisions?.financialRevision ?? editor.revision,
+      expected_report_token: revisions ? revisions.reportToken : editor.reportTokens?.[report], reason,
+      ...(draft.resetMissingFields ? { reset_missing_fields: true } : {}),
     } });
   }
   return operations;

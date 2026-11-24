@@ -90,7 +90,7 @@ test('history caps edits and ignores updates while loading or restoring',()=>{
   const f=historyFixture(),h=f.history;h.state.loading=true;f.setValue(20);h.record();assert.equal(h.undo.value.length,0);
   h.state.loading=false;h.seed();h.state.restoring=true;f.setValue(30);h.record();assert.equal(h.undo.value.length,0);
   h.state.restoring=false;h.seed();for(let i=0;i<60;i++){f.setValue(i);h.record();}
-  assert.equal(h.undo.value.length,50);h.discardCurrent();assert.equal(h.undo.value.length,0);
+  assert.equal(h.undo.value.length,50);h.discardDraft();assert.equal(h.undo.value.length,0);
 });
 
 test('formal report confirmation cancels without retry or sends a new acknowledged command',async()=>{
@@ -109,4 +109,14 @@ test('formal report confirmation cancels without retry or sends a new acknowledg
   assert.equal(calls.length,3);
   assert.deepEqual(calls[2].operations,calls[1].operations);
   assert.notEqual(calls[2].request_id,calls[1].request_id);
+});
+
+test('discarding an unsaved edit retains the current report saved undo history',async()=>{
+  const f=historyFixture(), h=f.history;
+  f.setValue(20);h.record();h.markSaved();
+  f.setValue(30);h.record();
+  h.discardDraft();f.setValue(20);h.seed();
+  assert.equal(h.undo.value.length,1);
+  await h.undoOne(f.restore);
+  assert.equal(f.getValue(),10);
 });

@@ -172,7 +172,14 @@
 .worksheet-review-shell:not(.payment-print-mode) .report-paper-section { scroll-margin-top: calc(var(--global-topbar-height) + 78px); }
 .worksheet-review-shell:not(.payment-print-mode) .report-paper-section + .report-paper-section { margin-top: 14px; padding-top: 0; border: 0; }
 .worksheet-review-shell .review-grid { width: 100%; min-width: 580px; table-layout: fixed; }
-.worksheet-review-shell:not(.payment-print-mode) [data-section=prices] table { min-width: 1260px; }
+.worksheet-review-shell:not(.payment-print-mode) [data-section=prices] table {
+  --channel-amount-width: 8.25rem;
+  min-width: calc(1012px + 4 * var(--channel-amount-width));
+}
+.worksheet-review-shell:not(.payment-print-mode) [data-section=prices] col:nth-last-child(-n+4) {
+  width: var(--channel-amount-width);
+}
+.worksheet-review-shell [data-section=prices] .review-number > .sheet-cell-value { white-space: nowrap; }
 .worksheet-review-shell:not(.payment-print-mode) [data-section=tanks] table { min-width: 820px; }
 .worksheet-review-shell .review-grid td { text-align: left; }
 .worksheet-review-shell [data-section=details] td[rowspan]:not([rowspan="1"]) { vertical-align: top; }

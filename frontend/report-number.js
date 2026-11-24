@@ -1,4 +1,14 @@
 // Decimal text arithmetic for change descriptions, without binary rounding.
+export function displayUnitPrice(value) {
+  const match = String(value ?? '').match(/^(\d+)(?:\.(\d+))?$/);
+  if (!match) return String(value ?? '');
+  const [, whole, fraction = ''] = match;
+  const cents = BigInt(whole + fraction.padEnd(2, '0').slice(0, 2)) +
+    BigInt(fraction.length > 2 && fraction[2] >= '5' ? 1 : 0);
+  const digits = String(cents).padStart(3, '0');
+  return digits.slice(0, -2) + '.' + digits.slice(-2);
+}
+
 export function decimalSum(values) {
   const numbers=values.filter(value=>value!=null&&String(value).trim()!=='').map(value=>String(value).trim());
   if(!numbers.length||numbers.some(value=>!/^\d+(?:\.\d+)?$/.test(value)))return null;

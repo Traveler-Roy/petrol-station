@@ -71,7 +71,7 @@ def canonical_sales_rows(rows):
     return result
 
 
-def merge_report_facts(before, incoming, scope):
+def merge_report_facts(before, incoming, scope, *, reset_missing_fields=False):
     from .settlement_calculator import FinancialValidationError
     if scope not in REPORT_FIELDS:
         raise FinancialValidationError('报表保存范围无效，请重新打开报表。')
@@ -80,6 +80,8 @@ def merge_report_facts(before, incoming, scope):
     for key in REPORT_FIELDS[scope]:
         if key in incoming:
             result[key] = deepcopy(incoming[key])
+        elif reset_missing_fields:
+            result.pop(key, None)
     # The report sends its complete snapshot. Undoing the first manual refund
     # entry restores absence (automatic reference), distinct from an explicit
     # blank or zero. Do not resurrect the saved override after that undo.

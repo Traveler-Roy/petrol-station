@@ -84,7 +84,11 @@ def test_original_gun_and_tank_tables_keep_edits_without_extra_summary_cards(sta
     shift(station)
     with database.connect() as connection:
         connection.execute('UPDATE shift_report_imports SET gun_payload_json=?', (json.dumps({'guns':[{'gun_no':1,'oil':'92#','price':11,'start_volume':100,'end_volume':111}]}),))
-    tanks=[dict(tank_no=i+1,oil='92#',opening_liters='200',incoming_liters='15',transfer_liters='-2.5',closing_liters='210',opening_total_height=str(100+i)) for i in range(2)]
+    from petrol_station_app.fixed_tank_report import fixed_tank_rows
+    tanks = fixed_tank_rows([])
+    for index, tank in enumerate(tanks[:2]):
+        tank.update(opening_liters='200', incoming_liters='15', transfer_liters='-2.5',
+                    closing_liters='210', opening_total_height=str(100 + index))
     service=BusinessDayApplicationService()
     result=service.report_preview(station,'2026-09-30',report_edits={'tank_rows':tanks,'gun.1.end_meter':112})
     handover=sheet(result,'handover');current=cells(handover)

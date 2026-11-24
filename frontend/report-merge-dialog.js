@@ -1,6 +1,6 @@
 import { mergeChannels } from './report-row-merge.js';
 import { resolveMergePricing, sourceSelection, suggestedChannelPrices } from './report-order-merge.js';
-import { decimalSum, decimalDifference } from './report-number.js';
+import { decimalSum, decimalDifference, displayUnitPrice } from './report-number.js';
 export const ReportMergeDialog={
  props:{plan:Object,error:String,busy:Boolean},emits:['confirm','cancel'],
  data(){return {price:'',channelPrices:{},channels:this.plan.sourceMode?{}:{...this.plan.channels},mergeChannels,mode:this.plan.sourceMode?'orders':'rows',values:this.plan.rows.map(r=>r.net_liters),note:'',sourceIndex:'',method:'',discount:'',page:0,localError:'',
@@ -28,6 +28,7 @@ export const ReportMergeDialog={
  mounted(){this.$refs.dialog.showModal();(this.$refs.method || this.$refs.price).focus({preventScroll:true});},
  beforeUnmount(){this.$refs.dialog?.close();},
  methods:{
+  displayUnitPrice,
   scrollToFirstOrder(){if(this.$refs.orders)this.$refs.orders.scrollTop=0;},
   syncChannels(){if(this.mode==='orders')this.channels={...this.selection.channels};else this.channels={...this.plan.channels};},
   selectFiltered(value){this.filtered.forEach(e=>e.selected=value);this.syncChannels();},
@@ -115,7 +116,7 @@ export const ReportMergeDialog={
       </div>
       <template v-if="plan.group==='price_tiers'">
         <h4>渠道分配</h4>
-        <p v-if="!price.trim()" class="merge-caption">{{ pricing.price ? '合并单价按渠道加权计算：'+pricing.price+' 元/升' : Object.keys(channelPrices).length ? pricing.error : '可先填渠道单价。渠道销量分配齐全时，默认单价可留空。' }}</p>
+        <p v-if="!price.trim()" class="merge-caption">{{ pricing.price ? '合并单价按渠道加权计算：'+displayUnitPrice(pricing.price)+' 元/升' : Object.keys(channelPrices).length ? pricing.error : '可先填渠道单价。渠道销量分配齐全时，默认单价可留空。' }}</p>
         <table class="merge-channel-prices">
           <thead><tr><th>渠道</th><th>销量（升）</th><th>单价（元/升）</th></tr></thead>
           <tbody><tr v-for="[key,label] in mergeChannels" :key="key">

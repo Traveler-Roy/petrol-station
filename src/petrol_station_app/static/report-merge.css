@@ -78,7 +78,6 @@
 .merge-after label, .merge-filters label { display: grid; align-content: start; gap: .22em; min-width: 0; }
 .merge-input-pair em { color: #a44b22; font-style: normal; }
 .merge-after h4 { margin-top: 1.1em; font-size: 1.15em; }
-.sheet-channel-price { display: block; white-space: nowrap; font-weight: normal; }
 .merge-channel-prices { width: 100%; margin-top: .3em; border-spacing: .3em; }
 .merge-channel-prices th { text-align: left; white-space: nowrap; }
 .merge-channel-prices td { width: 38%; }

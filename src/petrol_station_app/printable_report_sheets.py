@@ -12,6 +12,7 @@ from openpyxl.comments import Comment
 from openpyxl.utils import get_column_letter
 from .confirmed_report_models import cell, metric
 from .excel_renderer import descriptor_value
+from .settlement_calculator import money
 from .tank_report_arithmetic import tank_outflow
 
 
@@ -31,7 +32,7 @@ def put(ws, coordinate, descriptor):
     if isinstance(out.value, str):
         out.data_type = 's'
     sales_volume = descriptor.get('format') == 'volume' and ws.title in ('销售快报', '快报明细')
-    out.number_format = '0.00' if sales_volume else {'money': '0.00', 'price': '0.############', 'volume': '0.############', 'tons': '0.00', 'count': '0'}.get(descriptor.get('format'), 'General')
+    out.number_format = '0.00' if sales_volume or descriptor.get('display_price_to_cents') else {'money': '0.00', 'price': '0.############', 'volume': '0.############', 'tons': '0.00', 'count': '0'}.get(descriptor.get('format'), 'General')
     out.comment = Comment(f"{descriptor.get('source', '')}；{descriptor.get('status', '')}；{descriptor.get('display_note', '')}", '来源')
     ws._report_cells[coordinate] = descriptor
 
@@ -263,7 +264,12 @@ def write_main_sheets(document, identifier, model, workbook, shift_input):
             for col in range(1,11):ws.cell(row,col).value=None
         for index,tier in enumerate(tiers):
             row=start+index
-            for col,field in (('A','oil'),('I','unit_price')):put(ws,f'{col}{row}',bound(data,'price_tiers',field,index=index))
+            channel_prices = tier.get('report_channel_prices', {})
+            put(ws,f'A{row}',bound(data,'price_tiers','oil',index=index))
+            price_cell = bound(data,'price_tiers','unit_price',index=index)
+            if channel_prices:
+                price_cell['display_price_to_cents'] = True
+            put(ws,f'I{row}',price_cell)
             pair=linked.get(tier.get('report_row_id'))
             if pair:
                 pi,pump=pair
@@ -287,7 +293,6 @@ def write_main_sheets(document, identifier, model, workbook, shift_input):
                     descriptor.update(automatic_alignment=True,source='按已填渠道升数一键对齐；继续修改渠道后可再次对齐')
                     descriptor.setdefault('calculation',{'operation':'reference','refs':[f'{c}{row}' for c in 'EFGH']})
             from .confirmed_report_models import numeric
-            channel_prices = tier.get('report_channel_prices', {})
             channel_quantities, raw_amounts, rounded_amounts = [], [], []
             for col,key,label in (('J','cash','现金'),('K','bank','银行卡'),('L','third_party','第三方'),('M','member','IC卡')):
                 volume=numeric((tier.get('report_channels') or {}).get(key))
@@ -314,12 +319,12 @@ def write_main_sheets(document, identifier, model, workbook, shift_input):
                 if key in channel_prices:
                     output = ws[f'{col}{row}']
                     # Keep Excel amounts numeric and show the applied price on the printed row.
-                    output.number_format = f'0.00"\n单价 {format(price, "f")}"'
+                    output.number_format = f'#,##0.00"\n{money(price)} 元/升"'
                     alignment = copy(output.alignment)
+                    alignment.horizontal = 'right'
                     alignment.wrap_text = True
                     output.alignment = alignment
                     ws.row_dimensions[row].height = max(42, ws.row_dimensions[row].height or 0)
-            from .settlement_calculator import money
             net, tier_price = numeric(tier.get('net_liters')), numeric(tier.get('unit_price'))
             with localcontext() as context:
                 context.prec = 50
@@ -414,7 +419,9 @@ def serialize(ws):
             if isinstance(value,Decimal):value=format(value,'f')
             span=merged.get((y,x),(1,1));descriptor=getattr(ws,'_report_cells',{}).get(c.coordinate,{})
             display='' if value is None else str(value)
-            if isinstance(c.value,(int,float,Decimal)):
+            if descriptor.get('display_price_to_cents') and value is not None:
+                display = money(Decimal(str(descriptor['value'])))
+            elif isinstance(c.value,(int,float,Decimal)):
                 fmt=descriptor.get('format')
                 places={'money':2,'tons':2,'count':0}.get(fmt)
                 if fmt == 'volume' and ws.title in ('销售快报', '快报明细'):places=2
