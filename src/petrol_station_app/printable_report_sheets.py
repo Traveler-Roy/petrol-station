@@ -327,12 +327,6 @@ def write_main_sheets(document, identifier, model, workbook, shift_input):
                         address = f'I{row}'
                         note = f'渠道逐项舍入尾差 {delta:+.2f} 元'
                         ws._report_cells[address]['rounding_note'] = note
-                        output = ws[address]
-                        output.number_format += f'"\n尾差 {delta:+.2f} 元"'
-                        alignment = copy(output.alignment)
-                        alignment.wrap_text = True
-                        output.alignment = alignment
-                        ws.row_dimensions[row].height = max(42, ws.row_dimensions[row].height or 0)
             for col,label in (('B','走字数'),('C','回罐'),('D','净销量'),('E','现金升数'),('F','IC卡升数'),('G','银行卡升数'),('H','第三方升数'),('I','单价'),('J','现金金额'),('K','银行卡金额'),('L','第三方金额'),('M','IC卡金额')):
                 descriptor=ws._report_cells.get(f'{col}{row}')
                 if descriptor is not None:

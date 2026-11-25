@@ -169,7 +169,7 @@ def test_overview_reads_order_and_finance_in_one_snapshot(station, tmp_path, mon
     assert latest['fuel_order_count'] == 2 and latest['volume_liters'] == '30'
 
 
-def test_channel_rounding_difference_is_explained_in_preview_and_excel(station):
+def test_channel_rounding_difference_is_explained_only_in_editor(station):
     svc = FinancialFactService()
     facts = data()
     facts['pumps'][0].update(gross_liters='1',returned_liters='0')
@@ -192,7 +192,7 @@ def test_channel_rounding_difference_is_explained_in_preview_and_excel(station):
     output = ReportApplicationService().generate(station, DAY, 'preview', {}, None)
     book = load_workbook(next(f['path'] for f in output['files'] if f['type']=='shift_handover'),data_only=True)
     try:
-        assert '尾差 +0.01 元' in book['油交接班表']['I19'].number_format
+        assert book['油交接班表']['I19'].number_format == '0.00'
         assert Decimal(str(book['油交接班表']['I19'].value)) == Decimal('8.01')
     finally:
         book.close()

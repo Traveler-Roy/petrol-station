@@ -1,3 +1,4 @@
+import { ReportHorizontalScroll } from './report-horizontal-scroll.js';
 import { reportReviewSections } from './report-review-layout.js';
 import { paymentReviewRows, paymentDisplay } from './payment-review-layout.js';
 import { ReportMergeDialog } from './report-merge-dialog.js';
@@ -14,7 +15,7 @@ import { numericCell, validNumericDraft, numericValue, cellEditValue } from './r
 // into report-owned fields; source references never share editable row arrays.
 export const ReportSheet = {
 
-  components:{ReportMergeDialog},
+  components:{ReportMergeDialog,ReportHorizontalScroll},
   emits:['locate-input','edit-state','structure-change','interaction-state'],
   props: { mergeToolbarHost:Object, worksheetReview:Boolean, printPreview:Boolean, paymentReview:Boolean, sheets:Array, sheetTabs:Boolean, editor:Object, applyLegacy:Function, resolveLegacyKey:Function, legacyRowAction:Function, legacyChanges:Array, missingLegacyKeys:Array, readOnly:Boolean, busy:Boolean, calculating:Boolean },
   data:()=>({handoverTab:'guns', mergeLoading:false,mergeSelection:[],mergeScope:'',mergePlan:null,mergeError:'',mergePrevious:[],mergeFocus:null,mergedId:'',activeSheet:'',pendingRow:null,editing:null,error:'',reviewOpen:false,selectedAddress:null,flashed:[],previousValues:null,previousScope:null,flashTimer:null,scrolling:false,pointerActive:false,scrollTimer:null}),
@@ -466,14 +467,16 @@ export const ReportSheet = {
             <input v-else-if="editing?.sheet===sheet.name&&editing?.cell.address===cell.address" class="sheet-cell-input" :value="editing.value" :inputmode="numericCell(cell.descriptor)?(cell.descriptor.format==='count'?'numeric':'decimal'):null" :aria-label="sheet.name+' '+cell.address" :maxlength="cell.descriptor.max_length||null" @beforeinput="beforeCellInput($event,cell)" @input="cellInput($event,cell,sheet.name)" @compositionstart="editing.composing=true" @compositionend="endCellComposition($event,cell,sheet.name)" @click.stop @keydown.stop @keydown.enter.prevent="commitCellKey($event)" @keydown.esc.prevent="cancel" @blur="commit" />
             <span v-else-if="cell.descriptor.multiline&&!text(cell)" class="sheet-note-placeholder">{{cell.descriptor.placeholder}}</span>
             <span v-else class="sheet-cell-value">{{screenText(cell,section)}}</span>
-            <small v-if="cell.descriptor.rounding_note" class="sheet-rounding-note">{{cell.descriptor.rounding_note}}</small>
+            <small v-if="!printPreview && cell.descriptor.rounding_note" class="sheet-rounding-note">{{cell.descriptor.rounding_note}}</small>
             <small v-if="!printPreview && cell.descriptor.channel_price != null" class="sheet-channel-price">{{displayUnitPrice(cell.descriptor.channel_price)}} 元/升</small>
             <button v-if="cell.descriptor.subtotal&&cell.descriptor.partial" type="button" class="sheet-subtotal-note" :aria-label="cell.descriptor.change_label+'：'+cell.descriptor.display_note+'，定位未填项'" @click.stop="locateMissing(cell,sheet.name)">{{cell.descriptor.display_note}}</button>
             <button v-if="row.balance?.status==='mismatch'&&cell.address===row.balance?.net_address" type="button" class="sheet-balance-indicator" :aria-label="row.balance.message" :title="row.balance.message" @click.stop="locateReview(sheet.name,cell.address)">!</button>
             <button v-if="cell.address===row.balance?.net_address&&alignment(row).changed" type="button" class="sheet-net-align" :disabled="readOnly||busy||!!alignment(row).error" :aria-label="'对齐第'+(row.action.index+1)+'个价档净销量'" :title="alignment(row).error||'按已填渠道合计对齐为 '+alignment(row).net+' 升；本行走字按净销量加回罐同步计算'" @click.stop="alignRow(row)">对齐净销量</button>
           </td>
         </tr></tbody>
-      </table></div></div>
+      </table></div>
+        <ReportHorizontalScroll v-if="sheet.review_layout?.kind==='handover' && sectionVisible(sheet,section)" />
+      </div>
       <template v-if="paymentReview">
         <div class="payment-scroll-tools">
           <button type="button" @click="$el.querySelector('.report-paper-scroll').scrollBy({left:-360})">向左查看</button>

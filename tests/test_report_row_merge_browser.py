@@ -93,6 +93,7 @@ def test_handover_merge_channels_and_saved_isolation(workbench):
 
 
 def test_handover_tabs_and_merge_footer_on_long_price_table(workbench):
+    from playwright.sync_api import expect
     page, site, _, _ = workbench
     service = FinancialFactService()
     view = service.view(site, '2026-09-30')
@@ -101,6 +102,9 @@ def test_handover_tabs_and_merge_footer_on_long_price_table(workbench):
         {'oil': '92#', 'unit_price': f'8.{i:02}', 'net_liters': '1', 'report_tier_id': f'tier-{i}'}
         for i in range(40)
     )
+    facts['price_tiers'][-1].update(unit_price='8.01',
+        report_channels={'cash':'0.5','member':'0.5'},
+        report_channel_prices={'cash':'8.01','member':'8.01'})
     service.save(site, '2026-09-30', facts, view['revision'], '长价档表', system_update=True)
     page.reload()
     ready(page)
@@ -113,6 +117,22 @@ def test_handover_tabs_and_merge_footer_on_long_price_table(workbench):
     assert visible_sections() == ['guns']
     nav.get_by_role('button', name='价档明细').click()
     assert visible_sections() == ['prices']
+    assert '尾差' in sections.locator('.sheet-rounding-note').inner_text()
+
+    def check_scroll_at_middle():
+        viewport = sections.locator('.report-paper-scroll')
+        viewport.locator('tbody tr').nth(20).evaluate("row => row.scrollIntoView({block:'center'})")
+        slider = sections.get_by_role('slider', name='左右移动')
+        assert slider.evaluate('el => {const r=el.getBoundingClientRect();return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)===el}')
+        y = page.evaluate('window.scrollY')
+        slider.press('End')
+        assert viewport.evaluate('el => el.scrollLeft > 0 && el.scrollLeft + el.clientWidth >= el.scrollWidth - 1')
+        assert page.evaluate('window.scrollY') == y
+        viewport.evaluate('el => el.scrollLeft = 0')
+        expect(slider).to_have_value('0')
+
+    page.set_viewport_size({'width': 820, 'height': 720})
+    check_scroll_at_middle()
     for i in (30, 31):
         page.get_by_role('checkbox', name=f'选择第{i}行合并', exact=True).check()
     footer = page.locator('.payment-footer')
@@ -132,6 +152,8 @@ def test_handover_tabs_and_merge_footer_on_long_price_table(workbench):
     assert not page.get_by_role('checkbox', name='选择第30行合并', exact=True).is_checked()
     page.get_by_role('button', name='打印预览', exact=True).click()
     assert visible_sections() == ['whole']
+    assert sections.locator('.sheet-rounding-note').count() == 0
+    check_scroll_at_middle()
 
 
 def test_sales_detail_shows_all_oils_and_prices_together(workbench):

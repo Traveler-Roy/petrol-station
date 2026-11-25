@@ -7762,3 +7762,27 @@ button.customer-lookup-result:hover:not([disabled]) { border-color: #285f45; box
   .day-table-wrap table { min-width: 360px; }
   .day-card-heading h2, .day-status { gap: 8px; }
 }
+
+.report-horizontal-scroll {
+  position: sticky;
+  z-index: 4;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 4px 12px;
+  background: #f5f9f7;
+  color: #34564b;
+  font: 14px/1.4 system-ui, sans-serif;
+}
+.report-horizontal-scroll input[type=range] {
+  flex: 1;
+  width: 0;
+  min-width: 0;
+  height: 24px;
+  margin: 0;
+  padding: 0;
+  accent-color: #14644d;
+}
+@media print {
+  .report-horizontal-scroll, .sheet-rounding-note, .sheet-channel-price { display: none !important; }
+}
