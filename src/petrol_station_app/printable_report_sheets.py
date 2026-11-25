@@ -304,7 +304,7 @@ def write_main_sheets(document, identifier, model, workbook, shift_input):
                     price_ref = f'@channel_price:{row}:{key}'
                     ws._report_cells[price_ref] = cell(channel_prices[key], format='price', change_label=f'{label}单价')
                     attributes['channel_price'] = channel_prices[key]
-                    source = f'本行{label}升数×{label}单价 {price} 元/升'
+                    source = f'本行{label}升数×{label}单价'
                 with localcontext() as context:
                     context.prec=50
                     raw = volume * price if volume is not None and price is not None else None
@@ -316,15 +316,6 @@ def write_main_sheets(document, identifier, model, workbook, shift_input):
                         rounded_amounts.append(amount)
                 volume_col={'cash':'E','member':'F','bank':'G','third_party':'H'}[key]
                 calculated(ws,f'{col}{row}',cell(str(amount) if amount is not None else None,format='money',source=source,**attributes), 'money_product', [f'{volume_col}{row}',price_ref], f'{label}金额')
-                if key in channel_prices:
-                    output = ws[f'{col}{row}']
-                    # Keep Excel amounts numeric and show the applied price on the printed row.
-                    output.number_format = f'#,##0.00"\n{money(price)} 元/升"'
-                    alignment = copy(output.alignment)
-                    alignment.horizontal = 'right'
-                    alignment.wrap_text = True
-                    output.alignment = alignment
-                    ws.row_dimensions[row].height = max(42, ws.row_dimensions[row].height or 0)
             net, tier_price = numeric(tier.get('net_liters')), numeric(tier.get('unit_price'))
             with localcontext() as context:
                 context.prec = 50

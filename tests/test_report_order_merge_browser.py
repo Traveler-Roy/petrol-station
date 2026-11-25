@@ -211,6 +211,16 @@ def test_weighted_price_and_channel_amounts_fit_in_visible_cells(workbench):
         page.screenshot(path=str(tmp_path / f'channel-prices-{width}.png'))
     assert service.view(station, day)['data']['price_tiers'][0]['unit_price'] == price
 
+    page.get_by_role('button', name='打印预览', exact=True).click()
+    printed = page.locator('[data-sheet="油交接班表"] [data-section="whole"]')
+    assert printed.locator('[data-address="I19"] .sheet-cell-value').inner_text() == '7.75'
+    print_amount = printed.locator('[data-address="K19"]')
+    assert print_amount.locator('.sheet-cell-value').inner_text() == '16331.93'
+    assert '7.76' not in print_amount.get_attribute('title')
+    assert printed.locator('.sheet-channel-price').count() == 0
+    page.get_by_role('button', name='数据核对', exact=True).click()
+    assert amount.locator('.sheet-channel-price').inner_text() == '7.76 元/升'
+
     switch(page, '销售日报')
     page.get_by_role('button', name='快报明细', exact=True).click()
     assert page.locator('[data-sheet="快报明细"] .sheet-unit-price').inner_text() == '7.75'
@@ -222,7 +232,7 @@ def test_weighted_price_and_channel_amounts_fit_in_visible_cells(workbench):
         assert Decimal(str(ws['I19'].value)) == Decimal(price)
         assert ws['I19'].number_format == '0.00'
         assert Decimal(str(ws['K19'].value)) == Decimal('16331.93')
-        assert '7.76 元/升' in ws['K19'].number_format
-        assert ws['K19'].alignment.horizontal == 'right'
+        assert all(ws[f'{col}19'].number_format == '0.00' for col in 'JKLM')
+        assert all(ws[f'{col}19'].comment is None for col in 'JKLM')
     finally:
         wb.close()
