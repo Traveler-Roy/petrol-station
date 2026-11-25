@@ -1,0 +1,155 @@
+{
+  "version": "3.2.0-beta.43",
+  "tag": "v3.2.0-beta.43",
+  "source_commit": "087f70d241e3313f64d32a057a49f5771336599a",
+  "parent_commit": "9e4ef6ce364815e3470b87da6b4bb7569a033826",
+  "workspace": "/home/roy/petrol-station-clean/runtime/preview-320beta43-20261125/staging",
+  "files": [
+    "frontend/report-horizontal-scroll.js",
+    "frontend/report-sheet.js",
+    "installer/PetrolStationApp.iss",
+    "src/petrol_station_app/printable_report_sheets.py",
+    "src/petrol_station_app/static/app.js",
+    "src/petrol_station_app/static/index.html",
+    "src/petrol_station_app/static/styles.css",
+    "src/petrol_station_app/version.json",
+    "tests/test_report_and_analytics_review.py",
+    "tests/test_report_row_merge_browser.py"
+  ],
+  "deleted": [],
+  "bundle": "/home/roy/petrol-station-clean/runtime/preview-320beta43-20261125/frozen/3.2.0-beta.43.bundle",
+  "bundle_sha256": "c5f6cc4659fec197a35885ea0d19d73100a476bf8a8976a371037cd4f89dac7a",
+  "source_restore_verified": true,
+  "installed": false,
+  "rollback_exercised": false,
+  "created_at": "2026-11-25T07:51:44.301601+00:00",
+  "released_on": "2026-11-25",
+  "development_checkpoint": "e18ce4627758383a57a1dd29e71f7b91bc123e3c",
+  "previous_packaged_candidate": "3.2.0-beta.42",
+  "status": "Win11 x64 测试候选，已验证打包与隔离启动",
+  "platform": "Windows 11 x64",
+  "build_id": "win-x64-20261125-087f70d",
+  "archive": "/home/roy/petrol-station-clean/deliverable/versions/3.2.0-beta.43-087f70d241e3",
+  "source_bundle_archive": "/home/roy/petrol-station-clean/deliverable/versions/3.2.0-beta.43-087f70d241e3/3.2.0-beta.43.bundle",
+  "source_manifest": {
+    "path": "/home/roy/petrol-station-clean/deliverable/versions/3.2.0-beta.43-087f70d241e3/SOURCE_MANIFEST.json",
+    "size": 147980,
+    "sha256": "7792cf9c9fe50cb9b5bf731679500c2924d60bfc5cd833dde75979d9905beb82"
+  },
+  "artifacts": {
+    "PetrolStationApp.zip": {
+      "path": "/home/roy/petrol-station-clean/deliverable/versions/3.2.0-beta.43-087f70d241e3/PetrolStationApp.zip",
+      "size": 52445624,
+      "sha256": "f69158e2ea046c8475ab2fd2f9b8d807c6e1c3e3bea41df61fdb0f3dd370a685"
+    },
+    "PetrolStationApp-Setup-3.2.0-beta.43.exe": {
+      "path": "/home/roy/petrol-station-clean/deliverable/versions/3.2.0-beta.43-087f70d241e3/PetrolStationApp-Setup-3.2.0-beta.43.exe",
+      "size": 40688243,
+      "sha256": "f138432d413f320613194196733bbe0d702473baa10466c6ac70d360ee32af8e"
+    }
+  },
+  "runtime_identity": {
+    "checked_at": "2026-11-25T16:38:43+08:00",
+    "method": "无外部 PETROL_BUILD_ID 启动打包 EXE（PETROL_STATION_HOME 隔离、BROWSER=false），轮询 /api/health 并记录原始响应；结束后 taskkill 结束进程树",
+    "external_petrol_build_id": null,
+    "zip": {
+      "path": "C:\\Users\\Roy\\AppData\\Local\\PetrolStationBuild\\beta32043-087f70d241e3-x64\\artifacts\\PetrolStationApp.zip",
+      "sha256": "f69158e2ea046c8475ab2fd2f9b8d807c6e1c3e3bea41df61fdb0f3dd370a685"
+    },
+    "exe_sha256": "42ffa42a76507de1ad467e593dac8c0465bdbe63d5e78920d771852c025eda65",
+    "port": 19243,
+    "endpoint": "http://127.0.0.1:19243/api/health",
+    "response": {
+      "status": "local-running",
+      "mode": "windows-local",
+      "service": "petrol-station-app",
+      "build_id": "win-x64-20261125-087f70d",
+      "version": "3.2.0-beta.43",
+      "version_channel": "beta",
+      "data_instance_id": "6628523e1f319f26318705e6a1d3bf6469f9508df76ba97eb7b67201bb31f8cc"
+    },
+    "build_id": "win-x64-20261125-087f70d",
+    "expected_build_id": "win-x64-20261125-087f70d",
+    "matches_manifest": true
+  },
+  "installer_resource": {
+    "exe": {
+      "file_version": null,
+      "icon_sizes_matched": 7,
+      "icon_frames": 7
+    },
+    "installer": {
+      "file_version": "3.2.0.43",
+      "icon_sizes_matched": 7,
+      "icon_frames": 7
+    }
+  },
+  "packaged_ui": {
+    "edge_version": "Edg/158.0.4370.33",
+    "displayed_version": "v3.2.0-beta.43",
+    "help_version": "3.2.0-beta.43",
+    "help_build_id": "win-x64-20261125-087f70d",
+    "matches_health": true,
+    "past_business_date_editable": true,
+    "future_business_date_read_only": true,
+    "history_protection_endpoint_removed": true,
+    "handover_scroll_and_rounding_guard_bundle_verified": true
+  },
+  "dependency_files": {
+    "requirements.txt": "02cda5ee4f7359ee3597130a86537a0b0867dd38c05f41222314c81150d9d2f6",
+    "package.json": "e267321b081d91f8f569e2b3530c7bde27fd11abd8de20fb04fced28d2f115d3",
+    "package-lock.json": "8a60a5b7cbbd77bb229a46b1b41abe7b6b4c85bb34a6cf3cab6901a74640ac40"
+  },
+  "build_environment": {
+    "path": "/home/roy/petrol-station-clean/deliverable/versions/3.2.0-beta.43-087f70d241e3/environment.json",
+    "size": 1672,
+    "sha256": "135ea3269cc360b069efc4d5f3a16702fc76588c09b1f470d55db0840c6a1019"
+  },
+  "resolved_dependencies": {
+    "path": "/home/roy/petrol-station-clean/deliverable/versions/3.2.0-beta.43-087f70d241e3/requirements-resolved.txt",
+    "size": 783,
+    "sha256": "108277730cc7fa3d3e1e238bbbf097a7e2a16392525bb8697db09c97dc7704d9"
+  },
+  "delivery_copy": {
+    "path": "/mnt/c/Users/Roy/Desktop/ps-win7/PetrolStationApp-Setup-3.2.0-beta.43.exe",
+    "size": 40688243,
+    "sha256": "f138432d413f320613194196733bbe0d702473baa10466c6ac70d360ee32af8e",
+    "verified": true
+  },
+  "checks": {
+    "python": 201,
+    "node": 7,
+    "print_and_export_py": 32,
+    "full_suite": false
+  },
+  "verification_note": "发布回归和专项回归在冻结源码还原副本运行。浏览器验证长表横向滚动，核对舍入尾差说明在打印预览与 Excel 中的显示。Windows 隔离启动核对界面版本、BUILD_ID 和随包静态资源。",
+  "release_regression_complete": true,
+  "known_test_gaps": [
+    "旧工作台和旧报表脚本测试延续此前基线失败。",
+    "经营分析概览既有测试仍期望旧财务汇总为空，现版本按订单回退；对应测试尚未对齐。",
+    "缺失订单状态的处理方案留待客户试用确认。"
+  ],
+  "changes": [
+    "渠道金额舍入尾差说明仅在编辑页显示。",
+    "油交接班宽表在当前视口可横向滚动。"
+  ],
+  "database_schema_version": 18,
+  "financial_rule_version": "pump-settlement-v4-linked-pumps",
+  "dataset_application_id": 1347638322,
+  "compatibility": "沿用当前数据起点，数据库 schema 与财务规则版本未变；上一程序读取本版保存记录的兼容性待隔离验证。",
+  "rollback_plan": "Keep complete base data home including active-dataset.json, datasets and archives plus the current program. No usable rollback baseline is asserted; test old program/database combinations in isolated copies before selecting a restore point. Never overwrite post-upgrade business data.",
+  "rollback_reference": {
+    "version": "3.2.0-beta.42",
+    "archive": "/home/roy/petrol-station-clean/deliverable/versions/3.2.0-beta.42-9e4ef6ce3648",
+    "verified": false
+  },
+  "usable_baseline": "待定",
+  "pending": [
+    "客户 Win11 与 360 实机验收",
+    "真实安装升级及回滚演练",
+    "全量测试"
+  ],
+  "real_installation_modified": false,
+  "cloud_code_commit": "ae5af4a97484ed1e53ffece41855babcebe06164",
+  "cloud_push_verified": true
+}

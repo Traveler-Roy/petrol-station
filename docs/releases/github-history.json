@@ -2499,5 +2499,14 @@
     "push_verified": true,
     "customer_data_uploaded": false,
     "installer_uploaded": false
+  },
+  "preview_320beta43": {
+    "version": "3.2.0-beta.43",
+    "source_commit": "087f70d241e3313f64d32a057a49f5771336599a",
+    "cloud_code_commit": "ae5af4a97484ed1e53ffece41855babcebe06164",
+    "tag": "v3.2.0-beta.43",
+    "push_verified": true,
+    "customer_data_uploaded": false,
+    "installer_uploaded": false
   }
 }
