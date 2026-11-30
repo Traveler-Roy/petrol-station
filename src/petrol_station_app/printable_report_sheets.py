@@ -10,7 +10,7 @@ from openpyxl import Workbook
 from openpyxl.styles import Alignment, Font, Border, Side, PatternFill
 from openpyxl.comments import Comment
 from openpyxl.utils import get_column_letter
-from .confirmed_report_models import cell, metric
+from .confirmed_report_models import cell, metric, numeric
 from .excel_renderer import descriptor_value
 from .settlement_calculator import money
 from .tank_report_arithmetic import tank_outflow
@@ -49,7 +49,6 @@ def bound(data, group, field, *, index=None, **identity):
     rows = [data] if group in ('discount','report') else data.get(group, [])
     found = rows[index] if index is not None and index < len(rows) else next((r for r in rows if all(r.get(k) == v for k,v in identity.items())), {})
     value = found.get(field) if not field.startswith('report_channels.') else (found.get('report_channels') or {}).get(field.split('.')[1])
-    from .confirmed_report_models import numeric
     marker={('price_tiers','net_liters'):'report_aligned_net_liters',('pumps','gross_liters'):'report_aligned_gross_liters'}.get((group,field))
     alignment={'automatic_alignment':True,'calculation':{'operation':'reference','refs':[]}} if marker and numeric(value) is not None and numeric(found.get(marker))==numeric(value) else {}
     return cell(value, format='text' if field in ('oil','source','evidence_key','group_key','kind','scope','discount_source','payment_note','payment_fuel_note','payment_recharge_note','payment_non_oil_note','original_order_no','refunded_at','channel_id','source_event_id','manually_confirmed') else 'price' if field == 'unit_price' else 'money' if group in ('settlements','discount','discount_evidence','_refunds') else 'volume',
@@ -91,11 +90,8 @@ def write_main_sheets(document, identifier, model, workbook, shift_input):
         ws=document.create_sheet('销售快报',0)
         rows=model['summary_block']['rows'];end=4+len(rows)
         base(ws,heading+' 销售日报',7,end+len(rows)+2)
-        ws._report_review_layout = dict(
-            kind='sales_summary', recharge_columns=dict(label=1, current=2, previous=4, change=5),
-            base_columns=[1, 2, 3, 4],
-        )
-        ws._report_row_roles = {}
+        ws._report_review_layout = dict(kind='sales_summary', recharge_columns=dict(previous=4, change=5))
+        ws._report_row_roles = {2: 'summary_header', end+2: 'base_header'}
         ws._report_reference = view.get('preview_reference', False)
         for col,label in enumerate(('品名','销量（升数）','销量（吨）','前日销量','增减情况','车流量（辆）','累计数量'),1):ws.cell(2,col,label)
         for row,values in enumerate(rows+[model['summary_block']['total_row']],3):
@@ -179,7 +175,6 @@ def write_main_sheets(document, identifier, model, workbook, shift_input):
         calculated(ws,f'{cash_col}8',cell(None,format='money',allow_negative=True,source=source),
                    'copy',[f'{cash_col}4'],'现金差额 · 合计（只列一次）')
         put(ws,'R8',{k:v for k,v in returned.items() if k!='fact_target'})
-        from .confirmed_report_models import numeric
         if any(numeric(r.get('recharge_bonus')) not in (None,0) for r in data.get('settlements',[])):
             ws._report_row_roles[7] = 'bonus'
             ws['A7']='返利分项（已有）'
@@ -212,6 +207,8 @@ def write_main_sheets(document, identifier, model, workbook, shift_input):
     # gross/returns calculate the tier net once. Unlinked historical rows retain
     # their original identities and are never guessed or silently merged.
     linked={r.get('report_row_id'): (i,r) for i,r in enumerate(pumps) if r.get('report_row_id')}
+    fixed_discounts = ((view.get('order_report_reference') or {}).get('fixed_discount_tiers', {})
+                       if view.get('source_binding_status') != 'changed' else {})
     for page,ws in enumerate(sheets):
         ws._report_cells={};ws._report_rows={}
         ws._report_reference = view.get('preview_reference', False)
@@ -267,8 +264,11 @@ def write_main_sheets(document, identifier, model, workbook, shift_input):
             channel_prices = tier.get('report_channel_prices', {})
             put(ws,f'A{row}',bound(data,'price_tiers','oil',index=index))
             price_cell = bound(data,'price_tiers','unit_price',index=index)
-            if channel_prices:
-                price_cell['display_price_to_cents'] = True
+            price_cell['display_price_to_cents'] = True
+            fixed = fixed_discounts.get(tier.get('report_tier_id'))
+            if (fixed and fixed[0] == tier['oil'] and numeric(fixed[1]) == numeric(tier.get('unit_price'))
+                    and (tier.get('report_order_allocations') or (numeric(tier.get('net_liters')) or 0) > 0)):
+                price_cell['fixed_discount'] = True
             put(ws,f'I{row}',price_cell)
             pair=linked.get(tier.get('report_row_id'))
             if pair:
@@ -278,7 +278,6 @@ def write_main_sheets(document, identifier, model, workbook, shift_input):
             else:
                 put(ws,f'D{row}',bound(data,'price_tiers','net_liters',index=index))
                 if 'report_returned_liters' in tier:
-                    from .confirmed_report_models import numeric
                     returned = numeric(tier.get('report_returned_liters'))
                     net = numeric(tier.get('net_liters'))
                     put(ws,f'C{row}',cell(tier.get('report_returned_liters'), format='volume', source='按油品确认回罐，统一归入原价档；在今日工作回罐核对步骤修改') if 'return_oil_totals' in data else bound(data,'price_tiers','report_returned_liters',index=index))
@@ -286,13 +285,11 @@ def write_main_sheets(document, identifier, model, workbook, shift_input):
                         format='volume',source='订单价档净量＋本档补录回罐；原始油枪走字另行核对'), 'sum', [f'D{row}',f'C{row}'], '本档走字数')
             for col,key in (('E','cash'),('F','member'),('G','bank'),('H','third_party')):
                 put(ws,f'{col}{row}',bound(data,'price_tiers','report_channels.'+key,index=index))
-            from .confirmed_report_models import numeric
             for col,record,marker,field in (('D',tier,'report_aligned_net_liters','net_liters'),('B',pair[1] if pair else {},'report_aligned_gross_liters','gross_liters')):
                 if numeric(record.get(marker)) is not None and numeric(record.get(marker)) == numeric(record.get(field)):
                     descriptor=ws._report_cells[f'{col}{row}']
                     descriptor.update(automatic_alignment=True,source='按已填渠道升数一键对齐；继续修改渠道后可再次对齐')
                     descriptor.setdefault('calculation',{'operation':'reference','refs':[f'{c}{row}' for c in 'EFGH']})
-            from .confirmed_report_models import numeric
             channel_quantities, raw_amounts, rounded_amounts = [], [], []
             for col,key,label in (('J','cash','现金'),('K','bank','银行卡'),('L','third_party','第三方'),('M','member','IC卡')):
                 volume=numeric((tier.get('report_channels') or {}).get(key))

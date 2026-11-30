@@ -55,14 +55,34 @@ test('opening a legacy integer fact is clean and does not rewrite saved data or 
   assert.equal(cellEditValue('2.5',{format:'count'}),'2.5');
   assert.equal(cellEditValue('姓名2.0',{format:'text'}),'姓名2.0');
 });
-test('historical oil edits use explicit choices and reject unknown new values before mutating a linked pair',()=>{
+test('oil edits reject unknown new values before mutating a linked pair',()=>{
   const editor={...reportFactMethods,baseline:'loaded',document:{pumps:[{oil:'92#',report_row_id:'a'}],price_tiers:[{oil:'92#',report_row_id:'a'}]}};
   const before=JSON.stringify(editor.document);const target={group:'pumps',index:0,field:'oil'};
   for(const value of ['abc','','98#']){assert.equal(editor.applyCell(target,value),false);assert.equal(JSON.stringify(editor.document),before);}
-  const input={value:'abc'};editor.commitHistoricalPump(target,{target:input});assert.equal(input.value,'92#');
   assert.equal(editor.applyCell(target,'95#'),true);assert.equal(editor.document.pumps[0].oil,'95#');assert.equal(editor.document.price_tiers[0].oil,'95#');
   editor.readOnly=true;assert.equal(editor.applyCell(target,'0#'),false);assert.equal(editor.document.pumps[0].oil,'95#');
   editor.readOnly=false;editor.document.pumps[0].oil='旧油品';const unchanged=editor.document;
-  assert.deepEqual(editor.historicalOilOptions(editor.document.pumps[0]),['92#','95#','0#','旧油品']);
   assert.equal(editor.applyCell(target,'旧油品'),true);assert.equal(editor.document,unchanged);
+});
+
+test('cent-formatted price edits start rounded and keep precision unless the draft changes',async()=>{
+  const target={group:'price_tiers',index:0,field:'unit_price'};
+  const original='7.743009320905';
+  const cell={address:'I19',value:original,descriptor:{format:'price',display_price_to_cents:true,value:original,fact_target:target}};
+  const writes=[];
+  const state={...ReportSheet.methods,editing:null,$el:{querySelector:()=>null},
+    editor:{applyCell(_target,value){writes.push(value);return true;}},
+    get draftDirty(){return ReportSheet.computed.draftDirty.call(this);}};
+  await state.start(cell,'油交接班表');
+  assert.equal(state.editing.value,'7.74');
+  assert.equal(state.draftDirty,false);
+  assert.equal(state.commit(),true);
+  assert.deepEqual(writes,[]);
+  assert.equal(cell.descriptor.value,original);
+  await state.start(cell,'油交接班表');
+  state.editing.value='7.75';
+  assert.equal(state.draftDirty,true);
+  assert.equal(state.commit(),true);
+  assert.deepEqual(writes,['7.75']);
+  assert.equal(cellEditValue(null,cell.descriptor),'');
 });

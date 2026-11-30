@@ -49,9 +49,9 @@ def test_sales_preview_and_export_round_totals_after_summing_full_values(station
     quick = next(s for s in sheets if s['name'] == '快报明细')
     price = next(c for row in quick['rows'] for c in row['cells'] if c['address'] == 'B3')
     assert price['descriptor']['format'] == 'price'
-    assert price['display'] == '7.123456789012'
+    assert price['display'] == '7.12'
     assert Decimal(str(book['快报明细']['B3'].value)) == Decimal('7.123456789012')
-    assert book['快报明细']['B3'].number_format == '0.000000000000'
+    assert book['快报明细']['B3'].number_format == '0.00'
     for sheet in sheets:
         ws = book[sheet['name']]
         for row in sheet['rows']:

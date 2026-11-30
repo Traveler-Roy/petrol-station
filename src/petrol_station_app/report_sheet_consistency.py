@@ -69,6 +69,13 @@ def install_sheet_consistency(documents, shift_input, workbook):
         oil=tier['oil']
         for col,label in (('A','油品'),('B','单价'),('C','今日销量'),('E','前日销量'),('G','车流量')):
             if f'{col}{r}' in detail._report_cells:detail._report_cells[f'{col}{r}']['change_label']=f'{oil} · {tier.get("unit_price") or "未填价"} · {label}'
+        action = detail._report_rows.get(r, {})
+        source_row = tier_rows.get(action.get('index'))
+        if shift_input['confirmed_financial'].get('sales_follow_handover') and source_row is not None:
+            for col, source_col in (('A','A'), ('B','I'), ('C','D')):
+                descriptor = detail._report_cells[f'{col}{r}']
+                descriptor['automatic_alignment'] = True
+                descriptor['calculation'] = {'operation':'reference', 'refs':[f'{handover.title}!{source_col}{source_row}']}
         formula(detail,f'D{r}',[f'C{r}',f'@density:{oil}'],f'{oil} · 本档吨数')
         detail._report_cells[f'D{r}']['source']=f'本档销量×当日密度 {density.get(oil,"未填")}÷1000'
         formula(detail,f'F{r}',[f'C{r}',f'E{r}'],f'{oil} · 本档销量增减','subtract')

@@ -1,3 +1,5 @@
+import { displayUnitPrice } from './report-number.js';
+
 // Keep decimal input as text: number inputs allow exponent notation and can
 // silently clear pasted text. Never strip letters and turn a bad paste into money.
 export function numericCell(descriptor = {}) {
@@ -6,6 +8,7 @@ export function numericCell(descriptor = {}) {
 
 export function cellEditValue(value, descriptor = {}) {
   const raw = String(value ?? '');
+  if (descriptor.display_price_to_cents) return displayUnitPrice(raw);
   // Old integer facts may be stored as "2.0". Normalize only their input
   // buffer; opening/closing a cell must not rewrite saved facts or history.
   return descriptor.format === 'count' && /^\d+\.0+$/.test(raw) ? raw.split('.')[0] : raw;

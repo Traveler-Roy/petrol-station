@@ -27,13 +27,20 @@ export const ReportSheet = {
       if (!this.paymentReview) return null;
       return this.sheets[0]?.rows.flatMap(row => row.cells).find(cell => cell.descriptor.fact_target?.field === 'payment_note');
     },
+    automaticPriceTiers(){
+      return this.editor?.document?.price_tiers?.some(row => row.report_tier_id?.startsWith('daily-price-')) ?? false;
+    },
     mergeSheet(){
       const name=this.sheets?.some(s=>s.name===this.activeSheet)?this.activeSheet:this.sheets?.[0]?.name;
-      return (this.sheets||[]).find(sheet=>(!this.sheetTabs||sheet.name===name)&&sheet.rows.some(this.mergeable));
+      return (this.sheets||[]).find(sheet=>(!this.sheetTabs||sheet.name===name)
+        && this.canMergeSheet(sheet) && sheet.rows.some(this.mergeable));
     },
     selectedMergeCount(){return this.mergeSheet&&this.mergeScope.startsWith(this.mergeSheet.name+':')?this.mergeSelection.length:0;},
     savedDocument(){return this.editor?.baseline?JSON.parse(this.editor.baseline):null;},
-    draftDirty(){return Boolean(this.editing && !this.sameValue(this.editing.cell,this.editing.value,this.editing.cell.descriptor.value));},
+    draftDirty(){
+      const draft=this.editing;
+      return Boolean(draft && !this.sameValue(draft.cell,draft.value,draft.initialValue ?? draft.cell.descriptor.value));
+    },
     reviewSheets(){return (this.sheets||[]).filter(sheet=>!this.sheetTabs||sheet.name===(this.activeSheet||this.sheets[0]?.name));},
     reviewChanges(){
       return this.reviewSheets.flatMap(sheet=>this.reviewCells(sheet).flatMap(cell=>{
@@ -61,6 +68,10 @@ export const ReportSheet = {
     displayUnitPrice,
     cellStyle:reportCellStyle,
     mergeable(row){return ['sales_price_rows','price_tiers'].includes(row.action?.group)&&row.action.index>=0;},
+    canMergeSheet(sheet) {
+      const usesHandover = sheet.review_layout?.kind === 'handover' || this.editor?.document?.sales_follow_handover;
+      return !usesHandover || !this.automaticPriceTiers;
+    },
     mergeKey(sheet,group){return sheet.name+':'+group;},
     toggleMerge(sheet,row,event){
       if(!this.commit()){event.target.checked=false;return;}
@@ -69,7 +80,7 @@ export const ReportSheet = {
       this.mergeSelection=event.target.checked?[...new Set([...this.mergeSelection,row.action.index])]:this.mergeSelection.filter(i=>i!==row.action.index);
     },
     async openMerge(sheet,sourceMode=false){
-      if(this.readOnly||this.busy||this.calculating||this.mergeLoading||!this.commit())return;
+      if(!this.canMergeSheet(sheet)||this.readOnly||this.busy||this.calculating||this.mergeLoading||!this.commit())return;
       const group=sheet.rows.find(r=>this.mergeable(r))?.action.group;
       try{
         this.mergeLoading=true;this.error='';
@@ -306,7 +317,8 @@ export const ReportSheet = {
       if(this.derived(cell)&&!cell.descriptor.fact_target){this.openReview(cell,sheet);return;}
       if(cell.descriptor?.subtotal&&cell.descriptor.partial&&!cell.descriptor.fact_target){this.locateMissing(cell,sheet);return;}
       if(this.readOnly||this.busy||!cell.descriptor?.fact_target||!this.commit())return;
-      this.editing={cell,sheet,value:cellEditValue(cell.descriptor.value,cell.descriptor),composing:false};this.error='';
+      const initialValue=cellEditValue(cell.descriptor.value,cell.descriptor);
+      this.editing={cell,sheet,initialValue,value:initialValue,composing:false};this.error='';
       await nextTick();this.$el.querySelector('.sheet-cell-input')?.focus({preventScroll:true});
     },
     commit(){
@@ -430,20 +442,22 @@ export const ReportSheet = {
     <article v-for="sheet in sheets" v-show="!sheetTabs||(sheets.some(s=>s.name===activeSheet)?activeSheet:sheets[0]?.name)===sheet.name" :key="sheet.name" class="report-paper" :class="{'report-paper--sales':sheet.review_layout?.kind==='sales_summary'}" :data-sheet="sheet.name">
 
       <div v-for="section in screenSections(sheet)" v-show="sectionVisible(sheet,section)" :key="section.key" class="report-paper-section" :data-section="section.key">
-        <div v-if="section.label || section.controls" class="worksheet-section-heading">
-          <h3 v-if="section.label" class="report-section-heading">{{section.label}}</h3>
+        <div v-if="section.controls || (section.label && section.showHeading !== false)" class="worksheet-section-heading">
+          <h3 v-if="section.label && section.showHeading !== false" class="report-section-heading">{{section.label}}</h3>
           <div v-if="section.controls" class="worksheet-row-actions">
             <button type="button" :disabled="readOnly||busy||calculating" @click="addReviewRow(sheet)">新增行</button>
             <button type="button" :disabled="readOnly||busy||calculating||!selectedActions(sheet).length||selectedActions(sheet).some(action=>action.remove_disabled)" @click="deleteSelected(sheet)">删除所选</button>
             <template v-if="sheet.review_layout?.kind==='sales_detail'">
               <span v-if="editor?.document?.sales_follow_handover">自动跟随交接班价档</span>
-              <button v-else type="button" :disabled="readOnly||busy||calculating||!editor?.document?.price_tiers?.length" @click="adoptSalesReference">改为跟随交接班价档</button>
+              <button v-else type="button" :disabled="readOnly||busy||calculating||!(editor?.handoverDraftTiers ?? editor?.document?.price_tiers)?.length" @click="adoptSalesReference">改为跟随交接班价档</button>
             </template>
             <details class="worksheet-rules"><summary>填写规则</summary><p>黄底格可编辑，空白表示未填。红角标为手动修改，蓝角标为联动计算。保存后角标保留，恢复初始值后消失。</p></details>
           </div>
         </div>
         <slot name="section-actions" :section="section" :sheet="sheet"></slot>
-        <div class="report-paper-scroll" @pointerdown.capture="beginScrollPointer" @scroll.passive="reportScroll" @wheel.passive="reportWheel"><table class="report-paper-table" :class="{ 'review-grid': paymentReview || (worksheetReview && section.rows) }" :aria-label="section.label||sheet.name" :style="paymentReview ? {width: 'calc(var(--payment-column-width) * ' + section.columns + ')'} : section.rows ? null : tableStyle(sheet,section)">
+        <div class="report-paper-scroll" :class="{ 'payment-review-scroll': paymentReview }"
+          :tabindex="paymentReview ? 0 : null" :role="paymentReview ? 'region' : null" :aria-label="paymentReview ? '班结收款明细表格' : null"
+          @pointerdown.capture="beginScrollPointer" @scroll.passive="reportScroll" @wheel.passive="reportWheel"><table class="report-paper-table" :class="{ 'review-grid': paymentReview || (worksheetReview && section.rows) }" :aria-label="section.label||sheet.name" :style="paymentReview ? {width: 'calc(var(--payment-column-width) * ' + section.columns + ')'} : section.rows ? null : tableStyle(sheet,section)">
         <colgroup><col v-if="!paymentReview && !printPreview && (!section.rows || section.controls)" class="sheet-row-controls"/><col v-for="(width,index) in sheet.widths.slice(0,section.columns)" :key="index" :style="paymentReview || section.rows ? null : 'width:'+(width*7+5)+'px;min-width:'+(width*7+5)+'px'"/></colgroup>
         <thead v-if="section.headers">
           <tr v-for="(band,i) in section.headers" :key="i">
@@ -454,19 +468,20 @@ export const ReportSheet = {
           </tr>
         </thead>
         <tbody><tr v-for="row in sectionRows(sheet,section)" :key="row.key || row.number" :class="{'worksheet-total':row.total,'sheet-merged-row':row.action?.report_tier_id===mergedId,'sheet-selected-row':mergeScope===mergeKey(sheet,row.action?.group)&&mergeSelection.includes(row.action?.index)}" :data-row="row.number" :data-review-role="row.review_role" :style="paymentReview || section.rows ? null : 'height:'+rowHeight(sheet,row)">
-          <th v-if="!paymentReview && !printPreview && (!section.rows || section.controls)" class="sheet-row-controls"><input v-if="mergeable(row)" type="checkbox" :aria-label="'选择第'+(row.action.index+1)+'行合并'" :disabled="readOnly||busy||calculating" :checked="mergeScope===mergeKey(sheet,row.action.group)&&mergeSelection.includes(row.action.index)" @change="toggleMerge(sheet,row,$event)" /><template v-if="row.action && !section.controls"><button :disabled="readOnly||busy||calculating" type="button" :aria-label="'新增'+row.action.label" @click="changeRow(row.action)">＋</button><button v-if="row.action.index>=0" :disabled="readOnly||busy||calculating||row.action.remove_disabled" :title="row.action.remove_disabled?'含回罐的原价档；请先在今日工作调整回罐':''" type="button" :aria-label="'删除第'+(row.action.index+1)+'行'+row.action.label" @click="changeRow(row.action,true)">−</button></template></th>
+          <th v-if="!paymentReview && !printPreview && (!section.rows || section.controls)" class="sheet-row-controls"><input v-if="mergeable(row)" type="checkbox" :aria-label="'选择第'+(row.action.index+1)+(canMergeSheet(sheet)?'行合并':'行')" :disabled="readOnly||busy||calculating" :checked="mergeScope===mergeKey(sheet,row.action.group)&&mergeSelection.includes(row.action.index)" @change="toggleMerge(sheet,row,$event)" /><template v-if="row.action && !section.controls"><button :disabled="readOnly||busy||calculating" type="button" :aria-label="'新增'+row.action.label" @click="changeRow(row.action)">＋</button><button v-if="row.action.index>=0" :disabled="readOnly||busy||calculating||row.action.remove_disabled" :title="row.action.remove_disabled?'含回罐的原价档；请先在今日工作调整回罐':''" type="button" :aria-label="'删除第'+(row.action.index+1)+'行'+row.action.label" @click="changeRow(row.action,true)">−</button></template></th>
           <td v-for="cell in sectionCells(row,section)" :key="cell.address" :rowspan="section.rows && section.key!=='details' ? 1 : cell.rowspan" :colspan="section.rows ? 1 : cell.colspan" :style="paymentReview || section.rows ? null : cellStyle(cell.style)"
             :class="{'sheet-channel-amount':!printPreview && cell.descriptor.channel_price != null,'sheet-unit-price':cell.descriptor.display_price_to_cents,'review-number':worksheetReview && numericCell(cell.descriptor),'sheet-required-missing':missingLegacyKeys?.includes(cell.descriptor.fact_target?.group==='legacy'?cell.descriptor.fact_target.field:null),'sheet-editable':cell.descriptor.fact_target&&!readOnly,'sheet-note':cell.descriptor.multiline,'sheet-modified':marked(cell,sheet.name),'sheet-derived':derived(cell),'sheet-calculation-flash':flashed.includes(sheet.name+':'+cell.address),'sheet-unbalanced':row.balance?.status==='mismatch'&&cell.address===row.balance?.net_address,'sheet-editing':editing?.sheet===sheet.name&&editing?.cell.address===cell.address}"
-            :role="paymentReview && ['heading','channels'].includes(row.review_role) ? 'columnheader' : null" :data-channel-heading="cell.channelHeading || null" :data-address="cell.address" :data-cell-target="cell.descriptor.fact_target?JSON.stringify(cell.descriptor.fact_target):null"
+            :role="(paymentReview && ['heading','channels'].includes(row.review_role)) || (worksheetReview && row.review_role==='base_header' && cell.value) ? 'columnheader' : null" :data-channel-heading="cell.channelHeading || null" :data-address="cell.address" :data-cell-target="cell.descriptor.fact_target?JSON.stringify(cell.descriptor.fact_target):null"
             :tabindex="cell.descriptor.fact_target||derived(cell)||cell.descriptor.partial?0:null" :title="(derived(cell)?'计算联动；初始 '+reviewValue(cell.descriptor.calculated_origin)+' → 当前 '+reviewValue(cell.descriptor.value)+'；点击查看变化；':markerDescription(cell,sheet.name))+(cell.descriptor.source||'')+(cell.descriptor.placeholder?'；'+cell.descriptor.placeholder:'')+(cell.descriptor.display_note?'；'+cell.descriptor.display_note:'')+(cell.descriptor.fact_target?'；点击原格修改':'；只读')"
             @click="start(cell,sheet.name)" @keydown="editKey($event,cell,sheet.name)">
             <span v-if="section.key==='signatures'" class="worksheet-sign-label">{{cell.descriptor.display_prefix}}</span>
-            <small v-if="section.key==='recharge' && section.amountLabels?.[cell.column]">{{section.amountLabels[cell.column]}}</small>
+            <small v-if="row.review_role==='recharge' && section.amountLabels?.[cell.column]">{{section.amountLabels[cell.column]}}</small>
             <select v-if="editing?.sheet===sheet.name&&editing?.cell.address===cell.address&&options(cell)" class="sheet-cell-input" v-model="editing.value" :aria-label="sheet.name+' '+cell.address" @click.stop @change="commit" @keydown.stop @keydown.esc.prevent="cancel" @blur="commit"><option v-for="option in options(cell)" :value="option[0]" :key="option[0]">{{option[1]}}</option></select>
             <textarea v-else-if="editing?.sheet===sheet.name&&editing?.cell.address===cell.address&&cell.descriptor.multiline" class="sheet-cell-input sheet-note-input" v-model="editing.value" :aria-label="sheet.name+' '+cell.address" :placeholder="cell.descriptor.placeholder" @click.stop @keydown.stop @keydown.ctrl.enter.prevent="commit" @keydown.esc.prevent="cancel" @blur="commit"></textarea>
             <input v-else-if="editing?.sheet===sheet.name&&editing?.cell.address===cell.address" class="sheet-cell-input" :value="editing.value" :inputmode="numericCell(cell.descriptor)?(cell.descriptor.format==='count'?'numeric':'decimal'):null" :aria-label="sheet.name+' '+cell.address" :maxlength="cell.descriptor.max_length||null" @beforeinput="beforeCellInput($event,cell)" @input="cellInput($event,cell,sheet.name)" @compositionstart="editing.composing=true" @compositionend="endCellComposition($event,cell,sheet.name)" @click.stop @keydown.stop @keydown.enter.prevent="commitCellKey($event)" @keydown.esc.prevent="cancel" @blur="commit" />
             <span v-else-if="cell.descriptor.multiline&&!text(cell)" class="sheet-note-placeholder">{{cell.descriptor.placeholder}}</span>
             <span v-else class="sheet-cell-value">{{screenText(cell,section)}}</span>
+            <small v-if="!printPreview && cell.descriptor.fixed_discount && !(editing?.sheet===sheet.name&&editing?.cell.address===cell.address)" class="sheet-fixed-discount">固定优惠价</small>
             <small v-if="!printPreview && cell.descriptor.rounding_note" class="sheet-rounding-note">{{cell.descriptor.rounding_note}}</small>
             <small v-if="!printPreview && cell.descriptor.channel_price != null" class="sheet-channel-price">{{displayUnitPrice(cell.descriptor.channel_price)}} 元/升</small>
             <button v-if="cell.descriptor.subtotal&&cell.descriptor.partial" type="button" class="sheet-subtotal-note" :aria-label="cell.descriptor.change_label+'：'+cell.descriptor.display_note+'，定位未填项'" @click.stop="locateMissing(cell,sheet.name)">{{cell.descriptor.display_note}}</button>
@@ -478,10 +493,6 @@ export const ReportSheet = {
         <ReportHorizontalScroll v-if="sheet.review_layout?.kind==='handover' && sectionVisible(sheet,section)" />
       </div>
       <template v-if="paymentReview">
-        <div class="payment-scroll-tools">
-          <button type="button" @click="$el.querySelector('.report-paper-scroll').scrollBy({left:-360})">向左查看</button>
-          <button type="button" @click="$el.querySelector('.report-paper-scroll').scrollBy({left:360})">向右查看更多渠道</button>
-        </div>
         <div class="payment-note-row">
           <strong>备注（选填）</strong>
           <div v-if="paymentNote" class="payment-note-field" :data-address="paymentNote.address" :data-cell-target="JSON.stringify(paymentNote.descriptor.fact_target)">
@@ -495,7 +506,7 @@ export const ReportSheet = {
           </details>
         </div>
       </template>
-      <p v-else-if="!worksheetReview" class="sheet-print-note">{{sheet.editing_only ? sheet.name+' · 仅供补录核对，不进入下载文件' : sheet.name+' · 与下载主表共用布局 · 打印范围 '+sheet.print_area}}</p>
+      <p v-else-if="!worksheetReview && !printPreview" class="sheet-print-note">{{sheet.editing_only ? sheet.name+' · 仅供补录核对，不进入下载文件' : sheet.name+' · 与下载主表共用布局 · 打印范围 '+sheet.print_area}}</p>
     </article>
 
   </section>`,

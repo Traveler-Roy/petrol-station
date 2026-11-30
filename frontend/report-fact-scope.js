@@ -10,6 +10,7 @@ export function salesReferenceRows(document) {
     report_tier_id:row.report_tier_id||row.report_row_id||`sales-row-${index}`,
     ...(row.report_order_source_detached?{report_order_source_detached:true}:{}),
     ...(row.report_order_allocations?{report_order_allocations:JSON.parse(JSON.stringify(row.report_order_allocations)),report_order_binding:row.report_order_binding}:{}),
+    ...(row.report_merge_adjustment?{report_merge_adjustment:JSON.parse(JSON.stringify(row.report_merge_adjustment))}:{}),
     ...(row.report_merge_sources?{report_merge_sources:JSON.parse(JSON.stringify(row.report_merge_sources))}:{}),
     ...('report_previous_volume' in row?{report_previous_volume:row.report_previous_volume}:{}),
   }));

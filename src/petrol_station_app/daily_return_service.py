@@ -10,7 +10,7 @@ from .financial_fact_repository import FinancialFactRepository
 from .financial_fact_service import FinancialFactService
 from .manual_supplement_query_service import ManualSupplementWriteService
 from .revision_service import RevisionConflictError, RevisionRepository
-from .daily_returns import supplement, return_view, canonical_returns, apply_returns, original_price_config
+from .daily_returns import supplement, return_view, canonical_returns, apply_returns, original_price_config, return_review_basis
 
 
 class DailyReturnService:
@@ -59,6 +59,7 @@ class DailyReturnService:
             data['confirmed'] = False
             data['source'] = '已支付订单价档；按油品确认回罐并归入原价档；原油枪走字独立核对'
             value['source_bindings'] = source_bindings
+            value['review_basis'] = return_review_basis(value['rows'], config, source_bindings)
             value['original_prices'] = manual
             ManualSupplementWriteService(connection_factory=lambda: borrow_transaction(connection), require_active_station=True).save(
                 day, 'daily_returns', value, station_name=station, reason=reason, recorded_by='', expected_revision=expected_revision)

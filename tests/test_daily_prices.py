@@ -21,47 +21,43 @@ def order(price, liters='1', method='现金', oil='92#', status='已支付', num
             '实付金额': str(Decimal(price)*Decimal(liters)), '油量(升)': liters}
 
 
-def test_two_cent_boundaries_and_nearest_not_first_and_paid_only():
-    result = allocate_prices([order('8.07'), order('8.11'), order('8.069999'),
-                              order('8.10'), order('8.09', status='已取消'),
-                              order('8.09', status='已退款'), order('8.09', status='未知')],
-                             config('8.09', '8.12'))
+def test_fixed_price_uses_inclusive_one_cent_and_unrounded_order_ratio():
+    result = allocate_prices([order('7.79'), order('7.81'), order('7.792'), order('7.811'),
+                              order('7.799', '100.03'), order('7.80', status='已取消'),
+                              order('7.80', status='已退款'), order('7.80', status='未知')],
+                             config('7.80'))
     assert result['issues'] == []
-    assert [(r['unit_price'], r['net_liters']) for r in result['price_tiers']] == [('8.07', '1'), ('8.09', '2'), ('8.12', '1')]
-    tie = allocate_prices([order('8.10')], config('8.09', '8.11'))
-    assert '距离相同' in tie['issues'][0]['message']
-    assert tie['price_tiers'] == []
+    assert [(r['unit_price'], Decimal(r['net_liters'])) for r in result['price_tiers']] == [
+        ('7.80', Decimal('103.03')), ('7.811', Decimal('1'))]
+    result = allocate_prices([order('8.108'), order('8.10')], config('8.09', '8.11'))
+    assert [r['unit_price'] for r in result['price_tiers']] == ['8.10', '8.11']
+    assert '等距' in result['issues'][0]['message']
 
 
-def test_intervals_use_arithmetic_order_mean_separate_channels_and_oils():
-    cfg = config('8.09','8.49')
-    cfg['oils'].append({'oil':'95#','prices':['8.09','8.49']})
-    orders = [order('7', '10'), order('8', '1'), order('8', '3', '微信'),
-              order('8.2'), order('8.4','10'), order('8.8'), order('9.0'),
-              order('7.6','1', oil='95#'), order('7.8','5', oil='95#')]
-    result = allocate_prices(orders, cfg)
-    rows = {(r['oil'], r['unit_price']): r for r in result['price_tiers']}
-    assert rows['92#','7.50']['net_liters'] == '11'  # Not 78/11.
-    assert rows['92#','8.00']['report_channels']['bank'] == '3'
-    assert rows['92#','8.30']['net_liters'] == '11'
-    assert rows['92#','8.90']['net_liters'] == '2'
-    assert rows['95#','7.70']['net_liters'] == '6'
+def test_unmatched_prices_keep_their_own_tier_but_same_price_combines_channels():
+    cfg = config('7.80', '7.90')
+    orders = [order('7.79', '2'), order('7.81', '3', '支付宝'),
+              order('7.792', '9', '储值卡'), order('7.808', '13', '团油'),
+              order('7.908', '4', '微信'), order('7.6123', '5', '银行卡'),
+              order('7.6123', '6', '储值卡'), order('7.616', '7', '银行卡'),
+              order('7.79', '8', oil='95#'), order('0', '1')]
+    rows = {(r['oil'], r['unit_price']): r for r in allocate_prices(orders, cfg)['price_tiers']}
+    assert rows['92#','7.80']['report_channels'] == {'cash':'2','member':'9','bank':'3','third_party':'13'}
+    assert rows['92#','7.90']['report_channels']['bank'] == '4'
+    assert rows['92#','7.6123']['net_liters'] == '11'
+    assert rows['92#','7.616']['net_liters'] == '7'
+    assert rows['95#','7.79']['net_liters'] == '8'
+    assert rows['92#','0.00']['net_liters'] == '1'
     assert sum(Decimal(r['net_liters']) for r in rows.values()) == sum(Decimal(o['油量(升)']) for o in orders)
 
 
-def test_same_final_price_merges_channels_but_never_their_means():
-    result = allocate_prices([order('8.08','2','储值卡'), order('8.10','3','支付宝'),
-                              order('8.09','4','团油')], config('8.09'))
-    assert len(result['price_tiers']) == 1
-    assert result['price_tiers'][0]['report_channels'] == {'cash':'0','member':'2','bank':'3','third_party':'4'}
-
-
-def test_list_price_is_anchor_no_count_limit_tied_to_old_eighteen_rows():
-    cfg = config(*[str(Decimal('1')+Decimal(i)/10) for i in range(25)])
+def test_list_price_is_for_returns_and_does_not_match_orders():
+    prices = [str(Decimal('1')+Decimal(i)/10) for i in range(25)]
+    cfg = config(*prices)
     cfg['oils'][0]['listed_price'] = '8.61'
-    result = allocate_prices([order(p) for p in cfg['oils'][0]['prices']] + [order('8.60')], cfg)
+    result = allocate_prices([order(p) for p in prices] + [order('8.60')], cfg)
     assert not result['issues'] and len(result['price_tiers']) == 26
-    assert result['price_tiers'][-1]['unit_price'] == '8.61'
+    assert result['price_tiers'][-1]['unit_price'] == '8.60'
 
 
 @pytest.mark.parametrize('prices', [['NaN'], ['Infinity'], ['-1'], ['0'], ['8.091'], ['8.09','8.090']])
@@ -69,11 +65,14 @@ def test_invalid_or_duplicate_prices_rejected(prices):
     with pytest.raises(ValueError): canonical_prices(config(*prices))
 
 
-def test_bad_paid_orders_are_reported_not_silently_dropped():
-    zero = order('8'); zero['油量(升)'] = '0'
-    result = allocate_prices([zero,order('8',method='未知'),order('8',oil='95#')], config('8'))
-    assert len(result['issues']) == 3
-    assert result['price_tiers'] == []
+def test_bad_paid_orders_stay_visible_for_review():
+    zero = order('8', number='zero'); zero['油量(升)'] = '0'
+    result = allocate_prices([zero, order('8', method='未知', number='unknown'),
+                              order('8', oil='95#', number='diesel')], config('8'))
+    assert len(result['issues']) == 2
+    assert result['price_tiers'][0]['net_liters'] == '1'
+    assert result['price_tiers'][1]['unit_price'] is None
+    assert result['price_tiers'][2]['oil'] == '95#'
 
 
 def set_order_method(station):
@@ -87,6 +86,87 @@ def save(service, station, cfg, apply=True, view=None):
     view = view or service.view(station,'2026-09-30')
     return service.save(station,'2026-09-30',cfg,view['revision'],view['financial_revision'],
                         view['source_bindings'],apply,'测试今日价格保存及重新生成')
+
+
+def import_price_orders(station, tmp_path, orders):
+    import pandas as pd
+    from petrol_station_app.models import OrderWorkbook
+    from petrol_station_app.order_import_workflow_service import OrderImportWorkflowService
+
+    day = '2026-09-30'
+    fuel = pd.DataFrame([{**row, '支付时间': day + ' 10:00:00', '消单状态': '已消单',
+                          '应付金额': row['实付金额']} for row in orders])
+    workbook = OrderWorkbook('prices.xlsx', fuel, pd.DataFrame(), pd.DataFrame(), [])
+    OrderImportWorkflowService().record('prices.xlsx', 'price-regression', tmp_path/'prices.xlsx',
+                                        {day: workbook}, station)
+
+
+def test_blank_fixed_prices_group_at_cents_in_reference_trial_and_save(station, tmp_path):
+    import_price_orders(station, tmp_path, [order('7.801', '10', number='first'),
+                                            order('7.804', '10', '微信', number='second'),
+                                            order('7.804', '10', '现金', oil='95#', number='third')])
+    day = '2026-09-30'
+    prices = DailyPriceService()
+    financial = FinancialFactService()
+    expected = [('92#', '7.80', '20'), ('92#', '10.00', '10'), ('95#', '7.80', '10')]
+
+    def summary(rows):
+        return [(row['oil'], row['unit_price'], row['net_liters']) for row in rows]
+
+    initial = financial.view(station, day)['reference_data']['price_tiers']
+    trial = prices.view(station, day, config())
+    assert summary(initial) == summary(trial['price_tiers']) == expected
+    assert trial['price_tiers'][0]['report_channels'] == {'cash':'10','member':'0','bank':'10','third_party':'0'}
+    assert summary(prices.view(station, day, config('7.50'))['price_tiers'])[-1] == expected[-1]
+    save(prices, station, config())
+    stored = financial.view(station, day)['data']['price_tiers']
+    assert summary(stored) == expected
+    assert len(stored[0]['report_order_allocations']) == 2
+
+
+def test_too_many_price_tiers_is_reported_by_trial_before_save(station, tmp_path):
+    from petrol_station_app.settlement_calculator import FinancialValidationError, MAX_REPORT_DETAIL_ROWS
+
+    import_price_orders(station, tmp_path, [
+        order(str(Decimal('8') + Decimal(i)/100000), '1000', number=f'order-{i}')
+        for i in range(MAX_REPORT_DETAIL_ROWS + 1)
+    ])
+    service = DailyPriceService()
+    cfg = config('7.80')
+    before = service.view(station, '2026-09-30')
+    trial = service.view(station, '2026-09-30', cfg)
+    assert trial['generation_error'] == '本次生成 1002 个价档，超过 1000 行上限。请检查或补充固定优惠价后重新试算。'
+    with pytest.raises(FinancialValidationError) as raised:
+        save(service, station, cfg, view=before)
+    assert str(raised.value) == trial['generation_error']
+    after = service.view(station, '2026-09-30')
+    assert (after['config'], after['revision'], after['financial_revision']) == (
+        before['config'], before['revision'], before['financial_revision'])
+
+
+def test_previous_channel_prices_fill_editor_without_mutating_saved_reports(station):
+    from petrol_station_app.daily_prices import CHANNEL_PRICE_RULE
+    from petrol_station_app.manual_supplement_query_service import ManualSupplementWriteService
+
+    day = '2026-09-30'
+    legacy = {'rule': CHANNEL_PRICE_RULE, 'oils': [
+        {'oil': '92#', 'listed_price': None, 'channel_prices': {'cash': ['9.99'], 'bank': ['9.99', '10.01']}}
+    ]}
+    set_order_method(station)
+    ManualSupplementWriteService().save(day, 'daily_prices', legacy, '', '测试旧版渠道价', station, 0)
+    financial = FinancialFactService()
+    original = financial.save(station, day, data(), 0, '测试已保存报表')
+    service = DailyPriceService()
+    view = service.view(station, day)
+    assert view['from_channel_prices']
+    assert view['config']['oils'][0]['prices'] == ['9.99', '10.01']
+    assert service.view(station, '2026-10-01')['previous']['config'] == view['config']
+    reopened = financial.view(station, day)
+    assert reopened['data'] == original['data']
+    assert reopened['source_binding_status'] == original['source_binding_status']
+    with database.connect() as connection:
+        stored = connection.execute("SELECT payload_json FROM manual_supplements WHERE category='daily_prices'").fetchone()
+        assert json.loads(stored[0]) == legacy
 
 
 def test_save_reopen_trial_is_readonly_and_manual_facts_preserved(station):
@@ -129,6 +209,39 @@ def test_concurrent_financial_edit_and_failure_leave_config_unchanged(station,mo
     assert service.view(station,'2026-09-30')['config'] is None
 
 
+def test_regenerating_current_formal_report_requires_explicit_confirmation(station):
+    from urllib.parse import quote
+    from fastapi.testclient import TestClient
+    from petrol_station_app.app import app
+    from petrol_station_app.report_batch_repository import ReportBatchRepository
+
+    set_order_method(station)
+    day = '2026-09-30'
+    service = DailyPriceService()
+    save(service, station, config('10'))
+    with database.connect() as connection:
+        batch_id = ReportBatchRepository(connection).create_batch(
+            ('existing-price-report', 'formal.xlsx', day, station, 'orders_and_shift', 1, 'reports/existing', day),
+            status='valid', completed_at=day, report_mode='formal',
+        )
+    previous = service.view(station, day)
+    body = dict(config=config('9.99'), expected_revision=previous['revision'],
+                financial_revision=previous['financial_revision'], source_bindings=previous['source_bindings'],
+                reason='按确认的固定优惠价重新分档')
+    client = TestClient(app, headers={'X-Station': quote(station, safe='')})
+    url = f'/api/business-days/{day}/daily-prices'
+    response = client.put(url, json=body)
+    assert response.status_code == 409
+    assert response.json()['detail']['batch_id'] == batch_id
+    assert service.view(station, day)['config'] == previous['config']
+    response = client.put(url, json={**body, 'confirmed_formal_batch_id': batch_id})
+    assert response.status_code == 200, response.text
+    assert response.json()['price_tiers'][0]['unit_price'] == '9.99'
+    with database.connect() as connection:
+        assert connection.execute('SELECT needs_regeneration FROM report_batches WHERE id=?',
+                                  (batch_id,)).fetchone()[0] == 1
+
+
 def test_new_daily_prices_flow_through_preview_save_and_excel(station):
     from pathlib import Path
     from openpyxl import load_workbook
@@ -142,24 +255,32 @@ def test_new_daily_prices_flow_through_preview_save_and_excel(station):
     assert view['data']['price_tiers'][0]['net_liters']=='10'
     # Customer return is a separate input, never guessed from order quantity.
     facts=deepcopy(view['data'])
+    order_allocations = facts['price_tiers'][0]['report_order_allocations']
     facts['price_tiers'][0]['report_returned_liters']='2.5'
-    financial.save(station,'2026-09-30',facts,view['revision'],'凭证补录回罐')
+    facts['price_tiers'][0]['net_liters']='10.02'
+    financial.save(station,'2026-09-30',facts,view['revision'],'对照加油机微调净销量', report_scope='handover')
     preview=BusinessDayApplicationService().report_preview(station,'2026-09-30')
     sheets=preview['printable_sheets']['handover']
     assert len(sheets)==1
     cells={c['address']:c for row in sheets[0]['rows'] for c in row['cells']}
     price_cell=next(c for c in cells.values() if c['descriptor'].get('fact_target',{})=={'group':'price_tiers','field':'unit_price','index':0})
+    assert price_cell['descriptor']['fixed_discount'] is True
     row=price_cell['address'][1:]
-    assert Decimal(str(cells['B'+row]['value']))==Decimal('12.5')
+    assert Decimal(str(cells['B'+row]['value']))==Decimal('12.52')
     assert Decimal(str(cells['C'+row]['value']))==Decimal('2.5')
-    assert Decimal(str(cells['D'+row]['value']))==10
+    assert Decimal(str(cells['D'+row]['value']))==Decimal('10.02')
     assert Decimal(str(cells['G'+row]['value']))==10
     assert Decimal(str(cells['K'+row]['value']))==Decimal('99.90')
     assert Decimal(preview['payment']['customer_block']['rows'][0][2]['value'])==100
+    quick = next(sheet for sheet in preview['printable_sheets']['sales'] if sheet['name'] == '快报明细')
+    adopted = next(c for row in quick['rows'] for c in row['cells']
+                   if c['address'].startswith('C') and c['descriptor'].get('automatic_alignment'))
+    assert Decimal(str(adopted['value'])) == Decimal('10.02')
+    assert financial.view(station,'2026-09-30')['data']['price_tiers'][0]['report_order_allocations'] == order_allocations
     result=ReportApplicationService().generate(station,'2026-09-30','preview',{},None)
     handover=next(f for f in result['files'] if f['type']=='shift_handover')
     book=load_workbook(Path(handover['path']),data_only=True)
     ws=book['油交接班表']
     assert ws['I'+row].value==9.99 and ws['K'+row].value==99.9
-    assert ws['B'+row].value==12.5
+    assert ws['B'+row].value==12.52
     book.close()

@@ -16,7 +16,7 @@ export const reportFactMethods = {
   adoptSalesReference() {
     if(this.actionBusy||this.externalBusy||this.readOnly||!this.baseline)return false;
     if(this.document.sales_follow_handover)return false;
-    const rows=salesReferenceRows({price_tiers:this.document.price_tiers});
+    const rows=salesReferenceRows({price_tiers:this.handoverDraftTiers ?? this.document.price_tiers});
     if(!rows.length){this.error='请先整理并保存油交接班价档。';return false;}
     if(!window.confirm('快报明细将改为跟随油交接班价档，替换现有手填明细。可撤销，核对后请保存草稿。是否继续？'))return false;
     const next={...JSON.parse(JSON.stringify(this.document)),sales_price_rows:rows,sales_follow_handover:true};
@@ -24,7 +24,6 @@ export const reportFactMethods = {
     delete next.sales_workbench_origin;
     this.document=next;this.error='';return true;
   },
-  historicalOilOptions(row) {return [...new Set(['92#','95#','0#',row.oil].filter(Boolean))];},
   netAlignment(action) {return planNetAlignment(this.document,action);},
   alignNet(action) {
     if(this.actionBusy||this.externalBusy||this.readOnly||!this.baseline)return false;
@@ -39,13 +38,6 @@ export const reportFactMethods = {
       next.pumps[plan.pumpIndex].report_aligned_gross_liters=plan.gross;
     }
     this.document=next;this.error='';return true;
-  },
-  commitHistoricalPump(target, event) {
-    const input = event.target;
-    const previous = String(this.document.pumps?.[target.index]?.[target.field] ?? '');
-    if (input.value === previous) return;
-    if (!this.applyCell(target, input.value)) input.value = previous;
-    else input.value = String(this.document.pumps?.[target.index]?.[target.field] ?? '');
   },
   applyCell(target, value) {
     if (this.actionBusy || this.externalBusy || this.readOnly || !this.baseline) return false;
@@ -172,11 +164,4 @@ export const reportEntryFields = {
 export const reportFactTemplate = `<section v-if="reportInline" class="report-fact-entry" aria-label="表内补录与确认">
   <p class="preview-cell-legend">黄色格点击修订；油品应收、合计、差额由系统计算；充值应收可修订，非油品应收按收款分项自动汇总。空白保留未填状态，0表示实际为零；参考资料须人工核对。撤销与恢复保留本次打开期间的操作；撤销已保存内容后需再次保存。</p>
   <p v-if="error" role="alert">{{ error }}</p><p v-if="notice" role="status">{{ notice }}</p>
-  <details v-if="activeReport==='handover' && showPumpHistory && unlinkedPumps.length" class="legacy-pump-review">
-    <summary>独立／历史泵码记录（{{ unlinkedPumps.length }} 条）</summary>
-    <p>用途按当前价档关联区分：历史参考不计销量，独立泵码继续计入。原记录保留。</p>
-    <div class="legacy-pump-review-scroll"><table><thead><tr><th>用途</th><th>油品</th><th>原走字/L</th><th>原回罐/L</th></tr></thead><tbody>
-      <tr v-for="item in unlinkedPumps" :key="item.index"><td>{{item.referenceOnly?'历史参考·不计销量':'独立泵码·计入销量'}}</td><td><select :value="item.row.oil" :data-pump-index="item.index" data-pump-field="oil" :aria-label="'第'+(item.index+1)+'条历史油品'" :disabled="actionBusy || externalBusy || readOnly || !baseline" @change="commitHistoricalPump({group:'pumps',index:item.index,field:'oil'},$event)"><option v-for="oil in historicalOilOptions(item.row)" :key="oil" :value="oil">{{oil}}</option></select></td><td><input :value="item.row.gross_liters" inputmode="decimal" :data-pump-index="item.index" data-pump-field="gross_liters" :aria-label="item.row.oil+'历史走字'" :disabled="actionBusy || externalBusy || readOnly || !baseline" @change="commitHistoricalPump({group:'pumps',index:item.index,field:'gross_liters'},$event)" /></td><td><span v-if="document.return_oil_totals">{{ item.row.returned_liters || '—' }}</span><input v-else :value="item.row.returned_liters" inputmode="decimal" :data-pump-index="item.index" data-pump-field="returned_liters" :aria-label="item.row.oil+'历史回罐'" :disabled="actionBusy || externalBusy || readOnly || !baseline" @change="commitHistoricalPump({group:'pumps',index:item.index,field:'returned_liters'},$event)" /></td></tr>
-    </tbody></table></div>
-  </details>
 </section>`;

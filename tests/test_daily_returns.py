@@ -100,6 +100,25 @@ def test_persistence_regeneration_preserves_returns_and_requires_review(station)
     assert sum(Decimal(r['report_returned_liters']) for r in FinancialFactService().view(station,'2026-09-30')['data']['price_tiers'])==Decimal('2.5')
 
 
+@pytest.mark.parametrize('legacy', [False, True])
+def test_discount_only_change_keeps_return_confirmation(station, legacy):
+    prepare(station)
+    assert confirm(station, '2.5')['confirmed']
+    if legacy:
+        with database.connect() as c:
+            c.execute("UPDATE manual_supplements SET payload_json=json_remove(payload_json, '$.review_basis') "
+                      "WHERE category='daily_returns'")
+    cfg = prices()
+    cfg['oils'][0]['prices'] = ['9.99']
+    cfg['oils'].append({'oil':'95#', 'prices':['9.80']})
+    save(DailyPriceService(), station, cfg)
+    review = DailyReturnService().view(station, '2026-09-30')
+    assert review['confirmed']
+    assert [(r['oil'], r['liters']) for r in review['rows']] == [('92#', '2.5')]
+    assert next(r for r in FinancialFactService().view(station,'2026-09-30')['data']['price_tiers']
+                if r['unit_price']=='11.00')['report_returned_liters'] == '2.5'
+
+
 def test_existing_records_suggested_and_original_pumps_preserved(station):
     set_order_method(station)
     original=data(); original['pumps']=[{'oil':'92#','gross_liters':'7','returned_liters':'0.4'}, {'oil':'92#','gross_liters':'4','returned_liters':'0.6'}]

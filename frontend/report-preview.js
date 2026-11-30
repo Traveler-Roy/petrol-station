@@ -13,7 +13,7 @@ import { computed, nextTick, ref, watch, onBeforeUnmount, toRaw } from "vue";
 import { TabulatorFull as Tabulator } from "tabulator-tables";
 import { ReportSheet } from './report-sheet.js';
 import { FinancialFactEditor } from './financial-fact-editor.js';
-import { reportFields, reportFactDirty } from './report-fact-scope.js';
+import { reportFields, reportFactDirty, salesReferenceRows } from './report-fact-scope.js';
 import "tabulator-tables/dist/css/tabulator.min.css";
 
 
@@ -79,8 +79,8 @@ export const PreviewWorkbench = {
           <nav class="preview-tabs" role="tablist" aria-label="报表类型">
             <button v-for="report in reportTabs" :key="report.key" type="button" role="tab"
               :class="{ active: activeReport === report.key }" :aria-selected="activeReport === report.key" :disabled="busy || loading || formalActionPending || financialEditor?.actionBusy"
-              :title="parkedDrafts.has(report.key) ? '此报表有暂存草稿' : null"
-              @click="switchReport(report.key)">{{ report.title }}<span v-if="parkedDrafts.has(report.key)" class="preview-section-badge" aria-hidden="true">草稿</span></button>
+              :title="dirtyReports.includes(report.key) ? '有未保存修改' : null" :aria-label="report.title"
+              @click="switchReport(report.key)">{{ report.title }}<span v-if="dirtyReports.includes(report.key)" class="preview-section-badge" aria-hidden="true">未保存</span></button>
           </nav>
 
           <div v-if="reviewWorkspace" class="payment-mode-switch" role="group" aria-label="报表视图">
@@ -103,12 +103,6 @@ export const PreviewWorkbench = {
 
       <div class="preview-body">
         <main class="preview-workspace">
-          <header v-if="reviewWorkspace" class="payment-heading">
-            <h2>{{ reportTabs.find(tab => tab.key === activeReport)?.title }}</h2>
-            <span class="payment-badge" title="班报核对状态" :class="{ pending: reviewPending, confirmed: paymentConfirmationLabel === '已确认' }">{{ paymentConfirmationLabel }}</span>
-            <span class="payment-save-status" :class="{ changed: hasUnsaved, failed: error }" role="status">{{ reportStateLabel }}</span>
-            <button type="button" class="payment-link" @click="reportSheet?.openReview(null)">变更记录</button>
-          </header>
           <div v-if="reviewWorkspace && !printPreview" class="payment-toolbar">
             <div class="payment-legend" role="group" aria-label="单元格标记">
               <span><i class="payment-edit-key" aria-hidden="true"></i>可编辑</span>
@@ -118,13 +112,10 @@ export const PreviewWorkbench = {
             <div class="payment-tools preview-top-actions" role="group" aria-label="编辑和报表操作">
               <button class="report-history-button report-history-undo" type="button" title="Ctrl+Z" aria-label="撤销上一步修改" :disabled="reviewLocked || readOnly || !canUndo" @click="undoLastChange">${historyArrow}撤销</button>
               <button class="report-history-button report-history-redo" type="button" title="Ctrl+Y / Ctrl+Shift+Z" aria-label="恢复上一步修改" :disabled="reviewLocked || readOnly || !canRedo" @click="redoLastChange">${historyArrow}重做</button>
-              <div class="payment-draft-actions" :class="{ visible: hasUnsaved }">
-                <button type="button" :disabled="reviewLocked" @click="generateFormal($event)">生成报表</button>
-              </div>
+              <button type="button" :disabled="loading || !reportSheet" @click="reportSheet?.openReview(null)">变更记录</button>
               <details class="payment-more">
                 <summary><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="currentColor"><circle cx="4" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="20" cy="12" r="1.8"/></svg>更多</summary>
                 <div @click="$event.currentTarget.parentElement.open=false">
-                  <button v-if="!hasUnsaved" type="button" :disabled="reviewLocked" @click="generateFormal($event)">生成报表</button>
                   <button type="button" :disabled="reviewLocked || readOnly || !canUndoAll" @click="undoAll">撤销全部修改</button>
                   <button type="button" :disabled="reviewLocked" @click="downloadPreview">下载预览版</button>
                 </div>
@@ -134,10 +125,10 @@ export const PreviewWorkbench = {
           <nav v-if="activeReport === 'handover' && reportSheet?.worksheetReview && reportSheet.sheets[0]?.screen_sections?.length"
             class="handover-section-nav" aria-label="交接班核对分区">
             <button v-for="part in reportSheet.sheets[0].screen_sections" :key="part.key" type="button"
-              :aria-pressed="reportSheet.handoverTab === part.key" @click="reportSheet.selectHandover(part.key)">{{ part.label }}</button>
+              :aria-pressed="reportSheet.handoverTab === part.key" @click="selectHandoverSection(part.key, $event.currentTarget)">{{ part.label }}</button>
             <button v-if="reportSheet.handoverTab === 'tanks'" type="button" class="worksheet-download" :disabled="reviewLocked" @click="downloadPreview">下载预览版</button>
           </nav>
-      <FinancialFactEditor ref="financialEditor" :key="financialEditorKey" managed report-inline :initial-view="payload.financial_view" :active-report="activeReport" :show-pump-history="!reviewWorkspace || (!printPreview && reportSheet?.handoverTab === 'guns')" @loaded="financialFactsLoaded" @draft-change="scheduleFactPreview" @entry-applied="revealFactGroup" :external-busy="busy || formalActionPending || printPreview" v-if="payload && selectedDate" :business-date="payload.business_date || selectedDate" :station-name="payload.station_name" :managed-permissions="payload.mutation_permissions" @saved="financialFactsSaved" />
+      <FinancialFactEditor ref="financialEditor" :key="financialEditorKey" managed report-inline :handover-draft-tiers="parkedDrafts.get('handover')?.frame.facts.price_tiers" :initial-view="payload.financial_view" :active-report="activeReport" @loaded="financialFactsLoaded" @draft-change="scheduleFactPreview" @entry-applied="revealFactGroup" :external-busy="busy || formalActionPending || printPreview" v-if="payload && selectedDate" :business-date="payload.business_date || selectedDate" :station-name="payload.station_name" :managed-permissions="payload.mutation_permissions" @saved="financialFactsSaved" />
           <nav v-if="false" class="today-work-tabs" role="tablist" aria-label="班结录入项目">
             <button v-for="tab in todayWorkflowTabs" :key="tab.key" type="button" role="tab"
               :class="{ active: activeReport === tab.report && activeSection === tab.section }"
@@ -384,8 +375,10 @@ export const PreviewWorkbench = {
       <footer v-if="reviewWorkspace" class="payment-footer">
         <div ref="mergeToolbarHost" v-show="!printPreview && reportSheet?.selectedMergeCount"></div>
         <template v-if="printPreview || !reportSheet?.selectedMergeCount">
-          <span v-if="reviewPending">{{ activeReport === 'handover' ? '请核对油枪读数与价档明细' : '请逐项核对班报与订单差异' }}</span>
-          <span v-else>{{ paymentConfirmationLabel }}</span>
+          <span v-if="dirtyReportNames.length" role="status">未保存 · {{ dirtyReportNames.join('、') }}</span>
+          <span v-else-if="reviewPending">{{ activeReport === 'handover' ? '请核对油枪读数与价档明细' : '请逐项核对班报与订单差异' }}</span>
+          <span v-else-if="generationState === 'stale' && !error" role="status">已保存，需重新生成</span>
+          <span v-else-if="!reviewConfirmed || printPreview">{{ paymentConfirmationLabel }}</span>
         </template>
         <div class="payment-footer-actions">
           <button v-if="printPreview" type="button" :disabled="reviewLocked" @click="downloadPreview">下载预览版</button>
@@ -429,6 +422,14 @@ export const PreviewWorkbench = {
         for(const item of snapshot.holders)if(item.node.isConnected){item.node.scrollLeft=item.x;item.node.scrollTop=item.y;}
         window.scrollTo?.(snapshot.x,snapshot.y);
       });
+    }
+    async function selectHandoverSection(key, button) {
+      const top = button.getBoundingClientRect().top;
+      if (!reportSheet.value?.selectHandover(key)) return;
+      await nextTick();
+      if (!button.isConnected) return;
+      const shift = button.getBoundingClientRect().top - top;
+      if (Math.abs(shift) > 1) window.scrollTo(window.scrollX, window.scrollY + shift);
     }
     const error = ref("");
     const errorStage = ref(null);
@@ -593,32 +594,19 @@ export const PreviewWorkbench = {
       if (busy.value || formalActionPending.value || financialEditor.value?.actionBusy) return false;
       const validInput = await commitActiveEditor();
       if (!hasUnsaved.value && !parkedDrafts.value.size) return validInput;
-      const choice = await PetrolAppBridge?.askUnsaved?.({ multipleReports: parkedDrafts.value.size > 0 });
+      const choice = await PetrolAppBridge?.askUnsaved?.(todayMode ? {} : { leavingPreview: true, reports: dirtyReportNames.value });
       if (choice === "save") {
         if (!validInput) return false;
         try {
-          await persistChanges();
-          if (!hasUnsaved.value) {
-            for (const [report, draft] of [...parkedDrafts.value]) {
-              await showReport(report, draft.section);
-              await persistChanges();
-              if (hasUnsaved.value) return false;
-            }
-            return true;
-          }
-          error.value = "保存后仍有未完成的修改，请检查状态后重试。";
-          return false;
+          await persistOpenReports();
+          return true;
         } catch (caught) {
-          if (caught !== reportSaveCancelled) error.value = caught?.message || "保存修改失败，请重试。";
+          showSaveError(caught, "保存修改失败，请重试。");
           return false;
         }
       }
       if (choice === "discard") {
-        for (const report of parkedDrafts.value.keys()) editHistory.discardDraft(report);
-        parkedDrafts.value.clear();
-        reportSheet.value?.cancel();
-        financialEditor.value?.discard();
-        await loadPreview(loadedDate, { discardDraft: true });
+        await loadPreview(loadedDate, { discardDraft: true, discardOtherReports: true });
         return !error.value;
       }
       return false;
@@ -649,6 +637,9 @@ export const PreviewWorkbench = {
       handover: "shift_handover",
     };
     const reportTabs = REPORT_DEFS;
+    const dirtyReports = computed(() => reportTabs.filter(report => report.key === activeReport.value
+      ? hasUnsaved.value : parkedDrafts.value.has(report.key)).map(report => report.key));
+    const dirtyReportNames = computed(() => reportTabs.filter(report => dirtyReports.value.includes(report.key)).map(report => report.title));
     const reportModel = computed(() => payload.value?.[activeReport.value] || null);
     const activeReportModel = computed(() => reportModel.value);
     const volumeCaliber = computed(() => payload.value?.sales?.volume_caliber || null);
@@ -715,33 +706,17 @@ export const PreviewWorkbench = {
       if (!(await commitActiveEditor())) return false;
       if (reportKey===activeReport.value) return true;
       if (hasUnsaved.value) {
-        const scope = captureSaveContext();
-        const report = activeReport.value;
-        const choice=PetrolAppBridge?.askUnsaved
-          ? await PetrolAppBridge.askUnsaved({ switchingReport: !financialEditor.value?.maintenance?.dirty })
-          : (window.confirm('当前报表有未保存修改，保存后切换？')?'save':'cancel');
-        if (!isCurrentSaveContext(scope) || report !== activeReport.value) return false;
-        if (choice==='save') {
-          try {await persistChanges();} catch(caught) {showSaveError(caught,'当前报表保存失败。');return false;}
-          if(hasUnsaved.value)return false;
-        } else if(choice==='keep' && !financialEditor.value?.maintenance?.dirty) {
-          const editor = financialEditor.value;
-          if (editor?.entry) return false;
-          editHistory.record();
-          parkedDrafts.value.set(activeReport.value, {
-            frame: captureUndoFrame(), section: activeSection.value,
-            sheet: reportSheet.value?.activeSheet, handoverTab: reportSheet.value?.handoverTab,
-            context: activeDraftContext || {
-              financialRevision: editor.revision, reportToken: editor.reportTokens?.[activeReport.value],
-              shiftRevision: shiftRevision.value, supplements: baselinePayload?.supplements,
-              supplementRevisions: baselinePayload?.supplement_revisions,
-            },
-          });
-        } else if(choice==='discard') {
-          reportSheet.value?.cancel();financialEditor.value?.discard();
-          await loadPreview(selectedDate.value,{discardDraft:true});
-          if(error.value)return false;
-        } else return false;
+        const editor = financialEditor.value;
+        editHistory.record();
+        parkedDrafts.value.set(activeReport.value, {
+          frame: captureUndoFrame(), section: activeSection.value,
+          sheet: reportSheet.value?.activeSheet, handoverTab: reportSheet.value?.handoverTab,
+          context: activeDraftContext || {
+            financialRevision: editor?.revision, reportToken: editor?.reportTokens?.[activeReport.value],
+            shiftRevision: shiftRevision.value, supplements: baselinePayload?.supplements,
+            supplementRevisions: baselinePayload?.supplement_revisions,
+          },
+        });
       }
       rememberReportHistory();
       return true;
@@ -776,7 +751,7 @@ export const PreviewWorkbench = {
         activeReport.value = reportKey;
         activeSection.value = resumeSection && incoming ? incoming.section : sectionKey;
         const frame = incoming?.frame || savedReportFrames.get(reportKey);
-        if (frame) await restoreUndoFrame(JSON.parse(JSON.stringify(frame)), { recalculate: Boolean(incoming) });
+        if (frame) await restoreUndoFrame(JSON.parse(JSON.stringify(frame)), { recalculate: Boolean(incoming || (reportKey === 'sales' && parkedDrafts.value.has('handover'))) });
         else { await nextTick(); renderBlocks(); }
         if (resumeSection && incoming) {
           if (reportKey === 'sales' && incoming.sheet) reportSheet.value?.selectSheet(incoming.sheet);
@@ -839,12 +814,14 @@ export const PreviewWorkbench = {
         return;
       }
       const scope = captureSaveContext(), document = JSON.stringify(editor.document);
+      const handover = activeReport.value === 'sales' && editor.document.sales_follow_handover
+        ? parkedDrafts.value.get('handover')?.frame.facts : null;
       factPreviewInFlight = true;
       factPreviewBusy.value = true;
       try {
         const next = await PetrolStationAPI.request(`/api/business-days/${encodeURIComponent(scope.date)}/report-draft-preview`, {
           method:'POST', stationName:scope.station, headers:{'Content-Type':'application/json'},
-          body:JSON.stringify({compact:true, report_scope:activeReport.value, reset_missing_fields:resetMissingFields.value, data:editor.document, expected_revision:editor.revision, reason:editor.reason, report_edits:{...Object.fromEntries(changes.value.map(c=>[c.key,c.key.startsWith('signature.')?signatureValues.value[c.key.slice('signature.'.length)]:findCell(c.key)?.cell.value])),...(changes.value.some(c=>c.key.startsWith('tank.'))?{tank_rows:tankRows.value}:{})}}),
+          body:JSON.stringify({compact:true, report_scope:activeReport.value, reset_missing_fields:resetMissingFields.value, data:editor.document, ...(handover ? {handover_preview:handover} : {}), expected_revision:editor.revision, reason:editor.reason, report_edits:{...Object.fromEntries(changes.value.map(c=>[c.key,c.key.startsWith('signature.')?signatureValues.value[c.key.slice('signature.'.length)]:findCell(c.key)?.cell.value])),...(changes.value.some(c=>c.key.startsWith('tank.'))?{tank_rows:tankRows.value}:{})}}),
         });
         if (sequence !== factPreviewSequence || !isCurrentSaveContext(scope) || document !== JSON.stringify(editor.document) || busy.value) return;
         pendingFactPreview = { sequence, scope, document, next };
@@ -857,18 +834,17 @@ export const PreviewWorkbench = {
       }
     }
     async function locateSheetInput({sheet,address}) {
+      if(address.startsWith('@pump:')){
+        if(await switchReport('handover')===false)return;
+        await nextTick();
+        const [,index,field]=address.split(':');
+        const focused=await reportSheet.value?.focusTarget(t=>t.group==='pumps' && t.index===Number(index) && t.field===field);
+        if(!focused && reviewWorkspace.value) reportSheet.value?.selectHandover('guns');
+        return;
+      }
       const report=Object.keys(payload.value?.printable_sheets||{}).find(key=>payload.value.printable_sheets[key].some(item=>item.name===sheet));
       if(!report)return;
       if(await switchReport(report)===false)return;await nextTick();
-      if(address.startsWith('@pump:')){
-        if (reviewWorkspace.value && !reportSheet.value?.selectHandover('guns')) return;
-        await nextTick();
-        const [,index,field]=address.split(':');
-        const panel=financialEditor.value?.$el?.querySelector('.legacy-pump-review');
-        const input=panel?.querySelector(`[data-pump-index="${index}"][data-pump-field="${field}"]`);
-        if(input){panel.open=true;await nextTick();input.scrollIntoView({block:'center'});input.focus({preventScroll:true});}
-        return;
-      }
       const target=payload.value.printable_sheets[report].find(item=>item.name===sheet);
       if(target?.rows.some(row=>row.cells.some(cell=>cell.address===address)))await reportSheet.value?.locateReview(sheet,address);
     }
@@ -895,12 +871,8 @@ export const PreviewWorkbench = {
         if(!focused && group==='price_tiers')focused=await reportSheet.value?.focusTarget((t,c)=>t.group==='pumps' && ['gross_liters','returned_liters'].includes(t.field) && (!item.oil || financialEditor.value?.document?.pumps?.[t.index]?.oil===item.oil) && (c?.value==null || c.value===''));
         if(!focused)focused=await reportSheet.value?.focusTarget(matches);
         if(!focused && group==='pumps') {
-          if (reviewWorkspace.value && !reportSheet.value?.selectHandover('guns')) return;
-          await nextTick();
-          const panel=financialEditor.value?.$el?.querySelector('.legacy-pump-review');
-          const index=item.row ?? financialEditor.value?.unlinkedPumps?.find(entry=>!item.oil||entry.row.oil===item.oil)?.index;
-          const input=panel?.querySelector(`[data-pump-index="${index}"]`) || panel?.querySelector('[data-pump-field="gross_liters"]');
-          if(input){panel.open=true;await nextTick();input.scrollIntoView({block:'center'});input.focus({preventScroll:true});focused=true;}
+          if(reviewWorkspace.value) reportSheet.value?.selectHandover('guns');
+          return;
         }
         if(!focused) {
           if (reviewWorkspace.value && group==='price_tiers') {
@@ -924,7 +896,7 @@ export const PreviewWorkbench = {
         if (!isCurrentSaveContext(scope)) return;
         await PetrolStationAPI.request(`/api/business-days/${encodeURIComponent(scope.date)}/confirm-shift-report`, {method:'POST',stationName:scope.station,headers:{'Content-Type':'application/json'},body:JSON.stringify({confirmed_by:'',reason:'',expected_revision:info.shift_report?.confirmation_revision})});
         if (!isCurrentSaveContext(scope)) return;
-        await loadPreview(scope.date); await PetrolAppBridge?.refreshBusinessDay?.(scope.date); successNotice.value = '班报核对已确认，可以生成报表；未登记财务签字。';
+        await loadPreview(scope.date, {fromSave:true}); await PetrolAppBridge?.refreshBusinessDay?.(scope.date); successNotice.value = '班报核对已确认，可以生成报表；未登记财务签字。';
       } catch (caught) { if (caught !== reportSaveCancelled && isCurrentSaveContext(scope)) error.value = caught.message; }
       finally {
         reviewConfirmationPending.value = false;
@@ -1810,7 +1782,7 @@ export const PreviewWorkbench = {
     function captureUndoFrame(report = activeReport.value) {
       return JSON.parse(JSON.stringify({report,
         payload:{[report]:toRaw(payload.value?.[report]),printable_sheets:{[report]:toRaw(payload.value?.printable_sheets?.[report])}},
-        changes:toRaw(changes.value), forms:JSON.parse(formSnapshot()),
+        entry:financialEditor.value?.entry, changes:toRaw(changes.value), forms:JSON.parse(formSnapshot()),
         nonOil:toRaw(nonOilAmounts.value), priceReason:priceDetailReason.value, pricePerson:priceDetailRecordedBy.value,
         nonOilBaseline:nonOilFormBaseline.value, nonOilOpen:nonOilFormOpen.value,
         signatures:toRaw(signatureValues.value),
@@ -1875,6 +1847,13 @@ export const PreviewWorkbench = {
         if (financialEditor.value && frame.facts) {
           const facts=JSON.parse(JSON.stringify(financialEditor.value.document));
           for(const key of reportFields[activeReport.value]||[]){if(key in frame.facts)facts[key]=frame.facts[key];else delete facts[key];}
+          if (frame.report === 'sales' && facts.sales_follow_handover) {
+            const handover = parkedDrafts.value.get('handover')?.frame.facts;
+            if (handover) facts.sales_price_rows = salesReferenceRows(handover);
+            else if (savedReportFrames.get('sales')?.facts.sales_follow_handover)
+              facts.sales_price_rows = savedReportFrames.get('sales').facts.sales_price_rows;
+          }
+          financialEditor.value.entry = frame.entry || null;
           financialEditor.value.restoring=true;financialEditor.value.document=facts;financialEditor.value.reason=frame.factReason;financialEditor.value.restoring=false;
         }
         const savedFacts = savedReportFrames.get(frame.report)?.facts || {};
@@ -1884,7 +1863,10 @@ export const PreviewWorkbench = {
         rebaseRestoredChanges();
         await nextTick(); editHistory.state.restoring=false; editHistory.state.last=captureUndoFrame();
         if (render) renderBlocks();
-        if (recalculate) scheduleFactPreview();
+        if (recalculate) {
+          if (frame.report === 'sales' && parkedDrafts.value.has('handover')) refreshSheetStructure();
+          else scheduleFactPreview();
+        }
     }
     function historyKeydown(event) {
       if (reviewWorkspace.value && printPreview.value) return;
@@ -1963,6 +1945,7 @@ export const PreviewWorkbench = {
     async function persistChanges(options = {}) {
       if (!(await commitActiveEditor())) throw new Error(cellInputError.value);
       if (!selectedDate.value || (!hasUnsaved.value && !options.supplements?.length && !options.nonOilAmounts)) return;
+      if (financialEditor.value?.entry) throw new Error("请先应用或取消当前录入，再保存报表。");
       editHistory.record();
       const saveViewport=captureViewport(previewRequestId);
       clearOperationError();
@@ -2016,6 +1999,13 @@ export const PreviewWorkbench = {
             if(op.kind==='financial' && financialEditor.value){
               financialEditor.value.revision=result.revision;
               financialEditor.value.reportTokens=result.report_tokens||{};
+              // Only advance drafts based on the exact snapshot this write replaced.
+              for (const [key, draft] of parkedDrafts.value) {
+                if (draft.context.reportToken && draft.context.reportToken === response.previous_report_tokens?.[key] && result.report_tokens?.[key]) {
+                  draft.context.reportToken = result.report_tokens[key];
+                  draft.context.financialRevision = result.revision;
+                }
+              }
               financialEditor.value.baseline=JSON.stringify(financialEditor.value.document);
               financialEditor.value.reason='';
             }
@@ -2056,14 +2046,36 @@ export const PreviewWorkbench = {
         if (isCurrentSaveContext(saveContext)) { busy.value = false; editHistory.state.last=financialEditor.value?.baseline?captureUndoFrame():null; }
       }
     }
+    async function persistOpenReports(reports = [...parkedDrafts.value.keys()]) {
+      const scope = captureSaveContext();
+      const origin = activeReport.value, section = activeSection.value;
+      const sheet = reportSheet.value?.activeSheet, tab = reportSheet.value?.handoverTab;
+      const saveCurrent = async () => {
+        await persistChanges();
+        if (!isCurrentSaveContext(scope)) throw reportSaveCancelled;
+        if (hasUnsaved.value) throw new Error("当前报表还有未保存的修改，请检查后重试。");
+      };
+      await saveCurrent();
+      for (const report of reports) {
+        const draft = parkedDrafts.value.get(report);
+        if (!draft) continue;
+        rememberReportHistory();
+        await showReport(report, draft.section, true);
+        await saveCurrent();
+      }
+      if (activeReport.value !== origin) {
+        rememberReportHistory();
+        await showReport(origin, section);
+        if (origin === 'sales' && sheet) reportSheet.value?.selectSheet(sheet);
+        if (origin === 'handover' && tab) reportSheet.value?.selectHandover(tab);
+      }
+    }
     async function saveChanges() {
       if (!canSaveChanges.value || !(await commitActiveEditor())) return;
       if (!canSaveChanges.value) return;
       try {
         await persistChanges();
-      } catch {
-        // persistChanges 已把错误写入 error 提示区
-      }
+      } catch (caught) { showSaveError(caught, '报表保存失败。'); }
     }
     async function triggerDownload(href, filename, requestOptions = {}) {
       // 下载也必须经过统一 API 层，普通链接不会携带 X-Station。
@@ -2092,7 +2104,8 @@ export const PreviewWorkbench = {
       previewDownloadPending = true;
       busy.value = true;
       try {
-        if (hasUnsaved.value) await persistChanges();
+        const dependsOnHandover = reportKey === 'sales' && financialEditor.value?.document.sales_follow_handover && parkedDrafts.value.has('handover');
+        if (hasUnsaved.value || dependsOnHandover) await persistOpenReports(dependsOnHandover ? ['handover'] : []);
         // persistChanges manages busy for its own save lifecycle and clears it in
         // its finally block. Keep the UI locked while report generation continues.
         busy.value = true;
@@ -2140,7 +2153,7 @@ export const PreviewWorkbench = {
           if (resolution === "stale") return;
         }
         if (!isCurrentReportScope()) return;
-        const unsaved = changes.value.length + (hasFormDraft() ? 1 : 0) + (hasNonOilDraft.value ? 1 : 0) + (financialEditor.value?.dirty ? 1 : 0);
+        const unsaved = parkedDrafts.value.size + changes.value.length + (hasFormDraft() ? 1 : 0) + (hasNonOilDraft.value ? 1 : 0) + (financialEditor.value?.dirty ? 1 : 0);
         if (readOnly.value && unsaved) throw new Error("该业务日已只读，请先撤销未保存草稿，再按已保存资料重新生成。");
         const reviewMissing = payload.value?.report_readiness?.generated_financial_rule_version === "orders-v1"
           && missingRequirements.value.some((item) => item.key === "payment_review");
@@ -2158,7 +2171,7 @@ export const PreviewWorkbench = {
         if (!isCurrentReportScope()) return;
         busy.value = true;
         // 先落库未保存草稿，保证生成的报表与当前预览一致（WYSIWYG）
-        if (unsaved) await persistChanges();
+        if (unsaved) await persistOpenReports();
         if (!isCurrentReportScope()) return;
         busy.value = true;
         if (hasUnsaved.value) throw new Error("修改未能全部保存；草稿已保留，未生成报表。");
@@ -2969,7 +2982,7 @@ export const PreviewWorkbench = {
       const nextStation = currentStationName();
       // A background workflow refresh must not replace a draft or silently
       // attach the latest CAS revision to values read before another save.
-      const preserveDraft = () => !options.fromSave && !options.discardDraft && loadedDate === nextDate && loadedStation === nextStation && hasUnsaved.value;
+      const preserveDraft = () => !options.fromSave && !options.discardDraft && loadedDate === nextDate && loadedStation === nextStation && (hasUnsaved.value || parkedDrafts.value.size);
       // 被忽略的后台读取不能作废保存后正在进行的回读，否则页面会保留旧草稿。
       const saving = reportSession.inFlight;
       if (!options.fromSave && saving && saving.date === nextDate && saving.station === nextStation && isCurrentSaveContext(saving)) return;
@@ -3010,7 +3023,15 @@ export const PreviewWorkbench = {
         if (nextPayload.latest_report) generationState.value = nextPayload.latest_report.generated ? "generated" : "stale";
         editHistory.state.loading=true;
         editHistory.state.last=null;
-        if(options.discardDraft)editHistory.discardDraft();
+        if (options.discardDraft) {
+          if (options.discardOtherReports) {
+            for (const report of parkedDrafts.value.keys()) editHistory.discardDraft(report);
+            parkedDrafts.value.clear();
+          }
+          editHistory.discardDraft();
+          reportSheet.value?.cancel();
+          financialEditor.value?.discard();
+        }
         activeDraftContext = null;
         resetMissingFields.value = false;
         // The component survives navigation and same-day workflow updates.
@@ -3070,6 +3091,9 @@ export const PreviewWorkbench = {
         renderBlocks();
         restoreViewport();
         for (const report of Object.keys(REPORT_SECTIONS)) savedReportFrames.set(report, captureUndoFrame(report));
+        if (activeReport.value === 'sales' && financialEditor.value?.document.sales_follow_handover && parkedDrafts.value.has('handover')) {
+          await restoreUndoFrame(captureUndoFrame());
+        }
         editHistory.state.last=financialEditor.value?.baseline?captureUndoFrame():null;
         editHistory.state.loading=false;
       } catch (caught) {
@@ -3212,13 +3236,13 @@ export const PreviewWorkbench = {
       event.returnValue = "";
     });
     return {
-      mergeToolbarHost, reviewWorkspace, printPreview, setPrintPreview, reviewLocked, reviewPending, reviewConfirmed, canConfirmReview, reviewActionLabel, paymentConfirmationLabel,
+      mergeToolbarHost, reviewWorkspace, printPreview, setPrintPreview, reviewLocked, reviewPending, reviewConfirmed, canConfirmReview, reviewActionLabel, paymentConfirmationLabel, generationState,
       exportSaveDiagnostics: PetrolStationAPI.exportDiagnostics, tankReadNotice, tankConfirmNotice, tankConfirmProblem, tankValidationShown, tankClosingMissing, locateTankClosing, hasPendingSave, recoverPendingSave, jumpToTankActions, confirmTankClosing, readPreviousTankClosing, canUndo, canUndoAll, canRedo, redoLastChange, historyKeydown,
       errorStage, retrySavedRefresh, locateSheetInput, reportSheet, changeSheetTankRow, sheetLegacyKey, applySheetLegacy, revealFactGroup, factPreviewBusy, factPreviewStructurePending, factPreviewError, refreshSheetStructure, scheduleFactPreview, settleFactPreview, locateMissing, confirmReportReview, financialEditor, financialEditorKey, undoLastChange, financialFactsSaved, financialFactsLoaded, readOnly, reportStateLabel, reportWarnings, reportNotes, classifiedImbalanceNote, classifiedNote, classifiedRevisionReason, saveClassifiedDraft, cancelNonOilEditor, confirmNoNonOil, hasNonOilDraft, hasUnsaved, canSaveChanges, todayMode, activeBlock, activeReport, activeReportModel, activeSection, addClassifiedRow, addPriceDetailRow, adoptPriceReference, blocks, busy, formalActionPending, canGenerateFormal, cellInputError, changes,
       classifiedCaliber, classifiedSelectedRow, clearClassifiedCaliber, confirmPaymentReview, display, downloadPreview, error, formalBlockedText, generateFormal, goTo, handoverPerson, jumpToClassified, jumpToSplit, loadPreview, loading, refreshing, missingCount, payload,
       missingRequirements, inlineRequirements, model, nonOilAmounts, nonOilChannels, nonOilFormOpen, nonOilRequirement, nonOilTotal, notice, openNonOilEditor, openTodayPriceDetail, orderTrafficForOil, priceDetailChecks, priceDetailRecordedBy, priceDetailReason, priceDetailRequirement, priceRowTons, priceRows, removePriceDetailRow, returnOilRows, saveChanges, saveNonOilFromSummary, saveTodayPriceDetail, saveHandoverRequirement, savePriceDetail,
       removeClassifiedRow, requirementImpact, requirementLabel, saveClassifiedCaliber, saveTankReadings, sectionChangeCount, sections, selectedDate, setActiveGridContainer, shiftCashInput, shiftRevision, showTodayPriceDetailEditor, stationName, successNotice,
-      reportTabs, parkedDrafts, showNonOilSummaryEditor, switchReport, switchSection, switchTodayWorkTab, tankRows, tankSelectedRow, todayWorkflowTabs, undoAll, undoChange, volumeCaliber, jumpToNonOilSummary,
+      reportTabs, parkedDrafts, dirtyReports, dirtyReportNames, showNonOilSummaryEditor, switchReport, switchSection, switchTodayWorkTab, tankRows, tankSelectedRow, todayWorkflowTabs, undoAll, undoChange, volumeCaliber, jumpToNonOilSummary, selectHandoverSection,
     };
   },
 };

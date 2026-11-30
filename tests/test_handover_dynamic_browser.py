@@ -84,15 +84,7 @@ window.workbench.loadPreview('2026-09-30');
         signature_row=signature_section.locator('tr').last
         for label in ('交班班长：','接班班长：','收银员：','记账员：'):
             expect(signature_row).to_contain_text(label)
-        review=page.locator('details.legacy-pump-review')
-        expect(review).to_have_count(1)
-        expect(review).not_to_have_attribute('open','')
-        expect(review.locator('summary')).to_contain_text('历史泵码记录')
-        review.locator('summary').click()
-        old_pump=review.locator('input[data-pump-index="18"][data-pump-field="gross_liters"]')
-        expect(old_pump).to_be_visible()
-        expect(old_pump).to_have_value('7.25')
-        review.locator('summary').click()
+        expect(page.locator('.legacy-pump-review')).to_have_count(0)
         for field,label,name in (
             ('handover_leader','交班班长：','张班长'),
             ('takeover_leader','接班班长：','李班长'),
@@ -258,23 +250,8 @@ window.workbench.loadPreview('2026-09-30');
         page.reload();page.wait_for_function('window.workbench?.financialEditor?.baseline')
         page.get_by_role('tab',name='油交接班表').click();count(18,5)
         assert page.locator('.report-paper-table tr').count()==initial_rows
-        review=page.locator('details.legacy-pump-review')
-        expect(review).to_have_count(1)
-        expect(review).not_to_have_attribute('open','')
-        review.locator('summary').click()
-        old_pump=review.locator('input[data-pump-index="18"][data-pump-field="gross_liters"]')
-        old_pump.focus();old_pump.press('Tab');ready()
-        assert not page.evaluate('window.workbench.hasUnsaved')
-        old_pump.fill('8.25');old_pump.press('Tab');ready()
-        assert page.evaluate('window.workbench.hasUnsaved')
-        page.get_by_role('button',name='保存草稿',exact=True).click()
-        page.wait_for_function('!window.workbench.hasUnsaved && !window.workbench.busy')
-        page.reload();page.wait_for_function('window.workbench?.financialEditor?.baseline')
-        page.get_by_role('tab',name='油交接班表').click();count(18,5)
-        review=page.locator('details.legacy-pump-review')
-        expect(review).not_to_have_attribute('open','')
-        review.locator('summary').click()
-        expect(review.locator('input[data-pump-index="18"][data-pump-field="gross_liters"]')).to_have_value('8.25')
+        expect(page.locator('.legacy-pump-review')).to_have_count(0)
+        assert page.evaluate('window.workbench.financialEditor.document.pumps[18].gross_liters')=='7.25'
         assert not errors,errors
         assert not failed,failed
         browser.close()

@@ -245,7 +245,7 @@ export async function advanceWorkflowView(triggerButton) {
   const state = PetrolWorkflow.derive(todayState.latestBusinessDayPayload);
   const step = todayState.viewedWorkflowStep ?? state.currentStep;
   if (step < 3) return navigateWorkflowStep(step + 1, triggerButton);
-  if (!state.complete || todayState.handoverClosing || !guardDailyReturns()) return false;
+  if (!state.complete || todayState.handoverClosing || !guardDailyPrices() || !guardDailyReturns()) return false;
   todayState.viewedWorkflowStep = null;
   renderTodayWorkspace(todayState.latestBusinessDayPayload);
   return true;

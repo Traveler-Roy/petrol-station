@@ -67,6 +67,7 @@ class DailyPriceRequest(DailyPriceTrialRequest):
     source_bindings: dict
     apply: bool = True
     reason: str
+    confirmed_formal_batch_id: Optional[conint(strict=True, ge=1)] = None
 
 
 @router.get('/api/business-days/{business_date}/daily-prices')
@@ -85,9 +86,13 @@ def preview_daily_prices(business_date: str, request: DailyPriceTrialRequest) ->
 @atomic_save_endpoint
 def save_daily_prices(business_date: str, request: DailyPriceRequest) -> dict:
     from ..daily_price_service import DailyPriceService
-    return _financial_write(lambda: DailyPriceService().save(active_station(require_explicit=True), business_date,
-        request.config, request.expected_revision, request.financial_revision, request.source_bindings,
-        request.apply, request.reason))
+    from ..report_save_service import ReportRevisionConfirmationRequired
+    try:
+        return _financial_write(lambda: DailyPriceService().save(active_station(require_explicit=True), business_date,
+            request.config, request.expected_revision, request.financial_revision, request.source_bindings,
+            request.apply, request.reason, request.confirmed_formal_batch_id))
+    except ReportRevisionConfirmationRequired as exc:
+        raise HTTPException(status_code=409, detail=exc.detail) from exc
 
 
 class DailyReturnRequest(BaseModel):
@@ -386,6 +391,7 @@ def get_business_day_mutation_permissions(business_date: str) -> dict:
 
 
 class ReportDraftRequest(FinancialFactRequest):
+    handover_preview: Optional[dict] = None
     report_edits: dict = {}
     compact: bool = False
     reset_missing_fields: bool = False
@@ -396,7 +402,8 @@ def preview_report_draft(business_date: str, request: ReportDraftRequest) -> dic
     # Read-only trial calculation: no revisions, confirmations or report files written.
     return _financial_read(lambda: _business_days.report_preview(
         active_station(require_explicit=True), business_date, draft=request.data, report_edits=request.report_edits,
-        compact=request.compact, report_scope=request.report_scope, reset_missing_fields=request.reset_missing_fields))
+        compact=request.compact, report_scope=request.report_scope, reset_missing_fields=request.reset_missing_fields,
+        handover_preview=request.handover_preview))
 
 
 @router.get('/api/business-days/{business_date}/report-readiness')

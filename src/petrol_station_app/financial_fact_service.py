@@ -22,6 +22,7 @@ from .order_status import is_effective_fuel_payload
 from .analytics import normalize_oil_name
 from .refund_import_repository import RefundImportRepository
 from .sales_channel_bindings import SalesChannelBindings
+from .report_fact_scope import report_sales_basis
 
 
 class FinancialFactService:
@@ -52,9 +53,11 @@ class FinancialFactService:
             raise FinancialValidationError('报表修订标识无效，请重新读取。')
         if type(expected_revision) is not int or expected_revision < 0 or expected_revision > before['revision']:
             cls._revision(before, expected_revision)
-        if expected_token != report_tokens(repo, station, day, before)[scope]:
+        tokens = report_tokens(repo, station, day, before)
+        if expected_token != tokens[scope]:
             raise RevisionConflictError('本报表或共同依据已变化，请核对最新资料；保留你的未保存内容。',
                 current_revision=before['revision'], current_value=before)
+        return tokens
 
     def order_sources(self, station, day):
         from .report_order_sources import report_order_sources
@@ -63,13 +66,13 @@ class FinancialFactService:
             repo = FinancialFactRepository(connection)
             return report_order_sources(repo.fuel_orders(repo.day(station, business_date_text(day))))
 
-    def view(self, station, day, *, draft=None, include_report_tokens=True, report_scope=None, historical_snapshot=False, reset_missing_fields=False):
+    def view(self, station, day, *, draft=None, include_report_tokens=True, report_scope=None, historical_snapshot=False, reset_missing_fields=False, handover_preview=None):
         day = business_date_text(day)
         with self.connection_factory() as connection:
             begin_read(connection)
             repo = FinancialFactRepository(connection)
             day_id = repo.day(station, day)
-            facts = repo.facts(day_id)
+            facts = report_sales_basis(repo, station, day, repo.facts(day_id))
             stored_facts = facts
             from .report_revision_token import report_tokens
             tokens = report_tokens(repo, station, day, stored_facts) if include_report_tokens else {}
@@ -81,6 +84,8 @@ class FinancialFactService:
                     if base is None:
                         from .report_import_reference import imported_reference
                         base, _ = imported_reference(repo, day_id, repo.report_channels(station, day_id))
+                    if report_scope == 'sales' and candidate.get('sales_follow_handover') and handover_preview is not None:
+                        base = canonical_report_facts(merge_report_facts(base, handover_preview, 'handover'), 'handover')
                     candidate = merge_report_facts(base, candidate, report_scope, reset_missing_fields=reset_missing_fields)
                 facts = {**facts, 'data': canonical_report_facts(candidate, report_scope) if not historical_snapshot else candidate}
                 # Price-tier returns are owned by the daily return step. Match
@@ -219,7 +224,11 @@ class FinancialFactService:
             assert_business_dates_writable(connection, station, [day])
             repo = FinancialFactRepository(connection)
             day_id = repo.day(station, day)
-            before = repo.facts(day_id)
+            stored = repo.facts(day_id)
+            before = report_sales_basis(repo, station, day, stored)
+            if system_update and before is not stored and incoming.get('sales_price_rows') == stored['data']['sales_price_rows']:
+                incoming.pop('sales_price_rows')
+                incoming['sales_follow_handover'] = True
             if expected_report_token is None:
                 self._revision(before, expected_revision)
             else:
@@ -320,7 +329,7 @@ class FinancialFactService:
             revision = before['revision'] + 1
             repo.save_facts(day_id,data,revision,self.now())
             self.revisions.append_fact_in_connection(connection,station,day,'financial_facts','daily','updated' if before['data'] else 'created',
-                {'before':before['data'], 'after':data, 'system_initial':initial_system_output, 'system_update':system_update,
+                {'before':stored['data'], 'after':data, 'system_initial':initial_system_output, 'system_update':system_update,
                  'report_scope':report_scope, 'sales_initial':sales_initial},source_id=data['source'],reason=reason,revision=revision)
         return self.view(station,day)
 

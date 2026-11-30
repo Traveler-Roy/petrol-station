@@ -11,6 +11,15 @@ class FinancialValidationError(ValueError):
     pass
 
 
+MAX_REPORT_DETAIL_ROWS = 1000
+
+
+def price_tier_limit_error(count):
+    if count > MAX_REPORT_DETAIL_ROWS:
+        return f'本次生成 {count} 个价档，超过 {MAX_REPORT_DETAIL_ROWS} 行上限。请检查或补充固定优惠价后重新试算。'
+    return None
+
+
 def decimal_text(value, field, *, optional=False):
     if optional and value in (None, ''):
         return None
@@ -41,8 +50,10 @@ def canonical_facts(data):
         ('settlements', ('fuel_sales', 'non_oil_sales', 'recharge_principal', 'recharge_bonus')),
     ):
         rows = data.get(group, [])
-        if not isinstance(rows, list) or len(rows) > 1000:
-            raise FinancialValidationError(f'{group}必须是明细列表，最多1000行。')
+        if group == 'price_tiers' and isinstance(rows, list) and (error := price_tier_limit_error(len(rows))):
+            raise FinancialValidationError(error)
+        if not isinstance(rows, list) or len(rows) > MAX_REPORT_DETAIL_ROWS:
+            raise FinancialValidationError(f'{group}必须是明细列表，最多{MAX_REPORT_DETAIL_ROWS}行。')
         result[group] = []
         for index, row in enumerate(rows):
             if not isinstance(row, dict):

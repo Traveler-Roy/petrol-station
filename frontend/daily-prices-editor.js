@@ -1,11 +1,18 @@
 import { PetrolStationAPI as api } from './api.js';
 import { PetrolAppBridge as bridge } from './app-context.js';
 import { dateReadOnly } from './business-date-permissions.js';
-import { todayState } from './today-state.js';
+import { displayUnitPrice } from './report-number.js';
 
 let mountedEditor = null;
 const oilOrder = ['92#', '95#', '0#'];
-const compareOils = (left, right) => oilOrder.indexOf(left.oil) - oilOrder.indexOf(right.oil);
+const channels = { cash: '现金', member: 'IC卡', bank: '银行卡', third_party: '第三方' };
+const priceType = { fixed: '固定优惠价', actual: '成交单价', pending: '待核对' };
+const priceForm = row => ({
+  oil: row.oil,
+  listed_price: row.listed_price || null,
+  prices: row.prices?.length ? row.prices.slice() : [''],
+});
+const displayPrice = value => value == null ? '待核对' : displayUnitPrice(value);
 export function guardDailyPrices() {
   return mountedEditor ? mountedEditor.guard() : true;
 }
@@ -13,18 +20,28 @@ export function guardDailyPrices() {
 export const DailyPricesEditor = {
   props: { businessDate: String },
   data: () => ({ server: null, rows: [], baseline: '', busy: false, error: '', notice: '',
-    trial: null, sequence: 0, unregister: null, loadedScope: '', selectedOil: '92#' }),
+    trial: null, sequence: 0, unregister: null, loadedScope: '', channels, priceType, selectedOil: '92#' }),
   computed: {
     scope() { return `${api.currentStationName()}|${this.businessDate || ''}`; },
-    config() { return { oils: this.rows.map(row => ({ oil: row.oil, prices: row.prices.slice(), listed_price: row.listed_price || null })) }; },
+    config() {
+      return { oils: this.rows.map(row => ({
+        oil: row.oil, listed_price: row.listed_price,
+        prices: row.prices.map(value => value.trim()).filter(Boolean),
+      })) };
+    },
     dirty() { return this.baseline !== '' && JSON.stringify(this.config) !== this.baseline; },
     readOnly() { return !this.server || dateReadOnly(this.server.mutation_permissions); },
     unavailable() { return this.busy || this.readOnly || this.loadedScope !== this.scope; },
-    remainingOils() { return ['92#','95#','0#'].filter(oil => !this.rows.some(row => row.oil === oil)); },
+    selectedRow() { return this.rows.find(row => row.oil === this.selectedOil); },
+    configuredPriceCount() { return this.config.oils.reduce((sum, row) => sum + row.prices.length, 0); },
+    matchedPrices() {
+      return new Set((this.trial?.allocations || []).filter(group => group.kind === 'fixed')
+        .map(group => group.oil + ':' + group.unit_price));
+    },
   },
   watch: {
     scope: { immediate: true, handler() { this.load(); } },
-    config: { deep: true, handler() { if (this.dirty) { this.trial = null; this.notice = ''; } } },
+    config: { deep: true, handler() { this.trial = null; if (this.dirty) this.notice = ''; } },
   },
   mounted() {
     mountedEditor = this;
@@ -42,17 +59,25 @@ export const DailyPricesEditor = {
       if (this.busy) return false;
       if (!this.dirty) return true;
       if (!window.confirm('今日优惠价尚未保存。放弃本次输入并离开？')) return false;
-      this.baseline = JSON.stringify(this.config);
+      this.adopt(this.server?.config);
       return true;
     },
     beforeUnload(event) {
       if (!this.dirty && !this.busy) return;
       event.preventDefault(); event.returnValue = '';
     },
-    adopt(config, required = []) {
-      const rows = (config?.oils || []).map(row => ({ oil: row.oil, prices: row.prices.slice(), listed_price: row.listed_price || this.server?.original_prices?.[row.oil]?.listed_price || '' }));
-      for (const oil of required) if (!rows.some(row => row.oil === oil)) rows.push({ oil, prices: [''], listed_price: this.server?.original_prices?.[oil]?.listed_price || '' });
-      this.rows = rows.sort(compareOils);
+    displayPrice,
+    adopt(config) {
+      this.rows = oilOrder.map(oil => priceForm(config?.oils.find(row => row.oil === oil) || { oil }));
+    },
+    addPrice() {
+      this.selectedRow.prices.push('');
+      this.$nextTick(() => this.$el.querySelector('.daily-price-field:last-of-type input')?.focus());
+    },
+    removePrice(index) {
+      const prices = this.selectedRow.prices;
+      if (prices.length === 1) prices[0] = '';
+      else prices.splice(index, 1);
     },
     async load() {
       const seq = ++this.sequence, scope = this.scope, day = this.businessDate, station = api.currentStationName();
@@ -62,7 +87,8 @@ export const DailyPricesEditor = {
       try {
         const value = await api.request(`/api/business-days/${encodeURIComponent(day)}/daily-prices`, { stationName: station });
         if (seq !== this.sequence || scope !== this.scope) return;
-        this.server = value; this.adopt(value.config, value.required_oils);
+        this.server = value; this.adopt(value.config);
+        this.selectedOil = value.required_oils[0] || oilOrder[0];
         this.baseline = JSON.stringify(this.config); this.loadedScope = scope;
       } catch (error) { if (seq === this.sequence && scope === this.scope) this.error = error.message; }
       finally { if (seq === this.sequence) this.busy = false; }
@@ -71,34 +97,33 @@ export const DailyPricesEditor = {
       if (this.busy || !this.guard()) return;
       await this.load();
     },
-    addOil() {
-      const oil = this.remainingOils[0];
-      if (oil) this.rows.push({ oil, prices: [''], listed_price: this.server?.original_prices?.[oil]?.listed_price || '' });
-      this.rows.sort(compareOils);
-    },
     reuse() {
       if (this.unavailable || !this.server.previous) return;
       if (this.dirty && !window.confirm('用上次价格替换当前未保存输入？')) return;
-      this.adopt({ oils: this.server.previous.config.oils.map(row => ({ ...row, listed_price: this.server.original_prices?.[row.oil]?.listed_price || '' })) }, this.server.required_oils);
+      const oils = this.rows.map(row => ({
+        ...row, prices: this.server.previous.config.oils.find(old => old.oil === row.oil)?.prices,
+      }));
+      this.adopt({ oils });
     },
-    async submit(save = false, apply = true) {
-      if (this.unavailable) return;
-      if (save && apply && this.server.has_saved_tiers && !window.confirm(
-        '重新生成将替换已保存的价档单价、分类升数，撤销原确认状态。已在回罐步骤保存的数量会保留并重新归入原价档；旧价档回罐会带入回罐步骤供核对。原始油枪走字、收款、油罐和备注保留。确认重新生成？')) return;
+    async submit(save = false) {
+      if (this.unavailable || !this.server.has_orders || (save && this.trial?.generation_error)) return;
+      const formalBatchId = this.server.formal_batch_id;
+      if (save && (this.server.has_saved_tiers || formalBatchId) && !window.confirm(formalBatchId
+        ? '此业务日已生成正式报表。重新分档将替换已保存的价档及人工微调，保存后需重新生成正式报表。是否继续？'
+        : '重新分档将替换已保存的价档及人工微调，已确认的回罐升数会带入。是否继续？')) return;
       const seq = this.sequence, scope = this.scope, station = api.currentStationName(), day = this.businessDate;
       const config = JSON.parse(JSON.stringify(this.config));
       this.busy = true; this.error = ''; this.notice = '';
       try {
-        const body = save ? { config, apply, expected_revision: this.server.revision,
+        const body = save ? { config, expected_revision: this.server.revision, confirmed_formal_batch_id: formalBatchId,
           financial_revision: this.server.financial_revision, source_bindings: this.server.source_bindings,
-          reason: apply ? '按今日优惠价重新生成订单价档，保留原走字和收款待核对' : '修订今日优惠价，保留已填价档待复核' } : { config };
+          reason: '按各油品的固定优惠价生成订单价档' } : { config };
         const value = await api.request(`/api/business-days/${encodeURIComponent(day)}/daily-prices${save ? '' : '/preview'}`,
           { method: save ? 'PUT' : 'POST', stationName: station, headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) });
         if (seq !== this.sequence || scope !== this.scope) return;
         if (save) {
-          this.server = value; this.adopt(value.config, value.required_oils); this.baseline = JSON.stringify(this.config);
-          this.notice = apply ? '今日价格和价档已保存，请继续回罐核对与补录。' : '价格已保存，原价档已保留；需要时再按新价格生成。';
-          todayState.viewedWorkflowStep = 3;
+          this.server = value; this.adopt(value.config); this.baseline = JSON.stringify(this.config);
+          this.notice = '价档已生成。可在报表预览核对和微调净销量。';
           await bridge.refreshBusinessDay?.(day);
         }
         if (seq === this.sequence && scope === this.scope) this.trial = value;
@@ -106,43 +131,48 @@ export const DailyPricesEditor = {
       finally { if (seq === this.sequence) this.busy = false; }
     },
   },
-  template: `<section class="daily-prices-editor" aria-label="今日优惠价">
-    <p v-if="busy" role="status">正在读取或计算，请稍候…</p>
+  template: `<section class="daily-prices-editor" aria-label="固定优惠价录入" :aria-busy="busy">
+    <p v-if="busy" role="status">正在读取或计算…</p>
     <p v-if="error" role="alert" class="daily-price-error">{{ error }} <button type="button" :disabled="busy" @click="reload">重新读取</button></p>
     <p v-if="notice" role="status">{{ notice }}</p>
-    <p v-if="server">价格只用于 {{ businessDate }} 当前站点；仅统计已支付订单。收款表油品应收仍取订单实付合计。</p>
-    <fieldset :disabled="unavailable">
-      <button v-if="server?.previous" type="button" class="secondary-button" @click="reuse">沿用 {{ server.previous.business_date }} 的价格</button>
-      <div v-for="(row,index) in rows" :key="row.oil" class="daily-price-oil">
-        <h3>{{ row.oil === '0#' ? '0# 柴油' : row.oil }}</h3>
-        <div class="daily-price-inputs">
-          <label v-for="(price,i) in row.prices" :key="i">优惠价 {{ i+1 }}
-            <span><input v-model="row.prices[i]" inputmode="decimal" :aria-label="row.oil+'优惠价'+(i+1)" placeholder="例如8.09" />
-              <button type="button" @click="row.prices.splice(i,1)" :aria-label="'删除'+row.oil+'优惠价'+(i+1)">−</button></span>
-          </label>
-          <button type="button" class="secondary-button" :disabled="row.prices.length >= 100" @click="row.prices.push('')">＋ 添加优惠价</button>
-          <label>原价（回罐归档价）<input v-model="row.listed_price" inputmode="decimal" :aria-label="row.oil+'原价'" /></label>
-          <p v-if="server?.original_prices?.[row.oil]?.prices.length === 1">班报原价：{{ server.original_prices[row.oil].listed_price }} 元/升。可核对后修订。</p>
-          <p v-else-if="server?.original_prices?.[row.oil]?.prices.length > 1" role="alert">班报存在多个原价：{{ server.original_prices[row.oil].prices.join('、') }}，请确认回罐归档原价。</p>
-          <p v-else>班报未提供原价；有回罐时需填写原价。</p>
-        </div>
-        <button v-if="!server?.required_oils.includes(row.oil)" type="button" class="secondary-button" @click="rows.splice(index,1)">移除此油品</button>
+    <p v-if="server?.from_channel_prices" role="status">已将之前按渠道填写的价格汇总到对应油品。核对后可重新生成价档。</p>
+    <p v-if="server && !server.has_orders">暂无已支付油品订单。</p>
+    <fieldset :disabled="unavailable || !server?.has_orders" aria-label="固定优惠价">
+      <p class="daily-price-help">同一油品的各支付渠道共用固定优惠价。留空时按成交单价四舍五入到分后归档。</p>
+      <div class="daily-price-oil-tabs" role="group" aria-label="选择油品">
+        <button v-for="row in rows" :key="row.oil" type="button" :aria-pressed="row.oil === selectedOil" @click="selectedOil = row.oil">{{ row.oil }}</button>
       </div>
-      <button v-if="remainingOils.length" type="button" class="secondary-button" @click="addOil">添加 {{ remainingOils[0] }} 价格</button>
+      <div v-if="selectedRow" :key="selectedOil" class="daily-price-oil">
+        <h3>{{ selectedOil }} 固定优惠价 <span>元/升</span></h3>
+        <div class="daily-price-inputs">
+          <div v-for="(price, index) in selectedRow.prices" :key="index" class="daily-price-field">
+            <input v-model="selectedRow.prices[index]" inputmode="decimal" :aria-label="selectedOil + '固定优惠价 ' + (index+1)" placeholder="例如 7.80">
+            <button v-if="price || selectedRow.prices.length > 1" type="button" @click="removePrice(index)" :aria-label="'删除固定优惠价 ' + (index+1)">×</button>
+          </div>
+          <button type="button" class="secondary-button daily-price-add" :disabled="selectedRow.prices.length >= 400" @click="addPrice">＋ 添加价格</button>
+        </div>
+      </div>
       <div class="daily-price-actions">
+        <button v-if="server?.previous?.config.oils.some(row => row.prices?.length)" type="button" class="text-button daily-price-reuse" @click="reuse">沿用 {{ server.previous.business_date }} 的价格</button>
         <button type="button" class="secondary-button" @click="submit(false)">试算价档</button>
-        <button type="button" class="primary-button" @click="submit(true)">保存价格并生成价档</button>
-        <button v-if="server?.has_saved_tiers" type="button" class="secondary-button" @click="submit(true,false)">仅保存价格，保留已填明细</button>
+        <button type="button" class="primary-button" :disabled="Boolean(trial?.generation_error)" @click="submit(true)">保存价格并生成价档</button>
       </div>
     </fieldset>
     <template v-if="trial">
-      <p v-if="trial.issues.length" role="alert">有 {{ trial.issues.length }} 笔订单待核对，尚不能保存完整价档。</p>
-      <ul v-if="trial.issues.length"><li v-for="(item,i) in trial.issues.slice(0,20)" :key="i">{{ item.oil }} · {{ item.order_no }}：{{ item.message }}</li></ul>
-      <div class="daily-price-results"><table><caption>价档试算（{{ trial.price_tiers.length }} 档）</caption>
-        <thead><tr><th>油品</th><th>单价</th><th>净升数</th><th>现金升数</th><th>IC卡升数</th><th>银行卡升数</th><th>第三方升数</th></tr></thead>
-        <tbody><tr v-for="row in trial.price_tiers" :key="row.report_tier_id"><td>{{ row.oil }}</td><td>{{ row.unit_price }}</td><td>{{ row.net_liters }}</td><td>{{ row.report_channels.cash }}</td><td>{{ row.report_channels.member }}</td><td>{{ row.report_channels.bank }}</td><td>{{ row.report_channels.third_party }}</td></tr></tbody>
+      <p v-if="trial.generation_error" role="alert" class="daily-price-error">{{ trial.generation_error }}</p>
+      <p v-if="configuredPriceCount" role="status">已填写 {{ configuredPriceCount }} 个固定优惠价，本次匹配到 {{ matchedPrices.size }} 个价档。</p>
+      <details v-if="trial.issues.length" open>
+        <summary>{{ trial.issues.length }} 项订单待核对</summary>
+        <ul><li v-for="(item,i) in trial.issues.slice(0,20)" :key="i">{{ item.oil }} · {{ item.order_no }} · {{ item.message }}</li></ul>
+        <p v-if="trial.issues.length > 20">显示前 20 项，请结合原始订单核对。</p>
+      </details>
+      <div class="daily-price-results"><table><caption>价档计算结果（{{ trial.price_tiers.length }} 档）</caption>
+        <thead><tr><th scope="col">油品</th><th scope="col">单价</th><th scope="col">净升数</th><th v-for="(label,key) in channels" :key="key" scope="col">{{ label }}升数</th></tr></thead>
+        <tbody><tr v-for="row in trial.price_tiers" :key="row.report_tier_id">
+          <td>{{ row.oil }}</td><td>{{ displayPrice(row.unit_price) }} <small v-if="matchedPrices.has(row.oil + ':' + row.unit_price)" class="sheet-fixed-discount">固定优惠价</small></td><td>{{ row.net_liters }}</td><td v-for="(label,key) in channels" :key="key">{{ row.report_channels[key] }}</td>
+        </tr></tbody>
       </table></div>
-      <details><summary>查看分组依据</summary><p v-for="(group,i) in trial.allocations" :key="i">{{ group.oil }} · {{ ({cash:'现金',member:'IC卡',bank:'银行卡',third_party:'第三方'})[group.channel] }} · {{ group.kind === 'fixed' ? '固定价' : '区间平均价' }} {{ group.unit_price }} · {{ group.order_count }} 笔 · {{ group.liters }} 升 · 实付 {{ group.paid_amount }} 元</p></details>
+      <details><summary>查看分组依据</summary><p v-for="(group,i) in trial.allocations" :key="i">{{ group.oil }} · {{ channels[group.channel] || '待核对渠道' }} · {{ priceType[group.kind] }} {{ displayPrice(group.unit_price) }} · {{ group.order_count }} 笔 · {{ group.liters }} 升</p></details>
     </template>
   </section>`,
 };

@@ -21,7 +21,7 @@ def test_reference_rows_cash_recharge_and_five_tanks_survive_save_undo(workbench
     page.reload();ready(page);switch(page,'销售日报');page.get_by_role('button',name='快报明细',exact=True).click();ready(page)
     from playwright.sync_api import expect
     def cell(name,address):return page.locator(f'[data-sheet="{name}"] [data-address="{address}"]')
-    expect(page.get_by_role('button',name='新增快报单价行',exact=True)).to_have_count(1)
+    expect(page.get_by_role('button',name='新增行',exact=True)).to_have_count(1)
     # Previous price8 is inserted before current price9 while indices stay owned.
     expect(cell('快报明细','C3')).to_have_text('0.00');expect(cell('快报明细','E3')).to_have_text('7.00')
     assert cell('快报明细','C3').get_attribute('data-cell-target') is None
@@ -40,11 +40,14 @@ def test_reference_rows_cash_recharge_and_five_tanks_survive_save_undo(workbench
     expect(cell('班结收款明细','U4')).to_have_text('1.02')
     edit(page,'班结收款明细','D5','150');save(page);switch(page,'销售日报')
     page.get_by_role('button',name='销售快报',exact=True).click();ready(page)
-    expect(cell('销售快报','B5')).to_have_text('150.00');expect(cell('销售快报','D5')).to_have_text('100.00');expect(cell('销售快报','E5')).to_have_text('50.00')
+    expect(cell('销售快报','B5')).to_have_text('150.00')
+    expect(cell('销售快报','D5').locator('.sheet-cell-value')).to_have_text('100.00')
+    expect(cell('销售快报','E5').locator('.sheet-cell-value')).to_have_text('50.00')
     switch(page,'班结收款明细')
     page.locator('.preview-top-actions').get_by_role('button',name='撤销上一步修改',exact=True).click();ready(page);save(page)
     switch(page,'销售日报');page.get_by_role('button',name='销售快报',exact=True).click();ready(page)
-    expect(cell('销售快报','B5')).to_have_text('100.00');expect(cell('销售快报','E5')).to_have_text('0.00')
+    expect(cell('销售快报','B5')).to_have_text('100.00')
+    expect(cell('销售快报','E5').locator('.sheet-cell-value')).to_have_text('0.00')
     switch(page,'油交接班表')
     expect(page.get_by_role('button',name='新增实体罐',exact=True)).to_have_count(0)
     after=service.view(station,day)['data']

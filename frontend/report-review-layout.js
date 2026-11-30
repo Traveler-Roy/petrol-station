@@ -5,17 +5,13 @@ const at = (row, column) => row.cells.find(cell => cell.column === column);
 const ordered = (row, columns) => columns.map(column => at(row, column)).filter(Boolean);
 
 function salesSummary(sheet) {
-  const { recharge_columns: amount, base_columns: bases } = sheet.review_layout;
-  const recharge = sheet.rows.find(row => row.review_role === 'recharge');
-  if (!recharge) return null;
-  const summary = sheet.rows.filter(row => ['summary', 'total'].includes(row.review_role));
-  return [
-    { key: 'summary', columns: 7, headers: headers(['品名','销量（升）','销量（吨）','前日销量','增减情况','车流量（辆）','累计数量']),
-      rows: summary.map(row => ({ ...row, total: row.review_role === 'total' })) },
-    { key: 'recharge', columns: 4, amountLabels: { [amount.previous]: '前日金额', [amount.change]: '较前日增减' }, rows: [{ ...recharge, cells: ordered(recharge, [amount.label, amount.current, amount.previous, amount.change]) }] },
-    { key: 'bases', label: '累计基数补录', columns: 4, headers: headers(['品名','截至前日累计吨数','今日吨数','截至今日累计吨数']),
-      rows: sheet.rows.filter(row => row.review_role === 'base').map(row => ({ ...row, cells: ordered(row, bases) })) },
-  ];
+  const header = sheet.rows.find(row => row.review_role === 'summary_header');
+  if (!header) return null;
+  const { recharge_columns: amount } = sheet.review_layout;
+  const rows = sheet.rows.filter(row => ['summary', 'total', 'recharge', 'base_header', 'base'].includes(row.review_role))
+    .map(row => ({ ...row, total: row.review_role === 'total' }));
+  return [{ key: 'summary', columns: sheet.widths.length, headers: headers(header.cells.map(cell => cell.value)),
+    amountLabels: { [amount.previous]: '前日金额', [amount.change]: '较前日增减' }, rows }];
 }
 
 function salesDetail(sheet) {
@@ -41,10 +37,10 @@ function handover(sheet) {
         const cells = ordered(row, columns);
         return { ...row, key: 'gun-' + cells[0].address, cells };
       });
-      sections.push({ ...part, columns: 5, headers: headers(['枪号','品种','接班字码','交班字码','走字数（升）']), rows: guns });
+      sections.push({ ...part, showHeading: false, columns: 5, headers: headers(['枪号','品种','接班字码','交班字码','走字数（升）']), rows: guns });
     } else if (part.key === 'prices') {
       const fixed = ['品种','单价（元/升）','走字数（升）','回罐（升）','净销量（升）'];
-      sections.push({ ...part, controls: true, headers: [
+      sections.push({ ...part, showHeading: false, controls: true, headers: [
         [...fixed.map(label => heading(label,1,2)), heading('渠道分配（升）',4), heading('收款金额（元）',4)],
         ['现金','IC卡','银行卡','第三方','现金','银行卡','第三方','IC卡'].map(label => heading(label)),
       ], rows: source.filter(row => row.number >= part.data_start).map(row => ({ ...row, total: row.number === part.end, cells: ordered(row, part.display_columns) })) });

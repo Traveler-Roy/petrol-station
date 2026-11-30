@@ -42,7 +42,10 @@ def write_quick_sheet(document, model, shift_input, data):
         if index is None:
             source='前日专有价档对比；今日无此人工行，今日量0；只读参考，不保存为今日明细'
             for col,field,fmt in (('A','oil','text'),('B','unit_price','price'),('C','net_liters','volume'),('E','report_previous_volume','volume')):
-                put(ws,f'{col}{row}',cell(tier.get(field),format=fmt,source=source,comparison_only=True))
+                descriptor = cell(tier.get(field),format=fmt,source=source,comparison_only=True)
+                if field == 'unit_price':
+                    descriptor['display_price_to_cents'] = True
+                put(ws,f'{col}{row}',descriptor)
             put(ws,f'D{row}',cell(tons('0',density.get(tier['oil'])),format='tons',source=source))
             put(ws,f'F{row}',cell(difference('0',tier.get('report_previous_volume')),format='volume',allow_negative=True,source=source,
                                 calculation={'operation':'subtract','refs':[f'C{row}',f'E{row}']}))
@@ -50,8 +53,7 @@ def write_quick_sheet(document, model, shift_input, data):
             continue
         put(ws,f'A{row}',bound(source_data,'sales_price_rows','oil',index=index))
         price = bound(source_data,'sales_price_rows','unit_price',index=index)
-        if follows_handover and data['price_tiers'][index].get('report_channel_prices'):
-            price['display_price_to_cents'] = True
+        price['display_price_to_cents'] = True
         put(ws,f'B{row}',price)
         quantity=bound(source_data,'sales_price_rows','net_liters',index=index)
         quantity['source'] = ('同站同日油交接班价档净销量' if follows_handover else '销售快报人工明细')

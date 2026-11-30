@@ -7,6 +7,15 @@ from .order_status import is_effective_fuel_payload
 from .daily_prices import payment_category
 
 
+def order_source_id(order):
+    # Includes original identity/content without exposing phone/card/name.
+    return hashlib.sha256(json.dumps(order, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()
+
+
+def source_binding(identifiers):
+    return hashlib.sha256('|'.join(sorted(identifiers)).encode()).hexdigest()
+
+
 def report_order_sources(orders):
     rows = []
     with localcontext() as ctx:
@@ -20,8 +29,7 @@ def report_order_sources(orders):
                     continue
             except InvalidOperation:
                 continue
-            # Includes original identity/content, but never discloses phone/card/name.
-            identity = hashlib.sha256(json.dumps(order, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()
+            identity = order_source_id(order)
             discounts = {}
             for key in ('优惠券优惠', '抖音券优惠', '满减优惠', '充值消费立减', '会员等级优惠', '线下优惠'):
                 try:
@@ -38,7 +46,7 @@ def report_order_sources(orders):
     if len({r['id'] for r in rows}) != len(rows):
         from .settlement_calculator import FinancialValidationError
         raise FinancialValidationError('原始订单存在重复标识，请先核对导入来源。')
-    binding = hashlib.sha256('|'.join(sorted(r['id'] for r in rows)).encode()).hexdigest()
+    binding = source_binding(r['id'] for r in rows)
     return dict(rows=rows, binding=binding)
 
 

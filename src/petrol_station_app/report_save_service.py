@@ -9,7 +9,7 @@ from .save_receipt_repository import SaveReceiptRepository
 from .financial_fact_service import FinancialFactService
 from .manual_supplement_service import ManualSupplementService
 from .shift_workflow_service import ShiftWorkflowService
-from .report_fact_scope import REPORT_FIELDS
+from .report_fact_scope import REPORT_FIELDS, report_sales_basis
 
 ALLOWED = {
     'sales': {'price_detail'},
@@ -53,7 +53,7 @@ def save_report(station, day, request):
             # Validate before this transaction updates shared supplements or
             # shift inputs, which can legitimately change the report token.
             before = repository.facts(repository.day(station, day))
-            FinancialFactService.check_report_revision(repository, station, day, before, scope,
+            previous_tokens = FinancialFactService.check_report_revision(repository, station, day, report_sales_basis(repository, station, day, before), scope,
                 financial_body.get('expected_revision'), financial_body['expected_report_token'])
         results=[]
         for operation in operations:
@@ -82,5 +82,7 @@ def save_report(station, day, request):
             else:raise ValueError('保存内容不属于当前报表。')
             results.append(result)
         response={'saved':True,'request_id':key,'results':results}
+        if prechecked:
+            response['previous_report_tokens'] = previous_tokens
         SaveReceiptRepository(conn).add(station,day,key,digest,json.dumps(response,ensure_ascii=False))
     return response

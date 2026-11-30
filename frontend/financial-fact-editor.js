@@ -3,7 +3,7 @@ import { PetrolStationAPI as api } from './api.js';
 import { PetrolAppBridge } from './app-context.js';
 import { reportFactMethods, reportEntryFields, reportFactTemplate } from './report-fact-entry.js';
 import { FinancialMaintenance } from './financial-maintenance.js';
-import { reportFactDirty, activePumpIndices } from './report-fact-scope.js';
+import { reportFactDirty } from './report-fact-scope.js';
 
 const empty = () => ({ source: '', confirmed: false, pumps: [], price_tiers: [], settlements: [], discount_amount: '', discount_source: '' });
 const copy = value => JSON.parse(JSON.stringify(value));
@@ -20,7 +20,7 @@ const reportDocument = (response, inline) => {
 
 export const FinancialFactEditor = {
   components: {FinancialMaintenance},
-  props: { initialView: Object, reportInline: Boolean, showPumpHistory: {type: Boolean, default: true}, activeReport: String, businessDate: String, stationName: String, managed: Boolean, managedPermissions: Object, externalBusy: Boolean },
+  props: { initialView: Object, handoverDraftTiers: Array, reportInline: Boolean, activeReport: String, businessDate: String, stationName: String, managed: Boolean, managedPermissions: Object, externalBusy: Boolean },
   emits: ['saved', 'loaded', 'draft-change', 'entry-applied'],
   data: () => ({ entry: null, open: false, busy: false, savingAll: false, maintenance: null, error: '', notice: '', document: empty(), baseline: '', revision: 0, reportTokens: {}, channels: [], permissions: null, settlement: null, reason: '', history: [], restoring: false, epoch: 0, unregister: null, permissionTimer: null }),
   computed: {
@@ -28,16 +28,10 @@ export const FinancialFactEditor = {
     entryTitle() { return {pumps:'泵码与回罐',price_tiers:'挂牌价档',settlements:'渠道收款',discount:'优惠凭证'}[this.entry?.group] || ''; },
     dirty() { return this.factDirty || Boolean(this.entry) || Boolean(this.maintenance?.dirty); },
     actionBusy() { return this.busy || this.savingAll || Boolean(this.maintenance?.busy); },
-    factDirty() { return Boolean(this.baseline && (JSON.stringify(this.document) !== this.baseline || this.reason.trim())); },
+    factDirty() { return Boolean(this.baseline && ((this.reportInline ? this.reportDirty : JSON.stringify(this.document) !== this.baseline) || this.reason.trim())); },
     reportDirty() { return Boolean(this.baseline && reportFactDirty(this.document,JSON.parse(this.baseline),this.activeReport)); },
     readOnly() { return dateReadOnly(this.managedPermissions || this.permissions); },
     availableChannels() { return this.channels.filter(row => row.active || this.document.settlements.some(item => item.channel_id === row.channel_id)); },
-    unlinkedPumps() {
-      const active=activePumpIndices(this.document);
-      const linked=new Set((this.document.price_tiers||[]).filter(row=>row.report_row_id).map(row=>JSON.stringify([row.report_row_id,row.oil])));
-      return (this.document.pumps||[]).map((row,index)=>({row,index,referenceOnly:!active.has(index)}))
-        .filter(item=>!item.row.report_row_id||!linked.has(JSON.stringify([item.row.report_row_id,item.row.oil])));
-    },
   },
   watch: {
     businessDate() { this.reset(); }, stationName() { this.reset(); },

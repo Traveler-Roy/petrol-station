@@ -1,5 +1,6 @@
 """Report-owned edits over shared daily facts; references never imply ownership."""
 from copy import deepcopy
+import json
 
 SALES_FIELDS = {'sales_price_rows', 'traffic_92', 'traffic_95', 'traffic_0',
                 'cumulative_before_92', 'cumulative_before_95', 'cumulative_before_0', 'sales_reference', 'sales_workbench_origin', 'sales_follow_handover'}
@@ -13,6 +14,41 @@ REPORT_FIELDS = {'sales': SALES_FIELDS, 'payment': PAYMENT_FIELDS, 'handover': H
 
 def follows_handover(data, legacy=None):
     return data.get('sales_follow_handover') is True or ('sales_price_rows' not in data and not legacy)
+
+
+def system_sales_seed(payload):
+    """Older return reviews stored the untouched order projection as sales rows."""
+    initial = payload.get('system_initial') or {}
+    rows = (payload.get('after') or {}).get('sales_price_rows')
+    return bool(rows and payload.get('system_update') is True and payload.get('before') is None
+                and rows == payload.get('sales_initial')
+                and rows == initial.get('sales_price_rows')
+                and rows == sales_rows({'price_tiers': initial.get('price_tiers') or []}))
+
+
+def report_sales_basis(repo, station, day, facts):
+    data = facts['data'] or {}
+    rows = data.get('sales_price_rows')
+    if not rows or any(key in data for key in ('sales_follow_handover', 'sales_reference', 'sales_workbench_origin')):
+        return facts
+    from .daily_returns import supplement
+    if (supplement(repo, repo.day(station, day), 'price_detail') or {}).get('rows'):
+        return facts
+    revisions = repo.financial_history(station, day)
+    if not revisions or revisions[-1]['revision'] != facts['revision']:
+        return facts
+    first = json.loads(revisions[0]['payload_json'])
+    if not system_sales_seed(first) or first['sales_initial'] != rows:
+        return facts
+    for previous, current in zip(revisions, revisions[1:]):
+        change = json.loads(current['payload_json'])
+        if (current['revision'] != previous['revision'] + 1
+                or change.get('report_scope') not in ('handover', 'payment')
+                or (change.get('after') or {}).get('sales_price_rows') != rows):
+            return facts
+    inherited = dict(data, sales_follow_handover=True)
+    del inherited['sales_price_rows']
+    return {**facts, 'data': inherited}
 
 
 def sales_rows(data, legacy=None):

@@ -115,14 +115,15 @@ def test_sales_add_edit_delete_save_reopen_keeps_handover(workbench):
     page,station,requests,tmp=workbench;service=FinancialFactService()
     original=service.view(station,'2026-09-30')['data']
     switch(page,'销售日报');page.get_by_role('button',name='快报明细',exact=True).click()
-    page.get_by_role('button',name='新增快报单价行',exact=True).first.click();ready(page)
+    page.get_by_role('button',name='新增行',exact=True).first.click();ready(page)
     edit(page,'快报明细','B4','8.38');edit(page,'快报明细','C4','59.55')
     save(page);assert requests[-1]['report_scope']=='sales'
     saved=service.view(station,'2026-09-30')['data'];assert len(saved['sales_price_rows'])==2
     assert saved['pumps']==original['pumps'] and saved['price_tiers']==original['price_tiers']
     switch(page,'油交接班表')
-    assert page.get_by_role('button',name='新增油品单价行',exact=True).count()==1
-    assert page.locator('[data-sheet="油交接班表"] [data-address="I19"]').inner_text().strip()=='10'
+    page.get_by_role('button', name='价档明细', exact=True).click()
+    expect(page.get_by_role('button',name='新增行',exact=True)).to_be_visible()
+    assert float(page.locator('[data-sheet="油交接班表"] [data-address="I19"]').inner_text()) == 10
     page.reload();ready(page);switch(page,'销售日报');page.get_by_role('button',name='快报明细',exact=True).click()
     assert page.locator('[data-sheet="快报明细"] [data-address="C4"]').inner_text().strip()=='59.55'
     edit(page,'快报明细','B3','11')
@@ -133,7 +134,8 @@ def test_sales_add_edit_delete_save_reopen_keeps_handover(workbench):
     edit(page,'快报明细',address,'20');save(page)
     # Deleting the source-linked sales row never deletes the actual pump.
     page.get_by_role('button',name='快报明细',exact=True).click()
-    page.get_by_role('button',name='删除第1行快报单价行',exact=True).click();ready(page);save(page)
+    page.get_by_role('checkbox',name='选择第1行合并',exact=True).check()
+    page.get_by_role('button',name='删除所选',exact=True).click();ready(page);save(page)
     last=service.view(station,'2026-09-30')['data']
     assert len(last['sales_price_rows'])==1 and last['pumps']==original['pumps'] and last['price_tiers']==original['price_tiers']
     page.get_by_role('button',name='快报明细',exact=True).click()
@@ -149,30 +151,55 @@ def test_switch_save_discard_cancel_failure_and_undo_do_not_cross_reports(workbe
     switch(page, '油交接班表')
     page.get_by_role('button', name='价档明细', exact=True).click()
     edit(page, '油交接班表', 'I19', '11')
-    # Cancel leaves the current draft and report intact.
-    switch(page,'销售日报');assert page.evaluate('window.workbench.activeReport')=='handover'
-    page.evaluate("window.switchChoice='save';window.rejectReportSave=true")
-    switch(page,'销售日报');assert page.evaluate('window.workbench.activeReport')=='handover'
-    assert service.view(station,'2026-09-30')['data']['price_tiers'][0]['unit_price']=='10'
-    page.evaluate('window.rejectReportSave=false');switch(page,'销售日报')
-    assert page.evaluate('window.workbench.activeReport')=='sales'
-    assert requests[-1]['report_scope']=='handover'
-    assert service.view(station,'2026-09-30')['data']['price_tiers'][0]['unit_price']=='11'
-    assert page.locator('.preview-top-actions').get_by_role('button',name='撤销上一步修改',exact=True).is_disabled()
+    switch(page, '销售日报')
+    assert page.evaluate('window.workbench.activeReport') == 'sales'
+    assert page.evaluate('window.leavePrompts') == 0
+    assert not requests
     page.get_by_role('button', name='快报明细', exact=True).click()
-    price_cell = page.locator('[data-sheet="快报明细"] [data-cell-target*=\'"group":"sales_price_rows"\'][data-cell-target*=\'"field":"unit_price"\']')
-    edit(page, '快报明细', price_cell.get_attribute('data-address'), '12')
-    page.locator('.payment-more summary').click()
-    page.get_by_role('button', name='撤销全部修改', exact=True).click()
+    price_cell = page.locator('''[data-sheet="快报明细"] [data-cell-target*='"group":"sales_price_rows"'][data-cell-target*='"field":"unit_price"']''')
+    assert float(price_cell.inner_text()) == 11
+    assert not page.evaluate('window.workbench.hasUnsaved')
+    assert not page.evaluate('window.guardReportPage()')
+    page.evaluate("window.switchChoice='save';window.rejectReportSave=true")
+    assert not page.evaluate('window.guardReportPage()')
     ready(page)
+    assert page.evaluate('window.workbench.activeReport') == 'handover'
+    assert page.evaluate('window.workbench.hasUnsaved')
+    assert service.view(station,'2026-09-30')['data']['price_tiers'][0]['unit_price']=='10'
+    page.evaluate('window.rejectReportSave=false')
+    assert page.evaluate('window.guardReportPage()')
     assert service.view(station,'2026-09-30')['data']['price_tiers'][0]['unit_price']=='11'
+    switch(page, '销售日报')
+    page.get_by_role('button', name='快报明细', exact=True).click()
     edit(page, '快报明细', price_cell.get_attribute('data-address'), '13')
-    page.evaluate("window.switchChoice='discard'")
     switch(page, '油交接班表')
     assert page.evaluate('window.workbench.activeReport')=='handover'
+    page.evaluate("window.switchChoice='discard'")
+    assert page.evaluate('window.guardReportPage()')
+    switch(page, '销售日报')
+    page.get_by_role('button', name='快报明细', exact=True).click()
+    assert float(price_cell.inner_text()) == 11
+    assert len(requests)==2
+
+
+def test_leave_saves_both_reports_without_a_second_decision(workbench):
+    page, station, requests, _ = workbench
+    switch(page, '销售日报')
+    page.get_by_role('button', name='快报明细', exact=True).click()
+    edit(page, '快报明细', 'C3', '15')
+    switch(page, '油交接班表')
     page.get_by_role('button', name='价档明细', exact=True).click()
-    assert page.locator('[data-sheet="油交接班表"] [data-address="I19"]').inner_text().strip()=='11'
-    assert len(requests)==2  # Failed save plus successful handover save only.
+    edit(page, '油交接班表', 'I19', '11')
+    assert page.evaluate('window.leavePrompts') == 0
+    page.evaluate("window.switchChoice='save'")
+    assert page.evaluate('window.guardReportPage()')
+    assert page.evaluate('window.leavePrompts') == 1
+    assert [r['report_scope'] for r in requests] == ['handover', 'sales']
+    facts = FinancialFactService().view(station, '2026-09-30')['data']
+    assert facts['sales_price_rows'][0]['net_liters'] == '15'
+    assert facts['price_tiers'][0]['unit_price'] == '11'
+    assert page.evaluate('window.guardReportPage()')
+    assert page.evaluate('window.leavePrompts') == 1
 
 
 def test_save_and_confirm_review_from_active_tank_cell(workbench):
@@ -307,7 +334,7 @@ def test_report_draft_can_be_parked_and_edited_after_switching(workbench):
     switch(page, '销售日报')
     page.get_by_role('button', name='快报明细', exact=True).click()
     edit(page, '快报明细', 'C3', '15')
-    page.evaluate("window.switchChoice='keep'")
+    assert page.evaluate('window.leavePrompts') == 0
     switch(page, '班结收款明细')
     edit(page, '班结收款明细', 'J5', '8')
     save(page)
@@ -324,6 +351,151 @@ def test_report_draft_can_be_parked_and_edited_after_switching(workbench):
     assert saved['payment_recharge_refund'] == '8'
 
 
+def test_sales_summary_shares_one_grid_for_sales_recharge_and_bases(workbench):
+    page, site, _, _ = workbench
+    switch(page, '销售日报')
+    summary = page.locator('[data-sheet="销售快报"]')
+    table = summary.locator('table')
+    expect(table).to_have_count(1)
+    expect(table.locator('[data-review-role="total"]')).to_be_visible()
+    expect(table.locator('[data-review-role="recharge"]')).to_contain_text('油充值金额')
+    expect(table.locator('[data-review-role="base_header"]')).to_contain_text('累计基数补录')
+    cumulative = table.locator('[data-cell-target*="cumulative_before_92"]')
+    address = cumulative.get_attribute('data-address')
+    edit(page, '销售快报', address, '123.45')
+    expect(cumulative).to_have_text('123.45')
+    save(page)
+    saved = FinancialFactService().view(site, '2026-09-30')['data']
+    assert saved['cumulative_before_92'] == '123.45'
+    page.get_by_role('button', name='打印预览', exact=True).click()
+    ready(page)
+    expect(summary.locator('table')).to_have_count(1)
+    expect(summary.locator(f'[data-address="{address}"]')).to_have_text('123.45')
+
+
+def test_handover_editing_shows_cents_and_preserves_the_unedited_price(workbench):
+    page, site, _, _ = workbench
+    service = FinancialFactService()
+    day = '2026-09-30'
+    view = service.view(site, day)
+    facts = view['data']
+    original = '7.743009320905'
+    facts['price_tiers'][0]['unit_price'] = original
+    service.save(site, day, facts, view['revision'], '高精度成交单价测试', system_update=True)
+    page.reload()
+    ready(page)
+    switch(page, '油交接班表')
+    page.get_by_role('navigation', name='交接班核对分区').get_by_role('button', name='价档明细').click()
+    price = page.locator('[data-sheet="油交接班表"] [data-cell-target*="unit_price"]').first
+    expect(price).to_have_text('7.74')
+    price.click()
+    field = page.locator('.sheet-cell-input')
+    expect(field).to_have_value('7.74')
+    assert not page.evaluate('window.workbench.hasUnsaved')
+    field.press('Enter')
+    expect(field).to_have_count(0)
+    assert page.evaluate('window.workbench.financialEditor.document.price_tiers[0].unit_price') == original
+    assert not page.evaluate('window.workbench.hasUnsaved')
+    edit(page, '油交接班表', price.get_attribute('data-address'), '7.75')
+    save(page)
+    assert service.view(site, day)['data']['price_tiers'][0]['unit_price'] == '7.75'
+
+
+def test_handover_marks_fixed_prices_in_review_only(workbench):
+    from petrol_station_app.daily_price_service import DailyPriceService
+    from test_daily_prices import config, import_price_orders, order, save as save_prices
+
+    page, site, _, tmp = workbench
+    import_price_orders(site, tmp, [order('7.79', '10', number='fixed'), order('9.20', '5', number='actual')])
+    save_prices(DailyPriceService(), site, config('7.80', '9.99'))
+    page.reload()
+    ready(page)
+    switch(page, '油交接班表')
+    nav = page.get_by_role('navigation', name='交接班核对分区')
+    nav.get_by_role('button', name='价档明细').click()
+    badges = page.locator('[data-section="prices"] .sheet-fixed-discount')
+    expect(badges).to_have_count(2)
+    assert badges.evaluate_all("(nodes) => nodes.map(node => node.previousElementSibling.textContent)") == ['7.80', '9.99']
+    page.get_by_role('checkbox', name='选择第1行', exact=True).check()
+    expect(page.get_by_role('button', name='合并所选行', exact=True)).to_have_count(0)
+    expect(page.get_by_role('button', name='查看来源并合并', exact=True)).to_have_count(0)
+    expect(page.get_by_role('button', name='删除所选', exact=True)).to_be_enabled()
+    expect(page.get_by_role('button', name='保存草稿', exact=True)).to_be_visible()
+    first_price = badges.first.locator('..').get_attribute('data-address')
+    edit(page, '油交接班表', first_price, '7.81')
+    expect(badges).to_have_count(1)
+    save(page)
+    expect(badges).to_have_count(1)
+    page.get_by_role('button', name='打印预览', exact=True).click()
+    ready(page)
+    expect(page.locator('.sheet-fixed-discount')).to_have_count(0)
+    page.get_by_role('button', name='数据核对', exact=True).click()
+    ready(page)
+    switch(page, '销售日报')
+    page.get_by_role('button', name='快报明细', exact=True).click()
+    expect(page.get_by_text('自动跟随交接班价档', exact=True)).to_be_visible()
+    page.get_by_role('checkbox', name='选择第1行', exact=True).check()
+    expect(page.get_by_role('button', name='合并所选行', exact=True)).to_have_count(0)
+
+
+def test_handover_hides_independent_and_historical_pumps_but_preserves_the_facts(workbench):
+    from petrol_station_app.settlement_calculator import calculate_settlement
+
+    page, site, _, _ = workbench
+    service = FinancialFactService()
+    day = '2026-09-30'
+    view = service.view(site, day)
+    facts = view['data']
+    facts['pumps'].extend([
+        {'oil': '95#', 'gross_liters': '20', 'returned_liters': '0'},
+        {'oil': '92#', 'gross_liters': '5', 'returned_liters': '0', 'report_reference_only': True},
+    ])
+    service.save(site, day, facts, view['revision'], '独立与历史泵码测试', system_update=True)
+    before = service.view(site, day)
+    page.reload()
+    ready(page)
+    switch(page, '油交接班表')
+    expect(page.locator('.legacy-pump-review')).to_have_count(0)
+    page.get_by_role('navigation', name='交接班核对分区').get_by_role('button', name='价档明细').click()
+    price = page.locator('[data-sheet="油交接班表"] [data-cell-target*="unit_price"]').first
+    edit(page, '油交接班表', price.get_attribute('data-address'), '11')
+    save(page)
+    after = service.view(site, day)
+    assert after['data']['pumps'] == before['data']['pumps']
+    metrics = calculate_settlement({**after['data'], 'confirmed': True}, [], {}, order_count=1)['oil_metrics']
+    assert metrics['92#']['net_liters'] == '10'
+    assert metrics['95#']['net_liters'] == '20'
+
+
+def test_confirming_one_report_keeps_another_report_draft_saveable(workbench):
+    from petrol_station_app.shift_report_import_service import ShiftReportImportService
+    from petrol_station_app.shift_report_parser import load_shift_report
+
+    page, site, _, _ = workbench
+    day = '2026-09-30'
+    source = Path(__file__).parent / 'fixtures' / 'shift_report_2026-06-25.xlsx'
+    ShiftReportImportService().record(source.name, 'confirmation-fixture', source,
+                                      load_shift_report(source), day, site)
+    page.reload()
+    ready(page)
+    switch(page, '销售日报')
+    page.get_by_role('button', name='快报明细', exact=True).click()
+    edit(page, '快报明细', 'C3', '15')
+    switch(page, '班结收款明细')
+    edit(page, '班结收款明细', 'J5', '8')
+    with page.expect_response(lambda response: response.url.endswith('/confirm-shift-report')) as confirmed:
+        page.get_by_role('button', name='保存并确认核对', exact=True).click()
+    assert confirmed.value.ok, confirmed.value.text()
+    ready(page)
+
+    switch(page, '销售日报')
+    assert page.locator('[data-sheet="快报明细"] [data-address="C3"]').inner_text() == '15.00'
+    save(page)
+    saved = FinancialFactService().view(site, day)['data']
+    assert saved['sales_price_rows'][0]['net_liters'] == '15'
+    assert saved['payment_recharge_refund'] == '8'
+
+
 def test_undo_after_save_and_reset_to_system_after_reopening(workbench):
     page, site, writes, _ = workbench
     service = FinancialFactService()
@@ -331,7 +503,7 @@ def test_undo_after_save_and_reset_to_system_after_reopening(workbench):
     switch(page, '销售日报')
     page.get_by_role('button', name='快报明细', exact=True).click()
     edit(page, '快报明细', 'C3', '15')
-    page.evaluate("window.switchChoice='save'")
+    save(page)
     switch(page, '班结收款明细')
     edit(page, '班结收款明细', 'J5', '8')
     save(page)
@@ -418,3 +590,39 @@ def test_reset_handover_restores_system_readings_and_signatures(workbench):
     assert shift['tank_rows'][0]['closing_liters'] is None
     saved = ManualSupplementService().view(site, day)['supplements']['report_signatures']['data']
     assert saved['cashier'] == ''
+
+
+def test_unsaved_merge_is_visible_in_quick_detail_and_can_be_undone(workbench):
+    page, station, writes, _ = workbench
+    day = '2026-09-30'
+    service = FinancialFactService()
+    view = service.view(station, day)
+    facts = view['data']
+    facts['sales_follow_handover'] = True
+    facts['price_tiers'].append({'oil': '92#', 'unit_price': '7.75', 'net_liters': '20',
+                                 'report_channels': {'cash': '20'}})
+    service.save(station, day, facts, view['revision'], '测试两行合并', report_scope='handover')
+    page.reload()
+    ready(page)
+    switch(page, '油交接班表')
+    page.get_by_role('button', name='价档明细', exact=True).click()
+    for index in (1, 2):
+        page.get_by_role('checkbox', name=f'选择第{index}行合并', exact=True).check()
+    page.get_by_role('button', name='合并所选行', exact=True).click()
+    dialog = page.get_by_role('dialog')
+    dialog.get_by_label('合并后单价', exact=True).fill('7.95')
+    dialog.get_by_role('button', name='确认合并', exact=True).click()
+    ready(page)
+    switch(page, '销售日报')
+    page.get_by_role('button', name='快报明细', exact=True).click()
+    assert page.evaluate("window.workbench.financialEditor.document.sales_price_rows.map(r=>[+r.unit_price,+r.net_liters])") == [[7.95, 30]]
+    price = page.locator("""[data-sheet="快报明细"] [data-cell-target*='"field":"unit_price"']""")
+    assert float(price.inner_text()) == 7.95
+    switch(page, '油交接班表')
+    page.get_by_role('button', name='撤销上一步修改', exact=True).click()
+    ready(page)
+    switch(page, '销售日报')
+    page.get_by_role('button', name='快报明细', exact=True).click()
+    assert price.count() == 2
+    assert not writes and page.evaluate('window.leavePrompts') == 0
+    assert len(service.view(station, day)['data']['price_tiers']) == 2

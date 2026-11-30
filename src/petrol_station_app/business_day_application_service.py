@@ -473,7 +473,7 @@ class BusinessDayApplicationService:
             raise BusinessDayNotFoundError("没有找到该日期的订单明细。")
         return self._dashboard_payload(upload)
 
-    def report_preview(self, station_name: str, business_date: str, *, draft=None, report_edits=None, compact=False, report_scope=None, reset_missing_fields=False) -> dict:
+    def report_preview(self, station_name: str, business_date: str, *, draft=None, report_edits=None, compact=False, report_scope=None, reset_missing_fields=False, handover_preview=None) -> dict:
         from .database import read_snapshot_scope
         with read_snapshot_scope() as connection:
             workbook = OrderRecordQueryService().load_business_day_workbook(
@@ -527,7 +527,7 @@ class BusinessDayApplicationService:
                 from .report_import_reference import preview_financial_view
                 shift_input['confirmed_financial'] = preview_financial_view(FinancialFactService().view(
                     station_name, business_date, draft=draft, include_report_tokens=False,
-                    report_scope=report_scope, reset_missing_fields=reset_missing_fields))
+                    report_scope=report_scope, reset_missing_fields=reset_missing_fields, handover_preview=handover_preview))
                 shift_input['financial_snapshot'] = financial_snapshot_model(shift_input['confirmed_financial'])
             result = {
                 "financial_view": None if compact else FinancialFactService().view(station_name, business_date),
@@ -567,8 +567,13 @@ class BusinessDayApplicationService:
                     repository, station_name, business_date, shift_input, supplements, revisions,
                     shift_cash=(saved or {}).get('cash_actual'),
                 )
+            original_facts = system_facts or shift_input['saved_report_facts']
+            if shift_input['confirmed_financial'].get('sales_follow_handover'):
+                # Compare two projections of the handover tiers. The sales rows
+                # in saved_report_facts already contain the latest merged values.
+                original_facts = {**original_facts, 'sales_follow_handover': True}
             original_financial = preview_financial_view(FinancialFactService().view(
-                station_name, business_date, draft=system_facts or shift_input['saved_report_facts'], include_report_tokens=False, historical_snapshot=True))
+                station_name, business_date, draft=original_facts, include_report_tokens=False, historical_snapshot=True))
         from .report_fact_cells import attach_fact_cells
         attach_fact_cells(result, shift_input['confirmed_financial'])
         from .reports import confirmed_report_documents

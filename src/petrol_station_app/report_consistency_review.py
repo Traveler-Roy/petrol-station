@@ -60,7 +60,7 @@ def annotate_report_consistency(sheets,station,business_date,shift_input,workboo
                 t=d['fact_target'];identity=_identity(data,t)
                 d['edit_origin']=before.get('value') if t['group']=='report' and t['field'] not in old_data else _value(old_data,t['group'],t['field'],identity)
             if not d.get('fact_target') or d.get('automatic_default') or d.get('automatic_alignment'):
-                if d.get('format') in ('money','price','volume','tons','count'):
+                if d.get('automatic_alignment') or d.get('format') in ('money','price','volume','tons','count'):
                     d.setdefault('calculation',{'operation':'reference','refs':[]})
                     d['calculated_origin']=before.get('value')
                     d.setdefault('change_label',name+' '+address)

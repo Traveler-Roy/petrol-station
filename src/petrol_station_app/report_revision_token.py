@@ -13,8 +13,9 @@ def report_tokens(repo, station, day, facts):
     markers = repo.report_revision_markers(station, day)
     day_id = repo.day(station, day)
     settings = StationSettingsService(lambda: borrow_transaction(repo.connection))
+    # Reviewing a day updates its workflow status without changing editable report facts.
     common = dict(station=station, day=day, day_id=day_id, shared=shared,
-                  sources=repo.source_bindings(day_id), confirmation=repo.report_confirmation(day_id),
+                  sources=repo.source_bindings(day_id),
                   configuration=settings.configuration_snapshot_for_station(station, day+' 12:00:00'),
                   runtime_configuration=settings.runtime_configuration_snapshot_for_station(station),
                   # Tombstones prevent reusing an old token after source deletion.

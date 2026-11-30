@@ -150,9 +150,17 @@ def test_channel_prices_without_default_feed_quick_details(workbench):
     assert '自动跟随交接班价档' in detail.inner_text()
     assert Decimal(detail.locator('[data-address="B3"]').inner_text().strip()) == Decimal('8')
     assert Decimal(detail.locator('[data-address="C3"]').inner_text().strip()) == 20
+    for address in ('B3', 'C3'):
+        assert detail.locator(f'[data-address="{address}"].sheet-derived:not(.sheet-modified)').count() == 1
+    page.reload()
+    ready(page)
+    switch(page, '销售日报')
+    page.get_by_role('button', name='快报明细', exact=True).click()
+    assert detail.locator('[data-address="C3"].sheet-derived').count() == 1
     edit(page, '快报明细', 'C3', '15')
     save(page)
     page.get_by_role('button', name='快报明细', exact=True).click()
+    assert detail.locator('[data-address="C3"].sheet-modified:not(.sheet-derived)').count() == 1
     detail.get_by_role('button', name='改为跟随交接班价档', exact=True).click()
     ready(page)
     assert Decimal(detail.locator('[data-address="C3"]').inner_text().strip()) == 20

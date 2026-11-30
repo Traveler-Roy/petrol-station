@@ -198,7 +198,7 @@ class FinancialFactRepository:
             "SELECT id,import_batch_id,order_type,payload_json FROM order_records WHERE business_day_id=? AND order_type IN ('fuel','store')", (day_id,))]
 
     def financial_history(self, station, day):
-        return self.connection.execute("""SELECT id,reason,payload_json FROM business_fact_revisions
+        return self.connection.execute("""SELECT id,revision,reason,payload_json FROM business_fact_revisions
             WHERE station_name=? AND business_date=? AND object_type='financial_facts'
             AND id > COALESCE((SELECT MAX(id) FROM business_fact_revisions
                 WHERE station_name=? AND business_date=? AND object_type='business_day_reset'),0)

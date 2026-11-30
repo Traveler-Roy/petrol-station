@@ -266,15 +266,16 @@ export function requestTodayPriceDetailResolution(businessDate, statusOverride) 
   return askTodayPriceDetailLater(date);
 }
 
-export function askUnsavedPreview({ switchingReport = false, multipleReports = false } = {}) {
-  const actions = [{ value: "save", label: "保存并继续" }, { value: "discard", label: "放弃修改" }, { value: "cancel", label: "取消" }];
-  if (switchingReport) actions.unshift({ value: "keep", label: "暂存并切换" });
+export function askUnsavedPreview({ leavingPreview = false, reports = [] } = {}) {
   return requestDecision({
     className: "preview-unsaved-dialog", title: "有未保存修改",
-    text: switchingReport ? "可暂存当前报表，切回来继续修改。"
-      : multipleReports ? "有报表还留着草稿。可依次保存后离开，或放弃这些草稿。"
-        : "保存后继续，或放弃本次修改。取消将留在当前业务日和站点。",
-    cancel: "cancel", focusLast: !switchingReport, buttons: actions,
+    text: leavingPreview ? `${reports.join("、")}有未保存修改。离开前要保存吗？`
+      : "保存后继续，或放弃本次修改。取消将留在当前业务日和站点。",
+    cancel: "cancel", focusLast: true, buttons: [
+      { value: "save", label: leavingPreview ? "保存并离开" : "保存并继续" },
+      { value: "discard", label: leavingPreview ? "放弃修改并离开" : "放弃修改" },
+      { value: "cancel", label: leavingPreview ? "继续编辑" : "取消" },
+    ],
   }).promise;
 }
 
@@ -283,7 +284,7 @@ export async function selectPreviewBusinessDate(businessDate) {
   const restoreDaySelector = () => {
     updateGlobalNav({ activeBusinessDate: shellState.activeBusinessDate || "" });
   };
-  if (!(await guardPreviewNavigation())) {
+  if (businessDate !== shellState.activeBusinessDate && !(await guardPreviewNavigation())) {
     restoreDaySelector();
     return false;
   }
@@ -326,7 +327,7 @@ export async function showView(view, updateUrl) {
   if (navigation.traversing && updateUrl !== false) return false;
   var targetView = validViews.has(view) ? view : "today";
   var currentView = navigation.view;
-  if (!(await guardPreviewNavigation(currentView || "global"))) return false;
+  if (targetView !== currentView && !(await guardPreviewNavigation(currentView || "global"))) return false;
   const intent = (shellState.viewRequestEpoch || 0) + 1;
   shellState.viewRequestEpoch = intent;
   const stationEpoch = shellState.stationSwitchEpoch;

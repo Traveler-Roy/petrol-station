@@ -206,6 +206,10 @@ def test_quick_detail_automatically_follows_saved_tiers_until_manually_overridde
     quick = cells(BusinessDayApplicationService().report_preview(station, DAY), 'sales', '快报明细')
     assert Decimal(str(quick['C3']['value'])) == 11
     assert Decimal(str(quick['B3']['value'])) == Decimal('8.42')
+    for address, field in [('B3', 'unit_price'), ('C3', 'net_liters')]:
+        descriptor = quick[address]['descriptor']
+        assert descriptor['automatic_alignment']
+        assert Decimal(str(descriptor['calculated_origin'])) == Decimal(before['data']['sales_price_rows'][0][field])
 
     draft = deepcopy(settled['data'])
     draft['sales_price_rows'][0]['net_liters'] = '5'
@@ -225,3 +229,55 @@ def test_quick_detail_automatically_follows_saved_tiers_until_manually_overridde
     book = load_workbook(next(f['path'] for f in output['files'] if f['type'] == 'sales_daily'), data_only=True)
     assert book['快报明细']['C3'].value == 12
     book.close()
+
+
+def test_legacy_return_seed_follows_merged_tier_without_replacing_manual_sales(station, monkeypatch):
+    from petrol_station_app import report_import_reference
+    from petrol_station_app.report_fact_scope import sales_rows
+
+    service = FinancialFactService()
+    imported = report_import_reference.imported_reference
+
+    def old_order_reference(*args):
+        values, summary = imported(*args)
+        values['sales_price_rows'] = sales_rows(values)
+        return values, summary
+
+    # Reproduce the older writer, then keep the old sales snapshot on disk
+    # during a handover-only edit as an already-installed version would.
+    monkeypatch.setattr(report_import_reference, 'imported_reference', old_order_reference)
+    old = service.view(station, DAY)['reference_data']
+    seeded = service.save(station, DAY, old, 0, '核对回罐', system_update=True)
+    assert seeded['sales_follow_handover']
+    monkeypatch.setattr(report_import_reference, 'imported_reference', imported)
+    with database.connect() as conn:
+        day_id, raw = conn.execute('SELECT business_day_id,payload_json FROM financial_day_facts').fetchone()
+        saved = json.loads(raw)
+        before = deepcopy(saved)
+        saved['price_tiers'] = [dict(oil='92#', unit_price='7.95', net_liters='156.07', report_tier_id='merged')]
+        conn.execute('UPDATE financial_day_facts SET payload_json=?,revision=2 WHERE business_day_id=?',
+                     (json.dumps(saved), day_id))
+        service.revisions.append_fact_in_connection(conn, station, DAY, 'financial_facts', 'daily', 'updated',
+            {'before':before, 'after':saved, 'system_update':False, 'report_scope':'handover'},
+            source_id='报表', reason='旧版合并', revision=2)
+
+    view = service.view(station, DAY)
+    assert view['sales_follow_handover']
+    quick = cells(BusinessDayApplicationService().report_preview(station, DAY), 'sales', '快报明细')
+    assert Decimal(str(quick['B3']['value'])) == Decimal('7.95')
+    assert Decimal(str(quick['C3']['value'])) == Decimal('156.07')
+    assert quick['A3']['value'] == '92#'
+    for address, source_col in [('B3', 'I'), ('C3', 'D')]:
+        descriptor = quick[address]['descriptor']
+        assert descriptor['automatic_alignment'] and descriptor['calculated_origin'] is None
+        assert descriptor['calculation']['refs'][0].startswith('油交接班表!' + source_col)
+    with database.connect() as conn:
+        assert json.loads(conn.execute('SELECT payload_json FROM financial_day_facts').fetchone()[0]) == saved
+
+    draft = deepcopy(view['data'])
+    draft['sales_price_rows'][0]['net_liters'] = '150'
+    manual = service.save(station, DAY, draft, view['revision'], '手动修改快报',
+                          report_scope='sales', expected_report_token=view['report_tokens']['sales'])
+    assert not manual['sales_follow_handover']
+    assert manual['data']['sales_price_rows'][0]['net_liters'] == '150'
+    assert manual['data']['price_tiers'][0]['net_liters'] == '156.07'

@@ -41,7 +41,8 @@ window.workbench.loadPreview('2026-09-30');
                     '--alias:vue=vue/dist/vue.esm-bundler.js','--loader:.css=empty',
                     '--define:__VUE_OPTIONS_API__=true','--define:__VUE_PROD_DEVTOOLS__=false',
                     '--define:__VUE_PROD_HYDRATION_MISMATCH_DETAILS__=false',f'--outfile={bundle}'],cwd=root,check=True,capture_output=True)
-    html='<html><head><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/payment-review.css"></head><body><div id="report-preview-app"></div><script src="/browser.js"></script></body></html>'
+    # In the full app the global top bar occupies this space above the workbench.
+    html='<html><head><link rel="stylesheet" href="/styles.css"><link rel="stylesheet" href="/payment-review.css"></head><body><div style="height:var(--global-topbar-height)"></div><div id="report-preview-app"></div><script src="/browser.js"></script></body></html>'
     with TestClient(app) as client, sync_playwright() as pw:
         browser=pw.chromium.launch(executable_path=chromium_executable(pw),headless=True,args=['--no-sandbox'])
         page=browser.new_page(viewport={'width':1440,'height':1000})
@@ -77,6 +78,32 @@ window.workbench.loadPreview('2026-09-30');
         def ready():
             page.wait_for_function('!window.workbench.factPreviewBusy && !window.workbench.busy && !window.workbench.loading')
         ready()
+        page.evaluate('window.scrollTo(0, 0)')
+        toolbar = page.get_by_role('group', name='编辑和报表操作')
+        expect(toolbar.get_by_role('button', name='变更记录', exact=True)).to_be_visible()
+        toolbar.get_by_role('button', name='变更记录', exact=True).click()
+        expect(page.locator('.sheet-review-panel')).to_be_visible()
+        page.get_by_role('button', name='关闭详情', exact=True).click()
+        inset = page.locator('.preview-navigation').evaluate('(el) => getComputedStyle(el).paddingLeft')
+        expect(page.locator('.preview-workspace')).to_have_css('padding-left', inset)
+        expect(page.locator('.payment-footer')).to_have_css('padding-left', inset)
+        for report in ('班结收款明细', '销售日报', '油交接班表'):
+            page.get_by_role('tab', name=report, exact=True).click()
+            expect(page.get_by_role('tab', name=report, exact=True)).to_have_attribute('aria-selected', 'true')
+            expect(page.get_by_role('heading', name=report, exact=True)).to_have_count(0)
+            expect(page.locator('.preview-workspace')).to_have_css('border-top-width', '0px')
+            cell = page.locator('.review-grid:visible tbody td').first
+            expect(cell).to_have_css('border-right-width', '1px')
+            expect(cell).to_have_css('border-bottom-width', '1px')
+            expect(page.locator('.report-paper-scroll:visible').first).to_have_css('border-top-width', '1px')
+        page.get_by_role('tab', name='班结收款明细', exact=True).click()
+        scroll = page.get_by_role('region', name='班结收款明细表格')
+        expect(page.get_by_role('button', name='向左查看', exact=True)).to_have_count(0)
+        expect(page.get_by_role('button', name='向右查看更多渠道', exact=True)).to_have_count(0)
+        assert float(scroll.locator('[data-address="C4"]').evaluate('el => parseFloat(getComputedStyle(el).fontSize)')) >= 19
+        scroll.focus()
+        scroll.press('ArrowRight')
+        page.wait_for_function('document.querySelector(".payment-review-scroll").scrollLeft > 0')
         assert Decimal(page.locator('td[data-address="C4"]').inner_text())==100
         assert Decimal(page.locator('td[data-address="B4"]').inner_text())==10
         expect(page.locator('.report-paper')).to_have_count(1)
@@ -161,6 +188,7 @@ window.workbench.loadPreview('2026-09-30');
         page.get_by_role('button',name='打印预览',exact=True).click()
         expect(page.locator('td[data-address="A9"]')).to_have_text('第一行备注\n第二行说明')
         expect(page.locator('td.sheet-editable')).to_have_count(0)
+        expect(page.locator('td[data-address="C4"]')).to_have_css('border-right-width', '1px')
         with page.expect_download() as download:
             page.get_by_role('button',name='下载预览版',exact=True).click()
         exported=tmp_path/'payment.xlsx';download.value.save_as(exported)

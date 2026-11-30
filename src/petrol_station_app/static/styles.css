@@ -3396,15 +3396,41 @@ button[disabled] {
 }
 
 .daily-prices-editor { grid-column: 1 / -1; min-width: 0; }
-.daily-prices-editor fieldset { border: 0; padding: 0; margin: 16px 0; min-width: 0; }
-.daily-price-oil { border: 1px solid var(--line, #d6e2df); border-radius: 10px; padding: 16px; margin: 12px 0; }
-.daily-price-oil h3 { margin: 0 0 12px; }
-.daily-price-inputs, .daily-price-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: end; }
-.daily-price-inputs label { display: grid; gap: 6px; width: 160px; }
-.daily-price-inputs span { display: flex; gap: 4px; }
-.daily-price-inputs input { width: 110px; min-width: 0; }
-.daily-price-inputs button { width: auto; }
-.daily-price-actions { margin-top: 20px; }
+.daily-prices-editor fieldset { border: 0; padding: 0; margin: 0; min-width: 0; }
+.daily-price-help { color: #4b645d; margin: 0 0 14px; }
+.daily-price-oil-tabs { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; }
+.daily-price-oil-tabs button {
+  min-height: 52px; padding: 8px; border: 1px solid #c8dad2; border-radius: 8px;
+  background: #fff; color: #18483f; font-size: 1.25rem; font-weight: 700;
+}
+.daily-price-oil-tabs button[aria-pressed="true"] { background: #e4f3e9; border-color: #087543; color: #075c36; }
+.daily-price-oil-tabs button:not(:disabled):hover { border-color: #087543; }
+.daily-price-oil-tabs button:focus-visible { outline: 2px solid #087543; outline-offset: 2px; box-shadow: none; }
+.daily-price-oil { border: 1px solid var(--line, #d6e2df); background: #f7faf8; border-radius: 10px; padding: 16px; margin: 12px 0; }
+.daily-price-oil h3 { margin: 0 0 12px; font-size: 1.05rem; }
+.daily-price-oil h3 span { margin-left: 6px; color: #4b645d; font-size: .85em; font-weight: 400; }
+.daily-price-nav { display: flex; gap: 8px; margin-bottom: 16px; }
+.daily-price-nav button { padding: 8px 14px; border: 1px solid #d6e2df; border-radius: 8px; background: #fff; color: #18483f; }
+.daily-price-nav button[aria-pressed="true"] { background: #18483f; color: #fff; }
+.daily-price-inputs { display: grid; justify-items: start; gap: 10px; }
+.daily-price-actions { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.daily-price-field {
+  display: flex; align-items: center; width: 190px; max-width: 100%; box-sizing: border-box;
+  border: 1px solid #9fbaae; border-radius: 7px; background: #fff;
+}
+.daily-price-field:focus-within { border-color: transparent; outline: 2px solid #087543; outline-offset: -1px; }
+.daily-price-field input {
+  flex: 1; width: 100%; min-width: 0; min-height: 44px; box-sizing: border-box; padding: 8px 10px;
+  border: 0; border-radius: 7px; background: transparent; font: inherit; font-variant-numeric: tabular-nums;
+}
+.daily-price-field input:focus, .daily-price-field button:focus-visible { outline: none; box-shadow: none; }
+.daily-price-field button {
+  flex: 0 0 30px; height: 30px; margin-right: 4px; padding: 0;
+  background: none; border: 0; border-radius: 5px; color: #4b645d;
+}
+.daily-price-field button:not(:disabled):hover, .daily-price-field button:focus-visible { background: #e4f3e9; }
+.daily-price-actions { justify-content: flex-end; margin-top: 16px; }
+.daily-price-reuse { margin-right: auto; }
 .daily-price-results { max-width: 100%; overflow-x: auto; margin: 16px 0; }
 .daily-price-results table { width: 100%; border-collapse: collapse; }
 .daily-price-results th, .daily-price-results td { padding: 8px 12px; border-bottom: 1px solid #d6e2df; text-align: right; white-space: nowrap; }
@@ -7564,6 +7590,17 @@ button.customer-lookup-result:hover:not([disabled]) { border-color: #285f45; box
 }
 .sheet-channel-amount > .sheet-cell-value { font-weight: 600; }
 .sheet-channel-price { font-size: max(12px, .8em); white-space: nowrap; }
+.sheet-fixed-discount {
+  display: inline-block;
+  margin-top: 3px;
+  padding: 1px 6px;
+  border-radius: 4px;
+  background: #e3f0e7;
+  color: #165a40;
+  font-size: max(11px, .72em);
+  line-height: 1.4;
+  white-space: nowrap;
+}
 
 /* Screen-only marker for a value changed from its source output. */
 .report-paper-table td.sheet-modified::before{content:"";position:absolute;left:0;top:0;border-top:8px solid #d92c2c;border-right:8px solid transparent;pointer-events:none;z-index:3}
@@ -7614,14 +7651,7 @@ button.customer-lookup-result:hover:not([disabled]) { border-color: #285f45; box
 .report-worksheet-switcher button[aria-pressed="true"] { background: var(--green-dark, #075641); border-color: var(--green-dark, #075641); color: #fff; box-shadow: 0 2px 6px #07564133; }
 .report-worksheet-switcher button:focus-visible { outline: 3px solid #245dc7; outline-offset: 3px; }
 .report-worksheet-switcher button:disabled { cursor: not-allowed; opacity: .55; }
-.legacy-pump-review { margin-top: 12px; padding: 10px 12px; border: 1px solid #d8dfe5; border-radius: 6px; background: #f8faf9; }
-.legacy-pump-review summary { cursor: pointer; color: #315b4d; font-weight: 600; }
-.legacy-pump-review p { margin: 8px 0; color: #53645c; }
-.legacy-pump-review-scroll { max-width: 100%; overflow-x: auto; }
-.legacy-pump-review table { border-collapse: collapse; min-width: 360px; }
-.legacy-pump-review th, .legacy-pump-review td { padding: 6px 10px; border: 1px solid #d8dfe5; text-align: left; }
-.legacy-pump-review input { width: 130px; max-width: 100%; box-sizing: border-box; }
-@media print { .report-worksheet-switcher, .legacy-pump-review { display: none !important; } }
+@media print { .report-worksheet-switcher { display: none !important; } }
 
 .sheet-net-align{display:block;max-width:100%;margin:4px auto 0;padding:2px 4px!important;min-height:24px!important;font:11px/1.4 sans-serif;color:#075b45;background:#eef8f2;border:1px solid #8eb8a5;border-radius:4px;cursor:pointer}
 .sheet-net-align:hover:not(:disabled){background:#dfeee5}
@@ -7784,5 +7814,5 @@ button.customer-lookup-result:hover:not([disabled]) { border-color: #285f45; box
   accent-color: #14644d;
 }
 @media print {
-  .report-horizontal-scroll, .sheet-rounding-note, .sheet-channel-price { display: none !important; }
+  .report-horizontal-scroll, .sheet-rounding-note, .sheet-channel-price, .sheet-fixed-discount { display: none !important; }
 }

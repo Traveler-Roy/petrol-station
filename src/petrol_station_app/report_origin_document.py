@@ -96,7 +96,8 @@ def recover_system_document(base,revisions,*, preserve_sales_inheritance=False):
 
 def report_initial_snapshot(repository, station, day, shift_input, supplements, revisions, *, shift_cash):
     """Recover the editable report baseline while retaining source ownership."""
-    from .report_fact_scope import follows_handover, sales_rows
+    from .report_fact_scope import follows_handover, sales_rows, system_sales_seed
+    import json
     from .tank_opening_reference import opening_reference
 
     saved_facts = repository.facts(repository.day(station, day))['data']
@@ -106,7 +107,8 @@ def report_initial_snapshot(repository, station, day, shift_input, supplements, 
     )
     legacy_sales = (supplements.get('price_detail') or {}).get('data', {}).get('rows')
     follows_reference = saved_facts is None and shift_input['confirmed_financial'].get('sales_follow_handover')
-    if follows_reference or follows_handover(original, legacy_sales):
+    seeded_by_system = revisions and not legacy_sales and system_sales_seed(json.loads(revisions[0]['payload_json']))
+    if follows_reference or seeded_by_system or follows_handover(original, legacy_sales):
         original['sales_follow_handover'] = True
         original['sales_price_rows'] = sales_rows({**displayed, 'sales_follow_handover': True})
     elif 'sales_price_rows' not in original:

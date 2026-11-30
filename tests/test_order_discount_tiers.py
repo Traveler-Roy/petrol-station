@@ -1,4 +1,8 @@
-from petrol_station_app.order_discount_tiers import order_discount_tiers
+from petrol_station_app.daily_prices import allocate_prices
+
+
+def order_discount_tiers(orders):
+    return allocate_prices(orders, {'oils': []})['price_tiers']
 
 def order(price, liters, paid='1', status='已支付'):
     return {'油号':'92#车用汽油','本次优惠价(元/升)':price,'挂牌价(元/升)':'9','油量(升)':liters,'实付金额':paid,'订单状态':status,'支付方式':'现金支付'}

@@ -2,20 +2,30 @@ import { actionBusy } from "./ui-actions.js";
 
 import { reactive } from "vue";
 import { todayState } from './today-state.js';
-import { DailyReturnsEditor } from './daily-returns-editor.js';
+import { DailyReturnsEditor, guardDailyReturns } from './daily-returns-editor.js';
+import { DailyPricesEditor, guardDailyPrices } from './daily-prices-editor.js';
 export const panelState = reactive({ model: { title: "", description: "", actions: [] } });
 
 export const WorkflowTask = {
-  components: { DailyReturnsEditor },
-  data: () => ({ dragging: false }),
+  components: { DailyReturnsEditor, DailyPricesEditor },
+  data: () => ({ dragging: false, showPrices: false }),
   emits: ['action', 'drop-orders'],
   computed: {
     today() { return todayState; },
     model() { return panelState.model; },
     uploadEntry() { return this.model.actions?.length === 1 && this.model.actions[0].id === 'workflow-order-upload' && !this.model.recap; },
   },
+  watch: {
+    'model.dailyReturns'(enabled) { if (!enabled) this.showPrices = false; },
+    'model.businessDate'(next, prior) { if (next !== prior) this.showPrices = false; },
+  },
   methods: {
     actionBusy,
+    switchPreparation(showPrices) {
+      if (showPrices === this.showPrices) return;
+      if (!(this.showPrices ? guardDailyPrices() : guardDailyReturns())) return;
+      this.showPrices = showPrices;
+    },
     dragLeave(event) { if (!event.currentTarget.contains(event.relatedTarget)) this.dragging = false; },
     dropOrders(event) { this.dragging = false; this.$emit('drop-orders', event.dataTransfer?.files, this.$refs.orderButton); },
   },
@@ -31,7 +41,14 @@ export const WorkflowTask = {
     <template v-else>
     <div v-if="!model.dailyReturns" class="workflow-task-copy"><h2>{{ model.title }}</h2><p>{{ model.description }}</p></div>
     <p v-if="model.status" class="workflow-task-status" role="status">{{ model.status }}</p>
-    <DailyReturnsEditor v-if="model.dailyReturns" :business-date="model.businessDate" />
+    <template v-if="model.dailyReturns">
+      <div class="daily-price-nav" role="group" aria-label="价档与回罐">
+        <button type="button" :aria-pressed="!showPrices" @click="switchPreparation(false)">回罐核对</button>
+        <button type="button" :aria-pressed="showPrices" @click="switchPreparation(true)">固定优惠价</button>
+      </div>
+      <DailyPricesEditor v-if="showPrices" :business-date="model.businessDate" />
+      <DailyReturnsEditor v-else :business-date="model.businessDate" />
+    </template>
     <dl v-if="model.recap && model.recap.length"><template v-for="row in model.recap" :key="row.label"><dt>{{ row.label }}</dt><dd>{{ row.value }}</dd></template></dl>
     <div v-if="model.confirmationFields" class="workflow-confirmation-fields">
       <label>确认人<input v-model="today.confirmedByDraft" placeholder="姓名或工号（选填）"></label>

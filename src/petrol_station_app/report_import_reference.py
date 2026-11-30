@@ -144,13 +144,25 @@ def imported_reference(repo, day_id, channels):
             with localcontext() as context:
                 context.prec=50
                 tier['net_liters']=str(gross-returned) if gross is not None and returned is not None and gross>=returned else None
-    from .order_discount_tiers import order_discount_tiers
-    if has_fuel_source and not (classified.get('confirmed', classified.get('status') == 'confirmed') and classified.get('rows')):
-        data['price_tiers'] = order_discount_tiers([r['data'] for r in records if r['order_type'] == 'fuel'])
+    fixed_discount_tiers = {}
+    if has_fuel_source:
+        from .daily_prices import RULE, allocate_prices
+        automatic_reference = not (classified.get('confirmed', classified.get('status') == 'confirmed') and classified.get('rows'))
+        prices = supplements.get('daily_prices') or {}
+        config = prices if prices.get('rule') == RULE else {'oils': []}
+        if automatic_reference or config['oils']:
+            orders = [record['data'] for record in records if record['order_type'] == 'fuel']
+            allocation = allocate_prices(orders, config)
+            if automatic_reference:
+                data['price_tiers'] = allocation['price_tiers']
+            matched = {(group['oil'], group['unit_price']) for group in allocation['allocations'] if group['kind'] == 'fixed'}
+            fixed_discount_tiers = {tier['report_tier_id']: (tier['oil'], tier['unit_price'])
+                                    for tier in allocation['price_tiers'] if (tier['oil'], tier['unit_price']) in matched}
     with localcontext() as context:
         context.prec = 50
         fuel_paid_amount = money(sum(fuel_paid_values, Decimal(0))) if has_fuel_source and all(v is not None for v in fuel_paid_values) else None
     return data, {'fuel_paid_amount':fuel_paid_amount, 'paid_fuel_order_count':len(fuel_paid_values),
+                  'fixed_discount_tiers': fixed_discount_tiers,
                   'non_oil_receivable':str(sum(store_due,Decimal(0))) if store_due and all(v is not None for v in store_due) else None, 'volumes':{oil:str(value) for oil,value in volumes.items() if ('volume',oil) not in invalid},
                   'receivable':str(sum(receivables.values(),Decimal(0))) if receivables and not any(k[0]=='due' for k in invalid) else None}
 

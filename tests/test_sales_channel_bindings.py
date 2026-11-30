@@ -88,7 +88,9 @@ def set_payment(station, payment='cash'):
 def rows(station):
     payload = {'data_quality':{'cutoff':DAY,'recent_dates':[DAY],'previous_dates':[]},
                'current_business_date':DAY,'fact_breakdowns':{'oil':[],'payment':[]}}
-    return {row['channel_id']:row for row in FinancialAnalyticsService().apply(station,payload)['fact_breakdowns']['payment']}
+    service = FinancialAnalyticsService()
+    report = service.apply(payload, service.read_inputs(station, DAY, DAY))
+    return {row['channel_id']: row for row in report['fact_breakdowns']['payment']}
 
 
 def reuse_keyword(station):

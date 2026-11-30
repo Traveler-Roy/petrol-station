@@ -32,7 +32,7 @@ def test_built_preview_downloads_the_selected_report_type():
     assert 'payment: "payment_detail"' in bundle
     assert 'handover: "shift_handover"' in bundle
     assert "activeReport.value !== reportKey" in bundle
-    assert "if (busy.value || !await commitActiveEditor()) return;" in bundle
+    assert "if (previewDownloadPending || busy.value || !await commitActiveEditor()) return;" in bundle
 
 
 def test_preview_does_not_depend_on_removed_handsontable_assets():

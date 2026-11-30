@@ -9,19 +9,25 @@ function row(number, values, action) {
   })) };
 }
 
-test('summary, recharge and bases follow writer roles across title and position changes', () => {
+test('sales summary keeps recharge and cumulative bases within the same worksheet grid', () => {
+  const header = { ...row(2, ['品名','销量（升）','销量（吨）','前日销量','增减情况','车流量','累计数量']), review_role:'summary_header' };
   const total = { ...row(7, ['全站']), review_role:'total' };
   const recharge = { ...row(10, ['储值', null, 12, null, 3, 9]), review_role:'recharge' };
+  const baseHeader = { ...row(12, ['累计基数补录','截至前日累计吨数','今日吨数','截至今日累计吨数']), review_role:'base_header' };
   const base = { ...row(14, ['92#', 2, 1, 3]), review_role:'base' };
-  const sheet = {name:'当班汇总', review_layout:{kind:'sales_summary',
-    recharge_columns:{label:1,current:3,previous:6,change:5},base_columns:[1,2,3,4]},
-    rows:[total,row(8,['累计基数补录']),recharge,base,row(15,['备注'])]};
-  const [summary, amount, bases] = reportReviewSections(sheet);
-  assert.equal(summary.rows.length, 1);
+  const sheet = {name:'当班汇总', widths:Array(7).fill(15), review_layout:{kind:'sales_summary',
+    recharge_columns:{previous:6,change:5}},
+    rows:[row(1,['表名']),header,total,recharge,row(11,[]),baseHeader,base,row(15,['备注'])]};
+  const sections = reportReviewSections(sheet);
+  assert.equal(sections.length, 1);
+  const [summary] = sections;
+  assert.equal(summary.columns, 7);
+  assert.equal(summary.headers[0][1].label, '销量（升）');
+  assert.deepEqual(summary.rows.map(r=>r.number), [7,10,12,14]);
   assert.equal(summary.rows[0].total, true);
-  assert.deepEqual(amount.rows[0].cells.map(c=>c.address), ['A10','C10','F10','E10']);
-  assert.equal(amount.rows[0].cells[1], recharge.cells[2]);
-  assert.deepEqual(bases.rows.map(r=>r.number), [14]);
+  assert.equal(summary.rows[1].cells, recharge.cells);
+  assert.equal(summary.rows[3].cells, base.cells);
+  assert.deepEqual(summary.amountLabels, { 6:'前日金额', 5:'较前日增减' });
 });
 
 test('all three oils use one continuous table with the original row actions and traffic cells', () => {

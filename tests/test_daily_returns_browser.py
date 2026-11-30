@@ -23,12 +23,11 @@ def test_price_autofill_return_save_reload_and_regenerate(station,tmp_path):
     entry=tmp_path/'entry.js';bundle=tmp_path/'bundle.js'
     entry.write_text(f'''
 import {{createApp}} from 'vue';
-import {{DailyPricesEditor}} from {json.dumps(str(root/'frontend/daily-prices-editor.js'))};
-import {{DailyReturnsEditor}} from {json.dumps(str(root/'frontend/daily-returns-editor.js'))};
+import {{WorkflowTask, panelState}} from {json.dumps(str(root/'frontend/today-workflow-task.js'))};
 import {{PetrolAppBridge}} from {json.dumps(str(root/'frontend/app-context.js'))};
 Object.assign(PetrolAppBridge,{{getStationName:()=>{json.dumps(station)},registerDraftGuard:()=>()=>{{}},refreshBusinessDay:async()=>{{}}}});
-window.editor=createApp({{components:{{DailyPricesEditor,DailyReturnsEditor}}, data:()=>({{step:3}}),
- template:`<button @click="step=3">价格步骤</button><button @click="step=4">回罐步骤</button><DailyPricesEditor v-if="step===3" business-date="2026-09-30"/><DailyReturnsEditor v-else business-date="2026-09-30"/>`}}).mount('#editor');
+panelState.model = {{dailyReturns:true,businessDate:'2026-09-30',actions:[]}};
+createApp(WorkflowTask).mount('#editor');
 ''')
     subprocess.run([str(root/'node_modules/.bin/esbuild'),str(entry),'--bundle','--format=iife',
         '--alias:vue=vue/dist/vue.esm-bundler.js','--define:__VUE_OPTIONS_API__=true',
@@ -47,11 +46,59 @@ window.editor=createApp({{components:{{DailyPricesEditor,DailyReturnsEditor}}, d
             route.fulfill(status=response.status_code,body=response.content,headers=dict(response.headers))
         page.route('**/*',route_request)
         page.goto('http://127.0.0.1:18987/')
-        playwright.expect(page.get_by_label('92#原价',exact=True)).to_have_value('11.00')
-        page.get_by_label('92#优惠价1',exact=True).fill('10')
+        playwright.expect(page.get_by_label('92#回罐原价',exact=True)).to_have_value('11.00')
+        page.get_by_role('button',name='固定优惠价',exact=True).click()
+        oil_selector = page.get_by_role('group', name='选择油品', exact=True)
+        first = page.get_by_label('92#固定优惠价 1', exact=True)
+        first.fill('1.23')
+        page.get_by_role('button',name='试算价档',exact=True).click()
+        playwright.expect(page.get_by_text('已填写 1 个固定优惠价，本次匹配到 0 个价档。',exact=True)).to_be_visible()
+        playwright.expect(page.locator('.daily-price-results .sheet-fixed-discount')).to_have_count(0)
+        first.fill('9.99')
+        oil_selector.get_by_role('button',name='95#',exact=True).click()
+        page.get_by_label('95#固定优惠价 1',exact=True).fill('8.75')
+        oil_selector.get_by_role('button',name='92#',exact=True).click()
+        playwright.expect(first).to_have_value('9.99')
+        add_price = page.get_by_role('button', name='＋ 添加价格', exact=True)
+        add_price.click()
+        second = page.get_by_label('92#固定优惠价 2',exact=True)
+        playwright.expect(second).to_be_focused()
+        first_row, second_row = page.locator('.daily-price-field').all()
+        assert first_row.bounding_box()['x'] == second_row.bounding_box()['x']
+        assert first_row.bounding_box()['y'] + first_row.bounding_box()['height'] < second_row.bounding_box()['y']
+        assert second_row.bounding_box()['y'] + second_row.bounding_box()['height'] < add_price.bounding_box()['y']
+        for field in (first, second):
+            field.click()
+            playwright.expect(field).to_have_css('outline-style', 'none')
+            playwright.expect(field).to_have_css('box-shadow', 'none')
+            playwright.expect(field.locator('..')).to_have_css('outline-style', 'solid')
+        page.screenshot(path=str(tmp_path/'fixed-prices-vertical.png'))
+        second.fill('8.45')
+        page.get_by_role('button',name='删除固定优惠价 2',exact=True).click()
+        assert second.count() == 0
+        page.screenshot(path=str(tmp_path/'fixed-prices.png'))
+        limit_message = '本次生成 1002 个价档，超过 1000 行上限。请检查或补充固定优惠价后重新试算。'
+        def over_limit(route):
+            request = route.request
+            response = client.post('/api/business-days/2026-09-30/daily-prices/preview',
+                                   headers=request.headers, content=request.post_data_buffer)
+            route.fulfill(json={**response.json(), 'generation_error': limit_message})
+        page.route('**/daily-prices/preview', over_limit, times=1)
+        save_prices = page.get_by_role('button', name='保存价格并生成价档', exact=True)
+        page.get_by_role('button',name='试算价档',exact=True).click()
+        playwright.expect(page.get_by_role('alert').filter(has_text=limit_message)).to_be_visible()
+        playwright.expect(save_prices).to_be_disabled()
+        first.fill('9.98')
+        first.fill('9.99')
+        playwright.expect(save_prices).to_be_enabled()
+        page.get_by_role('button',name='试算价档',exact=True).click()
+        playwright.expect(page.get_by_text('已填写 2 个固定优惠价，本次匹配到 1 个价档。',exact=True)).to_be_visible()
+        matched_price = page.locator('.daily-price-results td').filter(has=page.locator('.sheet-fixed-discount'))
+        playwright.expect(matched_price).to_contain_text('9.99')
+        assert FinancialFactService().view(station,'2026-09-30')['revision'] == 0
         page.get_by_role('button',name='保存价格并生成价档',exact=True).click()
-        playwright.expect(page.get_by_text('今日价格和价档已保存，请继续回罐核对与补录。',exact=True)).to_be_visible()
-        page.get_by_role('button',name='回罐步骤',exact=True).click()
+        playwright.expect(page.get_by_text('价档已生成。可在报表预览核对和微调净销量。',exact=True)).to_be_visible()
+        page.get_by_role('button',name='回罐核对',exact=True).click()
         field=page.get_by_label('92#回罐升数',exact=True)
         playwright.expect(field).to_have_value('0')
         page.get_by_role('button',name='保存回罐并更新价档',exact=True).click()
@@ -59,12 +106,13 @@ window.editor=createApp({{components:{{DailyPricesEditor,DailyReturnsEditor}}, d
         field.fill('1')
         page.get_by_role('button',name='保存回罐并更新价档',exact=True).click()
         playwright.expect(page.get_by_text('回罐已保存，价档走字已更新；销量和收款不增加。',exact=True)).to_be_visible()
-        page.reload();page.get_by_role('button',name='回罐步骤',exact=True).click()
+        page.reload();page.get_by_role('button',name='回罐核对',exact=True).click()
         playwright.expect(field).to_have_value('1')
-        page.get_by_role('button',name='价格步骤',exact=True).click()
+        page.get_by_role('button',name='固定优惠价',exact=True).click()
+        playwright.expect(page.get_by_label('92#固定优惠价 1',exact=True)).to_have_value('9.99')
         page.get_by_role('button',name='保存价格并生成价档',exact=True).click()
-        playwright.expect(page.get_by_text('今日价格和价档已保存，请继续回罐核对与补录。',exact=True)).to_be_visible()
-        page.get_by_role('button',name='回罐步骤',exact=True).click()
+        playwright.expect(page.get_by_text('价档已生成。可在报表预览核对和微调净销量。',exact=True)).to_be_visible()
+        page.get_by_role('button',name='回罐核对',exact=True).click()
         playwright.expect(field).to_have_value('1')
         field.fill('')
         field.blur()

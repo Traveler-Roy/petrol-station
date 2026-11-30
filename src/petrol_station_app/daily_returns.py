@@ -103,9 +103,9 @@ def apply_returns(tiers, config, value, *, preserve_order=False):
     return result if preserve_order else sorted(result, key=lambda r: (OILS.index(r['oil']) if r['oil'] in OILS else 9, Decimal(r.get('unit_price') or '0')))
 
 
-def original_price_config(repo, day_id, overrides=None):
+def original_price_config(repo, day_id, overrides=None, *, config=None):
     """Original return price is independent of discount-group preparation."""
-    config = deepcopy(supplement(repo, day_id, 'daily_prices') or {'oils': []})
+    config = deepcopy(config if config is not None else supplement(repo, day_id, 'daily_prices') or {'oils': []})
     prices = {r['oil']: r for r in config['oils']}
     manual = overrides if overrides is not None else (supplement(repo, day_id, 'daily_returns') or {}).get('original_prices', {})
     for oil, item in shift_reference(repo, day_id).items():
@@ -116,13 +116,23 @@ def original_price_config(repo, day_id, overrides=None):
     return {'oils': list(prices.values())}
 
 
+def return_review_basis(rows, config, source_bindings):
+    prices = {row['oil']: row.get('listed_price') for row in config['oils']}
+    return {
+        'order_and_shift': {key: value for key, value in source_bindings.items() if key != 'daily_prices_sha256'},
+        'original_prices': {row['oil']: format(Decimal(prices[row['oil']]), '.2f')
+                            for row in rows if Decimal(row['liters']) > 0 and prices.get(row['oil'])},
+    }
+
+
 def return_view(repo, day_id):
     config = original_price_config(repo, day_id)
     saved = supplement(repo, day_id, 'daily_returns')
     reference = shift_reference(repo, day_id)
     facts = repo.facts(day_id)['data'] or {}
     orders = repo.fuel_orders(day_id)
-    oils = set(r['oil'] for r in config['oils']) | {normalize_oil_name(o.get('油号')) for o in orders if is_effective_fuel_payload(o)}
+    oils = {r['oil'] for r in config['oils'] if r.get('listed_price')}
+    oils |= {normalize_oil_name(o.get('油号')) for o in orders if is_effective_fuel_payload(o)}
     oils |= {oil for oil, item in reference.items() if item['gross_liters'] is not None and Decimal(item['gross_liters']) > 0}
     oils |= {r['oil'] for r in (saved or {}).get('rows', [])}
     listed = {r['oil']: r.get('listed_price') for r in config['oils']}
@@ -147,5 +157,11 @@ def return_view(repo, day_id):
         rows.append(dict(oil=oil, listed_price=listed.get(oil), gross_liters=gross, order_liters=str(net) if net is not None else None,
             difference=str(Decimal(gross)-net) if gross is not None and net is not None else None,
             liters=prior.get(oil, suggested), source='已保存回罐' if oil in prior else '已有人工记录合计，请核对是否完整' if suggested is not None else '原表未提供，待填写'))
-    current = bool(saved and saved.get('source_bindings') == repo.source_bindings(day_id) and set(prior) == oils)
+    current = False
+    if saved and set(prior) == oils:
+        bindings = repo.source_bindings(day_id)
+        if 'review_basis' in saved:
+            current = saved['review_basis'] == return_review_basis(saved['rows'], config, bindings)
+        else:
+            current = saved.get('source_bindings') == bindings
     return dict(rows=rows, confirmed=current, has_saved=bool(saved))
