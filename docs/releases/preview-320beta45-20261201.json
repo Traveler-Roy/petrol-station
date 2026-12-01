@@ -1,0 +1,233 @@
+{
+  "version": "3.2.0-beta.45",
+  "tag": "v3.2.0-beta.45",
+  "source_commit": "9f5c6bb0e87b6f9ea7a3e16c7d59efbe4ccb1694",
+  "parent_commit": "ff4cc092ffe83fbbff27730492a0b20b358681e3",
+  "workspace": "/home/roy/petrol-station-clean",
+  "files": [
+    "docs/三张报表业务规则.md",
+    "docs/发布与验收索引.md",
+    "docs/架构分析报告.md",
+    "frontend/controllers/imports.js",
+    "frontend/controllers/shell.js",
+    "frontend/daily-prices-editor.js",
+    "frontend/imports-state.js",
+    "frontend/main.js",
+    "frontend/numeric-input.js",
+    "frontend/report-preview.js",
+    "frontend/report-save-operations.js",
+    "frontend/save-outcome.js",
+    "frontend/shell.html",
+    "frontend/supplement-editor.js",
+    "installer/PetrolStationApp.iss",
+    "src/petrol_station_app/daily_price_service.py",
+    "src/petrol_station_app/daily_prices.py",
+    "src/petrol_station_app/database.py",
+    "src/petrol_station_app/financial_fact_service.py",
+    "src/petrol_station_app/report_import_reference.py",
+    "src/petrol_station_app/report_order_sources.py",
+    "src/petrol_station_app/smart_import.py",
+    "src/petrol_station_app/smart_import_workflow_service.py",
+    "src/petrol_station_app/static/app.css",
+    "src/petrol_station_app/static/app.js",
+    "src/petrol_station_app/static/index.html",
+    "src/petrol_station_app/version.json",
+    "tests/frontend-fixture-source.mjs",
+    "tests/test_atomic_write_scope.py",
+    "tests/test_daily_price_refresh.mjs",
+    "tests/test_daily_prices.py",
+    "tests/test_financial_fact_service.py",
+    "tests/test_parser.py",
+    "tests/test_report_preview_audit.mjs",
+    "tests/test_report_save_operations.mjs",
+    "tests/test_request_diagnostics.py",
+    "tests/test_return_oil_revision.mjs",
+    "tests/test_saved_report_undo_browser.py",
+    "tests/test_smart_import.py",
+    "tests/test_smart_import_ui.mjs",
+    "tests/test_static_asset_versions.mjs",
+    "tests/test_today_step_navigation_browser.py",
+    "tests/test_workflow_state_ui.mjs"
+  ],
+  "deleted": [],
+  "bundle": "/home/roy/petrol-station-clean/runtime/release-320beta45-20261201/frozen/3.2.0-beta.45.bundle",
+  "bundle_sha256": "82a4c745702f642c85347772e727be7af545ff7eff58790019dcb19cbf81262e",
+  "source_restore_verified": true,
+  "installed": false,
+  "rollback_exercised": false,
+  "created_at": "2026-12-01T08:38:32.017528+00:00",
+  "released_on": "2026-12-01",
+  "status": "Win11 x64 测试候选",
+  "previous_packaged_candidate": "3.2.0-beta.44",
+  "platform": "Windows 11 x64",
+  "build_id": "win-x64-20261201-9f5c6bb",
+  "archive": "/home/roy/petrol-station-clean/deliverable/versions/3.2.0-beta.45-9f5c6bb0e87b",
+  "source_bundle_archive": "/home/roy/petrol-station-clean/deliverable/versions/3.2.0-beta.45-9f5c6bb0e87b/3.2.0-beta.45.bundle",
+  "source_manifest": {
+    "path": "/home/roy/petrol-station-clean/deliverable/versions/3.2.0-beta.45-9f5c6bb0e87b/SOURCE_MANIFEST.json",
+    "size": 148069,
+    "sha256": "7796afb241b2dc14fe7643043ff4040568ce9b0c3e58a6b7641dfc97a035dd10"
+  },
+  "artifacts": {
+    "PetrolStationApp.zip": {
+      "path": "/home/roy/petrol-station-clean/deliverable/versions/3.2.0-beta.45-9f5c6bb0e87b/PetrolStationApp.zip",
+      "size": 52458363,
+      "sha256": "9a209d395cce56af0b4cbb392e32e23cfe1a46a1d110f3cf6c122ca04ab02622"
+    },
+    "PetrolStationApp-Setup-3.2.0-beta.45.exe": {
+      "path": "/home/roy/petrol-station-clean/deliverable/versions/3.2.0-beta.45-9f5c6bb0e87b/PetrolStationApp-Setup-3.2.0-beta.45.exe",
+      "size": 40694802,
+      "sha256": "1136469f35b4ee669279eebc2e954adb3e8d9eb45a602f48233b5f465648c7c0"
+    }
+  },
+  "runtime_identity": {
+    "checked_at": "2026-12-01T17:03:22+08:00",
+    "method": "无外部 PETROL_BUILD_ID 启动打包 EXE（PETROL_STATION_HOME 隔离、BROWSER=false），轮询 /api/health 并记录原始响应；结束后 taskkill 结束进程树",
+    "external_petrol_build_id": null,
+    "zip": {
+      "path": "C:\\Users\\Roy\\AppData\\Local\\PetrolStationBuild\\beta32045-9f5c6bb0e87b-x64\\artifacts\\PetrolStationApp.zip",
+      "sha256": "9a209d395cce56af0b4cbb392e32e23cfe1a46a1d110f3cf6c122ca04ab02622"
+    },
+    "exe_sha256": "dc5802d1e6f87726106bb90c33027a1f88f8d621bb1e17077281bc9d5de81284",
+    "port": 18845,
+    "endpoint": "http://127.0.0.1:18845/api/health",
+    "response": {
+      "status": "local-running",
+      "mode": "windows-local",
+      "service": "petrol-station-app",
+      "build_id": "win-x64-20261201-9f5c6bb",
+      "version": "3.2.0-beta.45",
+      "version_channel": "beta",
+      "data_instance_id": "4cba04537e7a13b90932c7908443c570169ac78bc25af18022935c814e85e44c"
+    },
+    "build_id": "win-x64-20261201-9f5c6bb",
+    "expected_build_id": "win-x64-20261201-9f5c6bb",
+    "matches_manifest": true
+  },
+  "packaged_ui": {
+    "edge_version": "Edg/158.0.4370.45",
+    "displayed_version": "v3.2.0-beta.45",
+    "help_version": "3.2.0-beta.45",
+    "help_build_id": "win-x64-20261201-9f5c6bb",
+    "matches_health": true,
+    "past_business_date_editable": true,
+    "future_business_date_read_only": true,
+    "history_protection_endpoint_removed": true,
+    "updated_report_assets_verified": true
+  },
+  "installer_resource": {
+    "exe": {
+      "file_version": null,
+      "icon_sizes_matched": 7,
+      "icon_frames": 7
+    },
+    "installer": {
+      "file_version": "3.2.0.45",
+      "icon_sizes_matched": 7,
+      "icon_frames": 7
+    }
+  },
+  "dependency_files": {
+    "requirements.txt": "02cda5ee4f7359ee3597130a86537a0b0867dd38c05f41222314c81150d9d2f6",
+    "package.json": "e267321b081d91f8f569e2b3530c7bde27fd11abd8de20fb04fced28d2f115d3",
+    "package-lock.json": "8a60a5b7cbbd77bb229a46b1b41abe7b6b4c85bb34a6cf3cab6901a74640ac40"
+  },
+  "build_environment": {
+    "path": "/home/roy/petrol-station-clean/deliverable/versions/3.2.0-beta.45-9f5c6bb0e87b/environment.json",
+    "size": 1672,
+    "sha256": "fcb7df59aede8a20dca424b182590bc51a22f010f1d6498cd179d9fb227fcadd"
+  },
+  "resolved_dependencies": {
+    "path": "/home/roy/petrol-station-clean/deliverable/versions/3.2.0-beta.45-9f5c6bb0e87b/requirements-resolved.txt",
+    "size": 783,
+    "sha256": "108277730cc7fa3d3e1e238bbbf097a7e2a16392525bb8697db09c97dc7704d9"
+  },
+  "delivery_copy": {
+    "path": "/mnt/c/Users/Roy/Desktop/ps-win7/PetrolStationApp-Setup-3.2.0-beta.45.exe",
+    "size": 40694802,
+    "sha256": "1136469f35b4ee669279eebc2e954adb3e8d9eb45a602f48233b5f465648c7c0"
+  },
+  "checks": {
+    "checked_at": "2026-12-01T08:49:25.195680+00:00",
+    "gates": [
+      {
+        "gate": "python",
+        "command": [
+          "/home/roy/petrol-station-clean/.venv-check/bin/python",
+          "-m",
+          "pytest",
+          "tests/test_data_startup.py",
+          "tests/test_data_startup_browser.py",
+          "tests/test_release_candidate_tools.py",
+          "tests/test_release_identity.py",
+          "tests/test_architecture_boundaries.py",
+          "tests/test_database_migrations.py",
+          "tests/test_schema_upgrade_guard.py",
+          "tests/test_full_backup.py",
+          "tests/test_desktop_lifecycle.py",
+          "tests/test_launcher_reservation.py",
+          "tests/test_report_atomic_save.py",
+          "tests/test_report_snapshot_revisions.py",
+          "tests/test_report_isolation.py",
+          "tests/test_saved_report_undo_browser.py",
+          "tests/test_save_recovery_browser.py",
+          "tests/test_release_version_browser.py",
+          "tests/test_operational_analysis.py",
+          "tests/test_analytics_cache.py",
+          "tests/test_fixed_tank_report.py",
+          "tests/test_confirmed_tank_opening.py",
+          "-q",
+          "--tb=short"
+        ],
+        "exit_code": 1,
+        "log": "python.log"
+      },
+      {
+        "gate": "node",
+        "command": [
+          "node",
+          "--test",
+          "tests/test_frontend_architecture.mjs",
+          "tests/test_browser_compatibility.mjs",
+          "tests/test_save_outcome.mjs",
+          "tests/test_report_editor_modules.mjs",
+          "tests/test_handover_close_runtime.mjs"
+        ],
+        "exit_code": 0,
+        "log": "node.log"
+      }
+    ],
+    "passed": true,
+    "full_suite": false,
+    "customer_win11_360": "not executed",
+    "real_installation_modified": false,
+    "python_passed": 202,
+    "node_passed": 19,
+    "feature_passed": 52,
+    "recheck": "还原副本接入锁定的 node_modules 后，首次因缺 esbuild 未运行的 15 个浏览器用例全部通过。见 browser-recheck.log"
+  },
+  "release_regression_complete": true,
+  "changes": [
+    "确认导入后在后台清理预览，防止重复提交，事务回滚后支持重试。",
+    "更新固定优惠价、优惠券订单分档和渠道余单均价计算，调整价格录入和生成后的核对流程。"
+  ],
+  "real_installation_modified": false,
+  "development_checkpoint": "7565a18fd29dcc346d87bfbf69031d977d8a191a",
+  "pending": [
+    "客户 Windows 11 与 360 浏览器现场验收",
+    "全量测试",
+    "实际安装升级和回滚演练"
+  ],
+  "rollback_reference": {
+    "version": "3.2.0-beta.44",
+    "archive": "/home/roy/petrol-station-clean/deliverable/versions/3.2.0-beta.44-ff4cc092ffe8",
+    "verified": false
+  },
+  "compatibility": "沿用当前数据结构，旧程序读取本版业务结果待验证。",
+  "cloud_push_verified": false,
+  "database_schema_version": 18,
+  "financial_rule_version": "pump-settlement-v4-linked-pumps",
+  "dataset_application_id": 1347638322,
+  "rollback_plan": "Keep complete base data home including active-dataset.json, datasets and archives plus the current program. No usable rollback baseline is asserted; test old program/database combinations in isolated copies before selecting a restore point. Never overwrite post-upgrade business data.",
+  "usable_baseline": "待定"
+}
