@@ -40,6 +40,42 @@
   };
   var __publicField = (obj, key, value) => __defNormalProp(obj, typeof key !== "symbol" ? key + "" : key, value);
 
+  // frontend/report-number.js
+  function displayUnitPrice(value) {
+    const match = String(value != null ? value : "").match(/^(\d+)(?:\.(\d+))?$/);
+    if (!match) return String(value != null ? value : "");
+    const [, whole, fraction = ""] = match;
+    const cents = BigInt(whole + fraction.padEnd(2, "0").slice(0, 2)) + BigInt(fraction.length > 2 && fraction[2] >= "5" ? 1 : 0);
+    const digits = String(cents).padStart(3, "0");
+    return digits.slice(0, -2) + "." + digits.slice(-2);
+  }
+  function decimalSum(values) {
+    const numbers = values.filter((value) => value != null && String(value).trim() !== "").map((value) => String(value).trim());
+    if (!numbers.length || numbers.some((value) => !/^\d+(?:\.\d+)?$/.test(value))) return null;
+    const parts = numbers.map((value) => value.split(".")), places = Math.max(...parts.map(([, fraction2 = ""]) => fraction2.length));
+    const sum3 = parts.reduce((result2, [whole, fraction2 = ""]) => result2 + BigInt(whole + fraction2.padEnd(places, "0")), BigInt(0));
+    const digits = sum3.toString().padStart(places + 1, "0"), fraction = places ? digits.slice(-places).replace(/0+$/, "") : "";
+    return (places ? digits.slice(0, -places) : digits) + (fraction ? "." + fraction : "");
+  }
+  function decimalDifference(current, original) {
+    const parse = (value) => {
+      const match = String(value != null ? value : "").match(/^(-?)(\d+)(?:\.(\d+))?$/);
+      return match ? { negative: match[1], whole: match[2], fraction: match[3] || "" } : null;
+    };
+    const a = parse(current), b = parse(original);
+    if (!a || !b) return null;
+    const places = Math.max(a.fraction.length, b.fraction.length);
+    const integer = (n) => BigInt((n.negative || "") + n.whole + n.fraction.padEnd(places, "0"));
+    const difference = integer(a) - integer(b), zero = BigInt(0), sign = difference < zero ? "-" : difference > zero ? "+" : "";
+    const digits = (difference < zero ? -difference : difference).toString().padStart(places + 1, "0");
+    const fraction = places ? digits.slice(-places).replace(/0+$/, "") : "";
+    return sign + (places ? digits.slice(0, -places) : digits) + (fraction ? "." + fraction : "");
+  }
+  var init_report_number = __esm({
+    "frontend/report-number.js"() {
+    }
+  });
+
   // frontend/app-context.js
   var PetrolAppBridge;
   var init_app_context = __esm({
@@ -355,7 +391,7 @@
     }
   });
 
-  // ../../../node_modules/@vue/shared/dist/shared.esm-bundler.js
+  // node_modules/@vue/shared/dist/shared.esm-bundler.js
   // @__NO_SIDE_EFFECTS__
   function makeMap(str) {
     const map2 = /* @__PURE__ */ Object.create(null);
@@ -563,7 +599,7 @@
   }
   var EMPTY_OBJ, EMPTY_ARR, NOOP, NO, isOn, isModelListener, extend, remove, hasOwnProperty, hasOwn, isArray, isMap, isSet, isDate, isRegExp, isFunction, isString, isSymbol, isObject, isPromise, objectToString, toTypeString, toRawType, isPlainObject, isIntegerKey, isReservedProp, isBuiltInDirective, cacheStringFunction, camelizeRE, camelize, hyphenateRE, hyphenate, capitalize, toHandlerKey, hasChanged, invokeArrayFns, def, looseToNumber, toNumber, _globalThis, getGlobalThis, PatchFlagNames, slotFlagsText, GLOBALS_ALLOWED, isGloballyAllowed, range, listDelimiterRE, propertyDelimiterRE, styleCommentRE, HTML_TAGS, SVG_TAGS, MATH_TAGS, VOID_TAGS, isHTMLTag, isSVGTag, isMathMLTag, isVoidTag, specialBooleanAttrs, isSpecialBooleanAttr, isBooleanAttr, isKnownHtmlAttr, isKnownSvgAttr, cssVarNameEscapeSymbolsRE, isRef, toDisplayString, replacer, stringifySymbol;
   var init_shared_esm_bundler = __esm({
-    "../../../node_modules/@vue/shared/dist/shared.esm-bundler.js"() {
+    "node_modules/@vue/shared/dist/shared.esm-bundler.js"() {
       EMPTY_OBJ = true ? Object.freeze({}) : {};
       EMPTY_ARR = true ? Object.freeze([]) : [];
       NOOP = () => {
@@ -746,7 +782,7 @@
     }
   });
 
-  // ../../../node_modules/@vue/reactivity/dist/reactivity.esm-bundler.js
+  // node_modules/@vue/reactivity/dist/reactivity.esm-bundler.js
   function warn(msg, ...args) {
     console.warn(`[Vue warn] ${msg}`, ...args);
   }
@@ -1776,7 +1812,7 @@
   }
   var activeEffectScope, EffectScope, activeSub, pausedQueueEffects, ReactiveEffect, batchDepth, batchedSub, batchedComputed, shouldTrack, trackStack, globalVersion, Link, Dep, targetMap, ITERATE_KEY, MAP_KEY_ITERATE_KEY, ARRAY_ITERATE_KEY, arrayInstrumentations, arrayProto, isNonTrackableKeys, builtInSymbols, BaseReactiveHandler, MutableReactiveHandler, ReadonlyReactiveHandler, mutableHandlers, readonlyHandlers, shallowReactiveHandlers, shallowReadonlyHandlers, toShallow, getProto, mutableCollectionHandlers, shallowCollectionHandlers, readonlyCollectionHandlers, shallowReadonlyCollectionHandlers, reactiveMap, shallowReactiveMap, readonlyMap, shallowReadonlyMap, toReactive, toReadonly, RefImpl, shallowUnwrapHandlers, CustomRefImpl, ObjectRefImpl, GetterRefImpl, ComputedRefImpl, TrackOpTypes, TriggerOpTypes, INITIAL_WATCHER_VALUE, cleanupMap, activeWatcher;
   var init_reactivity_esm_bundler = __esm({
-    "../../../node_modules/@vue/reactivity/dist/reactivity.esm-bundler.js"() {
+    "node_modules/@vue/reactivity/dist/reactivity.esm-bundler.js"() {
       init_shared_esm_bundler();
       EffectScope = class {
         constructor(detached = false) {
@@ -2533,7 +2569,7 @@
     }
   });
 
-  // ../../../node_modules/@vue/runtime-core/dist/runtime-core.esm-bundler.js
+  // node_modules/@vue/runtime-core/dist/runtime-core.esm-bundler.js
   function pushWarningContext(vnode) {
     stack.push(vnode);
   }
@@ -9686,7 +9722,7 @@ Component that was made reactive: `,
   }
   var stack, isWarning, ErrorCodes, ErrorTypeStrings$1, queue, flushIndex, pendingPostFlushCbs, activePostFlushCbs, postFlushIndex, resolvedPromise, currentFlushPromise, RECURSION_LIMIT, getId, isHmrUpdating, hmrDirtyComponents, map, devtools$1, buffer, devtoolsNotInstalled, devtoolsComponentAdded, devtoolsComponentUpdated, _devtoolsComponentRemoved, devtoolsComponentRemoved, devtoolsPerfStart, devtoolsPerfEnd, currentRenderingInstance, currentScopeId, withScopeId, TeleportEndKey, isTeleport, isTeleportDisabled, isTeleportDeferred, isTargetSVG, isTargetMathML, resolveTarget, TeleportImpl, Teleport, leaveCbKey, enterCbKey, TransitionHookValidator, BaseTransitionPropsValidators, recursiveGetSubtree, BaseTransitionImpl, BaseTransition, knownTemplateRefs, pendingSetRefMap, hasLoggedMismatchError, logMismatchError, isSVGContainer, isMathMLContainer, getContainerType, isComment, allowMismatchAttr, MismatchTypeString, requestIdleCallback, cancelIdleCallback, hydrateOnIdle, hydrateOnVisible, hydrateOnMediaQuery, hydrateOnInteraction, isAsyncWrapper, isKeepAlive, KeepAliveImpl, KeepAlive, createHook, onBeforeMount, onMounted, onBeforeUpdate, onUpdated, onBeforeUnmount, onUnmounted, onServerPrefetch, onRenderTriggered, onRenderTracked, COMPONENTS, DIRECTIVES, NULL_DYNAMIC_COMPONENT, getPublicInstance, publicPropertiesMap, isReservedPrefix, hasSetupBinding, PublicInstanceProxyHandlers, RuntimeCompiledPublicInstanceProxyHandlers, warnRuntimeUsage, shouldCacheAccess, internalOptionMergeStrats, uid$1, currentApp, internalObjectProto, createInternalObject, isInternalObject, mixinPropsCache, isSimpleType, isInternalKey, normalizeSlotValue, normalizeSlot, normalizeObjectSlots, normalizeVNodeSlots, assignSlots, initSlots, updateSlots, supported, perf, queuePostRenderEffect, ssrContextKey, useSSRContext, getModelModifiers, mixinEmitsCache, accessedAttrs, getChildRoot, getFunctionalFallthrough, filterModelListeners, isElementRoot, isSuspense, suspenseId, SuspenseImpl, Suspense, hasWarned, Fragment, Text, Comment, Static, blockStack, currentBlock, isBlockTreeEnabled, vnodeArgsTransformer, createVNodeWithArgsTransform, normalizeKey, normalizeRef, createVNode, emptyAppContext, uid, currentInstance, getCurrentInstance, internalSetCurrentInstance, setInSSRSetupState, setCurrentInstance, unsetCurrentInstance, isBuiltInTag, isInSSRComponentSetup, compile, installWithProxy, isRuntimeOnly, attrsProxyHandlers, classifyRE, classify, computed2, version, warn2, ErrorTypeStrings, devtools, setDevtoolsHook, _ssrUtils, ssrUtils, resolveFilter, compatUtils, DeprecationTypes;
   var init_runtime_core_esm_bundler = __esm({
-    "../../../node_modules/@vue/runtime-core/dist/runtime-core.esm-bundler.js"() {
+    "node_modules/@vue/runtime-core/dist/runtime-core.esm-bundler.js"() {
       init_reactivity_esm_bundler();
       init_reactivity_esm_bundler();
       init_shared_esm_bundler();
@@ -11054,7 +11090,7 @@ Component that was made reactive: `,
     }
   });
 
-  // ../../../node_modules/@vue/runtime-dom/dist/runtime-dom.esm-bundler.js
+  // node_modules/@vue/runtime-dom/dist/runtime-dom.esm-bundler.js
   var runtime_dom_esm_bundler_exports = {};
   __export(runtime_dom_esm_bundler_exports, {
     BaseTransition: () => BaseTransition,
@@ -12117,7 +12153,7 @@ Expected function or array of functions, received type ${typeof value}.`
   }
   var policy, tt, unsafeToTrustedHTML, svgNS, mathmlNS, doc, templateContainer, nodeOps, TRANSITION, ANIMATION, vtcKey, DOMTransitionPropsValidators, TransitionPropsValidators, decorate$1, Transition, callHook2, hasExplicitCallback, endId, vShowOriginalDisplay, vShowHidden, vShow, CSS_VAR_TEXT, displayRE, semicolonRE, importantRE, prefixes, prefixCache, xlinkNS, veiKey, optionsModifierRE, cachedNow, p, getNow, isNativeOn, patchProp, REMOVAL, defineSSRCustomElement, BaseClass, VueElement, positionMap, newPositionMap, moveCbKey, enterCbKey2, decorate, TransitionGroupImpl, TransitionGroup, getModelAssigner, assignKey, vModelText, vModelCheckbox, vModelRadio, vModelSelect, vModelDynamic, systemModifiers, modifierGuards, withModifiers, keyNames, withKeys, rendererOptions, renderer, enabledHydration, render, hydrate, createApp, createSSRApp, ssrDirectiveInitialized, initDirectivesForSSR;
   var init_runtime_dom_esm_bundler = __esm({
-    "../../../node_modules/@vue/runtime-dom/dist/runtime-dom.esm-bundler.js"() {
+    "node_modules/@vue/runtime-dom/dist/runtime-dom.esm-bundler.js"() {
       init_runtime_core_esm_bundler();
       init_runtime_core_esm_bundler();
       init_shared_esm_bundler();
@@ -13065,7 +13101,7 @@ Expected function or array of functions, received type ${typeof value}.`
     }
   });
 
-  // ../../../node_modules/@vue/compiler-core/dist/compiler-core.esm-bundler.js
+  // node_modules/@vue/compiler-core/dist/compiler-core.esm-bundler.js
   function registerRuntimeHelpers(helpers) {
     Object.getOwnPropertySymbols(helpers).forEach((s) => {
       helperNameMap[s] = helpers[s];
@@ -16252,7 +16288,7 @@ Expected function or array of functions, received type ${typeof value}.`
   }
   var FRAGMENT, TELEPORT, SUSPENSE, KEEP_ALIVE, BASE_TRANSITION, OPEN_BLOCK, CREATE_BLOCK, CREATE_ELEMENT_BLOCK, CREATE_VNODE, CREATE_ELEMENT_VNODE, CREATE_COMMENT, CREATE_TEXT, CREATE_STATIC, RESOLVE_COMPONENT, RESOLVE_DYNAMIC_COMPONENT, RESOLVE_DIRECTIVE, RESOLVE_FILTER, WITH_DIRECTIVES, RENDER_LIST, RENDER_SLOT, CREATE_SLOTS, TO_DISPLAY_STRING, MERGE_PROPS, NORMALIZE_CLASS, NORMALIZE_STYLE, NORMALIZE_PROPS, GUARD_REACTIVE_PROPS, TO_HANDLERS, CAMELIZE, CAPITALIZE, TO_HANDLER_KEY, SET_BLOCK_TRACKING, PUSH_SCOPE_ID, POP_SCOPE_ID, WITH_CTX, UNREF, IS_REF, WITH_MEMO, IS_MEMO_SAME, helperNameMap, locStub, defaultDelimitersOpen, defaultDelimitersClose, Sequences, Tokenizer, deprecationData, errorMessages, isStaticExp, nonIdentifierRE, isSimpleIdentifier, validFirstIdentCharRE, validIdentCharRE, whitespaceRE, getExpSource, isMemberExpressionBrowser, isMemberExpression, fnExpRE, isFnExpressionBrowser, isFnExpression, propsHelperSet, forAliasRE, defaultParserOptions, currentOptions, currentRoot, currentInput, currentOpenTag, currentProp, currentAttrValue, currentAttrStartIndex, currentAttrEndIndex, inPre, inVPre, currentVPreBoundary, stack2, tokenizer, forIteratorRE, stripParensRE, specialTemplateDir, windowsNewlineRE, allowHoistedHelperSet, PURE_ANNOTATION, aliasHelper, prohibitedKeywordRE, stripStringRE, transformExpression, transformIf, transformBind, transformBindShorthand, injectPrefix, transformFor, defaultFallback, trackSlotScopes, buildClientSlotFn, directiveImportMap, transformElement, transformSlotOutlet, transformOn, transformText, seen$1, transformOnce, transformModel, validDivisionCharRE, transformFilter, seen, transformMemo, noopDirectiveTransform;
   var init_compiler_core_esm_bundler = __esm({
-    "../../../node_modules/@vue/compiler-core/dist/compiler-core.esm-bundler.js"() {
+    "node_modules/@vue/compiler-core/dist/compiler-core.esm-bundler.js"() {
       init_shared_esm_bundler();
       FRAGMENT = Symbol(true ? `Fragment` : ``);
       TELEPORT = Symbol(true ? `Teleport` : ``);
@@ -18367,7 +18403,7 @@ Use a v-bind binding combined with a v-on listener that emits update:x event ins
     }
   });
 
-  // ../../../node_modules/@vue/compiler-dom/dist/compiler-dom.esm-bundler.js
+  // node_modules/@vue/compiler-dom/dist/compiler-dom.esm-bundler.js
   function decodeHtmlBrowser(raw, asAttr = false) {
     if (!decoder) {
       decoder = document.createElement("div");
@@ -18435,7 +18471,7 @@ Use a v-bind binding combined with a v-on listener that emits update:x event ins
   }
   var V_MODEL_RADIO, V_MODEL_CHECKBOX, V_MODEL_TEXT, V_MODEL_SELECT, V_MODEL_DYNAMIC, V_ON_WITH_MODIFIERS, V_ON_WITH_KEYS, V_SHOW, TRANSITION2, TRANSITION_GROUP, decoder, parserOptions, transformStyle, parseInlineCSS, DOMErrorMessages, transformVHtml, transformVText, transformModel2, isEventOptionModifier, isNonKeyModifier, maybeKeyModifier, isKeyboardEvent, resolveModifiers, transformClick, transformOn2, transformShow, transformTransition, ignoreSideEffectTags, headings, emptySet, onlyValidChildren, onlyValidParents, knownInvalidChildren, knownInvalidParents, validateHtmlNesting, DOMNodeTransforms, DOMDirectiveTransforms;
   var init_compiler_dom_esm_bundler = __esm({
-    "../../../node_modules/@vue/compiler-dom/dist/compiler-dom.esm-bundler.js"() {
+    "node_modules/@vue/compiler-dom/dist/compiler-dom.esm-bundler.js"() {
       init_compiler_core_esm_bundler();
       init_compiler_core_esm_bundler();
       init_shared_esm_bundler();
@@ -19012,7 +19048,7 @@ Use a v-bind binding combined with a v-on listener that emits update:x event ins
     }
   });
 
-  // ../../../node_modules/vue/dist/vue.esm-bundler.js
+  // node_modules/vue/dist/vue.esm-bundler.js
   function initDev() {
     {
       initCustomFormatter();
@@ -19067,7 +19103,7 @@ ${codeFrame}` : message);
   }
   var compileCache;
   var init_vue_esm_bundler = __esm({
-    "../../../node_modules/vue/dist/vue.esm-bundler.js"() {
+    "node_modules/vue/dist/vue.esm-bundler.js"() {
       init_runtime_dom_esm_bundler();
       init_runtime_dom_esm_bundler();
       init_runtime_dom_esm_bundler();
@@ -19907,7 +19943,7 @@ ${codeFrame}` : message);
             <input v-model="row.unit_price" type="number" step="0.01" inputmode="decimal" :disabled="!canSave" />
             <input v-model="row.today_volume" type="number" step="0.01" inputmode="decimal" :disabled="!canSave" />
             <input v-model="row.previous_volume" type="number" step="0.01" inputmode="decimal" :disabled="!canSave" />
-            <input v-model="row.traffic_count" type="number" step="0.01" inputmode="decimal" :disabled="!canSave" />
+            <input v-model="row.traffic_count" type="number" step="1" inputmode="numeric" :disabled="!canSave" />
             <button type="button" class="ghost-button" :disabled="!canSave" @click="removeRow(index)">\u5220\u9664</button>
           </div>
         </template>
@@ -20187,7 +20223,7 @@ ${codeFrame}` : message);
   var init_imports_state = __esm({
     "frontend/imports-state.js"() {
       init_vue_esm_bundler();
-      importsState = reactive({ open: false, committing: false, status: "", validation: "", mismatchReason: "", acknowledged: false, confirmDisabled: true, replacement: false, replacementBlocked: false, replacementReason: "", replacementImpact: false });
+      importsState = reactive({ open: false, committing: false, status: "", validation: "", mismatchReason: "", confirmLabel: "\u786E\u8BA4\u5BFC\u5165", confirmDisabled: true, replacement: false, replacementBlocked: false, replacementReason: "", replacementImpact: false });
       importsActions = {};
     }
   });
@@ -20534,9 +20570,10 @@ ${codeFrame}` : message);
     });
     const replacementIncomplete = importsState.replacement && (importsState.replacementBlocked || !importsState.replacementReason.trim() || !importsState.replacementImpact);
     importsState.mismatchReason = smartImportSelectionMismatchReason();
-    if (!importsState.mismatchReason) importsState.acknowledged = false;
+    const dates = [...new Set(rows2.flatMap((row) => (row.dates || "").split(",")).filter(Boolean))];
+    importsState.confirmLabel = importsState.mismatchReason ? dates.length === 1 ? "\u5BFC\u5165\u5230 " + dates[0] : "\u6309\u5404\u81EA\u4E1A\u52A1\u65E5\u5BFC\u5165" : "\u786E\u8BA4\u5BFC\u5165";
     importsState.validation = missingRowExclusionConfirmation ? "\u8BF7\u786E\u8BA4\u6392\u9664\u5DF2\u5217\u51FA\u7684\u5F02\u5E38\u8BA2\u5355\u884C\u3002" : missingOrderDate ? "\u8BF7\u9009\u62E9\u6574\u5F20\u8BA2\u5355\u8868\u5F52\u5C5E\u7684\u4E1A\u52A1\u65E5\u3002" : "";
-    importsState.confirmDisabled = !rows2.length || missingOrderDate || missingRowExclusionConfirmation || missingShiftReplacement || replacementIncomplete || Boolean(importsState.mismatchReason && !importsState.acknowledged);
+    importsState.confirmDisabled = !rows2.length || missingOrderDate || missingRowExclusionConfirmation || missingShiftReplacement || replacementIncomplete;
   }
   function duplicateSmartImportRecoveryDates(payload, mode) {
     const files = Array.isArray(payload && payload.files) ? payload.files : [];
@@ -20548,7 +20585,7 @@ ${codeFrame}` : message);
   }
   function clearSmartImportResults() {
     PetrolSmartImportResults.clear();
-    Object.assign(importsState, { replacement: false, replacementBlocked: false, replacementReason: "", replacementImpact: false, acknowledged: false, validation: "", confirmDisabled: true });
+    Object.assign(importsState, { replacement: false, replacementBlocked: false, replacementReason: "", replacementImpact: false, confirmLabel: "\u786E\u8BA4\u5BFC\u5165", validation: "", confirmDisabled: true });
   }
   function renderSmartImportPreview(payload) {
     const status = el("smart-import-status");
@@ -20700,8 +20737,8 @@ ${codeFrame}` : message);
         body: JSON.stringify({
           preview_id: commit.preview.preview_id,
           selections: smartImportSelections(),
-          confirm_date_mismatch: importsState.acknowledged,
-          confirm_expected_date_mismatch: importsState.acknowledged,
+          confirm_date_mismatch: Boolean(importsState.mismatchReason),
+          confirm_expected_date_mismatch: Boolean(importsState.mismatchReason),
           replace_order_conflicts: importsState.replacement && !importsState.replacementBlocked,
           confirm_replacement_impact: importsState.replacementImpact,
           replacement_reason: importsState.replacementReason.trim()
@@ -22984,7 +23021,7 @@ ${codeFrame}` : message);
       return false;
     }
   }
-  async function showView(view, updateUrl) {
+  async function showView(view, updateUrl, reportTarget) {
     if (navigation.traversing && updateUrl !== false) return false;
     var targetView = validViews.has(view) ? view : "today";
     var currentView = navigation.view;
@@ -23013,7 +23050,7 @@ ${codeFrame}` : message);
     }
     if (targetView === "report-preview") {
       window.dispatchEvent(new CustomEvent("petrol:report-preview-activate", {
-        detail: { businessDate: shellState.activeBusinessDate }
+        detail: { businessDate: shellState.activeBusinessDate, reportTarget }
       }));
     }
   }
@@ -23680,39 +23717,54 @@ ${codeFrame}` : message);
     }
   });
 
-  // frontend/report-number.js
-  function displayUnitPrice(value) {
-    const match = String(value != null ? value : "").match(/^(\d+)(?:\.(\d+))?$/);
-    if (!match) return String(value != null ? value : "");
-    const [, whole, fraction = ""] = match;
-    const cents = BigInt(whole + fraction.padEnd(2, "0").slice(0, 2)) + BigInt(fraction.length > 2 && fraction[2] >= "5" ? 1 : 0);
-    const digits = String(cents).padStart(3, "0");
-    return digits.slice(0, -2) + "." + digits.slice(-2);
-  }
-  function decimalSum(values) {
-    const numbers = values.filter((value) => value != null && String(value).trim() !== "").map((value) => String(value).trim());
-    if (!numbers.length || numbers.some((value) => !/^\d+(?:\.\d+)?$/.test(value))) return null;
-    const parts = numbers.map((value) => value.split(".")), places = Math.max(...parts.map(([, fraction2 = ""]) => fraction2.length));
-    const sum3 = parts.reduce((result2, [whole, fraction2 = ""]) => result2 + BigInt(whole + fraction2.padEnd(places, "0")), BigInt(0));
-    const digits = sum3.toString().padStart(places + 1, "0"), fraction = places ? digits.slice(-places).replace(/0+$/, "") : "";
-    return (places ? digits.slice(0, -places) : digits) + (fraction ? "." + fraction : "");
-  }
-  function decimalDifference(current, original) {
-    const parse = (value) => {
-      const match = String(value != null ? value : "").match(/^(-?)(\d+)(?:\.(\d+))?$/);
-      return match ? { negative: match[1], whole: match[2], fraction: match[3] || "" } : null;
+  // frontend/save-outcome.js
+  function saveOutcome({ committed: committed2 = false, pending = false, requestId = "", status = 0, reasonCode = "" } = {}) {
+    if (committed2) return {
+      code: "COMMITTED_REFRESH_FAILED",
+      stage: "reload",
+      requestId,
+      status,
+      guidance: "\u670D\u52A1\u5668\u5DF2\u786E\u8BA4\u4FDD\u5B58\u6210\u529F\uFF0C\u9875\u9762\u66F4\u65B0\u672A\u5B8C\u6210\u3002\u65E0\u9700\u91CD\u590D\u4FDD\u5B58\uFF1B\u53EF\u91CD\u8BD5\u5237\u65B0\u3002"
     };
-    const a = parse(current), b = parse(original);
-    if (!a || !b) return null;
-    const places = Math.max(a.fraction.length, b.fraction.length);
-    const integer = (n) => BigInt((n.negative || "") + n.whole + n.fraction.padEnd(places, "0"));
-    const difference = integer(a) - integer(b), zero = BigInt(0), sign = difference < zero ? "-" : difference > zero ? "+" : "";
-    const digits = (difference < zero ? -difference : difference).toString().padStart(places + 1, "0");
-    const fraction = places ? digits.slice(-places).replace(/0+$/, "") : "";
-    return sign + (places ? digits.slice(0, -places) : digits) + (fraction ? "." + fraction : "");
+    if (pending) return {
+      code: "SAVE_OUTCOME_UNKNOWN",
+      stage: "pending",
+      requestId,
+      status,
+      guidance: "\u5C1A\u672A\u6536\u5230\u786E\u5B9A\u7684\u4FDD\u5B58\u7ED3\u679C\u3002\u8BF7\u52FF\u5173\u95ED\u9875\u9762\uFF0C\u5148\u6838\u5BF9\u4E0A\u6B21\u4FDD\u5B58\uFF1B\u4E0D\u8981\u91CD\u590D\u5F55\u5165\u3002"
+    };
+    if (reasonCode === "revision_conflict") return {
+      code: "REVISION_CONFLICT",
+      stage: "save",
+      requestId,
+      status,
+      guidance: "\u8D44\u6599\u5DF2\u88AB\u5176\u4ED6\u64CD\u4F5C\u66F4\u65B0\uFF0C\u672C\u6B21\u4FEE\u6539\u672A\u5199\u5165\uFF0C\u9875\u9762\u8349\u7A3F\u4FDD\u7559\u3002\u8BF7\u5148\u6838\u5BF9\u6700\u65B0\u6570\u636E\u3002"
+    };
+    if (reasonCode === "business_date_read_only") return {
+      code: "BUSINESS_DATE_READ_ONLY",
+      stage: "save",
+      requestId,
+      status,
+      guidance: "\u5F53\u524D\u4E1A\u52A1\u65E5\u4E0D\u5141\u8BB8\u4FEE\u6539\uFF0C\u672C\u6B21\u4FEE\u6539\u672A\u5199\u5165\uFF0C\u9875\u9762\u8349\u7A3F\u4FDD\u7559\u3002\u8BF7\u6838\u5BF9\u4E1A\u52A1\u65E5\u671F\u3002"
+    };
+    return {
+      code: "NOT_COMMITTED",
+      stage: "save",
+      requestId,
+      status,
+      guidance: "\u672C\u6B21\u4FEE\u6539\u672A\u5199\u5165\uFF0C\u9875\u9762\u8349\u7A3F\u4ECD\u4FDD\u7559\u3002\u8BF7\u5904\u7406\u539F\u56E0\u540E\u518D\u6B21\u4FDD\u5B58\u3002"
+    };
   }
-  var init_report_number = __esm({
-    "frontend/report-number.js"() {
+  function reportSaveFailure(error, evidence) {
+    var _a;
+    const outcome = saveOutcome(__spreadProps(__spreadValues({}, evidence), { status: error == null ? void 0 : error.status, reasonCode: (_a = error == null ? void 0 : error.detail) == null ? void 0 : _a.code }));
+    const browserError = error instanceof TypeError || error instanceof ReferenceError || error instanceof SyntaxError;
+    const diagnostic = outcome.requestId ? `\uFF08\u8BCA\u65AD\u7F16\u53F7\uFF1A${outcome.requestId}\uFF09` : "";
+    const detail = (browserError ? " \u6D4F\u89C8\u5668\u6267\u884C\u6216\u901A\u4FE1\u5F02\u5E38\uFF1A" : " \u539F\u56E0\uFF1A") + ((error == null ? void 0 : error.message) || "\u672A\u77E5\u5F02\u5E38");
+    return __spreadProps(__spreadValues({}, outcome), { message: outcome.guidance + detail + diagnostic });
+  }
+  var init_save_outcome = __esm({
+    "frontend/save-outcome.js"() {
     }
   });
 
@@ -23725,16 +23777,18 @@ ${codeFrame}` : message);
     "frontend/daily-prices-editor.js"() {
       init_api();
       init_app_context();
+      init_save_outcome();
       init_business_date_permissions();
       init_report_number();
       mountedEditor2 = null;
       oilOrder = ["92#", "95#", "0#"];
       channels = { cash: "\u73B0\u91D1", member: "IC\u5361", bank: "\u94F6\u884C\u5361", third_party: "\u7B2C\u4E09\u65B9" };
-      priceType = { fixed: "\u56FA\u5B9A\u4F18\u60E0\u4EF7", actual: "\u6210\u4EA4\u5355\u4EF7", pending: "\u5F85\u6838\u5BF9" };
+      priceType = { fixed: "\u56FA\u5B9A\u4F18\u60E0\u4EF7", average: "\u6E20\u9053\u4F59\u5355\u5747\u4EF7", actual: "\u6210\u4EA4\u5355\u4EF7", pending: "\u5F85\u6838\u5BF9" };
       priceForm = (row) => {
         var _a;
         return {
           oil: row.oil,
+          split_price: row.split_price || "",
           listed_price: row.listed_price || null,
           prices: ((_a = row.prices) == null ? void 0 : _a.length) ? row.prices.slice() : [""]
         };
@@ -23746,10 +23800,13 @@ ${codeFrame}` : message);
           server: null,
           rows: [],
           baseline: "",
+          average: "weighted",
+          saving: false,
           busy: false,
           error: "",
           notice: "",
           trial: null,
+          refreshError: "",
           sequence: 0,
           unregister: null,
           loadedScope: "",
@@ -23762,9 +23819,10 @@ ${codeFrame}` : message);
             return `${PetrolStationAPI.currentStationName()}|${this.businessDate || ""}`;
           },
           config() {
-            return { oils: this.rows.map((row) => ({
+            return { average: this.average, oils: this.rows.map((row) => ({
               oil: row.oil,
               listed_price: row.listed_price,
+              split_price: row.split_price,
               prices: row.prices.map((value) => value.trim()).filter(Boolean)
             })) };
           },
@@ -23775,13 +23833,24 @@ ${codeFrame}` : message);
             return !this.server || dateReadOnly(this.server.mutation_permissions);
           },
           unavailable() {
-            return this.busy || this.readOnly || this.loadedScope !== this.scope;
+            return this.busy || this.saving || this.readOnly || this.loadedScope !== this.scope;
           },
           selectedRow() {
             return this.rows.find((row) => row.oil === this.selectedOil);
           },
           configuredPriceCount() {
             return this.config.oils.reduce((sum3, row) => sum3 + row.prices.length, 0);
+          },
+          pendingVolumes() {
+            var _a, _b;
+            const totals = {};
+            for (const group of ((_a = this.trial) == null ? void 0 : _a.allocations) || []) {
+              if (group.kind !== "pending") continue;
+              const total = totals[_b = group.oil] || (totals[_b] = { known: [], missing: 0 });
+              total.known.push(group.known_liters);
+              total.missing += group.missing_liters;
+            }
+            return totals;
           },
           matchedPrices() {
             var _a;
@@ -23824,8 +23893,10 @@ ${codeFrame}` : message);
             event.preventDefault();
             event.returnValue = "";
           },
+          decimalSum,
           displayPrice,
           adopt(config) {
+            this.average = (config == null ? void 0 : config.average) || "weighted";
             this.rows = oilOrder.map((oil) => priceForm((config == null ? void 0 : config.oils.find((row) => row.oil === oil)) || { oil }));
           },
           addPrice() {
@@ -23842,6 +23913,8 @@ ${codeFrame}` : message);
           },
           async load() {
             const seq = ++this.sequence, scope = this.scope, day = this.businessDate, station = PetrolStationAPI.currentStationName();
+            this.saving = false;
+            this.refreshError = "";
             this.server = null;
             this.loadedScope = "";
             this.baseline = "";
@@ -23872,22 +23945,38 @@ ${codeFrame}` : message);
           reuse() {
             if (this.unavailable || !this.server.previous) return;
             if (this.dirty && !window.confirm("\u7528\u4E0A\u6B21\u4EF7\u683C\u66FF\u6362\u5F53\u524D\u672A\u4FDD\u5B58\u8F93\u5165\uFF1F")) return;
-            const oils = this.rows.map((row) => {
-              var _a;
-              return __spreadProps(__spreadValues({}, row), {
-                prices: (_a = this.server.previous.config.oils.find((old) => old.oil === row.oil)) == null ? void 0 : _a.prices
-              });
-            });
-            this.adopt({ oils });
+            const oils = this.rows.map((row) => __spreadProps(__spreadValues({
+              oil: row.oil
+            }, this.server.previous.config.oils.find((old) => old.oil === row.oil)), {
+              listed_price: row.listed_price
+            }));
+            this.adopt({ oils, average: this.server.previous.config.average });
+          },
+          async refreshSavedDay() {
+            var _a, _b, _c, _d;
+            const seq = this.sequence;
+            this.refreshError = "";
+            try {
+              const scope = this.scope;
+              const refreshed = await ((_b = (_a = PetrolAppBridge).refreshBusinessDay) == null ? void 0 : _b.call(_a, this.businessDate, { preserveWorkflowStep: true }));
+              if (seq !== this.sequence || scope !== this.scope) return;
+              if (refreshed === false) throw new Error("\u5DE5\u4F5C\u53F0\u672A\u5237\u65B0");
+              this.busy = false;
+              if (await ((_d = (_c = PetrolAppBridge).showView) == null ? void 0 : _d.call(_c, "report-preview", void 0, "handover-prices")) === false)
+                throw new Error("\u4EF7\u6863\u660E\u7EC6\u5C1A\u672A\u6253\u5F00");
+            } catch (error) {
+              if (seq === this.sequence) this.refreshError = reportSaveFailure(error, { committed: true }).message;
+            }
           },
           async submit(save = false) {
-            var _a, _b, _c;
+            var _a;
             if (this.unavailable || !this.server.has_orders || save && ((_a = this.trial) == null ? void 0 : _a.generation_error)) return;
             const formalBatchId = this.server.formal_batch_id;
             if (save && (this.server.has_saved_tiers || formalBatchId) && !window.confirm(formalBatchId ? "\u6B64\u4E1A\u52A1\u65E5\u5DF2\u751F\u6210\u6B63\u5F0F\u62A5\u8868\u3002\u91CD\u65B0\u5206\u6863\u5C06\u66FF\u6362\u5DF2\u4FDD\u5B58\u7684\u4EF7\u6863\u53CA\u4EBA\u5DE5\u5FAE\u8C03\uFF0C\u4FDD\u5B58\u540E\u9700\u91CD\u65B0\u751F\u6210\u6B63\u5F0F\u62A5\u8868\u3002\u662F\u5426\u7EE7\u7EED\uFF1F" : "\u91CD\u65B0\u5206\u6863\u5C06\u66FF\u6362\u5DF2\u4FDD\u5B58\u7684\u4EF7\u6863\u53CA\u4EBA\u5DE5\u5FAE\u8C03\uFF0C\u5DF2\u786E\u8BA4\u7684\u56DE\u7F50\u5347\u6570\u4F1A\u5E26\u5165\u3002\u662F\u5426\u7EE7\u7EED\uFF1F")) return;
             const seq = this.sequence, scope = this.scope, station = PetrolStationAPI.currentStationName(), day = this.businessDate;
             const config = JSON.parse(JSON.stringify(this.config));
             this.busy = true;
+            this.saving = save;
             this.error = "";
             this.notice = "";
             try {
@@ -23909,24 +23998,30 @@ ${codeFrame}` : message);
                 this.adopt(value.config);
                 this.baseline = JSON.stringify(this.config);
                 this.notice = "\u4EF7\u6863\u5DF2\u751F\u6210\u3002\u53EF\u5728\u62A5\u8868\u9884\u89C8\u6838\u5BF9\u548C\u5FAE\u8C03\u51C0\u9500\u91CF\u3002";
-                await ((_c = (_b = PetrolAppBridge).refreshBusinessDay) == null ? void 0 : _c.call(_b, day));
+                await this.$nextTick();
+                if (seq !== this.sequence || scope !== this.scope) return;
               }
               if (seq === this.sequence && scope === this.scope) this.trial = value;
+              if (save) await this.refreshSavedDay();
             } catch (error) {
               if (seq === this.sequence && scope === this.scope) this.error = error.message;
             } finally {
-              if (seq === this.sequence) this.busy = false;
+              if (seq === this.sequence) {
+                this.busy = false;
+                this.saving = false;
+              }
             }
           }
         },
         template: `<section class="daily-prices-editor" aria-label="\u56FA\u5B9A\u4F18\u60E0\u4EF7\u5F55\u5165" :aria-busy="busy">
     <p v-if="busy" role="status">\u6B63\u5728\u8BFB\u53D6\u6216\u8BA1\u7B97\u2026</p>
     <p v-if="error" role="alert" class="daily-price-error">{{ error }} <button type="button" :disabled="busy" @click="reload">\u91CD\u65B0\u8BFB\u53D6</button></p>
+    <p v-if="refreshError" role="alert">{{ refreshError }} <button type="button" :disabled="busy" @click="refreshSavedDay">\u91CD\u65B0\u6253\u5F00\u4EF7\u6863\u660E\u7EC6</button></p>
     <p v-if="notice" role="status">{{ notice }}</p>
     <p v-if="server?.from_channel_prices" role="status">\u5DF2\u5C06\u4E4B\u524D\u6309\u6E20\u9053\u586B\u5199\u7684\u4EF7\u683C\u6C47\u603B\u5230\u5BF9\u5E94\u6CB9\u54C1\u3002\u6838\u5BF9\u540E\u53EF\u91CD\u65B0\u751F\u6210\u4EF7\u6863\u3002</p>
     <p v-if="server && !server.has_orders">\u6682\u65E0\u5DF2\u652F\u4ED8\u6CB9\u54C1\u8BA2\u5355\u3002</p>
     <fieldset :disabled="unavailable || !server?.has_orders" aria-label="\u56FA\u5B9A\u4F18\u60E0\u4EF7">
-      <p class="daily-price-help">\u540C\u4E00\u6CB9\u54C1\u7684\u5404\u652F\u4ED8\u6E20\u9053\u5171\u7528\u56FA\u5B9A\u4F18\u60E0\u4EF7\u3002\u7559\u7A7A\u65F6\u6309\u6210\u4EA4\u5355\u4EF7\u56DB\u820D\u4E94\u5165\u5230\u5206\u540E\u5F52\u6863\u3002</p>
+      <p class="daily-price-help">\u672A\u7528\u5238\u8BA2\u5355\u6309\u300C\u672C\u6B21\u4F18\u60E0\u4EF7\u300D\u5339\u914D\u56FA\u5B9A\u6863\uFF0C\u76F8\u5DEE\u4E00\u5206\u94B1\u4E5F\u53EF\u5F52\u5165\u3002\u5176\u4F59\u8BA2\u5355\u6309\u6E20\u9053\u6C42\u5747\u4EF7\u3002\u7559\u7A7A\u65F6\u6309\u6210\u4EA4\u5355\u4EF7\u56DB\u820D\u4E94\u5165\u5230\u5206\u540E\u5F52\u6863\u3002</p>
       <div class="daily-price-oil-tabs" role="group" aria-label="\u9009\u62E9\u6CB9\u54C1">
         <button v-for="row in rows" :key="row.oil" type="button" :aria-pressed="row.oil === selectedOil" @click="selectedOil = row.oil">{{ row.oil }}</button>
       </div>
@@ -23934,16 +24029,22 @@ ${codeFrame}` : message);
         <h3>{{ selectedOil }} \u56FA\u5B9A\u4F18\u60E0\u4EF7 <span>\u5143/\u5347</span></h3>
         <div class="daily-price-inputs">
           <div v-for="(price, index) in selectedRow.prices" :key="index" class="daily-price-field">
-            <input v-model="selectedRow.prices[index]" inputmode="decimal" :aria-label="selectedOil + '\u56FA\u5B9A\u4F18\u60E0\u4EF7 ' + (index+1)" placeholder="\u4F8B\u5982 7.80">
+            <input v-model="selectedRow.prices[index]" data-decimals="2" min="0" inputmode="decimal" :aria-label="selectedOil + '\u56FA\u5B9A\u4F18\u60E0\u4EF7 ' + (index+1)" placeholder="\u4F8B\u5982 7.80">
             <button v-if="price || selectedRow.prices.length > 1" type="button" @click="removePrice(index)" :aria-label="'\u5220\u9664\u56FA\u5B9A\u4F18\u60E0\u4EF7 ' + (index+1)">\xD7</button>
           </div>
           <button type="button" class="secondary-button daily-price-add" :disabled="selectedRow.prices.length >= 400" @click="addPrice">\uFF0B \u6DFB\u52A0\u4EF7\u683C</button>
         </div>
       </div>
+      <details v-if="configuredPriceCount || selectedRow?.split_price"><summary>\u4F59\u5355\u5747\u4EF7\u4E0E\u5206\u7EC4</summary>
+        <label>\u5F53\u65E5\u5747\u4EF7\u7B97\u6CD5 <select v-model="average"><option value="weighted">\u603B\u5B9E\u4ED8 \xF7 \u603B\u5347\u6570</option><option value="simple">\u9010\u7B14\u6210\u4EA4\u5355\u4EF7\u7684\u7B80\u5355\u5E73\u5747</option></select></label>
+        <label v-if="selectedRow">{{ selectedOil }} \u4F59\u5355\u5206\u754C\u4EF7\uFF08\u9009\u586B\uFF09
+          <input v-model="selectedRow.split_price" inputmode="decimal" data-decimals="2" placeholder="\u540C\u6E20\u9053\u5206\u4E24\u7EC4\u65F6\u586B\u5199">
+        </label><p>\u6309\u8BA2\u5355\u7684\u300C\u672C\u6B21\u4F18\u60E0\u4EF7\u300D\u5206\u7EC4\uFF0C\u4F4E\u4E8E\u5206\u754C\u4EF7\u4E00\u7EC4\uFF0C\u7B49\u4E8E\u6216\u9AD8\u4E8E\u4E00\u7EC4\u3002</p>
+      </details>
       <div class="daily-price-actions">
         <button v-if="server?.previous?.config.oils.some(row => row.prices?.length)" type="button" class="text-button daily-price-reuse" @click="reuse">\u6CBF\u7528 {{ server.previous.business_date }} \u7684\u4EF7\u683C</button>
         <button type="button" class="secondary-button" @click="submit(false)">\u8BD5\u7B97\u4EF7\u6863</button>
-        <button type="button" class="primary-button" :disabled="Boolean(trial?.generation_error)" @click="submit(true)">\u4FDD\u5B58\u4EF7\u683C\u5E76\u751F\u6210\u4EF7\u6863</button>
+        <button type="button" class="primary-button" :disabled="Boolean(trial?.generation_error)" @click="submit(true)">{{ saving ? '\u6B63\u5728\u751F\u6210\u4EF7\u6863\u2026' : '\u4FDD\u5B58\u4EF7\u683C\u5E76\u751F\u6210\u4EF7\u6863' }}</button>
       </div>
     </fieldset>
     <template v-if="trial">
@@ -23957,10 +24058,10 @@ ${codeFrame}` : message);
       <div class="daily-price-results"><table><caption>\u4EF7\u6863\u8BA1\u7B97\u7ED3\u679C\uFF08{{ trial.price_tiers.length }} \u6863\uFF09</caption>
         <thead><tr><th scope="col">\u6CB9\u54C1</th><th scope="col">\u5355\u4EF7</th><th scope="col">\u51C0\u5347\u6570</th><th v-for="(label,key) in channels" :key="key" scope="col">{{ label }}\u5347\u6570</th></tr></thead>
         <tbody><tr v-for="row in trial.price_tiers" :key="row.report_tier_id">
-          <td>{{ row.oil }}</td><td>{{ displayPrice(row.unit_price) }} <small v-if="matchedPrices.has(row.oil + ':' + row.unit_price)" class="sheet-fixed-discount">\u56FA\u5B9A\u4F18\u60E0\u4EF7</small></td><td>{{ row.net_liters }}</td><td v-for="(label,key) in channels" :key="key">{{ row.report_channels[key] }}</td>
+          <td>{{ row.oil }}</td><td>{{ displayPrice(row.unit_price) }} <small v-if="matchedPrices.has(row.oil + ':' + row.unit_price)" class="sheet-fixed-discount">\u56FA\u5B9A\u4F18\u60E0\u4EF7</small></td><td><template v-if="row.net_liters == null && pendingVolumes[row.oil]">\u5DF2\u77E5 {{ decimalSum(pendingVolumes[row.oil].known) }} \u5347\uFF0C\u7F3A {{ pendingVolumes[row.oil].missing }} \u7B14\u5347\u6570</template><template v-else>{{ row.net_liters }}</template></td><td v-for="(label,key) in channels" :key="key">{{ row.report_channels[key] ?? '\u5F85\u6838\u5BF9' }}</td>
         </tr></tbody>
       </table></div>
-      <details><summary>\u67E5\u770B\u5206\u7EC4\u4F9D\u636E</summary><p v-for="(group,i) in trial.allocations" :key="i">{{ group.oil }} \xB7 {{ channels[group.channel] || '\u5F85\u6838\u5BF9\u6E20\u9053' }} \xB7 {{ priceType[group.kind] }} {{ displayPrice(group.unit_price) }} \xB7 {{ group.order_count }} \u7B14 \xB7 {{ group.liters }} \u5347</p></details>
+      <details><summary>\u67E5\u770B\u5206\u7EC4\u4F9D\u636E</summary><p v-for="(group,i) in trial.allocations" :key="i">{{ group.oil }} \xB7 {{ channels[group.channel] || '\u5F85\u6838\u5BF9\u6E20\u9053' }} \xB7 {{ priceType[group.kind] }} {{ displayPrice(group.unit_price) }} \xB7 {{ group.order_count }} \u7B14 \xB7 \u5DF2\u77E5 {{ group.known_liters }} \u5347<span v-if="group.missing_liters">\uFF0C\u7F3A {{ group.missing_liters }} \u7B14\u5347\u6570</span><span v-if="group.missing_paid">\uFF0C\u7F3A {{ group.missing_paid }} \u7B14\u5B9E\u4ED8\u91D1\u989D</span></p></details>
     </template>
   </section>`
       };
@@ -24602,6 +24703,74 @@ ${codeFrame}` : message);
     }
   });
 
+  // frontend/report-cell-input.js
+  init_report_number();
+  function numericCell(descriptor = {}) {
+    return ["money", "price", "volume", "tons", "count"].includes(descriptor.format);
+  }
+  function cellEditValue(value, descriptor = {}) {
+    const raw = String(value != null ? value : "");
+    if (descriptor.display_price_to_cents) return displayUnitPrice(raw);
+    return descriptor.format === "count" && /^\d+\.0+$/.test(raw) ? raw.split(".")[0] : raw;
+  }
+  function validNumericDraft(value, descriptor = {}) {
+    const pattern = descriptor.format === "count" ? /^\d*$/ : descriptor.allow_negative ? /^-?\d*(?:\.\d{0,12})?$/ : /^\d*(?:\.\d{0,12})?$/;
+    return pattern.test(value) && value.replace(/^-/, "").split(".")[0].replace(/^0+/, "").length <= 13;
+  }
+  function numericValue(value, descriptor = {}) {
+    const raw = String(value != null ? value : "").trim();
+    if (!validNumericDraft(raw, descriptor) || !/\d/.test(raw) && raw !== "") return null;
+    return raw.replace(/^(-?)\./, (_, sign) => sign + "0.").replace(/\.$/, "");
+  }
+  function parseAmount(value, allowNegative = false) {
+    if (value === null || value === void 0 || value === "") return null;
+    const parsed = Number(String(value).replace(/,/g, ""));
+    return Number.isFinite(parsed) && (allowNegative || parsed >= 0) ? parsed : null;
+  }
+
+  // frontend/numeric-input.js
+  function installNumericInputs(root) {
+    const lastValue = /* @__PURE__ */ new WeakMap();
+    const selector = 'input:is([inputmode="decimal"],[inputmode="numeric"],[type="number"]):not(.sheet-cell-input)';
+    const field = (event) => {
+      var _a, _b;
+      return ((_b = (_a = event.target) == null ? void 0 : _a.matches) == null ? void 0 : _b.call(_a, selector)) && event.target;
+    };
+    function valid4(input2, value) {
+      var _a, _b, _c;
+      const integer = input2.inputMode === "numeric" || input2.type === "number" && (!input2.step || input2.step === "1");
+      const signed = input2.dataset.signed === "true" || Number(input2.min) < 0;
+      if (!validNumericDraft(value, { format: integer ? "count" : "volume", allow_negative: signed })) return false;
+      const places = (_b = input2.dataset.decimals) != null ? _b : ((_a = input2.step) == null ? void 0 : _a.includes(".")) ? input2.step.split(".")[1].length : null;
+      return places == null || (((_c = value.split(".")[1]) == null ? void 0 : _c.length) || 0) <= Number(places);
+    }
+    root.addEventListener("focusin", (event) => {
+      const input2 = field(event);
+      if (input2) lastValue.set(input2, input2.value);
+    }, true);
+    function checkInsertion(event, text) {
+      const input2 = field(event);
+      if (!input2 || text == null || event.isComposing) return;
+      if (valid4(input2, input2.value)) lastValue.set(input2, input2.value);
+      const candidate = input2.selectionStart == null ? text : input2.value.slice(0, input2.selectionStart) + text + input2.value.slice(input2.selectionEnd);
+      if (!valid4(input2, candidate)) event.preventDefault();
+    }
+    root.addEventListener("paste", (event) => {
+      var _a;
+      return checkInsertion(event, (_a = event.clipboardData) == null ? void 0 : _a.getData("text"));
+    }, true);
+    root.addEventListener("beforeinput", (event) => checkInsertion(event, event.data), true);
+    function validate(event) {
+      var _a;
+      const input2 = field(event);
+      if (!input2 || event.isComposing) return;
+      if (valid4(input2, input2.value)) lastValue.set(input2, input2.value);
+      else input2.value = (_a = lastValue.get(input2)) != null ? _a : "";
+    }
+    root.addEventListener("input", validate, true);
+    root.addEventListener("compositionend", validate, true);
+  }
+
   // frontend/desktop-session.js
   init_api();
   function startDesktopSession() {
@@ -24670,31 +24839,6 @@ ${codeFrame}` : message);
 
   // frontend/preview-boundary.js
   init_vue_esm_bundler();
-
-  // frontend/report-cell-input.js
-  init_report_number();
-  function numericCell(descriptor = {}) {
-    return ["money", "price", "volume", "tons", "count"].includes(descriptor.format);
-  }
-  function cellEditValue(value, descriptor = {}) {
-    const raw = String(value != null ? value : "");
-    if (descriptor.display_price_to_cents) return displayUnitPrice(raw);
-    return descriptor.format === "count" && /^\d+\.0+$/.test(raw) ? raw.split(".")[0] : raw;
-  }
-  function validNumericDraft(value, descriptor = {}) {
-    const pattern = descriptor.format === "count" ? /^\d*$/ : descriptor.allow_negative ? /^-?\d*(?:\.\d{0,12})?$/ : /^\d*(?:\.\d{0,12})?$/;
-    return pattern.test(value) && value.replace(/^-/, "").split(".")[0].replace(/^0+/, "").length <= 13;
-  }
-  function numericValue(value, descriptor = {}) {
-    const raw = String(value != null ? value : "").trim();
-    if (!validNumericDraft(raw, descriptor) || !/\d/.test(raw) && raw !== "") return null;
-    return raw.replace(/^(-?)\./, (_, sign) => sign + "0.").replace(/\.$/, "");
-  }
-  function parseAmount(value, allowNegative = false) {
-    if (value === null || value === void 0 || value === "") return null;
-    const parsed = Number(String(value).replace(/,/g, ""));
-    return Number.isFinite(parsed) && (allowNegative || parsed >= 0) ? parsed : null;
-  }
 
   // frontend/report-save-operations.js
   var supplementCategories = {
@@ -24868,6 +25012,20 @@ ${codeFrame}` : message);
       }, draft.resetMissingFields ? { reset_missing_fields: true } : {}) });
     }
     return operations;
+  }
+  function applyFinancialSaveResult(editor, parkedDrafts, result2, previousTokens) {
+    const tokens = result2.report_tokens || {};
+    for (const [report, draft] of parkedDrafts) {
+      const previous = draft.context.reportToken;
+      if (previous && previous === (previousTokens == null ? void 0 : previousTokens[report]) && tokens[report]) {
+        draft.context.reportToken = tokens[report];
+        draft.context.financialRevision = result2.revision;
+      }
+    }
+    editor.revision = result2.revision;
+    editor.reportTokens = tokens;
+    editor.baseline = JSON.stringify(editor.document);
+    editor.reason = "";
   }
 
   // frontend/report-session.js
@@ -25185,53 +25343,15 @@ ${codeFrame}` : message);
     return { tankReadNotice, tankConfirmNotice, tankConfirmProblem, tankValidationShown, tankClosingMissing, resetTankNotices, locateTankClosing, confirmTankClosing, readPreviousTankClosing };
   }
 
-  // frontend/save-outcome.js
-  function saveOutcome({ committed: committed2 = false, pending = false, requestId = "", status = 0, reasonCode = "" } = {}) {
-    if (committed2) return {
-      code: "COMMITTED_REFRESH_FAILED",
-      stage: "reload",
-      requestId,
-      status,
-      guidance: "\u670D\u52A1\u5668\u5DF2\u786E\u8BA4\u4FDD\u5B58\u6210\u529F\uFF0C\u9875\u9762\u66F4\u65B0\u672A\u5B8C\u6210\u3002\u65E0\u9700\u91CD\u590D\u4FDD\u5B58\uFF1B\u53EF\u91CD\u8BD5\u5237\u65B0\u3002"
-    };
-    if (pending) return {
-      code: "SAVE_OUTCOME_UNKNOWN",
-      stage: "pending",
-      requestId,
-      status,
-      guidance: "\u5C1A\u672A\u6536\u5230\u786E\u5B9A\u7684\u4FDD\u5B58\u7ED3\u679C\u3002\u8BF7\u52FF\u5173\u95ED\u9875\u9762\uFF0C\u5148\u6838\u5BF9\u4E0A\u6B21\u4FDD\u5B58\uFF1B\u4E0D\u8981\u91CD\u590D\u5F55\u5165\u3002"
-    };
-    if (reasonCode === "revision_conflict") return {
-      code: "REVISION_CONFLICT",
-      stage: "save",
-      requestId,
-      status,
-      guidance: "\u8D44\u6599\u5DF2\u88AB\u5176\u4ED6\u64CD\u4F5C\u66F4\u65B0\uFF0C\u672C\u6B21\u4FEE\u6539\u672A\u5199\u5165\uFF0C\u9875\u9762\u8349\u7A3F\u4FDD\u7559\u3002\u8BF7\u5148\u6838\u5BF9\u6700\u65B0\u6570\u636E\u3002"
-    };
-    if (reasonCode === "business_date_read_only") return {
-      code: "BUSINESS_DATE_READ_ONLY",
-      stage: "save",
-      requestId,
-      status,
-      guidance: "\u5F53\u524D\u4E1A\u52A1\u65E5\u4E0D\u5141\u8BB8\u4FEE\u6539\uFF0C\u672C\u6B21\u4FEE\u6539\u672A\u5199\u5165\uFF0C\u9875\u9762\u8349\u7A3F\u4FDD\u7559\u3002\u8BF7\u6838\u5BF9\u4E1A\u52A1\u65E5\u671F\u3002"
-    };
-    return {
-      code: "NOT_COMMITTED",
-      stage: "save",
-      requestId,
-      status,
-      guidance: "\u672C\u6B21\u4FEE\u6539\u672A\u5199\u5165\uFF0C\u9875\u9762\u8349\u7A3F\u4ECD\u4FDD\u7559\u3002\u8BF7\u5904\u7406\u539F\u56E0\u540E\u518D\u6B21\u4FDD\u5B58\u3002"
-    };
-  }
-
   // frontend/report-preview.js
+  init_save_outcome();
   init_business_date_permissions();
   init_decision_dialog();
   init_app_context();
   init_api();
   init_vue_esm_bundler();
 
-  // ../../../node_modules/tabulator-tables/dist/js/tabulator_esm.mjs
+  // node_modules/tabulator-tables/dist/js/tabulator_esm.mjs
   var CoreFeature = class {
     constructor(table) {
       this.table = table;
@@ -52004,7 +52124,7 @@ ${codeFrame}` : message);
         }
       }
       async function persistChanges(options = {}) {
-        var _a, _b, _c, _d, _e, _f, _g;
+        var _a, _b, _c, _d, _e, _f;
         if (!await commitActiveEditor()) throw new Error(cellInputError.value);
         if (!selectedDate.value || !hasUnsaved.value && !((_a = options.supplements) == null ? void 0 : _a.length) && !options.nonOilAmounts) return;
         if ((_b = financialEditor.value) == null ? void 0 : _b.entry) throw new Error("\u8BF7\u5148\u5E94\u7528\u6216\u53D6\u6D88\u5F53\u524D\u5F55\u5165\uFF0C\u518D\u4FDD\u5B58\u62A5\u8868\u3002");
@@ -52063,7 +52183,7 @@ ${codeFrame}` : message);
             activeDraftContext = null;
             editHistory.markSaved();
             response.results.forEach((result2, index) => {
-              var _a2, _b2, _c2;
+              var _a2;
               const op = operations[index];
               if (op.kind === "shift") shiftRevision.value = result2.revision;
               if (op.kind === "supplement") {
@@ -52071,16 +52191,7 @@ ${codeFrame}` : message);
                 payload.value.supplements[op.category] = result2.supplement;
               }
               if (op.kind === "financial" && financialEditor.value) {
-                financialEditor.value.revision = result2.revision;
-                financialEditor.value.reportTokens = result2.report_tokens || {};
-                for (const [key, draft] of parkedDrafts.value) {
-                  if (draft.context.reportToken && draft.context.reportToken === ((_b2 = response.previous_report_tokens) == null ? void 0 : _b2[key]) && ((_c2 = result2.report_tokens) == null ? void 0 : _c2[key])) {
-                    draft.context.reportToken = result2.report_tokens[key];
-                    draft.context.financialRevision = result2.revision;
-                  }
-                }
-                financialEditor.value.baseline = JSON.stringify(financialEditor.value.document);
-                financialEditor.value.reason = "";
+                applyFinancialSaveResult(financialEditor.value, parkedDrafts.value, result2, response.previous_report_tokens);
               }
             });
             generationState.value = "stale";
@@ -52101,12 +52212,10 @@ ${codeFrame}` : message);
           if (caught === reportSaveCancelled) throw caught;
           if (isCurrentSaveContext(saveContext)) {
             const pending = saveCoordinator.hasPending(saveContext.station, saveContext.date);
-            const outcome = saveOutcome({ committed: savedConfirmed, pending, requestId: saveRequestId || (caught == null ? void 0 : caught.requestId) || "", status: caught == null ? void 0 : caught.status, reasonCode: (_f = caught == null ? void 0 : caught.detail) == null ? void 0 : _f.code });
+            const outcome = reportSaveFailure(caught, { committed: savedConfirmed, pending, requestId: saveRequestId || (caught == null ? void 0 : caught.requestId) });
             errorStage.value = outcome.stage;
-            const guidance = outcome.guidance;
             PetrolStationAPI.recordDiagnostic({ request_id: outcome.requestId, status: outcome.status, outcome: outcome.code });
-            const browserError = caught instanceof TypeError || caught instanceof ReferenceError || caught instanceof SyntaxError;
-            error.value = guidance + (browserError ? " \u6D4F\u89C8\u5668\u6267\u884C\u6216\u901A\u4FE1\u5F02\u5E38\uFF1A" : " \u539F\u56E0\uFF1A") + ((caught == null ? void 0 : caught.message) || "\u672A\u77E5\u5F02\u5E38") + (outcome.requestId ? `\uFF08\u8BCA\u65AD\u7F16\u53F7\uFF1A${outcome.requestId}\uFF09` : "");
+            error.value = outcome.message;
             console.error("[report-save]", { stage: errorStage.value, name: caught == null ? void 0 : caught.name, status: (caught == null ? void 0 : caught.status) || 0, browser: navigator.userAgent });
           }
           throw caught;
@@ -52114,7 +52223,7 @@ ${codeFrame}` : message);
           reportSession.finish(saveContext);
           if (isCurrentSaveContext(saveContext)) {
             busy.value = false;
-            editHistory.state.last = ((_g = financialEditor.value) == null ? void 0 : _g.baseline) ? captureUndoFrame() : null;
+            editHistory.state.last = ((_f = financialEditor.value) == null ? void 0 : _f.baseline) ? captureUndoFrame() : null;
           }
         }
       }
@@ -52801,7 +52910,8 @@ ${codeFrame}` : message);
           if (!await commitActiveEditor()) return;
           const input2 = document.createElement("input");
           input2.type = "text";
-          input2.inputMode = "decimal";
+          input2.inputMode = descriptor.format === "count" ? "numeric" : "decimal";
+          input2.dataset.signed = String(Boolean(descriptor.allow_negative));
           input2.autocomplete = "off";
           input2.spellcheck = false;
           input2.className = "preview-group-input";
@@ -52973,10 +53083,11 @@ ${codeFrame}` : message);
             // 数值列使用 Tabulator 的 input editor，而不是浏览器 number 控件；
             // 这样没有突兀的上下步进箭头，合法性仍由 blocking validator 保证。
             editor: hasOilEditor ? "list" : "input",
-            editorParams: hasOilEditor ? { values: ["92#", "95#", "0#"], autocomplete: false, clearable: false, verticalNavigation: "editor" } : () => {
+            editorParams: hasOilEditor ? { values: ["92#", "95#", "0#"], autocomplete: false, clearable: false, verticalNavigation: "editor" } : (cell) => {
+              const { descriptor } = descriptorFor(cell);
               return {
                 selectContents: true,
-                elementAttributes: { inputmode: "decimal", autocomplete: "off", spellcheck: "false" }
+                elementAttributes: { inputmode: descriptor.format === "text" ? "text" : descriptor.format === "count" ? "numeric" : "decimal", "data-signed": String(Boolean(descriptor.allow_negative)), autocomplete: "off", spellcheck: "false" }
               };
             },
             validator,
@@ -53313,7 +53424,7 @@ ${codeFrame}` : message);
         return isEditorMountActive(mountId);
       }
       async function activate(event) {
-        var _a;
+        var _a, _b, _c;
         ensureDraftGuardRegistered();
         const requestedSection = (_a = event == null ? void 0 : event.detail) == null ? void 0 : _a.section;
         if (todayMode && requestedSection) {
@@ -53327,8 +53438,15 @@ ${codeFrame}` : message);
             }
           }
         }
-        if (loadedDate === currentBusinessDate() && loadedStation === currentStationName() && hasUnsaved.value) return;
-        await loadPreview();
+        const currentDraft = loadedDate === currentBusinessDate() && loadedStation === currentStationName() && hasUnsaved.value;
+        if (!currentDraft) await loadPreview();
+        if (!todayMode && ((_b = event == null ? void 0 : event.detail) == null ? void 0 : _b.reportTarget) === "handover-prices" && visibleEditor() && loadedDate === event.detail.businessDate && loadedStation === currentStationName()) {
+          printPreview.value = false;
+          if (await selectReport("handover", "classified")) {
+            await nextTick();
+            (_c = reportSheet.value) == null ? void 0 : _c.selectHandover("prices");
+          }
+        }
       }
       if (todayMode) {
         listen("petrol:today-handover-activate", activate);
@@ -54402,10 +54520,10 @@ ${codeFrame}` : message);
       <p id="smart-import-status" class="dashboard-status-text" role="status" aria-live="polite">{{ imports.status }}</p>
       <p id="smart-import-validation" class="smart-import-validation" role="alert" :hidden="!imports.validation">{{ imports.validation }}</p>
       <div id="smart-import-preview-list" class="smart-import-preview-list" aria-live="polite"><SmartImportPreviewList /></div>
-      <label id="smart-import-mismatch-row" class="smart-import-mismatch" :hidden="!imports.mismatchReason"><input id="smart-import-mismatch" v-model="imports.acknowledged" @change="importsActions.updateSmartImportConfirmState()" type="checkbox" /><span>\u6211\u5DF2\u786E\u8BA4\uFF1A{{ imports.mismatchReason }}</span></label>
+      <p v-if="imports.mismatchReason" role="status">{{ imports.mismatchReason }}</p>
       <div class="smart-import-actions">
         <button id="smart-import-cancel" :disabled="actionBusy('smart-import-cancel') || (imports.committing)" class="ghost-button" type="button" @click="runAction($event)">\u53D6\u6D88</button>
-        <button id="smart-import-confirm" class="secondary-button" type="button" :disabled="actionBusy('smart-import-confirm') || (imports.committing || imports.confirmDisabled)" @click="runAction($event)">{{ imports.committing ? '\u6B63\u5728\u5BFC\u5165\u2026' : (imports.replacement ? '\u786E\u8BA4\u53D7\u63A7\u66FF\u6362' : '\u786E\u8BA4\u5BFC\u5165') }}</button>
+        <button id="smart-import-confirm" class="secondary-button" type="button" :disabled="actionBusy('smart-import-confirm') || (imports.committing || imports.confirmDisabled)" @click="runAction($event)">{{ imports.committing ? '\u6B63\u5728\u5BFC\u5165\u2026' : (imports.replacement ? '\u786E\u8BA4\u53D7\u63A7\u66FF\u6362' : imports.confirmLabel) }}</button>
       </div>
       <div id="smart-import-result" class="smart-import-result" aria-live="polite"><SmartImportResults /></div>
     </section>
@@ -54430,6 +54548,7 @@ ${codeFrame}` : message);
   }
 
   // frontend/main.js
+  installNumericInputs(document);
   startDesktopSession();
   startApplication();
   Promise.resolve().then(() => init_page_entry());

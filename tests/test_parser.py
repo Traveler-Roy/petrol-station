@@ -115,6 +115,7 @@ def test_allows_missing_store_sheet_and_warns_about_extra_sheets(tmp_path):
     assert result.ok is True
     assert result.errors == []
     assert result.warnings == [
+        "加油卡充值有 1 笔缺少订单状态，原始记录保留，成功充值统计仅计入已支付订单。",
         "未发现便利店 sheet，便利店订单将按 0 统计。",
         "发现未纳入统计的附加表：闪付。",
     ]

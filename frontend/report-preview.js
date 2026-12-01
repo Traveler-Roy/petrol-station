@@ -1,10 +1,10 @@
-import { buildReportSaveOperations } from './report-save-operations.js';
+import { buildReportSaveOperations, applyFinancialSaveResult } from './report-save-operations.js';
 import { parseAmount } from './report-cell-input.js';
 import {createReportSession} from './report-session.js';
 import {createReportSaveCoordinator} from './report-save-coordinator.js';
 import {createReportEditHistory} from './report-edit-history.js';
 import {createTankClosingActions} from './tank-closing-actions.js';
-import { saveOutcome } from './save-outcome.js';
+import { reportSaveFailure } from './save-outcome.js';
 import { dateReadOnly } from './business-date-permissions.js';
 import { requestDecision } from './decision-dialog.js';
 import { PetrolAppBridge } from "./app-context.js";
@@ -1997,17 +1997,7 @@ export const PreviewWorkbench = {
               payload.value.supplements[op.category]=result.supplement;
             }
             if(op.kind==='financial' && financialEditor.value){
-              financialEditor.value.revision=result.revision;
-              financialEditor.value.reportTokens=result.report_tokens||{};
-              // Only advance drafts based on the exact snapshot this write replaced.
-              for (const [key, draft] of parkedDrafts.value) {
-                if (draft.context.reportToken && draft.context.reportToken === response.previous_report_tokens?.[key] && result.report_tokens?.[key]) {
-                  draft.context.reportToken = result.report_tokens[key];
-                  draft.context.financialRevision = result.revision;
-                }
-              }
-              financialEditor.value.baseline=JSON.stringify(financialEditor.value.document);
-              financialEditor.value.reason='';
+              applyFinancialSaveResult(financialEditor.value, parkedDrafts.value, result, response.previous_report_tokens);
             }
           });
           generationState.value='stale';
@@ -2032,12 +2022,10 @@ export const PreviewWorkbench = {
         if (caught === reportSaveCancelled) throw caught;
         if (isCurrentSaveContext(saveContext)) {
           const pending = saveCoordinator.hasPending(saveContext.station, saveContext.date);
-          const outcome=saveOutcome({committed:savedConfirmed,pending,requestId:saveRequestId || caught?.requestId || '',status:caught?.status,reasonCode:caught?.detail?.code});
+          const outcome = reportSaveFailure(caught, {committed:savedConfirmed, pending, requestId:saveRequestId || caught?.requestId});
           errorStage.value=outcome.stage;
-          const guidance=outcome.guidance;
           PetrolStationAPI.recordDiagnostic({request_id:outcome.requestId,status:outcome.status,outcome:outcome.code});
-          const browserError = caught instanceof TypeError || caught instanceof ReferenceError || caught instanceof SyntaxError;
-          error.value = guidance + (browserError ? " 浏览器执行或通信异常：" : " 原因：") + (caught?.message || "未知异常") + (outcome.requestId ? `（诊断编号：${outcome.requestId}）` : "");
+          error.value = outcome.message;
           console.error('[report-save]', {stage:errorStage.value, name:caught?.name, status:caught?.status || 0, browser:navigator.userAgent});
         }
         throw caught;
@@ -2672,7 +2660,8 @@ export const PreviewWorkbench = {
         if (!(await commitActiveEditor())) return;
         const input = document.createElement("input");
         input.type = "text";
-        input.inputMode = "decimal";
+        input.inputMode = descriptor.format === "count" ? "numeric" : "decimal";
+        input.dataset.signed = String(Boolean(descriptor.allow_negative));
         input.autocomplete = "off";
         input.spellcheck = false;
         input.className = "preview-group-input";
@@ -2841,10 +2830,11 @@ export const PreviewWorkbench = {
           editor: hasOilEditor ? "list" : "input",
           editorParams: hasOilEditor
             ? { values: ["92#", "95#", "0#"], autocomplete: false, clearable: false, verticalNavigation: "editor" }
-            : () => {
+            : cell => {
+              const { descriptor } = descriptorFor(cell);
               return {
                 selectContents: true,
-                elementAttributes: { inputmode: "decimal", autocomplete: "off", spellcheck: "false" },
+                elementAttributes: { inputmode: descriptor.format === "text" ? "text" : descriptor.format === "count" ? "numeric" : "decimal", "data-signed": String(Boolean(descriptor.allow_negative)), autocomplete: "off", spellcheck: "false" },
               };
             },
           validator,
@@ -3182,8 +3172,16 @@ export const PreviewWorkbench = {
           }
         }
       }
-      if (loadedDate === currentBusinessDate() && loadedStation === currentStationName() && hasUnsaved.value) return;
-      await loadPreview();
+      const currentDraft = loadedDate === currentBusinessDate() && loadedStation === currentStationName() && hasUnsaved.value;
+      if (!currentDraft) await loadPreview();
+      if (!todayMode && event?.detail?.reportTarget === 'handover-prices' && visibleEditor()
+          && loadedDate === event.detail.businessDate && loadedStation === currentStationName()) {
+        printPreview.value = false;
+        if (await selectReport('handover', 'classified')) {
+          await nextTick();
+          reportSheet.value?.selectHandover('prices');
+        }
+      }
     }
     if (todayMode) {
       listen("petrol:today-handover-activate", activate);

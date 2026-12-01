@@ -2,6 +2,9 @@
 from __future__ import annotations
 
 import json
+import logging
+from concurrent.futures import ThreadPoolExecutor
+from threading import Lock
 import re
 import shutil
 from dataclasses import asdict
@@ -49,6 +52,35 @@ def _safe_preview_dir(preview_id: str) -> Path:
     return candidate
 
 
+_cleanup_executor = ThreadPoolExecutor(max_workers=1, thread_name_prefix="import-preview-cleanup")
+_pending_cleanup: set[Path] = set()
+_cleanup_lock = Lock()
+
+
+def _delete_consumed_preview(root: Path) -> None:
+    try:
+        shutil.rmtree(root)
+    except FileNotFoundError:
+        pass
+    except OSError:
+        logging.getLogger(__name__).warning("导入已完成，稍后重试清理临时文件", exc_info=True)
+    finally:
+        with _cleanup_lock:
+            _pending_cleanup.discard(root)
+
+
+def schedule_preview_cleanup(root: Path) -> None:
+    with _cleanup_lock:
+        if root in _pending_cleanup:
+            return
+        _pending_cleanup.add(root)
+        try:
+            _cleanup_executor.submit(_delete_consumed_preview, root)
+        except RuntimeError:
+            _pending_cleanup.discard(root)
+            logging.getLogger(__name__).warning("预览清理将在下次导入时重试")
+
+
 def cleanup_previews(now: datetime | None = None) -> None:
     """Remove only UUID-named preview directories older than two hours."""
     base = previews_dir()
@@ -57,16 +89,26 @@ def cleanup_previews(now: datetime | None = None) -> None:
     for candidate in base.iterdir():
         if not candidate.is_dir() or not _ID.fullmatch(candidate.name):
             continue
+        if candidate.is_symlink():
+            continue
+        # Only sweep retired manifests after the normal expiry window. Their
+        # transaction may still be committing or rolling back in another process.
         manifest = candidate / "manifest.json"
         try:
             created = datetime.fromisoformat(json.loads(manifest.read_text(encoding="utf-8")).get("created_at", ""))
         except Exception:
-            created = datetime.fromtimestamp(candidate.stat().st_mtime)
+            try:
+                created = datetime.fromtimestamp(candidate.stat().st_mtime)
+            except FileNotFoundError:
+                continue
         if created < cutoff:
             safe = _safe_preview_dir(candidate.name)
+            if (safe / "consumed.json").is_file():
+                schedule_preview_cleanup(safe)
+                continue
             try:
                 shutil.rmtree(safe)
-            except PermissionError:
+            except (PermissionError, FileNotFoundError):
                 # Windows may briefly retain an Excel handle.  Leave this
                 # preview for the next cleanup pass instead of blocking new
                 # imports.
@@ -273,5 +315,5 @@ def staged_path(root: Path, item: dict[str, Any]) -> Path:
 
 def remove_preview(preview_id: str) -> None:
     root = _safe_preview_dir(preview_id)
-    if root.exists():
+    if root.exists() and not (root / "consumed.json").exists():
         shutil.rmtree(root)

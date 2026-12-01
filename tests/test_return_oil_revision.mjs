@@ -1,10 +1,10 @@
 import assert from "node:assert/strict";
-import { readFileSync } from "./frontend-fixture-source.mjs";
+import { readFileSync, readPreviewController } from "./frontend-fixture-source.mjs";
 import test from "node:test";
 import vm from "node:vm";
 
 const app = readFileSync(new URL("../src/petrol_station_app/static/app.js", import.meta.url), "utf8");
-const preview = readFileSync(new URL("../frontend/report-preview.js", import.meta.url), "utf8");
+const preview = readPreviewController(new URL("../frontend/report-preview.js", import.meta.url), "utf8");
 
 test("report preview is the sole return-oil and tank-draft owner", () => {
   for (const retired of [
@@ -16,7 +16,7 @@ test("report preview is the sole return-oil and tank-draft owner", () => {
 
   assert.match(preview, /const returnOilRows = ref/);
   assert.match(preview, /const shiftRevision = ref/);
-  assert.match(preview, /supplements\/return_oil/);
+  assert.match(preview, /addSupplement\('return_oil'/);
   assert.match(preview, /\/api\/shifts\/\$\{encodeURIComponent\(selectedDate\.value\)\}\/draft/);
   assert.match(preview, /expected_revision: shiftRevision\.value/);
 });
@@ -80,11 +80,12 @@ function buildHarness() {
     },
   };
   const documentStub = {
+    addEventListener() {}, removeEventListener() {},
     getElementById: () => null,
     createElement: () => ({ style: { setProperty() {} }, classList: { add() {}, remove() {}, toggle() {} }, setAttribute() {}, append() {}, appendChild() {} }),
   };
   const context = {
-    FinancialFactEditor: {}, ReportSheet: {},
+    toRaw: value => value, FinancialFactEditor: {}, ReportSheet: {},
     window,
     document: documentStub,
     console,
@@ -216,11 +217,11 @@ test("duplicate tank save is rejected while one save is in flight", async () => 
 test("409 keeps the server message, preserves revision, and allows retry after refresh", async () => {
   const h = buildHarness();
   await h.load(dayA, 5);
-  const save = h.instance.saveHandoverRequirement("return_oil");
+  const save = h.instance.saveTankReadings();
   await settle();
   assert.equal(h.puts.length, 1);
   assert.equal(h.puts[0].body.expected_revision, 5);
-  assert.equal(h.puts[0].url, `/api/business-days/${dayA}/supplements/return_oil`);
+  assert.equal(h.puts[0].url, `/api/shifts/${dayA}/draft`);
 
   h.puts[0].reject(Object.assign(new Error("记录已被其他会话修改"), { status: 409 }));
   await save;
@@ -229,12 +230,12 @@ test("409 keeps the server message, preserves revision, and allows retry after r
   assert.equal(h.instance.busy.value, false, "retry stays unlocked after a rejected save");
 
   await h.load(dayA, 6);
-  const retry = h.instance.saveHandoverRequirement("return_oil");
+  const retry = h.instance.saveTankReadings();
   await settle();
   assert.equal(h.puts.length, 2);
   assert.equal(h.puts[1].body.expected_revision, 6, "retry must carry the refreshed revision");
   h.server.revisions[dayA] = 7;
-  h.puts[1].resolve({ supplement: { revision: 7, data: { rows: [{ oil: "92#", liters: 1 }] } } });
+  h.puts[1].resolve({ revision: 7 });
   await retry;
   assert.equal(h.instance.payload.value.supplements.return_oil.revision, 7);
   assert.equal(h.instance.error.value, "");

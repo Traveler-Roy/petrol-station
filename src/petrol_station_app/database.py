@@ -127,7 +127,7 @@ def borrow_transaction(connection):
 
 
 @contextlib.contextmanager
-def atomic_write_scope(*, stage=contextlib.nullcontext):
+def atomic_write_scope(*, stage=contextlib.nullcontext, before_rollback=None):
     """Share one write transaction across synchronous application services.
 
     Context-local ownership keeps concurrent requests separate. A caught nested
@@ -150,7 +150,11 @@ def atomic_write_scope(*, stage=contextlib.nullcontext):
             connection.commit()
     except BaseException:
         with stage('db_rollback'):
-            connection.rollback()
+            try:
+                if before_rollback is not None and connection.in_transaction:
+                    before_rollback()
+            finally:
+                connection.rollback()
         raise
     finally:
         if token is not None:

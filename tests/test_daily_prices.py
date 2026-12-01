@@ -17,7 +17,7 @@ def config(*prices):
 
 
 def order(price, liters='1', method='现金', oil='92#', status='已支付', number=''):
-    return {'订单号': number, '订单状态': status, '支付方式': method, '油号': oil,
+    return {'本次优惠价(元/升)': price, '优惠券优惠': 0, '订单号': number, '订单状态': status, '支付方式': method, '油号': oil,
             '实付金额': str(Decimal(price)*Decimal(liters)), '油量(升)': liters}
 
 
@@ -28,7 +28,7 @@ def test_fixed_price_uses_inclusive_one_cent_and_unrounded_order_ratio():
                              config('7.80'))
     assert result['issues'] == []
     assert [(r['unit_price'], Decimal(r['net_liters'])) for r in result['price_tiers']] == [
-        ('7.80', Decimal('103.03')), ('7.811', Decimal('1'))]
+        ('7.80', Decimal('103.03')), ('7.81', Decimal('1'))]
     result = allocate_prices([order('8.108'), order('8.10')], config('8.09', '8.11'))
     assert [r['unit_price'] for r in result['price_tiers']] == ['8.10', '8.11']
     assert '等距' in result['issues'][0]['message']
@@ -39,13 +39,12 @@ def test_unmatched_prices_keep_their_own_tier_but_same_price_combines_channels()
     orders = [order('7.79', '2'), order('7.81', '3', '支付宝'),
               order('7.792', '9', '储值卡'), order('7.808', '13', '团油'),
               order('7.908', '4', '微信'), order('7.6123', '5', '银行卡'),
-              order('7.6123', '6', '储值卡'), order('7.616', '7', '银行卡'),
+              order('7.6149', '6', '储值卡'), order('7.616', '7', '银行卡'),
               order('7.79', '8', oil='95#'), order('0', '1')]
     rows = {(r['oil'], r['unit_price']): r for r in allocate_prices(orders, cfg)['price_tiers']}
     assert rows['92#','7.80']['report_channels'] == {'cash':'2','member':'9','bank':'3','third_party':'13'}
     assert rows['92#','7.90']['report_channels']['bank'] == '4'
-    assert rows['92#','7.6123']['net_liters'] == '11'
-    assert rows['92#','7.616']['net_liters'] == '7'
+    assert rows['92#','7.61']['net_liters'] == '18'
     assert rows['95#','7.79']['net_liters'] == '8'
     assert rows['92#','0.00']['net_liters'] == '1'
     assert sum(Decimal(r['net_liters']) for r in rows.values()) == sum(Decimal(o['油量(升)']) for o in orders)
@@ -78,7 +77,7 @@ def test_bad_paid_orders_stay_visible_for_review():
 def set_order_method(station):
     with database.connect() as c:
         for row in c.execute('SELECT id,payload_json FROM order_records').fetchall():
-            payload=json.loads(row['payload_json']);payload['支付方式']='微信'
+            payload=json.loads(row['payload_json']);payload.update({'支付方式':'微信', '本次优惠价(元/升)':10, '优惠券优惠':0})
             c.execute('UPDATE order_records SET payload_json=? WHERE id=?', (json.dumps(payload),row['id']))
 
 
@@ -101,7 +100,7 @@ def import_price_orders(station, tmp_path, orders):
                                         {day: workbook}, station)
 
 
-def test_blank_fixed_prices_group_at_cents_in_reference_trial_and_save(station, tmp_path):
+def test_blank_fixed_prices_group_at_cents_in_reference_trial_and_save(station, tmp_path, monkeypatch):
     import_price_orders(station, tmp_path, [order('7.801', '10', number='first'),
                                             order('7.804', '10', '微信', number='second'),
                                             order('7.804', '10', '现金', oil='95#', number='third')])
@@ -118,7 +117,16 @@ def test_blank_fixed_prices_group_at_cents_in_reference_trial_and_save(station, 
     assert summary(initial) == summary(trial['price_tiers']) == expected
     assert trial['price_tiers'][0]['report_channels'] == {'cash':'10','member':'0','bank':'10','third_party':'0'}
     assert summary(prices.view(station, day, config('7.50'))['price_tiers'])[-1] == expected[-1]
-    save(prices, station, config())
+    from unittest.mock import Mock
+    from petrol_station_app import daily_price_service, daily_prices
+
+    allocation = Mock(wraps=allocate_prices)
+    with monkeypatch.context() as patch:
+        patch.setattr(daily_price_service, 'allocate_prices', allocation)
+        patch.setattr(daily_prices, 'allocate_prices', allocation)
+        saved = save(prices, station, config(), view=trial)
+    assert allocation.call_count == 1
+    assert saved == prices.view(station, day)
     stored = financial.view(station, day)['data']['price_tiers']
     assert summary(stored) == expected
     assert len(stored[0]['report_order_allocations']) == 2
@@ -128,11 +136,11 @@ def test_too_many_price_tiers_is_reported_by_trial_before_save(station, tmp_path
     from petrol_station_app.settlement_calculator import FinancialValidationError, MAX_REPORT_DETAIL_ROWS
 
     import_price_orders(station, tmp_path, [
-        order(str(Decimal('8') + Decimal(i)/100000), '1000', number=f'order-{i}')
+        order(str(Decimal('12') + Decimal(i)/100), '1000', number=f'order-{i}')
         for i in range(MAX_REPORT_DETAIL_ROWS + 1)
     ])
     service = DailyPriceService()
-    cfg = config('7.80')
+    cfg = config()
     before = service.view(station, '2026-09-30')
     trial = service.view(station, '2026-09-30', cfg)
     assert trial['generation_error'] == '本次生成 1002 个价档，超过 1000 行上限。请检查或补充固定优惠价后重新试算。'
@@ -284,3 +292,54 @@ def test_new_daily_prices_flow_through_preview_save_and_excel(station):
     assert ws['I'+row].value==9.99 and ws['K'+row].value==99.9
     assert ws['B'+row].value==12.52
     book.close()
+
+
+def test_pending_group_keeps_unknown_separate_from_zero_and_known_volume():
+    missing_liters = {**order('8'), '油量(升)': None}
+    missing_paid = {**order('8', '10'), '实付金额': None}
+    result = allocate_prices([missing_liters, missing_paid, order('0', '2')], config())
+    free, pending = result['price_tiers']
+    assert free['net_liters'] == '2' and free['unit_price'] == '0.00'
+    assert pending['net_liters'] is None and pending['report_channels']['cash'] is None
+    group = next(g for g in result['allocations'] if g['kind'] == 'pending')
+    assert (group['liters'], group['known_liters'], group['missing_liters']) == (None, '10', 1)
+    assert group['paid_amount'] is None and group['missing_paid'] == 1
+
+
+def test_duplicate_source_detaches_only_its_tier():
+    from petrol_station_app.report_order_sources import report_order_sources
+
+    orders = [order('7.80', number='A'), order('7.80', number='A'), order('8', number='B')]
+    duplicate, unique = allocate_prices(orders, config())['price_tiers']
+    sources = report_order_sources(orders)
+    assert duplicate['net_liters'] == '2' and duplicate['report_order_source_detached']
+    assert unique['report_order_binding'] == sources['binding']
+    assert [r['id'] for r in sources['rows']] == [unique['report_order_allocations'][0]['id']]
+    assert sources['binding'] != report_order_sources(orders + [orders[0]])['binding']
+
+
+def test_five_november_4_rows_form_one_tier_at_775():
+    amounts = [('348.92', '45.05', '储值卡'), ('348.96', '45.05', '储值卡'),
+               ('348.92', '45.04', '银行卡'), ('350.18', '45.20', '银行卡'),
+               ('350.75', '45.27', '储值卡')]
+    orders = [{**order('0', liters, method, number=str(i)), '实付金额': paid}
+              for i, (paid, liters, method) in enumerate(amounts)]
+    [tier] = allocate_prices(orders, config())['price_tiers']
+    assert tier['unit_price'] == '7.75'
+    assert Decimal(tier['net_liters']) == Decimal('225.61')
+    assert Decimal(tier['report_channels']['member']) == Decimal('135.37')
+    assert Decimal(tier['report_channels']['bank']) == Decimal('90.24')
+
+def test_coupon_and_base_price_decide_tier_before_channel_average():
+    fixed = {**order('7.70', '3'), '本次优惠价(元/升)': '8.18'}
+    coupon = {**order('7', '2'), '本次优惠价(元/升)': '8.19', '优惠券优惠': 10}
+    extra = {**order('8', '8'), '本次优惠价(元/升)': '7.97'}
+    orders = [fixed, coupon, extra]
+    cfg = config('8.19')
+    def summary():
+        return [(r['unit_price'], r['net_liters']) for r in allocate_prices(orders, cfg)['price_tiers']]
+    assert summary() == [('7.80', '10'), ('8.19', '3')]
+    cfg['average'] = 'simple'
+    assert summary() == [('7.50', '10'), ('8.19', '3')]
+    cfg['oils'][0]['split_price'] = '8.19'
+    assert summary() == [('7.00', '2'), ('8.00', '8'), ('8.19', '3')]

@@ -1,3 +1,4 @@
+import { buildTodayWorkflowTask } from '../frontend/today-workflow-model.js';
 import { dateReadOnly } from '../frontend/business-date-permissions.js';
 import assert from "node:assert/strict";
 import { readFileSync } from "./frontend-fixture-source.mjs";
@@ -24,207 +25,29 @@ test("order day exposes a live dashboard before the workflow is complete", () =>
   assert.equal(workflow.shouldShowLiveDashboard(null), false);
 });
 
-test("explicitly skipped shift report still requires price review", () => {
-  const state = loadWorkflow().derive({
-    summary: {}, supplements: { daily_prices: { data: { oils: [] } } }, daily_return_review: { confirmed: true },
-    shift_report: null,
-    shift_report_mode: "skipped",
-    latest_report: { generated: false, files: {} },
-  });
-  assert.equal(state.currentStep, 5);
-  assert.equal(state.orderOnly, true);
-});
-
-test("generated order-only report opens an order-only dashboard", () => {
-  const state = loadWorkflow().derive({
-    summary: {}, supplements: { daily_prices: { data: { oils: [] } } }, daily_return_review: { confirmed: true },
-    shift_report: null,
-    shift_report_mode: "skipped",
-    latest_report: { generated: true, formal_generated: true, report_basis: "orders_only", files: {} },
-  });
-  assert.equal(state.mode, "dashboard");
-  assert.equal(state.orderOnly, true);
-});
-
-test("shift report with difference advances to review and reports attention", () => {
-  const state = loadWorkflow().derive({
-    summary: {}, supplements: { daily_prices: { data: { oils: [] } } }, daily_return_review: { confirmed: true },
-    shift_report: { guns: [] },
-    reconciliation: [{ key: "shift_net_volume", status: "difference" }],
-    business_day_status: "open",
-    latest_report: { generated: false, files: {} },
-  });
-  assert.equal(state.currentStep, 5);
-  assert.equal(state.attentionCount, 1);
-});
-
-test("confirmed day without reports advances to generation", () => {
-  const state = loadWorkflow().derive({
-    summary: {}, supplements: { daily_prices: { data: { oils: [] } } }, daily_return_review: { confirmed: true },
-    shift_report: { guns: [] },
-    reconciliation: [{ key: "shift_net_volume", status: "matched" }],
-    business_day_status: "confirmed",
-    latest_report: { generated: false, files: {} },
-  });
-  assert.equal(state.currentStep, 7);
-});
-
-test("confirmed difference is retained but no longer blocks report generation", () => {
-  const state = loadWorkflow().derive({
-    summary: {}, supplements: { daily_prices: { data: { oils: [] } } }, daily_return_review: { confirmed: true },
-    shift_report: { guns: [] },
-    reconciliation: [{ key: "shift_net_volume", status: "difference" }],
-    business_day_status: "confirmed",
-    latest_report: { generated: false, files: {} },
-  });
-  assert.equal(state.currentStep, 7);
-  assert.equal(state.attentionCount, 1);
-});
-
-test("generated confirmed day becomes dashboard mode", () => {
-  const state = loadWorkflow().derive({
-    summary: {}, supplements: { daily_prices: { data: { oils: [] } } }, daily_return_review: { confirmed: true },
-    shift_report: { guns: [] },
-    reconciliation: [{ key: "shift_net_volume", status: "matched" }],
-    business_day_status: "confirmed",
-    latest_report: { generated: true, formal_generated: true, files: { sales_daily: {} } },
-  });
-  assert.equal(state.mode, "dashboard");
-  assert.equal(state.complete, true);
-});
-
-test('reference preview and unverified old batch never finish formal work', () => {
-  for (const mode of ['preview', 'legacy_unverified']) {
-    for (const orderOnly of [false, true]) {
-      const state = loadWorkflow().derive({summary: {}, supplements: { daily_prices: { data: { oils: [] } } }, daily_return_review: { confirmed: true }, shift_report: orderOnly ? null : {guns: []},
-        shift_report_mode: orderOnly ? 'skipped' : 'pending', business_day_status: 'confirmed',
-        latest_report: {generated: true, report_mode: mode, formal_generated: false, files: {sales_daily: {}}}});
-      assert.equal(state.complete, false); assert.equal(state.currentStep, orderOnly ? 5 : 7); assert.equal(state.mode, 'workflow');
-    }
+test("班报上传或跳过后均进入回罐核对，确认后完成资料准备", () => {
+  for (const orderOnly of [false, true]) {
+    const payload = {summary: {}, shift_report: orderOnly ? null : {guns: []},
+      shift_report_mode: orderOnly ? 'skipped' : 'pending'};
+    const pending = PetrolWorkflow.derive(payload);
+    assert.equal(pending.currentStep, 3);
+    assert.equal(pending.complete, false);
+    assert.equal(PetrolWorkflow.progressItems(pending)[1].skipped, orderOnly);
+    assert.equal(buildTodayWorkflowTask(3, payload, pending).dailyReturns, true);
+    const ready = PetrolWorkflow.derive({...payload, daily_return_review: {confirmed: true}});
+    assert.equal(ready.mode, 'ready');
+    assert.equal(buildTodayWorkflowTask(null, payload, ready).actions[0].id, 'workflow-open-report-preview');
   }
 });
 
-test("invalidated reports return a confirmed day to report generation", () => {
-  const state = loadWorkflow().derive({
-    summary: {}, supplements: { daily_prices: { data: { oils: [] } } }, daily_return_review: { confirmed: true },
-    shift_report: { guns: [] },
-    reconciliation: [{ key: "shift_net_volume", status: "matched" }],
-    business_day_status: "confirmed",
-    latest_report: {
-      generated: true,
-      needs_regeneration: true,
-      files: { sales_daily: {} },
-    },
-  });
-  assert.equal(state.mode, "workflow");
-  assert.equal(state.currentStep, 7);
-  assert.equal(state.complete, false);
-});
-
-function runProgressRenderer(state, viewedStep) {
-  const appSource = readFileSync(new URL("../src/petrol_station_app/static/app.js", import.meta.url), "utf8");
-  const start = appSource.indexOf("function renderWorkflowProgress");
-  const end = appSource.indexOf("function updateTodayNavigationStatus", start);
-  assert.ok(start >= 0, "renderWorkflowProgress must exist in app.js");
-  assert.ok(end > start, "renderWorkflowProgress must precede updateTodayNavigationStatus");
-  const rendered = [];
-  const context = {
-    state,
-    viewedStep,
-    window: { PetrolTodayWorkflowProgress: { render: (items) => rendered.push(items) } },
-  };
-  vm.createContext(Object.assign(context, { dateReadOnly }));
-  vm.runInContext(`${appSource.slice(start, end)}; renderWorkflowProgress(state, viewedStep);`, context);
-  assert.equal(rendered.length, 1, "workflow progress must have one Vue render owner");
-  return JSON.parse(JSON.stringify(rendered[0]));
-}
-
-function buildWorkflowTask(step, payload, state) {
-  const appSource = readFileSync(new URL("../src/petrol_station_app/static/app.js", import.meta.url), "utf8");
-  const start = appSource.indexOf("function workflowSourceFilename");
-  const end = appSource.indexOf("function renderCurrentWorkflowTask", start);
-  assert.ok(start >= 0 && end > start, "workflow task projection must exist in app.js");
-  const context = {
-    step,
-    payload,
-    state,
-    money: { format: (value) => String(value) },
-    todayWorkflowAction: (id, label, className) => ({ id, label, className: className || "primary-button" }),
-  };
-  vm.createContext(Object.assign(context, { dateReadOnly }));
-  vm.runInContext(`${appSource.slice(start, end)}; globalThis.result = buildTodayWorkflowTask(step, payload, state);`, context);
-  return JSON.parse(JSON.stringify(context.result));
-}
-
-test('locked historical days offer viewing and regeneration without mutation prompts', () => {
-  const task=buildWorkflowTask(4,{mutation_permissions:{can_modify:false}},{});
-  assert.deepEqual(task.actions.map(action=>action.id),['workflow-show-full-shift','workflow-open-report-preview']);
-  assert.match(task.description,/只读/);
-  assert.equal(task.confirmationFields,undefined);
-});
-
-test("order-only day marks shift steps as skipped instead of completed", () => {
-  const steps = runProgressRenderer({ currentStep: 7, complete: false, orderOnly: true });
-
-  assert.equal(steps[0].status, "已完成");
-  for (const step of [steps[1], steps[5]]) {
-    assert.equal(step.status, "已跳过");
-    assert.equal(step.skipped, true);
-    assert.equal(step.complete, false);
-  }
-  assert.equal(steps[6].status, "当前步骤");
-  assert.equal(steps[6].current, true);
-});
-
-test("normal day keeps completed labels for finished steps", () => {
-  const steps = runProgressRenderer({ currentStep: 3, complete: false });
-
-  assert.equal(steps[0].status, "已完成");
-  assert.equal(steps[1].status, "已完成");
-  assert.equal(steps[2].status, "当前步骤");
-  assert.equal(steps[3].status, "等待");
-  for (const step of steps) {
-    assert.equal(step.skipped, false);
-  }
-});
-
-test("viewing an earlier step does not change authoritative workflow progress", () => {
-  const steps = runProgressRenderer({ currentStep: 4, complete: false }, 1);
-
-  assert.equal(steps[0].status, "已完成");
-  assert.equal(steps[0].complete, true);
-  assert.equal(steps[0].viewing, true);
-  assert.equal(steps[3].status, "当前步骤");
-  assert.equal(steps[3].current, true);
-  assert.equal(steps[3].viewing, false);
-});
-
-test("completed order upload shows the saved source and an independent continue action", () => {
-  const task = buildWorkflowTask(1, {
-    business_date: "2026-06-25",
-    summary: {}, supplements: { daily_prices: { data: { oils: [] } } }, daily_return_review: { confirmed: true },
-    source_batches: [{ kind: "order", filename: "orders-0625.xlsx" }],
-  }, { currentStep: 2, complete: false });
-
-  assert.equal(task.title, "订单明细已上传");
-  assert.equal(task.status, "第 1 步已完成");
-  assert.ok(task.recap.some((item) => item.label === "来源文件" && item.value === "orders-0625.xlsx"));
-  assert.ok(task.actions.some((item) => item.id === "workflow-continue-next-step"));
-  assert.ok(task.actions.some((item) => item.id === "workflow-order-upload"));
-});
-
-test("completed shift upload shows its source and can continue without re-uploading", () => {
-  const task = buildWorkflowTask(2, {
-    business_date: "2026-06-25",
-    summary: {}, supplements: { daily_prices: { data: { oils: [] } } }, daily_return_review: { confirmed: true },
-    shift_report: {},
-    source_batches: [{ kind: "shift_report", filename: "shift-0625.xlsx" }],
-  }, { currentStep: 3, complete: false });
-
-  assert.equal(task.title, "综合班报已上传");
-  assert.ok(task.recap.some((item) => item.label === "来源文件" && item.value === "shift-0625.xlsx"));
-  assert.ok(task.actions.some((item) => item.id === "workflow-continue-next-step"));
-  assert.ok(task.actions.some((item) => item.id === "workflow-shift-upload"));
+test("查看前一步时保留当前进度与上传文件", () => {
+  const payload = {summary: {}, shift_report: {}, source_batches: [
+    {kind: 'order', filename: 'order.xlsx'}, {kind: 'shift_report', filename: 'shift.xlsx'}]};
+  const state = PetrolWorkflow.derive(payload);
+  const steps = PetrolWorkflow.progressItems(state, 1);
+  assert.ok(steps[0].viewing && steps[2].current);
+  assert.equal(buildTodayWorkflowTask(1, payload, state).recap[0].value, 'order.xlsx');
+  assert.equal(buildTodayWorkflowTask(2, payload, state).recap[0].value, 'shift.xlsx');
 });
 
 function loadPriceDetailGate() {
@@ -515,27 +338,4 @@ test("班报确认 POST 发出后切站/切日，晚到响应不改写当前界�
   assert.deepEqual(toasts, []);
   assert.deepEqual(logs, []);
   assert.deepEqual(dashboardLoads, [], "a stale response must not reload the old day in the new station");
-});
-
- test('today prices cannot be skipped by missing or skipped shift report', () => {
- for (const payload of [{summary:{},shift_report:{}},{summary:{},shift_report:null,shift_report_mode:'skipped'}]) {
-  assert.equal(PetrolWorkflow.derive(payload).currentStep,3);
-  const task=buildWorkflowTask(3,payload,PetrolWorkflow.derive(payload));
-  assert.equal(task.dailyPrices,true);assert.equal(task.actions.length,0);
- }
-});
-
-
-test('回罐核对在优惠价之后且不能因跳过班报而略过', () => {
-  for (const skipped of [false,true]) {
-    const payload={summary:{},supplements:{daily_prices:{oils:[]}},shift_report:skipped?null:{},shift_report_mode:skipped?'skipped':'available'};
-    assert.equal(PetrolWorkflow.derive(payload).currentStep,4);
-    const task=buildWorkflowTask(4,payload,PetrolWorkflow.derive(payload));
-    assert.equal(task.dailyReturns,true); assert.equal(task.actions.length,0);
-    payload.daily_return_review={confirmed:true};
-    assert.equal(PetrolWorkflow.derive(payload).currentStep,5);
-    assert.equal(buildWorkflowTask(4,payload,PetrolWorkflow.derive(payload)).actions.length,1);
-    payload.daily_return_review.confirmed=false;
-    assert.equal(PetrolWorkflow.derive(payload).currentStep,4);
-  }
 });

@@ -113,9 +113,11 @@ export function updateSmartImportConfirmState() {
   const missingShiftReplacement = rows.some(row=>row.shiftReplacement && (!row.shiftReplacementAcknowledged || !row.shiftReplacementReason?.trim()));
   const replacementIncomplete = importsState.replacement && (importsState.replacementBlocked || !importsState.replacementReason.trim() || !importsState.replacementImpact);
   importsState.mismatchReason = smartImportSelectionMismatchReason();
-  if (!importsState.mismatchReason) importsState.acknowledged = false;
+  const dates = [...new Set(rows.flatMap(row => (row.dates || '').split(',')).filter(Boolean))];
+  importsState.confirmLabel = importsState.mismatchReason
+    ? (dates.length === 1 ? '导入到 ' + dates[0] : '按各自业务日导入') : '确认导入';
   importsState.validation = missingRowExclusionConfirmation ? "请确认排除已列出的异常订单行。" : (missingOrderDate ? "请选择整张订单表归属的业务日。" : "");
-  importsState.confirmDisabled = !rows.length || missingOrderDate || missingRowExclusionConfirmation || missingShiftReplacement || replacementIncomplete || Boolean(importsState.mismatchReason && !importsState.acknowledged);
+  importsState.confirmDisabled = !rows.length || missingOrderDate || missingRowExclusionConfirmation || missingShiftReplacement || replacementIncomplete;
 
 }
 
@@ -130,7 +132,7 @@ export function duplicateSmartImportRecoveryDates(payload, mode) {
 
 export function clearSmartImportResults() {
   PetrolSmartImportResults.clear();
-  Object.assign(importsState, { replacement: false, replacementBlocked: false, replacementReason: "", replacementImpact: false, acknowledged: false, validation: "", confirmDisabled: true });
+  Object.assign(importsState, { replacement: false, replacementBlocked: false, replacementReason: "", replacementImpact: false, confirmLabel: "确认导入", validation: "", confirmDisabled: true });
 }
 
 export function renderSmartImportPreview(payload) {
@@ -284,8 +286,8 @@ export async function commitSmartImportPreview() {
       body: JSON.stringify({
         preview_id: commit.preview.preview_id,
         selections: smartImportSelections(),
-        confirm_date_mismatch: importsState.acknowledged,
-        confirm_expected_date_mismatch: importsState.acknowledged,
+        confirm_date_mismatch: Boolean(importsState.mismatchReason),
+        confirm_expected_date_mismatch: Boolean(importsState.mismatchReason),
         replace_order_conflicts: importsState.replacement && !importsState.replacementBlocked,
         confirm_replacement_impact: importsState.replacementImpact,
         replacement_reason: importsState.replacementReason.trim(),

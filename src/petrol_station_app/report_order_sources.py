@@ -1,4 +1,5 @@
 """Minimal immutable order evidence for report-local allocations; no customer PII."""
+from collections import Counter
 import hashlib
 import json
 from decimal import Decimal, InvalidOperation, ROUND_HALF_UP, localcontext
@@ -43,10 +44,9 @@ def report_order_sources(orders):
                 payment_method=str(order.get('支付方式') or ''), channel=payment_category(order.get('支付方式')),
                 time=str(order.get('支付时间') or ''), discounts=discounts))
     # Duplicate identities cannot be allocated safely.
-    if len({r['id'] for r in rows}) != len(rows):
-        from .settlement_calculator import FinancialValidationError
-        raise FinancialValidationError('原始订单存在重复标识，请先核对导入来源。')
-    binding = source_binding(r['id'] for r in rows)
+    counts = Counter(r['id'] for r in rows)
+    rows = [row for row in rows if counts[row['id']] == 1]
+    binding = source_binding(counts.elements())
     return dict(rows=rows, binding=binding)
 
 

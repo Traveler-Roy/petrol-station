@@ -169,3 +169,19 @@ export function buildReportSaveOperations(report, draft, options = {}) {
   }
   return operations;
 }
+
+// Rebase open drafts only when this receipt replaces their exact saved version.
+export function applyFinancialSaveResult(editor, parkedDrafts, result, previousTokens) {
+  const tokens = result.report_tokens || {};
+  for (const [report, draft] of parkedDrafts) {
+    const previous = draft.context.reportToken;
+    if (previous && previous === previousTokens?.[report] && tokens[report]) {
+      draft.context.reportToken = tokens[report];
+      draft.context.financialRevision = result.revision;
+    }
+  }
+  editor.revision = result.revision;
+  editor.reportTokens = tokens;
+  editor.baseline = JSON.stringify(editor.document);
+  editor.reason = '';
+}

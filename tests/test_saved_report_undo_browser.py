@@ -134,7 +134,7 @@ def test_failed_save_retains_history_and_context_changes_clear_it(workbench):
     page.get_by_role('button',name='保存草稿',exact=True).click();ready(page)
     assert toolbar(page,'撤销上一步修改').is_enabled()
     toolbar(page,'撤销上一步修改').click();ready(page)
-    assert page.locator('[data-sheet="油交接班表"] [data-address="I19"]').inner_text().strip()=='11'
+    assert page.locator('[data-sheet="油交接班表"] [data-address="I19"]').inner_text().strip()=='11.00'
     assert toolbar(page,'恢复上一步修改').is_enabled()
     page.evaluate('window.rejectReportSave=false;window.workbench.loadPreview("2026-09-29")');ready(page)
     assert toolbar(page,'撤销上一步修改').is_disabled()

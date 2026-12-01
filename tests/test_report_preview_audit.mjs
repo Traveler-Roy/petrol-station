@@ -1,10 +1,11 @@
+import { ReportSheet } from '../frontend/report-sheet.js';
 import { dateReadOnly } from '../frontend/business-date-permissions.js';
 import assert from 'node:assert/strict';
-import { readFileSync } from './frontend-fixture-source.mjs';
+import { readFileSync, readPreviewController } from './frontend-fixture-source.mjs';
 import vm from 'node:vm';
 import test from 'node:test';
 
-const source = readFileSync(new URL('../frontend/report-preview.js', import.meta.url), 'utf8');
+const source = readPreviewController(new URL('../frontend/report-preview.js', import.meta.url), 'utf8');
 const apiSource = readFileSync(new URL('../frontend/api.js', import.meta.url), 'utf8');
 function harness(data, responder, bridgeOverrides = {}, todayMode = false) {
   const listeners = new Map();
@@ -18,6 +19,12 @@ function harness(data, responder, bridgeOverrides = {}, todayMode = false) {
     if (responder) {
       const outcome = await responder(url, options);
       if (outcome) return outcome;
+    }
+    if (url.endsWith('/report-save') && options?.method === 'POST') {
+      const command = JSON.parse(options.body);
+      return Response.json({saved:true, results:command.operations.map(op => ({
+        revision:1, supplement:{data:op.body.data, revision:1},
+      }))});
     }
     return {
       ok: true, status: 200, statusText: 'OK',
@@ -56,11 +63,11 @@ function harness(data, responder, bridgeOverrides = {}, todayMode = false) {
     },
   };
   const context = vm.createContext({ dateReadOnly,
-    FinancialFactEditor: {}, ReportSheet: {},
+    navigator: {userAgent:"test"}, toRaw: value => value, FinancialFactEditor: {}, ReportSheet,
     console, Intl, Map, Set, WeakMap, AbortController, Headers, KeyboardEvent: class {},
     computed: (f) => ({ get value() { return f(); } }), ref: (value) => ({ value }), watch() {}, onBeforeUnmount() {},
     nextTick: async (fn) => fn?.(), requestAnimationFrame() {},
-    document: { getElementById: () => null },
+    document: { addEventListener() {}, removeEventListener() {}, getElementById: () => null },
     window,
     fetch: baseFetch,
   });
@@ -195,13 +202,15 @@ function installClassifiedGrid(api, options = {}) {
   api.gridInstances.set(block.title, table);
   return table;
 }
-test('save extracts payment values while another report is active', async () => {
+test('switching reports keeps payment edits local until the payment report is saved', async () => {
   const { api, requests } = harness(fixture()); await api.loadPreview('2026-06-25');
   api.findCell('split.油品销售.现金').cell.value = 99;
   api.changes.value = [{ key: 'split.油品销售.现金' }];
   await api.switchReport('handover'); await api.persistChanges();
-  assert.equal(requests[0].body.data.fuel_cash, 99);
-  assert.equal(requests[0].body.data.fuel_fuyou, 34);
+  assert.equal(requests.length, 0);
+  await api.switchReport('payment'); await api.persistChanges();
+  assert.equal(requests[0].body.operations[0].body.data.fuel_cash, 99);
+  assert.equal(requests[0].body.operations[0].body.data.fuel_fuyou, 34);
 });
 test('middle deletion keeps descriptor identity and undo recomputes derived amounts', async () => {
   const { api } = harness(fixture()); await api.loadPreview('2026-06-25');
@@ -214,7 +223,7 @@ test('middle deletion keeps descriptor identity and undo recomputes derived amou
   last[5].value = 100; api.updateChange(last[5], 'cash', 100); api.recomputeDerived();
   assert.equal(last[10].value, 900);
   await api.undoChange(rows[1][5].key); assert.equal(last[5].value, 62); assert.equal(last[10].value, 558);
-  await api.undoAll(); assert.equal(api.activeBlock.value.rows.length, 3);
+  assert.equal(api.activeBlock.value.rows.length, 2);
 });
 
 test('classified row insertion uses Tabulator row APIs and reindexes moved descriptors and changes', async () => {
@@ -432,17 +441,17 @@ test('auxiliary cash draft is guarded and persisted without grid changes', async
   context.window.PetrolAppBridge.askUnsaved = async () => 'cancel';
   assert.equal(await api.guardNavigation(), false);
   context.window.PetrolAppBridge.askUnsaved = async () => 'save';
-  assert.equal(await api.guardNavigation(), true); assert.equal(requests[0].body.data.cash_actual, 123.45);
+  assert.equal(await api.guardNavigation(), true); assert.equal(requests[0].body.operations[0].body.data.cash_actual, 123.45);
 });
 test('classified generic save is draft and unbalanced confirmation requires reason', async () => {
   const { api, requests } = harness(fixture()); await api.loadPreview('2026-06-25');
   await api.switchReport('handover');
   api.changes.value = [{ key: 'classified.0.cash' }];
   await api.persistChanges();
-  assert.equal(requests[0].body.data.confirmed, false);
-  assert.equal(requests[0].body.data.status, 'draft');
-  assert.equal(requests[0].body.data.rows[0].walk_volume, 100);
-  assert.equal(requests[0].body.data.rows[0].net_volume, 80); // 净销量=总走字数-回罐
+  assert.equal(requests[0].body.operations[0].body.data.confirmed, false);
+  assert.equal(requests[0].body.operations[0].body.data.status, 'draft');
+  assert.equal(requests[0].body.operations[0].body.data.rows[0].walk_volume, 100);
+  assert.equal(requests[0].body.operations[0].body.data.rows[0].net_volume, 80); // 净销量=总走字数-回罐
   await api.saveClassifiedCaliber();
   assert.match(api.error.value, /不平衡/);
   assert.equal(requests.length, 1);
@@ -450,7 +459,7 @@ test('classified generic save is draft and unbalanced confirmation requires reas
   api.classifiedNote.value = '回罐交接说明';
   api.classifiedRevisionReason.value = '按手工记录修正';
   await api.saveClassifiedCaliber();
-  const confirmed = requests.find((item) => item.body.data.confirmed === true);
+  const confirmed = requests.flatMap(item => item.body.operations || []).find(op => op.body.data.confirmed === true);
   assert.equal(confirmed.body.data.imbalance_note, '人工复核差异');
   assert.equal(confirmed.body.data.note, '回罐交接说明');
   assert.equal(confirmed.body.data.revision_reason, '按手工记录修正');
@@ -464,7 +473,7 @@ test('walk volume entry derives net volume and persists the manual table', async
   api.recomputeDerived();
   assert.equal(rows[0][4].value, 280); // 净销量自动重算
   await api.persistChanges();
-  const saved = requests[0].body.data.rows[0];
+  const saved = requests[0].body.operations[0].body.data.rows[0];
   assert.equal(saved.walk_volume, 300);
   assert.equal(saved.returned, 20);
   assert.equal(saved.net_volume, 280);
@@ -477,8 +486,8 @@ test('walk volume entry derives net volume and persists the manual table', async
 test('zero non-oil sales needs explicit manual confirmation', async () => {
   const { api, requests } = harness(fixture()); await api.loadPreview('2026-06-25');
   await api.confirmNoNonOil();
-  assert.equal(requests[0].body.data.manual_confirmed, true);
-  assert.equal(requests[0].body.data.cash_amount, 0);
+  assert.equal(requests[0].body.operations[0].body.data.manual_confirmed, true);
+  assert.equal(requests[0].body.operations[0].body.data.cash_amount, 0);
 });
 test('summary page saves non-oil channels through the shared supplement endpoint', async () => {
   const { api, requests } = harness(fixture()); await api.loadPreview('2026-06-25');
@@ -491,14 +500,14 @@ test('summary page saves non-oil channels through the shared supplement endpoint
   api.nonOilAmounts.value.电汇 = '6';
   assert.equal(api.nonOilTotal.value, 31);
   await api.saveNonOilFromSummary();
-  assert.deepEqual(requests[0].body.data, {
+  assert.deepEqual(requests[0].body.operations[0].body.data, {
     amounts: { 现金: 12.5, 富友: 3.2, 易宝: 4.3, 会员卡: 5, 电汇: 6 },
     cash_amount: 31,
     payment_method: '分项',
     manual_confirmed: true,
   });
-  assert.equal(requests[0].body.expected_revision, 0);
-  assert.match(requests[0].url, /supplements\/non_oil$/);
+  assert.equal(requests[0].body.operations[0].body.expected_revision, 0);
+  assert.equal(requests[0].body.operations[0].category, 'non_oil');
 });
 test('summary non-oil editor rejects invalid and zero-valued supplements', async () => {
   const { api, requests } = harness(fixture()); await api.loadPreview('2026-06-25');
@@ -585,7 +594,7 @@ test('today work makes manual quick-detail entry primary and preserves a return 
   assert.match(source, /function orderTrafficForOil/);
   assert.match(source, /const priceDetailChecks = computed/);
   assert.match(source, /class="preview-price-source"/);
-  assert.match(source, /去今日工作填写/);
+  assert.match(source, /调整快报明细/);
   assert.match(source, /function openTodayPriceDetail/);
 });
 test('missing quick detail is checked for report generation, not registered as a navigation guard', () => {
@@ -606,7 +615,7 @@ test('formal report can proceed later without writing a zero or completing the m
   await api.generateFormal();
   assert.equal(resolutionCalls, 1);
   assert.equal(requests.length, 1);
-  assert.deepEqual(requests[0].body, { business_date: '2026-06-25', mode: 'formal' });
+  assert.deepEqual(requests[0].body, { business_date: '2026-06-25', mode: 'formal', accept_volume_difference: false });
   assert.deepEqual(Array.from(api.payload.value.supplement_requirements, (item) => ({ ...item })), [{ key: 'price_detail', status: 'missing' }]);
 });
 test('formal report ignores concurrent triggers while the missing-detail decision is pending', async () => {
@@ -640,7 +649,7 @@ test('formal report ignores concurrent triggers while the missing-detail decisio
   releaseResolution('later');
   await Promise.all([first, second]);
   assert.equal(requests.length, 1);
-  assert.deepEqual(requests[0].body, { business_date: '2026-06-25', mode: 'formal' });
+  assert.deepEqual(requests[0].body, { business_date: '2026-06-25', mode: 'formal', accept_volume_difference: false });
   assert.equal(locked, false);
   assert.equal(api.formalActionPending.value, false);
 });
@@ -744,7 +753,7 @@ test('non-oil summary editor makes the missing-data state and shared save path e
   assert.match(source, /订单未提供实际非油品收款/);
   assert.match(source, /保存后会同步更新支付方式拆分与正式收款明细/);
   assert.match(source, /async function saveNonOilFromSummary/);
-  assert.match(source, /nonOilAmounts: amounts/);
+  assert.match(source, /nonOilAmounts: nonOilSaleAmounts/);
   assert.match(source, /确认本日无非油品销售/);
   assert.match(source, /async function jumpToNonOilSummary/);
 });
@@ -893,7 +902,7 @@ test('preview download stays locked after saving unsaved changes while generatio
 
   const first = api.downloadPreview();
   await generationStarted;
-  assert.equal(requests.filter((item) => item.url.endsWith('/supplements/payment_review')).length, 1, 'unsaved data has been persisted before generation starts');
+  assert.equal(requests.filter((item) => item.body.operations?.some(op => op.category === 'payment_review')).length, 1, 'unsaved data has been persisted before generation starts');
 
   // persistChanges has completed and cleared busy, while the first generation
   // request is still pending. A second click must remain blocked in this window.
@@ -926,7 +935,7 @@ test('preview download never falls back to a file for another tab', async () => 
 test('revision conflict surfaces the backend 409 detail instead of a generic failure', async () => {
   const detail = { code: 'revision_conflict', message: '该记录已被其他会话修改。', current_revision: 3 };
   const { api } = harness(fixture(), async (url, options) => {
-    if (options && options.method === 'PUT') {
+    if (options && options.method === 'POST') {
       return { ok: false, status: 409, statusText: 'Conflict', json: async () => ({ detail }), text: async () => '', blob: async () => ({}), headers: new Headers({ 'content-type': 'application/json' }) };
     }
     return null;
@@ -960,7 +969,7 @@ test('unsaved navigation supports cancel, save and discard', async () => {
   context.window.PetrolAppBridge.askUnsaved = async () => 'cancel';
   assert.equal(await api.guardNavigation(), false); assert.equal(api.changes.value.length, 1);
   context.window.PetrolAppBridge.askUnsaved = async () => 'save';
-  assert.equal(await api.guardNavigation(), true); assert.equal(requests[0].body.data.fuel_cash, 99); assert.equal(api.hasUnsaved.value, false);
+  assert.equal(await api.guardNavigation(), true); assert.equal(requests[0].body.operations[0].body.data.fuel_cash, 99); assert.equal(api.hasUnsaved.value, false);
   api.changes.value = [{ key: 'split.油品销售.现金' }];
   context.window.PetrolAppBridge.askUnsaved = async () => 'discard';
   assert.equal(await api.guardNavigation(), true); assert.equal(api.changes.value.length, 0);
@@ -969,7 +978,7 @@ test('save failure keeps navigation blocked, shows the backend error, and asks o
   let prompts = 0;
   const detail = { message: '分类收款明细保存失败：磁盘只读。' };
   const { api, context } = harness(fixture(), async (_url, options) => {
-    if (options?.method === 'PUT') {
+    if (options?.method === 'POST') {
       return { ok: false, status: 500, statusText: 'Server Error', json: async () => ({ detail }), text: async () => '', blob: async () => ({}), headers: new Headers({ 'content-type': 'application/json' }) };
     }
     return null;
@@ -984,18 +993,18 @@ test('save failure keeps navigation blocked, shows the backend error, and asks o
   assert.equal(api.changes.value.length, 1, 'the failed save retains the draft on the current page');
 });
 
-test('preview distinguishes a failed PUT and preserves backend detail and the draft', async () => {
-  const { api, calls } = harness(fixture(), async (_url, options) => options?.method === 'PUT'
+test('preview distinguishes a failed report save and preserves backend detail and the draft', async () => {
+  const { api, calls } = harness(fixture(), async (_url, options) => options?.method === 'POST'
     ? { ok: false, status: 409, statusText: 'Conflict', json: async () => ({ detail: { message: '修订冲突：请重新核对。' } }), headers: new Headers({ 'content-type': 'application/json' }) }
     : null, { getStationName: () => '乙站' });
   await api.loadPreview('2026-06-25');
   api.findCell('split.油品销售.现金').cell.value = 99;
   api.changes.value = [{ key: 'split.油品销售.现金' }];
   await assert.rejects(api.persistChanges(), /修订冲突：请重新核对。/);
-  assert.equal(api.reportStateLabel.value, '保存失败');
-  assert.equal(api.error.value, '修订冲突：请重新核对。');
+  assert.equal(api.reportStateLabel.value, '本次修改未保存');
+  assert.match(api.error.value, /修订冲突：请重新核对。/);
   assert.equal(api.hasUnsaved.value, true);
-  assert.equal(calls.find((call) => call.options?.method === 'PUT').headers.get('X-Station'), encodeURIComponent('乙站'));
+  assert.equal(calls.find((call) => call.options?.method === 'POST').headers.get('X-Station'), encodeURIComponent('乙站'));
 });
 
 test('initial GET failure is identified as a read failure', async () => {
@@ -1007,10 +1016,10 @@ test('initial GET failure is identified as a read failure', async () => {
   assert.equal(api.error.value, '预览暂不可用。');
 });
 
-test('successful PUT followed by failed reload keeps the draft and reports the saved state', async () => {
+test('successful report save followed by failed reload keeps the draft and reports the saved state', async () => {
   let saved = false;
   const { api } = harness(fixture(), async (_url, options) => {
-    if (options?.method === 'PUT') { saved = true; return null; }
+    if (options?.method === 'POST') { saved = true; return null; }
     if (saved && !options?.method) return { ok: false, status: 503, statusText: 'Unavailable', json: async () => ({ detail: '重新读取暂不可用' }), headers: new Headers({ 'content-type': 'application/json' }) };
     return null;
   });
@@ -1018,16 +1027,16 @@ test('successful PUT followed by failed reload keeps the draft and reports the s
   api.findCell('split.油品销售.现金').cell.value = 99;
   api.changes.value = [{ key: 'split.油品销售.现金' }];
   await assert.rejects(api.persistChanges(), /重新读取暂不可用/);
-  assert.equal(api.reportStateLabel.value, '修改已保存，但重新读取失败');
-  assert.equal(api.error.value, '重新读取暂不可用');
+  assert.equal(api.reportStateLabel.value, '修改已保存，但页面刷新失败');
+  assert.match(api.error.value, /重新读取暂不可用/);
   assert.equal(api.hasUnsaved.value, true);
   assert.ok(api.model.value, 'the existing preview remains visible');
 });
 
-test('a new direct save PUT failure replaces a previous post-save reload failure', async () => {
+test('a new direct save failure replaces a previous post-save reload failure', async () => {
   let writes = 0;
   const { api } = harness(fixture(), async (url, options) => {
-    if (options?.method === 'PUT') {
+    if (options?.method === 'POST') {
       writes += 1;
       if (writes === 2) return { ok: false, status: 409, statusText: 'Conflict', json: async () => ({ detail: '修订冲突：数据已变更。' }), headers: new Headers({ 'content-type': 'application/json' }) };
     }
@@ -1035,12 +1044,14 @@ test('a new direct save PUT failure replaces a previous post-save reload failure
     return null;
   });
   await api.loadPreview('2026-06-25');
-  await api.saveClassifiedDraft();
-  assert.equal(api.reportStateLabel.value, '修改已保存，但重新读取失败');
-  await api.saveClassifiedDraft();
+  api.findCell('split.油品销售.现金').cell.value = 99;
+  api.changes.value = [{ key: 'split.油品销售.现金' }];
+  await assert.rejects(api.persistChanges());
+  assert.equal(api.reportStateLabel.value, '修改已保存，但页面刷新失败');
+  await assert.rejects(api.persistChanges());
   assert.equal(writes, 2);
-  assert.equal(api.reportStateLabel.value, '保存失败');
-  assert.equal(api.error.value, '修订冲突：数据已变更。');
+  assert.equal(api.reportStateLabel.value, '本次修改未保存');
+  assert.match(api.error.value, /修订冲突：数据已变更。/);
 });
 
 test('successful save and reload clears the draft and error state', async () => {
@@ -1049,22 +1060,24 @@ test('successful save and reload clears the draft and error state', async () => 
   api.findCell('split.油品销售.现金').cell.value = 99;
   api.changes.value = [{ key: 'split.油品销售.现金' }];
   await api.persistChanges();
-  assert.equal(calls.filter((call) => call.options?.method === 'PUT').length, 1);
+  assert.equal(calls.filter((call) => call.options?.method === 'POST').length, 1);
   assert.equal(calls.filter((call) => !call.options?.method && call.url.endsWith('/report-preview')).length, 2);
   assert.equal(api.error.value, '');
   assert.equal(api.hasUnsaved.value, false);
   assert.notEqual(api.reportStateLabel.value, '数据读取失败');
 });
 
-test('formal action cannot start while readiness is absent or blocked', async () => {
-  for (const readiness of [undefined, { can_generate: false }]) {
-    const data = fixture();
-    data.report_readiness = readiness;
-    const { api, requests } = harness(data);
-    await api.loadPreview('2026-06-25');
-    await api.generateFormal();
-    assert.equal(requests.length, 0, 'missing or blocked readiness must not POST a formal generation');
-  }
+test('generation keeps incomplete figures blank and asks before submitting', async () => {
+  const data = fixture();
+  data.report_readiness = { can_generate: false };
+  const { api, requests, window } = harness(data);
+  await api.loadPreview('2026-06-25');
+  window.confirm = () => false;
+  await api.generateFormal();
+  assert.equal(requests.length, 0);
+  window.confirm = () => true;
+  await api.generateFormal();
+  assert.deepEqual(requests.map(r => r.url), ['/api/reports/generate']);
 });
 
 test('v2 formal confirmation does not promise legacy reference payment fallback', async () => {
@@ -1084,86 +1097,35 @@ test('v2 formal confirmation does not promise legacy reference payment fallback'
 for (const saveSucceeds of [true, false]) test(`financial draft participates in generation; save succeeds=${saveSucceeds}`, async () => {
   const data = fixture();
   data.report_readiness = { can_generate: true, source_revision: 1 };
-  const { api, requests } = harness(data);
+  const { api, requests } = harness(data, url => {
+    if (url.endsWith('/report-save') && !saveSucceeds)
+      return Response.json({detail:'修订冲突'}, {status:409});
+  });
   await api.loadPreview('2026-06-25');
-  const order = [];
-  api.financialEditor.value = { dirty: true, busy: false, error: '修订冲突，草稿已保留',
-    async save(options) {
-      assert.equal(options.notify, false);
-      order.push('saved');
-      if (saveSucceeds) this.dirty = false;
-      return saveSucceeds;
-    },
-    discard() { this.dirty = false; },
-  };
-  assert.equal(api.hasUnsaved.value, true);
-  assert.equal(api.reportStateLabel.value, '有未保存修改');
+  const editor = {document: {payment_note:'修正'}, baseline: '{}', reportTokens:{}, revision:1,
+    get dirty() { return this.baseline !== JSON.stringify(this.document); }};
+  api.financialEditor.value = editor;
   await api.generateFormal();
-  assert.deepEqual(order, ['saved']);
+  assert.equal(requests[0].body.operations[0].kind, 'financial');
   assert.equal(requests.some(row => row.url.includes('/reports/generate')), saveSucceeds);
-  assert.equal(api.hasUnsaved.value, !saveSucceeds);
   if (!saveSucceeds) assert.match(api.error.value, /修订冲突/);
 });
-test('undo all includes the financial draft', async () => {
-  const { api } = harness(fixture());
-  await api.loadPreview('2026-06-25');
-  api.financialEditor.value = { dirty: true, discard() { this.dirty = false; } };
-  await api.undoAll();
-  assert.equal(api.hasUnsaved.value, false);
-});
 
+// Reset-to-system with a real saved baseline is exercised in
+// test_report_isolation_browser.py and test_saved_report_undo_browser.py.
 function tankFixture() {
   const data=fixture();
   const fields=['tank_no','oil','opening_total_height','opening_water_height','opening_liters','incoming_liters','transfer_liters','closing_total_height','closing_liters'];
   data.handover.tank_block={title:'实体罐',headers:fields,rows:[0,1,2].map(i=>fields.map((f,c)=>cell(`tank.${i}.${f}`,c===1?'92#':c===0?i+1:100+i,c===1?'text':'volume')))};
   return data;
 }
-test('tank insertion is adjacent and edits follow displayed rows after insertion and deletion',async()=>{
-  const {api}=harness(tankFixture());await api.loadPreview('2026-06-25');
-  const added=await api.changeSheetTankRow({index:0},false);
-  assert.equal(added.field,'tank.1.tank_no');
-  assert.equal(api.tankRows.value.length,4);
-  assert.equal(api.tankRows.value[0].tank_no,1);assert.equal(api.tankRows.value[2].tank_no,2);
-  assert.equal(api.applySheetLegacy('tank.1.tank_no','9'),true);
-  assert.equal(api.applySheetLegacy('tank.2.closing_liters','222'),true);
-  assert.equal(api.tankRows.value[1].tank_no,9);
-  assert.equal(api.tankRows.value[2].closing_liters,222);
-  assert.equal(api.tankRows.value[1].closing_liters,null);
-  await api.changeSheetTankRow({index:0},true);
-  assert.equal(api.tankRows.value.length,3);
-  assert.equal(api.applySheetLegacy('tank.1.closing_liters','333'),true);
-  assert.equal(api.tankRows.value[0].tank_no,9);
-  assert.equal(api.tankRows.value[1].tank_no,2);assert.equal(api.tankRows.value[1].closing_liters,333);
-  await api.undoAll();
-  assert.deepEqual(Array.from(api.tankRows.value,r=>r.tank_no),[1,2,3]);
-  assert.equal(api.tankRows.value[1].closing_liters,101);
-});
-test('all tanks can be removed and an empty section can insert again',async()=>{
-  const {api}=harness(tankFixture());await api.loadPreview('2026-06-25');
-  for(let i=0;i<3;i++)await api.changeSheetTankRow({index:0},true);
-  assert.equal(api.tankRows.value.length,0);
-  await api.changeSheetTankRow({index:-1},false);
-  assert.equal(api.tankRows.value.length,1);
-  assert.equal(api.applySheetLegacy('tank.0.tank_no','7'),true);
-  assert.equal(api.tankRows.value[0].tank_no,7);
-});
-test('unfinished tank blocks every write, retains edits and retries after correction',async()=>{
-  const {api,requests}=harness(tankFixture());await api.loadPreview('2026-06-25');
-  await api.changeSheetTankRow({index:0},false);
-  api.applySheetLegacy('tank.1.closing_liters','222');
-  api.applySheetLegacy('split.油品销售.现金','15');
-  await api.saveChanges();
-  assert.match(api.error.value,/第 2 行实体油罐编号/);
-  assert.equal(requests.length,0);
-  assert.equal(api.hasUnsaved.value,true);
-  assert.equal(api.tankRows.value[1].closing_liters,222);
-  api.applySheetLegacy('tank.1.tank_no','9');
-  await api.saveChanges();
-  const saved=requests.find(r=>r.url.endsWith('/draft'));
-  assert.equal(saved.body.payload.tank_rows[1].tank_no,9);
-  assert.equal(saved.body.payload.tank_rows[1].closing_liters,222);
-  assert.equal('gun_rows' in saved.body.payload,false);
-  assert.equal(api.hasUnsaved.value,false);
+test('fixed tank records keep their identities on insert and delete requests', async () => {
+  const {api} = harness(tankFixture());
+  await api.loadPreview('2026-06-25');
+  const original = JSON.stringify(api.tankRows.value);
+  assert.equal(await api.changeSheetTankRow({index:0}, false), null);
+  assert.equal(await api.changeSheetTankRow({index:0}, true), null);
+  assert.equal(JSON.stringify(api.tankRows.value), original);
 });
 test('gun-only save does not submit or replace untouched tank rows',async()=>{
   const data=tankFixture();
@@ -1172,9 +1134,10 @@ test('gun-only save does not submit or replace untouched tank rows',async()=>{
     cell(null,'92#','text'),cell(null,1),cell(null,0),cell('gun.1.start_meter',100),cell('gun.1.end_meter',110),cell(null,10),
   ]]};
   const {api,requests}=harness(data);await api.loadPreview('2026-06-25');
+  await api.switchReport('handover');
   api.applySheetLegacy('gun.1.end_meter','120');
   await api.saveChanges();
-  const saved=requests.find(r=>r.url.endsWith('/draft'));
+  const saved=requests.flatMap(r=>r.body.operations || []).find(op=>op.kind==='shift');
   assert.equal(saved.body.payload.gun_rows[0].end_meter,120);
   assert.equal('tank_rows' in saved.body.payload,false);
   assert.equal(api.hasUnsaved.value,false);

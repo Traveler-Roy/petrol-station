@@ -66,8 +66,8 @@ def test_preview_records_stage_times_on_parse_cache_hit_and_rejection(tmp_path, 
 
 
 def test_confirm_import_logs_commit_cleanup_and_response_separately(tmp_path, monkeypatch):
-    from datetime import date
-    from time import sleep
+    from threading import Event
+    from petrol_station_app import smart_import
     from petrol_station_app.app import app
     from petrol_station_app import smart_import_workflow_service as workflow
     from station_client import provision_station
@@ -76,22 +76,34 @@ def test_confirm_import_logs_commit_cleanup_and_response_separately(tmp_path, mo
     monkeypatch.setenv('PETROL_STATION_HOME', str(tmp_path / 'home'))
     monkeypatch.setattr(diagnostics, 'runtime_dir', lambda: tmp_path)
     monkeypatch.setattr(workflow.AnalyticsQueryService, 'warm_v2', lambda *args: None)
-    remove = workflow.remove_preview
+    remove = smart_import._delete_consumed_preview
+    release, started, finished = Event(), Event(), Event()
 
-    def slow_cleanup(preview_id):
-        sleep(0.025)
-        remove(preview_id)
+    def slow_cleanup(root):
+        started.set()
+        try:
+            release.wait(10)
+            remove(root)
+        finally:
+            finished.set()
 
-    monkeypatch.setattr(workflow, 'remove_preview', slow_cleanup)
+    monkeypatch.setattr(smart_import, '_delete_consumed_preview', slow_cleanup)
     station = 'timing-test'
     provision_station(station)
     with TestClient(app, headers={'X-Station': station}) as client:
-        preview = client.post('/api/smart-import/preview', files={
-            'files': ('private-order.xlsx', _order_bytes(date.today().isoformat()))})
+        preview = client.post('/api/smart-import/preview', data={'station': station}, files={
+            'files': ('private-order.xlsx', _order_bytes('2026-07-23'))})
         item, = preview.json()['files']
         request = {'preview_id': preview.json()['preview_id'], 'selections': [{'file_id': item['id'], 'selected': True}]}
         saved = client.post('/api/smart-import/commit', json=request)
-        expired = client.post('/api/smart-import/commit', json=request)
+        assert saved.status_code == 200, saved.text
+        try:
+            assert started.wait(5) and not finished.is_set()
+            expired = client.post('/api/smart-import/commit', json=request)
+            assert not finished.is_set()
+        finally:
+            release.set()
+            assert finished.wait(5)
         invalid = client.post('/api/smart-import/commit', json={})
     assert saved.status_code == 200 and saved.json()['imported_count'] == 1
     assert expired.status_code == 404 and invalid.status_code == 422
@@ -102,10 +114,9 @@ def test_confirm_import_logs_commit_cleanup_and_response_separately(tmp_path, mo
     success, failure, rejected = [records[r.headers['x-diagnostic-id']] for r in (saved, expired, invalid)]
     stages = success['commit_stage_ms']
     assert {'before_handler', 'db_connect', 'db_begin', 'import_items', 'db_commit', 'db_close',
-            'analytics_warm_start', 'preview_cleanup', 'response_preparation', 'other'} <= stages.keys()
-    assert stages['preview_cleanup'] >= 24
+            'analytics_warm_start', 'preview_retire', 'preview_cleanup_enqueue', 'response_preparation', 'other'} <= stages.keys()
     assert 'db_rollback' in failure['commit_stage_ms'] and 'db_commit' not in failure['commit_stage_ms']
-    assert 'preview_cleanup' not in failure['commit_stage_ms']
+    assert 'preview_cleanup_enqueue' not in failure['commit_stage_ms']
     assert set(rejected['commit_stage_ms']) == {'before_handler', 'other'}
     for record in (success, failure, rejected):
         assert abs(sum(record['commit_stage_ms'].values()) - record['elapsed_ms']) < 1

@@ -323,7 +323,7 @@ export async function selectPreviewBusinessDate(businessDate) {
   }
 }
 
-export async function showView(view, updateUrl) {
+export async function showView(view, updateUrl, reportTarget) {
   if (navigation.traversing && updateUrl !== false) return false;
   var targetView = validViews.has(view) ? view : "today";
   var currentView = navigation.view;
@@ -350,7 +350,7 @@ export async function showView(view, updateUrl) {
   }
   if (targetView === "report-preview") {
     window.dispatchEvent(new CustomEvent("petrol:report-preview-activate", {
-      detail: { businessDate: shellState.activeBusinessDate },
+      detail: { businessDate: shellState.activeBusinessDate, reportTarget },
     }));
   }
 }

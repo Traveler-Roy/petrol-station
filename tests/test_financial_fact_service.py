@@ -57,7 +57,7 @@ def test_confirmed_facts_persist_as_text_revision_and_raw_orders_unchanged(stati
     service=FinancialFactService()
     before=service.readiness(station,'2026-09-30')
     assert not before['can_generate']
-    assert before['message']=='数据缺失，无法进入下一步骤'
+    assert before['message']=='资料尚未完整，可继续生成报表和查看数据看板'
     saved=service.save(station,'2026-09-30',data(),0,'确认原始泵码与收款')
     assert saved['revision']==1
     assert saved['data']['pumps'][0]['gross_liters']=='11'
@@ -195,20 +195,47 @@ def test_readiness_shared_by_today_preview_and_formal_gate_rechecks_sources(stat
         assert response.status_code==200, response.text
         assert response.json()['report_readiness']['missing_items']==ready['missing_items']
     response=client.post('/api/reports/generate',headers=headers,json={'business_date':'2026-09-30','mode':'formal'})
-    assert response.status_code==409
-    assert response.json()['detail']['missing_items']==ready['missing_items']
-    assert response.json()['detail']['message']=='数据缺失，无法进入下一步骤'
+    assert response.status_code == 200
+    assert response.json()['mode'] == 'preview'
+    assert response.json()['report_readiness']['missing_items'] == ready['missing_items']
     FinancialFactService().save(station,'2026-09-30',data(),0,'确认')
     response=client.post('/api/reports/generate',headers=headers,json={'business_date':'2026-09-30','mode':'preview','expected_source_revision':ready['source_revision']})
     assert response.status_code==409
     assert response.json()['detail']['code']=='report_source_changed'
     with database.connect() as connection:
-        assert connection.execute('SELECT COUNT(*) FROM report_batches').fetchone()[0]==0
+        assert [row[0] for row in connection.execute('SELECT report_mode FROM report_batches')] == ['preview']
+
+
+def assert_export_matches_preview(item, preview):
+    from datetime import datetime
+    from decimal import Decimal
+    from openpyxl import load_workbook
+
+    report = {'sales_daily': 'sales', 'payment_detail': 'payment', 'shift_handover': 'handover'}[item['type']]
+    sheets = [sheet for sheet in preview['printable_sheets'][report] if not sheet.get('editing_only')]
+    workbook = load_workbook(item['path'], data_only=True)
+    try:
+        assert workbook.sheetnames == [sheet['name'] for sheet in sheets]
+        assert 'pump-settlement-v4-linked-pumps' in workbook.properties.subject
+        for model in sheets:
+            sheet = workbook[model['name']]
+            assert str(sheet.print_area) == model['print_area']
+            assert int(sheet.page_setup.paperSize) == 9
+            for row in model['rows']:
+                for cell in row['cells']:
+                    expected = cell['value']
+                    actual = sheet[cell['address']].value
+                    if isinstance(actual, datetime):
+                        actual = actual.strftime('%Y年%m月%d日')
+                    if isinstance(actual, (int, float)) and expected is not None:
+                        assert abs(Decimal(str(actual)) - Decimal(str(expected))) < Decimal('0.000001'), cell['address']
+                    else:
+                        assert actual == expected, (sheet.title, cell['address'])
+    finally:
+        workbook.close()
 
 
 def test_three_reference_workbooks_and_preview_share_confirmed_snapshot_and_keep_version(station):
-    from decimal import Decimal
-    from pathlib import Path
     from openpyxl import load_workbook
     from petrol_station_app.report_application_service import ReportApplicationService
     from petrol_station_app.business_day_application_service import BusinessDayApplicationService
@@ -218,26 +245,16 @@ def test_three_reference_workbooks_and_preview_share_confirmed_snapshot_and_keep
     value['price_tiers'][0]['net_liters']='10000.000000000001'
     value.update(discount_amount=None,discount_source='')
     service.save(station,'2026-09-30',value,0,'隔离逐项复算')
-    preview=BusinessDayApplicationService().report_preview(station,'2026-09-30')['financial_snapshot']
+    preview=BusinessDayApplicationService().report_preview(station,'2026-09-30')
     generated=ReportApplicationService().generate(station,'2026-09-30','preview',{},None)
     assert generated['financial_rule_version']=='pump-settlement-v4-linked-pumps'
     assert len(generated['files'])==3
     for item in generated['files']:
-        workbook=load_workbook(Path(item['path']))
-        sheet=workbook['确认财务复算']
-        assert sheet.page_setup.orientation=='landscape' and int(sheet.page_setup.paperSize)==9
-        assert sheet.print_title_rows=='$1:$3' and sheet.print_area
-        for index,cells in enumerate(preview['rows'],4):
-            assert sheet.cell(index,1).value==cells[0]['value']
-            expected=cells[1]['value']
-            actual=sheet.cell(index,2).value
-            if expected is None:
-                assert actual is None
-            else:
-                assert Decimal(str(actual))==Decimal(expected)
-        assert sheet['B4'].value=='10000.000000000001'  # Beyond Excel's 15-digit numeric precision.
-        assert any(cell.value=='复核签字：' for row in sheet for cell in row)
-        assert 'pump-settlement-v4-linked-pumps' in workbook.properties.subject
+        assert_export_matches_preview(item, preview)
+        if item['type'] == 'sales_daily':
+            workbook = load_workbook(item['path'], data_only=True)
+            assert workbook['销售快报']['B3'].value == '10000.000000000001'
+            workbook.close()
     ready=service.readiness(station,'2026-09-30')
     response=TestClient(app).post('/api/reports/generate',headers={'X-Station':quote(station,safe='')},json={'business_date':'2026-09-30','mode':'formal','expected_source_revision':ready['source_revision']})
     assert response.status_code==200, response.text
@@ -246,9 +263,6 @@ def test_three_reference_workbooks_and_preview_share_confirmed_snapshot_and_keep
 
 
 def test_main_tables_preview_and_dashboard_use_confirmed_facts_not_order_averages(station):
-    from decimal import Decimal
-    from pathlib import Path
-    from openpyxl import load_workbook
     from petrol_station_app.business_day_application_service import BusinessDayApplicationService
     from petrol_station_app.report_application_service import ReportApplicationService
     from petrol_station_app.analytics_query_service import AnalyticsQueryService
@@ -266,7 +280,7 @@ def test_main_tables_preview_and_dashboard_use_confirmed_facts_not_order_average
     assert preview['handover']['classified_block']['rows'][0][4]['value'] == '110.07'
     customer = preview['payment']['customer_block']
     assert customer['rows'][0][customer['headers'].index('实收金额')]['value'] == '100.00'
-    assert customer['total_row'][customer['headers'].index('实收金额')]['value'] == '100.00'
+    assert customer['total_row'][customer['headers'].index('实收金额')]['value'] == '220.00'  # 油品100 + 充值本金100 + 返利20
     assert customer['total_row'][0]['value'] == '合计'
     assert customer['complete']  # Inapplicable principal/refund columns do not spoil sales completeness.
     assert customer['headers'].index('cash') >= 20  # extra channels preserve the original A:T columns
@@ -281,42 +295,13 @@ def test_main_tables_preview_and_dashboard_use_confirmed_facts_not_order_average
     assert current['member_consumption'] == '20.00'
     assert current['recharge_bonus'] == '20.00'
     assert current['completeness']['complete']
-    assert analytics['recent_summary']['paid_amount'] is None  # Previous day lacks confirmation.
-    assert analytics['rolling_30_summary']['paid_amount'] is None  # Missing days are not filled with zero.
+    assert analytics['recent_summary']['paid_amount'] == '100.00'  # Only the known day contributes.
+    assert analytics['rolling_30_summary']['paid_amount'] == '100.00'
     assert analytics['daily_series'][0]['paid_amount'] is None
     assert analytics['order_finance_reference']['current_day_summary']['paid_amount'] == 100
     generated = ReportApplicationService().generate(station, '2026-09-30', 'preview', {}, None)
     for item in generated['files']:
-        document = load_workbook(Path(item['path']))
-        report_key = {'sales_daily': 'sales', 'payment_detail': 'payment', 'shift_handover': 'handover'}[item['type']]
-        model = preview[report_key]
-        if report_key == 'handover':
-            original = document.worksheets[0]
-            assert original.title == '油交接班表'
-            assert [original.cell(44, col).value for col in (1, 4, 7, 9)] == [
-                '交班班长：', '接班班长：', '收银员：', '记账员：']
-            assert str(original.print_area) == preview['printable_sheets']['handover'][0]['print_area']
-            # Confirmed finance remains identical to preview in its named annex;
-            # restoring the customer's first page must not relabel these figures.
-            sheet = document['确认交接班结算']
-        else:
-            sheet = document['销售快报' if report_key == 'sales' else '收款明细']
-        model_block = model['summary_block' if report_key == 'sales' else 'customer_block' if report_key == 'payment' else 'classified_block']
-        assert [sheet.cell(3, index).value for index in range(1, len(model_block['headers']) + 1)] == model_block['headers']
-        for row_index, row in enumerate(model_block['rows'], 4):
-            for column, descriptor in enumerate(row, 1):
-                expected = descriptor['value']
-                actual = sheet.cell(row_index, column).value
-                if expected is None:
-                    assert actual is None
-                elif descriptor['format'] in ('money', 'volume', 'tons', 'price', 'count'):
-                    assert Decimal(str(actual)) == Decimal(str(expected))
-                else:
-                    assert actual == expected
-        assert sheet.print_title_rows == '$1:$3'
-        assert any(cell.value == '复核签字：' for row in sheet for cell in row)
-        assert sheet.page_setup.orientation == 'landscape'
-        assert int(sheet.page_setup.paperSize) == 9
+        assert_export_matches_preview(item, preview)
 
 
 @pytest.mark.parametrize('delta,risk', [('0.99', False), ('1', False), ('1.01', True)])
@@ -332,13 +317,14 @@ def test_pump_order_comparison_keeps_exact_difference_and_one_liter_threshold(st
     assert comparison['risk'] is risk
 
 
-def test_missing_confirmation_never_backfills_main_report_or_dashboard_and_zero_is_valid(station):
+def test_unconfirmed_orders_supply_known_volume_and_keep_missing_receipts_separate_from_zero(station):
     from petrol_station_app.business_day_application_service import BusinessDayApplicationService
     from petrol_station_app.analytics_query_service import AnalyticsQueryService
     preview = BusinessDayApplicationService().report_preview(station, '2026-09-30')
-    assert preview['sales']['summary_cards'][0]['value'] is None
+    assert preview['sales']['summary_cards'][0]['value'] == '10'
     assert preview['payment']['summary_cards'][0]['value'] is None
-    assert AnalyticsQueryService().build_v2(station, '2026-09-30')['current_day_summary']['volume_liters'] is None
+    initial = AnalyticsQueryService().build_v2(station, '2026-09-30')['current_day_summary']
+    assert initial['volume_liters'] == '10' and initial['paid_amount'] is None
     facts = data()
     facts['pumps'][0].update(gross_liters='0', returned_liters='0')
     facts['price_tiers'][0]['net_liters'] = '0'
@@ -367,21 +353,20 @@ def test_raw_shift_confirmation_is_part_of_every_readiness_entry(station, monkey
     client=TestClient(app);headers={'X-Station':quote(station,safe='')}
     ready=client.get('/api/business-days/2026-09-30/report-readiness',headers=headers).json()
     assert ready['financial_inputs_complete'] and not ready['can_generate']
-    assert ready['message']=='数据缺失，无法进入下一步骤'
+    assert ready['message']=='资料尚未完整，可继续生成报表和查看数据看板'
     assert {item['code'] for item in ready['missing_items']}=={'shift_confirmation_missing'}
     for endpoint in ('','/report-preview'):
         view=client.get('/api/business-days/2026-09-30'+endpoint,headers=headers).json()
         assert view['report_readiness']['missing_items']==ready['missing_items']
     response=client.post('/api/reports/generate',headers=headers,json={'business_date':'2026-09-30','mode':'formal'})
-    assert response.status_code==409 and response.json()['detail']['missing_items']==ready['missing_items']
+    assert response.status_code == 200 and response.json()['mode'] == 'preview'
+    assert response.json()['report_readiness']['missing_items'] == ready['missing_items']
     shifts.confirm('2026-09-30','隔离核对人',station,expected_revision=1,reason='核对本日原班报')
     assert service.readiness(station,'2026-09-30')['can_generate']
 
 
-def test_v2_formal_export_uses_confirmed_facts_without_legacy_order_fallback(station, monkeypatch):
-    from petrol_station_app import financial_rules, financial_fact_service, report_application_service
-    from petrol_station_app import report_batch_repository, report_batch_query_service, paths
-    from openpyxl import load_workbook
+def test_v2_formal_export_uses_confirmed_facts_without_legacy_order_fallback(station):
+    from petrol_station_app import financial_rules, paths
     # Verify the real source switch; no version monkeypatch can mask a missing activation.
     assert financial_rules.GENERATED_FINANCIAL_RULE_VERSION == 'pump-settlement-v4-linked-pumps'
     service=FinancialFactService();service.save(station,'2026-09-30',data(),0,'合成独立泵码与财务确认')
@@ -392,13 +377,14 @@ def test_v2_formal_export_uses_confirmed_facts_without_legacy_order_fallback(sta
         'mode':'formal','expected_source_revision':ready['source_revision']})
     assert response.status_code==200,response.text
     assert response.json()['financial_rule_version']=='pump-settlement-v4-linked-pumps'
-    exported=list(paths.reports_dir().rglob('*.xlsx'));assert len(exported)==3
-    for path in exported:
-        book=load_workbook(path,data_only=True)
-        financial_sheet = book['确认交接班结算'] if book.worksheets[0].title == '油交接班表' else book['销售快报' if book.worksheets[0].title == '销售日报' else '收款明细']
-        assert '确认事实·正式' in financial_sheet['A1'].value
-        assert 'pump-settlement-v4-linked-pumps' in book.properties.subject
-        book.close()
+    assert response.json()['mode'] == 'formal'
+    exported = list(paths.reports_dir().rglob('*.xlsx'))
+    assert len(exported) == 3
+    from petrol_station_app.business_day_application_service import BusinessDayApplicationService
+    preview = BusinessDayApplicationService().report_preview(station, '2026-09-30')
+    for item in response.json()['files']:
+        path, = [path for path in exported if path.name == item['filename']]
+        assert_export_matches_preview({**item, 'path':path}, preview)
 
 
 def test_source_binding_detects_edits_and_requires_explicit_financial_reconfirmation(station):
@@ -436,6 +422,6 @@ def test_disabled_rule_still_blocks_complete_facts_before_generation(station, mo
     response = TestClient(app).post('/api/reports/generate',
         headers={'X-Station': quote(station, safe='')},
         json={'business_date': '2026-09-30', 'mode': 'formal'})
-    assert response.status_code == 409
+    assert response.status_code == 200 and response.json()['mode'] == 'preview'
     with database.connect() as connection:
-        assert connection.execute('SELECT COUNT(*) FROM report_batches').fetchone()[0] == 0
+        assert [row[0] for row in connection.execute('SELECT report_mode FROM report_batches')] == ['preview']

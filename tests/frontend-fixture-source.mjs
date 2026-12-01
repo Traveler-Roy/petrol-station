@@ -5,7 +5,10 @@ import { readFileSync as read, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { resolve, basename } from 'node:path';
 const root = fileURLToPath(new URL('../', import.meta.url));
-export function readFileSync(input, encoding) {
+export function readPreviewController(input, encoding) {
+  return readFileSync(input, encoding, true);
+}
+export function readFileSync(input, encoding, withPreviewDependencies = false) {
   const file = input instanceof URL ? fileURLToPath(input) : String(input);
   if (file.endsWith('/static/index.html')) return read(file, encoding).replace('<div id="app"></div>', read(resolve(root,'frontend/shell.html'),'utf8'));
   if (file.endsWith('/static/app.js')) {
@@ -13,12 +16,17 @@ export function readFileSync(input, encoding) {
     return names.map(name=>fixture(read(resolve(root,`frontend/controllers/${name}.js`),'utf8'), true)).join('\n')+'\n'+fixture(read(resolve(root,'frontend/application.js'),'utf8'),true);
   }
   const frontendFile = file.includes('/static/') && existsSync(resolve(root,'frontend',basename(file))) ? resolve(root,'frontend',basename(file)) : file;
-  const source=read(frontendFile,encoding);
+  let source=read(frontendFile,encoding);
+  if (withPreviewDependencies && frontendFile.endsWith('/frontend/report-preview.js')) {
+    const dependencies=['report-number','report-cell-input','report-fact-scope','report-session',
+      'report-save-coordinator','report-save-operations','report-edit-history','tank-closing-actions','save-outcome'];
+    source=dependencies.map(name=>read(resolve(root,'frontend',name+'.js'),encoding)).join('\n')+'\n'+source;
+  }
   if (/\/(analytics-ui|workflow-state)\.js$/.test(frontendFile)) return source.replace(/export const (\w+) =/, "globalThis.$1 =");
   return frontendFile.includes('/frontend/') && frontendFile.endsWith('.js') ? fixture(source,false) : source;
 }
 function fixture(source, controller) {
-  source=source.replace(/^import .*?;\n/gm,'').replace(/^export \{[^}]+\};?\n/gm,'').replace(/^export /gm,'');
+  source=source.replace(/^import .*?;\n/gm,'').replace(/^export \{[^}]+\}(?: from [^;]+)?;?\n/gm,'').replace(/^export /gm,'');
   source=source.replace(/\nObject\.assign\((?:analysis|settings|imports)Actions,[\s\S]*$/, '');
   source=source.replace(/\b(?:shell|settings|today|history|analysis|imports)State\./g,'');
   source=source.replace(/^const \w+State = reactive\(\{\}\);\n/gm,'');

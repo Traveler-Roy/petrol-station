@@ -42,3 +42,26 @@ def test_caught_nested_failure_still_rolls_back_whole_batch_and_scope_resets():
         connection.execute("INSERT INTO atomic_scope_sample VALUES (3, 'scope reset')")
     with database.connect() as connection:
         assert connection.execute('SELECT value FROM atomic_scope_sample').fetchone()[0] == 'scope reset'
+
+
+def test_rollback_cleanup_runs_while_the_writer_still_owns_the_database_lock():
+    import sqlite3
+    from petrol_station_app import paths
+
+    _prepare()
+    other = sqlite3.connect(paths.database_path(), timeout=0)
+    cleanup_called = []
+
+    def cleanup():
+        with pytest.raises(sqlite3.OperationalError, match='locked'):
+            other.execute('BEGIN IMMEDIATE')
+        cleanup_called.append(True)
+
+    try:
+        with pytest.raises(ValueError):
+            with database.atomic_write_scope(before_rollback=cleanup):
+                raise ValueError('模拟原件导入失败')
+        assert cleanup_called == [True]
+        other.execute('BEGIN IMMEDIATE')
+    finally:
+        other.close()

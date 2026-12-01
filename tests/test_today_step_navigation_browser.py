@@ -128,3 +128,22 @@ def test_report_draft_at_topbar_context_change(station, tmp_path, app_page, swit
     expect(redo).to_be_disabled()
     assert service.view(station, day)['data']['payment_recharge_refund'] == '12'
     assert service.view(other_station, other_day)['data']['payment_recharge_refund'] == '34'
+
+
+def test_save_fixed_prices_opens_handover_prices(station, app_page):
+    page, writes = app_page
+    page.goto('http://127.0.0.1:18987/#today')
+    page.locator('#workflow-steps [data-workflow-jump="2"]').click()
+    page.on('dialog', lambda dialog: dialog.accept())
+    page.get_by_role('button', name='暂不上传班报', exact=True).click()
+    page.get_by_role('button', name='固定优惠价', exact=True).click()
+    price = page.get_by_label('92#固定优惠价 1', exact=True)
+    price.fill('7.80')
+    price.fill('7a80')
+    playwright.expect(price).to_have_value('7.80')
+    page.get_by_role('button', name='试算价档', exact=True).click()
+    playwright.expect(page.locator('.daily-price-results')).to_be_visible()
+    page.get_by_role('button', name='保存价格并生成价档', exact=True).click()
+    preview = page.locator('#report-preview-app')
+    playwright.expect(preview.get_by_role('button', name='价档明细', exact=True)).to_have_attribute('aria-pressed', 'true')
+    assert sum(path.endswith('/daily-prices') and status == 200 for path, status in writes) == 1

@@ -215,7 +215,8 @@ class FinancialFactService:
                 'reference_label':('确认财务参考预览；不替代正式文件' if enabled else '确认财务参考预览；正式规则待验收启用'),
                 'sources':{'facts':view['revision'], 'refunds':{r['event_key']:r['revision'] for r in view['refunds']}}}
 
-    def save(self, station, day, data, expected_revision, reason, *, system_update=False, report_scope=None, expected_report_token=None, reset_missing_fields=False):
+    def save(self, station, day, data, expected_revision, reason, *, system_update=False, report_scope=None, expected_report_token=None, reset_missing_fields=False,
+             include_view=True, initial_system_output=None):
         day = business_date_text(day)
         incoming = deepcopy(data)
         reason = self._reason(reason)
@@ -321,8 +322,7 @@ class FinancialFactService:
                     raise FinancialValidationError('请选择已登记渠道；未知来源应归其他／待核对。')
                 if not channels[row['channel_id']]['active'] and not any(r['channel_id'] == row['channel_id'] for r in (before['data'] or {}).get('settlements', [])):
                     raise FinancialValidationError('已停用渠道不能新增交易；历史渠道身份保留。')
-            initial_system_output = None
-            if before['data'] is None:
+            if before['data'] is None and initial_system_output is None:
                 from .report_import_reference import imported_reference
                 initial_system_output, _ = imported_reference(repo, day_id, repo.report_channels(station, day_id))
             day_id = BusinessDayRepository(connection).ensure_day(station,day,self.now())
@@ -331,7 +331,8 @@ class FinancialFactService:
             self.revisions.append_fact_in_connection(connection,station,day,'financial_facts','daily','updated' if before['data'] else 'created',
                 {'before':stored['data'], 'after':data, 'system_initial':initial_system_output, 'system_update':system_update,
                  'report_scope':report_scope, 'sales_initial':sales_initial},source_id=data['source'],reason=reason,revision=revision)
-        return self.view(station,day)
+        if include_view:
+            return self.view(station, day)
 
     def channels(self, station):
         with self.connection_factory() as connection:

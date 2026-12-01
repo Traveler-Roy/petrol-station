@@ -147,3 +147,17 @@ test("partial overlap stays in preview so new files can continue", () => {
 
   assert.equal(JSON.stringify(dates), JSON.stringify([]));
 });
+
+test('a shift report for a different day needs one dated import click', () => {
+  const controller = readSource(new URL('../frontend/controllers/imports.js', import.meta.url), 'utf8');
+  const start = controller.indexOf('export function smartImportSelectionMismatchReason');
+  const end = controller.indexOf('export function duplicateSmartImportRecoveryDates', start);
+  const row = {kind: 'shift_report', businessDateMismatch: true, expectedDate: '2026-11-04', dates: '2026-11-05'};
+  const context = {selectedSmartImportRows: () => [row], importsState: {replacement: false}};
+  vm.runInNewContext(controller.slice(start, end).replaceAll('export function', 'function') + ';updateSmartImportConfirmState()', context);
+  assert.equal(context.importsState.confirmDisabled, false);
+  assert.equal(context.importsState.confirmLabel, '导入到 2026-11-05');
+  row.shiftReplacement = true;
+  vm.runInNewContext('updateSmartImportConfirmState()', context);
+  assert.equal(context.importsState.confirmDisabled, true);
+});

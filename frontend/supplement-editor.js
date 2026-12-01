@@ -362,7 +362,7 @@ export const SupplementEditor = {
             <input v-model="row.unit_price" type="number" step="0.01" inputmode="decimal" :disabled="!canSave" />
             <input v-model="row.today_volume" type="number" step="0.01" inputmode="decimal" :disabled="!canSave" />
             <input v-model="row.previous_volume" type="number" step="0.01" inputmode="decimal" :disabled="!canSave" />
-            <input v-model="row.traffic_count" type="number" step="0.01" inputmode="decimal" :disabled="!canSave" />
+            <input v-model="row.traffic_count" type="number" step="1" inputmode="numeric" :disabled="!canSave" />
             <button type="button" class="ghost-button" :disabled="!canSave" @click="removeRow(index)">删除</button>
           </div>
         </template>

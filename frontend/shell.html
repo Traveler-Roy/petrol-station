@@ -34,10 +34,10 @@
       <p id="smart-import-status" class="dashboard-status-text" role="status" aria-live="polite">{{ imports.status }}</p>
       <p id="smart-import-validation" class="smart-import-validation" role="alert" :hidden="!imports.validation">{{ imports.validation }}</p>
       <div id="smart-import-preview-list" class="smart-import-preview-list" aria-live="polite"><SmartImportPreviewList /></div>
-      <label id="smart-import-mismatch-row" class="smart-import-mismatch" :hidden="!imports.mismatchReason"><input id="smart-import-mismatch" v-model="imports.acknowledged" @change="importsActions.updateSmartImportConfirmState()" type="checkbox" /><span>我已确认：{{ imports.mismatchReason }}</span></label>
+      <p v-if="imports.mismatchReason" role="status">{{ imports.mismatchReason }}</p>
       <div class="smart-import-actions">
         <button id="smart-import-cancel" :disabled="actionBusy('smart-import-cancel') || (imports.committing)" class="ghost-button" type="button" @click="runAction($event)">取消</button>
-        <button id="smart-import-confirm" class="secondary-button" type="button" :disabled="actionBusy('smart-import-confirm') || (imports.committing || imports.confirmDisabled)" @click="runAction($event)">{{ imports.committing ? '正在导入…' : (imports.replacement ? '确认受控替换' : '确认导入') }}</button>
+        <button id="smart-import-confirm" class="secondary-button" type="button" :disabled="actionBusy('smart-import-confirm') || (imports.committing || imports.confirmDisabled)" @click="runAction($event)">{{ imports.committing ? '正在导入…' : (imports.replacement ? '确认受控替换' : imports.confirmLabel) }}</button>
       </div>
       <div id="smart-import-result" class="smart-import-result" aria-live="polite"><SmartImportResults /></div>
     </section>

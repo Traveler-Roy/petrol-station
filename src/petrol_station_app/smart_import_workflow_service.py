@@ -4,9 +4,11 @@ from __future__ import annotations
 
 from contextvars import ContextVar
 
+import logging
 import hashlib
 import re
 import shutil
+import tempfile
 from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
@@ -17,7 +19,6 @@ from .business_days import split_order_workbook
 from .database import ensure_runtime_dirs, atomic_write_scope, borrow_transaction
 from .diagnostics import log_order_import_diagnostics
 from .file_utils import safe_filename
-from .operation_log_repository import OperationLogService
 from .order_import_query_service import OrderImportQueryService
 from .order_import_workflow_service import (
     OrderConflictError,
@@ -44,6 +45,7 @@ from .smart_import import (
     create_preview,
     load_preview,
     remove_preview,
+    schedule_preview_cleanup,
     staged_path,
 )
 from .station_settings_service import StationSettingsService
@@ -194,10 +196,18 @@ class SmartImportWorkflowService:
         target = target_dir / safe_filename(filename, f"{kind}{suffix}")
         # An existing registered source is immutable, including rollback paths.
         if target.exists():
-            if self._file_sha256(target) != self._file_sha256(source):
+            if self._file_sha256(target) != file_hash:
                 raise ValueError("目标原始资料已存在且内容不同，不能覆盖。")
             return target
-        shutil.copy2(source, target)
+        with tempfile.NamedTemporaryFile(dir=target_dir, delete=False) as handle:
+            staged = Path(handle.name)
+        try:
+            shutil.copy2(source, staged)
+            if self._file_sha256(staged) != file_hash:
+                raise ValueError("复制后的原始资料校验失败，请重新导入。")
+            staged.replace(target)
+        finally:
+            staged.unlink(missing_ok=True)
         created = _CREATED_IMPORT_SOURCES.get()
         if created is not None:
             created.append(target)
@@ -216,8 +226,20 @@ class SmartImportWorkflowService:
         copied_sources = []
         copy_token = _CREATED_IMPORT_SOURCES.set(copied_sources)
         preview_id = str(request.get("preview_id") or "")
+        retired_manifest = None
+
+        def remove_uncommitted_sources():
+            if retired_manifest is not None:
+                retired_manifest.rename(retired_manifest.with_name("manifest.json"))
+            # Another import may reuse this file as soon as SQLite releases its writer lock.
+            for target in copied_sources:
+                try:
+                    target.unlink(missing_ok=True)
+                except OSError:
+                    logging.getLogger(__name__).warning("未能清理回滚导入的文件", exc_info=True)
+
         try:
-            with atomic_write_scope(stage=import_stage) as connection:
+            with atomic_write_scope(stage=import_stage, before_rollback=remove_uncommitted_sources) as connection:
                 if request.get('shift_confirmations'):
                     raise SmartImportWorkflowError('请刷新页面导入原始资料，随后在确认班报步骤核对班报。', 422)
                 with import_stage('import_items'):
@@ -235,7 +257,7 @@ class SmartImportWorkflowService:
                         'imported_count': 0, 'business_dates': [], 'order_business_dates': [],
                         'replacement_required': any(item['status'] == 'conflict' for item in failures), 'preview_id': preview_id,
                     }, 409)
-                _, manifest = load_preview(preview_id)
+                root, manifest = load_preview(preview_id)
                 station = str(manifest['station'])
                 for entry in request.get('manual_supplements') or []:
                     if str(entry.get('business_date')) not in result['business_dates']:
@@ -255,14 +277,13 @@ class SmartImportWorkflowService:
                     seen_financial_dates.add(day)
                     financial.save(station, day, entry.get('data'), entry.get('expected_revision'), entry.get('reason'))
                 BusinessDatePolicy().validate(result['business_dates'], connection=connection)
+                # Retire the ticket while SQLite still serializes confirmations.
+                # Excel files can stay open on Windows without delaying this rename.
+                with import_stage('preview_retire'):
+                    consumed = root / 'consumed.json'
+                    (root / 'manifest.json').rename(consumed)
+                    retired_manifest = consumed
         except BaseException as exc:
-            # Only files created by this attempt are removed; the staged preview
-            # and previously registered original source files are preserved.
-            for target in copied_sources:
-                try:
-                    target.unlink()
-                except OSError:
-                    pass
             if isinstance(exc, BusinessDateLockedError):
                 raise SmartImportWorkflowError(exc.detail, 409) from exc
             if isinstance(exc, SmartImportWorkflowError) or not isinstance(exc, Exception):
@@ -274,13 +295,13 @@ class SmartImportWorkflowService:
         finally:
             _CREATED_IMPORT_SOURCES.reset(copy_token)
         if result['imported_count']:
-            with import_stage('analytics_warm_start'):
-                self.analytics_queries.warm_v2(station, result['business_dates'][-1])
-        try:
-            with import_stage('preview_cleanup'):
-                remove_preview(preview_id)
-        except PermissionError as exc:
-            OperationLogService().add('smart_import_preview_cleanup_deferred', f'导入已完成，临时预览文件稍后清理：{exc}', 'warn')
+            try:
+                with import_stage('analytics_warm_start'):
+                    self.analytics_queries.warm_v2(station, result['business_dates'][-1])
+            except Exception:
+                logging.getLogger(__name__).warning("导入已完成，经营看板将在打开时计算", exc_info=True)
+        with import_stage('preview_cleanup_enqueue'):
+            schedule_preview_cleanup(root)
         return result
 
     def _commit_items(

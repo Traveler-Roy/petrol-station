@@ -17,7 +17,7 @@ def number(value):
         return None
 
 
-def imported_reference(repo, day_id, channels):
+def imported_reference(repo, day_id, channels, *, allocation=None):
     """Only explicit amounts are suggested; absent categories/returns stay absent."""
     data = dict(source='已导入订单明细／综合班报（自动带入，待核对）', confirmed=False,
                 pumps=[], price_tiers=[], settlements=[], discount_amount=None, discount_source='')
@@ -146,13 +146,14 @@ def imported_reference(repo, day_id, channels):
                 tier['net_liters']=str(gross-returned) if gross is not None and returned is not None and gross>=returned else None
     fixed_discount_tiers = {}
     if has_fuel_source:
-        from .daily_prices import RULE, allocate_prices
+        from .daily_prices import PREVIOUS_RULE, RULE, allocate_prices
         automatic_reference = not (classified.get('confirmed', classified.get('status') == 'confirmed') and classified.get('rows'))
         prices = supplements.get('daily_prices') or {}
-        config = prices if prices.get('rule') == RULE else {'oils': []}
+        config = prices if prices.get('rule') in (PREVIOUS_RULE, RULE) else {'oils': []}
         if automatic_reference or config['oils']:
             orders = [record['data'] for record in records if record['order_type'] == 'fuel']
-            allocation = allocate_prices(orders, config)
+            if allocation is None:
+                allocation = allocate_prices(orders, config)
             if automatic_reference:
                 data['price_tiers'] = allocation['price_tiers']
             matched = {(group['oil'], group['unit_price']) for group in allocation['allocations'] if group['kind'] == 'fixed'}

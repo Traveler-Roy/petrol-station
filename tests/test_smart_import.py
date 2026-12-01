@@ -247,7 +247,7 @@ def test_smart_import_conflict_requires_second_reasoned_confirmation_and_retains
     assert replaced.status_code == 200
     assert replaced.json()["replacement_required"] is False
     assert replaced.json()["files"][0]["imports"][0]["replaced_orders"] == 1
-    assert not (previews_dir() / changed["preview_id"]).exists()
+    assert not (previews_dir() / changed["preview_id"] / "manifest.json").exists()
     summary = build_dashboard_summary(OrderRecordQueryService().load_business_day_workbook(station, "2026-07-23"))
     assert summary.paid_amount == 12
     assert summary.recharge_orders == 0
@@ -344,10 +344,24 @@ def test_successful_commit_survives_locked_preview_cleanup(monkeypatch):
     ).json()
     item = preview["files"][0]
 
-    def locked(_preview_id):
-        raise PermissionError(32, "另一个程序正在使用此文件")
+    from threading import Event
+    from petrol_station_app import smart_import
+    attempted = Event()
+    real_remove = smart_import.shutil.rmtree
+    root = previews_dir() / preview["preview_id"]
 
-    monkeypatch.setattr(app_module, "remove_preview", locked)
+    def locked(path, *args, **kwargs):
+        if path == root:
+            attempted.set()
+            raise PermissionError(32, "另一个程序正在使用此文件")
+        return real_remove(path, *args, **kwargs)
+
+    monkeypatch.setattr(smart_import.shutil, "rmtree", locked)
+
+    def unavailable(*args, **kwargs):
+        raise RuntimeError('后台任务无法启动')
+
+    monkeypatch.setattr(app_module.AnalyticsQueryService, 'warm_v2', unavailable)
 
     response = client.post(
         "/api/smart-import/commit",
@@ -357,9 +371,41 @@ def test_successful_commit_survives_locked_preview_cleanup(monkeypatch):
         },
     )
 
+    assert attempted.wait(5)
+    assert (root / "consumed.json").is_file()
+    assert client.post("/api/smart-import/commit", json={
+        "preview_id": preview["preview_id"], "selections": [{"file_id": item["id"]}],
+    }).status_code == 404
     assert response.status_code == 200
     assert response.json()["imported_count"] == 1
     assert OrderRecordQueryService().load_business_day_workbook(station, "2026-07-30") is not None
+
+
+def test_confirmation_can_retry_after_database_commit_failure(monkeypatch):
+    from contextlib import contextmanager
+    from petrol_station_app import smart_import_workflow_service as workflow
+
+    station = f"提交回滚-{uuid4().hex}"
+    provision_station(station)
+    preview = client.post("/api/smart-import/preview", data={"station": station},
+                          files={"files": ("订单.xlsx", _order_bytes("2026-07-30"))}).json()
+    request = {"preview_id": preview["preview_id"], "selections": [{"file_id": preview["files"][0]["id"]}]}
+    root = previews_dir() / preview["preview_id"]
+    transaction = workflow.atomic_write_scope
+
+    @contextmanager
+    def fail_before_commit(**kwargs):
+        with transaction(**kwargs) as connection:
+            yield connection
+            assert (root / "consumed.json").exists()
+            raise OSError("模拟数据库提交失败")
+
+    with monkeypatch.context() as patch:
+        patch.setattr(workflow, "atomic_write_scope", fail_before_commit)
+        assert client.post("/api/smart-import/commit", json=request).status_code == 409
+    assert (root / "manifest.json").exists()
+    assert OrderRecordQueryService().load_business_day_workbook(station, "2026-07-30") is None
+    assert client.post("/api/smart-import/commit", json=request).json()["imported_count"] == 1
 
 
 def test_smart_import_preview_skips_unknown_and_batch_duplicate_without_blocking_order():
@@ -743,3 +789,31 @@ def test_preview_discloses_near_cut_review_for_majority_and_tie(tmp_path,times,s
     assert item['status']==status and item['business_dates']==dates
     assert any(f'{count} 条支付记录' in message and '前后10分钟' in message and '人工核对整本归日' in message for message in item['messages'])
     assert sum(item['business_date_counts'].values())==len(times)
+
+
+def test_partial_source_copy_can_retry_without_overwriting_an_existing_source(tmp_path, monkeypatch):
+    from petrol_station_app import smart_import_workflow_service as workflow
+
+    service = workflow.SmartImportWorkflowService()
+    source = tmp_path / 'orders.xlsx'
+    source.write_bytes(b'complete workbook bytes')
+    destination = tmp_path / 'uploads'
+    monkeypatch.setattr(workflow, 'uploads_dir', lambda: destination)
+    args = (source, 'order', '2026-11-10', service._file_sha256(source), source.name)
+
+    def fail_partway(source, target):
+        target.write_bytes(b'partial')
+        raise OSError('copy interrupted')
+
+    with monkeypatch.context() as patch:
+        patch.setattr(workflow.shutil, 'copy2', fail_partway)
+        with pytest.raises(OSError, match='interrupted'):
+            service._copy_source(*args)
+    assert not any(p.is_file() for p in destination.rglob('*'))
+    target = service._copy_source(*args)
+    assert target.read_bytes() == source.read_bytes()
+    assert service._copy_source(*args) == target
+    target.write_bytes(b'different original')
+    with pytest.raises(ValueError, match='不能覆盖'):
+        service._copy_source(*args)
+    assert target.read_bytes() == b'different original'

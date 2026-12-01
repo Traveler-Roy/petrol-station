@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { buildReportSaveOperations } from '../frontend/report-save-operations.js';
+import { applyFinancialSaveResult, buildReportSaveOperations } from '../frontend/report-save-operations.js';
 
 const draft = values => ({ keys: [], payload: {}, baseline: null, form: {}, ...values });
 const cells = values => values.map(value => ({ value }));
@@ -97,4 +97,18 @@ test('misplaced edits and explicit cross-report supplements are rejected before 
   assert.throws(() => buildReportSaveOperations('payment', draft({ baseline: { price: [] }, form: { price: [{}] } })), /其他报表/);
   assert.throws(() => buildReportSaveOperations('sales', draft({}), { supplements: [{ category: 'return_oil', data: {} }] }), /不属于当前报表/);
   assert.deepEqual(buildReportSaveOperations('handover', draft({})), []);
+});
+
+test('a save receipt advances only drafts based on the replaced version', () => {
+  const editor = { document: {payment_note:'核对'}, reason:'调整' };
+  const drafts = new Map([
+    ['sales', {context:{reportToken:'sales-1', financialRevision:1}}],
+    ['handover', {context:{reportToken:'older', financialRevision:0}}],
+  ]);
+  applyFinancialSaveResult(editor, drafts, {revision:2, report_tokens:{sales:'sales-2', handover:'handover-2'}},
+    {sales:'sales-1', handover:'handover-1'});
+  assert.deepEqual(drafts.get('sales').context, {reportToken:'sales-2', financialRevision:2});
+  assert.deepEqual(drafts.get('handover').context, {reportToken:'older', financialRevision:0});
+  assert.equal(editor.baseline, JSON.stringify(editor.document));
+  assert.equal(editor.reason, '');
 });

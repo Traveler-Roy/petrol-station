@@ -11,3 +11,11 @@ export function saveOutcome({committed=false,pending=false,requestId='',status=0
   return {code:'NOT_COMMITTED',stage:'save',requestId,status,
     guidance:'本次修改未写入，页面草稿仍保留。请处理原因后再次保存。'};
 }
+
+export function reportSaveFailure(error, evidence) {
+  const outcome = saveOutcome({...evidence, status: error?.status, reasonCode: error?.detail?.code});
+  const browserError = error instanceof TypeError || error instanceof ReferenceError || error instanceof SyntaxError;
+  const diagnostic = outcome.requestId ? `（诊断编号：${outcome.requestId}）` : '';
+  const detail = (browserError ? ' 浏览器执行或通信异常：' : ' 原因：') + (error?.message || '未知异常');
+  return {...outcome, message: outcome.guidance + detail + diagnostic};
+}
