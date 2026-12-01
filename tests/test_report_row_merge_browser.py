@@ -117,7 +117,7 @@ def test_handover_tabs_and_merge_footer_on_long_price_table(workbench):
     assert visible_sections() == ['guns']
     nav.get_by_role('button', name='价档明细').click()
     assert visible_sections() == ['prices']
-    assert '尾差' in sections.locator('.sheet-rounding-note').inner_text()
+    assert sections.get_by_text('尾差', exact=False).count() == 0
 
     def check_scroll_at_middle():
         viewport = sections.locator('.report-paper-scroll')

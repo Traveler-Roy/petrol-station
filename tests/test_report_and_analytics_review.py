@@ -169,7 +169,7 @@ def test_overview_reads_order_and_finance_in_one_snapshot(station, tmp_path, mon
     assert latest['fuel_order_count'] == 2 and latest['volume_liters'] == '30'
 
 
-def test_channel_rounding_difference_is_explained_only_in_editor(station):
+def test_channel_rounding_preserves_amounts_without_a_price_note(station):
     svc = FinancialFactService()
     facts = data()
     facts['pumps'][0].update(gross_liters='1',returned_liters='0')
@@ -184,9 +184,8 @@ def test_channel_rounding_difference_is_explained_only_in_editor(station):
     print('rounding basis', saved['settlement']['metrics']['fuel_receivable']['value'], amounts)
     assert Decimal(saved['settlement']['metrics']['fuel_receivable']['value']) == Decimal('8.01')
     assert sum(Decimal(str(v)) for v in amounts.values()) == Decimal('8.02')
-    note = '渠道逐项舍入尾差 +0.01 元'
     price = next(c['descriptor'] for row in sheet['rows'] for c in row['cells'] if c['address']=='I19')
-    assert price['rounding_note'] == note
+    assert 'rounding_note' not in price
     from petrol_station_app.report_application_service import ReportApplicationService
     from openpyxl import load_workbook
     output = ReportApplicationService().generate(station, DAY, 'preview', {}, None)

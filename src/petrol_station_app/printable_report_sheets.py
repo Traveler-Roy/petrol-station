@@ -290,7 +290,6 @@ def write_main_sheets(document, identifier, model, workbook, shift_input):
                     descriptor=ws._report_cells[f'{col}{row}']
                     descriptor.update(automatic_alignment=True,source='按已填渠道升数一键对齐；继续修改渠道后可再次对齐')
                     descriptor.setdefault('calculation',{'operation':'reference','refs':[f'{c}{row}' for c in 'EFGH']})
-            channel_quantities, raw_amounts, rounded_amounts = [], [], []
             for col,key,label in (('J','cash','现金'),('K','bank','银行卡'),('L','third_party','第三方'),('M','member','IC卡')):
                 volume=numeric((tier.get('report_channels') or {}).get(key))
                 price = numeric(channel_prices.get(key, tier.get('unit_price')))
@@ -306,24 +305,8 @@ def write_main_sheets(document, identifier, model, workbook, shift_input):
                     context.prec=50
                     raw = volume * price if volume is not None and price is not None else None
                     amount = raw.quantize(Decimal('.01'), rounding=ROUND_HALF_UP) if raw is not None else None
-                if volume is not None:
-                    channel_quantities.append(volume)
-                    if raw is not None:
-                        raw_amounts.append(raw)
-                        rounded_amounts.append(amount)
                 volume_col={'cash':'E','member':'F','bank':'G','third_party':'H'}[key]
                 calculated(ws,f'{col}{row}',cell(str(amount) if amount is not None else None,format='money',source=source,**attributes), 'money_product', [f'{volume_col}{row}',price_ref], f'{label}金额')
-            net, tier_price = numeric(tier.get('net_liters')), numeric(tier.get('unit_price'))
-            with localcontext() as context:
-                context.prec = 50
-                if (net is not None and tier_price is not None and channel_quantities
-                        and len(raw_amounts) == len(channel_quantities) and sum(channel_quantities) == net):
-                    rounded_total = Decimal(money(sum(raw_amounts)))
-                    delta = sum(rounded_amounts) - rounded_total
-                    if delta and rounded_total == Decimal(money(net * tier_price)):
-                        address = f'I{row}'
-                        note = f'渠道逐项舍入尾差 {delta:+.2f} 元'
-                        ws._report_cells[address]['rounding_note'] = note
             for col,label in (('B','走字数'),('C','回罐'),('D','净销量'),('E','现金升数'),('F','IC卡升数'),('G','银行卡升数'),('H','第三方升数'),('I','单价'),('J','现金金额'),('K','银行卡金额'),('L','第三方金额'),('M','IC卡金额')):
                 descriptor=ws._report_cells.get(f'{col}{row}')
                 if descriptor is not None:

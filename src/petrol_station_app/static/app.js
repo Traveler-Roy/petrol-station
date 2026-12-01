@@ -48160,7 +48160,7 @@ ${codeFrame}` : message);
     components: { ReportMergeDialog, ReportHorizontalScroll },
     emits: ["locate-input", "edit-state", "structure-change", "interaction-state"],
     props: { mergeToolbarHost: Object, worksheetReview: Boolean, printPreview: Boolean, paymentReview: Boolean, sheets: Array, sheetTabs: Boolean, editor: Object, applyLegacy: Function, resolveLegacyKey: Function, legacyRowAction: Function, legacyChanges: Array, missingLegacyKeys: Array, readOnly: Boolean, busy: Boolean, calculating: Boolean },
-    data: () => ({ handoverTab: "guns", mergeLoading: false, mergeSelection: [], mergeScope: "", mergePlan: null, mergeError: "", mergePrevious: [], mergeFocus: null, mergedId: "", activeSheet: "", pendingRow: null, editing: null, error: "", reviewOpen: false, selectedAddress: null, flashed: [], previousValues: null, previousScope: null, flashTimer: null, scrolling: false, pointerActive: false, scrollTimer: null }),
+    data: () => ({ handoverTab: "guns", deleteSheet: "", mergeLoading: false, mergeSelection: [], mergeScope: "", mergePlan: null, mergeError: "", mergePrevious: [], mergeFocus: null, mergedId: "", activeSheet: "", pendingRow: null, editing: null, error: "", reviewOpen: false, selectedAddress: null, flashed: [], previousValues: null, previousScope: null, flashTimer: null, scrolling: false, pointerActive: false, scrollTimer: null }),
     computed: {
       reviewLayouts() {
         return this.worksheetReview ? Object.fromEntries(this.sheets.map((sheet) => [sheet.name, reportReviewSections(sheet)])) : {};
@@ -48244,6 +48244,7 @@ ${codeFrame}` : message);
     },
     watch: {
       handoverTab() {
+        this.deleteSheet = "";
         this.mergeSelection = [];
       },
       "editor.document": { flush: "sync", handler() {
@@ -48282,6 +48283,14 @@ ${codeFrame}` : message);
         var _a, _b, _c;
         const usesHandover = ((_a = sheet.review_layout) == null ? void 0 : _a.kind) === "handover" || ((_c = (_b = this.editor) == null ? void 0 : _b.document) == null ? void 0 : _c.sales_follow_handover);
         return !usesHandover || !this.automaticPriceTiers;
+      },
+      showRowSelection(sheet) {
+        return this.canMergeSheet(sheet) || this.deleteSheet === sheet.name;
+      },
+      toggleDeleteSheet(sheet) {
+        if (!this.commit()) return;
+        this.mergeSelection = [];
+        this.deleteSheet = this.deleteSheet === sheet.name ? "" : sheet.name;
       },
       mergeKey(sheet, group) {
         return sheet.name + ":" + group;
@@ -48596,11 +48605,13 @@ ${codeFrame}` : message);
         if (!window.confirm("\u5220\u9664\u6240\u9009\u7684 " + actions4.length + " \u884C\uFF1F\u53EF\u7528\u64A4\u9500\u6062\u590D\u3002")) return;
         this.mergeSelection = [];
         this.$emit("structure-change");
+        this.deleteSheet = "";
         for (const action of actions4) this.editor.changeReportRow(action, true);
       },
       selectSheet(name) {
         if (this.commit()) {
           this.activeSheet = name;
+          this.deleteSheet = "";
           this.mergeSelection = [];
           this.mergeScope = "";
         }
@@ -48829,7 +48840,8 @@ ${codeFrame}` : message);
           <h3 v-if="section.label && section.showHeading !== false" class="report-section-heading">{{section.label}}</h3>
           <div v-if="section.controls" class="worksheet-row-actions">
             <button type="button" :disabled="readOnly||busy||calculating" @click="addReviewRow(sheet)">\u65B0\u589E\u884C</button>
-            <button type="button" :disabled="readOnly||busy||calculating||!selectedActions(sheet).length||selectedActions(sheet).some(action=>action.remove_disabled)" @click="deleteSelected(sheet)">\u5220\u9664\u6240\u9009</button>
+            <button v-if="!canMergeSheet(sheet)" type="button" :disabled="readOnly||busy||calculating" @click="toggleDeleteSheet(sheet)">{{deleteSheet===sheet.name?'\u53D6\u6D88\u5220\u9664':'\u5220\u9664\u884C'}}</button>
+            <button v-if="showRowSelection(sheet)" type="button" :disabled="readOnly||busy||calculating||!selectedActions(sheet).length||selectedActions(sheet).some(action=>action.remove_disabled)" @click="deleteSelected(sheet)">\u5220\u9664\u6240\u9009</button>
             <template v-if="sheet.review_layout?.kind==='sales_detail'">
               <span v-if="editor?.document?.sales_follow_handover">\u81EA\u52A8\u8DDF\u968F\u4EA4\u63A5\u73ED\u4EF7\u6863</span>
               <button v-else type="button" :disabled="readOnly||busy||calculating||!(editor?.handoverDraftTiers ?? editor?.document?.price_tiers)?.length" @click="adoptSalesReference">\u6539\u4E3A\u8DDF\u968F\u4EA4\u63A5\u73ED\u4EF7\u6863</button>
@@ -48841,17 +48853,17 @@ ${codeFrame}` : message);
         <div class="report-paper-scroll" :class="{ 'payment-review-scroll': paymentReview }"
           :tabindex="paymentReview ? 0 : null" :role="paymentReview ? 'region' : null" :aria-label="paymentReview ? '\u73ED\u7ED3\u6536\u6B3E\u660E\u7EC6\u8868\u683C' : null"
           @pointerdown.capture="beginScrollPointer" @scroll.passive="reportScroll" @wheel.passive="reportWheel"><table class="report-paper-table" :class="{ 'review-grid': paymentReview || (worksheetReview && section.rows) }" :aria-label="section.label||sheet.name" :style="paymentReview ? {width: 'calc(var(--payment-column-width) * ' + section.columns + ')'} : section.rows ? null : tableStyle(sheet,section)">
-        <colgroup><col v-if="!paymentReview && !printPreview && (!section.rows || section.controls)" class="sheet-row-controls"/><col v-for="(width,index) in sheet.widths.slice(0,section.columns)" :key="index" :style="paymentReview || section.rows ? null : 'width:'+(width*7+5)+'px;min-width:'+(width*7+5)+'px'"/></colgroup>
+        <colgroup><col v-if="!paymentReview && !printPreview && (!section.rows || (section.controls && showRowSelection(sheet)))" class="sheet-row-controls"/><col v-for="(width,index) in sheet.widths.slice(0,section.columns)" :key="index" :style="paymentReview || section.rows ? null : 'width:'+(width*7+5)+'px;min-width:'+(width*7+5)+'px'"/></colgroup>
         <thead v-if="section.headers">
           <tr v-for="(band,i) in section.headers" :key="i">
-            <th v-if="section.controls && i===0" :rowspan="section.headers.length" class="worksheet-select">
+            <th v-if="section.controls && showRowSelection(sheet) && i===0" :rowspan="section.headers.length" class="worksheet-select">
               <input type="checkbox" aria-label="\u5168\u9009\u4EF7\u6863\u660E\u7EC6\u884C" :disabled="readOnly||busy||calculating||!sheet.rows.some(mergeable)" :checked="sheet.rows.some(mergeable) && selectedActions(sheet).length===sheet.rows.filter(mergeable).length" @change="selectAllRows(sheet,$event)" />
             </th>
             <th v-for="(head,col) in band" :key="col" :colspan="head.colspan" :rowspan="head.rowspan">{{head.label}}</th>
           </tr>
         </thead>
         <tbody><tr v-for="row in sectionRows(sheet,section)" :key="row.key || row.number" :class="{'worksheet-total':row.total,'sheet-merged-row':row.action?.report_tier_id===mergedId,'sheet-selected-row':mergeScope===mergeKey(sheet,row.action?.group)&&mergeSelection.includes(row.action?.index)}" :data-row="row.number" :data-review-role="row.review_role" :style="paymentReview || section.rows ? null : 'height:'+rowHeight(sheet,row)">
-          <th v-if="!paymentReview && !printPreview && (!section.rows || section.controls)" class="sheet-row-controls"><input v-if="mergeable(row)" type="checkbox" :aria-label="'\u9009\u62E9\u7B2C'+(row.action.index+1)+(canMergeSheet(sheet)?'\u884C\u5408\u5E76':'\u884C')" :disabled="readOnly||busy||calculating" :checked="mergeScope===mergeKey(sheet,row.action.group)&&mergeSelection.includes(row.action.index)" @change="toggleMerge(sheet,row,$event)" /><template v-if="row.action && !section.controls"><button :disabled="readOnly||busy||calculating" type="button" :aria-label="'\u65B0\u589E'+row.action.label" @click="changeRow(row.action)">\uFF0B</button><button v-if="row.action.index>=0" :disabled="readOnly||busy||calculating||row.action.remove_disabled" :title="row.action.remove_disabled?'\u542B\u56DE\u7F50\u7684\u539F\u4EF7\u6863\uFF1B\u8BF7\u5148\u5728\u4ECA\u65E5\u5DE5\u4F5C\u8C03\u6574\u56DE\u7F50':''" type="button" :aria-label="'\u5220\u9664\u7B2C'+(row.action.index+1)+'\u884C'+row.action.label" @click="changeRow(row.action,true)">\u2212</button></template></th>
+          <th v-if="!paymentReview && !printPreview && (!section.rows || (section.controls && showRowSelection(sheet)))" class="sheet-row-controls"><input v-if="mergeable(row) && showRowSelection(sheet)" type="checkbox" :aria-label="'\u9009\u62E9\u7B2C'+(row.action.index+1)+(canMergeSheet(sheet)?'\u884C\u5408\u5E76':'\u884C')" :disabled="readOnly||busy||calculating" :checked="mergeScope===mergeKey(sheet,row.action.group)&&mergeSelection.includes(row.action.index)" @change="toggleMerge(sheet,row,$event)" /><template v-if="row.action && !section.controls"><button :disabled="readOnly||busy||calculating" type="button" :aria-label="'\u65B0\u589E'+row.action.label" @click="changeRow(row.action)">\uFF0B</button><button v-if="row.action.index>=0" :disabled="readOnly||busy||calculating||row.action.remove_disabled" :title="row.action.remove_disabled?'\u542B\u56DE\u7F50\u7684\u539F\u4EF7\u6863\uFF1B\u8BF7\u5148\u5728\u4ECA\u65E5\u5DE5\u4F5C\u8C03\u6574\u56DE\u7F50':''" type="button" :aria-label="'\u5220\u9664\u7B2C'+(row.action.index+1)+'\u884C'+row.action.label" @click="changeRow(row.action,true)">\u2212</button></template></th>
           <td v-for="cell in sectionCells(row,section)" :key="cell.address" :rowspan="section.rows && section.key!=='details' ? 1 : cell.rowspan" :colspan="section.rows ? 1 : cell.colspan" :style="paymentReview || section.rows ? null : cellStyle(cell.style)"
             :class="{'sheet-channel-amount':!printPreview && cell.descriptor.channel_price != null,'sheet-unit-price':cell.descriptor.display_price_to_cents,'review-number':worksheetReview && numericCell(cell.descriptor),'sheet-required-missing':missingLegacyKeys?.includes(cell.descriptor.fact_target?.group==='legacy'?cell.descriptor.fact_target.field:null),'sheet-editable':cell.descriptor.fact_target&&!readOnly,'sheet-note':cell.descriptor.multiline,'sheet-modified':marked(cell,sheet.name),'sheet-derived':derived(cell),'sheet-calculation-flash':flashed.includes(sheet.name+':'+cell.address),'sheet-unbalanced':row.balance?.status==='mismatch'&&cell.address===row.balance?.net_address,'sheet-editing':editing?.sheet===sheet.name&&editing?.cell.address===cell.address}"
             :role="(paymentReview && ['heading','channels'].includes(row.review_role)) || (worksheetReview && row.review_role==='base_header' && cell.value) ? 'columnheader' : null" :data-channel-heading="cell.channelHeading || null" :data-address="cell.address" :data-cell-target="cell.descriptor.fact_target?JSON.stringify(cell.descriptor.fact_target):null"
@@ -48865,7 +48877,6 @@ ${codeFrame}` : message);
             <span v-else-if="cell.descriptor.multiline&&!text(cell)" class="sheet-note-placeholder">{{cell.descriptor.placeholder}}</span>
             <span v-else class="sheet-cell-value">{{screenText(cell,section)}}</span>
             <small v-if="!printPreview && cell.descriptor.fixed_discount && !(editing?.sheet===sheet.name&&editing?.cell.address===cell.address)" class="sheet-fixed-discount">\u56FA\u5B9A\u4F18\u60E0\u4EF7</small>
-            <small v-if="!printPreview && cell.descriptor.rounding_note" class="sheet-rounding-note">{{cell.descriptor.rounding_note}}</small>
             <small v-if="!printPreview && cell.descriptor.channel_price != null" class="sheet-channel-price">{{displayUnitPrice(cell.descriptor.channel_price)}} \u5143/\u5347</small>
             <button v-if="cell.descriptor.subtotal&&cell.descriptor.partial" type="button" class="sheet-subtotal-note" :aria-label="cell.descriptor.change_label+'\uFF1A'+cell.descriptor.display_note+'\uFF0C\u5B9A\u4F4D\u672A\u586B\u9879'" @click.stop="locateMissing(cell,sheet.name)">{{cell.descriptor.display_note}}</button>
             <button v-if="row.balance?.status==='mismatch'&&cell.address===row.balance?.net_address" type="button" class="sheet-balance-indicator" :aria-label="row.balance.message" :title="row.balance.message" @click.stop="locateReview(sheet.name,cell.address)">!</button>

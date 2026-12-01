@@ -7580,7 +7580,7 @@ button.customer-lookup-result:hover:not([disabled]) { border-color: #285f45; box
 .report-paper-table .sheet-channel-amount {
   font-variant-numeric: tabular-nums;
 }
-.sheet-channel-price, .sheet-rounding-note {
+.sheet-channel-price {
   display: block;
   margin-top: 2px;
   font-size: .72em;
@@ -7814,5 +7814,5 @@ button.customer-lookup-result:hover:not([disabled]) { border-color: #285f45; box
   accent-color: #14644d;
 }
 @media print {
-  .report-horizontal-scroll, .sheet-rounding-note, .sheet-channel-price, .sheet-fixed-discount { display: none !important; }
+  .report-horizontal-scroll, .sheet-channel-price, .sheet-fixed-discount { display: none !important; }
 }

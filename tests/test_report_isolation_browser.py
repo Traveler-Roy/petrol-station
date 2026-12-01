@@ -406,7 +406,7 @@ def test_handover_marks_fixed_prices_in_review_only(workbench):
     from test_daily_prices import config, import_price_orders, order, save as save_prices
 
     page, site, _, tmp = workbench
-    import_price_orders(site, tmp, [order('7.79', '10', number='fixed'), order('9.20', '5', number='actual')])
+    import_price_orders(site, tmp, [order('7.79', '10', number='fixed'), order('9.99', '5', number='second-fixed')])
     save_prices(DailyPriceService(), site, config('7.80', '9.99'))
     page.reload()
     ready(page)
@@ -416,11 +416,15 @@ def test_handover_marks_fixed_prices_in_review_only(workbench):
     badges = page.locator('[data-section="prices"] .sheet-fixed-discount')
     expect(badges).to_have_count(2)
     assert badges.evaluate_all("(nodes) => nodes.map(node => node.previousElementSibling.textContent)") == ['7.80', '9.99']
+    expect(page.get_by_role('checkbox', name='选择第1行', exact=True)).to_have_count(0)
+    page.get_by_role('button', name='删除行', exact=True).click()
     page.get_by_role('checkbox', name='选择第1行', exact=True).check()
     expect(page.get_by_role('button', name='合并所选行', exact=True)).to_have_count(0)
     expect(page.get_by_role('button', name='查看来源并合并', exact=True)).to_have_count(0)
     expect(page.get_by_role('button', name='删除所选', exact=True)).to_be_enabled()
     expect(page.get_by_role('button', name='保存草稿', exact=True)).to_be_visible()
+    page.get_by_role('button', name='取消删除', exact=True).click()
+    expect(page.get_by_role('checkbox', name='选择第1行', exact=True)).to_have_count(0)
     first_price = badges.first.locator('..').get_attribute('data-address')
     edit(page, '油交接班表', first_price, '7.81')
     expect(badges).to_have_count(1)
@@ -434,6 +438,8 @@ def test_handover_marks_fixed_prices_in_review_only(workbench):
     switch(page, '销售日报')
     page.get_by_role('button', name='快报明细', exact=True).click()
     expect(page.get_by_text('自动跟随交接班价档', exact=True)).to_be_visible()
+    expect(page.get_by_role('checkbox', name='选择第1行', exact=True)).to_have_count(0)
+    page.get_by_role('button', name='删除行', exact=True).click()
     page.get_by_role('checkbox', name='选择第1行', exact=True).check()
     expect(page.get_by_role('button', name='合并所选行', exact=True)).to_have_count(0)
 
