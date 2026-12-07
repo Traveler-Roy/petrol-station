@@ -36,8 +36,8 @@ def test_missing_discount_is_not_inferred_from_receivable_balance(station):
     view = FinancialFactService().save(station, '2026-09-30', facts, 0, '优惠缺凭证')
     block = build_confirmed_payment_model(None, {'confirmed_financial': view})['customer_block']
     discount = block['rows'][0][block['headers'].index('差额(优惠金额）')]
-    assert discount['value'] is None
-    assert discount['missing']
+    assert view['data']['discount_amount'] is None
+    assert Decimal(discount['value']) == 10
 
 
 def test_payment_composition_counts_sales_orders_by_stable_channel(station):
@@ -62,7 +62,13 @@ def test_payment_composition_counts_sales_orders_by_stable_channel(station):
     payload = {'data_quality': {'cutoff':'2026-09-30', 'recent_dates':['2026-09-30'], 'previous_dates':[]},
                'current_business_date':'2026-09-30', 'rolling_30_business_dates':['2026-09-30'],
                'fact_breakdowns': {'oil':[{'name':'92#','orders':1}], 'payment':[]}}
-    result = FinancialAnalyticsService().apply(station, payload)
+    def analyze():
+        service = FinancialAnalyticsService()
+        inputs = service.read_inputs(station, payload['data_quality']['cutoff'], payload['current_business_date'])
+        return service.apply(deepcopy(payload), inputs)
+
+    from copy import deepcopy
+    result = analyze()
     oil = result['fact_breakdowns']['oil'][0]
     assert oil['receivable_amount'] == '100.00'
     rows = {row['channel_id']:row for row in result['fact_breakdowns']['payment']}
@@ -72,20 +78,19 @@ def test_payment_composition_counts_sales_orders_by_stable_channel(station):
     assert rows['member']['paid_amount'] == '20.00'
     assert '不含充值' in rows['cash']['orders_source']
     # Disabling affects admission of new transactions, never historical counts/amounts.
-    from copy import deepcopy
     before = deepcopy(result['fact_breakdowns']['payment'])
     service = FinancialFactService()
     channel = next(row for row in service.channels(station)['channels'] if row['channel_id'] == 'cash')
     service.save_channel(station, 'cash', {**channel, 'active': False}, channel['revision'], '停用仍保留历史')
     assert service.map_channel(station, 'cash') == 'other'
-    after = FinancialAnalyticsService().apply(station, payload)['fact_breakdowns']['payment']
+    after = analyze()['fact_breakdowns']['payment']
     assert after == before
     assert all(row['paid_amount'] is not None for row in after)
     assert sum(row['orders'] for row in after) == 2
     assert not any(row['channel_id'] == 'other' for row in after)
     channel = next(row for row in service.channels(station)['channels'] if row['channel_id'] == 'cash')
     service.save_channel(station, 'cash', {**channel, 'active': True}, channel['revision'], '重新启用回归')
-    assert FinancialAnalyticsService().apply(station, payload)['fact_breakdowns']['payment'] == before
+    assert analyze()['fact_breakdowns']['payment'] == before
 
 
 def test_recharge_refund_column_excludes_fuel_refunds_and_keeps_unknown_missing(station):

@@ -99,24 +99,25 @@ def test_confirm_import_logs_commit_cleanup_and_response_separately(tmp_path, mo
         assert saved.status_code == 200, saved.text
         try:
             assert started.wait(5) and not finished.is_set()
-            expired = client.post('/api/smart-import/commit', json=request)
+            replayed = client.post('/api/smart-import/commit', json=request)
             assert not finished.is_set()
         finally:
             release.set()
             assert finished.wait(5)
         invalid = client.post('/api/smart-import/commit', json={})
     assert saved.status_code == 200 and saved.json()['imported_count'] == 1
-    assert expired.status_code == 404 and invalid.status_code == 422
+    assert replayed.status_code == 200 and replayed.json() == saved.json()
+    assert invalid.status_code == 422
     raw = (tmp_path / 'request-diagnostics.jsonl').read_text()
     assert 'private-order' not in raw and request['preview_id'] not in raw
     records = {r['request_id']: r for r in map(json.loads, raw.splitlines())}
     assert 'commit_stage_ms' not in records[preview.headers['x-diagnostic-id']]
-    success, failure, rejected = [records[r.headers['x-diagnostic-id']] for r in (saved, expired, invalid)]
+    success, replay, rejected = [records[r.headers['x-diagnostic-id']] for r in (saved, replayed, invalid)]
     stages = success['commit_stage_ms']
     assert {'before_handler', 'db_connect', 'db_begin', 'import_items', 'db_commit', 'db_close',
             'analytics_warm_start', 'preview_retire', 'preview_cleanup_enqueue', 'response_preparation', 'other'} <= stages.keys()
-    assert 'db_rollback' in failure['commit_stage_ms'] and 'db_commit' not in failure['commit_stage_ms']
-    assert 'preview_cleanup_enqueue' not in failure['commit_stage_ms']
+    assert 'db_commit' in replay['commit_stage_ms'] and 'import_items' not in replay['commit_stage_ms']
+    assert 'preview_cleanup_enqueue' not in replay['commit_stage_ms']
     assert set(rejected['commit_stage_ms']) == {'before_handler', 'other'}
-    for record in (success, failure, rejected):
+    for record in (success, replay, rejected):
         assert abs(sum(record['commit_stage_ms'].values()) - record['elapsed_ms']) < 1

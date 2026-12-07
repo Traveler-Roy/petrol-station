@@ -645,6 +645,11 @@ if (analyticsRetry) {
   registerAction("#smart-import-confirm", async (event) => {
     if (event.currentTarget) commitSmartImportPreview().catch((error) => {
       const status = el("smart-import-status");
+      if (!(error.status >= 400 && error.status < 500)) {
+        importsState.status = "尚未收到导入结果。请再次确认导入，系统会核对这批文件的保存结果。";
+        showToast("warning", importsState.status);
+        return;
+      }
       importsState.status = `导入未完成：${friendlyErrorMessage(error)}`;
       toastError("智能导入失败：", error);
     });

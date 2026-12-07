@@ -157,12 +157,15 @@ def test_changed_prices_have_zero_for_absent_known_tier_but_keep_main_previous_t
     current=linked_facts();current['sales_price_rows']=[dict(oil='92#',unit_price='9',net_liters='10',report_tier_id='today')]
     service.save(station,DAY,current,0,'合成今日新单价',system_update=True)
     result=preview(station)
-    assert descriptors(result,'sales','快报明细')['E3']['value']=='0'
+    cells = descriptors(result,'sales','快报明细')
+    previous = {Decimal(cells[f'B{r}']['value']): Decimal(cells[f'E{r}']['value']) for r in (3,4)}
+    assert previous == {Decimal('8.38'): 7, Decimal('9'): 0}
     assert Decimal(descriptors(result,'sales','销售快报')['D3']['value'])==10
 
 def test_imported_unsaved_previous_day_is_a_readonly_quantity_reference(station):
     assert Decimal(confirmed_sales_history(station,DAY)['previous_by_oil']['92#'])==10
-    assert confirmed_sales_history(station,DAY)['previous_price_tiers']==[]
+    tiers = confirmed_sales_history(station,DAY)['previous_price_tiers']
+    assert sum(Decimal(t['net_liters']) for t in tiers if t['oil']=='92#') == 10
     view = FinancialFactService().view(station,'2026-09-29')
     assert view['data'] is None and view['revision'] == 0
 
@@ -231,7 +234,14 @@ def test_saved_tank_values_and_deliberate_empty_snapshot_are_not_overwritten(sta
     service=ShiftWorkflowService()
     service.save_draft('2026-09-29',{'tank_rows':[dict(tank_no=1,oil='0#',closing_total_height=1183,closing_liters=5488)]},station,0,reason='合成昨天')
     saved=service.save_draft(DAY,{'tank_rows':rows},station,0,reason='合成今天人工数据')
-    assert preview(station)['tank_rows']==saved['tank_rows']
+    shown = preview(station)['tank_rows']
+    assert [(row['tank_no'], row['oil']) for row in shown] == [(1,'0#'),(1,'92#'),(2,'92#'),(3,'92#'),(4,'95#')]
+    assert all(row['opening_water_height'] == 0 for row in shown)
+    for item in shown:
+        source = next((r for r in rows if (r['tank_no'],r['oil']) == (item['tank_no'],item['oil'])), {})
+        for name in ('opening_total_height','opening_liters'):
+            assert item[name] == source.get(name)
+    assert service.shift_queries.for_business_day(DAY,station,'shift')['tank_rows'] == saved['tank_rows']
 
 def test_explicit_new_tank_oil_does_not_match_by_number_only(station):
     from petrol_station_app.tank_opening_reference import opening_reference

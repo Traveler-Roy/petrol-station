@@ -19,14 +19,14 @@ def test_dynamic_sections_keep_all_rows_and_one_signature(tmp_path):
     path=tmp_path/'handover.xlsx';doc.save(path);doc=load_workbook(path)
     assert doc.sheetnames==['油交接班表']
     ws=doc.active
-    assert layout['total_row']==43 and layout['tank_header_row']==44 and layout['signature_row']==53
-    assert [ws.cell(53,c).value for c in [1,4,7,9]]==['交班班长：交班甲','接班班长：接班乙','收银员：收银丙','记账员：记账丁']
+    assert layout['total_row']==43 and layout['tank_header_row']==44 and layout['signature_row']==50
+    assert [ws.cell(50,c).value for c in [1,4,7,9]]==['交班班长：交班甲','接班班长：接班乙','收银员：收银丙','记账员：记账丁']
     assert [ws.cell(3,c).value for c in range(1,11)]==['品种','枪号','接班字码','交班字码','走字数']*2
     assert ws['J42'].value==14 and ws['I42'].value==7 and ws['F42'].value==8
     assert ws['B43'].value==240
-    assert [ws.cell(i,1).value for i in range(45,53)]==list(range(1,9))
+    assert [(ws.cell(i, 1).value, ws.cell(i, 2).value) for i in range(45, 50)] == [(1, '0#'), (1, '92#'), (2, '92#'), (3, '92#'), (4, '95#')]
     assert ws['B4'].value==1 and ws['G4'].value==14
-    assert ws.print_area.endswith('$A$1:$M$54')
+    assert ws.print_area.endswith('$A$1:$M$51')
     assert ws.page_setup.fitToHeight==0
     assert ws.oddFooter.right.text=='参考预览（非正式）'
 
@@ -40,8 +40,8 @@ def test_uploaded_reference_retains_format_but_not_fixed_row_counts(tmp_path):
     assert layout_for_reference(file)['signature_row']==layout['signature_row']
     out=Workbook();out.remove(out.active);values=context(2);values['handover_reference_path']=str(file)
     resized=write_customer_handover(out,order,values)
-    assert resized['total_row']==21 and resized['signature_row']==24
-    assert out.active['A24'].value=='交班班长：交班甲'
+    assert resized['total_row']==21 and resized['signature_row']==28
+    assert out.active['A28'].value=='交班班长：交班甲'
     assert out.active.column_dimensions['A'].width==11
     assert len(out.worksheets)==1
 

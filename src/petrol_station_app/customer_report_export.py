@@ -76,7 +76,6 @@ def fit_cell_text(ws):
 def readable_sheet(ws, identifier):
     """The same font and row geometry are used by preview and Excel."""
     handover = identifier == 'shift_handover'
-    ws.sheet_view.zoomScale = 125 if handover else 110
     ws.page_margins = PageMargins(left=.2, right=.2, top=.3, bottom=.3, header=.12, footer=.12)
     ws.page_setup.fitToWidth = 1
     ws.page_setup.fitToHeight = 0

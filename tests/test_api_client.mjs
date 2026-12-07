@@ -394,3 +394,22 @@ test('历史日期提交一次，未来日期写入直接返回结构化错误',
     error => error.detail.code === 'business_date_read_only');
   assert.equal(tab.requests.length,2);
 });
+
+test('确认导入响应丢失后用原站点和原批次重试', async () => {
+  let first = true;
+  const tab = makeTab('甲站', () => {
+    if (first) {
+      first = false;
+      return new TypeError('connection lost');
+    }
+    return jsonResponse(200, {imported_count: 1});
+  });
+  const body = JSON.stringify({preview_id: 'original', selections: [{file_id:'order', selected:true}]});
+  const result = await tab.api.request('/api/smart-import/commit', {method:'POST', stationName:'甲站', body});
+  assert.equal(result.imported_count, 1);
+  assert.equal(tab.requests.length, 2);
+  for (const attempt of tab.requests) {
+    assert.equal(attempt.options.body, body);
+    assert.equal(attempt.options.headers.get('X-Station'), encoded('甲站'));
+  }
+});

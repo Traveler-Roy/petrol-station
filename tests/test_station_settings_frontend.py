@@ -65,7 +65,9 @@ def test_served_app_bundle_uses_content_hash_cache_key():
     )
 
     assert "20260925-lookup-detail-jump1" not in INDEX_HTML
-    assert len(references) == 3, "index.html 应以内容哈希键引用本地打包资源"
+    assets = re.findall(r'(?:src|href)="/([\w./-]+\.(?:js|css))(?:\?[^"]*)?"', INDEX_HTML)
+    assert {'app.js','app.css','styles.css'} <= set(assets)
+    assert [name for name, _ in references] == assets
     for name, version in references:
         asset = static_dir / name
         assert asset.is_file(), f"index.html 引用的资源未打包: {name}"

@@ -87,7 +87,11 @@ def test_switch_to_price_details_keeps_viewport_and_tab_strip_in_place(workbench
     for width, height in [(1440, 680), (800, 420)]:
         page.set_viewport_size({'width': width, 'height': height})
         if width == 800:
-            page.evaluate('window.scrollTo(0, 80)')
+            prices.evaluate("""button => {
+                const header = document.querySelector('.preview-sticky-header');
+                const gap = button.getBoundingClientRect().top - header.getBoundingClientRect().bottom;
+                window.scrollBy(0, Math.floor(gap / 2));
+            }""")
         # Record the actual pointer-down position after any scrolling required to reach the tab.
         prices.evaluate("""button => button.addEventListener('pointerdown', () => {
           window.tabSamples = [];

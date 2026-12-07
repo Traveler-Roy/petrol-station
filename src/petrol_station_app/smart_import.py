@@ -62,28 +62,36 @@ def _delete_consumed_preview(root: Path) -> None:
         shutil.rmtree(root)
     except FileNotFoundError:
         pass
-    except OSError:
-        logging.getLogger(__name__).warning("导入已完成，稍后重试清理临时文件", exc_info=True)
-    finally:
-        with _cleanup_lock:
-            _pending_cleanup.discard(root)
 
 
-def schedule_preview_cleanup(root: Path) -> None:
-    with _cleanup_lock:
-        if root in _pending_cleanup:
-            return
-        _pending_cleanup.add(root)
+def _enqueue_cleanup(path: Path, operation) -> None:
+    def run():
         try:
-            _cleanup_executor.submit(_delete_consumed_preview, root)
+            operation(path)
+        except OSError:
+            logging.getLogger(__name__).warning("稍后重试清理导入临时文件", exc_info=True)
+        finally:
+            with _cleanup_lock:
+                _pending_cleanup.discard(path)
+
+    with _cleanup_lock:
+        if path in _pending_cleanup:
+            return
+        _pending_cleanup.add(path)
+        try:
+            _cleanup_executor.submit(run)
         except RuntimeError:
-            _pending_cleanup.discard(root)
+            _pending_cleanup.discard(path)
             logging.getLogger(__name__).warning("预览清理将在下次导入时重试")
 
 
-def cleanup_previews(now: datetime | None = None) -> None:
+def schedule_preview_cleanup(root: Path) -> None:
+    _enqueue_cleanup(root, _delete_consumed_preview)
+
+
+def cleanup_previews(now: datetime | None = None, *, base: Path | None = None) -> None:
     """Remove only UUID-named preview directories older than two hours."""
-    base = previews_dir()
+    base = base or previews_dir()
     base.mkdir(parents=True, exist_ok=True)
     cutoff = (now or datetime.now()) - timedelta(hours=2)
     for candidate in base.iterdir():
@@ -102,17 +110,12 @@ def cleanup_previews(now: datetime | None = None) -> None:
             except FileNotFoundError:
                 continue
         if created < cutoff:
-            safe = _safe_preview_dir(candidate.name)
-            if (safe / "consumed.json").is_file():
-                schedule_preview_cleanup(safe)
-                continue
-            try:
-                shutil.rmtree(safe)
-            except (PermissionError, FileNotFoundError):
-                # Windows may briefly retain an Excel handle.  Leave this
-                # preview for the next cleanup pass instead of blocking new
-                # imports.
-                continue
+            schedule_preview_cleanup(candidate)
+
+
+def schedule_preview_sweep() -> None:
+    # Use the same data directory even if the active station changes during a scan.
+    _enqueue_cleanup(previews_dir(), lambda base: cleanup_previews(base=base))
 
 
 def _messages(exc: Exception) -> list[str]:
@@ -213,7 +216,7 @@ def create_preview(
     expected_business_date: str | None = None,
 ) -> dict[str, Any]:
     with import_stage("preview_cleanup"):
-        cleanup_previews()
+        schedule_preview_sweep()
     preview_id = uuid4().hex
     root = _safe_preview_dir(preview_id)
     files_dir = root / "files"
@@ -289,9 +292,12 @@ def create_preview(
 def load_preview(preview_id: str) -> tuple[Path, dict[str, Any]]:
     root = _safe_preview_dir(preview_id)
     manifest_path = root / "manifest.json"
-    if not manifest_path.is_file():
-        raise ValueError("预览不存在或已过期。")
-    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    if (root / "cancelled.json").exists():
+        raise ValueError("预览已取消。")
+    try:
+        manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    except FileNotFoundError:
+        raise ValueError("预览不存在或已过期。") from None
     if manifest.get("preview_id") != preview_id:
         raise ValueError("预览数据无效。")
     try:
@@ -299,7 +305,7 @@ def load_preview(preview_id: str) -> tuple[Path, dict[str, Any]]:
     except ValueError:
         created = datetime.fromtimestamp(root.stat().st_mtime)
     if created < datetime.now() - timedelta(hours=2):
-        shutil.rmtree(root)
+        schedule_preview_cleanup(root)
         raise PreviewExpiredError(PREVIEW_EXPIRED_MESSAGE)
     return root, manifest
 
@@ -315,5 +321,13 @@ def staged_path(root: Path, item: dict[str, Any]) -> Path:
 
 def remove_preview(preview_id: str) -> None:
     root = _safe_preview_dir(preview_id)
-    if root.exists() and not (root / "consumed.json").exists():
-        shutil.rmtree(root)
+    manifest = root / "manifest.json"
+    cancelled = root / "cancelled.json"
+    try:
+        manifest.rename(cancelled)
+    except PermissionError:
+        # A Windows reader may deny rename while still permitting a sibling marker.
+        cancelled.touch()
+    except FileNotFoundError:
+        return
+    schedule_preview_cleanup(root)

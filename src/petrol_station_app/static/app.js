@@ -227,7 +227,7 @@
         }
         const uncertainSaves = /* @__PURE__ */ new Map();
         function receiptSave(url, method) {
-          return ["POST", "PUT"].includes(method) && (url === "/api/financial-maintenance/save" || /^\/api\/business-days\/[^/]+\/(daily-prices|daily-returns|financial-facts|refund-events(?:\/[^/]+)?|supplements\/[^/]+)$/.test(url) || /^\/api\/shifts\/[^/]+\/(draft|handover|takeover|return|confirm-tank-closing)$/.test(url) || /^\/api\/(settlement-channels|refund-evidence)\/[^/]+$/.test(url));
+          return ["POST", "PUT"].includes(method) && (url === "/api/financial-maintenance/save" || url === "/api/smart-import/commit" || /^\/api\/business-days\/[^/]+\/(daily-prices|daily-returns|financial-facts|refund-events(?:\/[^/]+)?|supplements\/[^/]+)$/.test(url) || /^\/api\/shifts\/[^/]+\/(draft|handover|takeover|return|confirm-tank-closing)$/.test(url) || /^\/api\/(settlement-channels|refund-evidence)\/[^/]+$/.test(url));
         }
         async function request(url, options) {
           var _a;
@@ -20519,6 +20519,14 @@ ${codeFrame}` : message);
       return (_a = el("smart-import-close") || el("smart-import-dialog")) == null ? void 0 : _a.focus();
     });
   }
+  async function releaseSmartImportPreview(previewId) {
+    if (previewId) {
+      try {
+        await PetrolStationAPI.request(`/api/smart-import/previews/${encodeURIComponent(previewId)}`, { method: "DELETE", keepalive: true });
+      } catch (e) {
+      }
+    }
+  }
   async function cancelSmartImportPreview() {
     const owner = smartImportOwner();
     if (!owner || owner.isCommitting()) return false;
@@ -20529,12 +20537,7 @@ ${codeFrame}` : message);
       return false;
     }
     setSmartImportDialogOpen(false);
-    if (discarded.previewId) {
-      try {
-        await PetrolStationAPI.request(`/api/smart-import/previews/${encodeURIComponent(discarded.previewId)}`, { method: "DELETE", keepalive: true });
-      } catch (e) {
-      }
-    }
+    await releaseSmartImportPreview(discarded.previewId);
     if (discarded.lastTrigger && typeof discarded.lastTrigger.focus === "function") discarded.lastTrigger.focus();
     return true;
   }
@@ -20647,8 +20650,17 @@ ${codeFrame}` : message);
     importsState.status = `\u6B63\u5728\u4E0A\u4F20\u5E76\u8BC6\u522B ${list2.length} \u4E2A\u6587\u4EF6\uFF0C\u8BF7\u7A0D\u5019\u2026`;
     PetrolSmartImportPreviewList.clear();
     setSmartImportDialogOpen(true);
-    const payload = await fetchJson("/api/smart-import/preview", { method: "POST", body: form });
-    if (!owner.completePreview(payload, station, session)) return;
+    let payload;
+    try {
+      payload = await fetchJson("/api/smart-import/preview", { method: "POST", stationName: station, body: form });
+    } catch (error) {
+      if (!owner.isCurrent(station, session)) return;
+      throw error;
+    }
+    if (!owner.completePreview(payload, station, session)) {
+      await releaseSmartImportPreview(payload == null ? void 0 : payload.preview_id);
+      return;
+    }
     const duplicateDates = duplicateSmartImportRecoveryDates(payload, owner.getMode());
     if (duplicateDates.length) {
       const date2 = duplicateDates[duplicateDates.length - 1];
@@ -20733,6 +20745,7 @@ ${codeFrame}` : message);
     try {
       const payload = await fetchJson("/api/smart-import/commit", {
         method: "POST",
+        stationName: commit.station,
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           preview_id: commit.preview.preview_id,
@@ -23336,6 +23349,11 @@ ${codeFrame}` : message);
     registerAction("#smart-import-confirm", async (event) => {
       if (event.currentTarget) commitSmartImportPreview().catch((error) => {
         const status = el("smart-import-status");
+        if (!(error.status >= 400 && error.status < 500)) {
+          importsState.status = "\u5C1A\u672A\u6536\u5230\u5BFC\u5165\u7ED3\u679C\u3002\u8BF7\u518D\u6B21\u786E\u8BA4\u5BFC\u5165\uFF0C\u7CFB\u7EDF\u4F1A\u6838\u5BF9\u8FD9\u6279\u6587\u4EF6\u7684\u4FDD\u5B58\u7ED3\u679C\u3002";
+          notify("warning", importsState.status);
+          return;
+        }
         importsState.status = `\u5BFC\u5165\u672A\u5B8C\u6210\uFF1A${friendlyErrorMessage(error)}`;
         toastError("\u667A\u80FD\u5BFC\u5165\u5931\u8D25\uFF1A", error);
       });
@@ -49920,6 +49938,25 @@ ${codeFrame}` : message);
             </button>
           </nav>
         </div>
+        <div v-if="reviewWorkspace && !printPreview" class="payment-toolbar">
+          <div class="payment-legend" role="group" aria-label="\u5355\u5143\u683C\u6807\u8BB0">
+            <span><i class="payment-edit-key" aria-hidden="true"></i>\u53EF\u7F16\u8F91</span>
+            <span><i class="sheet-marker-example sheet-marker-manual" aria-hidden="true"></i>\u624B\u52A8\u4FEE\u6539</span>
+            <span><i class="sheet-marker-example sheet-marker-auto" aria-hidden="true"></i>\u8054\u52A8\u8BA1\u7B97</span>
+          </div>
+          <div class="payment-tools preview-top-actions" role="group" aria-label="\u7F16\u8F91\u548C\u62A5\u8868\u64CD\u4F5C">
+            <button class="report-history-button report-history-undo" type="button" title="Ctrl+Z" aria-label="\u64A4\u9500\u4E0A\u4E00\u6B65\u4FEE\u6539" :disabled="reviewLocked || readOnly || !canUndo" @click="undoLastChange">${historyArrow}\u64A4\u9500</button>
+            <button class="report-history-button report-history-redo" type="button" title="Ctrl+Y / Ctrl+Shift+Z" aria-label="\u6062\u590D\u4E0A\u4E00\u6B65\u4FEE\u6539" :disabled="reviewLocked || readOnly || !canRedo" @click="redoLastChange">${historyArrow}\u91CD\u505A</button>
+            <button type="button" :disabled="loading || !reportSheet" @click="reportSheet?.openReview(null)">\u53D8\u66F4\u8BB0\u5F55</button>
+            <details class="payment-more">
+              <summary><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="currentColor"><circle cx="4" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="20" cy="12" r="1.8"/></svg>\u66F4\u591A</summary>
+              <div @click="$event.currentTarget.parentElement.open=false">
+                <button type="button" :disabled="reviewLocked || readOnly || !canUndoAll" @click="undoAll">\u64A4\u9500\u5168\u90E8\u4FEE\u6539</button>
+                <button type="button" :disabled="reviewLocked" @click="downloadPreview">\u4E0B\u8F7D\u9884\u89C8\u7248</button>
+              </div>
+            </details>
+          </div>
+        </div>
       </div>
 
       <div v-if="activeReport === 'handover' && payload && !reviewWorkspace" class="preview-tank-shortcut">
@@ -49928,25 +49965,7 @@ ${codeFrame}` : message);
 
       <div class="preview-body">
         <main class="preview-workspace">
-          <div v-if="reviewWorkspace && !printPreview" class="payment-toolbar">
-            <div class="payment-legend" role="group" aria-label="\u5355\u5143\u683C\u6807\u8BB0">
-              <span><i class="payment-edit-key" aria-hidden="true"></i>\u53EF\u7F16\u8F91</span>
-              <span><i class="sheet-marker-example sheet-marker-manual" aria-hidden="true"></i>\u624B\u52A8\u4FEE\u6539</span>
-              <span><i class="sheet-marker-example sheet-marker-auto" aria-hidden="true"></i>\u8054\u52A8\u8BA1\u7B97</span>
-            </div>
-            <div class="payment-tools preview-top-actions" role="group" aria-label="\u7F16\u8F91\u548C\u62A5\u8868\u64CD\u4F5C">
-              <button class="report-history-button report-history-undo" type="button" title="Ctrl+Z" aria-label="\u64A4\u9500\u4E0A\u4E00\u6B65\u4FEE\u6539" :disabled="reviewLocked || readOnly || !canUndo" @click="undoLastChange">${historyArrow}\u64A4\u9500</button>
-              <button class="report-history-button report-history-redo" type="button" title="Ctrl+Y / Ctrl+Shift+Z" aria-label="\u6062\u590D\u4E0A\u4E00\u6B65\u4FEE\u6539" :disabled="reviewLocked || readOnly || !canRedo" @click="redoLastChange">${historyArrow}\u91CD\u505A</button>
-              <button type="button" :disabled="loading || !reportSheet" @click="reportSheet?.openReview(null)">\u53D8\u66F4\u8BB0\u5F55</button>
-              <details class="payment-more">
-                <summary><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="currentColor"><circle cx="4" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="20" cy="12" r="1.8"/></svg>\u66F4\u591A</summary>
-                <div @click="$event.currentTarget.parentElement.open=false">
-                  <button type="button" :disabled="reviewLocked || readOnly || !canUndoAll" @click="undoAll">\u64A4\u9500\u5168\u90E8\u4FEE\u6539</button>
-                  <button type="button" :disabled="reviewLocked" @click="downloadPreview">\u4E0B\u8F7D\u9884\u89C8\u7248</button>
-                </div>
-              </details>
-            </div>
-          </div>
+
           <nav v-if="activeReport === 'handover' && reportSheet?.worksheetReview && reportSheet.sheets[0]?.screen_sections?.length"
             class="handover-section-nav" aria-label="\u4EA4\u63A5\u73ED\u6838\u5BF9\u5206\u533A">
             <button v-for="part in reportSheet.sheets[0].screen_sections" :key="part.key" type="button"

@@ -5897,7 +5897,7 @@ button.customer-lookup-result:hover:not([disabled]) { border-color: #285f45; box
 /* 报表类型与区块页签同业务日栏一起常驻，长表编辑后可直接切换预览。 */
 .preview-sticky-header {
   position: sticky;
-  top: var(--global-topbar-height);
+  top: 0;
   z-index: 12;
   background: #ffffff;
   border-bottom: 1px solid var(--border);

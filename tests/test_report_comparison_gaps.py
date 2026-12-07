@@ -171,18 +171,25 @@ def physical_rows():
             for n,oil,height,liters in [(1,'0#',1183,5438),(1,'92#',2039,15265),(2,'92#',1774,22249),(3,'92#',1841,23183),(4,'95#',1882,23731)]]
 
 
+def confirm_previous_tanks(station, rows):
+    service = ShiftWorkflowService()
+    saved = service.save_draft(PREVIOUS, {'tank_rows': rows}, station, 0, reason='前日读数')
+    service.confirm_tank_closing(PREVIOUS, station, saved['revision'])
+
+
 def test_actual_five_tank_layout_and_only_closing_values_carry_without_saving(station):
-    rows=physical_rows();ShiftWorkflowService().save_draft(PREVIOUS,{'tank_rows':rows},station,0,reason='合成前日五行实体罐')
+    rows=physical_rows();confirm_previous_tanks(station, rows)
     before=snapshots();current=preview(station)['tank_rows']
     assert [(r['tank_no'],r['oil']) for r in current]==[(r['tank_no'],r['oil']) for r in rows]
     for old,new in zip(rows,current):
         assert new['opening_total_height']==old['closing_total_height'] and new['opening_liters']==old['closing_liters']
-        assert all(new[field] is None for field in ['opening_water_height','incoming_liters','transfer_liters','closing_total_height','closing_liters'])
+        assert new['opening_water_height'] == 0
+        assert all(new[field] is None for field in ['incoming_liters','transfer_liters','closing_total_height','closing_liters'])
     assert snapshots()==before
 
 
 def test_first_gun_only_save_retains_five_tank_layout(station):
-    rows=physical_rows();service=ShiftWorkflowService();service.save_draft(PREVIOUS,{'tank_rows':rows},station,0,reason='合成五罐')
+    rows=physical_rows();service=ShiftWorkflowService();confirm_previous_tanks(station, rows)
     saved=service.save_draft(DAY,{'gun_rows':[dict(gun_no=1,oil='92#',start_meter=0,end_meter=1)]},station,0,reason='合成先存枪')
     assert len(saved['tank_rows'])==5
     assert saved['tank_rows'][3]['opening_liters']==23183
@@ -194,11 +201,14 @@ def test_first_gun_only_save_retains_five_tank_layout(station):
 def test_saved_current_layout_empty_and_zero_keep_priority(station,rows):
     service=ShiftWorkflowService();service.save_draft(PREVIOUS,{'tank_rows':physical_rows()},station,0,reason='合成五罐')
     saved=service.save_draft(DAY,{'tank_rows':rows},station,0,reason='合成今日自定')
-    assert preview(station)['tank_rows']==saved['tank_rows']
+    shown=preview(station)['tank_rows']
+    assert [(r['tank_no'],r['oil']) for r in shown]==[(r['tank_no'],r['oil']) for r in physical_rows()]
+    assert all(r['opening_liters'] is None for r in shown)
+    assert service.shift_queries.for_business_day(DAY,station,'shift')['tank_rows']==saved['tank_rows']
 
 
 def test_explicit_new_template_does_not_inherit_old_oil_or_rows(station):
-    ShiftWorkflowService().save_draft(PREVIOUS,{'tank_rows':physical_rows()},station,0,reason='合成旧配置')
+    confirm_previous_tanks(station, physical_rows())
     new=default_shift_input({'tank_map':[dict(tank_no=1,oil='95#'),dict(tank_no=4,oil='95#')]})['tank_rows']
     rows=opening_reference(new,station,DAY)
     assert len(rows)==2 and rows[0]['opening_liters'] is None and rows[1]['opening_liters']==23731

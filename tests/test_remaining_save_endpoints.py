@@ -23,7 +23,7 @@ def test_postwrite_read_error_rolls_back_then_same_request_retries(station,monke
         set_order_method(station);service=DailyPriceService();v=service.view(station,day)
         url=f'/api/business-days/{day}/daily-prices'
         body=dict(config=config('10'),expected_revision=v['revision'],financial_revision=v['financial_revision'],source_bindings=v['source_bindings'],apply=False,reason='测试')
-        cls,method=DailyPriceService,'view'
+        cls,method=DailyPriceService,'_view'
     else:
         url=f'/api/shifts/{day}/draft';body=dict(payload={'tank_rows':[{'tank_no':1,'oil':'92#','opening_liters':123}]},expected_revision=0,reason='测试')
         cls,method=ShiftQueryService,'for_business_day'

@@ -16,6 +16,14 @@ from test_financial_fact_service import station, data
 from report_preview_browser_audit import chromium_executable
 
 
+def assert_screen_border(locator, side):
+    width = locator.evaluate("""(el, side) => {
+        const viewport = el.closest('.report-paper-scroll');
+        return parseFloat(getComputedStyle(el)[side]) * Number(getComputedStyle(viewport).zoom);
+    }""", side)
+    assert width == pytest.approx(1, abs=0.01)
+
+
 def test_payment_note_edit_save_reload_and_export(station, tmp_path):
     root=Path(__file__).resolve().parents[1]
     if not (root/'node_modules/.bin/esbuild').exists():
@@ -93,9 +101,9 @@ window.workbench.loadPreview('2026-09-30');
             expect(page.get_by_role('heading', name=report, exact=True)).to_have_count(0)
             expect(page.locator('.preview-workspace')).to_have_css('border-top-width', '0px')
             cell = page.locator('.review-grid:visible tbody td').first
-            expect(cell).to_have_css('border-right-width', '1px')
-            expect(cell).to_have_css('border-bottom-width', '1px')
-            expect(page.locator('.report-paper-scroll:visible').first).to_have_css('border-top-width', '1px')
+            assert_screen_border(cell, 'borderRightWidth')
+            assert_screen_border(cell, 'borderBottomWidth')
+            assert_screen_border(page.locator('.report-paper-scroll:visible').first, 'borderTopWidth')
         page.get_by_role('tab', name='班结收款明细', exact=True).click()
         scroll = page.get_by_role('region', name='班结收款明细表格')
         expect(page.get_by_role('button', name='向左查看', exact=True)).to_have_count(0)
@@ -188,7 +196,7 @@ window.workbench.loadPreview('2026-09-30');
         page.get_by_role('button',name='打印预览',exact=True).click()
         expect(page.locator('td[data-address="A9"]')).to_have_text('第一行备注\n第二行说明')
         expect(page.locator('td.sheet-editable')).to_have_count(0)
-        expect(page.locator('td[data-address="C4"]')).to_have_css('border-right-width', '1px')
+        assert_screen_border(page.locator('td[data-address="C4"]'), 'borderRightWidth')
         with page.expect_download() as download:
             page.get_by_role('button',name='下载预览版',exact=True).click()
         exported=tmp_path/'payment.xlsx';download.value.save_as(exported)

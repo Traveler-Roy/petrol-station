@@ -91,13 +91,13 @@ def test_reliable_stream_identity_deduplicates_manual_evidence_confirmation(samp
     assert len(sample['service'].view(sample['station'],'2026-10-09')['refunds']) == 1
 
 
-def test_link_requires_same_actual_day_and_rejects_locked_event(sample):
+def test_link_requires_same_actual_day_and_allows_older_business_date(sample):
     first = sample['client'].put('/api/refund-evidence/evidence-1',json=resolution(manually_confirmed=True)).json()
     payload = resolution(existing_event_key=first['event_key'],existing_event_revision=first['revision'])
     payload['data']['business_date'] = '2026-10-08'
     assert sample['client'].put('/api/refund-evidence/evidence-2',json=payload).status_code == 422
     payload['data']['business_date'] = '2026-10-09'
     sample['today']['value'] = date(2026,11,9)
-    locked = sample['client'].put('/api/refund-evidence/evidence-2',json=payload)
-    assert locked.status_code == 409 and locked.json()['detail']['code']=='business_date_read_only'
-    assert len(sample['client'].get('/api/refund-evidence').json()['items']) == 1
+    linked = sample['client'].put('/api/refund-evidence/evidence-2',json=payload)
+    assert linked.status_code == 200 and linked.json()['event_key'] == first['event_key']
+    assert sample['client'].get('/api/refund-evidence').json()['items'] == []

@@ -558,8 +558,8 @@ def test_payment_report_real_customer_review_mirrors_manual_fuel_total(tmp_path)
     payment = load_workbook(result["payment_detail"], data_only=True)["收款明细"]
 
     assert payment["E9"].value == round(build_dashboard_summary(workbook).fuel_receivable_amount, 2)
-    # 原消费保留，实际退款另按退款日计算，不能以最终状态扣原消费。
-    assert payment["F9"].value == 124571.52
+    # 已退款储值卡 182.58 元不计入已支付油品；现金、富友采用当天人工核对数。
+    assert payment["F9"].value == 124388.94
     assert payment["G9"].value == round(payment["E9"].value - payment["F9"].value, 2)
     assert payment["B16"].value == 1097.0
     assert payment["D16"].value == 640.37

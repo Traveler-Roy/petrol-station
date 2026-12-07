@@ -20,7 +20,7 @@ from petrol_station_app.business_day_query_service import BusinessDayQueryServic
 from petrol_station_app.order_record_query_service import OrderRecordQueryService
 from petrol_station_app.revision_service import RevisionService
 from petrol_station_app.analytics import build_dashboard_summary
-from petrol_station_app.smart_import import cleanup_previews, load_preview, previews_dir
+from petrol_station_app.smart_import import _cleanup_executor, cleanup_previews, load_preview, previews_dir
 
 
 FIXTURES = Path(__file__).parent / "fixtures"
@@ -373,9 +373,14 @@ def test_successful_commit_survives_locked_preview_cleanup(monkeypatch):
 
     assert attempted.wait(5)
     assert (root / "consumed.json").is_file()
-    assert client.post("/api/smart-import/commit", json={
+    replay = client.post("/api/smart-import/commit", json={
         "preview_id": preview["preview_id"], "selections": [{"file_id": item["id"]}],
-    }).status_code == 404
+    })
+    assert replay.status_code == 200 and replay.json() == response.json()
+    changed = client.post("/api/smart-import/commit", json={
+        "preview_id": preview["preview_id"], "selections": [{"file_id": item["id"], "selected": False}],
+    })
+    assert changed.status_code == 409
     assert response.status_code == 200
     assert response.json()["imported_count"] == 1
     assert OrderRecordQueryService().load_business_day_workbook(station, "2026-07-30") is not None
@@ -623,6 +628,7 @@ def test_smart_import_rejects_invalid_preview_id_and_cleans_only_expired_uuid_di
     manifest["created_at"] = (datetime.now() - timedelta(hours=3)).isoformat()
     manifest_path.write_text(__import__("json").dumps(manifest), encoding="utf-8")
     cleanup_previews()
+    _cleanup_executor.submit(lambda: None).result(timeout=5)
     assert not manifest_path.parent.exists()
 
 
@@ -664,6 +670,7 @@ def test_locked_expired_preview_does_not_block_other_cleanup(monkeypatch):
     monkeypatch.setattr(smart_import.shutil, "rmtree", remove_unless_locked)
 
     cleanup_previews()
+    _cleanup_executor.submit(lambda: None).result(timeout=5)
 
     assert roots[0].exists()
     assert not roots[1].exists()
@@ -680,6 +687,7 @@ def test_smart_import_commit_rejects_expired_preview_and_removes_its_directory()
     response = client.post("/api/smart-import/commit", json={"preview_id": preview["preview_id"], "selections": [{"file_id": preview["files"][0]["id"]}]})
     assert response.status_code == 410
     assert "过期" in str(response.json()["detail"])
+    _cleanup_executor.submit(lambda: None).result(timeout=5)
     assert not manifest_path.parent.exists()
     assert OrderRecordQueryService().load_business_day_workbook(station, "2026-07-20") is None
 
@@ -722,11 +730,49 @@ def test_smart_import_cancel_preview_removes_only_the_selected_preview_directory
     second_dir = previews_dir() / second["preview_id"]
     response = client.delete(f"/api/smart-import/previews/{first['preview_id']}")
     assert response.status_code == 200
+    _cleanup_executor.submit(lambda: None).result(timeout=5)
     assert not first_dir.exists()
     assert second_dir.exists()
     invalid = client.delete("/api/smart-import/previews/not-a-uuid")
     assert invalid.status_code == 422
     assert second_dir.exists()
+
+
+@pytest.mark.parametrize('expired', [False, True])
+def test_locked_staged_file_does_not_change_cancel_or_expiry_result(monkeypatch, expired):
+    import json
+    from petrol_station_app import smart_import
+    station = f'锁定临时文件-{uuid4().hex}'
+    provision_station(station)
+    preview = client.post('/api/smart-import/preview', data={'station': station},
+                          files={'files': ('订单.xlsx', _order_bytes('2026-07-18'))}).json()
+    root = previews_dir() / preview['preview_id']
+    manifest = root / 'manifest.json'
+    if expired:
+        data = json.loads(manifest.read_text(encoding='utf-8'))
+        data['created_at'] = (datetime.now() - timedelta(hours=3)).isoformat()
+        manifest.write_text(json.dumps(data), encoding='utf-8')
+    original = smart_import.shutil.rmtree
+    def locked(path, *args, **kwargs):
+        if path == root:
+            raise PermissionError('Excel 文件正被占用')
+        return original(path, *args, **kwargs)
+    with monkeypatch.context() as patch:
+        patch.setattr(smart_import.shutil, 'rmtree', locked)
+        if expired:
+            response = client.post('/api/smart-import/commit', json={'preview_id': preview['preview_id'],
+                                   'selections': [{'file_id': preview['files'][0]['id']}]})
+            assert response.status_code == 410
+        else:
+            response = client.delete('/api/smart-import/previews/' + preview['preview_id'])
+            assert response.status_code == 200
+            with pytest.raises(ValueError, match='取消'):
+                load_preview(preview['preview_id'])
+        _cleanup_executor.submit(lambda: None).result(timeout=5)
+        assert root.exists()
+    cleanup_previews(now=datetime.now() + timedelta(hours=3))
+    _cleanup_executor.submit(lambda: None).result(timeout=5)
+    assert not root.exists()
 
 
 def test_atomic_smart_import_rolls_back_first_file_when_second_file_fails(monkeypatch):
@@ -817,3 +863,27 @@ def test_partial_source_copy_can_retry_without_overwriting_an_existing_source(tm
     with pytest.raises(ValueError, match='不能覆盖'):
         service._copy_source(*args)
     assert target.read_bytes() == b'different original'
+
+
+def test_slow_preview_sweep_does_not_delay_identification(monkeypatch):
+    from threading import Event
+    from petrol_station_app import smart_import
+
+    entered, release, timed_out = Event(), Event(), Event()
+
+    def delayed_scan(*, base):
+        entered.set()
+        if not release.wait(timeout=10):
+            timed_out.set()
+
+    station = f'预览后台扫描-{uuid4().hex}'
+    provision_station(station)
+    monkeypatch.setattr(smart_import, 'cleanup_previews', delayed_scan)
+    try:
+        result = smart_import.create_preview([('订单.xlsx', _order_bytes())], station, '08:00', set())
+        assert entered.wait(timeout=2)
+        assert result['files'][0]['status'] == 'ready'
+        assert not timed_out.is_set()
+    finally:
+        release.set()
+        _cleanup_executor.submit(lambda: None).result(timeout=5)

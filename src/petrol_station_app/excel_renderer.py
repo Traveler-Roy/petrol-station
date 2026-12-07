@@ -124,6 +124,8 @@ def save_workbook(workbook: Workbook, path: Path) -> Path:
     workbook.properties.subject = f"财务规则版本：{version}；{label}"
     path.parent.mkdir(parents=True, exist_ok=True)
     for ws in workbook.worksheets:
+        ws.sheet_view.zoomScale = 90
+        ws.sheet_view.zoomScaleNormal = 90
         note=getattr(ws,'_report_subtotal_footer','')
         ws.oddFooter.left.text = (note+'\n' if note else '')+f"财务规则：{version} · {label}"
         if note:

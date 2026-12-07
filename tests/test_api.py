@@ -405,6 +405,7 @@ def test_one_order_file_is_never_split_across_multiple_business_days():
     recharge = pd.DataFrame([
         {
             "订单号": "R-D1",
+            "订单状态": "已支付",
             "支付时间": "2026-07-01 11:00:00",
             "支付方式": "现金",
             "应付金额": 50.0,
@@ -412,6 +413,7 @@ def test_one_order_file_is_never_split_across_multiple_business_days():
         },
         {
             "订单号": "R-D2",
+            "订单状态": "已支付",
             "支付时间": "2026-07-02 11:00:00",
             "支付方式": "现金",
             "应付金额": 60.0,
@@ -907,7 +909,7 @@ def test_business_day_payload_exposes_previous_day_summary_for_delta_badges(tmp_
             "枪号": 1, "油号": "92#", "油量(升)": volume,
         }])
         recharge = pd.DataFrame([{
-            "订单号": f"R-{tag}", "支付时间": payment_time, "支付方式": "微信",
+            "订单号": f"R-{tag}", "支付时间": payment_time, "支付方式": "微信", "订单状态": "已支付",
             "应付金额": 100.0, "实付金额": 100.0,
         }])
         store = pd.DataFrame([{

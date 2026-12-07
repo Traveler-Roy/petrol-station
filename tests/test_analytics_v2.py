@@ -215,7 +215,7 @@ def test_v2_rolling_30_and_previous_30_use_natural_day_windows_and_no_future_lea
     days = []
     # 当期 2026-08-01 往前 30 个自然日：2026-07-03..2026-08-01
     days.extend([
-        ("2026-07-03", workbook("2026-07-03", [{"customer_id": "A", "amount": 100}], [{"客户子编号": "A", "实付金额": 50}], [{"实付金额": 10, "支付方式": "现金"}])),
+        ("2026-07-03", workbook("2026-07-03", [{"customer_id": "A", "amount": 100}], [{"客户子编号": "A", "实付金额": 50, "订单状态": "已支付"}], [{"实付金额": 10, "支付方式": "现金"}])),
         ("2026-07-20", workbook("2026-07-20", [{"customer_id": "B", "amount": 200, "volume": 30}])),
         ("2026-08-01", workbook("2026-08-01", [{"customer_id": "C", "amount": 300, "volume": 40}])),
     ])
@@ -244,7 +244,7 @@ def test_v2_monthly_series_covers_twelve_months_and_marks_missing_months():
     days = [
         ("2025-09-15", workbook("2025-09-15", [{"customer_id": "A", "amount": 100}])),
         ("2026-02-01", workbook("2026-02-01", [{"customer_id": "B", "amount": 200, "volume": 20}])),
-        ("2026-02-10", workbook("2026-02-10", [{"customer_id": "B", "amount": 100, "volume": 10}], [{"客户子编号": "B", "实付金额": 50}], [{"实付金额": 10, "支付方式": "现金"}])),
+        ("2026-02-10", workbook("2026-02-10", [{"customer_id": "B", "amount": 100, "volume": 10}], [{"客户子编号": "B", "实付金额": 50, "订单状态": "已支付"}], [{"实付金额": 10, "支付方式": "现金"}])),
         ("2026-08-01", workbook("2026-08-01", [{"customer_id": "C", "amount": 300, "volume": 30}])),
     ]
 

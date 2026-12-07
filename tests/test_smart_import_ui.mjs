@@ -161,3 +161,24 @@ test('a shift report for a different day needs one dated import click', () => {
   vm.runInNewContext('updateSmartImportConfirmState()', context);
   assert.equal(context.importsState.confirmDisabled, true);
 });
+
+test("识别期间关闭预览只释放迟到的批次", async () => {
+  const controller = readSource(new URL("../frontend/controllers/imports.js", import.meta.url), "utf8");
+  const fn = controller.slice(controller.indexOf("export async function previewSmartImportFiles"),
+                              controller.indexOf("export function smartImportSelections")).replace("export ", "");
+  const release = controller.slice(controller.indexOf("async function releaseSmartImportPreview"),
+                                   controller.indexOf("export async function cancelSmartImportPreview"));
+  const removed = [], opened = [];
+  const owner = {isCommitting: () => false, hasPreview: () => false, startPreview: () => 1,
+                 getMode: () => "order", completePreview: () => false};
+  const context = {FormData, smartImportOwner: () => owner, settingsState: {}, el: () => null,
+    setMessage() {}, importsState: {}, PetrolSmartImportPreviewList: {clear() {}},
+    setSmartImportDialogOpen: value => opened.push(value),
+    fetchJson: async () => ({preview_id: "late-upload"}),
+    PetrolStationAPI: {request: async (url, opts) => removed.push([url, opts.method])}};
+  vm.createContext(context);
+  vm.runInContext(release + fn + "; globalThis.upload = previewSmartImportFiles", context);
+  await context.upload(["test.xlsx"], "order");
+  assert.deepEqual(removed, [["/api/smart-import/previews/late-upload", "DELETE"]]);
+  assert.deepEqual(opened, [true]);
+});

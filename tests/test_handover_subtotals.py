@@ -115,10 +115,7 @@ def test_channel_prices_survive_save_preview_and_numeric_excel_export(station):
                 assert desc['calculation_sources'][1]['value'] == price
             output = book['油交接班表'][addr]
             assert output.data_type == 'n' and Decimal(str(output.value)) == Decimal(value)
-            if price is None:
-                assert '单价' not in output.number_format
-            else:
-                assert '单价 ' + price in output.number_format
+            assert '单价' not in output.number_format
         assert Decimal(cells[f'J{total}']['value']) == Decimal('24.05')
     finally:
         book.close()

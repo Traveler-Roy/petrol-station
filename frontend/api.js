@@ -154,7 +154,7 @@ export const PetrolStationAPI = (function attachPetrolStationAPI(root) {
 
   const uncertainSaves = new Map();
   function receiptSave(url,method) {
-    return ['POST','PUT'].includes(method) && (url==='/api/financial-maintenance/save' ||
+    return ['POST','PUT'].includes(method) && (url==='/api/financial-maintenance/save' || url==='/api/smart-import/commit' ||
       /^\/api\/business-days\/[^/]+\/(daily-prices|daily-returns|financial-facts|refund-events(?:\/[^/]+)?|supplements\/[^/]+)$/.test(url) ||
       /^\/api\/shifts\/[^/]+\/(draft|handover|takeover|return|confirm-tank-closing)$/.test(url) ||
       /^\/api\/(settlement-channels|refund-evidence)\/[^/]+$/.test(url));

@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from contextvars import ContextVar
 
+import json
 import logging
 import hashlib
 import re
@@ -13,6 +14,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Any
 
+from .save_receipt_repository import SaveReceiptRepository
 from .request_diagnostics import import_stage
 from .analytics_query_service import AnalyticsQueryService
 from .business_days import split_order_workbook
@@ -226,6 +228,9 @@ class SmartImportWorkflowService:
         copied_sources = []
         copy_token = _CREATED_IMPORT_SOURCES.set(copied_sources)
         preview_id = str(request.get("preview_id") or "")
+        namespace = 'smart-import'
+        receipt_station = requested_station_name or ''
+        digest = hashlib.sha256(json.dumps(request, sort_keys=True, ensure_ascii=False).encode()).hexdigest()
         retired_manifest = None
 
         def remove_uncommitted_sources():
@@ -240,6 +245,12 @@ class SmartImportWorkflowService:
 
         try:
             with atomic_write_scope(stage=import_stage, before_rollback=remove_uncommitted_sources) as connection:
+                receipts = SaveReceiptRepository(connection)
+                receipt = receipts.find(receipt_station, namespace, preview_id)
+                if receipt:
+                    if receipt['digest'] != digest:
+                        raise SmartImportWorkflowError('此批次已导入。如需更改，请重新选择文件。', 409)
+                    return json.loads(receipt['response'])
                 if request.get('shift_confirmations'):
                     raise SmartImportWorkflowError('请刷新页面导入原始资料，随后在确认班报步骤核对班报。', 422)
                 with import_stage('import_items'):
@@ -283,6 +294,7 @@ class SmartImportWorkflowService:
                     consumed = root / 'consumed.json'
                     (root / 'manifest.json').rename(consumed)
                     retired_manifest = consumed
+                    receipts.add(receipt_station, namespace, preview_id, digest, json.dumps(result, ensure_ascii=False))
         except BaseException as exc:
             if isinstance(exc, BusinessDateLockedError):
                 raise SmartImportWorkflowError(exc.detail, 409) from exc

@@ -1,4 +1,8 @@
 /* Shared review layout. Print preview uses each workbook’s geometry. */
+@media screen {
+  .payment-preview-shell .report-paper-scroll { zoom: 0.9; }
+}
+
 .payment-preview-shell {
   --payment-green: #0f5a43;
   --payment-line: #dbe3df;
@@ -42,7 +46,7 @@
   overflow: visible;
   padding: 20px var(--report-inset) 28px;
 }
-.payment-toolbar { justify-content: space-between; margin: 0 0 16px; }
+.payment-toolbar { justify-content: space-between; margin: 0 var(--report-inset); }
 .payment-legend { gap: 8px 16px; color: #4b5953; }
 .payment-legend span { display: inline-flex; align-items: center; gap: 6px; }
 .payment-legend i { width: 16px; height: 16px; margin: 0; flex: none; border: 1px solid #b9c7c0; }

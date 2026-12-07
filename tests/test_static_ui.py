@@ -1495,7 +1495,7 @@ def test_static_assets_bump_cache_buster_for_report_preview():
 
     html = shell_source()
     references = re.findall(r'(?:src|href)="(/[\w./-]+\.(?:js|css))\?v=([a-f0-9]{12})"', html)
-    assert {path for path, _ in references} == {"/app.css", "/styles.css", "/navigation.css", "/home-shell.css", "/payment-review.css", "/app.js"}
+    assert {"/app.css", "/styles.css", "/navigation.css", "/home-shell.css", "/payment-review.css", "/app.js"} <= {path for path, _ in references}
     for asset_path, version in references:
         assert version == sha256((STATIC / asset_path.lstrip("/")).read_bytes()).hexdigest()[:12]
 

@@ -61,6 +61,16 @@ export function setSmartImportDialogOpen(open) {
   if (open) nextTick(() => (el("smart-import-close") || el("smart-import-dialog"))?.focus());
 }
 
+async function releaseSmartImportPreview(previewId) {
+  if (previewId) {
+    try {
+      await PetrolStationAPI.request(`/api/smart-import/previews/${encodeURIComponent(previewId)}`, { method: "DELETE", keepalive: true });
+    } catch {
+      // 取消清理由服务端的两小时回收兜底；不能阻止用户关闭对话框。
+    }
+  }
+}
+
 export async function cancelSmartImportPreview() {
   const owner = smartImportOwner();
   if (!owner || owner.isCommitting()) return false;
@@ -71,13 +81,7 @@ export async function cancelSmartImportPreview() {
     return false;
   }
   setSmartImportDialogOpen(false);
-  if (discarded.previewId) {
-    try {
-      await PetrolStationAPI.request(`/api/smart-import/previews/${encodeURIComponent(discarded.previewId)}`, { method: "DELETE", keepalive: true });
-    } catch {
-      // 取消清理由服务端的两小时回收兜底；不能阻止用户关闭对话框。
-    }
-  }
+  await releaseSmartImportPreview(discarded.previewId);
   if (discarded.lastTrigger && typeof discarded.lastTrigger.focus === "function") discarded.lastTrigger.focus();
   return true;
 }
@@ -187,9 +191,18 @@ export async function previewSmartImportFiles(files, mode) {
   importsState.status = `正在上传并识别 ${list.length} 个文件，请稍候…`;
   PetrolSmartImportPreviewList.clear();
   setSmartImportDialogOpen(true);
-  const payload = await fetchJson("/api/smart-import/preview", { method: "POST", body: form });
+  let payload;
+  try {
+    payload = await fetchJson("/api/smart-import/preview", { method: "POST", stationName: station, body: form });
+  } catch (error) {
+    if (!owner.isCurrent(station, session)) return;
+    throw error;
+  }
   // 上传期间切站或重新选文件：旧响应只由旧会话丢弃，不能打开新站点的预览。
-  if (!owner.completePreview(payload, station, session)) return;
+  if (!owner.completePreview(payload, station, session)) {
+    await releaseSmartImportPreview(payload?.preview_id);
+    return;
+  }
   const duplicateDates = duplicateSmartImportRecoveryDates(payload, owner.getMode());
   if (duplicateDates.length) {
     const date = duplicateDates[duplicateDates.length - 1];
@@ -282,6 +295,7 @@ export async function commitSmartImportPreview() {
   try {
     const payload = await fetchJson("/api/smart-import/commit", {
       method: "POST",
+      stationName: commit.station,
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
         preview_id: commit.preview.preview_id,

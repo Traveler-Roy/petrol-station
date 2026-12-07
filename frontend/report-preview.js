@@ -95,6 +95,25 @@ export const PreviewWorkbench = {
             </button>
           </nav>
         </div>
+        <div v-if="reviewWorkspace && !printPreview" class="payment-toolbar">
+          <div class="payment-legend" role="group" aria-label="单元格标记">
+            <span><i class="payment-edit-key" aria-hidden="true"></i>可编辑</span>
+            <span><i class="sheet-marker-example sheet-marker-manual" aria-hidden="true"></i>手动修改</span>
+            <span><i class="sheet-marker-example sheet-marker-auto" aria-hidden="true"></i>联动计算</span>
+          </div>
+          <div class="payment-tools preview-top-actions" role="group" aria-label="编辑和报表操作">
+            <button class="report-history-button report-history-undo" type="button" title="Ctrl+Z" aria-label="撤销上一步修改" :disabled="reviewLocked || readOnly || !canUndo" @click="undoLastChange">${historyArrow}撤销</button>
+            <button class="report-history-button report-history-redo" type="button" title="Ctrl+Y / Ctrl+Shift+Z" aria-label="恢复上一步修改" :disabled="reviewLocked || readOnly || !canRedo" @click="redoLastChange">${historyArrow}重做</button>
+            <button type="button" :disabled="loading || !reportSheet" @click="reportSheet?.openReview(null)">变更记录</button>
+            <details class="payment-more">
+              <summary><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="currentColor"><circle cx="4" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="20" cy="12" r="1.8"/></svg>更多</summary>
+              <div @click="$event.currentTarget.parentElement.open=false">
+                <button type="button" :disabled="reviewLocked || readOnly || !canUndoAll" @click="undoAll">撤销全部修改</button>
+                <button type="button" :disabled="reviewLocked" @click="downloadPreview">下载预览版</button>
+              </div>
+            </details>
+          </div>
+        </div>
       </div>
 
       <div v-if="activeReport === 'handover' && payload && !reviewWorkspace" class="preview-tank-shortcut">
@@ -103,25 +122,7 @@ export const PreviewWorkbench = {
 
       <div class="preview-body">
         <main class="preview-workspace">
-          <div v-if="reviewWorkspace && !printPreview" class="payment-toolbar">
-            <div class="payment-legend" role="group" aria-label="单元格标记">
-              <span><i class="payment-edit-key" aria-hidden="true"></i>可编辑</span>
-              <span><i class="sheet-marker-example sheet-marker-manual" aria-hidden="true"></i>手动修改</span>
-              <span><i class="sheet-marker-example sheet-marker-auto" aria-hidden="true"></i>联动计算</span>
-            </div>
-            <div class="payment-tools preview-top-actions" role="group" aria-label="编辑和报表操作">
-              <button class="report-history-button report-history-undo" type="button" title="Ctrl+Z" aria-label="撤销上一步修改" :disabled="reviewLocked || readOnly || !canUndo" @click="undoLastChange">${historyArrow}撤销</button>
-              <button class="report-history-button report-history-redo" type="button" title="Ctrl+Y / Ctrl+Shift+Z" aria-label="恢复上一步修改" :disabled="reviewLocked || readOnly || !canRedo" @click="redoLastChange">${historyArrow}重做</button>
-              <button type="button" :disabled="loading || !reportSheet" @click="reportSheet?.openReview(null)">变更记录</button>
-              <details class="payment-more">
-                <summary><svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="currentColor"><circle cx="4" cy="12" r="1.8"/><circle cx="12" cy="12" r="1.8"/><circle cx="20" cy="12" r="1.8"/></svg>更多</summary>
-                <div @click="$event.currentTarget.parentElement.open=false">
-                  <button type="button" :disabled="reviewLocked || readOnly || !canUndoAll" @click="undoAll">撤销全部修改</button>
-                  <button type="button" :disabled="reviewLocked" @click="downloadPreview">下载预览版</button>
-                </div>
-              </details>
-            </div>
-          </div>
+
           <nav v-if="activeReport === 'handover' && reportSheet?.worksheetReview && reportSheet.sheets[0]?.screen_sections?.length"
             class="handover-section-nav" aria-label="交接班核对分区">
             <button v-for="part in reportSheet.sheets[0].screen_sections" :key="part.key" type="button"

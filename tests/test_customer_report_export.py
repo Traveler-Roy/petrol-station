@@ -20,12 +20,12 @@ def test_downloads_contain_only_customer_sheets_without_comment_markers(station)
         assert wb.sheetnames == expected[item['type']]
         assert all(c.comment is None for ws in wb for row in ws for c in row)
         assert all(ws.page_setup.fitToHeight == 0 for ws in wb)
+        assert all(ws.sheet_view.zoomScale == ws.sheet_view.zoomScaleNormal == 90 for ws in wb)
         if item['type']=='shift_handover':
             ws=wb.active
             assert ws.page_setup.orientation=='landscape'
             assert ws['B19'].font.sz>=12
             assert ws.row_dimensions[19].height>=24
-            assert ws.sheet_view.zoomScale==125
             assert ws.column_dimensions['C'].width>=14
             assert ws.column_dimensions['D'].width>=14
         wb.close()
